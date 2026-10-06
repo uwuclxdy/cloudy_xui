@@ -1,0 +1,1204 @@
+// Generates lib/src/tokens.dart from the web cloudy-ui tokens.css.
+//
+// Usage: fvm dart run tool/generate_tokens.dart <path-to-tokens.css>
+//
+// The output carries a generated-file header naming this generator and the
+// input's sha256. A web token change re-ports by re-running this script; never
+// hand-edit lib/src/tokens.dart. oklch values are converted to sRGB here the
+// way the browser paints them on an sRGB canvas: per-channel clip after the
+// OKLab -> linear sRGB matrices (the route tools/contrast.mjs also takes).
+// The test suite pins the results against a headless Chrome canvas readback.
+//
+// ignore_for_file: cascade_invocations, lines_longer_than_80_chars, missing_whitespace_between_adjacent_strings, unnecessary_type_name_in_constructor, avoid_positional_boolean_parameters
+// A code emitter builds its output as a run of `writeln` calls and long
+// interpolated strings, and its small data classes take positional fields;
+// those stylistic lints do not fit that structure.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
+
+/// Every colour custom property the emitter reads. A colour property on neither
+/// this set nor [_skip] fails the run (see [_discover]).
+const _landed = <String>{
+  'well',
+  'bg',
+  'surface-1',
+  'surface-2',
+  'surface-3',
+  'line',
+  'line-soft',
+  'text',
+  'text-2',
+  'text-3',
+  'text-4',
+  'sky-peak',
+  'sky-mid',
+  'band-accent',
+  'accent',
+  'accent-hover',
+  'accent-press',
+  'accent-text',
+  'accent-quiet',
+  'accent-line',
+  'accent-glow',
+  'on-accent',
+  'accent-2',
+  'success',
+  'warning',
+  'danger',
+  'on-danger',
+  'chart-series-1',
+  'chart-series-2',
+  'chart-series-3',
+  'chart-series-4',
+  'backdrop',
+  'contact-1',
+  'contact-2',
+  'elev-float',
+  'lit-1',
+  'lit-2',
+  'rim',
+};
+
+/// Colour custom properties the package drops on purpose, each with its reason.
+const _skip = <String, String>{
+  'glass-bar-tint': 'glass*: no BackdropFilter in the package (cloudy ruling); task 4 owns the name',
+  'glass-tint': 'glass*: no BackdropFilter in the package',
+  'glass-blur': 'glass*: a blur radius, not a colour',
+  'glass-sat': 'glass*: a saturation, not a colour',
+  'glass-dim': 'glass*: re-floored panel text; no BackdropFilter',
+  'glass-danger': 'glass*: re-floored panel danger; no BackdropFilter',
+  'glass-disabled': 'glass*: re-floored panel disabled; no BackdropFilter',
+  'glass-quiet': 'glass*: a color-mix over a glass panel; no BackdropFilter',
+  'glass-edge': 'glass*: a glass hairline; no BackdropFilter',
+  'info': 'folds into the accent',
+  'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
+  'text-placeholder': 'hints map to text4 in theme.dart',
+  'text-disabled':
+      "disabled labels use Material's disabledColor; task 3 owns it",
+  'elev-1':
+      'composed of lit-1 + contact-1; the lit edge stays a separate Border',
+  'elev-2':
+      'composed of lit-2 + contact-2; the lit edge stays a separate Border',
+};
+
+void main(List<String> args) {
+  if (args.length != 1) {
+    stderr.writeln('usage: dart run tool/generate_tokens.dart <tokens.css>');
+    exitCode = 64;
+    return;
+  }
+  final cssPath = args[0];
+  final bytes = File(cssPath).readAsBytesSync();
+  final sha = sha256.convert(bytes).toString();
+  final css = utf8
+      .decode(bytes)
+      .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
+  final darkDecls = _allDecls(css, ':root');
+  final lightDecls = _allDecls(css, '[data-theme="light"]');
+  if (darkDecls.isEmpty || lightDecls.isEmpty) {
+    stderr.writeln('missing :root or [data-theme="light"] block');
+    exitCode = 65;
+    return;
+  }
+  final unknown = _discover(darkDecls, lightDecls);
+  if (unknown.isNotEmpty) {
+    stderr.writeln('colour custom properties neither landed nor skipped:');
+    for (final u in unknown) {
+      stderr.writeln('  --$u');
+    }
+    exitCode = 66;
+    return;
+  }
+  String out;
+  try {
+    out = emit(darkDecls, lightDecls, cssPath, sha);
+  } on FormatException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 67;
+    return;
+  }
+  File('lib/src/tokens.dart').writeAsStringSync(out);
+  // Format the emitted file so re-running is idempotent and the gate's
+  // `dart format --set-exit-if-changed` stays green.
+  Process.runSync(Platform.resolvedExecutable, [
+    'format',
+    'lib/src/tokens.dart',
+  ]);
+  stdout.writeln('wrote lib/src/tokens.dart (sha256 $sha)');
+}
+
+/// Extracts the text of every `<selector> { ... }` block by brace count. The
+/// css carries three `:root` and three `[data-theme="light"]` blocks (the main
+/// theme, the categorical ramp, the language hues); discovery covers them all.
+List<String> _parseAllBlocks(String css, String selector) {
+  final blocks = <String>[];
+  var start = 0;
+  while (true) {
+    final at = css.indexOf('$selector {', start);
+    if (at < 0) return blocks;
+    final open = css.indexOf('{', at);
+    var depth = 0;
+    var end = -1;
+    for (var i = open; i < css.length; i++) {
+      if (css[i] == '{') depth++;
+      if (css[i] == '}') {
+        depth--;
+        if (depth == 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) return blocks;
+    blocks.add(css.substring(open + 1, end));
+    start = end + 1;
+  }
+}
+
+/// Every `--name: value;` declaration across all blocks of one selector.
+Map<String, String> _allDecls(String css, String selector) {
+  final out = <String, String>{};
+  for (final block in _parseAllBlocks(css, selector)) {
+    out.addAll(_decls(block));
+  }
+  return out;
+}
+
+/// Parses `--name: value;` declarations from a block (values may span lines).
+Map<String, String> _decls(String block) {
+  final out = <String, String>{};
+  for (final m in RegExp(r'--([\w-]+)\s*:\s*([^;]+);').allMatches(block)) {
+    out[m.group(1)!] = m.group(2)!.trim();
+  }
+  return out;
+}
+
+/// A value that is a colour (a scalar oklch, a shadow/gradient of oklch, a
+/// color-mix, or a var() alias) rather than a length, duration or string.
+bool _isColourish(String value) =>
+    value.contains('oklch') ||
+    value.contains('color-mix') ||
+    value.trim().startsWith('var(--');
+
+/// Returns the colour custom properties that land on neither list, so a new
+/// web token fails loudly instead of silently not porting.
+List<String> _discover(Map<String, String> dark, Map<String, String> light) {
+  final unknown = <String>[];
+  for (final name in {...dark.keys, ...light.keys}) {
+    final value = dark[name] ?? light[name] ?? '';
+    if (!_isColourish(value)) continue;
+    if (_landed.contains(name) || _skip.containsKey(name)) continue;
+    if (name.startsWith('cat-') && _catFields.contains(name.substring(4))) {
+      continue;
+    }
+    unknown.add(name);
+  }
+  return unknown;
+}
+
+/// The categorical and per-language palettes, landed as `CloudyCat`.
+const _catFields = [
+  'rosewater',
+  'flamingo',
+  'pink',
+  'mauve',
+  'red',
+  'maroon',
+  'peach',
+  'yellow',
+  'green',
+  'teal',
+  'sky',
+  'sapphire',
+  'blue',
+  'lavender',
+  'rust',
+  'javascript',
+  'typescript',
+  'python',
+  'csharp',
+  'java',
+  'go',
+  'html',
+  'css',
+  'shell',
+  'php',
+  'kotlin',
+  'qml',
+  'c',
+  'cpp',
+  'vue',
+  'svelte',
+  'lua',
+  'nix',
+  'dockerfile',
+  'makefile',
+];
+
+class Oklch {
+  Oklch(this.l, this.c, this.h, [this.a = 1]);
+  final double l;
+  final double c;
+  final double h;
+  final double a;
+}
+
+final _oklchRe = RegExp(
+  r'oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)\s*(?:/\s*([\d.]+%?)\s*)?\)',
+);
+
+Oklch _parseOklch(String name, String s) {
+  final m = _oklchRe.firstMatch(s);
+  if (m == null) {
+    throw FormatException('--$name is not an oklch colour: $s');
+  }
+
+  double lit(String g) => g.endsWith('%')
+      ? double.parse(g.substring(0, g.length - 1)) / 100
+      : double.parse(g);
+  final l = lit(m.group(1)!);
+  final c = double.parse(m.group(2)!);
+  final h = double.parse(m.group(3)!);
+  final a = m.group(4) == null ? 1.0 : lit(m.group(4)!);
+  return Oklch(l, c, h, a);
+}
+
+/// oklch -> sRGB hex (no alpha), per-channel clip: the way a browser paints an
+/// sRGB canvas, and the route tools/contrast.mjs also takes. No gamut mapping.
+String _oklchToHex(Oklch o) {
+  final rgb = _toLinearSrgb(o.l, o.c, o.h);
+  return rgb.map(_gammaLevel).map((l) {
+    return l.toRadixString(16).padLeft(2, '0').toUpperCase();
+  }).join();
+}
+
+/// Gamma-encodes one linear-light sRGB channel (0..1 -> 0..255, clipped).
+int _gammaLevel(double lin) {
+  final v = lin.clamp(0.0, 1.0);
+  final e = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1 / 2.4) - 0.055;
+  return (e * 255).round();
+}
+
+List<double> _toLinearSrgb(double l, double c, double h) {
+  final rad = h * math.pi / 180;
+  final a = c * math.cos(rad);
+  final b = c * math.sin(rad);
+  final lp = l + 0.3963377774 * a + 0.2158037573 * b;
+  final mp = l - 0.1055613458 * a - 0.0638541728 * b;
+  final sp = l - 0.0894841775 * a - 1.2914855480 * b;
+  final lm = lp * lp * lp;
+  final mm = mp * mp * mp;
+  final sm = sp * sp * sp;
+  return [
+    4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm,
+    -1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm,
+    -0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm,
+  ];
+}
+
+String _alphaHex(double a) =>
+    (a * 255).round().toRadixString(16).padLeft(2, '0').toUpperCase();
+
+/// A colour with its (optional) alpha as a `Color(0xAARRGGBB)` expression.
+String _colorExpr(String name, String raw) {
+  final o = _parseOklch(name, raw);
+  return 'Color(0x${_alphaHex(o.a)}${_oklchToHex(o)})';
+}
+
+/// The lit edge's painted sRGB level lift on the surface, measured on the red
+/// channel (the web's own painted-delta rule: 18 / 21 levels). Positive = a
+/// light lift, negative = a shade.
+int _litLevels(Oklch lit, Oklch surface) {
+  final litRed = _gammaLevel(_toLinearSrgb(lit.l, lit.c, lit.h)[0]);
+  final surfaceRed = _gammaLevel(
+    _toLinearSrgb(surface.l, surface.c, surface.h)[0],
+  );
+  final composited = surfaceRed * (1 - lit.a) + litRed * lit.a;
+  return composited.round() - surfaceRed;
+}
+
+class ShadowSpec {
+  ShadowSpec(this.inset, this.dx, this.dy, this.blur, this.spread, this.color);
+  final bool inset;
+  final int dx;
+  final int dy;
+  final int blur;
+  final int spread;
+  final String color;
+}
+
+final _shadowRe = RegExp(
+  r'(inset\s+)?(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(oklch\([^)]*\))',
+);
+
+List<ShadowSpec> _parseShadows(String name, String raw) {
+  final out = <ShadowSpec>[];
+  for (final part in raw.split(',')) {
+    final m = _shadowRe.firstMatch(part.trim());
+    if (m == null) continue; // a var(--x) reference is not a shadow; skip it
+    out.add(
+      ShadowSpec(
+        m.group(1) != null,
+        double.parse(m.group(2)!).round(),
+        double.parse(m.group(3)!).round(),
+        double.parse(m.group(4)!).round(),
+        double.parse(m.group(5)!).round(),
+        _colorExpr(name, m.group(6)!),
+      ),
+    );
+  }
+  return out;
+}
+
+/// A list of contact/elevation coats as `[BoxShadow(...), ...]`.
+String _coatsExpr(String name, String raw) {
+  final specs = _parseShadows(name, raw).where((s) => !s.inset).toList();
+  final buf = StringBuffer('[\n');
+  for (final s in specs) {
+    buf.writeln(
+      '    BoxShadow(color: ${s.color}, offset: Offset(0, ${s.dy}), '
+      'blurRadius: ${s.blur}, spreadRadius: ${s.spread}),',
+    );
+  }
+  buf.write('  ]');
+  return buf.toString();
+}
+
+/// An inset lit-edge as a one-sided `Border(...)`.
+String _litEdgeExpr(String name, String raw) {
+  final s = _parseShadows(name, raw).firstWhere((x) => x.inset);
+  final side = s.dy >= 0 ? 'top' : 'bottom';
+  return 'Border($side: BorderSide(color: ${s.color}))';
+}
+
+/// The lit-edge expression plus its painted level count, computed from the
+/// alpha and the surface, never typed.
+String _litEdgeWithLevels(String name, String raw, String surfaceRaw) {
+  final lit = _parseOklch(name, raw);
+  final surface = _parseOklch('surface-1', surfaceRaw);
+  final lift = _litLevels(lit, surface);
+  final label = lit.l >= 0.9 ? 'white' : 'shade';
+  final alpha = lit.a.toStringAsFixed(3);
+  return '${_litEdgeExpr(name, raw)}, // $label $alpha, ${lift.abs()} sRGB levels';
+}
+
+/// A linear-gradient rim as a `LinearGradient(...)`.
+String _gradientExpr(String name, String raw) {
+  final angle = double.parse(
+    RegExp(r'linear-gradient\(([\d.]+)deg').firstMatch(raw)!.group(1)!,
+  );
+  final stops = <(String, double)>[];
+  for (final m in RegExp(r'(oklch\([^)]*\))\s+([\d.]+)%').allMatches(raw)) {
+    stops.add((_colorExpr(name, m.group(1)!), double.parse(m.group(2)!) / 100));
+  }
+  final begin = angle == 180 ? 'Alignment.topCenter' : 'Alignment.bottomCenter';
+  final end = angle == 180 ? 'Alignment.bottomCenter' : 'Alignment.topCenter';
+  final colors = stops.map((s) => s.$1).join(', ');
+  final stopVals = stops.map((s) => s.$2.toStringAsFixed(2)).join(', ');
+  return 'LinearGradient(begin: $begin, end: $end, colors: [$colors], stops: [$stopVals])';
+}
+
+/// The accent glow (`0 0 10px 0 <color>`) as a `BoxShadow(color: ..., blurRadius: 10)`.
+String _glowExpr(String name, String raw) {
+  final s = _parseShadows(name, raw).single;
+  return 'BoxShadow(color: ${s.color}, blurRadius: ${s.blur})';
+}
+
+String _px(String raw) =>
+    '${double.parse(raw.replaceAll('px', '').trim()).round()}';
+
+String _cubic(String raw) {
+  final nums = RegExp(r'cubic-bezier\(([^)]*)\)')
+      .firstMatch(raw)!
+      .group(1)!
+      .split(',')
+      .map((s) => s.trim())
+      .join(', ');
+  return 'Cubic($nums)';
+}
+
+// ---- emission -------------------------------------------------------------
+
+String emit(
+  Map<String, String> d,
+  Map<String, String> l,
+  String cssPath,
+  String sha,
+) {
+  String dcolor(String name) => _colorExpr(name, d[name]!);
+  String lcolor(String name) => _colorExpr(name, l[name]!);
+
+  final b = StringBuffer();
+  b.writeln('// GENERATED FILE. Do not edit by hand.');
+  b.writeln('// Generated by tool/generate_tokens.dart from $cssPath.');
+  b.writeln('// Input sha256: $sha');
+  b.writeln('//');
+  b.writeln(
+    '// design tokens: dark-first, tone plus measured elevation, hue-280 neutrals.',
+  );
+  b.writeln(
+    '// Pure const values. theme.dart maps these onto ThemeData/ColorScheme/TextTheme.',
+  );
+  b.writeln('//');
+  b.writeln(
+    '// ignore_for_file: public_member_api_docs, lines_longer_than_80_chars, '
+    'unnecessary_type_name_in_constructor, '
+    'prefer_constructors_over_static_methods',
+  );
+  b.writeln(
+    '// The field groups carry one doc each; the header carries a long sha; a '
+    'generated token table keeps const constructors and a lerp helper.',
+  );
+  b.writeln("import 'dart:math' as math;");
+  b.writeln();
+  b.writeln("import 'package:flutter/widgets.dart';");
+  b.writeln();
+  b.writeln(
+    '/// Colour set for one brightness. Two const instances live at the bottom.',
+  );
+  b.writeln('@immutable');
+  b.writeln('class CloudyPalette {');
+  b.writeln('  const CloudyPalette({');
+
+  const fields = [
+    'well',
+    'bg',
+    'surface1',
+    'surface2',
+    'surface3',
+    'line',
+    'lineSoft',
+    'text',
+    'text2',
+    'text3',
+    'text4',
+    'skyPeak',
+    'skyMid',
+    'bandAccent',
+    'accent',
+    'accentHover',
+    'accentPress',
+    'accentText',
+    'accentQuiet',
+    'accentLine',
+    'accentGlow',
+    'onAccent',
+    'accent2',
+    'success',
+    'warning',
+    'danger',
+    'onDanger',
+    'chartSeries',
+    'backdrop',
+    'elev1',
+    'elev2',
+    'elevFloat',
+    'litEdge',
+    'litEdge2',
+    'rim',
+  ];
+  for (final f in fields) {
+    b.writeln('    required this.$f,');
+  }
+  b.writeln('  });');
+  b.writeln();
+  b.writeln(
+    '  // Surface tones. Dark: well < bg < surface1 < surface2 < surface3.',
+  );
+  for (final f in ['well', 'bg', 'surface1', 'surface2', 'surface3']) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln();
+  b.writeln('  // Borders / rules.');
+  b.writeln('  final Color line;');
+  b.writeln('  final Color lineSoft;');
+  b.writeln();
+  b.writeln('  // Four text tiers. A fifth is a broken hierarchy.');
+  for (final f in ['text', 'text2', 'text3', 'text4']) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln();
+  b.writeln(
+    '  // The sky and the accent band: declared grounds behind the page.',
+  );
+  for (final f in ['skyPeak', 'skyMid', 'bandAccent']) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln();
+  b.writeln('  // Sapphire primary and its states.');
+  for (final f in [
+    'accent',
+    'accentHover',
+    'accentPress',
+    'accentText',
+    'accentQuiet',
+    'accentLine',
+  ]) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln('  final BoxShadow accentGlow;');
+  b.writeln('  final Color onAccent;');
+  b.writeln();
+  b.writeln(
+    '  // Claude orange secondary. Once per screen, never on a CTA or a status.',
+  );
+  b.writeln('  final Color accent2;');
+  b.writeln();
+  b.writeln('  // Semantic states.');
+  for (final f in ['success', 'warning', 'danger', 'onDanger']) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln();
+  b.writeln('  // Four chart slots; the order is the CVD mechanism.');
+  b.writeln('  final List<Color> chartSeries;');
+  b.writeln();
+  b.writeln('  // Flat scrim under modals and the drawer. Never blurred.');
+  b.writeln('  final Color backdrop;');
+  b.writeln();
+  b.writeln(
+    '  // Elevation: a lit edge (Border on the surface) plus three tight coats.',
+  );
+  b.writeln('  final List<BoxShadow> elev1;');
+  b.writeln('  final List<BoxShadow> elev2;');
+  b.writeln('  final List<BoxShadow> elevFloat;');
+  b.writeln('  final Border litEdge;');
+  b.writeln('  final Border litEdge2;');
+  b.writeln();
+  b.writeln("  // The card rim: a lit edge that wraps the card's corners.");
+  b.writeln('  final LinearGradient rim;');
+  b.writeln();
+  b.writeln(
+    '  /// Overrides only the accent role (dynamic colour swaps it for a seed hue).',
+  );
+  b.writeln('  CloudyPalette copyWith({');
+  for (final f in [
+    'accent',
+    'accentHover',
+    'accentPress',
+    'accentText',
+    'accentQuiet',
+    'accentLine',
+  ]) {
+    b.writeln('    Color? $f,');
+  }
+  b.writeln('    BoxShadow? accentGlow,');
+  b.writeln('  }) => CloudyPalette(');
+  for (final f in fields) {
+    if ([
+      'accent',
+      'accentHover',
+      'accentPress',
+      'accentText',
+      'accentQuiet',
+      'accentLine',
+      'accentGlow',
+    ].contains(f)) {
+      b.writeln('      $f: $f ?? this.$f,');
+    } else {
+      b.writeln('      $f: $f,');
+    }
+  }
+  b.writeln('  );');
+  b.writeln();
+  b.writeln(
+    '  static CloudyPalette lerp(CloudyPalette a, CloudyPalette b, double t) {',
+  );
+  b.writeln('    Color c(Color x, Color y) => Color.lerp(x, y, t)!;');
+  b.writeln('    return CloudyPalette(');
+  for (final f in fields) {
+    if (f == 'accentGlow') {
+      b.writeln('      accentGlow: BoxShadow(');
+      b.writeln('        color: c(a.accentGlow.color, b.accentGlow.color),');
+      b.writeln('        blurRadius: a.accentGlow.blurRadius,');
+      b.writeln('      ),');
+    } else if (f == 'chartSeries') {
+      b.writeln(
+        '      chartSeries: List.generate(4, (i) => c(a.chartSeries[i], b.chartSeries[i])),',
+      );
+    } else if (f == 'elev1') {
+      b.writeln(
+        '      elev1: BoxShadow.lerpList(a.elev1, b.elev1, t) ?? b.elev1,',
+      );
+    } else if (f == 'elev2') {
+      b.writeln(
+        '      elev2: BoxShadow.lerpList(a.elev2, b.elev2, t) ?? b.elev2,',
+      );
+    } else if (f == 'elevFloat') {
+      b.writeln(
+        '      elevFloat: BoxShadow.lerpList(a.elevFloat, b.elevFloat, t) ?? b.elevFloat,',
+      );
+    } else if (f == 'litEdge') {
+      b.writeln('      litEdge: b.litEdge,');
+    } else if (f == 'litEdge2') {
+      b.writeln('      litEdge2: b.litEdge2,');
+    } else if (f == 'rim') {
+      b.writeln('      rim: LinearGradient.lerp(a.rim, b.rim, t) ?? b.rim,');
+    } else {
+      b.writeln('      $f: c(a.$f, b.$f),');
+    }
+  }
+  b.writeln('    );');
+  b.writeln('  }');
+  b.writeln('}');
+  b.writeln();
+
+  // Palette instances.
+  b.writeln('/// Dark mode (Mocha) is the default.');
+  b.writeln('const CloudyPalette cloudyMocha = CloudyPalette(');
+  b.writeln('  well: ${dcolor('well')},');
+  b.writeln('  bg: ${dcolor('bg')},');
+  b.writeln('  surface1: ${dcolor('surface-1')},');
+  b.writeln('  surface2: ${dcolor('surface-2')},');
+  b.writeln('  surface3: ${dcolor('surface-3')},');
+  b.writeln('  line: ${dcolor('line')},');
+  b.writeln('  lineSoft: ${dcolor('line-soft')},');
+  b.writeln('  text: ${dcolor('text')},');
+  b.writeln('  text2: ${dcolor('text-2')},');
+  b.writeln('  text3: ${dcolor('text-3')},');
+  b.writeln('  text4: ${dcolor('text-4')},');
+  b.writeln('  skyPeak: ${dcolor('sky-peak')},');
+  b.writeln('  skyMid: ${dcolor('sky-mid')},');
+  b.writeln('  bandAccent: ${dcolor('band-accent')},');
+  b.writeln('  accent: ${dcolor('accent')},');
+  b.writeln('  accentHover: ${dcolor('accent-hover')},');
+  b.writeln('  accentPress: ${dcolor('accent-press')},');
+  b.writeln('  accentText: ${dcolor('accent-text')},');
+  b.writeln('  accentQuiet: ${dcolor('accent-quiet')},');
+  b.writeln('  accentLine: ${dcolor('accent-line')},');
+  b.writeln('  accentGlow: ${_glowExpr('accent-glow', d['accent-glow']!)},');
+  b.writeln('  onAccent: ${dcolor('on-accent')},');
+  b.writeln('  accent2: ${dcolor('accent-2')},');
+  b.writeln('  success: ${dcolor('success')},');
+  b.writeln('  warning: ${dcolor('warning')},');
+  b.writeln('  danger: ${dcolor('danger')},');
+  b.writeln('  onDanger: ${dcolor('on-danger')},');
+  b.writeln('  chartSeries: [');
+  for (final i in [1, 2, 3, 4]) {
+    b.writeln('    ${dcolor('chart-series-$i')},');
+  }
+  b.writeln('  ],');
+  b.writeln('  backdrop: ${dcolor('backdrop')},');
+  b.writeln('  elev1: ${_coatsExpr('contact-1', d['contact-1']!)},');
+  b.writeln('  elev2: ${_coatsExpr('contact-2', d['contact-2']!)},');
+  b.writeln('  elevFloat: ${_coatsExpr('elev-float', d['elev-float']!)},');
+  b.writeln(
+    '  litEdge: ${_litEdgeWithLevels('lit-1', d['lit-1']!, d['surface-1']!)}',
+  );
+  b.writeln(
+    '  litEdge2: ${_litEdgeWithLevels('lit-2', d['lit-2']!, d['surface-1']!)}',
+  );
+  b.writeln('  rim: ${_gradientExpr('rim', d['rim']!)},');
+  b.writeln(');');
+  b.writeln();
+
+  b.writeln(
+    '/// Light mode (Latte). Primary darkens; pressed tones go down, not up.',
+  );
+  b.writeln('const CloudyPalette cloudyLatte = CloudyPalette(');
+  b.writeln('  well: ${lcolor('well')},');
+  b.writeln('  bg: ${lcolor('bg')},');
+  b.writeln('  surface1: ${lcolor('surface-1')},');
+  b.writeln('  surface2: ${lcolor('surface-2')},');
+  b.writeln('  surface3: ${lcolor('surface-3')},');
+  b.writeln('  line: ${lcolor('line')},');
+  b.writeln('  lineSoft: ${lcolor('line-soft')},');
+  b.writeln('  text: ${lcolor('text')},');
+  b.writeln('  text2: ${lcolor('text-2')},');
+  b.writeln('  text3: ${lcolor('text-3')},');
+  b.writeln('  text4: ${lcolor('text-4')},');
+  b.writeln('  skyPeak: ${lcolor('sky-peak')},');
+  b.writeln('  skyMid: ${lcolor('sky-mid')},');
+  b.writeln('  bandAccent: ${lcolor('band-accent')},');
+  b.writeln('  accent: ${lcolor('accent')},');
+  b.writeln('  accentHover: ${lcolor('accent-hover')},');
+  b.writeln('  accentPress: ${lcolor('accent-press')},');
+  b.writeln('  accentText: ${lcolor('accent-text')},');
+  b.writeln('  accentQuiet: ${lcolor('accent-quiet')},');
+  b.writeln('  accentLine: ${lcolor('accent-line')},');
+  b.writeln('  accentGlow: ${_glowExpr('accent-glow', l['accent-glow']!)},');
+  b.writeln('  onAccent: ${lcolor('on-accent')},');
+  b.writeln('  accent2: ${lcolor('accent-2')},');
+  b.writeln('  success: ${lcolor('success')},');
+  b.writeln('  warning: ${lcolor('warning')},');
+  b.writeln('  danger: ${lcolor('danger')},');
+  b.writeln('  onDanger: ${lcolor('on-danger')},');
+  b.writeln('  chartSeries: [');
+  for (final i in [1, 2, 3, 4]) {
+    b.writeln('    ${lcolor('chart-series-$i')},');
+  }
+  b.writeln('  ],');
+  b.writeln('  backdrop: ${lcolor('backdrop')},');
+  b.writeln('  elev1: ${_coatsExpr('contact-1', l['contact-1']!)},');
+  b.writeln('  elev2: ${_coatsExpr('contact-2', l['contact-2']!)},');
+  b.writeln('  elevFloat: ${_coatsExpr('elev-float', l['elev-float']!)},');
+  b.writeln(
+    '  litEdge: ${_litEdgeWithLevels('lit-1', l['lit-1']!, l['surface-1']!)}',
+  );
+  b.writeln(
+    '  litEdge2: ${_litEdgeWithLevels('lit-2', l['lit-2']!, l['surface-1']!)}',
+  );
+  b.writeln('  rim: ${_gradientExpr('rim', l['rim']!)},');
+  b.writeln(');');
+  b.writeln();
+
+  _emitMix(b);
+  _emitType(b, d, l);
+  _emitSpace(b, d);
+  _emitRadii(b, d);
+  _emitControls(b, d);
+  _emitMotion(b, d);
+  _emitIcon(b, d, l);
+  _emitAccent(b, d, l);
+  _emitCat(b, d, l);
+  return b.toString();
+}
+
+void _emitMix(StringBuffer b) {
+  b.writeln(
+    '/// Status and selection mixes. Raw status colours fail 4.5:1 on their own',
+  );
+  b.writeln(
+    '/// 14 percent tints in places, so tag and chip text mixes with the ramp:',
+  );
+  b.writeln('/// 80/20 dark, 70/30 light. The mix is the shipped form.');
+  b.writeln('abstract final class CloudyMix {');
+  b.writeln('  static Color tagText(Color status, CloudyPalette p) {');
+  b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
+  b.writeln(
+    '    return Color.alphaBlend(status.withValues(alpha: dark ? 0.8 : 0.7), p.text);',
+  );
+  b.writeln('  }');
+  b.writeln();
+  b.writeln(
+    '  static Color tagFill(Color status) => status.withValues(alpha: 0.14);',
+  );
+  b.writeln(
+    '  static Color tagBorder(Color status) => status.withValues(alpha: 0.28);',
+  );
+  b.writeln();
+  b.writeln(
+    '  // A selected table row: accent 14% over well dark, 12% over surface1 light.',
+  );
+  b.writeln('  static Color rowSelected(CloudyPalette p) {');
+  b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
+  b.writeln('    return Color.alphaBlend(');
+  b.writeln('      p.accent.withValues(alpha: dark ? 0.14 : 0.12),');
+  b.writeln('      dark ? p.well : p.surface1,');
+  b.writeln('    );');
+  b.writeln('  }');
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
+  // Flutter translation of the web type ladder. Size comes from --t-*; height,
+  // weight and tracking port the CSS heading rules (h1..h4) and the draft.
+  // --t-9 (64px) is the display step; its tracking is .page-title's -0.045em
+  // from the web components.css (-0.045 x 64 = -2.88).
+  final steps = [
+    ('xs', 't-1', '1.4', 'w500', null),
+    ('sm', 't-2', '1.5', 'w400', null),
+    ('base', 't-3', '1.55', 'w400', null),
+    ('md', 't-4', '1.55', 'w400', null),
+    ('lg', 't-5', '1.2', 'w500', '-0.20'),
+    ('xl', 't-6', '1.15', 'w600', '-0.52'),
+    ('x2l', 't-7', '1.15', 'w600', '-0.68'),
+    ('x3l', 't-8', '1.1', 'w600', '-1.38'),
+    ('x4l', 't-9', '1.1', 'w600', '-2.88'),
+  ];
+  b.writeln(
+    '/// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,',
+  );
+  b.writeln(
+    '/// unitless height multiplier). letterSpacing is precomputed em x px. Styles',
+  );
+  b.writeln(
+    '/// carry no colour; theme.dart applies the tier colour via TextTheme.',
+  );
+  b.writeln('abstract final class CloudyType {');
+  b.writeln("  static const String sansFamily = 'Onest';");
+  b.writeln("  static const String monoFamily = 'JetBrainsMono';");
+  b.writeln();
+  b.writeln('  // Whole hundreds only; the half-steps are retired.');
+  b.writeln('  static const FontWeight w400 = FontWeight.w400;');
+  b.writeln('  static const FontWeight w500 = FontWeight.w500;');
+  b.writeln('  static const FontWeight w600 = FontWeight.w600;');
+  b.writeln();
+  b.writeln(
+    '  // Equal-width digits for any numeric readout on the proportional sans.',
+  );
+  b.writeln(
+    '  static const List<FontFeature> tnum = [FontFeature.tabularFigures()];',
+  );
+  b.writeln();
+  for (final s in steps) {
+    final size = _px(d[s.$2]!);
+    final tracking = s.$5 == null ? '' : ', letterSpacing: ${s.$5}';
+    b.writeln(
+      '  static const TextStyle ${s.$1} = TextStyle('
+      'fontFamily: sansFamily, fontSize: $size, height: ${s.$3}, fontWeight: ${s.$4}$tracking);',
+    );
+  }
+  b.writeln();
+  b.writeln(
+    '  // Signature: uppercase 11px tracked label. Uppercase the string at the call',
+  );
+  b.writeln('  // site. One tracking value, 0.09em: 0.99 at 11px.');
+  b.writeln(
+    '  static const TextStyle label = TextStyle('
+    'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500, letterSpacing: 0.99);',
+  );
+  b.writeln();
+  b.writeln('  // Field labels are sentence case, not caps.');
+  b.writeln(
+    '  static const TextStyle fieldLabel = TextStyle('
+    'fontFamily: sansFamily, fontSize: 12, height: 1.4, fontWeight: w500);',
+  );
+  b.writeln();
+  b.writeln(
+    '  // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).',
+  );
+  b.writeln(
+    '  static const TextStyle statValue = TextStyle('
+    'fontFamily: monoFamily, fontSize: 26, height: 1, fontWeight: w600, fontFeatures: tnum);',
+  );
+  b.writeln();
+  b.writeln('  // Table numeric cell.');
+  b.writeln(
+    '  static const TextStyle data = TextStyle('
+    'fontFamily: monoFamily, fontSize: 12, height: 1.4, fontWeight: w400, fontFeatures: tnum);',
+  );
+  b.writeln();
+  b.writeln('  // Inline code.');
+  b.writeln(
+    '  static const TextStyle code = TextStyle('
+    'fontFamily: monoFamily, fontSize: 12, height: 1, fontWeight: w400);',
+  );
+  b.writeln();
+  b.writeln('  // Keycap: mono 11px, raised surface, 2px bottom edge.');
+  b.writeln(
+    '  static const TextStyle kbd = TextStyle('
+    'fontFamily: monoFamily, fontSize: 11, height: 1, fontWeight: w500);',
+  );
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitSpace(StringBuffer b, Map<String, String> d) {
+  b.writeln('/// 4px spacing grid.');
+  b.writeln('abstract final class CloudySpace {');
+  const steps = [
+    ('s0', '0'),
+    ('s1', '1'),
+    ('s2', '2'),
+    ('s3', '3'),
+    ('s4', '4'),
+    ('s5', '5'),
+    ('s6', '6'),
+    ('s8', '8'),
+    ('s10', '10'),
+    ('s12', '12'),
+    ('s16', '16'),
+    ('s20', '20'),
+  ];
+  for (final (name, num) in steps) {
+    b.writeln('  static const double $name = ${_px(d['space-$num']!)};');
+  }
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitRadii(StringBuffer b, Map<String, String> d) {
+  b.writeln(
+    '/// Corner radii. 10 is the default; sharp 0 is the opt-in variant.',
+  );
+  b.writeln('abstract final class CloudyRadii {');
+  b.writeln(
+    '  static const double r1 = ${_px(d['r-1']!)}; // controls, default',
+  );
+  b.writeln('  static const double r2 = ${_px(d['r-2']!)}; // cards, menus');
+  b.writeln('  static const double r3 = ${_px(d['r-3']!)}; // modals, sheets');
+  b.writeln('  static const double sharp = 0; // opt-in only');
+  b.writeln(
+    '  static const double pill = ${_px(d['r-pill']!)}; // tags, avatars, toggle tracks only',
+  );
+  b.writeln();
+  b.writeln(
+    '  static const BorderRadius all = BorderRadius.all(Radius.circular(r1));',
+  );
+  b.writeln(
+    '  static const BorderRadius allR2 = BorderRadius.all(Radius.circular(r2));',
+  );
+  b.writeln(
+    '  static const BorderRadius allR3 = BorderRadius.all(Radius.circular(r3));',
+  );
+  b.writeln(
+    '  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));',
+  );
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitControls(StringBuffer b, Map<String, String> d) {
+  b.writeln(
+    '/// Control height ladder and the tap floor. Buttons and inputs share it.',
+  );
+  b.writeln('abstract final class CloudyControls {');
+  b.writeln('  static const double sm = ${_px(d['ctl-sm']!)};');
+  b.writeln('  static const double md = ${_px(d['ctl']!)};');
+  b.writeln(
+    '  static const double lg = ${_px(d['ctl-lg']!)}; // the tap floor',
+  );
+  b.writeln('  static const double minTarget = ${_px(d['ctl-lg']!)};');
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitMotion(StringBuffer b, Map<String, String> d) {
+  final tint = double.parse(d['dur-tint']!.replaceAll('ms', '').trim());
+  final near = double.parse(d['dur-near']!.replaceAll('ms', '').trim());
+  final far = double.parse(d['dur-far']!.replaceAll('ms', '').trim());
+  final cross = double.parse(d['dur-cross']!.replaceAll('ms', '').trim());
+  final slide = double.parse(d['dur-slide']!.replaceAll('ms', '').trim());
+  final stagger = double.parse(d['stagger']!.replaceAll('ms', '').trim());
+  b.writeln(
+    '/// Motion. Durations and easing port 1:1 from the CSS. Duration follows',
+  );
+  b.writeln(
+    '/// distance: tint (no travel), near (under 12px), far (a panel), cross',
+  );
+  b.writeln('/// (the viewport), slide (indicators only). Exits run at 0.6x.');
+  b.writeln('abstract final class CloudyMotion {');
+  b.writeln(
+    '  static const Duration tint = Duration(milliseconds: ${tint.round()}); // colour, opacity, border',
+  );
+  b.writeln(
+    '  static const Duration near = Duration(milliseconds: ${near.round()}); // toasts, popovers, tooltips',
+  );
+  b.writeln(
+    '  static const Duration far = Duration(milliseconds: ${far.round()}); // sheets, panels',
+  );
+  b.writeln(
+    '  static const Duration cross = Duration(milliseconds: ${cross.round()}); // drawer across the viewport',
+  );
+  b.writeln(
+    '  static const Duration slide = Duration(milliseconds: ${slide.round()}); // sliding indicators',
+  );
+  b.writeln(
+    '  static const Duration outTint = Duration(milliseconds: ${(tint * 0.6).round()});',
+  );
+  b.writeln(
+    '  static const Duration outNear = Duration(milliseconds: ${(near * 0.6).round()});',
+  );
+  b.writeln(
+    '  static const Duration outFar = Duration(milliseconds: ${(far * 0.6).round()});',
+  );
+  b.writeln(
+    '  static const Duration stagger = Duration(milliseconds: ${stagger.round()}); // per item, capped at six',
+  );
+  b.writeln();
+  b.writeln(
+    '  static const Cubic standard = ${_cubic(d['ease']!)}; // state changes, exits',
+  );
+  b.writeln(
+    '  static const Cubic easeOut = ${_cubic(d['ease-out']!)}; // entrances, arrivals',
+  );
+  b.writeln(
+    '  static const Cubic slideCurve = Cubic(0, 0.85, 0.35, 1); // the inks',
+  );
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
+  double dim(String v) => double.parse(v.trim());
+  b.writeln(
+    '/// A dimmed icon is a graphic against its surface. Light has less room',
+  );
+  b.writeln('/// under a dim, so it lifts to 0.9; dark keeps 0.7.');
+  b.writeln('abstract final class CloudyIcon {');
+  b.writeln('  static const double dimDark = ${dim(d['icon-dim']!)};');
+  b.writeln('  static const double dimLight = ${dim(l['icon-dim']!)};');
+  b.writeln('}');
+  b.writeln();
+}
+
+void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
+  double lv(Map<String, String> m, String name) =>
+      _parseOklch(name, m[name]!).l;
+  double cv(Map<String, String> m, String name) =>
+      _parseOklch(name, m[name]!).c;
+  b.writeln(
+    '/// oklch -> sRGB with a per-channel clip, the conversion the generator',
+  );
+  b.writeln(
+    '/// uses for every token (matches a headless Chrome canvas readback).',
+  );
+  b.writeln('Color cloudyOklchToColor(double l, double c, double h) {');
+  b.writeln('  final rad = h * math.pi / 180;');
+  b.writeln('  final a = c * math.cos(rad);');
+  b.writeln('  final bb = c * math.sin(rad);');
+  b.writeln('  final lp = l + 0.3963377774 * a + 0.2158037573 * bb;');
+  b.writeln('  final mp = l - 0.1055613458 * a - 0.0638541728 * bb;');
+  b.writeln('  final sp = l - 0.0894841775 * a - 1.2914855480 * bb;');
+  b.writeln('  final lm = lp * lp * lp;');
+  b.writeln('  final mm = mp * mp * mp;');
+  b.writeln('  final sm = sp * sp * sp;');
+  b.writeln('  return Color.fromARGB(');
+  b.writeln('    255,');
+  b.writeln(
+    '    _srgbLevel(4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm),',
+  );
+  b.writeln(
+    '    _srgbLevel(-1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm),',
+  );
+  b.writeln(
+    '    _srgbLevel(-0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm),',
+  );
+  b.writeln('  );');
+  b.writeln('}');
+  b.writeln();
+  b.writeln('int _srgbLevel(double lin) {');
+  b.writeln('  final v = lin.clamp(0.0, 1.0);');
+  b.writeln('  final e = v <= 0.0031308');
+  b.writeln('      ? 12.92 * v');
+  b.writeln('      : 1.055 * math.pow(v, 1 / 2.4) - 0.055;');
+  b.writeln('  return (e * 255).round();');
+  b.writeln('}');
+  b.writeln();
+  b.writeln(
+    '/// sRGB -> oklch hue (degrees), the inverse of [cloudyOklchToColor]. The',
+  );
+  b.writeln(
+    "/// dynamic-colour switch reads the wallpaper's hue in the accent's oklch",
+  );
+  b.writeln(
+    '/// space with it (dynamic_color exposes a CAM16 hue, a different scale).',
+  );
+  b.writeln('double cloudyColorHue(Color color) {');
+  b.writeln('  final r = _linearize(color.r);');
+  b.writeln('  final g = _linearize(color.g);');
+  b.writeln('  final b = _linearize(color.b);');
+  b.writeln(
+    '  final l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;',
+  );
+  b.writeln(
+    '  final m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;',
+  );
+  b.writeln(
+    '  final s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;',
+  );
+  b.writeln('  final lp = math.pow(l, 1 / 3);');
+  b.writeln('  final mp = math.pow(m, 1 / 3);');
+  b.writeln('  final sp = math.pow(s, 1 / 3);');
+  b.writeln(
+    '  final a = 1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp;',
+  );
+  b.writeln(
+    '  final bb = 0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp;',
+  );
+  b.writeln('  return math.atan2(bb, a) * 180 / math.pi;');
+  b.writeln('}');
+  b.writeln();
+  b.writeln('double _linearize(double v) =>');
+  b.writeln('    v <= 0.04045');
+  b.writeln('    ? v / 12.92');
+  b.writeln('    : math.pow((v + 0.055) / 1.055, 2.4).toDouble();');
+  b.writeln();
+  b.writeln(
+    "/// The accent role's oklch lightness and chroma per tier, per brightness,",
+  );
+  b.writeln(
+    '/// read from the web --accent* tokens. The dynamic-colour switch re-derives',
+  );
+  b.writeln(
+    "/// each tier at the wallpaper's hue with these, so every tier keeps the",
+  );
+  b.writeln('/// contrast the sapphire ladder measures.');
+  b.writeln('@immutable');
+  b.writeln('class CloudyAccentTone {');
+  b.writeln('  const CloudyAccentTone({');
+  b.writeln('    required this.accentL,');
+  b.writeln('    required this.accentC,');
+  b.writeln('    required this.hoverL,');
+  b.writeln('    required this.hoverC,');
+  b.writeln('    required this.pressL,');
+  b.writeln('    required this.pressC,');
+  b.writeln('    required this.textL,');
+  b.writeln('    required this.textC,');
+  b.writeln('  });');
+  b.writeln();
+  b.writeln('  final double accentL;');
+  b.writeln('  final double accentC;');
+  b.writeln('  final double hoverL;');
+  b.writeln('  final double hoverC;');
+  b.writeln('  final double pressL;');
+  b.writeln('  final double pressC;');
+  b.writeln('  final double textL;');
+  b.writeln('  final double textC;');
+  b.writeln('}');
+  b.writeln();
+  b.writeln('/// Dark (Mocha) accent tiers.');
+  b.writeln('const CloudyAccentTone cloudyAccentDark = CloudyAccentTone(');
+  b.writeln('  accentL: ${lv(d, 'accent')},');
+  b.writeln('  accentC: ${cv(d, 'accent')},');
+  b.writeln('  hoverL: ${lv(d, 'accent-hover')},');
+  b.writeln('  hoverC: ${cv(d, 'accent-hover')},');
+  b.writeln('  pressL: ${lv(d, 'accent-press')},');
+  b.writeln('  pressC: ${cv(d, 'accent-press')},');
+  b.writeln('  textL: ${lv(d, 'accent-text')},');
+  b.writeln('  textC: ${cv(d, 'accent-text')},');
+  b.writeln(');');
+  b.writeln();
+  b.writeln('/// Light (Latte) accent tiers.');
+  b.writeln('const CloudyAccentTone cloudyAccentLight = CloudyAccentTone(');
+  b.writeln('  accentL: ${lv(l, 'accent')},');
+  b.writeln('  accentC: ${cv(l, 'accent')},');
+  b.writeln('  hoverL: ${lv(l, 'accent-hover')},');
+  b.writeln('  hoverC: ${cv(l, 'accent-hover')},');
+  b.writeln('  pressL: ${lv(l, 'accent-press')},');
+  b.writeln('  pressC: ${cv(l, 'accent-press')},');
+  b.writeln('  textL: ${lv(l, 'accent-text')},');
+  b.writeln('  textC: ${cv(l, 'accent-text')},');
+  b.writeln(');');
+  b.writeln();
+}
+
+void _emitCat(StringBuffer b, Map<String, String> d, Map<String, String> l) {
+  b.writeln(
+    '/// The categorical and per-language palettes (tags, dots, syntax,',
+  );
+  b.writeln(
+    '/// multi-series charts). Two const instances live at the bottom.',
+  );
+  b.writeln('@immutable');
+  b.writeln('class CloudyCat {');
+  b.writeln('  const CloudyCat({');
+  for (final f in _catFields) {
+    b.writeln('    required this.$f,');
+  }
+  b.writeln('  });');
+  b.writeln();
+  for (final f in _catFields) {
+    b.writeln('  final Color $f;');
+  }
+  b.writeln('}');
+  b.writeln();
+  b.writeln('/// Dark (Mocha) categorical palette.');
+  b.writeln('const CloudyCat cloudyCatDark = CloudyCat(');
+  for (final f in _catFields) {
+    b.writeln('  $f: ${_colorExpr('cat-$f', d['cat-$f']!)},');
+  }
+  b.writeln(');');
+  b.writeln();
+  b.writeln('/// Light (Latte) categorical palette.');
+  b.writeln('const CloudyCat cloudyCatLight = CloudyCat(');
+  for (final f in _catFields) {
+    b.writeln('  $f: ${_colorExpr('cat-$f', l['cat-$f']!)},');
+  }
+  b.writeln(');');
+  b.writeln();
+}

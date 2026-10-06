@@ -1,0 +1,323 @@
+// design system theme: maps tokens onto ThemeData and neutralizes Material
+// defaults (ink splash, tonal-elevation overlay, drop shadow).
+import 'dart:async';
+
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:material_ui/material_ui.dart';
+
+/// Carries palette tokens Material's ColorScheme cannot express. Read via
+/// CloudyTokens.of(context). Only the palette varies by brightness, so only it
+/// lerps on a theme switch; sizes/radii/motion stay const (see tokens.dart).
+@immutable
+class CloudyTokens extends ThemeExtension<CloudyTokens> {
+  // The ThemeExtension contract is `const X(this.field)`; a primary constructor
+  // cannot express the const constructor an extension needs.
+  /// Constructs a [CloudyTokens] carrying [palette].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyTokens(this.palette);
+
+  /// The palette this extension carries.
+  final CloudyPalette palette;
+
+  /// Reads the [CloudyTokens] extension off [context].
+  static CloudyTokens of(BuildContext context) =>
+      Theme.of(context).extension<CloudyTokens>()!;
+
+  @override
+  CloudyTokens copyWith({CloudyPalette? palette}) =>
+      CloudyTokens(palette ?? this.palette);
+
+  @override
+  CloudyTokens lerp(covariant ThemeExtension<CloudyTokens>? other, double t) {
+    if (other is! CloudyTokens) return this;
+    return CloudyTokens(CloudyPalette.lerp(palette, other.palette, t));
+  }
+}
+
+/// Build the theme for one brightness. Dark (Mocha) is the intended default.
+///
+/// [hue] is the opt-in dynamic colour switch: when set, the wallpaper's oklch
+/// hue takes the accent role, each accent tier re-derived at that hue with the
+/// web's own oklch lightness and chroma (keeps the sapphire ladder's contrast).
+/// When null, the const sapphire palette applies.
+ThemeData buildCloudyTheme({
+  Brightness brightness = Brightness.dark,
+  double? hue,
+}) {
+  final base = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
+  final p = hue == null ? base : _accentFromHue(base, hue, brightness);
+
+  return ThemeData(
+    brightness: brightness,
+    colorScheme: _scheme(p, brightness),
+    extensions: <ThemeExtension<dynamic>>[CloudyTokens(p)],
+    textTheme: _textTheme(p),
+    fontFamily: CloudyType.sansFamily,
+    scaffoldBackgroundColor: p.bg,
+    canvasColor: p.bg,
+    dividerColor: p.line,
+    // Kill Material ink. Custom widgets carry their own pressed/hover state.
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: Colors.transparent,
+    hoverColor: Colors.transparent,
+    iconTheme: IconThemeData(color: p.text3, size: 18),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.accent,
+      selectionColor: p.accentQuiet,
+      selectionHandleColor: p.accent,
+    ),
+    // Inputs sit below the page plane on well, radius 10, accent focus.
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: p.well,
+      hintStyle: CloudyType.base.copyWith(color: p.text4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: CloudyRadii.all,
+        borderSide: BorderSide(color: p.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: CloudyRadii.all,
+        borderSide: BorderSide(color: p.line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: CloudyRadii.all,
+        borderSide: BorderSide(color: p.accent, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: CloudyRadii.all,
+        borderSide: BorderSide(color: p.danger),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: CloudyRadii.all,
+        borderSide: BorderSide(color: p.danger, width: 1.5),
+      ),
+    ),
+    // Toasts are the one floating surface that earns the float shadow; the
+    // theme carries the shape and the tone.
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: p.surface1,
+      elevation: 0,
+      contentTextStyle: CloudyType.base.copyWith(color: p.text),
+      shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
+    ),
+    // Dialogs and sheets: raised tone, r3 corners, no Material shadow.
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.surface1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR3),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.surface1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(CloudyRadii.r3),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Re-derives the accent role at [hue] (an oklch hue in degrees) with the
+/// web's own oklch chroma per tier, through the generator's clip conversion.
+/// Lightness is the free variable: each tier starts at the web's sapphire
+/// lightness and steps away from its surfaces (darker in light, lighter in
+/// dark) in 0.005 steps, only as far as needed, until it clears its floor, so
+/// every wallpaper hue keeps the sapphire ladder's contrast. `onAccent` stays
+/// the const neutral: it is the on-colour, not the wallpaper hue.
+CloudyPalette _accentFromHue(
+  CloudyPalette base,
+  double hue,
+  Brightness brightness,
+) {
+  final dark = brightness == Brightness.dark;
+  final t = dark ? cloudyAccentDark : cloudyAccentLight;
+  final accentL = _tierL(t.accentL, t.accentC, hue, base, dark, isText: false);
+  final hoverL = _tierL(t.hoverL, t.hoverC, hue, base, dark, isText: false);
+  final pressL = _tierL(t.pressL, t.pressC, hue, base, dark, isText: false);
+  final textL = _tierL(t.textL, t.textC, hue, base, dark, isText: true);
+  final accent = cloudyOklchToColor(accentL, t.accentC, hue);
+  return base.copyWith(
+    accent: accent,
+    accentHover: cloudyOklchToColor(hoverL, t.hoverC, hue),
+    accentPress: cloudyOklchToColor(pressL, t.pressC, hue),
+    accentText: cloudyOklchToColor(textL, t.textC, hue),
+    accentQuiet: accent.withValues(alpha: dark ? 0.16 : 0.12),
+    accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
+    accentGlow: BoxShadow(
+      color: accent.withValues(alpha: dark ? 0.55 : 0.30),
+      blurRadius: 10,
+    ),
+  );
+}
+
+/// Steps [l] away from the theme's surfaces in 0.005 increments until the tier
+/// clears its floor: for a text tier, 4.5:1 on every surface it sits on; for a
+/// fill tier, its on-colour clears 4.5:1 on it. Sapphire tiers already clear,
+/// so the sapphire lightness comes back unchanged.
+double _tierL(
+  double l,
+  double c,
+  double hue,
+  CloudyPalette base,
+  bool dark, {
+  required bool isText,
+}) {
+  final step = dark ? 0.005 : -0.005;
+  var cur = l;
+  while (!_clears(cloudyOklchToColor(cur, c, hue), base, isText)) {
+    cur += step;
+    if (cur <= 0.0 || cur >= 1.0) break;
+  }
+  return cur;
+}
+
+/// Whether [color] clears its floor. A text tier clears 4.5:1 on the seven
+/// surfaces it sits on (the pressed `surface3` is a fill state, not a text
+/// ground); a fill tier clears when [CloudyPalette.onAccent] reads 4.5:1 on it.
+bool _clears(Color color, CloudyPalette base, bool isText) {
+  if (!isText) return _contrast(base.onAccent, color) >= 4.5;
+  final surfaces = [
+    base.bg,
+    base.surface1,
+    base.surface2,
+    base.well,
+    base.skyPeak,
+    base.skyMid,
+    base.bandAccent,
+  ];
+  return surfaces.every((s) => _contrast(color, s) >= 4.5);
+}
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
+  brightness: brightness,
+  primary: p.accent,
+  onPrimary: p.onAccent,
+  primaryContainer: p.accentQuiet,
+  onPrimaryContainer: p.accentText,
+  // Orange is annotation-only (never a fill), so the web ships no on-colour
+  // for it; onSecondary reuses the neutral onAccent, which nothing paints.
+  secondary: p.accent2,
+  onSecondary: p.onAccent,
+  secondaryContainer: p.accent2.withValues(alpha: 0.14),
+  onSecondaryContainer: p.accent2,
+  tertiary: p.accent, // info folds into the accent
+  onTertiary: p.onAccent,
+  error: p.danger,
+  onError: p.onDanger,
+  errorContainer: p.danger.withValues(alpha: 0.14),
+  onErrorContainer: p.danger,
+  surface: p.bg,
+  onSurface: p.text,
+  onSurfaceVariant: p.text3,
+  surfaceDim: p.well,
+  surfaceBright: p.surface2,
+  surfaceContainerLowest: p.well,
+  surfaceContainerLow: p.bg,
+  surfaceContainer: p.surface1,
+  surfaceContainerHigh: p.surface2,
+  surfaceContainerHighest: p.surface3,
+  outline: p.line,
+  outlineVariant: p.lineSoft,
+  shadow: const Color(0xFF000000),
+  // Transparent surfaceTint removes the M3 tonal-elevation overlay globally
+  // (AppBar scroll tint, Card, Drawer, sheets). Elevation stays tone plus
+  // the measured coats.
+  surfaceTint: Colors.transparent,
+);
+
+TextTheme _textTheme(CloudyPalette p) {
+  TextStyle t(TextStyle s, [Color? color]) =>
+      s.copyWith(color: color ?? p.text);
+  return TextTheme(
+    displayLarge: t(CloudyType.x4l),
+    displayMedium: t(CloudyType.x3l),
+    headlineLarge: t(CloudyType.x2l),
+    headlineMedium: t(CloudyType.xl),
+    titleLarge: t(CloudyType.xl),
+    titleMedium: t(CloudyType.lg),
+    titleSmall: t(CloudyType.md),
+    bodyLarge: t(CloudyType.md),
+    bodyMedium: t(CloudyType.base),
+    bodySmall: t(CloudyType.sm, p.text3),
+    labelLarge: t(CloudyType.base),
+    labelMedium: t(CloudyType.label, p.text3),
+    labelSmall: t(CloudyType.fieldLabel, p.text3),
+  );
+}
+
+/// The one dynamic-colour switch. Only on Android, with [useDynamicColor] on
+/// and a wallpaper palette present, does the wallpaper's hue take the accent
+/// role (each tier re-derived at that hue with the sapphire ladder's lightness
+/// and chroma). Everywhere else — switch off, a non-Android platform, or no
+/// palette — the accent stays sapphire.
+class CloudyThemeBuilder extends StatefulWidget {
+  /// Constructs a [CloudyThemeBuilder].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyThemeBuilder({
+    required this.builder,
+    super.key,
+    this.useDynamicColor = false,
+    this.brightness = Brightness.dark,
+  });
+
+  /// Whether the Android wallpaper hue takes the accent role.
+  final bool useDynamicColor;
+
+  /// The brightness of the built theme.
+  final Brightness brightness;
+
+  /// Builds the child from the theme.
+  final Widget Function(BuildContext context, ThemeData theme) builder;
+
+  @override
+  State<CloudyThemeBuilder> createState() => _CloudyThemeBuilderState();
+}
+
+class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
+  double? _hue;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    if (!widget.useDynamicColor) return;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    // The wallpaper hue is only reachable through dynamic_color's CorePalette
+    // (deprecated type): DynamicColorBuilder yields only an already-derived
+    // ColorScheme, which the ruling forbids re-seeding. We read the primary
+    // colour at tone 50 and take its oklch hue with the generator's inverse.
+    final palette = await DynamicColorPlugin.getCorePalette();
+    if (!mounted) return;
+    if (palette == null) return;
+    final argb = palette.primary.get(50);
+    setState(() => _hue = cloudyColorHue(Color(argb)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.builder(
+      context,
+      buildCloudyTheme(brightness: widget.brightness, hue: _hue),
+    );
+  }
+}

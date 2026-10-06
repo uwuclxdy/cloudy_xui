@@ -1,5 +1,10 @@
 import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
+export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
+
+export 'src/theme.dart';
+export 'src/tokens.dart';
+
 /// The cloudy_xui plugin.
 class CloudyXui {
   /// Returns the host platform's OS version.

@@ -1,0 +1,472 @@
+// Hex pins for every generated token colour.
+//
+// Independent source: a headless Chrome canvas readback — fillStyle set to the
+// css oklch value, getImageData read back — the web's own renderer, never the
+// generator's converter.
+//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
+//     --dump-dom file:///mnt/scratch/mix-r2/x2-r2/probe.html
+//   Chrome 154.0.8037.97
+// Every colour matches Chrome to the level except three one-level Skia
+// color-management artifacts: light chart series 4 (Chrome paints
+// oklch(0.50 0.135 150) as #077736, the standard route yields #087736), dark
+// cat qml (Chrome #43A51D vs standard #44A51D), and light cat vue (Chrome
+// #049460 vs standard #049360). The generator ships the standard route's value
+// for each; the cat pins below carry a comment where they diverge.
+import 'dart:io';
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final mocha = <(String, Object, Object)>[
+    ('well', cloudyMocha.well, const Color(0xFF171923)),
+    ('bg', cloudyMocha.bg, const Color(0xFF20222E)),
+    ('surface1', cloudyMocha.surface1, const Color(0xFF2B2D3A)),
+    ('surface2', cloudyMocha.surface2, const Color(0xFF363847)),
+    ('surface3', cloudyMocha.surface3, const Color(0xFF434555)),
+    ('line', cloudyMocha.line, const Color(0xFF363847)),
+    ('lineSoft', cloudyMocha.lineSoft, const Color(0xFF2E2F3C)),
+    ('text', cloudyMocha.text, const Color(0xFFDADCF2)),
+    ('text2', cloudyMocha.text2, const Color(0xFFB9BCD1)),
+    ('text3', cloudyMocha.text3, const Color(0xFFA0A3B8)),
+    ('text4', cloudyMocha.text4, const Color(0xFF9497AB)),
+    ('skyPeak', cloudyMocha.skyPeak, const Color(0xFF203043)),
+    ('skyMid', cloudyMocha.skyMid, const Color(0xFF202838)),
+    ('bandAccent', cloudyMocha.bandAccent, const Color(0xFF0B283B)),
+    ('accent', cloudyMocha.accent, const Color(0xFF68BBEF)),
+    ('accentHover', cloudyMocha.accentHover, const Color(0xFF77CFFF)),
+    ('accentPress', cloudyMocha.accentPress, const Color(0xFF59A8D8)),
+    ('accentText', cloudyMocha.accentText, const Color(0xFF77CFFF)),
+    ('accentQuiet', cloudyMocha.accentQuiet, const Color(0x2968BBEF)),
+    ('accentLine', cloudyMocha.accentLine, const Color(0x6168BBEF)),
+    ('onAccent', cloudyMocha.onAccent, const Color(0xFF191A24)),
+    ('accent2', cloudyMocha.accent2, const Color(0xFFE88761)),
+    ('success', cloudyMocha.success, const Color(0xFF7CD591)),
+    ('warning', cloudyMocha.warning, const Color(0xFFE6C873)),
+    ('danger', cloudyMocha.danger, const Color(0xFFEF7D88)),
+    ('onDanger', cloudyMocha.onDanger, const Color(0xFF231718)),
+    ('backdrop', cloudyMocha.backdrop, const Color(0xA80B0C16)),
+    ('litEdge', cloudyMocha.litEdge.top.color, const Color(0x16FFFFFF)),
+    ('litEdge2', cloudyMocha.litEdge2.top.color, const Color(0x1AFFFFFF)),
+  ];
+  for (final (name, actual, expected) in mocha) {
+    test('mocha $name', () => expect(actual, expected));
+  }
+
+  test('mocha chartSeries', () {
+    expect(cloudyMocha.chartSeries, const [
+      Color(0xFF55A8DB),
+      Color(0xFFE88761),
+      Color(0xFFC6A7EB),
+      Color(0xFF73C385),
+    ]);
+  });
+
+  test('mocha accentGlow', () {
+    expect(
+      cloudyMocha.accentGlow,
+      const BoxShadow(color: Color(0x8C68BBEF), blurRadius: 10),
+    );
+  });
+
+  test('mocha elevation coats', () {
+    expect(cloudyMocha.elev1, const [
+      BoxShadow(
+        color: Color(0xB803040D),
+        offset: Offset(0, 1),
+        blurRadius: 2,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0xA803040D),
+        offset: Offset(0, 2),
+        blurRadius: 4,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x9903040D),
+        offset: Offset(0, 4),
+        blurRadius: 8,
+        spreadRadius: -4,
+      ),
+    ]);
+    expect(cloudyMocha.elev2, const [
+      BoxShadow(
+        color: Color(0xA803040D),
+        offset: Offset(0, 1),
+        blurRadius: 2,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x9E03040D),
+        offset: Offset(0, 4),
+        blurRadius: 8,
+        spreadRadius: -2,
+      ),
+      BoxShadow(
+        color: Color(0x9403040D),
+        offset: Offset(0, 10),
+        blurRadius: 18,
+        spreadRadius: -8,
+      ),
+    ]);
+    expect(cloudyMocha.elevFloat, const [
+      BoxShadow(
+        color: Color(0xB8020207),
+        offset: Offset(0, 2),
+        blurRadius: 4,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0xAD020207),
+        offset: Offset(0, 6),
+        blurRadius: 12,
+        spreadRadius: -3,
+      ),
+      BoxShadow(
+        color: Color(0xA8020207),
+        offset: Offset(0, 14),
+        blurRadius: 22,
+        spreadRadius: -10,
+      ),
+    ]);
+  });
+
+  test('mocha rim', () {
+    expect(cloudyMocha.rim.begin, Alignment.topCenter);
+    expect(cloudyMocha.rim.end, Alignment.bottomCenter);
+    expect(cloudyMocha.rim.colors, const [
+      Color(0x29FFFFFF),
+      Color(0x0FFFFFFF),
+      Color(0x00FFFFFF),
+    ]);
+    expect(cloudyMocha.rim.stops, [0.0, 0.36, 0.72]);
+  });
+
+  final latte = <(String, Object, Object)>[
+    ('well', cloudyLatte.well, const Color(0xFFE4E6EC)),
+    ('bg', cloudyLatte.bg, const Color(0xFFEFF0F4)),
+    ('surface1', cloudyLatte.surface1, const Color(0xFFFDFDFF)),
+    ('surface2', cloudyLatte.surface2, const Color(0xFFE8E9EF)),
+    ('surface3', cloudyLatte.surface3, const Color(0xFFDDDFE6)),
+    ('line', cloudyLatte.line, const Color(0xFFD8DAE3)),
+    ('lineSoft', cloudyLatte.lineSoft, const Color(0xFFE2E4EB)),
+    ('text', cloudyLatte.text, const Color(0xFF2B2D38)),
+    ('text2', cloudyLatte.text2, const Color(0xFF4A4C58)),
+    ('text3', cloudyLatte.text3, const Color(0xFF60636E)),
+    ('text4', cloudyLatte.text4, const Color(0xFF656771)),
+    ('skyPeak', cloudyLatte.skyPeak, const Color(0xFFF9FEFF)),
+    ('skyMid', cloudyLatte.skyMid, const Color(0xFFF4F7FC)),
+    ('bandAccent', cloudyLatte.bandAccent, const Color(0xFFD6EBFA)),
+    ('accent', cloudyLatte.accent, const Color(0xFF007AB9)),
+    ('accentHover', cloudyLatte.accentHover, const Color(0xFF0068A3)),
+    ('accentPress', cloudyLatte.accentPress, const Color(0xFF00598E)),
+    ('accentText', cloudyLatte.accentText, const Color(0xFF006BA4)),
+    ('accentQuiet', cloudyLatte.accentQuiet, const Color(0x1F007AB9)),
+    ('accentLine', cloudyLatte.accentLine, const Color(0x57007AB9)),
+    ('onAccent', cloudyLatte.onAccent, const Color(0xFFFCFEFF)),
+    ('accent2', cloudyLatte.accent2, const Color(0xFFAC430E)),
+    ('success', cloudyLatte.success, const Color(0xFF00792F)),
+    ('warning', cloudyLatte.warning, const Color(0xFF805E00)),
+    ('danger', cloudyLatte.danger, const Color(0xFFBD1F44)),
+    ('onDanger', cloudyLatte.onDanger, const Color(0xFFFFFDFD)),
+    ('backdrop', cloudyLatte.backdrop, const Color(0x52525561)),
+    ('litEdge', cloudyLatte.litEdge.bottom.color, const Color(0x206C7184)),
+    ('litEdge2', cloudyLatte.litEdge2.bottom.color, const Color(0x256C7184)),
+  ];
+  for (final (name, actual, expected) in latte) {
+    test('latte $name', () => expect(actual, expected));
+  }
+
+  test('latte chartSeries', () {
+    expect(cloudyLatte.chartSeries, const [
+      Color(0xFF036B9A),
+      Color(0xFFAC430E),
+      Color(0xFF8656B7),
+      Color(0xFF087736), // Chrome paints #077736; see the file header.
+    ]);
+  });
+
+  test('latte accentGlow', () {
+    expect(
+      cloudyLatte.accentGlow,
+      const BoxShadow(color: Color(0x4D007AB9), blurRadius: 10),
+    );
+  });
+
+  test('latte elevation coats', () {
+    expect(cloudyLatte.elev1, const [
+      BoxShadow(
+        color: Color(0x426C7184),
+        offset: Offset(0, 1),
+        blurRadius: 2,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x3B6C7184),
+        offset: Offset(0, 2),
+        blurRadius: 4,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x366C7184),
+        offset: Offset(0, 4),
+        blurRadius: 8,
+        spreadRadius: -4,
+      ),
+    ]);
+    expect(cloudyLatte.elev2, const [
+      BoxShadow(
+        color: Color(0x3D6C7184),
+        offset: Offset(0, 1),
+        blurRadius: 2,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x366C7184),
+        offset: Offset(0, 4),
+        blurRadius: 8,
+        spreadRadius: -2,
+      ),
+      BoxShadow(
+        color: Color(0x306C7184),
+        offset: Offset(0, 10),
+        blurRadius: 18,
+        spreadRadius: -8,
+      ),
+    ]);
+    expect(cloudyLatte.elevFloat, const [
+      BoxShadow(
+        color: Color(0x426C7184),
+        offset: Offset(0, 2),
+        blurRadius: 4,
+        spreadRadius: -1,
+      ),
+      BoxShadow(
+        color: Color(0x3B6C7184),
+        offset: Offset(0, 6),
+        blurRadius: 12,
+        spreadRadius: -3,
+      ),
+      BoxShadow(
+        color: Color(0x366C7184),
+        offset: Offset(0, 14),
+        blurRadius: 22,
+        spreadRadius: -10,
+      ),
+    ]);
+  });
+
+  test('latte rim', () {
+    expect(cloudyLatte.rim.begin, Alignment.bottomCenter);
+    expect(cloudyLatte.rim.end, Alignment.topCenter);
+    expect(cloudyLatte.rim.colors, const [
+      Color(0x386C7184),
+      Color(0x146C7184),
+      Color(0x006C7184),
+    ]);
+    expect(cloudyLatte.rim.stops, [0.0, 0.36, 0.72]);
+  });
+
+  test('lit-edge level counts are the painted deltas', () {
+    // 18 / 21 sRGB levels, computed by the generator from alpha over surface1.
+    expect(cloudyMocha.litEdge.top.color.a, closeTo(0.085, 0.002));
+    expect(cloudyMocha.litEdge2.top.color.a, closeTo(0.100, 0.002));
+    expect(cloudyLatte.litEdge.bottom.color.a, closeTo(0.125, 0.002));
+    expect(cloudyLatte.litEdge2.bottom.color.a, closeTo(0.145, 0.002));
+  });
+
+  test('type ladder tops at the 64px display step', () {
+    expect(CloudyType.xs.fontSize, 11);
+    expect(CloudyType.sm.fontSize, 12);
+    expect(CloudyType.base.fontSize, 14);
+    expect(CloudyType.md.fontSize, 16);
+    expect(CloudyType.lg.fontSize, 20);
+    expect(CloudyType.xl.fontSize, 26);
+    expect(CloudyType.x2l.fontSize, 34);
+    expect(CloudyType.x3l.fontSize, 46);
+    expect(CloudyType.x4l.fontSize, 64);
+    // -0.045em from the web components.css .page-title rule.
+    expect(CloudyType.x4l.letterSpacing, -2.88);
+  });
+
+  test('icon dim is per brightness', () {
+    expect(CloudyIcon.dimDark, 0.7);
+    expect(CloudyIcon.dimLight, 0.9);
+  });
+
+  test('no glass / retired on-colour identifiers survive', () {
+    for (final path in ['lib/src/tokens.dart', 'lib/src/theme.dart']) {
+      final src = File(path).readAsStringSync().toLowerCase();
+      for (final banned in [
+        'glass',
+        'onsuccess',
+        'onwarning',
+        'onaccent2',
+        'backdropfilter',
+      ]) {
+        expect(src.contains(banned), isFalse, reason: '$banned found in $path');
+      }
+    }
+  });
+  test('categorical and language palettes match Chrome', () {
+    final dark = <String, Object>{
+      'rosewater': cloudyCatDark.rosewater,
+      'flamingo': cloudyCatDark.flamingo,
+      'pink': cloudyCatDark.pink,
+      'mauve': cloudyCatDark.mauve,
+      'red': cloudyCatDark.red,
+      'maroon': cloudyCatDark.maroon,
+      'peach': cloudyCatDark.peach,
+      'yellow': cloudyCatDark.yellow,
+      'green': cloudyCatDark.green,
+      'teal': cloudyCatDark.teal,
+      'sky': cloudyCatDark.sky,
+      'sapphire': cloudyCatDark.sapphire,
+      'blue': cloudyCatDark.blue,
+      'lavender': cloudyCatDark.lavender,
+      'rust': cloudyCatDark.rust,
+      'javascript': cloudyCatDark.javascript,
+      'typescript': cloudyCatDark.typescript,
+      'python': cloudyCatDark.python,
+      'csharp': cloudyCatDark.csharp,
+      'java': cloudyCatDark.java,
+      'go': cloudyCatDark.go,
+      'html': cloudyCatDark.html,
+      'css': cloudyCatDark.css,
+      'shell': cloudyCatDark.shell,
+      'php': cloudyCatDark.php,
+      'kotlin': cloudyCatDark.kotlin,
+      'qml': cloudyCatDark.qml,
+      'c': cloudyCatDark.c,
+      'cpp': cloudyCatDark.cpp,
+      'vue': cloudyCatDark.vue,
+      'svelte': cloudyCatDark.svelte,
+      'lua': cloudyCatDark.lua,
+      'nix': cloudyCatDark.nix,
+      'dockerfile': cloudyCatDark.dockerfile,
+      'makefile': cloudyCatDark.makefile,
+    };
+    final light = <String, Object>{
+      'rosewater': cloudyCatLight.rosewater,
+      'flamingo': cloudyCatLight.flamingo,
+      'pink': cloudyCatLight.pink,
+      'mauve': cloudyCatLight.mauve,
+      'red': cloudyCatLight.red,
+      'maroon': cloudyCatLight.maroon,
+      'peach': cloudyCatLight.peach,
+      'yellow': cloudyCatLight.yellow,
+      'green': cloudyCatLight.green,
+      'teal': cloudyCatLight.teal,
+      'sky': cloudyCatLight.sky,
+      'sapphire': cloudyCatLight.sapphire,
+      'blue': cloudyCatLight.blue,
+      'lavender': cloudyCatLight.lavender,
+      'rust': cloudyCatLight.rust,
+      'javascript': cloudyCatLight.javascript,
+      'typescript': cloudyCatLight.typescript,
+      'python': cloudyCatLight.python,
+      'csharp': cloudyCatLight.csharp,
+      'java': cloudyCatLight.java,
+      'go': cloudyCatLight.go,
+      'html': cloudyCatLight.html,
+      'css': cloudyCatLight.css,
+      'shell': cloudyCatLight.shell,
+      'php': cloudyCatLight.php,
+      'kotlin': cloudyCatLight.kotlin,
+      'qml': cloudyCatLight.qml,
+      'c': cloudyCatLight.c,
+      'cpp': cloudyCatLight.cpp,
+      'vue': cloudyCatLight.vue,
+      'svelte': cloudyCatLight.svelte,
+      'lua': cloudyCatLight.lua,
+      'nix': cloudyCatLight.nix,
+      'dockerfile': cloudyCatLight.dockerfile,
+      'makefile': cloudyCatLight.makefile,
+    };
+    final expected = <String, String>{
+      'dark rosewater': '#F5E0DC',
+      'dark flamingo': '#F2CDCD',
+      'dark pink': '#F5C2E7',
+      'dark mauve': '#CBA6F7',
+      'dark red': '#F38BA8',
+      'dark maroon': '#EBA0AC',
+      'dark peach': '#FAB387',
+      'dark yellow': '#F8E2AF',
+      'dark green': '#A6E3A2',
+      'dark teal': '#94E2D5',
+      'dark sky': '#89DCEB',
+      'dark sapphire': '#75C7EC',
+      'dark blue': '#89B4FA',
+      'dark lavender': '#B4BEFE',
+      'dark rust': '#DEA585',
+      'dark javascript': '#F1E059',
+      'dark typescript': '#3A8297',
+      'dark python': '#417DB1',
+      'dark csharp': '#238C0B',
+      'dark java': '#B0721A',
+      'dark go': '#04ADD8',
+      'dark html': '#E34C25',
+      'dark css': '#856DB0',
+      'dark shell': '#8AE050',
+      'dark php': '#6776B0',
+      'dark kotlin': '#A97BFF',
+      'dark qml': '#44A51D', // Chrome paints #43A51D; see the file header.
+      'dark c': '#767885',
+      'dark cpp': '#F34B7D',
+      'dark vue': '#43B882',
+      'dark svelte': '#FF3E03',
+      'dark lua': '#4072E9',
+      'dark nix': '#7E7EFF',
+      'dark dockerfile': '#667D84',
+      'dark makefile': '#50872A',
+      'light rosewater': '#DC8A78',
+      'light flamingo': '#DD7878',
+      'light pink': '#EA76CC',
+      'light mauve': '#8839EF',
+      'light red': '#D20E38',
+      'light maroon': '#E64554',
+      'light peach': '#FE6410',
+      'light yellow': '#DF8E1E',
+      'light green': '#42A029',
+      'light teal': '#179299',
+      'light sky': '#00A5E5',
+      'light sapphire': '#209FB5',
+      'light blue': '#1D66F5',
+      'light lavender': '#7287FD',
+      'light rust': '#AA7555',
+      'light javascript': '#938100',
+      'light typescript': '#2B7489',
+      'light python': '#3672A5',
+      'light csharp': '#1B8600',
+      'light java': '#B0721A',
+      'light go': '#008BB5',
+      'light html': '#E34C25',
+      'light css': '#563D7C',
+      'light shell': '#409300',
+      'light php': '#4F5D95',
+      'light kotlin': '#9567E9',
+      'light qml': '#319400',
+      'light c': '#535461',
+      'light cpp': '#E73F73',
+      'light vue': '#049360', // Chrome paints #049460; see the file header.
+      'light svelte': '#F63300',
+      'light lua': '#000080',
+      'light nix': '#7371F1',
+      'light dockerfile': '#384D54',
+      'light makefile': '#427819',
+    };
+    expect(dark.length, 35);
+    expect(light.length, 35);
+    for (final entry in expected.entries) {
+      final [which, name] = entry.key.split(' ');
+      final actual = which == 'dark' ? dark[name]! : light[name]!;
+      expect(
+        actual,
+        Color(int.parse('FF${entry.value.substring(1)}', radix: 16)),
+        reason: entry.key,
+      );
+    }
+  });
+}

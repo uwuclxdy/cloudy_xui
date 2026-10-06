@@ -1,6 +1,5 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/cloudy_xui_method_channel.dart';
-import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
