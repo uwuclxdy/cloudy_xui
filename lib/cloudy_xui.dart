@@ -1,0 +1,9 @@
+import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
+
+/// The cloudy_xui plugin.
+class CloudyXui {
+  /// Returns the host platform's OS version.
+  Future<String?> getPlatformVersion() {
+    return CloudyXuiPlatform.instance.getPlatformVersion();
+  }
+}
