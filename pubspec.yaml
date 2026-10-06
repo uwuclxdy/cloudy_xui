@@ -1,7 +1,7 @@
 name: cloudy_xui
-description: "A new Flutter plugin project."
+description: "A design language for Flutter: native Liquid Glass chrome on iOS and macOS 26+, an opaque tonal surface everywhere else."
 version: 0.0.1
-homepage:
+publish_to: none
 
 environment:
   sdk: ^3.13.0
