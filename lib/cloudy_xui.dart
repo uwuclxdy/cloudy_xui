@@ -2,6 +2,8 @@ import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
 export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
+export 'src/button.dart'
+    show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/theme.dart';
 export 'src/tokens.dart';
 
