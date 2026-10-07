@@ -1,0 +1,5 @@
+# Alchemist's goldenTest registers every golden under the `golden` tag; declare
+# it so the test runner stops warning on each run. Goldens still run by default
+# (no skip): CI and the local gate both compare them.
+tags:
+  golden: {}
