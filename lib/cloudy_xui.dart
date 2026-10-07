@@ -5,6 +5,8 @@ export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/card.dart' show CloudyCard;
+export 'src/stat_card.dart'
+    show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/theme.dart';
 export 'src/tokens.dart';
 
