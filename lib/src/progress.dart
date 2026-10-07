@@ -1,0 +1,63 @@
+// CloudyProgress: the determinate progress bar (components.css
+// "---- Progress ----"). A 3px surface2 track with an accent pill fill whose
+// width animates over --dur-far.
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/widgets.dart';
+
+/// One widget for the determinate progress bar. Use it for a value that climbs
+/// to 100 and is then done, never as a busy indicator.
+class CloudyProgress extends StatelessWidget {
+  /// Constructs a [CloudyProgress] with a [value] in 0..1.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyProgress({required this.value, super.key, this.semanticLabel});
+
+  /// The fraction complete, 0..1.
+  final double value;
+
+  /// The announced label; the value is announced as a percentage.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final clamped = value.clamp(0.0, 1.0);
+    return Semantics(
+      label: semanticLabel,
+      value: '${(clamped * 100).round()}%',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(CloudyRadii.pill),
+        child: SizedBox(
+          key: const ValueKey('cloudyProgressTrack'),
+          height: 3,
+          width: double.infinity,
+          child: ColoredBox(
+            color: p.surface2,
+            child: LayoutBuilder(
+              builder: (context, constraints) => TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: clamped),
+                duration: reduce ? Duration.zero : CloudyMotion.far,
+                curve: reduce ? Curves.linear : CloudyMotion.standard,
+                builder: (context, v, _) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    key: const ValueKey('cloudyProgressFill'),
+                    width: constraints.maxWidth * v,
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        borderRadius: BorderRadius.circular(CloudyRadii.pill),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
