@@ -17,6 +17,7 @@ export 'src/diff_mark.dart' show CloudyDiffMark, CloudyDiffVariant;
 export 'src/empty_state.dart' show CloudyEmptyState;
 export 'src/field.dart' show CloudyField;
 export 'src/info_table.dart' show CloudyInfoTable;
+export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/segmented.dart' show CloudySegmented;

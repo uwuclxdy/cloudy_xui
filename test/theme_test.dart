@@ -132,6 +132,38 @@ void main() {
     expect(theme.colorScheme.error, cloudyLatte.danger);
   });
 
+  test('the input decoration theme matches the input family', () {
+    final theme = buildCloudyTheme();
+    final d = theme.inputDecorationTheme;
+    expect(d.filled, isTrue);
+    expect(d.fillColor, cloudyMocha.well);
+    expect(d.hintStyle!.fontSize, 14);
+    expect(d.hintStyle!.height, 1.4);
+    expect(d.hintStyle!.color, cloudyMocha.textPlaceholder);
+    expect(
+      d.contentPadding,
+      const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
+    );
+    final border = d.border! as OutlineInputBorder;
+    expect(border.borderRadius, CloudyRadii.all);
+    expect(border.borderSide.width, 1);
+    expect(border.borderSide.color, cloudyMocha.line);
+    final focused = d.focusedBorder! as OutlineInputBorder;
+    expect(focused.borderSide.width, 1);
+    expect(focused.borderSide.color, cloudyMocha.accent);
+    final error = d.errorBorder! as OutlineInputBorder;
+    expect(error.borderSide.width, 1);
+    expect(error.borderSide.color, cloudyMocha.danger);
+    final focusedError = d.focusedErrorBorder! as OutlineInputBorder;
+    expect(focusedError.borderSide.width, 1);
+    expect(focusedError.borderSide.color, cloudyMocha.danger);
+  });
+
+  test('the text cursor is the field colour, not the accent', () {
+    final theme = buildCloudyTheme();
+    expect(theme.textSelectionTheme.cursorColor, cloudyMocha.text);
+  });
+
   test('a hue swaps the accent role and keeps the sapphire ladder', () {
     const hue = 9.61260077450366; // the stub palette's hue (see below)
     final plain = buildCloudyTheme();

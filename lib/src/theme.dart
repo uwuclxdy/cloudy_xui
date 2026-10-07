@@ -66,16 +66,21 @@ ThemeData buildCloudyTheme({
     hoverColor: Colors.transparent,
     iconTheme: IconThemeData(color: p.text3, size: 18),
     textSelectionTheme: TextSelectionThemeData(
-      cursorColor: p.accent,
+      cursorColor: p.text,
       selectionColor: p.accentQuiet,
       selectionHandleColor: p.accent,
     ),
-    // Inputs sit below the page plane on well, radius 10, accent focus.
+    // A bare TextField reaches the family's colours through this theme but not
+    // its 36/44px ladder or 3px halo (geometry InputDecorationTheme cannot
+    // express); the CloudyInput widget paints those itself.
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: p.well,
-      hintStyle: CloudyType.base.copyWith(color: p.text4),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      hintStyle: CloudyType.base.copyWith(
+        height: 1.4,
+        color: p.textPlaceholder,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
       border: OutlineInputBorder(
         borderRadius: CloudyRadii.all,
         borderSide: BorderSide(color: p.line),
@@ -86,7 +91,7 @@ ThemeData buildCloudyTheme({
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.accent, width: 1.5),
+        borderSide: BorderSide(color: p.accent),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: CloudyRadii.all,
@@ -94,7 +99,7 @@ ThemeData buildCloudyTheme({
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.danger, width: 1.5),
+        borderSide: BorderSide(color: p.danger),
       ),
     ),
     // Toasts are the one floating surface that earns the float shadow; the
