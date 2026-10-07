@@ -26,6 +26,7 @@ class CloudyPalette {
     required this.text2,
     required this.text3,
     required this.text4,
+    required this.textPlaceholder,
     required this.textDisabled,
     required this.skyPeak,
     required this.skyMid,
@@ -71,6 +72,8 @@ class CloudyPalette {
   final Color text2;
   final Color text3;
   final Color text4;
+  // The hint inside a control, one step under text4.
+  final Color textPlaceholder;
   // A control that cannot act: the 3:1 graphics floor, not 4.5:1.
   final Color textDisabled;
 
@@ -140,6 +143,7 @@ class CloudyPalette {
     text2: text2,
     text3: text3,
     text4: text4,
+    textPlaceholder: textPlaceholder,
     textDisabled: textDisabled,
     skyPeak: skyPeak,
     skyMid: skyMid,
@@ -183,6 +187,7 @@ class CloudyPalette {
       text2: c(a.text2, b.text2),
       text3: c(a.text3, b.text3),
       text4: c(a.text4, b.text4),
+      textPlaceholder: c(a.textPlaceholder, b.textPlaceholder),
       textDisabled: c(a.textDisabled, b.textDisabled),
       skyPeak: c(a.skyPeak, b.skyPeak),
       skyMid: c(a.skyMid, b.skyMid),
@@ -233,6 +238,7 @@ const CloudyPalette cloudyMocha = CloudyPalette(
   text2: Color(0xFFB9BCD1),
   text3: Color(0xFFA0A3B8),
   text4: Color(0xFF9497AB),
+  textPlaceholder: Color(0xFF85889C),
   textDisabled: Color(0xFF85889C),
   skyPeak: Color(0xFF203043),
   skyMid: Color(0xFF202838),
@@ -344,6 +350,7 @@ const CloudyPalette cloudyLatte = CloudyPalette(
   text2: Color(0xFF4A4C58),
   text3: Color(0xFF60636E),
   text4: Color(0xFF656771),
+  textPlaceholder: Color(0xFF656771),
   textDisabled: Color(0xFF777A84),
   skyPeak: Color(0xFFF9FEFF),
   skyMid: Color(0xFFF4F7FC),
@@ -553,7 +560,7 @@ abstract final class CloudyType {
   static const TextStyle fieldLabel = TextStyle(
     fontFamily: sansFamily,
     fontSize: 12,
-    height: 1.4,
+    height: 1.2,
     fontWeight: w500,
   );
 

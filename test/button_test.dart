@@ -42,6 +42,7 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   text2: cloudyLatte.text2,
   text3: cloudyLatte.text3,
   text4: cloudyLatte.text4,
+  textPlaceholder: cloudyLatte.textPlaceholder,
   textDisabled: cloudyLatte.textDisabled,
   skyPeak: cloudyLatte.skyPeak,
   skyMid: cloudyLatte.skyMid,

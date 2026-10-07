@@ -33,6 +33,7 @@ const _landed = <String>{
   'text-2',
   'text-3',
   'text-4',
+  'text-placeholder',
   'text-disabled',
   'sky-peak',
   'sky-mid',
@@ -82,7 +83,6 @@ const _skip = <String, String>{
   'glass-edge': 'glass*: a glass hairline; no BackdropFilter',
   'info': 'folds into the accent',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
-  'text-placeholder': 'hints map to text4 in theme.dart',
   'elev-1':
       'composed of lit-1 + contact-1; the lit edge stays a separate Border',
   'elev-2':
@@ -523,6 +523,7 @@ String emit(
     'text2',
     'text3',
     'text4',
+    'textPlaceholder',
     'textDisabled',
     'skyPeak',
     'skyMid',
@@ -571,6 +572,8 @@ String emit(
   for (final f in ['text', 'text2', 'text3', 'text4']) {
     b.writeln('  final Color $f;');
   }
+  b.writeln('  // The hint inside a control, one step under text4.');
+  b.writeln('  final Color textPlaceholder;');
   b.writeln(
     '  // A control that cannot act: the 3:1 graphics floor, not 4.5:1.',
   );
@@ -723,6 +726,7 @@ String emit(
   b.writeln('  text2: ${dcolor('text-2')},');
   b.writeln('  text3: ${dcolor('text-3')},');
   b.writeln('  text4: ${dcolor('text-4')},');
+  b.writeln('  textPlaceholder: ${dcolor('text-placeholder')},');
   b.writeln('  textDisabled: ${dcolor('text-disabled')},');
   b.writeln('  skyPeak: ${dcolor('sky-peak')},');
   b.writeln('  skyMid: ${dcolor('sky-mid')},');
@@ -780,6 +784,7 @@ String emit(
   b.writeln('  text2: ${lcolor('text-2')},');
   b.writeln('  text3: ${lcolor('text-3')},');
   b.writeln('  text4: ${lcolor('text-4')},');
+  b.writeln('  textPlaceholder: ${lcolor('text-placeholder')},');
   b.writeln('  textDisabled: ${lcolor('text-disabled')},');
   b.writeln('  skyPeak: ${lcolor('sky-peak')},');
   b.writeln('  skyMid: ${lcolor('sky-mid')},');
@@ -935,7 +940,7 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('  // Field labels are sentence case, not caps.');
   b.writeln(
     '  static const TextStyle fieldLabel = TextStyle('
-    'fontFamily: sansFamily, fontSize: 12, height: 1.4, fontWeight: w500);',
+    'fontFamily: sansFamily, fontSize: 12, height: 1.2, fontWeight: w500);',
   );
   b.writeln();
   b.writeln(
