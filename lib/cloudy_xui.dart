@@ -21,6 +21,7 @@ export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/segmented.dart' show CloudySegmented;
+export 'src/select.dart' show CloudySelectTrigger;
 export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/slider.dart' show CloudySlider;
 export 'src/sona.dart' show CloudySona;
