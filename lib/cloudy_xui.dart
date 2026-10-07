@@ -6,6 +6,7 @@ export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/callout.dart' show CloudyCallout, CloudyCalloutVariant;
 export 'src/card.dart' show CloudyCard;
+export 'src/empty_state.dart' show CloudyEmptyState;
 export 'src/info_table.dart' show CloudyInfoTable;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/stat_card.dart'
