@@ -1,0 +1,64 @@
+// The code block family: the label strip over the pre, at rest (copy hidden)
+// and hovered (copy visible). Both brightnesses, both text scales, on the page
+// and card grounds, pinned to a fine pointer so the copy affordance follows
+// hover.
+//
+// ignore_for_file: discarded_futures
+// goldenTest registers tests; awaiting each would deadlock the runner.
+import 'package:alchemist/alchemist.dart';
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/button_samples.dart' show hoverAll;
+import 'helpers/golden_harness.dart';
+
+void main() {
+  goldenTest(
+    'code block rest',
+    fileName: 'code_block',
+    builder: () => GoldenTestGroup(
+      children: [
+        ...cloudyCorners(
+          namePrefix: 'rest',
+          platform: TargetPlatform.macOS,
+          childBuilder: () => const CloudyCodeBlock(
+            code: 'cargo build --release && scp target/release/svc edge-1:/opt/svc',
+            fileName: 'deploy.sh',
+            language: 'bash',
+            onCopy: _noop,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  for (final brightness in Brightness.values) {
+    for (final (scaleLabel, scaler) in cloudyGoldenScales) {
+      goldenTest(
+        'code block hover ${brightness.name} $scaleLabel',
+        fileName: 'code_block_hover_${brightness.name}_$scaleLabel',
+        whilePerforming: hoverAll(find.byType(CloudyCodeBlock)),
+        builder: () => GoldenTestGroup(
+          children: [
+            cloudyScenario(
+              name: 'hover',
+              brightness: brightness,
+              textScaler: scaler,
+              platform: TargetPlatform.macOS,
+              singleGround: true,
+              childBuilder: () => const CloudyCodeBlock(
+                code: 'cargo build --release',
+                fileName: 'deploy.sh',
+                language: 'bash',
+                onCopy: _noop,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+}
+
+void _noop() {}

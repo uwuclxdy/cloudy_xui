@@ -91,20 +91,27 @@ class _CloudyScaffold extends StatelessWidget {
         disableAnimations:
             disableAnimations || MediaQuery.disableAnimationsOf(context),
       ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Theme(
-          data: data,
-          child: singleGround
-              ? _ground('page', p.bg, p.text3)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ground('page', p.bg, p.text3),
-                    _ground('card', p.surface1, p.text3),
-                  ],
-                ),
+      child: Localizations(
+        locale: const Locale('en'),
+        delegates: const [
+          DefaultMaterialLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Theme(
+            data: data,
+            child: singleGround
+                ? _ground('page', p.bg, p.text3)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ground('page', p.bg, p.text3),
+                      _ground('card', p.surface1, p.text3),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

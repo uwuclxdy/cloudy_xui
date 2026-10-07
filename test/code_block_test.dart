@@ -1,0 +1,234 @@
+// CloudyCodeBlock pins: the well label strip (11px mono 500 text4, file name
+// left and language right), the well pre (12px mono text2), and the 24px copy
+// button that stays hidden until hover, copies through the callback and swaps
+// to a check.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Widget _app(Widget child) => MaterialApp(
+  theme: buildCloudyTheme(),
+  home: Center(child: child),
+);
+
+Widget _appFine(Widget child) => MaterialApp(
+  theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+  home: Center(child: child),
+);
+
+Widget _appPlatform(TargetPlatform platform, Widget child) => MaterialApp(
+  theme: buildCloudyTheme().copyWith(platform: platform),
+  home: Center(child: child),
+);
+
+const _code = 'cargo build --release';
+
+void main() {
+  testWidgets('the label strip is well with mono 11px 500 text4', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const CloudyCodeBlock(
+          code: _code,
+          fileName: 'deploy.sh',
+          language: 'bash',
+        ),
+      ),
+    );
+    final head = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudyCodeHead')),
+    );
+    final deco = head.decoration! as BoxDecoration;
+    expect(deco.color, cloudyMocha.well);
+    final border = deco.border! as Border;
+    expect(border.top.color, cloudyMocha.lineSoft);
+    expect(border.bottom, BorderSide.none);
+    final name = tester.widget<Text>(find.text('deploy.sh'));
+    expect(name.style!.fontFamily, CloudyType.monoFamily);
+    expect(name.style!.fontSize, CloudyType.xs.fontSize);
+    expect(name.style!.fontWeight, CloudyType.w500);
+    expect(name.style!.color, cloudyMocha.text4);
+  });
+
+  testWidgets('the pre is well with mono 12px text2', (tester) async {
+    await tester.pumpWidget(_app(const CloudyCodeBlock(code: _code)));
+    final pre = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudyCodePre')),
+    );
+    final deco = pre.decoration! as BoxDecoration;
+    expect(deco.color, cloudyMocha.well);
+    expect((deco.border! as Border).top.color, cloudyMocha.lineSoft);
+    final text = tester.widget<Text>(find.text(_code));
+    expect(text.style!.fontFamily, CloudyType.monoFamily);
+    expect(text.style!.fontSize, CloudyType.data.fontSize);
+    expect(text.style!.color, cloudyMocha.text2);
+  });
+
+  testWidgets('the copy button is hidden until hover and copies on tap', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _appFine(
+        CloudyCodeBlock(
+          code: _code,
+          onCopy: () {
+            calls++;
+          },
+        ),
+      ),
+    );
+    var opacity = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('cloudyCodeCopy')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(opacity.opacity, 0);
+
+    final center = tester.getCenter(find.byType(CloudyCodeBlock));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(center);
+    await tester.pumpAndSettle();
+    opacity = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('cloudyCodeCopy')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(opacity.opacity, 1);
+
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    expect(calls, 1);
+    await tester.pump(const Duration(milliseconds: 1200));
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the copy button carries the button role and label', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(CloudyCodeBlock(code: _code, onCopy: () {})));
+    final data = tester.getSemantics(find.bySemanticsLabel('Copy code'));
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.label, 'Copy code');
+    handle.dispose();
+  });
+
+  testWidgets('Enter and Space activate the copy button', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _appFine(
+        CloudyCodeBlock(
+          code: _code,
+          onCopy: () {
+            calls++;
+          },
+        ),
+      ),
+    );
+    final focus = tester.widget<Focus>(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(Focus),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 2);
+    await tester.pump(const Duration(milliseconds: 1200));
+  });
+
+  testWidgets('keyboard focus paints the focus-visible fill', (tester) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    final focus = tester.widget<Focus>(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(Focus),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    final container = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudyCodeCopy')),
+    );
+    final deco = container.decoration! as BoxDecoration;
+    expect(deco.color, cloudyMocha.surface2.withValues(alpha: 0.8));
+  });
+
+  testWidgets('the copy button says Copied for the 1200ms hold', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    Semantics copySemantics() => tester.widget<Semantics>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('cloudyCodeCopy')),
+            matching: find.byType(Semantics),
+          )
+          .first,
+    );
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    expect(copySemantics().properties.label, 'Copied');
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(copySemantics().properties.label, 'Copy code');
+  });
+
+  testWidgets('the copy target is 44px on a coarse platform', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.iOS,
+        CloudyCodeBlock(code: _code, onCopy: () {}),
+      ),
+    );
+    final size = tester.getSize(find.byKey(const ValueKey('cloudyCodeCopy')));
+    expect(size.width, 44);
+    expect(size.height, 44);
+  });
+
+  testWidgets('the code text is selectable', (tester) async {
+    await tester.pumpWidget(_app(const CloudyCodeBlock(code: _code)));
+    expect(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(SelectionArea),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a lone file name pins to the strip right', (tester) async {
+    await tester.pumpWidget(
+      _app(const CloudyCodeBlock(code: _code, fileName: 'deploy.sh')),
+    );
+    final name = tester.getRect(find.text('deploy.sh'));
+    final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
+    expect(name.right, closeTo(head.right - CloudySpace.s4, 1));
+  });
+}
