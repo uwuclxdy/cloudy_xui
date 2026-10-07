@@ -59,7 +59,8 @@ const _landed = <String>{
   'elev-float',
   'lit-1',
   'lit-2',
-  'rim',
+  'card-line',
+  'brand-ring',
 };
 
 /// Colour custom properties the package drops on purpose, each with its reason.
@@ -385,21 +386,11 @@ String _litEdgeWithLevels(String name, String raw, String surfaceRaw) {
   return '${_litEdgeExpr(name, raw)}, // $label $alpha, ${lift.abs()} sRGB levels';
 }
 
-/// A linear-gradient rim as a `LinearGradient(...)`.
-String _gradientExpr(String name, String raw) {
-  final angle = double.parse(
-    RegExp(r'linear-gradient\(([\d.]+)deg').firstMatch(raw)!.group(1)!,
-  );
-  final stops = <(String, double)>[];
-  for (final m in RegExp(r'(oklch\([^)]*\))\s+([\d.]+)%').allMatches(raw)) {
-    stops.add((_colorExpr(name, m.group(1)!), double.parse(m.group(2)!) / 100));
-  }
-  final begin = angle == 180 ? 'Alignment.topCenter' : 'Alignment.bottomCenter';
-  final end = angle == 180 ? 'Alignment.bottomCenter' : 'Alignment.topCenter';
-  final colors = stops.map((s) => s.$1).join(', ');
-  final stopVals = stops.map((s) => s.$2.toStringAsFixed(2)).join(', ');
-  return 'LinearGradient(begin: $begin, end: $end, colors: [$colors], stops: [$stopVals])';
-}
+/// The card's drawn line: a 1px, zero-blur, 1px-spread box-shadow outside the
+/// box — the web's `box-shadow: 0 0 0 1px var(--card-line)`, so the content box
+/// keeps the web's size (a Border paints inside and shrinks it).
+String _cardLineExpr(String name, String raw) =>
+    'BoxShadow(color: ${_colorExpr(name, raw)}, spreadRadius: 1)';
 
 /// The accent glow (`0 0 10px 0 <color>`) as a `BoxShadow(color: ..., blurRadius: 10)`.
 String _glowExpr(String name, String raw) {
@@ -419,6 +410,59 @@ String _cubic(String raw) {
       .join(', ');
   return 'Cubic($nums)';
 }
+
+/// Parses a CSS linear() easing into (xs, ys) stop lists. Only the shape the
+/// web css writes is accepted: a bare first and last output (input progress 0
+/// and 1) and `<input%> <output>` middle stops with strictly rising inputs.
+/// Every other legal linear() form (output-first stops, bare middle outputs,
+/// two-input stops) fails the run rather than emitting a wrong curve.
+(List<double>, List<double>) _parseLinear(String raw) {
+  final inner = RegExp(r'linear\(([^)]*)\)').firstMatch(raw)!.group(1)!.trim();
+  final bare = RegExp(r'^-?\d*\.?\d+$');
+  final middle = RegExp(r'^(\d*\.?\d+)%\s+(-?\d*\.?\d+)$');
+  final xs = <double>[];
+  final ys = <double>[];
+  final parts = inner.split(',').map((p) => p.trim()).toList();
+  for (var i = 0; i < parts.length; i++) {
+    final end = i == 0 || i == parts.length - 1;
+    if (end && bare.hasMatch(parts[i])) {
+      xs.add(i == 0 ? 0 : 1);
+      ys.add(double.parse(parts[i]));
+      continue;
+    }
+    final m = end ? null : middle.firstMatch(parts[i]);
+    if (m == null) {
+      throw FormatException(
+        '--press-spring stop ${i + 1} is not ${end ? 'a bare output' : '`<input%> <output>`'}: ${parts[i]}',
+      );
+    }
+    final x = double.parse(m.group(1)!) / 100;
+    if (x <= xs.last || x >= 1) {
+      throw FormatException(
+        '--press-spring stop ${i + 1} input $x does not rise inside (0, 1)',
+      );
+    }
+    xs.add(x);
+    ys.add(double.parse(m.group(2)!));
+  }
+  if (parts.length < 2) {
+    throw const FormatException('--press-spring needs at least two stops');
+  }
+  return (xs, ys);
+}
+
+/// Prints a stop as its shortest 6-decimal form (the css carries at most 4
+/// decimal places on a percent / 6 on a fraction), so no binary noise lands in
+/// the emitted literal.
+String _dnum(double x) {
+  var s = x.toStringAsFixed(6);
+  if (s.contains('.')) {
+    s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  }
+  return s;
+}
+
+String _dlist(List<double> xs) => '[${xs.map(_dnum).join(', ')}]';
 
 // ---- emission -------------------------------------------------------------
 
@@ -498,7 +542,8 @@ String emit(
     'elevFloat',
     'litEdge',
     'litEdge2',
-    'rim',
+    'cardLine',
+    'brandRing',
   ];
   for (final f in fields) {
     b.writeln('    required this.$f,');
@@ -547,6 +592,9 @@ String emit(
   );
   b.writeln('  final Color accent2;');
   b.writeln();
+  b.writeln("  // The brand mark's ring (the .sona), rose.");
+  b.writeln('  final Color brandRing;');
+  b.writeln();
   b.writeln('  // Semantic states.');
   for (final f in ['success', 'warning', 'danger', 'onDanger']) {
     b.writeln('  final Color $f;');
@@ -567,8 +615,8 @@ String emit(
   b.writeln('  final Border litEdge;');
   b.writeln('  final Border litEdge2;');
   b.writeln();
-  b.writeln("  // The card rim: a lit edge that wraps the card's corners.");
-  b.writeln('  final LinearGradient rim;');
+  b.writeln("  // The card's drawn line: a 1px hairline outside the box.");
+  b.writeln('  final BoxShadow cardLine;');
   b.writeln();
   b.writeln(
     '  /// Overrides only the accent role (dynamic colour swaps it for a seed hue).',
@@ -634,8 +682,10 @@ String emit(
       b.writeln('      litEdge: b.litEdge,');
     } else if (f == 'litEdge2') {
       b.writeln('      litEdge2: b.litEdge2,');
-    } else if (f == 'rim') {
-      b.writeln('      rim: LinearGradient.lerp(a.rim, b.rim, t) ?? b.rim,');
+    } else if (f == 'cardLine') {
+      b.writeln(
+        '      cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,',
+      );
     } else {
       b.writeln('      $f: c(a.$f, b.$f),');
     }
@@ -671,6 +721,9 @@ String emit(
   b.writeln('  accentGlow: ${_glowExpr('accent-glow', d['accent-glow']!)},');
   b.writeln('  onAccent: ${dcolor('on-accent')},');
   b.writeln('  accent2: ${dcolor('accent-2')},');
+  b.writeln(
+    '  brandRing: ${dcolor('brand-ring')}, // the .sona brand-mark ring',
+  );
   b.writeln('  success: ${dcolor('success')},');
   b.writeln('  warning: ${dcolor('warning')},');
   b.writeln('  danger: ${dcolor('danger')},');
@@ -690,7 +743,9 @@ String emit(
   b.writeln(
     '  litEdge2: ${_litEdgeWithLevels('lit-2', d['lit-2']!, d['surface-1']!)}',
   );
-  b.writeln('  rim: ${_gradientExpr('rim', d['rim']!)},');
+  b.writeln(
+    '  cardLine: ${_cardLineExpr('card-line', d['card-line']!)}, // 1px drawn hairline outside the box',
+  );
   b.writeln(');');
   b.writeln();
 
@@ -721,6 +776,9 @@ String emit(
   b.writeln('  accentGlow: ${_glowExpr('accent-glow', l['accent-glow']!)},');
   b.writeln('  onAccent: ${lcolor('on-accent')},');
   b.writeln('  accent2: ${lcolor('accent-2')},');
+  b.writeln(
+    '  brandRing: ${lcolor('brand-ring')}, // the .sona brand-mark ring',
+  );
   b.writeln('  success: ${lcolor('success')},');
   b.writeln('  warning: ${lcolor('warning')},');
   b.writeln('  danger: ${lcolor('danger')},');
@@ -740,7 +798,9 @@ String emit(
   b.writeln(
     '  litEdge2: ${_litEdgeWithLevels('lit-2', l['lit-2']!, l['surface-1']!)}',
   );
-  b.writeln('  rim: ${_gradientExpr('rim', l['rim']!)},');
+  b.writeln(
+    '  cardLine: ${_cardLineExpr('card-line', l['card-line']!)}, // 1px drawn hairline outside the box',
+  );
   b.writeln(');');
   b.writeln();
 
@@ -921,6 +981,7 @@ void _emitRadii(StringBuffer b, Map<String, String> d) {
   );
   b.writeln('  static const double r2 = ${_px(d['r-2']!)}; // cards, menus');
   b.writeln('  static const double r3 = ${_px(d['r-3']!)}; // modals, sheets');
+  b.writeln('  static const double r4 = ${_px(d['r-4']!)}; // KPI tiles');
   b.writeln('  static const double sharp = 0; // opt-in only');
   b.writeln(
     '  static const double pill = ${_px(d['r-pill']!)}; // tags, avatars, toggle tracks only',
@@ -964,6 +1025,8 @@ void _emitMotion(StringBuffer b, Map<String, String> d) {
   final cross = double.parse(d['dur-cross']!.replaceAll('ms', '').trim());
   final slide = double.parse(d['dur-slide']!.replaceAll('ms', '').trim());
   final stagger = double.parse(d['stagger']!.replaceAll('ms', '').trim());
+  final press = double.parse(d['press-dur']!.replaceAll('ms', '').trim());
+  final (pressXs, pressYs) = _parseLinear(d['press-spring']!);
   b.writeln(
     '/// Motion. Durations and easing port 1:1 from the CSS. Duration follows',
   );
@@ -1009,6 +1072,53 @@ void _emitMotion(StringBuffer b, Map<String, String> d) {
   b.writeln(
     '  static const Cubic slideCurve = Cubic(0, 0.85, 0.35, 1); // the inks',
   );
+  b.writeln(
+    '  static const Duration press = Duration(milliseconds: ${press.round()}); // the jelly press settle',
+  );
+  b.writeln('  static const Curve pressSpring = _LinearCurve(');
+  b.writeln('    ${_dlist(pressXs)},');
+  b.writeln('    ${_dlist(pressYs)},');
+  b.writeln('  );');
+  b.writeln(
+    '  // The press scales from components.css (.btn/.tab-box): :active',
+  );
+  b.writeln(
+    '  // scale(1.05, 0.90) flattens wider and shorter on the spring, :hover',
+  );
+  b.writeln(
+    '  // scale(1.03) grows fine-pointer only. Only the transform moves on the',
+  );
+  b.writeln("  // spring; task 3's widgets read these.");
+  b.writeln('  static const double pressScaleX = 1.05;');
+  b.writeln('  static const double pressScaleY = 0.90;');
+  b.writeln('  static const double hoverScale = 1.03;');
+  b.writeln('}');
+  b.writeln();
+  b.writeln(
+    '/// A piecewise-linear [Curve] through the CSS linear() stops, so the press',
+  );
+  b.writeln(
+    '/// spring reproduces the web easing exactly; between stops the value lerps.',
+  );
+  b.writeln('class _LinearCurve extends Curve {');
+  b.writeln('  const _LinearCurve(this._xs, this._ys);');
+  b.writeln();
+  b.writeln('  final List<double> _xs;');
+  b.writeln('  final List<double> _ys;');
+  b.writeln();
+  b.writeln('  @override');
+  b.writeln('  double transformInternal(double t) {');
+  b.writeln(
+    '    // Curve.transform returns t exactly at 0 and 1 and asserts it lies in',
+  );
+  b.writeln('    // [0, 1]; the first and last x are 0 and 1.');
+  b.writeln('    var i = 0;');
+  b.writeln('    while (i < _xs.length - 2 && t > _xs[i + 1]) {');
+  b.writeln('      i++;');
+  b.writeln('    }');
+  b.writeln('    final span = _xs[i + 1] - _xs[i];');
+  b.writeln('    return _ys[i] + (_ys[i + 1] - _ys[i]) * (t - _xs[i]) / span;');
+  b.writeln('  }');
   b.writeln('}');
   b.writeln();
 }

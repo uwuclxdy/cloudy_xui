@@ -12,6 +12,12 @@
 // cat qml (Chrome #43A51D vs standard #44A51D), and light cat vue (Chrome
 // #049460 vs standard #049360). The generator ships the standard route's value
 // for each; the cat pins below carry a comment where they diverge.
+// The four new fold colours (card-line and brand-ring, both themes) were read
+// back the same way, Chrome 154.0.8037.97, and match the standard route:
+//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
+//     --dump-dom file:///mnt/scratch/f1/X/probe/probe.html
+//   mocha card-line #5A5C70, mocha brand-ring #E095C7,
+//   latte card-line #A1A4B2, latte brand-ring #A54C8B
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -49,6 +55,8 @@ void main() {
     ('backdrop', cloudyMocha.backdrop, const Color(0xA80B0C16)),
     ('litEdge', cloudyMocha.litEdge.top.color, const Color(0x16FFFFFF)),
     ('litEdge2', cloudyMocha.litEdge2.top.color, const Color(0x1AFFFFFF)),
+    ('cardLine', cloudyMocha.cardLine.color, const Color(0xFF5A5C70)),
+    ('brandRing', cloudyMocha.brandRing, const Color(0xFFE095C7)),
   ];
   for (final (name, actual, expected) in mocha) {
     test('mocha $name', () => expect(actual, expected));
@@ -133,15 +141,13 @@ void main() {
     ]);
   });
 
-  test('mocha rim', () {
-    expect(cloudyMocha.rim.begin, Alignment.topCenter);
-    expect(cloudyMocha.rim.end, Alignment.bottomCenter);
-    expect(cloudyMocha.rim.colors, const [
-      Color(0x29FFFFFF),
-      Color(0x0FFFFFFF),
-      Color(0x00FFFFFF),
-    ]);
-    expect(cloudyMocha.rim.stops, [0.0, 0.36, 0.72]);
+  test('mocha cardLine is the 1px drawn hairline outside the box', () {
+    expect(
+      cloudyMocha.cardLine,
+      const BoxShadow(color: Color(0xFF5A5C70), spreadRadius: 1),
+    );
+    expect(cloudyMocha.cardLine.offset, Offset.zero);
+    expect(cloudyMocha.cardLine.blurRadius, 0);
   });
 
   final latte = <(String, Object, Object)>[
@@ -174,6 +180,8 @@ void main() {
     ('backdrop', cloudyLatte.backdrop, const Color(0x52525561)),
     ('litEdge', cloudyLatte.litEdge.bottom.color, const Color(0x206C7184)),
     ('litEdge2', cloudyLatte.litEdge2.bottom.color, const Color(0x256C7184)),
+    ('cardLine', cloudyLatte.cardLine.color, const Color(0xFFA1A4B2)),
+    ('brandRing', cloudyLatte.brandRing, const Color(0xFFA54C8B)),
   ];
   for (final (name, actual, expected) in latte) {
     test('latte $name', () => expect(actual, expected));
@@ -258,15 +266,13 @@ void main() {
     ]);
   });
 
-  test('latte rim', () {
-    expect(cloudyLatte.rim.begin, Alignment.bottomCenter);
-    expect(cloudyLatte.rim.end, Alignment.topCenter);
-    expect(cloudyLatte.rim.colors, const [
-      Color(0x386C7184),
-      Color(0x146C7184),
-      Color(0x006C7184),
-    ]);
-    expect(cloudyLatte.rim.stops, [0.0, 0.36, 0.72]);
+  test('latte cardLine is the 1px drawn hairline outside the box', () {
+    expect(
+      cloudyLatte.cardLine,
+      const BoxShadow(color: Color(0xFFA1A4B2), spreadRadius: 1),
+    );
+    expect(cloudyLatte.cardLine.offset, Offset.zero);
+    expect(cloudyLatte.cardLine.blurRadius, 0);
   });
 
   test('lit-edge level counts are the painted deltas', () {
@@ -294,6 +300,37 @@ void main() {
   test('icon dim is per brightness', () {
     expect(CloudyIcon.dimDark, 0.7);
     expect(CloudyIcon.dimLight, 0.9);
+  });
+
+  test('radius ladder carries the 24px KPI step', () {
+    expect(CloudyRadii.r1, 10);
+    expect(CloudyRadii.r2, 14);
+    expect(CloudyRadii.r3, 18);
+    expect(CloudyRadii.r4, 24);
+    expect(CloudyRadii.sharp, 0);
+    expect(CloudyRadii.pill, 999);
+  });
+
+  test('press duration and scales', () {
+    expect(CloudyMotion.press, const Duration(milliseconds: 380));
+    expect(CloudyMotion.pressScaleX, 1.05);
+    expect(CloudyMotion.pressScaleY, 0.90);
+    expect(CloudyMotion.hoverScale, 1.03);
+  });
+
+  test('press spring matches the css linear() stops', () {
+    const curve = CloudyMotion.pressSpring;
+    expect(curve.transform(0), 0.0);
+    expect(curve.transform(1), 1.0);
+    // Three stops hand-copied from the css linear() list (an independent
+    // source), plus one between-stop value hand-interpolated:
+    //   t = 0.26 sits between 0.25 -> 0.7267 and 0.270833 -> 0.7954.
+    //   fraction = (0.26 - 0.25) / (0.270833 - 0.25) = 0.01 / 0.020833 ~= 0.48001
+    //   y = 0.7267 + (0.7954 - 0.7267) * 0.48001 ~= 0.759676
+    expect(curve.transform(0.25), closeTo(0.7267, 1e-6));
+    expect(curve.transform(0.5), closeTo(1.1823, 1e-6));
+    expect(curve.transform(0.75), closeTo(1.0904, 1e-6));
+    expect(curve.transform(0.26), closeTo(0.759676, 1e-4));
   });
 
   test('no glass / retired on-colour identifiers survive', () {
