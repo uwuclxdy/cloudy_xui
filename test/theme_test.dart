@@ -187,6 +187,36 @@ void main() {
     expect(theme.colorScheme.onPrimaryContainer, const Color(0xFF007088));
   });
 
+  // A label on a tint of its own hue sinks with the tint; the web's tag
+  // formula (80/20 toward the text dark, 70/30 light) is what holds it.
+  for (final (name, brightness, palette) in [
+    ('dark', Brightness.dark, cloudyMocha),
+    ('light', Brightness.light, cloudyLatte),
+  ]) {
+    test('$name error and secondary containers hold their label at 4.5:1', () {
+      final scheme = buildCloudyTheme(brightness: brightness).colorScheme;
+      for (final (slot, fill, label) in [
+        ('error', scheme.errorContainer, scheme.onErrorContainer),
+        ('secondary', scheme.secondaryContainer, scheme.onSecondaryContainer),
+      ]) {
+        for (final (groundName, ground) in [
+          ('page', palette.bg),
+          ('card', palette.surface1),
+        ]) {
+          final painted = Color.alphaBlend(fill, ground);
+          final la = label.computeLuminance();
+          final lb = painted.computeLuminance();
+          final ratio = (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason: '$name $slot container on $groundName',
+          );
+        }
+      }
+    });
+  }
+
   test('CloudyTokens carries the palette through the theme extension', () {
     final theme = buildCloudyTheme();
     final tokens = theme.extension<CloudyTokens>();

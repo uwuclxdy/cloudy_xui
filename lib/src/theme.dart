@@ -215,14 +215,16 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   // for it; onSecondary reuses the neutral onAccent, which nothing paints.
   secondary: p.accent2,
   onSecondary: p.onAccent,
-  secondaryContainer: p.accent2.withValues(alpha: 0.14),
-  onSecondaryContainer: p.accent2,
+  // A container's label sits on a tint of its own hue, so it takes the web
+  // tag's mix toward the text; the bare hue reads under 4.5:1 there.
+  secondaryContainer: CloudyMix.tagFill(p.accent2),
+  onSecondaryContainer: CloudyMix.tagText(p.accent2, p),
   tertiary: p.accent, // info folds into the accent
   onTertiary: p.onAccent,
   error: p.danger,
   onError: p.onDanger,
-  errorContainer: p.danger.withValues(alpha: 0.14),
-  onErrorContainer: p.danger,
+  errorContainer: CloudyMix.tagFill(p.danger),
+  onErrorContainer: CloudyMix.tagText(p.danger, p),
   surface: p.bg,
   onSurface: p.text,
   onSurfaceVariant: p.text3,
