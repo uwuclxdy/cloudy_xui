@@ -72,9 +72,12 @@ const _skip = <String, String>{
   'glass-sat': 'glass*: a saturation, not a colour',
   'glass-dim': 'glass*: re-floored panel text; no BackdropFilter',
   'glass-danger': 'glass*: re-floored panel danger; no BackdropFilter',
+  'glass-danger-text':
+      'glass*: re-floored panel danger text; no BackdropFilter',
   'glass-disabled': 'glass*: re-floored panel disabled; no BackdropFilter',
   'glass-quiet': 'glass*: a color-mix over a glass panel; no BackdropFilter',
   'glass-edge': 'glass*: a glass hairline; no BackdropFilter',
+  'glass-line': 'glass*: a glass hairline; no BackdropFilter',
   'info': 'folds into the accent',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
   'text-placeholder': 'hints map to text4 in theme.dart',
@@ -929,9 +932,15 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     '  // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).',
   );
+  // The web reads --t-7 with -0.03em tracking; the tile steps to --t-6 under
+  // 768px (components.css `.stat-value`), so the token holds the desktop size
+  // and its precomputed -0.03 x size logical-px tracking.
+  final statSize = _px(d['t-7']!);
+  final statTracking = (-0.03 * double.parse(statSize)).toStringAsFixed(2);
   b.writeln(
     '  static const TextStyle statValue = TextStyle('
-    'fontFamily: monoFamily, fontSize: 26, height: 1, fontWeight: w600, fontFeatures: tnum);',
+    'fontFamily: monoFamily, fontSize: $statSize, height: 1, fontWeight: w600, '
+    'fontFeatures: tnum, letterSpacing: $statTracking);',
   );
   b.writeln();
   b.writeln('  // Table numeric cell.');

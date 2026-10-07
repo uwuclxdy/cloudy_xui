@@ -299,6 +299,15 @@ void main() {
     expect(CloudyType.x4l.letterSpacing, -2.88);
   });
 
+  test('statValue is the t-7 readout with -0.03em tracking', () {
+    // components.css `.stat-value { font-size: var(--t-7); letter-spacing:
+    // -0.03em; }`; the tile steps to --t-6 under 768px, so the token holds the
+    // desktop size and its precomputed -0.03 x 34 = -1.02 tracking.
+    expect(CloudyType.statValue.fontSize, 34);
+    expect(CloudyType.statValue.letterSpacing, -1.02);
+    expect(CloudyType.statValue.fontFamily, CloudyType.monoFamily);
+  });
+
   test('icon dim is per brightness', () {
     expect(CloudyIcon.dimDark, 0.7);
     expect(CloudyIcon.dimLight, 0.9);
