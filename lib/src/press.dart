@@ -191,3 +191,26 @@ class _CloudyPressState extends State<CloudyPress> {
     );
   }
 }
+
+/// The focus ring every focusable control shares: a 2px accent outline at a 3px
+/// offset over the box's own 1px bg keyline (the web's `:focus-visible`). The
+/// ring reserves its space so focus never shifts layout; the keyline is the
+/// box's own `BoxShadow(color: bg, spreadRadius: 1)`.
+Widget cloudyFocusRing({
+  required Widget child,
+  required bool focused,
+  required Color accent,
+  required double radius,
+}) {
+  return Container(
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(
+      border: Border.all(
+        color: focused ? accent : const Color(0x00000000),
+        width: 2,
+      ),
+      borderRadius: BorderRadius.circular(radius + 4),
+    ),
+    child: child,
+  );
+}

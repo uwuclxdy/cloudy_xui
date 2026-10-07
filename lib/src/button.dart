@@ -405,15 +405,10 @@ class _CloudyButtonState extends State<CloudyButton> {
     // The focus ring: 2px accent outline at 3px offset over the keyline (the
     // web's `:focus-visible`). The ring reserves its space so focus never
     // shifts the control's layout.
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: focused ? p.accent : Colors.transparent,
-          width: 2,
-        ),
-        borderRadius: BorderRadius.circular(CloudyRadii.r1 + 4),
-      ),
+    return cloudyFocusRing(
+      focused: focused,
+      accent: p.accent,
+      radius: CloudyRadii.r1,
       child: box,
     );
   }

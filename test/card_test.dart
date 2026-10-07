@@ -1,0 +1,194 @@
+// CloudyCard behaviour pins: the surface tone + drawn line + r2 + s5 padding,
+// the static card's stillness, and the interactive card's button role, hover
+// lift, keyboard activation and focus outline. Expected values are written
+// from the const palette/radii/space, never re-read off the widget.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void _noop() {}
+
+Widget _app(Widget child) => MaterialApp(
+  theme: buildCloudyTheme(),
+  home: Center(child: child),
+);
+
+Widget _appLight(Widget child) => MaterialApp(
+  theme: buildCloudyTheme(brightness: Brightness.light),
+  home: Center(child: child),
+);
+
+const _child = SizedBox(width: 120, height: 64);
+
+void main() {
+  testWidgets('a static card paints surface1, the drawn line, r2 and s5', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const CloudyCard(child: _child)));
+    final container = tester.widget<AnimatedContainer>(
+      find.byType(AnimatedContainer),
+    );
+    final deco = container.decoration! as BoxDecoration;
+    expect(deco.color, cloudyMocha.surface1);
+    expect(deco.boxShadow, [cloudyMocha.cardLine]);
+    expect(deco.borderRadius, CloudyRadii.allR2);
+    expect(container.padding, const EdgeInsets.all(CloudySpace.s5));
+  });
+
+  testWidgets('the light theme paints the latte surface1', (tester) async {
+    await tester.pumpWidget(_appLight(const CloudyCard(child: _child)));
+    final container = tester.widget<AnimatedContainer>(
+      find.byType(AnimatedContainer),
+    );
+    final deco = container.decoration! as BoxDecoration;
+    expect(deco.color, cloudyLatte.surface1);
+    expect(deco.boxShadow, [cloudyLatte.cardLine]);
+  });
+
+  testWidgets('a static card stays still and keeps its line on hover', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const CloudyCard(child: _child)));
+    final center = tester.getCenter(find.byType(CloudyCard));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(center);
+    await tester.pumpAndSettle();
+    final container = tester.widget<AnimatedContainer>(
+      find.byType(AnimatedContainer),
+    );
+    expect((container.decoration! as BoxDecoration).boxShadow, [
+      cloudyMocha.cardLine,
+    ]);
+    expect(container.transform!.storage[13], 0);
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('an interactive card carries the button role and label', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudyCard(
+          onTap: _noop,
+          semanticLabel: 'Open deployment',
+          child: _child,
+        ),
+      ),
+    );
+    final data = tester.getSemantics(find.byType(CloudyCard));
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.label, 'Open deployment');
+    handle.dispose();
+  });
+
+  testWidgets(
+    'an interactive card lifts 2px and swaps the line for the coats',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(const CloudyCard(onTap: _noop, child: _child)),
+      );
+      final center = tester.getCenter(find.byType(CloudyCard));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      await gesture.moveTo(center);
+      await tester.pumpAndSettle();
+      final container = tester.widget<AnimatedContainer>(
+        find.byType(AnimatedContainer),
+      );
+      expect(
+        (container.decoration! as BoxDecoration).boxShadow,
+        cloudyMocha.elev2,
+      );
+      expect(container.transform!.storage[13], closeTo(-2, 0.001));
+      await gesture.removePointer();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('tapping an interactive card fires the callback', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _app(
+        CloudyCard(
+          onTap: () {
+            calls++;
+          },
+          child: _child,
+        ),
+      ),
+    );
+    await tester.tap(find.byType(CloudyCard));
+    await tester.pump();
+    expect(calls, 1);
+  });
+
+  testWidgets('Enter and Space activate a focused interactive card', (
+    tester,
+  ) async {
+    var calls = 0;
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      _app(
+        CloudyCard(
+          onTap: () {
+            calls++;
+          },
+          autofocus: true,
+          child: _child,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 2);
+  });
+
+  testWidgets('focus draws the keyline plus a 2px accent ring at 3px offset', (
+    tester,
+  ) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _app(const CloudyCard(onTap: _noop, autofocus: true, child: _child)),
+    );
+    await tester.pumpAndSettle();
+    // The box carries the 1px bg keyline under the ring (the button's
+    // construction), next to the card's drawn line.
+    final box = tester.widget<AnimatedContainer>(
+      find.byType(AnimatedContainer),
+    );
+    final shadows = (box.decoration! as BoxDecoration).boxShadow!;
+    expect(
+      shadows,
+      contains(BoxShadow(color: cloudyMocha.bg, spreadRadius: 1)),
+    );
+    expect(shadows, contains(cloudyMocha.cardLine));
+    // The ring is a 2px accent border reserving a 3px offset.
+    final ring = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byType(AnimatedContainer),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final ringDeco = ring.decoration! as BoxDecoration;
+    expect(ringDeco.border!.top.width, 2);
+    expect(ringDeco.border!.top.color, cloudyMocha.accent);
+    expect(ring.padding, const EdgeInsets.all(3));
+  });
+}
