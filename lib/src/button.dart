@@ -122,7 +122,7 @@ CloudyButtonColors _primary(
       : Color.alphaBlend(p.accent.withValues(alpha: 0.5), p.text);
   if (pressed) {
     return (
-      fill: p.accent.withValues(alpha: 0.32),
+      fill: p.accent.withValues(alpha: 0.27),
       label: label,
       border: p.accent.withValues(alpha: 0.60),
     );
@@ -166,17 +166,19 @@ CloudyButtonColors _danger(CloudyPalette p, bool hovered, bool pressed) {
   final border = hovered
       ? p.danger.withValues(alpha: 0.60)
       : p.danger.withValues(alpha: 0.40);
+  // Label and tint share one hue, so the tinted states step the label to
+  // dangerText; the plain danger label falls under 4.5:1 there.
   if (pressed) {
     return (
       fill: p.danger.withValues(alpha: 0.24),
-      label: p.danger,
+      label: p.dangerText,
       border: border,
     );
   }
   if (hovered) {
     return (
       fill: p.danger.withValues(alpha: 0.16),
-      label: p.danger,
+      label: p.dangerText,
       border: border,
     );
   }

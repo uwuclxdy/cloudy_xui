@@ -61,7 +61,7 @@ void main() {
             pressed: true,
             disabled: false,
             expected: (
-              fill: p.accent.withValues(alpha: 0.32),
+              fill: p.accent.withValues(alpha: 0.27),
               label: primaryLabel,
               border: p.accent.withValues(alpha: 0.60),
             ),
@@ -176,7 +176,8 @@ void main() {
             ),
           ),
           // danger: transparent, danger label, danger 40% border; hover
-          // 16% fill + 60% border, press 24% fill (border follows hover).
+          // 16% fill + 60% border, press 24% fill (border follows hover); the
+          // hover and press label steps to dangerText.
           (
             label: 'danger rest',
             appearance: CloudyButtonAppearance.danger,
@@ -197,7 +198,7 @@ void main() {
             disabled: false,
             expected: (
               fill: p.danger.withValues(alpha: 0.16),
-              label: p.danger,
+              label: p.dangerText,
               border: p.danger.withValues(alpha: 0.60),
             ),
           ),
@@ -209,7 +210,7 @@ void main() {
             disabled: false,
             expected: (
               fill: p.danger.withValues(alpha: 0.24),
-              label: p.danger,
+              label: p.dangerText,
               border: p.danger.withValues(alpha: 0.60),
             ),
           ),
@@ -221,7 +222,7 @@ void main() {
             disabled: false,
             expected: (
               fill: p.danger.withValues(alpha: 0.24),
-              label: p.danger,
+              label: p.dangerText,
               border: p.danger.withValues(alpha: 0.40),
             ),
           ),
