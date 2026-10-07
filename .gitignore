@@ -36,5 +36,8 @@ migrate_working_dir/
 # CI-mode Ahem goldens under test/goldens/ci/ are committed.
 /test/goldens/linux/
 
+# Golden-failure diff artifacts alchemist writes on a mismatch.
+/test/failures/
+
 # FVM Version Cache
 .fvm/
