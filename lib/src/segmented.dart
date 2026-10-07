@@ -1,0 +1,475 @@
+// CloudySegmented: the boxed segmented control (components.css
+// "---- Tabs (boxed segmented control) ----"). A well track (r2 radius, 3px
+// padding, 2px gaps) holds the segments; one surface1 ink pill (the lit edge
+// plus a small contact shadow) sits behind them, laid out from the segments'
+// live rects every layout and sliding between them over --dur-slide on the
+// slide curve on a selection change. Each segment is a tab-box: transparent at
+// rest in text3, surface2 + text2 on hover, text over the pill when selected,
+// the jelly press from the shared CloudyPress.
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The resolved colours for one segment. `fill` is the segment's own fill as
+/// painted (transparent where the ink pill or the track shows through); `label`
+/// is the text colour.
+typedef CloudySegmentColors = ({Color fill, Color label});
+
+/// Resolves a segment's (fill, label) for a state. The web's cascade:
+/// `.tab-box` rests transparent in `text3`, `.tab-box:hover` fills `surface2`
+/// in `text2`, and `.tab-box.active` paints `text` over the ink pill's
+/// `surface1` (the segment itself is transparent once the pill exists).
+CloudySegmentColors cloudySegmentColors(
+  CloudyPalette p, {
+  required bool selected,
+  required bool hovered,
+}) {
+  if (selected) return (fill: Colors.transparent, label: p.text);
+  if (hovered) return (fill: p.surface2, label: p.text2);
+  return (fill: Colors.transparent, label: p.text3);
+}
+
+/// One widget for the boxed segmented control: a list of segments, one
+/// selected, the ink pill sliding between them.
+class CloudySegmented extends StatefulWidget {
+  /// Constructs a [CloudySegmented].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudySegmented({
+    required this.segments,
+    required this.selectedIndex,
+    required this.onSelected,
+    super.key,
+    this.autofocus = false,
+  }) : assert(segments.length > 0, 'CloudySegmented: segments is empty'),
+       assert(
+         selectedIndex >= 0 && selectedIndex < segments.length,
+         'CloudySegmented: selectedIndex is outside the segments',
+       );
+
+  /// The segment labels, sentence case.
+  final List<String> segments;
+
+  /// The index of the selected segment.
+  final int selectedIndex;
+
+  /// Invoked with the newly selected index on a tap, Enter, or Space.
+  final ValueChanged<int> onSelected;
+
+  /// Whether the selected segment requests focus on mount.
+  final bool autofocus;
+
+  @override
+  State<CloudySegmented> createState() => _CloudySegmentedState();
+}
+
+class _CloudySegmentedState extends State<CloudySegmented>
+    with SingleTickerProviderStateMixin {
+  // The web's track padding and gap, and the segment padding (components.css
+  // "---- Tabs (boxed segmented control) ----").
+  static const double _trackPad = 3;
+  static const double _gap = 2;
+  static const double _padY = 6;
+  static const double _padX = 12;
+
+  late List<FocusNode> _focusNodes;
+  late final AnimationController _slideController;
+  late final CurvedAnimation _slideCurve;
+
+  // The web label is `500 var(--t-2)/1.2 var(--font-sans)`.
+  TextStyle get _labelStyle =>
+      CloudyType.sm.copyWith(fontWeight: CloudyType.w500, height: 1.2);
+
+  // The web's segment grows with its label: the 6px vertical padding holds at
+  // every text scale, and the coarse floor (44) is a minimum, never a fixed
+  // box (components.css `.tab-box { padding: 6px 12px; min-height: 44 }`).
+  double _segmentHeight(bool coarse) {
+    final scale = MediaQuery.textScalerOf(context).scale(_labelStyle.fontSize!);
+    final natural = scale * _labelStyle.height! + _padY * 2;
+    return coarse
+        ? natural < CloudyControls.minTarget
+              ? CloudyControls.minTarget
+              : natural
+        : natural;
+  }
+
+  bool _coarsePointer(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNodes = List.generate(widget.segments.length, (_) => FocusNode());
+    _slideController = AnimationController(
+      vsync: this,
+      duration: CloudyMotion.slide,
+    )..value = 1.0; // rest: the pill sits on the selected segment
+    _slideCurve = CurvedAnimation(
+      parent: _slideController,
+      curve: CloudyMotion.slideCurve,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudySegmented oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.segments.length != widget.segments.length) {
+      for (final node in _focusNodes) {
+        node.dispose();
+      }
+      _focusNodes = List.generate(widget.segments.length, (_) => FocusNode());
+      // A new segment list snaps the pill, never slides it.
+      _slideController.value = 1.0;
+    } else if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _slideController.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final node in _focusNodes) {
+      node.dispose();
+    }
+    _slideCurve.dispose();
+    _slideController.dispose();
+    super.dispose();
+  }
+
+  BoxShadow _contactShadow(CloudyPalette p) {
+    // The web writes the pill's contact shadow inline (components.css
+    // "---- Tabs (boxed segmented control) ----"), not as a token.
+    final color = Theme.of(context).brightness == Brightness.dark
+        ? cloudyOklchToColor(0.14, 0.02, 280).withValues(alpha: 0.45)
+        : cloudyOklchToColor(0.55, 0.03, 275).withValues(alpha: 0.20);
+    return BoxShadow(color: color, offset: const Offset(0, 1), blurRadius: 3);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final coarse = _coarsePointer(context);
+    return Container(
+      key: const ValueKey('cloudySegmentedTrack'),
+      padding: const EdgeInsets.all(_trackPad),
+      decoration: BoxDecoration(color: p.well, borderRadius: CloudyRadii.allR2),
+      child: _SegmentedLayout(
+        segmentCount: widget.segments.length,
+        selectedIndex: widget.selectedIndex,
+        slide: _slideCurve,
+        gap: _gap,
+        children: [
+          _inkPill(p),
+          for (var i = 0; i < widget.segments.length; i++)
+            _segment(p, i, coarse: coarse),
+        ],
+      ),
+    );
+  }
+
+  Widget _inkPill(CloudyPalette p) {
+    return IgnorePointer(
+      child: Container(
+        key: const ValueKey('cloudySegmentedInk'),
+        decoration: BoxDecoration(
+          color: p.surface1,
+          borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
+          border: p.litEdge,
+          boxShadow: [_contactShadow(p)],
+        ),
+      ),
+    );
+  }
+
+  Widget _segment(CloudyPalette p, int i, {required bool coarse}) {
+    return CloudyPress(
+      onPressed: () => widget.onSelected(i),
+      focusNode: _focusNodes[i],
+      autofocus: widget.autofocus && i == widget.selectedIndex,
+      semanticLabel: widget.segments[i],
+      button: false,
+      selected: i == widget.selectedIndex,
+      builder:
+          (context, {required hovered, required pressed, required focused}) =>
+              _segmentBody(
+                p,
+                widget.segments[i],
+                selected: i == widget.selectedIndex,
+                hovered: hovered,
+                focused: focused,
+                coarse: coarse,
+              ),
+    );
+  }
+
+  Widget _segmentBody(
+    CloudyPalette p,
+    String label, {
+    required bool selected,
+    required bool hovered,
+    required bool focused,
+    required bool coarse,
+  }) {
+    final colors = cloudySegmentColors(p, selected: selected, hovered: hovered);
+    final height = _segmentHeight(coarse);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedContainer(
+          duration: CloudyMotion.tint,
+          curve: CloudyMotion.standard,
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: _padX),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.fill,
+            borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
+            // The focus keyline (the web's `box-shadow: 0 0 0 1px bg`).
+            boxShadow: focused
+                ? [BoxShadow(color: p.bg, spreadRadius: 1)]
+                : null,
+          ),
+          child: AnimatedDefaultTextStyle(
+            duration: CloudyMotion.tint,
+            curve: CloudyMotion.standard,
+            style: _labelStyle.copyWith(color: colors.label),
+            child: Text(label, maxLines: 1, softWrap: false),
+          ),
+        ),
+        // The focus ring: 2px accent at a 3px offset, overlaid (it never
+        // reserves space, or the 2px segment gaps would read as 12px). The
+        // 2px border paints inside the -5 box, so its inner edge is 3px out.
+        if (focused)
+          Positioned(
+            left: -5,
+            top: -5,
+            right: -5,
+            bottom: -5,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: const ValueKey('cloudySegmentedFocusRing'),
+                decoration: BoxDecoration(
+                  border: Border.all(color: p.accent, width: 2),
+                  borderRadius: BorderRadius.circular(
+                    CloudyRadii.r2 - _trackPad + 4,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Lays the segments out left to right and places the ink pill (the first
+/// child) from the segments' live rects at every layout, so no cached
+/// measurement can disagree with what is laid out: a text scale, a label or a
+/// width change lands the pill on the selected segment in the same frame. A
+/// selection change slides it from where it stood to the new segment as
+/// [slide] runs. The box sizes to the segments' extent (the web's
+/// `inline-flex` wrap).
+class _SegmentedLayout extends MultiChildRenderObjectWidget {
+  /// Constructs the segmented layout.
+  // ignore: unnecessary_type_name_in_constructor
+  const _SegmentedLayout({
+    required this.segmentCount,
+    required this.selectedIndex,
+    required this.slide,
+    required this.gap,
+    required super.children,
+  });
+
+  final int segmentCount;
+  final int selectedIndex;
+  final Animation<double> slide;
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSegmented(
+    segmentCount: segmentCount,
+    selectedIndex: selectedIndex,
+    slide: slide,
+    gap: gap,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSegmented renderObject) {
+    // A new segment list snaps: the count setter drops the slide start and
+    // the state has already set the slide to its end.
+    renderObject
+      ..segmentCount = segmentCount
+      ..selectedIndex = selectedIndex
+      ..slide = slide
+      ..gap = gap;
+  }
+}
+
+class _SegmentedParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderSegmented extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SegmentedParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SegmentedParentData> {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderSegmented({
+    required this._segmentCount,
+    required this._selectedIndex,
+    required this._slide,
+    required this._gap,
+  });
+
+  int _segmentCount;
+  int _selectedIndex;
+  Animation<double> _slide;
+  double _gap;
+
+  // The pill as last laid out, and the rect a running slide started from.
+  // The start is the one thing a layout cannot re-derive: it is where the
+  // pill stood when the selection moved, mid-slide included.
+  Rect? _pillRect;
+  Rect? _slideFrom;
+
+  int get segmentCount => _segmentCount;
+  set segmentCount(int value) {
+    if (value == _segmentCount) return;
+    _segmentCount = value;
+    _slideFrom = null;
+    markNeedsLayout();
+  }
+
+  int get selectedIndex => _selectedIndex;
+  set selectedIndex(int value) {
+    if (value == _selectedIndex) return;
+    _selectedIndex = value;
+    _slideFrom = _pillRect;
+    markNeedsLayout();
+  }
+
+  Animation<double> get slide => _slide;
+  set slide(Animation<double> value) {
+    if (identical(value, _slide)) return;
+    if (attached) _slide.removeListener(markNeedsLayout);
+    _slide = value;
+    if (attached) _slide.addListener(markNeedsLayout);
+    markNeedsLayout();
+  }
+
+  double get gap => _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _slide.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _slide.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SegmentedParentData) {
+      child.parentData = _SegmentedParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    // The first child is the pill; the rest are the segments, left to right.
+    final pill = firstChild!;
+    var child = childAfter(pill);
+
+    // A Row's constraints for its children: width unbounded (a segment sizes
+    // to its label), height loose up to the box's own.
+    final segmentConstraints = BoxConstraints(maxHeight: constraints.maxHeight);
+    final rects = <Rect>[];
+    var x = 0.0;
+    var maxHeight = 0.0;
+    while (child != null) {
+      child.layout(segmentConstraints, parentUsesSize: true);
+      if (child.size.height > maxHeight) maxHeight = child.size.height;
+      rects.add(Rect.fromLTWH(x, 0, child.size.width, child.size.height));
+      x += child.size.width + _gap;
+      child = childAfter(child);
+    }
+    size = constraints.constrain(Size(rects.isEmpty ? 0 : x - _gap, maxHeight));
+
+    // Centre each segment on the cross axis (the web's align-items default
+    // stretches, but every segment shares one height, so it reads the same).
+    child = childAfter(pill);
+    for (var i = 0; i < rects.length; i++) {
+      final dy = (size.height - rects[i].height) / 2;
+      rects[i] = rects[i].translate(0, dy);
+      (child!.parentData! as _SegmentedParentData).offset = rects[i].topLeft;
+      child = childAfter(child);
+    }
+
+    final to = rects[_selectedIndex.clamp(0, rects.length - 1)];
+    final t = _slide.value;
+    final from = _slideFrom;
+    final rect = from == null || t >= 1 ? to : Rect.lerp(from, to, t)!;
+    if (t >= 1) _slideFrom = null;
+    pill.layout(BoxConstraints.tight(rect.size));
+    (pill.parentData! as _SegmentedParentData).offset = rect.topLeft;
+    _pillRect = rect;
+  }
+
+  // The pill is out of flow; the segments decide the intrinsic extent.
+  double _intrinsicWidth(double Function(RenderBox child) measure) {
+    var child = childAfter(firstChild!);
+    var total = 0.0;
+    var count = 0;
+    while (child != null) {
+      total += measure(child);
+      count++;
+      child = childAfter(child);
+    }
+    return count == 0 ? 0 : total + _gap * (count - 1);
+  }
+
+  double _intrinsicHeight(double Function(RenderBox child) measure) {
+    var child = childAfter(firstChild!);
+    var max = 0.0;
+    while (child != null) {
+      final h = measure(child);
+      if (h > max) max = h;
+      child = childAfter(child);
+    }
+    return max;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _intrinsicWidth((child) => child.getMinIntrinsicWidth(height));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _intrinsicWidth((child) => child.getMaxIntrinsicWidth(height));
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicHeight((child) => child.getMinIntrinsicHeight(double.infinity));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicHeight((child) => child.getMaxIntrinsicHeight(double.infinity));
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+}

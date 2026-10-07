@@ -18,6 +18,7 @@ export 'src/empty_state.dart' show CloudyEmptyState;
 export 'src/info_table.dart' show CloudyInfoTable;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/progress.dart' show CloudyProgress;
+export 'src/segmented.dart' show CloudySegmented;
 export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/sona.dart' show CloudySona;
 export 'src/stat_card.dart'
