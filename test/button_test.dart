@@ -58,6 +58,7 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   success: cloudyLatte.success,
   warning: cloudyLatte.warning,
   danger: cloudyLatte.danger,
+  dangerText: cloudyLatte.dangerText,
   onDanger: cloudyLatte.onDanger,
   chartSeries: cloudyLatte.chartSeries,
   backdrop: cloudyLatte.backdrop,

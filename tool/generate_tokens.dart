@@ -49,6 +49,7 @@ const _landed = <String>{
   'success',
   'warning',
   'danger',
+  'danger-text',
   'on-danger',
   'chart-series-1',
   'chart-series-2',
@@ -73,11 +74,12 @@ const _skip = <String, String>{
   'glass-dim': 'glass*: re-floored panel text; no BackdropFilter',
   'glass-danger': 'glass*: re-floored panel danger; no BackdropFilter',
   'glass-danger-text':
-      'glass*: re-floored panel danger text; no BackdropFilter',
+      'glass*: re-floored panel danger label; no BackdropFilter',
   'glass-disabled': 'glass*: re-floored panel disabled; no BackdropFilter',
   'glass-quiet': 'glass*: a color-mix over a glass panel; no BackdropFilter',
+  'glass-line':
+      'glass*: the accent line laid opaque on a glass panel; no BackdropFilter',
   'glass-edge': 'glass*: a glass hairline; no BackdropFilter',
-  'glass-line': 'glass*: a glass hairline; no BackdropFilter',
   'info': 'folds into the accent',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
   'text-placeholder': 'hints map to text4 in theme.dart',
@@ -537,6 +539,7 @@ String emit(
     'success',
     'warning',
     'danger',
+    'dangerText',
     'onDanger',
     'chartSeries',
     'backdrop',
@@ -606,6 +609,10 @@ String emit(
   for (final f in ['success', 'warning', 'danger', 'onDanger']) {
     b.writeln('  final Color $f;');
   }
+  b.writeln(
+    '  // The danger label on its own hover and press tint, where one hue would sink it.',
+  );
+  b.writeln('  final Color dangerText;');
   b.writeln();
   b.writeln('  // Four chart slots; the order is the CVD mechanism.');
   b.writeln('  final List<Color> chartSeries;');
@@ -735,6 +742,7 @@ String emit(
   b.writeln('  success: ${dcolor('success')},');
   b.writeln('  warning: ${dcolor('warning')},');
   b.writeln('  danger: ${dcolor('danger')},');
+  b.writeln('  dangerText: ${dcolor('danger-text')},');
   b.writeln('  onDanger: ${dcolor('on-danger')},');
   b.writeln('  chartSeries: [');
   for (final i in [1, 2, 3, 4]) {
@@ -791,6 +799,7 @@ String emit(
   b.writeln('  success: ${lcolor('success')},');
   b.writeln('  warning: ${lcolor('warning')},');
   b.writeln('  danger: ${lcolor('danger')},');
+  b.writeln('  dangerText: ${lcolor('danger-text')},');
   b.writeln('  onDanger: ${lcolor('on-danger')},');
   b.writeln('  chartSeries: [');
   for (final i in [1, 2, 3, 4]) {
