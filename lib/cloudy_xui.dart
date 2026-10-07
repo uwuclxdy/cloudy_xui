@@ -17,6 +17,7 @@ export 'src/info_table.dart' show CloudyInfoTable;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/skeleton.dart' show CloudySkeleton;
+export 'src/sona.dart' show CloudySona;
 export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/theme.dart';
