@@ -23,6 +23,7 @@ export 'src/stat_card.dart'
 export 'src/swatch.dart' show CloudySwatch;
 export 'src/theme.dart';
 export 'src/tokens.dart';
+export 'src/zoom_image.dart' show CloudyZoomImage;
 
 /// The cloudy_xui plugin.
 class CloudyXui {
