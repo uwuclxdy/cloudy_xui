@@ -1,0 +1,111 @@
+// CloudySwatch: the colour swatch (components.css "---- Color swatch ----").
+// A 48px r1 chip of one colour with a 2px transparent border; a fine pointer's
+// hover lifts it 2px and takes the text-3 edge, the swatch's own 3:1 floor
+// against a same-tone ground.
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/widgets.dart';
+
+/// One widget for the colour swatch.
+///
+/// ```dart
+/// CloudySwatch(
+///   color: CloudyTokens.of(context).palette.accent,
+///   onTap: pick,
+///   semanticLabel: 'pick --accent',
+///   label: '--accent',
+/// )
+/// ```
+class CloudySwatch extends StatefulWidget {
+  /// Constructs a [CloudySwatch].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudySwatch({
+    required this.color,
+    super.key,
+    this.onTap,
+    this.semanticLabel,
+    this.label,
+  });
+
+  /// The chip's colour.
+  final Color color;
+
+  /// Invoked on tap. Null removes the button role; the hover still applies.
+  final VoidCallback? onTap;
+
+  /// The accessible name.
+  final String? semanticLabel;
+
+  /// The optional mono name under the chip.
+  final String? label;
+
+  @override
+  State<CloudySwatch> createState() => _CloudySwatchState();
+}
+
+class _CloudySwatchState extends State<CloudySwatch> {
+  bool _hovered = false;
+
+  void _setHovered(bool value) {
+    if (_hovered != value) setState(() => _hovered = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final chip = AnimatedContainer(
+      key: const ValueKey('cloudySwatchBody'),
+      width: 48,
+      height: 48,
+      duration: reduce ? Duration.zero : CloudyMotion.tint,
+      curve: reduce ? Curves.linear : CloudyMotion.standard,
+      transform: _hovered
+          ? Matrix4.translationValues(0, -2, 0)
+          : Matrix4.identity(),
+      decoration: BoxDecoration(
+        color: widget.color,
+        borderRadius: BorderRadius.circular(CloudyRadii.r1),
+        border: Border.all(
+          color: _hovered ? p.text3 : const Color(0x00000000),
+          width: 2,
+        ),
+      ),
+    );
+    final hoverChip = MouseRegion(
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: chip,
+    );
+    final column = widget.label == null
+        ? hoverChip
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              hoverChip,
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  widget.label!,
+                  style: CloudyType.data.copyWith(
+                    fontSize: 10,
+                    height: 1.4,
+                    color: p.text3,
+                    fontFeatures: const [],
+                  ),
+                ),
+              ),
+            ],
+          );
+    return Semantics(
+      button: widget.onTap != null,
+      label: widget.semanticLabel,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: column,
+      ),
+    );
+  }
+}

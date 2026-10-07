@@ -20,6 +20,7 @@ export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/sona.dart' show CloudySona;
 export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
+export 'src/swatch.dart' show CloudySwatch;
 export 'src/theme.dart';
 export 'src/tokens.dart';
 
