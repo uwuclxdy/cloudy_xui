@@ -2,6 +2,12 @@ import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
 export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
+export 'src/avatar.dart'
+    show
+        CloudyAvatar,
+        CloudyAvatarPresence,
+        CloudyAvatarSize,
+        CloudyAvatarVariant;
 export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/callout.dart' show CloudyCallout, CloudyCalloutVariant;
