@@ -6,10 +6,12 @@
 // pressScaleX x pressScaleY, and the press spring settles both over
 // press-dur. Only the transform moves on the spring (colour and border ride
 // the tint duration in the widget). Disabled = no transform and no callback;
-// reduced motion = no transform at all (the colour changes stay). Keyboard
-// focus plus Enter/Space activate; semantics carries the role, label and
-// enabled state.
+// reduced motion = no transform at all (the colour changes stay). A control
+// the web's press block does not name turns the transform off and keeps the
+// rest. Keyboard focus plus Enter/Space activate; semantics carries the role
+// (a button, or the control's own state flag), label and enabled state.
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -26,7 +28,7 @@ typedef CloudyPressBuilder = Widget Function(
 Curve get cloudyPressCurve => CloudyMotion.pressSpring;
 
 /// A reusable press container: hover grow, pointer squash, spring settle,
-/// keyboard activation and the button semantics, nothing else. The widget
+/// keyboard activation and the control's semantics, nothing else. The widget
 /// decides how `hovered`/`pressed`/`focused` paint.
 class CloudyPress extends StatefulWidget {
   /// Constructs a [CloudyPress].
@@ -38,7 +40,22 @@ class CloudyPress extends StatefulWidget {
     required this.builder,
     super.key,
     this.autofocus = false,
-  });
+    this.squash = true,
+    this.button = true,
+    this.toggled,
+    this.checked,
+    this.mixed,
+    this.selected,
+    this.expanded,
+    this.inMutuallyExclusiveGroup = false,
+  }) : assert(
+         button ||
+             toggled != null ||
+             checked != null ||
+             mixed != null ||
+             selected != null,
+         'CloudyPress: a control that is not a button names its own role',
+       );
 
   /// Invoked on a tap release, Enter, or Space. Null means disabled: no
   /// transform, no callback, no focus.
@@ -55,6 +72,33 @@ class CloudyPress extends StatefulWidget {
 
   /// Whether the control requests focus on mount.
   final bool autofocus;
+
+  /// Whether hover grows and a press squashes the control. Off for a control
+  /// the web's press block does not name (a switch, a checkbox, a field
+  /// trigger): the hover, focus, keyboard and semantics stay.
+  final bool squash;
+
+  /// Whether the semantics node is a button. Off for a control whose own
+  /// state flag carries its role (a switch, a checkbox, a radio, a tab).
+  final bool button;
+
+  /// The switch state, announced as toggled.
+  final bool? toggled;
+
+  /// The checkbox or radio state.
+  final bool? checked;
+
+  /// A checkbox's partial state; announced over [checked].
+  final bool? mixed;
+
+  /// A tab's or a segment's selection.
+  final bool? selected;
+
+  /// A trigger's open state.
+  final bool? expanded;
+
+  /// Whether the control is one of a set where one is on (a radio).
+  final bool inMutuallyExclusiveGroup;
 
   @override
   State<CloudyPress> createState() => _CloudyPressState();
@@ -107,11 +151,36 @@ class _CloudyPressState extends State<CloudyPress> {
     if (_pressed != value) setState(() => _pressed = value);
   }
 
-  /// The target transform. Reduced motion and disabled collapse it to
-  /// identity; the pressed squash outranks the hover grow (the web's source
+  Offset? _downPosition;
+
+  void _onPointerDown(PointerDownEvent event) {
+    _downPosition = event.position;
+    _setPressed(true);
+  }
+
+  // A raw Listener hears no cancel when a scrollable wins the pointer, so the
+  // press lets go at the slop past which the tap itself gives up: the tap
+  // recognizer's touch slop for every pointer kind, a mouse included.
+  void _onPointerMove(PointerMoveEvent event) {
+    final down = _downPosition;
+    if (down == null || !_pressed) return;
+    final slop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
+    if ((event.position - down).distance > slop) _setPressed(false);
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    _downPosition = null;
+    _setPressed(false);
+  }
+
+  /// The target transform. Reduced motion, disabled and squash off collapse it
+  /// to identity; the pressed squash outranks the hover grow (the web's source
   /// order hands a held press the squash).
   Matrix4 get _target {
-    if (!_enabled || _reduceMotion) return Matrix4.identity();
+    if (!_enabled || _reduceMotion || !widget.squash) {
+      return Matrix4.identity();
+    }
     if (_pressed) {
       return Matrix4.diagonal3Values(
         CloudyMotion.pressScaleX,
@@ -150,7 +219,13 @@ class _CloudyPressState extends State<CloudyPress> {
       canRequestFocus: _enabled,
       onKeyEvent: _onKeyEvent,
       child: Semantics(
-        button: true,
+        button: widget.button,
+        toggled: widget.toggled,
+        checked: widget.checked,
+        mixed: widget.mixed,
+        selected: widget.selected,
+        expanded: widget.expanded,
+        inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
         enabled: _enabled,
         label: widget.semanticLabel,
         // The tap action: screen readers activate the control through it, and
@@ -164,9 +239,14 @@ class _CloudyPressState extends State<CloudyPress> {
               behavior: HitTestBehavior.opaque,
               onTap: _enabled ? () => widget.onPressed?.call() : null,
               child: Listener(
-                onPointerDown: _enabled ? (_) => _setPressed(true) : null,
-                onPointerUp: (_) => _setPressed(false),
-                onPointerCancel: (_) => _setPressed(false),
+                // Opaque like the tap above it: a press landing on an
+                // unpainted part of the control (the gap beside a checkbox's
+                // box) still shows the pressed state the tap will fire.
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _enabled ? _onPointerDown : null,
+                onPointerMove: _onPointerMove,
+                onPointerUp: _onPointerEnd,
+                onPointerCancel: _onPointerEnd,
                 child: TweenAnimationBuilder<Matrix4>(
                   tween: Matrix4Tween(begin: Matrix4.identity(), end: _target),
                   duration: _reduceMotion ? Duration.zero : CloudyMotion.press,
