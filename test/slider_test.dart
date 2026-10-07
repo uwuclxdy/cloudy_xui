@@ -1,0 +1,309 @@
+// CloudySlider behaviour pins: semantics, the coarse tap floor, the web
+// keyboard contract (arrow +-1, page +-10, home/end bounds), tap-to-jump,
+// drag tracking, bounds clamping, and the track/fill/thumb geometry.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Widget _app(Widget child) {
+  return MaterialApp(
+    theme: buildCloudyTheme(),
+    home: Center(child: child),
+  );
+}
+
+Widget _appPlatform(TargetPlatform platform, Widget child) {
+  return MaterialApp(
+    theme: buildCloudyTheme().copyWith(platform: platform),
+    home: Center(child: child),
+  );
+}
+
+Widget _sample({
+  double value = 50,
+  ValueChanged<double>? onChanged,
+  FocusNode? focusNode,
+  bool autofocus = false,
+}) {
+  return SizedBox(
+    width: 200,
+    child: CloudySlider(
+      value: value,
+      onChanged: onChanged ?? (_) {},
+      focusNode: focusNode,
+      autofocus: autofocus,
+    ),
+  );
+}
+
+void main() {
+  testWidgets('announces a slider with its value and step actions', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(_sample()));
+    final data = tester.getSemantics(find.byType(CloudySlider));
+    expect(data.flagsCollection.isSlider, isTrue);
+    expect(data.value, '50');
+    expect(data.increasedValue, '51');
+    expect(data.decreasedValue, '49');
+    handle.dispose();
+  });
+
+  testWidgets('the hit area is 44 on coarse and 14 on fine', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      await tester.pumpWidget(_appPlatform(platform, _sample()));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(CloudySlider)).height,
+        CloudyControls.minTarget,
+        reason: platform.name,
+      );
+      await expectLater(
+        tester,
+        meetsGuideline(iOSTapTargetGuideline),
+        reason: platform.name,
+      );
+    }
+    await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sample()));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudySlider)).height, 14);
+    handle.dispose();
+  });
+
+  testWidgets('tapping the track jumps to that position', (tester) async {
+    var value = 50.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 200,
+            child: CloudySlider(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(find.byType(CloudySlider));
+    await tester.tapAt(Offset(rect.left + 150, rect.center.dy));
+    await tester.pump();
+    expect(value, closeTo(75, 0.001));
+  });
+
+  testWidgets('dragging tracks the pointer', (tester) async {
+    var value = 50.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 200,
+            child: CloudySlider(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(find.byType(CloudySlider));
+    final gesture = await tester.startGesture(
+      Offset(rect.left + 100, rect.center.dy),
+    );
+    await tester.pump();
+    await gesture.moveTo(Offset(rect.left + 150, rect.center.dy));
+    await tester.pump();
+    expect(value, closeTo(75, 0.001));
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('arrow keys step by 1 and page keys by 10', (tester) async {
+    var value = 50.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 200,
+            child: CloudySlider(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+              autofocus: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(value, 51);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(value, 50);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pump();
+    expect(value, 60);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pump();
+    expect(value, 50);
+  });
+
+  testWidgets('home and end jump to the bounds', (tester) async {
+    var value = 50.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 200,
+            child: CloudySlider(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+              autofocus: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pump();
+    expect(value, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(value, 100);
+  });
+
+  testWidgets('steps clamp to the bounds', (tester) async {
+    var value = 0.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 200,
+            child: CloudySlider(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+              autofocus: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(value, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(value, 100);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(value, 100);
+  });
+
+  testWidgets('the thumb centre rides the fill right edge at the bounds', (
+    tester,
+  ) async {
+    for (final value in [0.0, 50.0, 100.0]) {
+      await tester.pumpWidget(_app(_sample(value: value)));
+      await tester.pumpAndSettle();
+      final thumb = tester.getCenter(
+        find.byKey(const ValueKey('cloudySliderThumb')),
+      );
+      final fill = tester.getRect(
+        find.byKey(const ValueKey('cloudySliderFill')),
+      );
+      expect(thumb.dx, closeTo(fill.right, 0.01), reason: 'value $value');
+    }
+  });
+
+  testWidgets('the step values are empty at their bounds', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(_sample(value: 100)));
+    var data = tester.getSemantics(find.byType(CloudySlider));
+    expect(data.increasedValue, isEmpty);
+    expect(data.decreasedValue, '99');
+    await tester.pumpWidget(_app(_sample(value: 0)));
+    data = tester.getSemantics(find.byType(CloudySlider));
+    expect(data.increasedValue, '1');
+    expect(data.decreasedValue, isEmpty);
+    handle.dispose();
+  });
+
+  testWidgets('the focus ring is 2px at a 4px offset', (tester) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(_app(_sample(autofocus: true)));
+    await tester.pumpAndSettle();
+    final positioned = tester.widget<Positioned>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('cloudySliderFocusRing')),
+            matching: find.byType(Positioned),
+          )
+          .first,
+    );
+    expect(positioned.left, -6);
+    expect(positioned.right, -6);
+    expect(positioned.top, -6);
+    expect(positioned.bottom, -6);
+    final ring = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('cloudySliderFocusRing')),
+    );
+    final border = (ring.decoration as BoxDecoration).border! as Border;
+    expect(border.top.width, 2);
+  });
+
+  testWidgets('the track, fill and thumb paint the web numbers', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(_sample()));
+    await tester.pumpAndSettle();
+    const p = cloudyMocha;
+
+    final track = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudySliderTrack')),
+    );
+    expect((track.decoration! as BoxDecoration).color, p.surface2);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('cloudySliderTrack'))).height,
+      4,
+    );
+
+    final fill = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudySliderFill')),
+    );
+    expect((fill.decoration! as BoxDecoration).color, p.accent);
+    final fillSize = tester.getSize(
+      find.byKey(const ValueKey('cloudySliderFill')),
+    );
+    expect(fillSize.width, closeTo(100, 0.01));
+    expect(fillSize.height, 4);
+
+    final thumb = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudySliderThumb')),
+    );
+    expect((thumb.decoration! as BoxDecoration).color, p.accent);
+    final thumbSize = tester.getSize(
+      find.byKey(const ValueKey('cloudySliderThumb')),
+    );
+    expect(thumbSize.width, 14);
+    expect(thumbSize.height, 14);
+    // The thumb centre rides the fill's right edge (half the 200px track).
+    final thumbCenter = tester.getCenter(
+      find.byKey(const ValueKey('cloudySliderThumb')),
+    );
+    final trackRect = tester.getRect(
+      find.byKey(const ValueKey('cloudySliderTrack')),
+    );
+    expect(thumbCenter.dx, closeTo(trackRect.left + 100, 0.01));
+  });
+}
