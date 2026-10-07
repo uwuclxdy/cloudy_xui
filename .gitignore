@@ -32,5 +32,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Platform-mode goldens are box-local (real glyphs render per OS); the
+# CI-mode Ahem goldens under test/goldens/ci/ are committed.
+/test/goldens/linux/
+
 # FVM Version Cache
 .fvm/

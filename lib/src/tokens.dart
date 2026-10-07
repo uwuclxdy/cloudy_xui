@@ -26,6 +26,7 @@ class CloudyPalette {
     required this.text2,
     required this.text3,
     required this.text4,
+    required this.textDisabled,
     required this.skyPeak,
     required this.skyMid,
     required this.bandAccent,
@@ -69,6 +70,8 @@ class CloudyPalette {
   final Color text2;
   final Color text3;
   final Color text4;
+  // A control that cannot act: the 3:1 graphics floor, not 4.5:1.
+  final Color textDisabled;
 
   // The sky and the accent band: declared grounds behind the page.
   final Color skyPeak;
@@ -134,6 +137,7 @@ class CloudyPalette {
     text2: text2,
     text3: text3,
     text4: text4,
+    textDisabled: textDisabled,
     skyPeak: skyPeak,
     skyMid: skyMid,
     bandAccent: bandAccent,
@@ -175,6 +179,7 @@ class CloudyPalette {
       text2: c(a.text2, b.text2),
       text3: c(a.text3, b.text3),
       text4: c(a.text4, b.text4),
+      textDisabled: c(a.textDisabled, b.textDisabled),
       skyPeak: c(a.skyPeak, b.skyPeak),
       skyMid: c(a.skyMid, b.skyMid),
       bandAccent: c(a.bandAccent, b.bandAccent),
@@ -223,6 +228,7 @@ const CloudyPalette cloudyMocha = CloudyPalette(
   text2: Color(0xFFB9BCD1),
   text3: Color(0xFFA0A3B8),
   text4: Color(0xFF9497AB),
+  textDisabled: Color(0xFF85889C),
   skyPeak: Color(0xFF203043),
   skyMid: Color(0xFF202838),
   bandAccent: Color(0xFF0B283B),
@@ -332,6 +338,7 @@ const CloudyPalette cloudyLatte = CloudyPalette(
   text2: Color(0xFF4A4C58),
   text3: Color(0xFF60636E),
   text4: Color(0xFF656771),
+  textDisabled: Color(0xFF777A84),
   skyPeak: Color(0xFFF9FEFF),
   skyMid: Color(0xFFF4F7FC),
   bandAccent: Color(0xFFD6EBFA),
@@ -454,8 +461,8 @@ abstract final class CloudyMix {
 /// unitless height multiplier). letterSpacing is precomputed em x px. Styles
 /// carry no colour; theme.dart applies the tier colour via TextTheme.
 abstract final class CloudyType {
-  static const String sansFamily = 'Onest';
-  static const String monoFamily = 'JetBrainsMono';
+  static const String sansFamily = 'packages/cloudy_xui/Onest';
+  static const String monoFamily = 'packages/cloudy_xui/JetBrainsMono';
 
   // Whole hundreds only; the half-steps are retired.
   static const FontWeight w400 = FontWeight.w400;

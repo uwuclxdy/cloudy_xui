@@ -33,6 +33,7 @@ const _landed = <String>{
   'text-2',
   'text-3',
   'text-4',
+  'text-disabled',
   'sky-peak',
   'sky-mid',
   'band-accent',
@@ -77,8 +78,6 @@ const _skip = <String, String>{
   'info': 'folds into the accent',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
   'text-placeholder': 'hints map to text4 in theme.dart',
-  'text-disabled':
-      "disabled labels use Material's disabledColor; task 3 owns it",
   'elev-1':
       'composed of lit-1 + contact-1; the lit edge stays a separate Border',
   'elev-2':
@@ -519,6 +518,7 @@ String emit(
     'text2',
     'text3',
     'text4',
+    'textDisabled',
     'skyPeak',
     'skyMid',
     'bandAccent',
@@ -565,6 +565,10 @@ String emit(
   for (final f in ['text', 'text2', 'text3', 'text4']) {
     b.writeln('  final Color $f;');
   }
+  b.writeln(
+    '  // A control that cannot act: the 3:1 graphics floor, not 4.5:1.',
+  );
+  b.writeln('  final Color textDisabled;');
   b.writeln();
   b.writeln(
     '  // The sky and the accent band: declared grounds behind the page.',
@@ -709,6 +713,7 @@ String emit(
   b.writeln('  text2: ${dcolor('text-2')},');
   b.writeln('  text3: ${dcolor('text-3')},');
   b.writeln('  text4: ${dcolor('text-4')},');
+  b.writeln('  textDisabled: ${dcolor('text-disabled')},');
   b.writeln('  skyPeak: ${dcolor('sky-peak')},');
   b.writeln('  skyMid: ${dcolor('sky-mid')},');
   b.writeln('  bandAccent: ${dcolor('band-accent')},');
@@ -764,6 +769,7 @@ String emit(
   b.writeln('  text2: ${lcolor('text-2')},');
   b.writeln('  text3: ${lcolor('text-3')},');
   b.writeln('  text4: ${lcolor('text-4')},');
+  b.writeln('  textDisabled: ${lcolor('text-disabled')},');
   b.writeln('  skyPeak: ${lcolor('sky-peak')},');
   b.writeln('  skyMid: ${lcolor('sky-mid')},');
   b.writeln('  bandAccent: ${lcolor('band-accent')},');
@@ -879,8 +885,10 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// carry no colour; theme.dart applies the tier colour via TextTheme.',
   );
   b.writeln('abstract final class CloudyType {');
-  b.writeln("  static const String sansFamily = 'Onest';");
-  b.writeln("  static const String monoFamily = 'JetBrainsMono';");
+  b.writeln("  static const String sansFamily = 'packages/cloudy_xui/Onest';");
+  b.writeln(
+    "  static const String monoFamily = 'packages/cloudy_xui/JetBrainsMono';",
+  );
   b.writeln();
   b.writeln('  // Whole hundreds only; the half-steps are retired.');
   b.writeln('  static const FontWeight w400 = FontWeight.w400;');

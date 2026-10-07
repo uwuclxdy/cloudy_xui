@@ -15,6 +15,7 @@ dependencies:
   plugin_platform_interface: ^2.0.2
 
 dev_dependencies:
+  alchemist: ^0.14.0
   crypto: ^3.0.7
   flutter_test:
     sdk: flutter
@@ -41,6 +42,17 @@ flutter:
         pluginClass: CloudyXuiPlugin
       macos:
         pluginClass: CloudyXuiPlugin
+
+  # The two brand typefaces, bundled as local variable fonts (never
+  # google_fonts: the HTTP fetch breaks golden determinism). Consumers get
+  # them with no setup: styles resolve the family as packages/cloudy_xui/<name>.
+  fonts:
+    - family: Onest
+      fonts:
+        - asset: fonts/Onest-wght.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: fonts/JetBrainsMono-wght.ttf
 
   # To add assets to your plugin package, add an assets section, like this:
   # assets:
