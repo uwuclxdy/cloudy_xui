@@ -363,4 +363,161 @@ void main() {
       }
     },
   );
+
+  group('value equality', () {
+    for (final brightness in Brightness.values) {
+      test('two ${brightness.name} themes are equal', () {
+        final a = buildCloudyTheme(brightness: brightness);
+        final b = buildCloudyTheme(brightness: brightness);
+        expect(a, b);
+        expect(a.hashCode, b.hashCode);
+      });
+
+      test('two ${brightness.name} themes at one hue are equal', () {
+        final a = buildCloudyTheme(brightness: brightness, hue: 140);
+        final b = buildCloudyTheme(brightness: brightness, hue: 140);
+        expect(a, b);
+        expect(a.hashCode, b.hashCode);
+      });
+    }
+
+    test('a different hue or brightness is a different theme', () {
+      expect(buildCloudyTheme(hue: 140), isNot(buildCloudyTheme(hue: 141)));
+      expect(
+        buildCloudyTheme(),
+        isNot(buildCloudyTheme(brightness: Brightness.light)),
+      );
+    });
+
+    test('a palette differing in one list slot is a different palette', () {
+      final shadows = [...cloudyMocha.elev1];
+      shadows[2] = shadows[2].copyWith(blurRadius: 9);
+      final series = [...cloudyMocha.chartSeries];
+      series[3] = const Color(0xFF000001);
+      // Fresh lists with the same values are still equal.
+      expect(_withLists(cloudyMocha), cloudyMocha);
+      expect(_withLists(cloudyMocha).hashCode, cloudyMocha.hashCode);
+      expect(_withLists(cloudyMocha, elev1: shadows), isNot(cloudyMocha));
+      expect(_withLists(cloudyMocha, chartSeries: series), isNot(cloudyMocha));
+      expect(
+        const CloudyTokens(cloudyMocha),
+        CloudyTokens(_withLists(cloudyMocha)),
+      );
+    });
+
+    testWidgets('CloudyThemeBuilder rebuilt at a wallpaper hue is equal', (
+      tester,
+    ) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(DynamicColorPlugin.channel, (call) async {
+            if (call.method == DynamicColorPlugin.methodName) {
+              return Int64List.fromList(_corePalette);
+            }
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(DynamicColorPlugin.channel, null);
+      });
+      final built = <ThemeData>[];
+      Widget host() => CloudyThemeBuilder(
+        useDynamicColor: true,
+        builder: (_, theme) {
+          built.add(theme);
+          return const SizedBox();
+        },
+      );
+      await tester.pumpWidget(host());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host());
+      final last = built[built.length - 1];
+      final before = built[built.length - 2];
+      expect(last.colorScheme.primary, isNot(cloudyMocha.accent));
+      expect(identical(last, before), isFalse);
+      expect(last, before);
+    });
+
+    testWidgets('a rebuild with a fresh theme leaves a running fade at 120ms', (
+      tester,
+    ) async {
+      final fill = find.byKey(const ValueKey('cloudyMeterFill'));
+      Color fillColor() => tester
+          .widget<ColoredBox>(
+            find.descendant(of: fill, matching: find.byType(ColoredBox)),
+          )
+          .color;
+      Widget app(CloudyMeterVariant variant) => MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Center(
+          child: SizedBox(
+            width: 300,
+            child: CloudyMeter(
+              label: 'Object storage',
+              value: 0.62,
+              valueText: '9.2 / 15 GB',
+              variant: variant,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(CloudyMeterVariant.normal));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(CloudyMeterVariant.warn));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(fillColor(), isNot(cloudyMocha.warning));
+      await tester.pumpWidget(app(CloudyMeterVariant.warn));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(fillColor(), cloudyMocha.warning);
+      // The ticker retires on the frame after the tween's last value.
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+  });
 }
+
+/// [p] rebuilt with fresh list instances, each overridable.
+CloudyPalette _withLists(
+  CloudyPalette p, {
+  List<BoxShadow>? elev1,
+  List<Color>? chartSeries,
+}) => CloudyPalette(
+  well: p.well,
+  bg: p.bg,
+  surface1: p.surface1,
+  surface2: p.surface2,
+  surface3: p.surface3,
+  line: p.line,
+  lineSoft: p.lineSoft,
+  text: p.text,
+  text2: p.text2,
+  text3: p.text3,
+  text4: p.text4,
+  textPlaceholder: p.textPlaceholder,
+  textDisabled: p.textDisabled,
+  skyPeak: p.skyPeak,
+  skyMid: p.skyMid,
+  bandAccent: p.bandAccent,
+  accent: p.accent,
+  accentHover: p.accentHover,
+  accentPress: p.accentPress,
+  accentText: p.accentText,
+  accentQuiet: p.accentQuiet,
+  accentLine: p.accentLine,
+  accentGlow: p.accentGlow,
+  onAccent: p.onAccent,
+  accent2: p.accent2,
+  success: p.success,
+  warning: p.warning,
+  danger: p.danger,
+  dangerText: p.dangerText,
+  onDanger: p.onDanger,
+  chartSeries: chartSeries ?? [...p.chartSeries],
+  backdrop: p.backdrop,
+  elev1: elev1 ?? [...p.elev1],
+  elev2: [...p.elev2],
+  elevFloat: [...p.elevFloat],
+  litEdge: p.litEdge,
+  litEdge2: p.litEdge2,
+  cardLine: p.cardLine,
+  brandRing: p.brandRing,
+);

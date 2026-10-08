@@ -35,6 +35,15 @@ class CloudyTokens extends ThemeExtension<CloudyTokens> {
     if (other is! CloudyTokens) return this;
     return CloudyTokens(CloudyPalette.lerp(palette, other.palette, t));
   }
+
+  // ThemeData compares its extensions by ==; identity here would make every
+  // rebuilt theme new, and AnimatedTheme would lerp it.
+  @override
+  bool operator ==(Object other) =>
+      other is CloudyTokens && other.palette == palette;
+
+  @override
+  int get hashCode => palette.hashCode;
 }
 
 /// Build the theme for one brightness. Dark (Mocha) is the intended default.

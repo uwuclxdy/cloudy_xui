@@ -14,8 +14,8 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-// One theme instance per brightness: a fresh ThemeData per pump runs
-// MaterialApp's theme lerp, which restarts every palette-keyed tween.
+// One theme per brightness, built once. A rebuilt theme compares equal, so
+// only a brightness change runs MaterialApp's theme lerp.
 final Map<Brightness, ThemeData> _themes = {
   for (final b in Brightness.values) b: buildCloudyTheme(brightness: b),
 };

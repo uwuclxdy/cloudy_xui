@@ -9,6 +9,7 @@
 // The field groups carry one doc each; the header carries a long sha; a generated token table keeps const constructors and a lerp helper.
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 /// Colour set for one brightness. Two const instances live at the bottom.
@@ -121,6 +122,94 @@ class CloudyPalette {
 
   // The card's drawn line: a 1px hairline outside the box.
   final BoxShadow cardLine;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is CloudyPalette &&
+        other.well == well &&
+        other.bg == bg &&
+        other.surface1 == surface1 &&
+        other.surface2 == surface2 &&
+        other.surface3 == surface3 &&
+        other.line == line &&
+        other.lineSoft == lineSoft &&
+        other.text == text &&
+        other.text2 == text2 &&
+        other.text3 == text3 &&
+        other.text4 == text4 &&
+        other.textPlaceholder == textPlaceholder &&
+        other.textDisabled == textDisabled &&
+        other.skyPeak == skyPeak &&
+        other.skyMid == skyMid &&
+        other.bandAccent == bandAccent &&
+        other.accent == accent &&
+        other.accentHover == accentHover &&
+        other.accentPress == accentPress &&
+        other.accentText == accentText &&
+        other.accentQuiet == accentQuiet &&
+        other.accentLine == accentLine &&
+        other.accentGlow == accentGlow &&
+        other.onAccent == onAccent &&
+        other.accent2 == accent2 &&
+        other.success == success &&
+        other.warning == warning &&
+        other.danger == danger &&
+        other.dangerText == dangerText &&
+        other.onDanger == onDanger &&
+        listEquals(other.chartSeries, chartSeries) &&
+        other.backdrop == backdrop &&
+        listEquals(other.elev1, elev1) &&
+        listEquals(other.elev2, elev2) &&
+        listEquals(other.elevFloat, elevFloat) &&
+        other.litEdge == litEdge &&
+        other.litEdge2 == litEdge2 &&
+        other.cardLine == cardLine &&
+        other.brandRing == brandRing;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    well,
+    bg,
+    surface1,
+    surface2,
+    surface3,
+    line,
+    lineSoft,
+    text,
+    text2,
+    text3,
+    text4,
+    textPlaceholder,
+    textDisabled,
+    skyPeak,
+    skyMid,
+    bandAccent,
+    accent,
+    accentHover,
+    accentPress,
+    accentText,
+    accentQuiet,
+    accentLine,
+    accentGlow,
+    onAccent,
+    accent2,
+    success,
+    warning,
+    danger,
+    dangerText,
+    onDanger,
+    Object.hashAll(chartSeries),
+    backdrop,
+    Object.hashAll(elev1),
+    Object.hashAll(elev2),
+    Object.hashAll(elevFloat),
+    litEdge,
+    litEdge2,
+    cardLine,
+    brandRing,
+  ]);
 
   /// Overrides only the accent role (dynamic colour swaps it for a seed hue).
   CloudyPalette copyWith({

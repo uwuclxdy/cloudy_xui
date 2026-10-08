@@ -502,6 +502,7 @@ String emit(
   );
   b.writeln("import 'dart:math' as math;");
   b.writeln();
+  b.writeln("import 'package:flutter/foundation.dart' show listEquals;");
   b.writeln("import 'package:flutter/widgets.dart';");
   b.writeln();
   b.writeln(
@@ -557,33 +558,39 @@ String emit(
   }
   b.writeln('  });');
   b.writeln();
+  final types = <String, String>{};
+  void decl(String type, String f) {
+    types[f] = type;
+    b.writeln('  final $type $f;');
+  }
+
   b.writeln(
     '  // Surface tones. Dark: well < bg < surface1 < surface2 < surface3.',
   );
   for (final f in ['well', 'bg', 'surface1', 'surface2', 'surface3']) {
-    b.writeln('  final Color $f;');
+    decl('Color', f);
   }
   b.writeln();
   b.writeln('  // Borders / rules.');
-  b.writeln('  final Color line;');
-  b.writeln('  final Color lineSoft;');
+  decl('Color', 'line');
+  decl('Color', 'lineSoft');
   b.writeln();
   b.writeln('  // Four text tiers. A fifth is a broken hierarchy.');
   for (final f in ['text', 'text2', 'text3', 'text4']) {
-    b.writeln('  final Color $f;');
+    decl('Color', f);
   }
   b.writeln('  // The hint inside a control, one step under text4.');
-  b.writeln('  final Color textPlaceholder;');
+  decl('Color', 'textPlaceholder');
   b.writeln(
     '  // A control that cannot act: the 3:1 graphics floor, not 4.5:1.',
   );
-  b.writeln('  final Color textDisabled;');
+  decl('Color', 'textDisabled');
   b.writeln();
   b.writeln(
     '  // The sky and the accent band: declared grounds behind the page.',
   );
   for (final f in ['skyPeak', 'skyMid', 'bandAccent']) {
-    b.writeln('  final Color $f;');
+    decl('Color', f);
   }
   b.writeln();
   b.writeln('  // Sapphire primary and its states.');
@@ -595,46 +602,47 @@ String emit(
     'accentQuiet',
     'accentLine',
   ]) {
-    b.writeln('  final Color $f;');
+    decl('Color', f);
   }
-  b.writeln('  final BoxShadow accentGlow;');
-  b.writeln('  final Color onAccent;');
+  decl('BoxShadow', 'accentGlow');
+  decl('Color', 'onAccent');
   b.writeln();
   b.writeln(
     '  // Claude orange secondary. Once per screen, never on a CTA or a status.',
   );
-  b.writeln('  final Color accent2;');
+  decl('Color', 'accent2');
   b.writeln();
   b.writeln("  // The brand mark's ring (the .sona), rose.");
-  b.writeln('  final Color brandRing;');
+  decl('Color', 'brandRing');
   b.writeln();
   b.writeln('  // Semantic states.');
   for (final f in ['success', 'warning', 'danger', 'onDanger']) {
-    b.writeln('  final Color $f;');
+    decl('Color', f);
   }
   b.writeln(
     '  // The danger label on its own hover and press tint, where one hue would sink it.',
   );
-  b.writeln('  final Color dangerText;');
+  decl('Color', 'dangerText');
   b.writeln();
   b.writeln('  // Four chart slots; the order is the CVD mechanism.');
-  b.writeln('  final List<Color> chartSeries;');
+  decl('List<Color>', 'chartSeries');
   b.writeln();
   b.writeln('  // Flat scrim under modals and the drawer. Never blurred.');
-  b.writeln('  final Color backdrop;');
+  decl('Color', 'backdrop');
   b.writeln();
   b.writeln(
     '  // Elevation: a lit edge (Border on the surface) plus three tight coats.',
   );
-  b.writeln('  final List<BoxShadow> elev1;');
-  b.writeln('  final List<BoxShadow> elev2;');
-  b.writeln('  final List<BoxShadow> elevFloat;');
-  b.writeln('  final Border litEdge;');
-  b.writeln('  final Border litEdge2;');
+  decl('List<BoxShadow>', 'elev1');
+  decl('List<BoxShadow>', 'elev2');
+  decl('List<BoxShadow>', 'elevFloat');
+  decl('Border', 'litEdge');
+  decl('Border', 'litEdge2');
   b.writeln();
   b.writeln("  // The card's drawn line: a 1px hairline outside the box.");
-  b.writeln('  final BoxShadow cardLine;');
+  decl('BoxShadow', 'cardLine');
   b.writeln();
+  _emitPaletteEquality(b, fields, types);
   b.writeln(
     '  /// Overrides only the accent role (dynamic colour swaps it for a seed hue).',
   );
@@ -838,6 +846,43 @@ String emit(
   _emitAccent(b, d, l);
   _emitCat(b, d, l);
   return b.toString();
+}
+
+/// Emits value equality for `CloudyPalette`: a theme built twice from the same
+/// values must compare equal, or `AnimatedTheme` lerps between the two and
+/// restarts every palette-keyed tween. A list field compares element-wise.
+void _emitPaletteEquality(
+  StringBuffer b,
+  List<String> fields,
+  Map<String, String> types,
+) {
+  final undeclared = {...fields}.difference(types.keys.toSet());
+  final unlisted = types.keys.toSet().difference({...fields});
+  if (undeclared.isNotEmpty || unlisted.isNotEmpty) {
+    throw StateError(
+      'palette fields and declarations disagree: '
+      'undeclared $undeclared, unlisted $unlisted',
+    );
+  }
+  bool isList(String f) => types[f]!.startsWith('List<');
+  b.writeln('  @override');
+  b.writeln('  bool operator ==(Object other) {');
+  b.writeln('    if (identical(this, other)) return true;');
+  b.writeln('    return other is CloudyPalette &&');
+  final terms = [
+    for (final f in fields)
+      if (isList(f)) 'listEquals(other.$f, $f)' else 'other.$f == $f',
+  ];
+  b.writeln('        ${terms.join(' &&\n        ')};');
+  b.writeln('  }');
+  b.writeln();
+  b.writeln('  @override');
+  b.writeln('  int get hashCode => Object.hashAll([');
+  for (final f in fields) {
+    b.writeln(isList(f) ? '    Object.hashAll($f),' : '    $f,');
+  }
+  b.writeln('  ]);');
+  b.writeln();
 }
 
 void _emitMix(StringBuffer b) {
