@@ -18,7 +18,8 @@ import 'package:cloudy_xui/src/chart.dart'
         CloudyChartSeriesPainter,
         cloudyChartXTickCount,
         cloudyChartXTickIndices,
-        cloudyChartYTickCount;
+        cloudyChartYTickCount,
+        debugChartEntranceProbeChecks;
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -411,6 +412,9 @@ void main() {
             .opacity,
         0,
       );
+      // the frame that composites it on screen starts the entrance after it;
+      // the next is the entrance's first tick
+      await tester.pump();
       await tester.pump(_far ~/ 2);
       expect(
         _painters(tester).first.scale,
@@ -435,6 +439,9 @@ void main() {
           ),
         ),
       );
+      // the frame that composites it on screen starts the entrance after it;
+      // the next is the entrance's first tick
+      await tester.pump();
       await tester.pump(_stagger * 6);
       final scales = _painters(tester).first.barScales;
       double at(Duration elapsed) =>
@@ -458,6 +465,9 @@ void main() {
       Finder fade() =>
           find.byKey(const ValueKey('cloudyChartEntrance.requests'));
       expect(tester.widget<Opacity>(fade()).opacity, 0);
+      // the frame that composites it on screen starts the entrance after it;
+      // the next is the entrance's first tick
+      await tester.pump();
       await tester.pump(_far ~/ 2);
       expect(
         tester.widget<Opacity>(fade()).opacity,
@@ -1070,6 +1080,144 @@ void main() {
       );
     });
 
+    // An outer vertical list whose physics a parent swaps without rebuilding
+    // the chart, around a 300px inner list holding it: a bare MaterialApp,
+    // no Scaffold.
+    Widget nested(
+      Widget inner,
+      ValueNotifier<ScrollPhysics> physics,
+      ScrollController outer,
+    ) => MaterialApp(
+      theme: buildCloudyTheme(),
+      home: ValueListenableBuilder<ScrollPhysics>(
+        valueListenable: physics,
+        builder: (context, value, _) => ListView(
+          controller: outer,
+          physics: value,
+          children: [
+            const SizedBox(height: 700),
+            inner,
+            const SizedBox(height: 1200),
+          ],
+        ),
+      ),
+    );
+
+    Widget inner(Axis axis) => SizedBox(
+      height: 300,
+      child: ListView(
+        scrollDirection: axis,
+        children: [
+          Center(
+            child: SizedBox(
+              width: 560,
+              child: chartLineSample(legend: CloudyChartLegend.none),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    for (final axis in Axis.values) {
+      testWidgets('${axis.name} in vertical, outer physics swapped, scrolled '
+          'in: it plays', (tester) async {
+        final outer = ScrollController();
+        addTearDown(outer.dispose);
+        final physics = ValueNotifier<ScrollPhysics>(
+          const ClampingScrollPhysics(),
+        );
+        addTearDown(physics.dispose);
+        await tester.pumpWidget(nested(inner(axis), physics, outer));
+        await tester.pump();
+        await tester.pump(_far * 2);
+        expect(_painters(tester).first.scale, 0);
+        // a physics of another type makes the outer Scrollable build a new
+        // position; the chart is one instance, so it does not rebuild
+        physics.value = const BouncingScrollPhysics();
+        await tester.pump();
+        // its top at 400, inside the counted 540
+        outer.jumpTo(300);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(_far ~/ 2);
+        expect(
+          _painters(tester).first.scale,
+          closeTo(_easeOut.transform(0.5), 1e-9),
+        );
+      });
+    }
+
+    testWidgets('the probe checks only while armed and painted, and disarms '
+        'at the play', (tester) async {
+      final outer = ScrollController();
+      addTearDown(outer.dispose);
+      final physics = ValueNotifier<ScrollPhysics>(
+        const ClampingScrollPhysics(),
+      );
+      addTearDown(physics.dispose);
+      debugChartEntranceProbeChecks = 0;
+      await tester.pumpWidget(nested(inner(Axis.vertical), physics, outer));
+      await tester.pump();
+      await tester.pump(_far * 2);
+      physics.value = const BouncingScrollPhysics();
+      await tester.pump();
+      // below the outer list's paint extent the chart is laid out, never
+      // composited, so the probe has not run
+      expect(debugChartEntranceProbeChecks, 0);
+      outer.jumpTo(300);
+      // the one frame that composites it on screen: one check, then the play
+      await tester.pump();
+      expect(debugChartEntranceProbeChecks, 1);
+      await tester.pump();
+      await tester.pump(_far);
+      expect(_painters(tester).first.scale, 1);
+      // disarmed: scrolling it out and back composites it with no check
+      for (final offset in [0.0, 300.0, 150.0]) {
+        outer.jumpTo(offset);
+        await tester.pump();
+      }
+      expect(debugChartEntranceProbeChecks, 1);
+    });
+
+    for (final (name, wrap)
+        in <(String, Widget Function(Widget, {required bool hidden}))>[
+          (
+            'offstage',
+            (child, {required hidden}) =>
+                Offstage(offstage: hidden, child: child),
+          ),
+          (
+            'ticker-muted',
+            (child, {required hidden}) =>
+                TickerMode(enabled: !hidden, child: child),
+          ),
+        ]) {
+      testWidgets('$name it waits, and plays once shown', (tester) async {
+        final hidden = ValueNotifier<bool>(true);
+        addTearDown(hidden.dispose);
+        await tester.pumpWidget(
+          _app(
+            ValueListenableBuilder<bool>(
+              valueListenable: hidden,
+              builder: (context, value, child) => wrap(child!, hidden: value),
+              child: chartLineSample(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(_far * 2);
+        expect(_painters(tester).first.scale, 0);
+        hidden.value = false;
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(_far ~/ 2);
+        expect(
+          _painters(tester).first.scale,
+          closeTo(_easeOut.transform(0.5), 1e-9),
+        );
+      });
+    }
+
     testWidgets('in view but loading, it waits for the data', (tester) async {
       Widget chart({required bool loading}) => CloudyChart(
         semanticLabel: 'Requests served',
@@ -1082,6 +1230,9 @@ void main() {
       await tester.pump(_far * 2);
       await tester.pumpWidget(list(chart(loading: false)));
       expect(_painters(tester).first.scale, 0);
+      // the frame that composites it on screen starts the entrance after it;
+      // the next is the entrance's first tick
+      await tester.pump();
       await tester.pump(_far ~/ 2);
       expect(
         _painters(tester).first.scale,

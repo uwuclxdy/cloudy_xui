@@ -9,6 +9,7 @@
 // goldenTest registers tests; awaiting each would deadlock the runner.
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter_test/flutter_test.dart' show WidgetTester;
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/chart_samples.dart';
@@ -17,10 +18,19 @@ import 'helpers/golden_harness.dart';
 Widget _sized(double width, Widget child) =>
     SizedBox(width: width, child: child);
 
+// The entrance plays once a chart is on screen, and alchemist sizes the view
+// to the canvas only after settling: settle in a view tall enough for every
+// chart's top to clear the uncounted bottom tenth.
+Future<void> _settleOnScreen(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(2400, 4000);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   goldenTest(
     'chart line at rest',
     fileName: 'chart_static_line',
+    pumpBeforeTest: _settleOnScreen,
     builder: () => GoldenTestGroup(
       columns: 2,
       children: [

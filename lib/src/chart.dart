@@ -7,6 +7,7 @@
 // and diameters at any plot size (the web's non-scaling stroke), so the
 // entrance scales point coordinates, never the canvas.
 import 'dart:math' as math;
+import 'dart:ui' as ui show FlutterView, SceneBuilder;
 
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/empty_state.dart';
@@ -15,9 +16,17 @@ import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show
+        ClipPathLayer,
+        ClipRRectLayer,
+        ClipRSuperellipseLayer,
+        ClipRectLayer,
+        ContainerLayer,
+        Layer,
+        RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -173,8 +182,8 @@ const EdgeInsets _platePad = EdgeInsets.symmetric(vertical: 5, horizontal: 10);
 const double _plateMax = 240;
 // The loading columns, as the web's reference specimen sizes them.
 const List<double> _skeletonHeights = [0.40, 0.60, 0.35, 0.70, 0.50];
-// The share of the scroll view's height, at its bottom, that does not count
-// as in view for the entrance (ui.js's IntersectionObserver rootMargin).
+// The share of the view's height, at its bottom, that does not count as on
+// screen for the entrance (ui.js's IntersectionObserver rootMargin).
 const double _viewBottomMargin = 0.10;
 // The entrance stagger caps at six bars: band five and later share one delay.
 const int _staggerCap = 5;
@@ -273,10 +282,6 @@ class _CloudyChartState extends State<CloudyChart>
   // so a series that moves position keeps its state and one that leaves
   // drops it.
   final Set<String> _off = {};
-  // The scroll views around the chart, nearest first, and the positions the
-  // entrance listens to while it waits for the chart to show.
-  List<ScrollableState> _scrollables = const [];
-  List<ScrollPosition> _listened = const [];
   bool _reduceMotion = false;
   int? _active;
   int? _plateIndex;
@@ -305,22 +310,9 @@ class _CloudyChartState extends State<CloudyChart>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // Depend on the nearest scroll view of each axis, so a position one of
-    // them rebuilds (a new physics) lands here and the listeners move to it.
-    Scrollable.maybeOf(context, axis: Axis.vertical);
-    Scrollable.maybeOf(context, axis: Axis.horizontal);
-    _syncScrollables();
-    _maybeStartEntrance();
-  }
-
-  @override
   void didUpdateWidget(covariant CloudyChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     _off.removeWhere((name) => !widget.series.any((s) => s.name == name));
-    _maybeStartEntrance();
     if (_status != _Status.data || (_active ?? 0) >= _samples) _hide();
     // A closing plate whose sample the new data no longer holds goes at once.
     if (_plateIndex != null && _plateIndex! >= _samples) {
@@ -331,9 +323,6 @@ class _CloudyChartState extends State<CloudyChart>
 
   @override
   void dispose() {
-    for (final position in _listened) {
-      position.removeListener(_scheduleViewCheck);
-    }
     _plotFocus
       ..removeListener(_onFocusChange)
       ..dispose();
@@ -344,96 +333,15 @@ class _CloudyChartState extends State<CloudyChart>
   }
 
   // The web adds `.is-drawn` once, when the chart first intersects the
-  // viewport, and the entrance never replays. Here it starts the first time
-  // the chart has data AND some of it shows through every scroll view around
-  // it, rechecked on each one's scroll and after each layout; a chart in no
-  // scroll view starts on its first data.
+  // viewport, and the entrance never replays. Here it starts after the first
+  // frame that composites some of the chart, with data, on screen
+  // ([_EntranceProbe]); a chart that never shows never plays.
   void _maybeStartEntrance() {
     if (!mounted || _entranceStarted || _status != _Status.data) return;
-    if (!_inView()) return;
-    _entranceStarted = true;
-    _syncScrollables();
+    setState(() => _entranceStarted = true);
     _entrance
       ..duration = _reduceMotion ? CloudyMotion.far : _entranceDuration
       ..forward(from: 0);
-  }
-
-  // Re-reads the scroll views around the chart and moves the listeners onto
-  // their current positions (a Scrollable can swap its position object); once
-  // the entrance has started it listens to none.
-  void _syncScrollables() {
-    final chain = <ScrollableState>[];
-    for (
-      var s = context.findAncestorStateOfType<ScrollableState>();
-      s != null;
-      s = s.context.findAncestorStateOfType<ScrollableState>()
-    ) {
-      chain.add(s);
-    }
-    _scrollables = chain;
-    final positions = _entranceStarted
-        ? const <ScrollPosition>[]
-        : [for (final s in chain) s.position];
-    if (listEquals(positions, _listened)) return;
-    for (final position in _listened) {
-      position.removeListener(_scheduleViewCheck);
-    }
-    for (final position in positions) {
-      position.addListener(_scheduleViewCheck);
-    }
-    _listened = positions;
-  }
-
-  // Whether some of the chart shows through every scroll view around it: its
-  // box clipped by each one's box, in the outermost's coordinates, the
-  // outermost less its bottom tenth (ui.js observes the root viewport with
-  // `rootMargin: '0px 0px -10% 0px'`, so a chart just peeking over the bottom
-  // edge has not arrived yet). No scroll view reads as in view; no layout yet
-  // reads as not.
-  bool _inView() {
-    if (_scrollables.isEmpty) return true;
-    final box = context.findRenderObject();
-    final root = _scrollables.last.context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
-    if (root is! RenderBox || !root.attached || !root.hasSize) return false;
-    var visible = MatrixUtils.transformRect(
-      box.getTransformTo(root),
-      Offset.zero & box.size,
-    );
-    for (final scrollable in _scrollables) {
-      final clip = scrollable.context.findRenderObject();
-      if (clip is! RenderBox || !clip.attached || !clip.hasSize) return false;
-      var bounds = Offset.zero & clip.size;
-      if (identical(clip, root)) {
-        bounds = Rect.fromLTWH(
-          0,
-          0,
-          bounds.width,
-          bounds.height * (1 - _viewBottomMargin),
-        );
-      }
-      visible = visible.intersect(
-        MatrixUtils.transformRect(clip.getTransformTo(root), bounds),
-      );
-    }
-    return !visible.isEmpty;
-  }
-
-  bool _viewCheckScheduled = false;
-
-  // A layout can move the chart into view with no scroll: look again once
-  // the frame has laid out, on the scroll views as they stand then.
-  void _scheduleViewCheck() {
-    if (_entranceStarted || _scrollables.isEmpty || _viewCheckScheduled) {
-      return;
-    }
-    _viewCheckScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _viewCheckScheduled = false;
-      if (!mounted) return;
-      _syncScrollables();
-      _maybeStartEntrance();
-    });
   }
 
   void _onFocusChange() {
@@ -579,34 +487,41 @@ class _CloudyChartState extends State<CloudyChart>
             constraints.maxWidth.isFinite,
             'CloudyChart stretches to its column: bound its width',
           );
-          _scheduleViewCheck();
           return _shell(context, p, geometry(constraints.maxWidth));
         },
       ),
     );
-    if (widget.legend == CloudyChartLegend.none || widget.series.isEmpty) {
-      return chart;
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        chart,
-        const SizedBox(height: CloudySpace.s4),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _ChartLegend(
-            series: widget.series,
-            variant: widget.variant,
-            interactive: widget.legend == CloudyChartLegend.toggle,
-            off: {
-              for (var i = 0; i < widget.series.length; i++)
-                if (_isOff(i)) i,
-            },
-            onToggle: _toggle,
-          ),
-        ),
-      ],
+    return _EntranceProbe(
+      // A muted ticker could not run the entrance, so a muted chart waits; an
+      // offstage one waits because it never composites.
+      armed:
+          !_entranceStarted &&
+          _status == _Status.data &&
+          TickerMode.valuesOf(context).enabled,
+      onShown: _maybeStartEntrance,
+      child: widget.legend == CloudyChartLegend.none || widget.series.isEmpty
+          ? chart
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                chart,
+                const SizedBox(height: CloudySpace.s4),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _ChartLegend(
+                    series: widget.series,
+                    variant: widget.variant,
+                    interactive: widget.legend == CloudyChartLegend.toggle,
+                    off: {
+                      for (var i = 0; i < widget.series.length; i++)
+                        if (_isOff(i)) i,
+                    },
+                    onToggle: _toggle,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
@@ -1788,5 +1703,152 @@ class _RenderHeightForWidth extends RenderProxyBox {
     return constraints.constrain(
       Size(width, width.isFinite ? _heightFor(width) : 0),
     );
+  }
+}
+
+/// How many frames an armed entrance probe has checked the screen, for the
+/// test that pins the probe's cost and its disarm after the play.
+@visibleForTesting
+int debugChartEntranceProbeChecks = 0;
+
+/// While [armed], composites its child under a layer that rechecks, on every
+/// frame that composites it, whether any of the child lands on screen, and
+/// calls [onShown] after the first frame where it does. Disarmed it paints
+/// its child directly, so the layers along its path cache again.
+class _EntranceProbe extends SingleChildRenderObjectWidget {
+  /// Constructs the probe.
+  // ignore: unnecessary_type_name_in_constructor
+  const _EntranceProbe({
+    required this.armed,
+    required this.onShown,
+    super.child,
+  });
+
+  final bool armed;
+  final VoidCallback onShown;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderEntranceProbe(
+    armed: armed,
+    onShown: onShown,
+    view: View.of(context),
+  );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderEntranceProbe renderObject,
+  ) {
+    renderObject
+      ..armed = armed
+      ..onShown = onShown
+      ..view = View.of(context);
+  }
+}
+
+class _RenderEntranceProbe extends RenderProxyBox {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderEntranceProbe({
+    required this._armed,
+    required this.onShown,
+    required this.view,
+  });
+
+  bool _armed;
+  VoidCallback onShown;
+  ui.FlutterView view;
+
+  bool get armed => _armed;
+
+  set armed(bool value) {
+    if (value == _armed) return;
+    _armed = value;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  // Compositing makes every clip above paint as a clip layer rather than a
+  // canvas clip, so the probe can read it off the layer chain.
+  @override
+  bool get alwaysNeedsCompositing => _armed;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_armed) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final probe = (layer as _EntranceProbeLayer?) ?? _EntranceProbeLayer()
+      ..bounds = offset & size
+      ..view = view
+      ..onShown = onShown;
+    layer = probe;
+    context.pushLayer(probe, super.paint, offset);
+  }
+}
+
+class _EntranceProbeLayer extends ContainerLayer {
+  Rect bounds = Rect.zero;
+  ui.FlutterView? view;
+  VoidCallback? onShown;
+  bool _pending = false;
+
+  // Re-added on every frame, so it sees any ancestor move it: a scroll, a
+  // swapped scroll position, a transform, a route.
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    super.addToScene(builder);
+    assert(() {
+      debugChartEntranceProbeChecks++;
+      return true;
+    }(), 'counts in debug builds only');
+    if (_pending || !_onScreen()) return;
+    _pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
+      onShown?.call();
+    });
+  }
+
+  // The child's box, clipped by every clip layer above it and carried up
+  // each layer's transform to the scene's physical pixels, against the view
+  // less its bottom tenth (ui.js's `rootMargin: '0px 0px -10% 0px'`).
+  bool _onScreen() {
+    final view = this.view;
+    if (view == null) return false;
+    var visible = bounds;
+    Layer child = this;
+    for (var above = parent; above != null; above = above.parent) {
+      final clip = switch (above) {
+        ClipRectLayer(:final clipRect) => clipRect,
+        ClipRRectLayer(:final clipRRect) => clipRRect?.outerRect,
+        ClipRSuperellipseLayer(:final clipRSuperellipse) =>
+          clipRSuperellipse?.outerRect,
+        ClipPathLayer(:final clipPath) => clipPath?.getBounds(),
+        _ => null,
+      };
+      if (clip != null) visible = visible.intersect(clip);
+      if (visible.isEmpty) return false;
+      final transform = Matrix4.identity();
+      above.applyTransform(child, transform);
+      visible = MatrixUtils.transformRect(transform, visible);
+      child = above;
+    }
+    final screen = view.physicalSize;
+    return !visible
+        .intersect(
+          Rect.fromLTWH(
+            0,
+            0,
+            screen.width,
+            screen.height * (1 - _viewBottomMargin),
+          ),
+        )
+        .isEmpty;
   }
 }
