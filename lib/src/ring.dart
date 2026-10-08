@@ -157,8 +157,7 @@ class CloudyRing extends StatelessWidget {
           : semanticValue ?? valueText ?? '${(clamped * 100).round()}%',
       role: loading ? SemanticsRole.loadingSpinner : null,
       child: ExcludeSemantics(
-        child: SizedBox.square(
-          key: const ValueKey('cloudyRing'),
+        child: _ScaleDownSquare(
           dimension: diameter,
           child: Stack(
             alignment: Alignment.center,
@@ -204,6 +203,31 @@ class CloudyRing extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The ring's square at [dimension], scaled down whole, arc and reading
+/// together, into a parent that offers less on either axis, and centred in
+/// one that forces more: the reading keeps its share of the hole, and the arc
+/// never stretches past the box the reading was laid out in.
+class _ScaleDownSquare extends StatelessWidget {
+  /// Constructs the square.
+  // ignore: unnecessary_type_name_in_constructor
+  const _ScaleDownSquare({required this.dimension, required this.child});
+
+  final double dimension;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox.square(
+        key: const ValueKey('cloudyRing'),
+        dimension: dimension,
+        child: child,
       ),
     );
   }

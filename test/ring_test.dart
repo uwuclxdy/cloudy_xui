@@ -1,5 +1,6 @@
 // CloudyRing behaviour pins, every expected value from components.css
-// "---- Ring progress ----": the 96 / 64 boxes, the viewBox-100 geometry
+// "---- Ring progress ----": the 96 / 64 boxes and their scale-down into a
+// smaller parent, the viewBox-100 geometry
 // (r 45, stroke 8, butt caps, twelve o'clock start, closed at full), the
 // state colours, the centre's type and its inscribed-square cap, the
 // semantics of a reading against a busy ring, the sweep's motion, and the
@@ -52,6 +53,7 @@ final Finder _arc = find.byKey(const ValueKey('cloudyRingArc'));
 final Finder _value = find.byKey(const ValueKey('cloudyRingValue'));
 final Finder _label = find.byKey(const ValueKey('cloudyRingLabel'));
 final Finder _center = find.byKey(const ValueKey('cloudyRingCenter'));
+const Key _parentKey = ValueKey('parent');
 
 CloudyRingPainter _painter(WidgetTester tester) =>
     tester.widget<CustomPaint>(_arc).painter! as CloudyRingPainter;
@@ -151,6 +153,79 @@ void main() {
         expect((corner - box.center).distance, lessThan(hole));
       }
     });
+  }
+
+  // 96 x 3 = 288 overflows every 200px parent below; 96 at 1.0x fits all of
+  // them, so 1.0x pins the sizes the scale-down never reaches.
+  for (final (name, parent) in <(String, Widget Function(Widget))>[
+    ('tight width 200', (c) => SizedBox(key: _parentKey, width: 200, child: c)),
+    (
+      'tight height 200',
+      (c) => SizedBox(key: _parentKey, height: 200, child: c),
+    ),
+    (
+      'tight 200x400',
+      (c) => SizedBox(key: _parentKey, width: 200, height: 400, child: c),
+    ),
+    (
+      'tight 400x200',
+      (c) => SizedBox(key: _parentKey, width: 400, height: 200, child: c),
+    ),
+    (
+      'loose width 200',
+      (c) => ConstrainedBox(
+        key: _parentKey,
+        constraints: const BoxConstraints(maxWidth: 200),
+        child: c,
+      ),
+    ),
+    (
+      'loose height 200',
+      (c) => ConstrainedBox(
+        key: _parentKey,
+        constraints: const BoxConstraints(maxHeight: 200),
+        child: c,
+      ),
+    ),
+  ]) {
+    for (final (scale, side) in [(1.0, 96.0), (3.0, 200.0)]) {
+      testWidgets('$name at ${scale}x: a ${side}px square centred in the '
+          'parent, the reading inside the arc', (tester) async {
+        await tester.pumpWidget(
+          _app(parent(_ring()), textScaler: TextScaler.linear(scale)),
+        );
+        final ring = tester.getRect(_box);
+        expect(ring.width, closeTo(side, 1e-6), reason: 'width');
+        expect(ring.height, closeTo(side, 1e-6), reason: 'height');
+        final centre = tester.getRect(find.byKey(_parentKey)).center;
+        expect(ring.center.dx, closeTo(centre.dx, 1e-6));
+        expect(ring.center.dy, closeTo(centre.dy, 1e-6));
+        // the hole: radius 45 - 8/2 = 41 viewBox units, 0.41 of the side
+        final hole = side * 0.41;
+        for (final (finder, text) in [(_value, '62%'), (_label, 'used')]) {
+          final paragraph = tester.renderObject<RenderParagraph>(finder);
+          final boxes = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: text.length),
+          );
+          expect(boxes, isNotEmpty, reason: text);
+          for (final b in boxes) {
+            for (final corner in [
+              Offset(b.left, b.top),
+              Offset(b.right, b.top),
+              Offset(b.left, b.bottom),
+              Offset(b.right, b.bottom),
+            ]) {
+              final at = paragraph.localToGlobal(corner);
+              expect(
+                (at - ring.center).distance,
+                lessThan(hole),
+                reason: '$text corner $corner',
+              );
+            }
+          }
+        }
+      });
+    }
   }
 
   testWidgets("a nonlinear scaler sizes the box by the reading's own factor: "
