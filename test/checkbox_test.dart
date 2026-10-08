@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 void _noop(bool value) {}
@@ -381,17 +382,30 @@ void main() {
     );
     expect(
       tester.renderObject(ring),
-      paints..drrect(
-        outer: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(5),
-          const Radius.circular(CloudyRadii.r1 / 2 + 4),
+      paints
+        // The keyline: a 1px ring just outside the box, never a fill under it.
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            const Radius.circular(CloudyRadii.r1 / 2 + 1),
+          ),
+          inner: RRect.fromRectAndRadius(
+            Offset.zero & box,
+            const Radius.circular(CloudyRadii.r1 / 2),
+          ),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(5),
+            const Radius.circular(CloudyRadii.r1 / 2 + 4),
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(3),
+            const Radius.circular(CloudyRadii.r1 / 2 + 2),
+          ),
+          color: cloudyMocha.accent,
         ),
-        inner: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(3),
-          const Radius.circular(CloudyRadii.r1 / 2 + 2),
-        ),
-        color: cloudyMocha.accent,
-      ),
     );
   });
 
@@ -422,5 +436,32 @@ void main() {
       height: 20,
       count: () => taps,
     );
+  });
+
+  // The box is opaque in every focused state (well, or the accent fill), so
+  // the keyline shows only outside it: the web's `box-shadow` rides no
+  // transition there (the box transitions border-color and background only).
+  testWidgets('focus lands the bg keyline outside the box on its first frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: CloudyCheckbox(
+            value: true,
+            onChanged: (_) {},
+            semanticLabel: 'Auto-deploy',
+          ),
+        ),
+      ),
+    );
+    cloudyProbeFocus(tester, _box);
+    await tester.pump();
+    final box = tester.getRect(_box);
+    final [rim] = await cloudyProbePixels(tester, [
+      Offset(box.left - 0.5, box.center.dy),
+    ]);
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }

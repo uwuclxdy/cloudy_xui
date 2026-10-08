@@ -212,6 +212,9 @@ Widget cloudyButtonFrame({
     focused: focused,
     accent: p.accent,
     radius: CloudyRadii.r1,
+    // The web's `box-shadow: 0 0 0 1px var(--bg)`, which separates an accent
+    // ring from an accent fill.
+    keyline: p.bg,
     child: Container(
       key: const ValueKey('cloudyButtonBody'),
       height: height,
@@ -221,9 +224,6 @@ Widget cloudyButtonFrame({
         color: colors.fill,
         border: Border.all(color: colors.border),
         borderRadius: CloudyRadii.all,
-        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`,
-        // which separates an accent ring from an accent fill.
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
       ),
       child: child,
     ),

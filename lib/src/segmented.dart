@@ -214,52 +214,32 @@ class _CloudySegmentedState extends State<CloudySegmented>
   }) {
     final colors = cloudySegmentColors(p, selected: selected, hovered: hovered);
     final height = _segmentHeight(coarse);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        AnimatedContainer(
+    // The ring takes no layout, or the 2px segment gaps would read as 12px.
+    return cloudyFocusRing(
+      focused: focused,
+      accent: p.accent,
+      radius: CloudyRadii.r2 - _trackPad,
+      // The web's `box-shadow: 0 0 0 1px var(--bg)`, except on the selection:
+      // `.tabs-boxed-wrap.has-ink .tab-box.active { box-shadow: none }`
+      // outranks it, so the ink pill keeps its own edge and shadow.
+      keyline: selected ? null : p.bg,
+      child: AnimatedContainer(
+        duration: CloudyMotion.tint,
+        curve: CloudyMotion.standard,
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: _padX),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.fill,
+          borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
+        ),
+        child: AnimatedDefaultTextStyle(
           duration: CloudyMotion.tint,
           curve: CloudyMotion.standard,
-          height: height,
-          padding: const EdgeInsets.symmetric(horizontal: _padX),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colors.fill,
-            borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
-            // The focus keyline (the web's `box-shadow: 0 0 0 1px bg`).
-            boxShadow: focused
-                ? [BoxShadow(color: p.bg, spreadRadius: 1)]
-                : null,
-          ),
-          child: AnimatedDefaultTextStyle(
-            duration: CloudyMotion.tint,
-            curve: CloudyMotion.standard,
-            style: _labelStyle.copyWith(color: colors.label),
-            child: Text(label, maxLines: 1, softWrap: false),
-          ),
+          style: _labelStyle.copyWith(color: colors.label),
+          child: Text(label, maxLines: 1, softWrap: false),
         ),
-        // The focus ring: 2px accent at a 3px offset, overlaid (it never
-        // reserves space, or the 2px segment gaps would read as 12px). The
-        // 2px border paints inside the -5 box, so its inner edge is 3px out.
-        if (focused)
-          Positioned(
-            left: -5,
-            top: -5,
-            right: -5,
-            bottom: -5,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: const ValueKey('cloudySegmentedFocusRing'),
-                decoration: BoxDecoration(
-                  border: Border.all(color: p.accent, width: 2),
-                  borderRadius: BorderRadius.circular(
-                    CloudyRadii.r2 - _trackPad + 4,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 }

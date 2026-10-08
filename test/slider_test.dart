@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 Widget _app(Widget child) {
@@ -334,5 +335,39 @@ void main() {
     await tester.tapAt(Offset(box.left + 150, box.bottom + 1));
     await tester.pumpAndSettle();
     expect(values, [25, 75]);
+  });
+
+  testWidgets('a focused slider shows the card through its band, bg only on '
+      'the square 1px rim', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: SizedBox(
+            width: 200,
+            child: CloudySlider(value: 50, onChanged: (_) {}),
+          ),
+        ),
+      ),
+    );
+    final slider = find.byType(CloudySlider);
+    cloudyProbeFocus(tester, find.byKey(const ValueKey('cloudySliderTrack')));
+    await tester.pumpAndSettle();
+    // The focus box is the 14px band the track and thumb ride, centred in
+    // the slider's row.
+    final band = Rect.fromCenter(
+      center: tester.getCenter(slider),
+      width: tester.getSize(slider).width,
+      height: 14,
+    );
+    final [inside, rim, corner] = await cloudyProbePixels(tester, [
+      // Above the 4px track, clear of the thumb at the middle.
+      Offset(band.left + 20.5, band.top + 1.5),
+      Offset(band.left + 20.5, band.top - 0.5),
+      Offset(band.left - 0.5, band.top - 0.5),
+    ]);
+    expect(inside, cloudyArgb(cloudyMocha.surface1));
+    expect(rim, cloudyArgb(cloudyMocha.bg));
+    expect(corner, cloudyArgb(cloudyMocha.bg));
   });
 }

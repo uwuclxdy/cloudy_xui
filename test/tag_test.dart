@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 Widget _app(
@@ -335,5 +336,34 @@ void main() {
       );
       expect(tester.getSize(_body).height, 19);
     });
+  });
+
+  testWidgets('the focused remove at rest stays clear on the chip, bg only on '
+      'the 1px rim', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: CloudyTag(
+            'live',
+            variant: CloudyTagVariant.info,
+            onRemove: () {},
+            removeLabel: 'Remove live filter',
+          ),
+        ),
+      ),
+    );
+    final box = tester.getRect(_close);
+    // Inside the 16px pill, left of the 8px glyph.
+    final inside = Offset(box.left + 2.5, box.center.dy);
+    final [rest] = await cloudyProbePixels(tester, [inside]);
+    cloudyProbeFocus(tester, _close);
+    await tester.pumpAndSettle();
+    final [focused, rim] = await cloudyProbePixels(tester, [
+      inside,
+      Offset(box.center.dx, box.top - 0.5),
+    ]);
+    expect(focused, cloudyArgb(rest));
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }

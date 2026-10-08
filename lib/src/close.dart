@@ -58,7 +58,7 @@ class CloudyClose extends StatefulWidget {
   /// The glyph's box edge. Null takes `.close svg`'s 14px.
   final double? glyphSize;
 
-  /// Whether focus paints the 1px bg keyline under the ring.
+  /// Whether focus paints the 1px bg keyline just outside the box.
   final bool keyline;
 
   /// Wraps the drawn close in the host's own content inside the press
@@ -90,7 +90,6 @@ class _CloudyCloseState extends State<CloudyClose> {
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final side =
         widget.side ?? (coarse ? CloudyControls.minTarget : CloudyControls.sm);
-    final corners = BorderRadius.circular(widget.radius);
     return CloudyPress(
       onPressed: widget.onPressed,
       focusNode: _focusNode,
@@ -103,37 +102,30 @@ class _CloudyCloseState extends State<CloudyClose> {
               focused: focused,
               accent: p.accent,
               radius: math.min(widget.radius, side / 2),
+              keyline: widget.keyline ? p.bg : null,
               // The box is the platform's; only the colours ride the
               // tint clock.
               child: SizedBox.square(
                 dimension: side,
-                child: DecoratedBox(
+                child: AnimatedContainer(
+                  key: widget.boxKey,
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    borderRadius: corners,
-                    boxShadow: widget.keyline && focused
-                        ? [BoxShadow(color: p.bg, spreadRadius: 1)]
-                        : null,
+                    color: colors.fill,
+                    borderRadius: BorderRadius.circular(widget.radius),
                   ),
-                  child: AnimatedContainer(
-                    key: widget.boxKey,
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: colors.glyph),
                     duration: CloudyMotion.tint,
                     curve: CloudyMotion.standard,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colors.fill,
-                      borderRadius: corners,
-                    ),
-                    child: TweenAnimationBuilder<Color?>(
-                      tween: ColorTween(end: colors.glyph),
-                      duration: CloudyMotion.tint,
-                      curve: CloudyMotion.standard,
-                      builder: (context, color, _) => IconTheme(
-                        data: IconThemeData(
-                          color: color,
-                          size: widget.glyphSize ?? CloudyIconSize.sm.px,
-                        ),
-                        child: const CloudyIcon(CloudyIcons.x),
+                    builder: (context, color, _) => IconTheme(
+                      data: IconThemeData(
+                        color: color,
+                        size: widget.glyphSize ?? CloudyIconSize.sm.px,
                       ),
+                      child: const CloudyIcon(CloudyIcons.x),
                     ),
                   ),
                 ),

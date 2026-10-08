@@ -850,26 +850,20 @@ class _SortButtonState extends State<_SortButton> {
               focused: focused,
               accent: p.accent,
               radius: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  boxShadow: focused
-                      ? [BoxShadow(color: p.bg, spreadRadius: 1)]
-                      : null,
+              keyline: p.bg,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: floor,
+                  minWidth: widget.coarse ? CloudyControls.minTarget : 0,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: floor,
-                    minWidth: widget.coarse ? CloudyControls.minTarget : 0,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: widget.numeric
-                        ? MainAxisAlignment.end
-                        : MainAxisAlignment.start,
-                    children: widget.numeric
-                        ? children.reversed.toList()
-                        : children,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: widget.numeric
+                      ? MainAxisAlignment.end
+                      : MainAxisAlignment.start,
+                  children: widget.numeric
+                      ? children.reversed.toList()
+                      : children,
                 ),
               ),
             );

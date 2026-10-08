@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
+
 void _noop() {}
 
 Widget _app(Widget child) => MaterialApp(
@@ -166,17 +168,13 @@ void main() {
       _app(const CloudyCard(onTap: _noop, autofocus: true, child: _child)),
     );
     await tester.pumpAndSettle();
-    // The box carries the 1px bg keyline under the ring (the button's
-    // construction), next to the card's drawn line.
+    // The box keeps its drawn line and nothing else: `.card`'s own
+    // `box-shadow` outranks the base `:focus-visible` keyline.
     final box = tester.widget<AnimatedContainer>(
       find.byType(AnimatedContainer),
     );
     final shadows = (box.decoration! as BoxDecoration).boxShadow!;
-    expect(
-      shadows,
-      contains(BoxShadow(color: cloudyMocha.bg, spreadRadius: 1)),
-    );
-    expect(shadows, contains(cloudyMocha.cardLine));
+    expect(shadows, [cloudyMocha.cardLine]);
     final ring = find
         .ancestor(
           of: find.byType(AnimatedContainer),
@@ -213,5 +211,33 @@ void main() {
       _app(const CloudyCard(onTap: _noop, child: _child)),
     );
     expect(tester.getSize(find.byType(CloudyCard)), still);
+  });
+
+  // `.card`'s own `box-shadow` (the drawn line) outranks the base
+  // `:focus-visible` keyline: equal specificity, components.css after
+  // tokens.css. The focused card keeps its line and the ring alone.
+  testWidgets('a focused card keeps its drawn line; no bg keyline over it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.bg,
+          child: const CloudyCard(onTap: _noop, autofocus: true, child: _child),
+        ),
+      ),
+    );
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byType(AnimatedContainer));
+    final [rim] = await cloudyProbePixels(tester, [
+      Offset(box.left - 0.5, box.center.dy),
+    ]);
+    expect(rim, cloudyArgb(cloudyMocha.cardLine.color));
   });
 }

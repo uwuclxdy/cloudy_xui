@@ -189,9 +189,6 @@ class CloudyToggleTrack extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.track,
         borderRadius: CloudyRadii.pillAll,
-        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`
-        // separating an accent track from the accent ring.
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
       ),
       child: AnimatedAlign(
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
@@ -215,6 +212,9 @@ class CloudyToggleTrack extends StatelessWidget {
       focused: focused,
       accent: p.accent,
       radius: CloudyRadii.pill,
+      // The web's `box-shadow: 0 0 0 1px var(--bg)` separating an accent
+      // track from the accent ring.
+      keyline: p.bg,
       child: box,
     );
   }

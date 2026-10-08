@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 Widget _app(Widget child) {
@@ -379,23 +380,26 @@ void main() {
     );
     await tester.pumpWidget(_app(_sample(autofocus: true)));
     await tester.pumpAndSettle();
-    final positioned = tester.widget<Positioned>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('cloudySegmentedFocusRing')),
-            matching: find.byType(Positioned),
-          )
-          .first,
+    final body = find
+        .ancestor(of: find.text('7d'), matching: find.byType(AnimatedContainer))
+        .first;
+    final box = tester.getSize(body);
+    final ring = find.ancestor(of: body, matching: find.byType(CustomPaint));
+    // The segment's corners are the track's 14px less its 3px padding: 11.
+    expect(
+      tester.renderObject(ring.first),
+      paints..drrect(
+        outer: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(5),
+          const Radius.circular(15),
+        ),
+        inner: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(3),
+          const Radius.circular(13),
+        ),
+        color: cloudyMocha.accent,
+      ),
     );
-    expect(positioned.left, -5);
-    expect(positioned.top, -5);
-    expect(positioned.right, -5);
-    expect(positioned.bottom, -5);
-    final ring = tester.widget<DecoratedBox>(
-      find.byKey(const ValueKey('cloudySegmentedFocusRing')),
-    );
-    final border = (ring.decoration as BoxDecoration).border! as Border;
-    expect(border.top.width, 2);
   });
 
   testWidgets('the ink pill paints the web selection look', (tester) async {
@@ -468,5 +472,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked, owner, reason: '$point');
     }
+  });
+
+  group('the focus keyline on a card', () {
+    Rect segment(WidgetTester tester, String label) => tester.getRect(
+      find
+          .ancestor(
+            of: find.text(label),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
+    );
+
+    // `.tabs-boxed-wrap.has-ink .tab-box.active { box-shadow: none }`
+    // outranks the base `:focus-visible` keyline: the focused selection
+    // keeps the ink pill's own edge and shadow, the ring alone around it.
+    testWidgets('the focused selection shows the ink pill, no keyline', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(cloudyProbeGround(ground: cloudyMocha.surface1, child: _sample())),
+      );
+      await tester.pumpAndSettle();
+      final box = segment(tester, '7d');
+      // Inside the pill, before the label's 12px padding; then 1px out.
+      final inside = Offset(box.left + 4.5, box.center.dy);
+      final out = Offset(box.left - 0.5, box.center.dy);
+      final [rest] = await cloudyProbePixels(tester, [out]);
+      cloudyProbeFocus(tester, find.text('7d'));
+      await tester.pumpAndSettle();
+      final [fill, rim] = await cloudyProbePixels(tester, [inside, out]);
+      expect(fill, cloudyArgb(cloudyMocha.surface1));
+      expect(rim, cloudyArgb(rest));
+    });
+
+    testWidgets('a focused segment off the pill shows the track, bg only on '
+        'the 1px rim', (tester) async {
+      await tester.pumpWidget(
+        _app(cloudyProbeGround(ground: cloudyMocha.surface1, child: _sample())),
+      );
+      cloudyProbeFocus(tester, find.text('30d'));
+      await tester.pumpAndSettle();
+      final box = segment(tester, '30d');
+      final [fill, rim] = await cloudyProbePixels(tester, [
+        Offset(box.left + 4.5, box.center.dy),
+        Offset(box.left - 0.5, box.center.dy),
+      ]);
+      expect(fill, cloudyArgb(cloudyMocha.well));
+      expect(rim, cloudyArgb(cloudyMocha.bg));
+    });
   });
 }

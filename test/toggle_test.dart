@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 void _noop(bool value) {}
@@ -341,17 +342,30 @@ void main() {
     expect(tester.getSize(find.byType(CloudyToggle)), box);
     expect(
       tester.renderObject(ring),
-      paints..drrect(
-        outer: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(5),
-          const Radius.circular(CloudyRadii.pill + 4),
+      paints
+        // The keyline: a 1px ring just outside the box, never a fill under it.
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            const Radius.circular(CloudyRadii.pill + 1),
+          ),
+          inner: RRect.fromRectAndRadius(
+            Offset.zero & box,
+            const Radius.circular(CloudyRadii.pill),
+          ),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(5),
+            const Radius.circular(CloudyRadii.pill + 4),
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(3),
+            const Radius.circular(CloudyRadii.pill + 2),
+          ),
+          color: cloudyMocha.accent,
         ),
-        inner: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(3),
-          const Radius.circular(CloudyRadii.pill + 2),
-        ),
-        color: cloudyMocha.accent,
-      ),
     );
   });
 
@@ -383,5 +397,31 @@ void main() {
       height: 26,
       count: () => taps,
     );
+  });
+
+  // The track is opaque in every focused state, so the keyline shows only
+  // outside it: the web's `box-shadow` rides no transition there (`.toggle`
+  // transitions its background only).
+  testWidgets('focus lands the bg keyline outside the track on its first '
+      'frame', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: CloudyToggle(
+            value: true,
+            onChanged: (_) {},
+            semanticLabel: 'Auto-scale',
+          ),
+        ),
+      ),
+    );
+    cloudyProbeFocus(tester, _track);
+    await tester.pump();
+    final track = tester.getRect(_track);
+    final [rim] = await cloudyProbePixels(tester, [
+      Offset(track.center.dx, track.top - 0.5),
+    ]);
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }

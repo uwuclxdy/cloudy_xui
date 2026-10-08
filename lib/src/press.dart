@@ -289,22 +289,25 @@ class _CloudyPressState extends State<CloudyPress> {
   }
 }
 
-/// The focus ring every focusable control shares: a 2px accent outline at a 3px
-/// offset over the box's own 1px bg keyline (the web's `:focus-visible`). Like
-/// the web's `outline` it takes no layout: it paints outside [child]'s box, so
-/// an ancestor that clips (the web's `overflow: hidden`) clips it too. The
-/// keyline is the box's own `BoxShadow(color: bg, spreadRadius: 1)`, or, for
-/// a box with no opaque fill of its own, [keyline]: a Flutter shadow fills
-/// the whole spread rect under the box, so a clear box would show bg through
-/// it, where the web's box-shadow paints only outside the border box.
+/// The focus ring every focusable control shares: a 2px [accent] outline at a
+/// 3px offset over a 1px [keyline] (the web's `:focus-visible`, whose
+/// `box-shadow: 0 0 0 1px var(--bg)` keeps the ring readable on an accent
+/// fill). Like the web's `outline` it takes no layout: it paints outside
+/// [child]'s box, so an ancestor that clips (the web's `overflow: hidden`)
+/// clips it too. The keyline is a ring just outside the box, never a
+/// `BoxShadow` on it: a Flutter shadow fills the whole spread rect under the
+/// box, so a clear or translucent box would show bg through itself, where the
+/// web's box-shadow paints only outside the border box.
 ///
-/// [inset] paints the ring 2px inside the box on its own corners instead,
-/// the web's `outline-offset: -2px` for a row whose outside belongs to its
-/// neighbours (the disclosure summary); such a row keeps no keyline.
+/// A null [accent] paints the keyline alone, for a control that draws its own
+/// outline (the slider's, at the web's 4px offset). [inset] paints the ring
+/// 2px inside the box on its own corners instead, the web's
+/// `outline-offset: -2px` for a row whose outside belongs to its neighbours
+/// (the disclosure summary); such a row keeps no keyline.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
-  required Color accent,
+  required Color? accent,
   required double radius,
   bool inset = false,
   Color? keyline,
@@ -330,7 +333,7 @@ class _FocusRingPainter extends CustomPainter {
     required this.keyline,
   });
 
-  /// The ring colour; null paints nothing.
+  /// The ring colour; null paints no ring.
   final Color? color;
 
   /// The box's own corner radius; the ring's outer edge rounds at radius + 4,
@@ -345,8 +348,6 @@ class _FocusRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ring = color;
-    if (ring == null) return;
     final line = keyline;
     if (line != null) {
       final box = RRect.fromRectAndRadius(
@@ -360,6 +361,8 @@ class _FocusRingPainter extends CustomPainter {
       );
       canvas.drawDRRect(spread, box, Paint()..color = line);
     }
+    final ring = color;
+    if (ring == null) return;
     final outer = inset
         ? RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius))
         : RRect.fromRectAndRadius(

@@ -136,12 +136,7 @@ class _CloudyCardState extends State<CloudyCard> {
       decoration: BoxDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,
-        // The keyline under the focus ring: the web's
-        // `box-shadow: 0 0 0 1px var(--bg)` (the button's construction).
-        boxShadow: [
-          ..._shadows(p, hovered),
-          if (focused) BoxShadow(color: p.bg, spreadRadius: 1),
-        ],
+        boxShadow: _shadows(p, hovered),
       ),
       padding: widget.padding,
       child: widget.child,
@@ -149,6 +144,9 @@ class _CloudyCardState extends State<CloudyCard> {
 
     if (!_interactive) return card;
 
+    // No keyline: `.card`'s own `box-shadow` (the drawn line, the hover's
+    // contact coats) outranks the base `:focus-visible` one, equal
+    // specificity with components.css after tokens.css.
     final ringed = cloudyFocusRing(
       focused: focused,
       accent: p.accent,

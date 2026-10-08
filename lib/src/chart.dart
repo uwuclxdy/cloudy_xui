@@ -909,7 +909,6 @@ class _CloudyChartState extends State<CloudyChart>
           left: BorderSide(color: p.text4),
           bottom: BorderSide(color: p.text4),
         ),
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
       ),
       child: Padding(
         padding: const EdgeInsets.only(left: _axis, bottom: _axis),
@@ -975,6 +974,7 @@ class _CloudyChartState extends State<CloudyChart>
                     focused: true,
                     accent: p.accent,
                     radius: 0,
+                    keyline: p.bg,
                     child: const SizedBox.expand(),
                   ),
                 ),

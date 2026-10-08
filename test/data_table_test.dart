@@ -20,6 +20,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart' show semanticsRectInView;
 
 const _columns = [
@@ -899,5 +900,44 @@ void main() {
         760,
       );
     });
+  });
+
+  testWidgets('a focused sort button shows the header row through it, bg only '
+      'on the 1px rim', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: CloudyDataTable(
+            columns: _columns,
+            rows: _rows(),
+            onSortChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    final label = tester.getRect(find.text('SERVICE'));
+    final button = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('SERVICE'),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+    // In the 6px gap between the label and the sort glyph.
+    final inside = Offset(
+      (label.right + tester.getRect(_sortIcon(0)).left) / 2,
+      label.center.dy,
+    );
+    final [rest] = await cloudyProbePixels(tester, [inside]);
+    cloudyProbeFocus(tester, find.text('SERVICE'));
+    await tester.pumpAndSettle();
+    final [focused, rim] = await cloudyProbePixels(tester, [
+      inside,
+      Offset(button.left - 0.5, button.center.dy),
+    ]);
+    expect(focused, cloudyArgb(rest));
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }

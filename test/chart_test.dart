@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/chart_samples.dart';
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 // The web's motion, read off tokens.css rather than the generated table.
@@ -1618,6 +1619,30 @@ void main() {
       height: 44,
       count: off,
     );
+  });
+
+  testWidgets('the focused plot shows the card through it, bg only on the 1px '
+      'rim', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: chartLineSample(),
+        ),
+        platform: TargetPlatform.macOS,
+      ),
+    );
+    await tester.pump(_far);
+    cloudyProbeFocus(tester, _plot);
+    await tester.pump();
+    final plot = tester.getRect(_plot);
+    final [inside, rim] = await cloudyProbePixels(tester, [
+      // Past the 1px axis, between the top grid line and the series.
+      Offset(plot.left + 3.5, plot.top + 3.5),
+      Offset(plot.center.dx, plot.top - 0.5),
+    ]);
+    expect(inside, cloudyArgb(cloudyMocha.surface1));
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }
 

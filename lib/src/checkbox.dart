@@ -206,8 +206,6 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
         borderRadius: widget.variant == CloudyCheckboxVariant.radio
             ? null
             : BorderRadius.circular(CloudyRadii.r1 / 2),
-        // The focus keyline (the web's `box-shadow: 0 0 0 1px var(--bg)`).
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -232,6 +230,8 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
       radius: widget.variant == CloudyCheckboxVariant.radio
           ? size / 2
           : CloudyRadii.r1 / 2,
+      // The web's `box-shadow: 0 0 0 1px var(--bg)`.
+      keyline: p.bg,
       child: box,
     );
   }

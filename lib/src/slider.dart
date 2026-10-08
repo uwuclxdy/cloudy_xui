@@ -5,6 +5,7 @@
 // controller's contract (arrows +-1, page +-10, home/end the bounds). The
 // focus indication is the web's 2px accent outline at a 4px offset.
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart';
@@ -295,12 +296,13 @@ class _CloudySliderState extends State<CloudySlider> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            boxShadow: focused
-                ? [BoxShadow(color: p.bg, spreadRadius: 1)]
-                : null,
-          ),
+        // The keyline alone: the outline below sits at the slider's own 4px
+        // offset with square corners.
+        cloudyFocusRing(
+          focused: focused,
+          accent: null,
+          radius: 0,
+          keyline: p.bg,
           child: child,
         ),
         if (focused)

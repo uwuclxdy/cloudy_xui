@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 void _noop() {}
@@ -385,17 +386,30 @@ void main() {
     expect(tester.getSize(find.byType(CloudyButton)), box);
     expect(
       tester.renderObject(ring),
-      paints..drrect(
-        outer: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(5),
-          const Radius.circular(CloudyRadii.r1 + 4),
+      paints
+        // The keyline: a 1px ring just outside the box, never a fill under it.
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            const Radius.circular(CloudyRadii.r1 + 1),
+          ),
+          inner: RRect.fromRectAndRadius(
+            Offset.zero & box,
+            const Radius.circular(CloudyRadii.r1),
+          ),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(5),
+            const Radius.circular(CloudyRadii.r1 + 4),
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(3),
+            const Radius.circular(CloudyRadii.r1 + 2),
+          ),
+          color: cloudyMocha.accent,
         ),
-        inner: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(3),
-          const Radius.circular(CloudyRadii.r1 + 2),
-        ),
-        color: cloudyMocha.accent,
-      ),
     );
   });
 
@@ -495,5 +509,32 @@ void main() {
     await tester.tapAt(Offset(left.center.dx, left.top - 1));
     await tester.pumpAndSettle();
     expect(taps, ['cancel']);
+  });
+
+  testWidgets('a focused clear button shows the card through it, bg only on '
+      'the 1px rim', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: CloudyButton(
+            variant: CloudyButtonVariant.secondary,
+            label: 'Deploy',
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    cloudyProbeFocus(tester, body);
+    await tester.pumpAndSettle();
+    final box = tester.getRect(body);
+    final [inside, rim] = await cloudyProbePixels(tester, [
+      // Inside the 1px edge, before the label's padding.
+      Offset(box.left + 1.5, box.center.dy),
+      Offset(box.left - 0.5, box.center.dy),
+    ]);
+    expect(inside, cloudyArgb(cloudyMocha.surface1));
+    expect(rim, cloudyArgb(cloudyMocha.bg));
   });
 }
