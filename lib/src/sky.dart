@@ -1,0 +1,131 @@
+// CloudySky: the one light above the page (tokens.css `body::after`, the block
+// opening "The sky:"; SKILL.md stacking slot -2). A radial ground 780px tall:
+// a 62% x 100% ellipse hung from the top centre, skyPeak at 0%, skyMid at 42%,
+// bg at its own edge, so the box draws no seam where it ends. It drifts up at a
+// quarter of the scroll speed (`translateY(-780px)` over
+// `animation-range: 0 3120px`) and is gone once the page has scrolled 3120px.
+// The web runs that drift only under `prefers-reduced-motion: no-preference`;
+// otherwise the sky stays `position: absolute` and scrolls with the page.
+import 'dart:ui' as ui;
+
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The page's ground light, painted behind the page's scrollable.
+///
+/// ```dart
+/// Scaffold(
+///   body: CloudySky(
+///     controller: scroll,
+///     child: ListView(controller: scroll, children: page),
+///   ),
+/// )
+/// ```
+///
+/// [controller] is the page scrollable's own controller: the sky's offset is a
+/// function of that scrollable's offset alone, read when the sky paints, so it
+/// moves only when the page scrolls. The page's own content paints over it; a
+/// page keeps its ground transparent where the sky should show.
+class CloudySky extends StatelessWidget {
+  /// Constructs a [CloudySky].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudySky({required this.controller, required this.child, super.key});
+
+  /// The controller of the vertical scrollable [child] holds, attached to that
+  /// one scrollable.
+  final ScrollController controller;
+
+  /// The page, painted over the sky.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _SkyPainter(
+          controller: controller,
+          peak: p.skyPeak,
+          mid: p.skyMid,
+          ground: p.bg,
+          drift: !MediaQuery.disableAnimationsOf(context),
+        ),
+        child: RepaintBoundary(child: child),
+      ),
+    );
+  }
+}
+
+class _SkyPainter extends CustomPainter {
+  /// Constructs the painter; it repaints whenever [controller] notifies.
+  // ignore: unnecessary_type_name_in_constructor
+  _SkyPainter({
+    required this.controller,
+    required this.peak,
+    required this.mid,
+    required this.ground,
+    required this.drift,
+  }) : super(repaint: controller);
+
+  /// The `body::after` box height.
+  static const double _height = 780;
+
+  /// The drift speed against the scroll, her call 2026-09-30.
+  static const double _speed = 0.25;
+
+  /// The `animation-range` end: the scroll at which the sky has left.
+  static const double _range = _height / _speed;
+
+  /// The ellipse's horizontal radius, as a share of the box width.
+  static const double _widthShare = 0.62;
+
+  final ScrollController controller;
+  final Color peak;
+  final Color mid;
+  final Color ground;
+
+  /// Whether the sky drifts at [_speed]; off, it scrolls with the page.
+  final bool drift;
+
+  double get _offset {
+    if (!controller.hasClients) return 0;
+    final position = controller.position;
+    return position.hasPixels ? position.pixels : 0;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final offset = _offset;
+    final top = drift ? -_speed * offset.clamp(0, _range) : -offset;
+    if (top <= -_height || size.width <= 0) return;
+    final centre = Offset(size.width / 2, top);
+    // A circle of the vertical radius, stretched across to the horizontal one
+    // about the centre: the CSS `ellipse 62% 100%`.
+    final stretch = Matrix4.identity()
+      ..translateByDouble(centre.dx, centre.dy, 0, 1)
+      ..scaleByDouble(_widthShare * size.width / _height, 1, 1, 1)
+      ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
+    // The drifted part leaves through the box's own top edge, as the web's
+    // leaves through the viewport's.
+    canvas.drawRect(
+      Rect.fromLTWH(0, top, size.width, _height).intersect(Offset.zero & size),
+      Paint()
+        ..shader = ui.Gradient.radial(
+          centre,
+          _height,
+          [peak, mid, ground],
+          const [0, 0.42, 1],
+          TileMode.clamp,
+          stretch.storage,
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SkyPainter old) =>
+      old.controller != controller ||
+      old.peak != peak ||
+      old.mid != mid ||
+      old.ground != ground ||
+      old.drift != drift;
+}
