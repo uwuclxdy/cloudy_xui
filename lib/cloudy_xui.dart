@@ -25,6 +25,7 @@ export 'src/keycap.dart' show CloudyKeycap;
 export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
 export 'src/progress.dart' show CloudyProgress;
+export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelectTrigger;
 export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;
