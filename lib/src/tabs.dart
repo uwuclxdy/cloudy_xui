@@ -245,10 +245,6 @@ class _CloudyTabsState extends State<CloudyTabs>
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: _padX),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`.
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
-      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -282,12 +278,13 @@ class _CloudyTabsState extends State<CloudyTabs>
         ],
       ),
     );
-    // The web's `:focus-visible` outline on a square tab, painted outside
-    // the box with no layout.
+    // The web's `:focus-visible` outline and its bg keyline on a square tab,
+    // painted outside the clear box with no layout.
     return cloudyFocusRing(
       focused: focused,
       accent: p.accent,
       radius: 0,
+      keyline: p.bg,
       child: body,
     );
   }

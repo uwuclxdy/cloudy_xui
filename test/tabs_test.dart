@@ -346,7 +346,7 @@ void main() {
     );
   });
 
-  testWidgets('the focus ring is 2px at a 3px offset over a bg keyline', (
+  testWidgets('the focus ring is 2px at a 3px offset over a bg keyline ring', (
     tester,
   ) async {
     FocusManager.instance.highlightStrategy =
@@ -373,21 +373,29 @@ void main() {
     );
     expect(
       tester.renderObject(ring.first),
-      paints..drrect(
-        outer: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(5),
-          const Radius.circular(4),
+      paints
+        // The keyline is a 1px ring outside the box, never a fill under it.
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            Radius.zero,
+          ),
+          inner: RRect.fromRectAndRadius(Offset.zero & box, Radius.zero),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(5),
+            const Radius.circular(4),
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(3),
+            const Radius.circular(2),
+          ),
+          color: cloudyMocha.accent,
         ),
-        inner: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(3),
-          const Radius.circular(2),
-        ),
-        color: cloudyMocha.accent,
-      ),
     );
-    final deco =
-        tester.widget<Container>(_body(0)).decoration! as BoxDecoration;
-    expect(deco.boxShadow, [BoxShadow(color: cloudyMocha.bg, spreadRadius: 1)]);
+    expect(tester.widget<Container>(_body(0)).decoration, isNull);
   });
 
   testWidgets('android: a tab takes a tap in its 48 ring under the router; '

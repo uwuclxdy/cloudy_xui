@@ -107,7 +107,7 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
               ),
             ),
           if (i == last)
-            _box(i, height, color: p.text, focused: false, bg: p.bg)
+            _box(i, height, color: p.text)
           else
             CloudyPress(
               onPressed: () => widget.onSelected(i),
@@ -128,6 +128,7 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
                     focused: focused,
                     accent: p.accent,
                     radius: 0,
+                    keyline: p.bg,
                     child: _box(
                       i,
                       height,
@@ -136,8 +137,6 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
                         current: false,
                         hovered: hovered,
                       ),
-                      focused: focused,
-                      bg: p.bg,
                     ),
                   ),
             ),
@@ -146,21 +145,11 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
     );
   }
 
-  Widget _box(
-    int i,
-    double height, {
-    required Color color,
-    required bool focused,
-    required Color bg,
-  }) {
+  Widget _box(int i, double height, {required Color color}) {
     return Container(
       key: ValueKey('cloudyBreadcrumbItem$i'),
       height: height,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`.
-        boxShadow: focused ? [BoxShadow(color: bg, spreadRadius: 1)] : null,
-      ),
       child: AnimatedDefaultTextStyle(
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,

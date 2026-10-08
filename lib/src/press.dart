@@ -293,7 +293,10 @@ class _CloudyPressState extends State<CloudyPress> {
 /// offset over the box's own 1px bg keyline (the web's `:focus-visible`). Like
 /// the web's `outline` it takes no layout: it paints outside [child]'s box, so
 /// an ancestor that clips (the web's `overflow: hidden`) clips it too. The
-/// keyline is the box's own `BoxShadow(color: bg, spreadRadius: 1)`.
+/// keyline is the box's own `BoxShadow(color: bg, spreadRadius: 1)`, or, for
+/// a box with no opaque fill of its own, [keyline]: a Flutter shadow fills
+/// the whole spread rect under the box, so a clear box would show bg through
+/// it, where the web's box-shadow paints only outside the border box.
 ///
 /// [inset] paints the ring 2px inside the box on its own corners instead,
 /// the web's `outline-offset: -2px` for a row whose outside belongs to its
@@ -304,12 +307,14 @@ Widget cloudyFocusRing({
   required Color accent,
   required double radius,
   bool inset = false,
+  Color? keyline,
 }) {
   return CustomPaint(
     painter: _FocusRingPainter(
       color: focused ? accent : null,
       radius: radius,
       inset: inset,
+      keyline: focused ? keyline : null,
     ),
     child: child,
   );
@@ -322,6 +327,7 @@ class _FocusRingPainter extends CustomPainter {
     required this.color,
     required this.radius,
     required this.inset,
+    required this.keyline,
   });
 
   /// The ring colour; null paints nothing.
@@ -334,10 +340,26 @@ class _FocusRingPainter extends CustomPainter {
   /// Whether the ring lies inside the box.
   final bool inset;
 
+  /// The 1px keyline just outside the box; null paints none.
+  final Color? keyline;
+
   @override
   void paint(Canvas canvas, Size size) {
     final ring = color;
     if (ring == null) return;
+    final line = keyline;
+    if (line != null) {
+      final box = RRect.fromRectAndRadius(
+        Offset.zero & size,
+        Radius.circular(radius),
+      );
+      // A spread shadow keeps a square corner square.
+      final spread = RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(1),
+        Radius.circular(radius == 0 ? 0 : radius + 1),
+      );
+      canvas.drawDRRect(spread, box, Paint()..color = line);
+    }
     final outer = inset
         ? RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius))
         : RRect.fromRectAndRadius(
@@ -355,5 +377,6 @@ class _FocusRingPainter extends CustomPainter {
   bool shouldRepaint(_FocusRingPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.radius != radius ||
-      oldDelegate.inset != inset;
+      oldDelegate.inset != inset ||
+      oldDelegate.keyline != keyline;
 }
