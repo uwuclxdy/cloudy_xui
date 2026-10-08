@@ -1070,6 +1070,152 @@ void main() {
       );
     });
 
+    // Under a tenth of the 600px test view: its top can never cross the line
+    // at 540 while it sits at the bottom edge.
+    CloudyChart short() => CloudyChart(
+      semanticLabel: 'Requests served',
+      xLabels: chartDays,
+      yAxis: chartAxis.copyWithoutTitle,
+      series: chartLines,
+      aspectRatio: 16,
+    );
+    final shortChart = find.byType(CloudyChart);
+
+    void expectUnderTheLine(WidgetTester tester) {
+      expect(tester.getSize(shortChart).height, lessThan(60));
+      expect(tester.getTopLeft(shortChart).dy, greaterThan(540));
+      expect(tester.getTopLeft(shortChart).dy, lessThan(600));
+    }
+
+    // ui.js counts a scroller within 1px of its end as at the end
+    // (`scrollTop >= max - 1`)
+    for (final (shortBy, plays) in [(0.0, true), (1.0, true), (2.0, false)]) {
+      testWidgets('a short chart last in a list, ${shortBy}px short of the '
+          'end: ${plays ? 'plays' : 'waits'}', (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: ListView(
+              controller: controller,
+              children: [
+                // below the fold, inside the list's 250px cache so it is built
+                const SizedBox(height: 700),
+                Center(child: SizedBox(width: 560, child: short())),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(_far * 2);
+        expect(_painters(tester).first.scale, 0);
+        controller.jumpTo(controller.position.maxScrollExtent - shortBy);
+        await tester.pump();
+        expectUnderTheLine(tester);
+        await tester.pump();
+        await tester.pump(_far ~/ 2);
+        expect(
+          _painters(tester).first.scale,
+          plays ? closeTo(_easeOut.transform(0.5), 1e-9) : 0,
+        );
+      });
+    }
+
+    for (final (name, home) in <(String, Widget Function(Widget))>[
+      (
+        'a screen that cannot scroll',
+        (chart) => Stack(
+          children: [Positioned(left: 0, width: 560, bottom: 0, child: chart)],
+        ),
+      ),
+      (
+        'a horizontal list off its end (only a vertical scroller can lift it)',
+        (chart) => Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 60,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SizedBox(width: 560, child: chart),
+                  ),
+                  const SizedBox(width: 1200),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      (
+        'a reversed list at its end (its first child at the bottom)',
+        (chart) => ListView(
+          reverse: true,
+          children: [
+            Center(child: SizedBox(width: 560, child: chart)),
+            const SizedBox(height: 1200),
+          ],
+        ),
+      ),
+    ]) {
+      testWidgets('under the line on $name: it plays on first view', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          MaterialApp(theme: buildCloudyTheme(), home: home(short())),
+        );
+        expectUnderTheLine(tester);
+        await tester.pump();
+        await tester.pump(_far ~/ 2);
+        expect(
+          _painters(tester).first.scale,
+          closeTo(_easeOut.transform(0.5), 1e-9),
+        );
+      });
+    }
+
+    testWidgets('under the line in a vertical list short of its end, a '
+        'horizontal list at its end does not lift the wait', (tester) async {
+      final inner = ScrollController();
+      addTearDown(inner.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: ListView(
+            children: [
+              const SizedBox(height: 545),
+              SizedBox(
+                height: 60,
+                child: ListView(
+                  controller: inner,
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    const SizedBox(width: 400),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(width: 560, child: short()),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 1200),
+            ],
+          ),
+        ),
+      );
+      inner.jumpTo(inner.position.maxScrollExtent);
+      await tester.pump();
+      expectUnderTheLine(tester);
+      await tester.pump();
+      await tester.pump(_far * 2);
+      expect(_painters(tester).first.scale, 0);
+    });
+
     testWidgets('one already in view plays on first data', (tester) async {
       await tester.pumpWidget(list(chartLineSample()));
       await tester.pump();

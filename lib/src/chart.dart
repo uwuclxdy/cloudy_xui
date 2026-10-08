@@ -332,6 +332,35 @@ class _CloudyChartState extends State<CloudyChart>
     super.dispose();
   }
 
+  // ui.js's watchEntrance: a chart on screen plays once past the line, or at
+  // once if no scroller can lift it there.
+  void _onSeen({required bool pastLine}) {
+    if (!mounted || (!pastLine && !_cannotRise())) return;
+    _maybeStartEntrance();
+  }
+
+  // ui.js's cannotRise: every vertical scroll view holding the chart sits at
+  // the end that lifts its content, within 1px (`scrollTop >= max - 1`). The
+  // positions are read now, so a scroll view that swapped its position since
+  // the last look is read at the new one.
+  bool _cannotRise() {
+    for (
+      var s = context.findAncestorStateOfType<ScrollableState>();
+      s != null;
+      s = s.context.findAncestorStateOfType<ScrollableState>()
+    ) {
+      final p = s.position;
+      if (!p.hasContentDimensions || !p.hasPixels) continue;
+      final atEnd = switch (s.axisDirection) {
+        AxisDirection.down => p.pixels >= p.maxScrollExtent - 1,
+        AxisDirection.up => p.pixels <= p.minScrollExtent + 1,
+        AxisDirection.left || AxisDirection.right => true,
+      };
+      if (!atEnd) return false;
+    }
+    return true;
+  }
+
   // The web adds `.is-drawn` once, when the chart first intersects the
   // viewport, and the entrance never replays. Here it starts after the first
   // frame that composites some of the chart, with data, on screen
@@ -498,7 +527,7 @@ class _CloudyChartState extends State<CloudyChart>
           !_entranceStarted &&
           _status == _Status.data &&
           TickerMode.valuesOf(context).enabled,
-      onShown: _maybeStartEntrance,
+      onSeen: _onSeen,
       child: widget.legend == CloudyChartLegend.none || widget.series.isEmpty
           ? chart
           : Column(
@@ -1706,6 +1735,8 @@ class _RenderHeightForWidth extends RenderProxyBox {
   }
 }
 
+typedef _OnSeen = void Function({required bool pastLine});
+
 /// How many frames an armed entrance probe has checked the screen, for the
 /// test that pins the probe's cost and its disarm after the play.
 @visibleForTesting
@@ -1713,24 +1744,25 @@ int debugChartEntranceProbeChecks = 0;
 
 /// While [armed], composites its child under a layer that rechecks, on every
 /// frame that composites it, whether any of the child lands on screen, and
-/// calls [onShown] after the first frame where it does. Disarmed it paints
-/// its child directly, so the layers along its path cache again.
+/// after each frame where it does calls [onSeen], saying whether it reaches
+/// above the view's bottom tenth. Disarmed it paints its child directly, so
+/// the layers along its path cache again.
 class _EntranceProbe extends SingleChildRenderObjectWidget {
   /// Constructs the probe.
   // ignore: unnecessary_type_name_in_constructor
   const _EntranceProbe({
     required this.armed,
-    required this.onShown,
+    required this.onSeen,
     super.child,
   });
 
   final bool armed;
-  final VoidCallback onShown;
+  final _OnSeen onSeen;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderEntranceProbe(
     armed: armed,
-    onShown: onShown,
+    onSeen: onSeen,
     view: View.of(context),
   );
 
@@ -1741,7 +1773,7 @@ class _EntranceProbe extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..armed = armed
-      ..onShown = onShown
+      ..onSeen = onSeen
       ..view = View.of(context);
   }
 }
@@ -1751,12 +1783,12 @@ class _RenderEntranceProbe extends RenderProxyBox {
   // ignore: unnecessary_type_name_in_constructor
   _RenderEntranceProbe({
     required this._armed,
-    required this.onShown,
+    required this.onSeen,
     required this.view,
   });
 
   bool _armed;
-  VoidCallback onShown;
+  _OnSeen onSeen;
   ui.FlutterView view;
 
   bool get armed => _armed;
@@ -1783,7 +1815,7 @@ class _RenderEntranceProbe extends RenderProxyBox {
     final probe = (layer as _EntranceProbeLayer?) ?? _EntranceProbeLayer()
       ..bounds = offset & size
       ..view = view
-      ..onShown = onShown;
+      ..onSeen = onSeen;
     layer = probe;
     context.pushLayer(probe, super.paint, offset);
   }
@@ -1792,7 +1824,7 @@ class _RenderEntranceProbe extends RenderProxyBox {
 class _EntranceProbeLayer extends ContainerLayer {
   Rect bounds = Rect.zero;
   ui.FlutterView? view;
-  VoidCallback? onShown;
+  _OnSeen? onSeen;
   bool _pending = false;
 
   // Re-added on every frame, so it sees any ancestor move it: a scroll, a
@@ -1807,20 +1839,34 @@ class _EntranceProbeLayer extends ContainerLayer {
       debugChartEntranceProbeChecks++;
       return true;
     }(), 'counts in debug builds only');
-    if (_pending || !_onScreen()) return;
+    final view = this.view;
+    if (_pending || view == null) return;
+    final visible = _visible();
+    if (visible == null) return;
+    final screen = Offset.zero & view.physicalSize;
+    if (visible.intersect(screen).isEmpty) return;
+    // ui.js's line: `rootMargin: '0px 0px -10% 0px'`
+    final pastLine = !visible
+        .intersect(
+          Rect.fromLTWH(
+            0,
+            0,
+            screen.width,
+            screen.height * (1 - _viewBottomMargin),
+          ),
+        )
+        .isEmpty;
     _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pending = false;
-      onShown?.call();
+      onSeen?.call(pastLine: pastLine);
     });
   }
 
   // The child's box, clipped by every clip layer above it and carried up
-  // each layer's transform to the scene's physical pixels, against the view
-  // less its bottom tenth (ui.js's `rootMargin: '0px 0px -10% 0px'`).
-  bool _onScreen() {
-    final view = this.view;
-    if (view == null) return false;
+  // each layer's transform to the scene's physical pixels; null once a clip
+  // hides all of it.
+  Rect? _visible() {
     var visible = bounds;
     Layer child = this;
     for (var above = parent; above != null; above = above.parent) {
@@ -1833,22 +1879,12 @@ class _EntranceProbeLayer extends ContainerLayer {
         _ => null,
       };
       if (clip != null) visible = visible.intersect(clip);
-      if (visible.isEmpty) return false;
+      if (visible.isEmpty) return null;
       final transform = Matrix4.identity();
       above.applyTransform(child, transform);
       visible = MatrixUtils.transformRect(transform, visible);
       child = above;
     }
-    final screen = view.physicalSize;
-    return !visible
-        .intersect(
-          Rect.fromLTWH(
-            0,
-            0,
-            screen.width,
-            screen.height * (1 - _viewBottomMargin),
-          ),
-        )
-        .isEmpty;
+    return visible;
   }
 }
