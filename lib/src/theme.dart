@@ -64,7 +64,8 @@ ThemeData buildCloudyTheme({
     splashColor: Colors.transparent,
     highlightColor: Colors.transparent,
     hoverColor: Colors.transparent,
-    iconTheme: IconThemeData(color: p.text3, size: 18),
+    // The web's `.icon` base, so a bare CloudyIcon sits on the ladder.
+    iconTheme: IconThemeData(color: p.text3, size: 16),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: p.text,
       selectionColor: p.accentQuiet,
