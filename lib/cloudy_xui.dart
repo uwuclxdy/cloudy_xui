@@ -29,6 +29,7 @@ export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/swatch.dart' show CloudySwatch;
 export 'src/theme.dart';
+export 'src/toggle.dart' show CloudyToggle;
 export 'src/tokens.dart';
 export 'src/zoom_image.dart' show CloudyZoomImage;
 

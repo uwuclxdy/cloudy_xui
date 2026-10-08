@@ -1,0 +1,339 @@
+// CloudyToggle behaviour pins: semantics (a switch, not a button), the whole
+// wrap as one target, disabled, the knob's slide timing, reduced motion, the
+// fine/coarse track ladder, the tap floor, focus and keyboard activation.
+import 'dart:ui' show Tristate;
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void _noop(bool value) {}
+
+Widget _app(Widget child) {
+  // Centered so the tap-target guideline does not skip a control touching the
+  // screen edge.
+  return MaterialApp(
+    theme: buildCloudyTheme(),
+    home: Center(child: child),
+  );
+}
+
+Widget _appPlatform(TargetPlatform platform, Widget child) {
+  return MaterialApp(
+    theme: buildCloudyTheme().copyWith(platform: platform),
+    home: Center(child: child),
+  );
+}
+
+final Finder _track = find.byKey(const ValueKey('cloudyToggleTrack'));
+final Finder _knob = find.byKey(const ValueKey('cloudyToggleKnob'));
+
+/// The knob's left edge relative to the track's (the widget is centered, so a
+/// global coordinate reads the screen centre, not the 3px inset).
+double _knobDx(WidgetTester tester) =>
+    tester.getTopLeft(_knob).dx - tester.getTopLeft(_track).dx;
+
+void main() {
+  testWidgets('semantics: a switch announces toggled, not a button', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudyToggle(value: true, onChanged: _noop, label: 'Auto-scale'),
+      ),
+    );
+    var data = tester.getSemantics(find.byType(CloudyToggle));
+    expect(data.flagsCollection.isButton, isFalse);
+    expect(data.flagsCollection.isToggled, Tristate.isTrue);
+    expect(data.label, 'Auto-scale');
+    expect(data.flagsCollection.isEnabled, Tristate.isTrue);
+
+    await tester.pumpWidget(
+      _app(
+        const CloudyToggle(value: false, onChanged: null, label: 'Auto-scale'),
+      ),
+    );
+    data = tester.getSemantics(find.byType(CloudyToggle));
+    expect(data.flagsCollection.isToggled, Tristate.isFalse);
+    expect(data.flagsCollection.isEnabled, Tristate.isFalse);
+    handle.dispose();
+  });
+
+  testWidgets('the bare form announces its semantic label', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudyToggle(
+          value: false,
+          onChanged: _noop,
+          semanticLabel: 'Telemetry',
+        ),
+      ),
+    );
+    final data = tester.getSemantics(find.byType(CloudyToggle));
+    expect(data.label, 'Telemetry');
+    handle.dispose();
+  });
+
+  testWidgets('a tap anywhere on the wrap toggles', (tester) async {
+    var calls = 0;
+    var last = false;
+    await tester.pumpWidget(
+      _app(
+        CloudyToggle(
+          value: false,
+          label: 'Auto-scale',
+          onChanged: (v) {
+            calls++;
+            last = v;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Auto-scale'));
+    expect(calls, 1);
+    expect(last, isTrue);
+    // Tapping the track drives the same toggle (the value is controlled, so it
+    // stays false and the callback fires with true again).
+    await tester.tap(_track);
+    expect(calls, 2);
+    expect(last, isTrue);
+  });
+
+  testWidgets('a disabled toggle neither calls back nor hovers', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _app(
+        CloudyToggle(
+          value: false,
+          label: 'Auto-scale',
+          onChanged: (v) => calls++,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        const CloudyToggle(value: false, onChanged: null, label: 'Auto-scale'),
+      ),
+    );
+    await tester.tap(find.text('Auto-scale'));
+    expect(calls, 0);
+  });
+
+  testWidgets('Enter and Space activate a focused toggle', (tester) async {
+    var calls = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(
+      _app(
+        CloudyToggle(
+          value: false,
+          onChanged: (v) => calls++,
+          label: 'Auto-scale',
+          focusNode: node,
+          autofocus: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 2);
+  });
+
+  testWidgets(
+    'the knob slides over dur-near and the track fades over dur-tint',
+    (tester) async {
+      await tester.pumpWidget(
+        _appPlatform(
+          TargetPlatform.macOS,
+          const CloudyToggle(
+            value: false,
+            onChanged: _noop,
+            semanticLabel: 'x',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_knobDx(tester), 3);
+      final align = tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
+      final track = tester.widget<AnimatedContainer>(_track);
+      expect(align.duration, CloudyMotion.near);
+      expect(track.duration, CloudyMotion.tint);
+
+      await tester.pumpWidget(
+        _appPlatform(
+          TargetPlatform.macOS,
+          const CloudyToggle(value: true, onChanged: _noop, semanticLabel: 'x'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(CloudyMotion.near * 0.5);
+      final mid = _knobDx(tester);
+      expect(mid, greaterThan(3));
+      expect(mid, lessThan(19));
+      await tester.pump(CloudyMotion.near);
+      expect(_knobDx(tester), 19);
+    },
+  );
+
+  testWidgets('reduced motion snaps the knob and keeps the track fade', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: const CloudyToggle(
+              value: false,
+              onChanged: _noop,
+              semanticLabel: 'x',
+            ),
+          ),
+        ),
+      ),
+    );
+    final align = tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
+    final track = tester.widget<AnimatedContainer>(_track);
+    expect(align.duration, Duration.zero);
+    expect(track.duration, CloudyMotion.tint);
+  });
+
+  testWidgets('the fine track is 38x22; the coarse track is 44x26', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyToggle(value: false, onChanged: _noop, semanticLabel: 'x'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_track), const Size(38, 22));
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      await tester.pumpWidget(
+        _appPlatform(
+          platform,
+          const CloudyToggle(
+            value: false,
+            onChanged: _noop,
+            semanticLabel: 'x',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(_track), const Size(44, 26), reason: platform.name);
+    }
+  });
+
+  testWidgets('the coarse knob is 20px with 18px travel', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.iOS,
+        const CloudyToggle(value: false, onChanged: _noop, semanticLabel: 'x'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_knob), const Size(20, 20));
+    expect(_knobDx(tester), 3);
+
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.iOS,
+        const CloudyToggle(value: true, onChanged: _noop, semanticLabel: 'x'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_knobDx(tester), 21);
+  });
+
+  testWidgets('the labelled row carries the 44px floor on iOS and Android', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    // A failing assertion must not leak the override into the tests after it.
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpWidget(
+        _app(
+          const CloudyToggle(
+            value: false,
+            onChanged: _noop,
+            label: 'Auto-scale',
+          ),
+        ),
+      );
+      final reason = '${platform.name} labelled toggle';
+      await expectLater(
+        tester,
+        meetsGuideline(iOSTapTargetGuideline),
+        reason: reason,
+      );
+      expect(
+        tester.getSize(find.byType(CloudyToggle)).height,
+        44,
+        reason: '$reason row height',
+      );
+    }
+    debugDefaultTargetPlatformOverride = null;
+    handle.dispose();
+  });
+
+  testWidgets('the fine labelled row keeps its natural 32px height', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyToggle(value: false, onChanged: _noop, label: 'Auto-scale'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyToggle)).height, 32);
+  });
+
+  testWidgets('the focus ring is 2px at a 3px offset around the track', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _app(
+        CloudyToggle(
+          value: false,
+          onChanged: _noop,
+          semanticLabel: 'x',
+          focusNode: node,
+          autofocus: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(node.hasFocus, isTrue);
+    final ring = tester.widget<Container>(
+      find.ancestor(of: _track, matching: find.byType(Container)).first,
+    );
+    final decoration = ring.decoration! as BoxDecoration;
+    expect(decoration.border!.top.width, 2);
+    expect(ring.padding, const EdgeInsets.all(3));
+  });
+}

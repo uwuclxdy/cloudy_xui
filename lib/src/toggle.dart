@@ -1,0 +1,191 @@
+// CloudyToggle: the toggle family (components.css "---- Toggle ----"): a
+// `.toggle-wrap` of a `.toggle` track and an optional `.toggle-label`, the wrap
+// one target.
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The resolved costume for one state: the track fill and the knob colour.
+typedef CloudyToggleColors = ({Color track, Color knob});
+
+/// Resolves a toggle's (track, knob) for a state. Disabled moves the FILLS one
+/// step quieter (`.toggle:disabled`: off surface3 -> surface2, on accent ->
+/// accentQuiet) and the knob to text4 (the web comment measures it 3:1 against
+/// both tracks). Enabled: off surface3 / on accent, knob text.
+CloudyToggleColors cloudyToggleColors(
+  CloudyPalette p, {
+  required bool on,
+  required bool disabled,
+}) {
+  if (disabled) {
+    return (track: on ? p.accentQuiet : p.surface2, knob: p.text4);
+  }
+  return (track: on ? p.accent : p.surface3, knob: p.text);
+}
+
+/// One widget for the toggle family. A labelled toggle is a `.toggle-wrap`
+/// whose whole row is the target; a label-less toggle names itself through
+/// [semanticLabel] (the web's bare `.toggle` takes its `aria-label`).
+class CloudyToggle extends StatefulWidget {
+  /// Constructs a [CloudyToggle].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyToggle({
+    required this.value,
+    required this.onChanged,
+    super.key,
+    this.label,
+    this.semanticLabel,
+    this.focusNode,
+    this.autofocus = false,
+  }) : assert(
+         label != null || semanticLabel != null,
+         'CloudyToggle: an unlabelled toggle needs a semanticLabel',
+       );
+
+  /// The switch state: true = on.
+  final bool value;
+
+  /// Invoked with the toggled value on a tap, Enter, or Space. Null means
+  /// disabled.
+  final ValueChanged<bool>? onChanged;
+
+  /// The optional visible label, sentence case, beside the track.
+  final String? label;
+
+  /// The semantics label. Defaults to [label]; required for the bare form.
+  final String? semanticLabel;
+
+  /// The focus node the toggle wires keyboard activation onto. One is created
+  /// and disposed when null.
+  final FocusNode? focusNode;
+
+  /// Whether the toggle requests focus on mount.
+  final bool autofocus;
+
+  @override
+  State<CloudyToggle> createState() => _CloudyToggleState();
+}
+
+class _CloudyToggleState extends State<CloudyToggle> {
+  late FocusNode _focusNode;
+
+  bool get _enabled => widget.onChanged != null;
+
+  // The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and
+  // Android the track grows to 44x26 (its proportions kept) and the row carries
+  // the 44px floor. Reads the theme's platform, as the button does.
+  bool _coarse(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = widget.focusNode ?? FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudyToggle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      if (oldWidget.focusNode == null) _focusNode.dispose();
+      _focusNode = widget.focusNode ?? FocusNode();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.focusNode == null) _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final coarse = _coarse(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return CloudyPress(
+      onPressed: _enabled ? () => widget.onChanged!(!widget.value) : null,
+      focusNode: _focusNode,
+      autofocus: widget.autofocus,
+      semanticLabel: widget.semanticLabel ?? widget.label ?? '',
+      // The web's press block names .btn and .tab-box only, so a switch gets no
+      // jelly press; it announces its own state instead of a button role.
+      squash: false,
+      button: false,
+      toggled: widget.value,
+      builder:
+          (context, {required hovered, required pressed, required focused}) {
+            final track = _track(p, coarse, reduce, focused);
+            final label = widget.label;
+            if (label == null) return track;
+            final row = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                track,
+                const SizedBox(width: CloudySpace.s3),
+                Text(label, style: CloudyType.base.copyWith(color: p.text2)),
+              ],
+            );
+            return coarse
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: CloudyControls.minTarget,
+                    ),
+                    child: row,
+                  )
+                : row;
+          },
+    );
+  }
+
+  // The track: 38x22 fine / 44x26 coarse, radius pill, the knob 16px fine /
+  // 20px coarse at a 3px inset. The track colour rides --dur-tint / --ease, the
+  // knob's slide --dur-near / --ease (reduced motion snaps the slide and keeps
+  // the track fade, the web's "fades stay, transforms go").
+  Widget _track(CloudyPalette p, bool coarse, bool reduce, bool focused) {
+    final colors = cloudyToggleColors(p, on: widget.value, disabled: !_enabled);
+    final trackW = coarse ? 44.0 : 38.0;
+    final trackH = coarse ? 26.0 : 22.0;
+    final knob = coarse ? 20.0 : 16.0;
+    final box = AnimatedContainer(
+      key: const ValueKey('cloudyToggleTrack'),
+      width: trackW,
+      height: trackH,
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      decoration: BoxDecoration(
+        color: colors.track,
+        borderRadius: CloudyRadii.pillAll,
+        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`
+        // separating an accent track from the accent ring.
+        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
+      ),
+      child: AnimatedAlign(
+        alignment: widget.value ? Alignment.centerRight : Alignment.centerLeft,
+        duration: reduce ? Duration.zero : CloudyMotion.near,
+        curve: CloudyMotion.standard,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Container(
+            key: const ValueKey('cloudyToggleKnob'),
+            width: knob,
+            height: knob,
+            decoration: BoxDecoration(
+              color: colors.knob,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+    return cloudyFocusRing(
+      focused: focused,
+      accent: p.accent,
+      radius: CloudyRadii.pill,
+      child: box,
+    );
+  }
+}
