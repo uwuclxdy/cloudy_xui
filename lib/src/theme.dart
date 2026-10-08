@@ -2,6 +2,7 @@
 // defaults (ink splash, tonal-elevation overlay, drop shadow).
 import 'dart:async';
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
@@ -285,7 +286,8 @@ TextTheme _textTheme(CloudyPalette p) {
 /// and a wallpaper palette present, does the wallpaper's hue take the accent
 /// role (each tier re-derived at that hue with the sapphire ladder's lightness
 /// and chroma). Everywhere else — switch off, a non-Android platform, or no
-/// palette — the accent stays sapphire.
+/// palette — the accent stays sapphire. It also installs the
+/// [CloudyHitAreaRouter] that gives Android controls their 48dp target.
 class CloudyThemeBuilder extends StatefulWidget {
   /// Constructs a [CloudyThemeBuilder].
   // ignore: unnecessary_type_name_in_constructor
@@ -334,9 +336,11 @@ class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.builder(
-      context,
-      buildCloudyTheme(brightness: widget.brightness, hue: _hue),
+    return CloudyHitAreaRouter(
+      child: widget.builder(
+        context,
+        buildCloudyTheme(brightness: widget.brightness, hue: _hue),
+      ),
     );
   }
 }
