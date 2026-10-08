@@ -7,6 +7,7 @@
 // keyboard-operable.
 import 'dart:async';
 
+import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -121,11 +122,6 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final stripStyle = CloudyType.kbd.copyWith(
-      fontWeight: CloudyType.w500,
-      height: 1,
-      color: p.text4,
-    );
     return MouseRegion(
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
@@ -134,36 +130,9 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_hasHead)
-            Container(
-              key: const ValueKey('cloudyCodeHead'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: CloudySpace.s4,
-                vertical: CloudySpace.s2,
-              ),
-              decoration: BoxDecoration(
-                color: p.well,
-                border: Border(
-                  top: BorderSide(color: p.lineSoft),
-                  left: BorderSide(color: p.lineSoft),
-                  right: BorderSide(color: p.lineSoft),
-                ),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(CloudyRadii.r1),
-                ),
-              ),
-              // The web's `.code-head > :last-child { margin-left: auto }`
-              // pins the last slot (the language, or a lone file name) right.
-              child: Row(
-                children: [
-                  if (widget.fileName != null && widget.language != null)
-                    Text(widget.fileName!, style: stripStyle),
-                  const Spacer(),
-                  if (widget.language != null)
-                    Text(widget.language!, style: stripStyle)
-                  else if (widget.fileName != null)
-                    Text(widget.fileName!, style: stripStyle),
-                ],
-              ),
+            CloudyCodeHead(
+              fileName: widget.fileName,
+              language: widget.language,
             ),
           Stack(
             children: [
