@@ -50,8 +50,10 @@ class CloudyPress extends StatefulWidget {
     this.selected,
     this.expanded,
     this.inMutuallyExclusiveGroup = false,
+    this.link = false,
   }) : assert(
          button ||
+             link ||
              toggled != null ||
              checked != null ||
              mixed != null ||
@@ -81,7 +83,8 @@ class CloudyPress extends StatefulWidget {
   final bool squash;
 
   /// Whether the semantics node is a button. Off for a control whose own
-  /// state flag carries its role (a switch, a checkbox, a radio, a tab).
+  /// state flag carries its role (a switch, a checkbox, a radio, a tab) and
+  /// for a [link].
   final bool button;
 
   /// The switch state, announced as toggled.
@@ -101,6 +104,10 @@ class CloudyPress extends StatefulWidget {
 
   /// Whether the control is one of a set where one is on (a radio).
   final bool inMutuallyExclusiveGroup;
+
+  /// Whether the control is a link (the web's `<a>`): announced as a link,
+  /// with [button] off.
+  final bool link;
 
   @override
   State<CloudyPress> createState() => _CloudyPressState();
@@ -223,6 +230,7 @@ class _CloudyPressState extends State<CloudyPress> {
         onKeyEvent: _onKeyEvent,
         child: Semantics(
           button: widget.button,
+          link: widget.link,
           toggled: widget.toggled,
           checked: widget.checked,
           mixed: widget.mixed,

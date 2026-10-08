@@ -10,6 +10,7 @@ export 'src/avatar.dart'
         CloudyAvatarSize,
         CloudyAvatarVariant;
 export 'src/banner.dart' show CloudyBanner, CloudyBannerVariant;
+export 'src/breadcrumb.dart' show CloudyBreadcrumb;
 export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/callout.dart' show CloudyCallout, CloudyCalloutVariant;
