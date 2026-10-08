@@ -58,6 +58,7 @@ export 'src/theme.dart';
 export 'src/toast.dart' show CloudyToast, CloudyToastStack, CloudyToastVariant;
 export 'src/toggle.dart' show CloudyToggle;
 export 'src/tokens.dart';
+export 'src/tooltip.dart' show CloudyTooltip;
 export 'src/zoom_image.dart' show CloudyZoomImage;
 
 /// The cloudy_xui plugin.
