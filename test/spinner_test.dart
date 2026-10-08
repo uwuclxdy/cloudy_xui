@@ -1,4 +1,4 @@
-// CloudySpinner pins: the two web rings (`.spinner` 14px on accent-line, the
+// CloudySpinner pins: the two web rings (`.spinner` 14px on accent, the
 // busy button's 12px on accent-text or the host's colour), the 2px ring with
 // its top quarter open, one turn per 0.6s, the reduced-motion rest at the
 // unturned frame (the web's `animation: none`), the status announcement, and
@@ -33,6 +33,14 @@ CustomPaint _ring(WidgetTester tester, [Finder? of]) =>
       ),
     );
 
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 double _angle(WidgetTester tester) {
   final transform = tester.widget<Transform>(
     find.descendant(
@@ -49,7 +57,7 @@ void main() {
     (Brightness.dark, cloudyMocha),
     (Brightness.light, cloudyLatte),
   ]) {
-    testWidgets('${brightness.name} standalone is 14px on accent-line', (
+    testWidgets('${brightness.name} standalone is 14px on accent', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -57,8 +65,28 @@ void main() {
       );
       final ring = _ring(tester);
       expect(ring.size, const Size.square(14));
-      expect((ring.painter! as CloudyRingPainter).color, p.accentLine);
+      expect((ring.painter! as CloudyRingPainter).color, p.accent);
     });
+
+    testWidgets(
+      '${brightness.name} standalone ring clears the 3:1 graphics floor',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(const CloudySpinner(), brightness: brightness, reduce: true),
+        );
+        final painted = (_ring(tester).painter! as CloudyRingPainter).color;
+        for (final (groundName, ground) in [
+          ('page', p.bg),
+          ('card', p.surface1),
+        ]) {
+          expect(
+            _contrast(Color.alphaBlend(painted, ground), ground),
+            greaterThanOrEqualTo(3),
+            reason: 'ring on $groundName',
+          );
+        }
+      },
+    );
 
     testWidgets('${brightness.name} button ring is 12px on accent-text', (
       tester,

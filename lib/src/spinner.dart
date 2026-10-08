@@ -1,7 +1,8 @@
 // CloudySpinner: the loading ring, one family for both web rings. `.spinner`
 // (components.css "---- Spinner (loading outside buttons) ----") is the 14px
-// mark on an accent-line ring; `.btn-loading::after` (components.css "Loading
-// spinner") is the busy button's 12px ring in the button's own label colour.
+// mark on a solid accent ring, a graphic held to the 3:1 floor;
+// `.btn-loading::after` (components.css "Loading spinner") is the busy
+// button's 12px ring in the button's own label colour.
 // Both are a 2px border with its top side transparent, turning once per the
 // web's `spin 0.6s linear infinite`. Under reduced motion both rest at the
 // unturned frame (the web's `animation: none`): a loading indicator is the one
@@ -14,7 +15,7 @@ import 'package:flutter/widgets.dart';
 /// Which web ring this is.
 enum CloudySpinnerVariant {
   /// `.spinner`: the loading mark anywhere a button is not; 14px, the
-  /// accent-line ring.
+  /// accent ring.
   standalone,
 
   /// `.btn-loading::after`: the busy button's 12px ring, accent-text unless
@@ -88,7 +89,7 @@ class _CloudySpinnerState extends State<CloudySpinner>
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final (side, rest) = switch (widget.variant) {
-      CloudySpinnerVariant.standalone => (14.0, p.accentLine),
+      CloudySpinnerVariant.standalone => (14.0, p.accent),
       CloudySpinnerVariant.button => (12.0, p.accentText),
     };
     final ring = AnimatedBuilder(
