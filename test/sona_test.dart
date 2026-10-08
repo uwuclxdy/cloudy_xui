@@ -1,9 +1,10 @@
 // CloudySona pins: the 2px rose brand ring, the r1 corners, the well ground,
-// and the striped placeholder painter (1px text-4 at 18 percent, 9px period).
+// and the image placeholder's shared stripes painter (1px text-4 at 18
+// percent, 9px period).
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/sona.dart';
+import 'package:cloudy_xui/src/img_placeholder.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,10 +31,25 @@ void main() {
     );
   });
 
+  testWidgets('the empty slot paints the shared placeholder stripes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const CloudySona()));
+    final paint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byKey(const ValueKey('cloudySonaBody')),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    final stripes = paint.painter! as CloudyStripes;
+    expect(stripes.ground, cloudyMocha.well);
+    expect(stripes.stripe, cloudyMocha.text4.withValues(alpha: 0.18));
+  });
+
   test('the placeholder stripes sit 9 * sqrt2 apart horizontally', () async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 64, 28));
-    SonaStripes(
+    CloudyStripes(
       cloudyMocha.well,
       cloudyMocha.text4.withValues(alpha: 0.18),
     ).paint(canvas, const Size(64, 28));
