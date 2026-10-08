@@ -942,7 +942,10 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,',
   );
   b.writeln(
-    '/// unitless height multiplier). letterSpacing is precomputed em x px. Styles',
+    '/// unitless height multiplier). letterSpacing is precomputed em x px at 1.0x;',
+  );
+  b.writeln(
+    '/// [CloudyType.scaled] re-resolves it under a text scale. Styles',
   );
   b.writeln(
     '/// carry no colour; theme.dart applies the tier colour via TextTheme.',
@@ -1020,6 +1023,31 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '  static const TextStyle kbd = TextStyle('
     'fontFamily: monoFamily, fontSize: 11, height: 1, fontWeight: w500);',
   );
+  b.writeln();
+  b.writeln(
+    '  /// [style] with its tracking re-resolved at the size [textScaler] renders it:',
+  );
+  b.writeln(
+    '  /// the web tracks in em, Flutter scales `fontSize` but not `letterSpacing`.',
+  );
+  b.writeln(
+    '  /// Every package family calls this on a tracked style; call it on your own',
+  );
+  b.writeln(
+    '  /// tracked headings. Material text read off the theme stays unscaled.',
+  );
+  b.writeln(
+    '  static TextStyle scaled(TextStyle style, TextScaler textScaler) {',
+  );
+  b.writeln('    final tracking = style.letterSpacing;');
+  b.writeln('    final size = style.fontSize;');
+  b.writeln(
+    '    if (tracking == null || size == null || size == 0) return style;',
+  );
+  b.writeln(
+    '    return style.copyWith(letterSpacing: tracking / size * textScaler.scale(size));',
+  );
+  b.writeln('  }');
   b.writeln('}');
   b.writeln();
 }

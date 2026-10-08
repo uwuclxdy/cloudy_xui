@@ -91,6 +91,35 @@ void main() {
     );
   }
 
+  // At 1.3x the em re-resolves at the rendered size: 26 x 1.3 x -0.03 =
+  // -1.014, 34 x 1.3 x -0.03 = -1.326.
+  for (final (width, tracking) in [(768.0, -1.014), (769.0, -1.326)]) {
+    testWidgets('at ${width.toInt()}px and 1.3x the value tracks $tracking', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: const Center(
+                child: CloudyStatCard(label: 'Deployments', value: '1,284'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final text = tester.widget<Text>(find.text('1,284'));
+      expect(text.style!.letterSpacing, closeTo(tracking, 1e-9));
+    });
+  }
+
   testWidgets('a neutral delta is text3, up is success, down is danger', (
     tester,
   ) async {

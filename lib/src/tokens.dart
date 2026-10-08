@@ -561,7 +561,8 @@ abstract final class CloudyMix {
 }
 
 /// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,
-/// unitless height multiplier). letterSpacing is precomputed em x px. Styles
+/// unitless height multiplier). letterSpacing is precomputed em x px at 1.0x;
+/// [CloudyType.scaled] re-resolves it under a text scale. Styles
 /// carry no colour; theme.dart applies the tier colour via TextTheme.
 abstract final class CloudyType {
   static const String sansFamily = 'packages/cloudy_xui/Onest';
@@ -687,6 +688,19 @@ abstract final class CloudyType {
     height: 1,
     fontWeight: w500,
   );
+
+  /// [style] with its tracking re-resolved at the size [textScaler] renders it:
+  /// the web tracks in em, Flutter scales `fontSize` but not `letterSpacing`.
+  /// Every package family calls this on a tracked style; call it on your own
+  /// tracked headings. Material text read off the theme stays unscaled.
+  static TextStyle scaled(TextStyle style, TextScaler textScaler) {
+    final tracking = style.letterSpacing;
+    final size = style.fontSize;
+    if (tracking == null || size == null || size == 0) return style;
+    return style.copyWith(
+      letterSpacing: tracking / size * textScaler.scale(size),
+    );
+  }
 }
 
 /// 4px spacing grid.

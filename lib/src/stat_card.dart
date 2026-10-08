@@ -167,10 +167,13 @@ class CloudyStatCard extends StatelessWidget {
           const SizedBox(height: CloudySpace.s3),
           Text(
             value,
-            style: stat.copyWith(
-              fontSize: valueSize,
-              letterSpacing: valueTracking,
-              color: p.text,
+            style: CloudyType.scaled(
+              stat.copyWith(
+                fontSize: valueSize,
+                letterSpacing: valueTracking,
+                color: p.text,
+              ),
+              MediaQuery.textScalerOf(context),
             ),
           ),
           if (delta != null) ...[

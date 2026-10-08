@@ -181,10 +181,13 @@ class CloudyRing extends StatelessWidget {
                           valueText!,
                           key: const ValueKey('cloudyRingValue'),
                           textAlign: TextAlign.center,
-                          style: CloudyType.statValue.copyWith(
-                            fontSize: valueSize,
-                            letterSpacing: 0,
-                            color: colors.value,
+                          style: CloudyType.scaled(
+                            CloudyType.statValue.copyWith(
+                              fontSize: valueSize,
+                              letterSpacing: 0,
+                              color: colors.value,
+                            ),
+                            scaler,
                           ),
                         ),
                       if (label != null)

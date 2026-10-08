@@ -75,18 +75,15 @@ class CloudyCaps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const caps = CloudyType.label;
-    // The tracking is an em value on the web, so it scales with the rendered
-    // font size; Flutter's letterSpacing is logical px and ignores the text
-    // scaler, so the em is applied to the scaled size here.
-    final em = caps.letterSpacing! / caps.fontSize!;
-    final scaled = MediaQuery.textScalerOf(context).scale(caps.fontSize!);
     return Text(
       text.toUpperCase(),
       semanticsLabel: text,
       maxLines: nowrap ? 1 : null,
       softWrap: !nowrap,
-      style: caps.copyWith(color: color, letterSpacing: em * scaled),
+      style: CloudyType.scaled(
+        CloudyType.label.copyWith(color: color),
+        MediaQuery.textScalerOf(context),
+      ),
     );
   }
 }
