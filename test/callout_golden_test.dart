@@ -7,7 +7,6 @@ import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
 
 import 'helpers/golden_harness.dart';
-import 'helpers/sample_icons.dart';
 
 void main() {
   goldenTest(
@@ -22,7 +21,6 @@ void main() {
               title: 'Heads up',
               body: 'Your free trial ends in 3 days.',
               variant: variant,
-              icon: const SampleGlyph(),
             ),
           ),
       ],

@@ -81,25 +81,32 @@ void main() {
     expect(body.style!.color, cloudyMocha.text2);
   });
 
-  testWidgets('the icon slot is 16px in the semantic colour', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudyCallout(
-          title: 'Heads up',
-          body: 'Body',
-          variant: CloudyCalloutVariant.danger,
-          icon: Icon(Icons.warning),
+  testWidgets('each variant draws its status glyph, 16px, in its colour', (
+    tester,
+  ) async {
+    for (final (variant, glyph, status) in [
+      (CloudyCalloutVariant.info, CloudyIcons.info, cloudyMocha.accent),
+      (CloudyCalloutVariant.success, CloudyIcons.success, cloudyMocha.success),
+      (CloudyCalloutVariant.warning, CloudyIcons.warning, cloudyMocha.warning),
+      (CloudyCalloutVariant.danger, CloudyIcons.error, cloudyMocha.danger),
+    ]) {
+      await tester.pumpWidget(
+        _app(CloudyCallout(title: 'Heads up', body: 'Body', variant: variant)),
+      );
+      expect(
+        tester.widget<CloudyIcon>(find.byType(CloudyIcon)).icon,
+        glyph,
+        reason: variant.name,
+      );
+      expect(tester.getSize(find.byType(CloudyIcon)), const Size(16, 16));
+      final theme = tester.widget<IconTheme>(
+        find.descendant(
+          of: find.byType(CloudyCallout),
+          matching: find.byType(IconTheme),
         ),
-      ),
-    );
-    final theme = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudyCallout),
-        matching: find.byType(IconTheme),
-      ),
-    );
-    expect(theme.data.color, cloudyMocha.danger);
-    expect(theme.data.size, 16);
+      );
+      expect(theme.data.color, status, reason: variant.name);
+    }
   });
 
   testWidgets('a long unbroken token wraps inside the box', (tester) async {
