@@ -1,0 +1,113 @@
+// CloudyClose: the one remove control (components.css "The one remove
+// control"): a bare square carrying the `i-x` glyph, the banner's and the
+// toast's dismiss alike. Internal: each host passes its own rest and hover
+// colours, since the hover fill depends on the ground the control sits on.
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// A host's (glyph, fill) for the close at rest and hovered.
+typedef CloudyCloseColors = ({Color glyph, Color fill}) Function(
+  CloudyPalette p, {
+  required bool hovered,
+});
+
+/// The `.close` control: a bare square, r1, the `i-x` glyph at 14px; the
+/// colours ride the tint duration. The web's press block does not name it, so
+/// it does not squash. The focus ring paints outside the box without taking
+/// layout, like the web's outline.
+class CloudyClose extends StatefulWidget {
+  /// Constructs a [CloudyClose].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyClose({
+    required this.label,
+    required this.onPressed,
+    required this.colors,
+    super.key,
+    this.side,
+    this.boxKey,
+  });
+
+  /// The accessible name.
+  final String label;
+
+  /// Called on a tap, Enter or Space.
+  final VoidCallback onPressed;
+
+  /// The host's rest and hover colours.
+  final CloudyCloseColors colors;
+
+  /// The box edge. Null takes `.close`'s own: `--ctl-sm` (30px) on a fine
+  /// pointer, `--ctl-lg` (44px) on a coarse one.
+  final double? side;
+
+  /// A key for the painted box, so a host's tests can find it.
+  final Key? boxKey;
+
+  @override
+  State<CloudyClose> createState() => _CloudyCloseState();
+}
+
+class _CloudyCloseState extends State<CloudyClose> {
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final platform = Theme.of(context).platform;
+    final coarse =
+        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    final side =
+        widget.side ?? (coarse ? CloudyControls.minTarget : CloudyControls.sm);
+    return CloudyPress(
+      onPressed: widget.onPressed,
+      focusNode: _focusNode,
+      semanticLabel: widget.label,
+      squash: false,
+      builder:
+          (context, {required hovered, required pressed, required focused}) {
+            final colors = widget.colors(p, hovered: hovered);
+            return cloudyFocusRing(
+              focused: focused,
+              accent: p.accent,
+              radius: CloudyRadii.r1,
+              // The box is the platform's; only the colours ride the
+              // tint clock.
+              child: SizedBox.square(
+                dimension: side,
+                child: AnimatedContainer(
+                  key: widget.boxKey,
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.fill,
+                    borderRadius: CloudyRadii.all,
+                  ),
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: colors.glyph),
+                    duration: CloudyMotion.tint,
+                    curve: CloudyMotion.standard,
+                    builder: (context, color, _) => IconTheme(
+                      data: IconThemeData(color: color),
+                      child: const CloudyIcon(
+                        CloudyIcons.x,
+                        size: CloudyIconSize.sm,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+    );
+  }
+}

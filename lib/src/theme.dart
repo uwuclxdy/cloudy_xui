@@ -115,8 +115,8 @@ ThemeData buildCloudyTheme({
         borderSide: BorderSide(color: p.danger),
       ),
     ),
-    // Toasts are the one floating surface that earns the float shadow; the
-    // theme carries the shape and the tone.
+    // A raw SnackBar wears the toast's tone and corners; CloudyToast is the
+    // toast, with its float shadow and timing.
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.surface1,

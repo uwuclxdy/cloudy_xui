@@ -12,8 +12,8 @@
 // onDismiss, the web's "hold the costume, then remove the node".
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
-import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -193,7 +193,12 @@ class _CloudyBannerState extends State<CloudyBanner> {
             children: widget.actions,
           ),
         if (widget.onDismiss != null)
-          _BannerClose(label: widget.dismissLabel!, onPressed: _dismiss),
+          CloudyClose(
+            label: widget.dismissLabel!,
+            onPressed: _dismiss,
+            colors: cloudyBannerCloseColors,
+            boxKey: const ValueKey('cloudyBannerClose'),
+          ),
       ],
     );
     // The bleed gutter is the page's: --space-8, --space-4 at 768px and
@@ -260,84 +265,6 @@ class _CloudyBannerState extends State<CloudyBanner> {
           child: banner,
         ),
       ),
-    );
-  }
-}
-
-/// The banner's `.close`: a bare 30px square (44px on a coarse pointer), r1,
-/// the `i-x` glyph at 14px in `--text-3`; hover paints the remove costume,
-/// `--danger` on `--well`, over the tint duration. The web's press block does
-/// not name it, so it does not squash. The focus ring paints outside the box
-/// without taking layout, like the web's outline.
-class _BannerClose extends StatefulWidget {
-  /// Constructs the dismiss control.
-  // ignore: unnecessary_type_name_in_constructor
-  const _BannerClose({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  State<_BannerClose> createState() => _BannerCloseState();
-}
-
-class _BannerCloseState extends State<_BannerClose> {
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final platform = Theme.of(context).platform;
-    final coarse =
-        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-    final side = coarse ? CloudyControls.minTarget : CloudyControls.sm;
-    return CloudyPress(
-      onPressed: widget.onPressed,
-      focusNode: _focusNode,
-      semanticLabel: widget.label,
-      squash: false,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final colors = cloudyBannerCloseColors(p, hovered: hovered);
-            return cloudyFocusRing(
-              focused: focused,
-              accent: p.accent,
-              radius: CloudyRadii.r1,
-              // The box is the platform's; only the colours ride the
-              // tint clock.
-              child: SizedBox.square(
-                dimension: side,
-                child: AnimatedContainer(
-                  key: const ValueKey('cloudyBannerClose'),
-                  duration: CloudyMotion.tint,
-                  curve: CloudyMotion.standard,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.fill,
-                    borderRadius: CloudyRadii.all,
-                  ),
-                  child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(end: colors.glyph),
-                    duration: CloudyMotion.tint,
-                    curve: CloudyMotion.standard,
-                    builder: (context, color, _) => IconTheme(
-                      data: IconThemeData(color: color),
-                      child: const CloudyIcon(
-                        CloudyIcons.x,
-                        size: CloudyIconSize.sm,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
     );
   }
 }
