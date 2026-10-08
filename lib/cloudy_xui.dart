@@ -2,6 +2,7 @@ import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
 export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
 
+export 'src/annot.dart' show CloudyAnnot, CloudyAnnotVariant;
 export 'src/avatar.dart'
     show
         CloudyAvatar,
