@@ -21,6 +21,31 @@ enum CloudyDeltaTone {
   down,
 }
 
+/// The marks the web's `ui.js` derives from one polyline's points
+/// (`drawLineMarks`), so a caller hands over the line and never the area or
+/// the end mark: the `line` through [points], the flat `area` under it (the
+/// points, then [floor] under the last and the first point, closed), and the
+/// `end` mark's centre on the last point. The sparkline and the chart both
+/// draw from it. [points] must not be empty.
+({Path line, Path area, Offset end}) cloudyLineMarks(
+  List<Offset> points,
+  double floor,
+) {
+  final line = Path()..moveTo(points.first.dx, points.first.dy);
+  for (final p in points.skip(1)) {
+    line.lineTo(p.dx, p.dy);
+  }
+  final area = Path()..moveTo(points.first.dx, points.first.dy);
+  for (final p in points.skip(1)) {
+    area.lineTo(p.dx, p.dy);
+  }
+  area
+    ..lineTo(points.last.dx, floor)
+    ..lineTo(points.first.dx, floor)
+    ..close();
+  return (line: line, area: area, end: points.last);
+}
+
 /// Paints a sparkline from normalized points: line (1.5px, round), the flat
 /// 16 percent tint under it down to the box floor, and a 6px round mark on the
 /// last point. x and y are both 0..1, y growing down, matching the web's
@@ -42,40 +67,29 @@ class CloudySparklinePainter extends CustomPainter {
     final scaled = <Offset>[
       for (final p in points) Offset(p.dx * size.width, p.dy * size.height),
     ];
+    final marks = cloudyLineMarks(scaled, size.height);
     if (scaled.length >= 2) {
-      final line = Path()..moveTo(scaled.first.dx, scaled.first.dy);
-      for (final p in scaled.skip(1)) {
-        line.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(
-        line,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = color,
-      );
-      // The area: the line's points, down to the floor at the last x, back
-      // along the floor to the first x (ui.js's polygon), filled at 0.16.
-      final area = Path()..moveTo(scaled.first.dx, scaled.first.dy);
-      for (final p in scaled.skip(1)) {
-        area.lineTo(p.dx, p.dy);
-      }
-      area
-        ..lineTo(scaled.last.dx, size.height)
-        ..lineTo(scaled.first.dx, size.height)
-        ..close();
-      canvas.drawPath(
-        area,
-        Paint()
-          ..style = PaintingStyle.fill
-          ..color = color.withValues(alpha: 0.16),
-      );
+      canvas
+        ..drawPath(
+          marks.line,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..color = color,
+        )
+        // The area: ui.js's polygon down to the box floor, filled at 0.16.
+        ..drawPath(
+          marks.area,
+          Paint()
+            ..style = PaintingStyle.fill
+            ..color = color.withValues(alpha: 0.16),
+        );
     }
     // The end mark: the web's zero-length round-capped line, stroke-width 6
     // (its diameter), drawn as a filled circle of radius 3.
-    canvas.drawCircle(scaled.last, 3, Paint()..color = color);
+    canvas.drawCircle(marks.end, 3, Paint()..color = color);
   }
 
   @override

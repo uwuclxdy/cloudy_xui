@@ -13,6 +13,13 @@ export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
 export 'src/callout.dart' show CloudyCallout, CloudyCalloutVariant;
 export 'src/card.dart' show CloudyCard;
+export 'src/chart.dart'
+    show
+        CloudyChart,
+        CloudyChartAxis,
+        CloudyChartLegend,
+        CloudyChartSeries,
+        CloudyChartVariant;
 export 'src/checkbox.dart' show CloudyCheckbox, CloudyCheckboxVariant;
 export 'src/code_block.dart' show CloudyCodeBlock;
 export 'src/diff_mark.dart' show CloudyDiffMark, CloudyDiffVariant;
