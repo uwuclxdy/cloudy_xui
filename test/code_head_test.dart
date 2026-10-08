@@ -2,7 +2,9 @@
 // paints the code block's own head pixel for pixel, for every slot shape, in
 // both themes. The head's height comes from the web `.code-head` rule: 8px
 // padding above and below an 11px line at line-height 1, plus the 1px top
-// border (no bottom border), 28px.
+// border (no bottom border), 28px. A name wider than the strip follows the
+// web's flex: the 12px gap (`--space-3`) holds, the name shrinks and wraps at
+// line-height 1, the trailing slot keeps its width at the right padding.
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -16,7 +18,7 @@ const double _width = 400;
 
 const _code = 'cargo build --release';
 
-Widget _app(Brightness brightness, Widget child) {
+Widget _app(Brightness brightness, Widget child, {double width = _width}) {
   final ground = brightness == Brightness.dark
       ? cloudyMocha.bg
       : cloudyLatte.bg;
@@ -29,7 +31,7 @@ Widget _app(Brightness brightness, Widget child) {
         key: _boundary,
         child: ColoredBox(
           color: ground,
-          child: SizedBox(width: _width, child: child),
+          child: SizedBox(width: width, child: child),
         ),
       ),
     ),
@@ -164,5 +166,74 @@ void main() {
         },
       );
     }
+  }
+
+  // The orchestrator's Chrome measurement of the reference sheet: a 280px
+  // column holding `.code-head` with this name and `bash` does not overflow,
+  // the name wraps, 12px separates it from the language, and the language
+  // ends at the strip's right padding (16px in, inside the 1px border).
+  const longName = 'deploy/edge-nodes/healthcheck-runner.log';
+  final hosts = <(String, Widget Function(String?, String?))>[
+    ('head', (f, l) => CloudyCodeHead(fileName: f, language: l)),
+    (
+      'code block',
+      (f, l) => CloudyCodeBlock(code: _code, fileName: f, language: l),
+    ),
+    (
+      'headed log view',
+      (f, l) => CloudyLogView(
+        head: CloudyCodeHead(fileName: f, language: l),
+        text: '14:02:08 build 4812 queued',
+      ),
+    ),
+  ];
+  for (final (host, build) in hosts) {
+    testWidgets('$host: a name wider than the strip does not overflow', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(Brightness.dark, build(longName, 'bash'), width: 280),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$host: the 12px gap holds, the name wraps at line-height 1 '
+        'and the language keeps its width at the right padding', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(Brightness.dark, build(longName, 'bash'), width: 280),
+      );
+      // The overflow is the other test's subject; this one reads geometry.
+      tester.takeException();
+      final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
+      final name = tester.getRect(find.text(longName));
+      final language = tester.getRect(find.text('bash'));
+      expect(language.left - name.right, 12);
+      expect(name.left, head.left + 17);
+      expect(language.right, head.right - 17);
+      // JetBrains Mono advances 0.6em: four glyphs at 11px.
+      expect(language.width, closeTo(4 * 6.6, 0.01));
+      // Chrome's name span: 207.6px wide.
+      expect(name.width, closeTo(207.6, 0.01));
+      expect(name.height, greaterThanOrEqualTo(2 * 11));
+      expect(name.height % 11, 0);
+      expect(head.height, name.height + 2 * 8 + 1);
+      expect(language.center.dy, name.center.dy);
+    });
+
+    testWidgets('$host: a lone long name shrinks and wraps across the strip', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(Brightness.dark, build(longName, null), width: 280),
+      );
+      expect(tester.takeException(), isNull);
+      final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
+      final name = tester.getRect(find.text(longName));
+      expect(name.left, head.left + 17);
+      expect(name.right, head.right - 17);
+      expect(name.height, greaterThanOrEqualTo(2 * 11));
+    });
   }
 }

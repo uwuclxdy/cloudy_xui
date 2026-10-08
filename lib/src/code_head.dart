@@ -32,6 +32,7 @@ class CloudyCodeHead extends StatelessWidget {
       height: 1,
       color: p.text4,
     );
+    final leading = language == null ? null : fileName;
     return Container(
       key: const ValueKey('cloudyCodeHead'),
       padding: const EdgeInsets.symmetric(
@@ -50,16 +51,20 @@ class CloudyCodeHead extends StatelessWidget {
         ),
       ),
       // The web's `.code-head > :last-child { margin-left: auto }` pins the
-      // last slot (the language, or a lone file name) right.
+      // last slot (the language, or a lone file name) right; a name too wide
+      // for the strip shrinks and wraps while the gap holds and the language
+      // keeps its width.
       child: Row(
+        spacing: CloudySpace.s3,
+        mainAxisAlignment: leading == null
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.spaceBetween,
         children: [
-          if (fileName != null && language != null)
-            Text(fileName!, style: style),
-          const Spacer(),
+          if (leading != null) Flexible(child: Text(leading, style: style)),
           if (language != null)
             Text(language!, style: style)
           else if (fileName != null)
-            Text(fileName!, style: style),
+            Flexible(child: Text(fileName!, style: style)),
         ],
       ),
     );

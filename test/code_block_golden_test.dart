@@ -1,7 +1,8 @@
 // The code block family: the label strip over the pre, at rest (copy hidden)
-// and hovered (copy visible). Both brightnesses, both text scales, on the page
-// and card grounds, pinned to a fine pointer so the copy affordance follows
-// hover.
+// and hovered (copy visible), plus a file name too wide for a 280px strip
+// wrapping beside the language. Both brightnesses, both text scales, on the
+// page and card grounds, pinned to a fine pointer so the copy affordance
+// follows hover.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -27,6 +28,28 @@ void main() {
             fileName: 'deploy.sh',
             language: 'bash',
             onCopy: _noop,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  goldenTest(
+    'code block long name',
+    fileName: 'code_block_long_name',
+    builder: () => GoldenTestGroup(
+      children: [
+        ...cloudyCorners(
+          namePrefix: 'long name',
+          platform: TargetPlatform.macOS,
+          childBuilder: () => const SizedBox(
+            width: 280,
+            child: CloudyCodeBlock(
+              code: 'cargo build --release',
+              fileName: 'deploy/edge-nodes/healthcheck-runner.log',
+              language: 'bash',
+              onCopy: _noop,
+            ),
           ),
         ),
       ],
