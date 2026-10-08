@@ -27,6 +27,7 @@ export 'src/select.dart' show CloudySelectTrigger;
 export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/slider.dart' show CloudySlider;
 export 'src/sona.dart' show CloudySona;
+export 'src/spinner.dart' show CloudySpinner, CloudySpinnerVariant;
 export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/swatch.dart' show CloudySwatch;

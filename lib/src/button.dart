@@ -5,9 +5,8 @@
 // .btn-icon square. Every colour, radius, height and duration comes from the
 // token table; a color-mix the web writes is computed with the same
 // alphaBlend / withValues route CloudyMix uses, never a raw hex.
-import 'dart:math' as math;
-
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -437,7 +436,11 @@ class _CloudyButtonState extends State<CloudyButton> {
             ],
           ),
         ),
-        if (loading) _CloudySpinner(_spinnerColor(p)),
+        if (loading)
+          CloudySpinner(
+            variant: CloudySpinnerVariant.button,
+            color: _spinnerColor(p),
+          ),
       ],
     );
   }
@@ -447,7 +450,11 @@ class _CloudyButtonState extends State<CloudyButton> {
       alignment: Alignment.center,
       children: [
         Opacity(opacity: loading ? 0 : 1, child: _icon(label, 15)),
-        if (loading) _CloudySpinner(_spinnerColor(p)),
+        if (loading)
+          CloudySpinner(
+            variant: CloudySpinnerVariant.button,
+            color: _spinnerColor(p),
+          ),
       ],
     );
   }
@@ -460,89 +467,4 @@ class _CloudyButtonState extends State<CloudyButton> {
       child: SizedBox(width: size, height: size, child: widget.icon),
     );
   }
-}
-
-/// The `.btn-loading::after` ring: 12px, 2px stroke, top transparent, turning
-/// a full 360° over the web's `spin 0.6s linear` keyframe. Under reduced
-/// motion the ring rests (the web's `animation: none`) rather than dying with
-/// the motion.
-class _CloudySpinner extends StatefulWidget {
-  /// Constructs the spinner with its ring [color].
-  // ignore: unnecessary_type_name_in_constructor
-  const _CloudySpinner(this.color);
-
-  final Color color;
-
-  @override
-  State<_CloudySpinner> createState() => _CloudySpinnerState();
-}
-
-class _CloudySpinnerState extends State<_CloudySpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) => Transform.rotate(
-        angle: _controller.value * 2 * math.pi,
-        child: child,
-      ),
-      child: CustomPaint(
-        size: const Size.square(12),
-        painter: _RingPainter(widget.color),
-      ),
-    );
-  }
-}
-
-/// The web's ring: a 2px circle with the top quarter transparent
-/// (`border: 2px solid currentColor; border-top-color: transparent`).
-class _RingPainter extends CustomPainter {
-  /// Constructs the ring painter with its [color].
-  // ignore: unnecessary_type_name_in_constructor
-  const _RingPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = color;
-    // The gap sits centred on the top (12 o'clock).
-    final rect = (Offset.zero & size).deflate(1);
-    canvas.drawArc(rect, -math.pi / 4, 3 * math.pi / 2, false, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
