@@ -176,21 +176,55 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
     child?.hitTest(landed, position: position);
     final targets = [for (final entry in landed.path) entry.target];
     for (final (_, area) in candidates) {
-      if (_landsOnlyAround(targets, area) && _reaches(area, position)) {
+      if (_landsUnder(targets, area) && _reaches(area, position)) {
         return area;
       }
     }
     return null;
   }
 
-  // The tap hit nothing but the area's own ancestors: no other control, no
-  // label, no route or barrier painted over it.
-  bool _landsOnlyAround(List<HitTestTarget> targets, RenderCloudyHitArea area) {
-    final ancestors = <RenderObject>{};
-    for (var node = area.parent; node != null; node = node.parent) {
-      ancestors.add(node);
+  // The tap hit nothing above the area: each render object it hit is an
+  // ancestor of the area or painted before it (a surface the control sits
+  // on), and none is another control's own box. A route, a barrier, a label
+  // or a box painted over the ring stops it.
+  bool _landsUnder(List<HitTestTarget> targets, RenderCloudyHitArea area) {
+    // Each ancestor of the area, mapped to its child on the way down to it.
+    final towardArea = <RenderObject, RenderObject>{};
+    RenderObject node = area;
+    for (var up = area.parent; up != null; node = up, up = up.parent) {
+      towardArea[up] = node;
     }
-    return targets.every(ancestors.contains);
+    for (final target in targets) {
+      if (target is! RenderObject || towardArea.containsKey(target)) continue;
+      if (target is RenderCloudyHitArea) return false;
+      var branch = target;
+      var fork = target.parent;
+      while (fork != null && !towardArea.containsKey(fork)) {
+        branch = fork;
+        fork = fork.parent;
+      }
+      if (fork == null || !_paintsFirst(fork, branch, towardArea[fork]!)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Whether [first] paints before [second] among [parent]'s children (a
+  // stack's, a row's, the overlay's routes: child order is paint order), so
+  // [second] sits over it.
+  static bool _paintsFirst(
+    RenderObject parent,
+    RenderObject first,
+    RenderObject second,
+  ) {
+    var seenFirst = false;
+    var firstBeforeSecond = false;
+    parent.visitChildren((child) {
+      if (identical(child, first)) seenFirst = true;
+      if (identical(child, second)) firstBeforeSecond = seenFirst;
+    });
+    return firstBeforeSecond;
   }
 
   // A tap on the box's nearest point would reach the area itself: nothing

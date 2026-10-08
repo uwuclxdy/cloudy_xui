@@ -2,9 +2,9 @@
 // router a 44px box keeps its layout and takes a tap anywhere in the 48x48
 // rect centred on it, in a tight row, a card's form column and a list row; a
 // tap on a neighbour's own box, on anything painted over the ring, or near a
-// hidden box never routes; the semantics rect is the ring only where a
-// router makes it real; iOS, macOS and an app without the router keep the
-// box as the target.
+// hidden box never routes, and a surface painted under the control does not
+// stop it; the semantics rect is the ring only where a router makes it real;
+// iOS, macOS and an app without the router keep the box as the target.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +201,34 @@ void main() {
     await tapExpect(tester, Offset(rect.center.dx, rect.top - 1), {});
     // The open side still routes.
     await tapExpect(tester, Offset(rect.center.dx, rect.bottom + 1), {'A': 1});
+  });
+
+  testWidgets('a ring reaches over a surface painted under it', (tester) async {
+    // The control sits on a plain surface, the way the code copy sits on its
+    // pre; the surface is painted first, so the ring is on top of it.
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        SizedBox(
+          width: 100,
+          height: 100,
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: ColoredBox(
+                  key: ValueKey('surface'),
+                  color: Color(0xFF000000),
+                ),
+              ),
+              Positioned(left: 20, top: 20, child: box('A')),
+            ],
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapExpect(tester, Offset(rect.center.dx, rect.top - 1), {'A': 1});
+    await tapExpect(tester, Offset(rect.right + 1, rect.center.dy), {'A': 1});
   });
 
   testWidgets('a hidden box takes no ring tap', (tester) async {
