@@ -44,17 +44,18 @@ Border _border(WidgetTester tester) => _painter(tester).sides;
 void _noop() {}
 
 void main() {
-  test('the caret chevron is the 16-viewBox sprite scaled into 14px', () {
-    final path = cloudyCaretPath(const Size(14, 14));
-    final bounds = path.getBounds();
-    expect(bounds.left, closeTo(3 * 14 / 16, 0.001));
-    expect(bounds.top, closeTo(5.5 * 14 / 16, 0.001));
-    expect(bounds.right, closeTo(13 * 14 / 16, 0.001));
-    expect(bounds.bottom, closeTo(10.5 * 14 / 16, 0.001));
-  });
-
-  test('the caret stroke scales with the sprite: 1.5 of 16 at 14px', () {
-    expect(cloudyCaretStroke(const Size(14, 14)), closeTo(1.3125, 0.0001));
+  testWidgets("the caret is the sprite's chevron-down in a 14px box", (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const CloudySelectTrigger(value: 'Production', onPressed: _noop)),
+    );
+    final caret = find.descendant(
+      of: find.byType(CloudySelectTrigger),
+      matching: find.byType(CloudyIcon),
+    );
+    expect(tester.widget<CloudyIcon>(caret).icon, CloudyIcons.chevronDown);
+    expect(tester.getSize(caret), const Size(14, 14));
   });
 
   test('the fold seal completes in the first 28.6% of the open', () {

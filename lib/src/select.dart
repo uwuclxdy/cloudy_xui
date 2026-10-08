@@ -13,6 +13,7 @@
 // `.select` rule in "---- Reduced motion: replaces, never removes ----": the
 // fold runs linear and the costume tracks it with no window, the caret's
 // turn snaps and its colour still fades.
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -24,20 +25,6 @@ double cloudyFoldSeal(double fold) => 1 - ((1 - fold) * 3.5).clamp(0.0, 1.0);
 
 /// The fold's lift window (components.css `--lift`): 0 open, 1 closed.
 double cloudyFoldLift(double fold) => ((1 - fold) * 2).clamp(0.0, 1.0);
-
-/// The caret chevron: icons.svg `i-chevron-down` (viewBox 16, path
-/// `M3 5.5L8 10.5L13 5.5`, stroke 1.5, round caps and joins), scaled into
-/// [size].
-Path cloudyCaretPath(Size size) {
-  final s = size.width / 16;
-  return Path()
-    ..moveTo(3 * s, 5.5 * s)
-    ..lineTo(8 * s, 10.5 * s)
-    ..lineTo(13 * s, 5.5 * s);
-}
-
-/// The caret's stroke: the sprite's 1.5 of its 16 viewBox, scaled into [size].
-double cloudyCaretStroke(Size size) => 1.5 * size.width / 16;
 
 /// The closed costume's edge, value and caret (the fold's closed target).
 ({Color edge, Color value, Color caret}) cloudySelectTriggerClosed(
@@ -357,42 +344,16 @@ class _CloudySelectTriggerState extends State<CloudySelectTrigger>
   }
 }
 
-/// The `.select-caret`: the web's `i-chevron-down` sprite in a 14px box.
+/// The `.select-caret`: the sprite's `i-chevron-down` in the 14px box the
+/// trigger's IconTheme states.
 class _SelectCaret extends StatelessWidget {
   /// Constructs the caret glyph.
   // ignore: unnecessary_type_name_in_constructor
   const _SelectCaret();
 
   @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size.square(14),
-      painter: _CaretPainter(IconTheme.of(context).color ?? Colors.black),
-    );
-  }
-}
-
-class _CaretPainter extends CustomPainter {
-  /// Constructs the caret painter with its [color].
-  // ignore: unnecessary_type_name_in_constructor
-  const _CaretPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = cloudyCaretStroke(size)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(cloudyCaretPath(size), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CaretPainter oldDelegate) =>
-      oldDelegate.color != color;
+  Widget build(BuildContext context) =>
+      const CloudyIcon(CloudyIcons.chevronDown);
 }
 
 /// Strokes the trigger's 1px outline on the box's own rounded rect, so the
