@@ -13,6 +13,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+import 'helpers/setting_row_samples.dart';
+
 const _label = 'Auto-scale instances';
 const _desc = 'Add workers when queue depth passes 100.';
 const _semantics = '$_label\n$_desc';
@@ -518,5 +521,52 @@ void main() {
       throwsAssertionError,
     );
     expect(() => CloudySettingRow(label: _label), throwsAssertionError);
+  });
+
+  testWidgets('android: every control in a settings card meets the 48 '
+      'target under the router, beside the text and stacked under it', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    addTearDown(tester.view.reset);
+    // 800 lays the control beside the text; 390 (under the 768 boundary)
+    // stacks it last in the row.
+    for (final width in [800.0, 390.0]) {
+      tester.view.physicalSize =
+          Size(width, 600) * tester.view.devicePixelRatio;
+      await tester.pumpWidget(
+        routedApp(TargetPlatform.android, settingRowsSample()),
+      );
+      await tester.pumpAndSettle();
+      final reason = '$width';
+      expect(
+        tester.getSize(find.byType(CloudyInput)).height,
+        44,
+        reason: reason,
+      );
+      expect(
+        tester.getSize(find.byType(CloudySelectTrigger)).height,
+        44,
+        reason: reason,
+      );
+      await expectLater(
+        tester,
+        meetsGuideline(androidTapTargetGuideline),
+        reason: reason,
+      );
+      final input = tester.getRect(find.byType(CloudyInput));
+      await tester.tapAt(Offset(input.center.dx, input.bottom + 1));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+        reason: '$reason ring tap under the input',
+      );
+    }
+    handle.dispose();
   });
 }

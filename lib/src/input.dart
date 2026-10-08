@@ -5,6 +5,7 @@
 // the 3px accent halo on focus. Every colour, height and radius comes from the
 // token table; the invalid halo is the web's `color-mix(in srgb, danger 30%,
 // transparent)` read as `danger` at 30 percent.
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -341,6 +342,8 @@ class _CloudyInputState extends State<CloudyInput> {
     );
     // In a setting row the input takes the web's 160px floor beside the text.
     final slot = CloudySettingControlScope.widthOf(context, 160);
-    return slot == null ? input : SizedBox(width: slot, child: input);
+    return CloudyHitArea(
+      child: slot == null ? input : SizedBox(width: slot, child: input),
+    );
   }
 }

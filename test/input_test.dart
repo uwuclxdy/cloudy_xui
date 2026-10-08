@@ -6,6 +6,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(Widget child) {
   return MaterialApp(
     theme: buildCloudyTheme(),
@@ -302,5 +304,32 @@ void main() {
       isTrue,
     );
     handle.dispose();
+  });
+
+  testWidgets('android: the 48 ring focuses the field under the router; iOS '
+      'keeps the box', (tester) async {
+    var gains = 0;
+    // A fresh node per field, so each landed tap is one focus gain.
+    Widget field() {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      node.addListener(() {
+        if (node.hasFocus) gains++;
+      });
+      return SizedBox(
+        width: 240,
+        child: CloudyInput(focusNode: node, onChanged: (_) {}),
+      );
+    }
+
+    await expectAndroidRing(
+      tester,
+      build: field,
+      box: find.byType(CloudyInput),
+      width: 240,
+      height: 44,
+      count: () => gains,
+    );
+    expect(tester.getSize(_box()).height, 44);
   });
 }
