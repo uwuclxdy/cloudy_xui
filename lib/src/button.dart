@@ -2,9 +2,10 @@
 // ruling, docs/decisions.md 2026-10-07). Ports the web .btn family
 // (components.css, "---- Buttons ----"): primary is outlined, fill is the one
 // filled CTA, secondary and danger are outlined, and a label-less form is the
-// .btn-icon square. Every colour, radius, height and duration comes from the
-// token table; a color-mix the web writes is computed with the same
-// alphaBlend / withValues route CloudyMix uses, never a raw hex.
+// .btn-icon (36 wide at the size's height; 44 x 44 coarse). Every colour,
+// radius, height and duration comes from the token table; a color-mix the web
+// writes is computed with the same alphaBlend / withValues route CloudyMix
+// uses, never a raw hex.
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -30,7 +31,8 @@ enum CloudyButtonVariant {
 
 /// The control ladder. On iOS and Android every size collapses to the 44px
 /// tap floor (the web's coarse-pointer block); padding and type size still
-/// separate them.
+/// separate them. The icon form keeps its 36 width at every size and takes
+/// the size's height, as `.btn.btn-icon.btn-sm` does (36 x 30).
 enum CloudyButtonSize {
   /// `.btn-sm`: 30px.
   sm,
@@ -193,6 +195,41 @@ CloudyButtonColors _icon(CloudyPalette p, bool hovered) {
   return (fill: Colors.transparent, label: p.text3, border: p.line);
 }
 
+/// The button box every `.btn` paints: the fill, the 1px edge, the r1
+/// corners, and on focus the page keyline under the ring (the web's
+/// `:focus-visible`, painted outside the box with no layout). Internal: the
+/// pager's page buttons wear it too.
+Widget cloudyButtonFrame({
+  required CloudyPalette p,
+  required CloudyButtonColors colors,
+  required bool focused,
+  required double height,
+  required Widget child,
+  double? width,
+  EdgeInsetsGeometry? padding,
+}) {
+  return cloudyFocusRing(
+    focused: focused,
+    accent: p.accent,
+    radius: CloudyRadii.r1,
+    child: Container(
+      key: const ValueKey('cloudyButtonBody'),
+      height: height,
+      width: width,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: colors.fill,
+        border: Border.all(color: colors.border),
+        borderRadius: CloudyRadii.all,
+        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`,
+        // which separates an accent ring from an accent fill.
+        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
+      ),
+      child: child,
+    ),
+  );
+}
+
 /// One widget for the whole button family. The label form:
 ///
 /// ```dart
@@ -204,7 +241,8 @@ CloudyButtonColors _icon(CloudyPalette p, bool hovered) {
 /// ```
 ///
 /// The icon form leaves [label] null and takes a required [semanticLabel] (the
-/// web's `.btn-icon` needs its `aria-label`): a square, icon-only control.
+/// web's `.btn-icon` needs its `aria-label`): an icon-only control, 36 wide at
+/// the size's height (44 x 44 on a coarse pointer).
 class CloudyButton extends StatefulWidget {
   /// Constructs a [CloudyButton].
   // ignore: unnecessary_type_name_in_constructor
@@ -234,8 +272,8 @@ class CloudyButton extends StatefulWidget {
   /// Which web button this is.
   final CloudyButtonVariant variant;
 
-  /// The control-ladder height (ignored by the icon-only form, which is a
-  /// fixed square like the web's `.btn-icon`).
+  /// The control-ladder height. The icon-only form keeps the web's
+  /// `.btn-icon` width (36) and takes this height.
   final CloudyButtonSize size;
 
   /// An optional leading icon (14px, inherits the label colour). The only
@@ -273,10 +311,7 @@ class _CloudyButtonState extends State<CloudyButton> {
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
-  // The icon form ignores `size`: it is a fixed square like the web's
-  // `.btn-icon` (`--ctl` on a fine pointer, the floor on a coarse one).
   double get _baseHeight {
-    if (_isIconOnly) return CloudyControls.md;
     return switch (widget.size) {
       CloudyButtonSize.sm => CloudyControls.sm,
       CloudyButtonSize.md => CloudyControls.md,
@@ -286,6 +321,10 @@ class _CloudyButtonState extends State<CloudyButton> {
 
   double _height(BuildContext context) =>
       _coarsePointer(context) ? CloudyControls.minTarget : _baseHeight;
+
+  // `.btn-icon { width: var(--ctl) }`, the coarse block's `.btn-icon` 44.
+  double _iconWidth(BuildContext context) =>
+      _coarsePointer(context) ? CloudyControls.minTarget : CloudyControls.md;
 
   double get _horizontalPadding => switch (widget.size) {
     CloudyButtonSize.sm => 12,
@@ -366,50 +405,22 @@ class _CloudyButtonState extends State<CloudyButton> {
               pressed: pressed,
               disabled: isDisabled,
             );
-            return _decorated(
-              p,
-              colors,
+            return cloudyButtonFrame(
+              p: p,
+              colors: colors,
               focused: focused,
-              loading: widget.loading,
               height: height,
+              width: _isIconOnly ? _iconWidth(context) : null,
+              padding: _isIconOnly
+                  ? null
+                  : EdgeInsets.symmetric(horizontal: _horizontalPadding),
+              child: _isIconOnly
+                  ? Center(
+                      child: _iconOnlyContent(p, colors.label, widget.loading),
+                    )
+                  : _labeledContent(p, colors.label, widget.loading),
             );
           },
-    );
-  }
-
-  Widget _decorated(
-    CloudyPalette p,
-    CloudyButtonColors colors, {
-    required bool focused,
-    required bool loading,
-    required double height,
-  }) {
-    final box = Container(
-      key: const ValueKey('cloudyButtonBody'),
-      height: height,
-      width: _isIconOnly ? height : null,
-      padding: _isIconOnly
-          ? null
-          : EdgeInsets.symmetric(horizontal: _horizontalPadding),
-      decoration: BoxDecoration(
-        color: colors.fill,
-        border: Border.all(color: colors.border),
-        borderRadius: CloudyRadii.all,
-        // The focus keyline: the web's `box-shadow: 0 0 0 1px var(--bg)`,
-        // which separates an accent ring from an accent fill.
-        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
-      ),
-      child: _isIconOnly
-          ? Center(child: _iconOnlyContent(p, colors.label, loading))
-          : _labeledContent(p, colors.label, loading),
-    );
-    // The focus ring: 2px accent outline at 3px offset over the keyline (the
-    // web's `:focus-visible`), painted outside the box with no layout.
-    return cloudyFocusRing(
-      focused: focused,
-      accent: p.accent,
-      radius: CloudyRadii.r1,
-      child: box,
     );
   }
 

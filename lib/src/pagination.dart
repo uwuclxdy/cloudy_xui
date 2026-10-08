@@ -1,0 +1,350 @@
+// CloudyPagination: the pager (components.css "---- Pagination ----",
+// components.md §Table patterns, ui.js `initTables` paging). A count line
+// (`1-5 of 12 services`, 400 12px/1.4 tabular in text3) and a strip of
+// `.btn .btn-icon .btn-sm`: prev, every page, next. The current page wears
+// the outlined-primary pair (`.pagination .btn[aria-current="page"]`); prev
+// and next disable at the ends and never hide, so the strip never reflows.
+// One line when both fit, the count on the start edge and the strip on the
+// end; otherwise the count wraps above and the strip scrolls inside itself.
+// The app owns the page (her ruling, option A).
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/button.dart';
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// One widget for the pager.
+///
+/// ```dart
+/// CloudyPagination(
+///   page: page,
+///   pageSize: 5,
+///   total: services.length,
+///   noun: 'services',
+///   onPageChanged: (next) => setState(() => page = next),
+/// )
+/// ```
+class CloudyPagination extends StatelessWidget {
+  /// Constructs a [CloudyPagination].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyPagination({
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.noun,
+    required this.onPageChanged,
+    super.key,
+    this.semanticLabel,
+  }) : assert(pageSize > 0, 'CloudyPagination: pageSize is at least 1'),
+       assert(total >= 0, 'CloudyPagination: total is never negative');
+
+  /// The current page, 1-based like the web's `data-page`.
+  final int page;
+
+  /// Rows per page.
+  final int pageSize;
+
+  /// Rows across every page.
+  final int total;
+
+  /// What a row is, plural: the count line's last word (`services`).
+  final String noun;
+
+  /// Reports the page a button asks for.
+  final ValueChanged<int> onPageChanged;
+
+  /// The pager's accessible name (the web's `aria-label` on the nav).
+  final String? semanticLabel;
+
+  /// Every page, at least one so an empty table still shows its page.
+  int get pageCount => math.max(1, (total / pageSize).ceil());
+
+  /// The count line: the slice this page shows.
+  String get countLine {
+    if (total == 0) return '0 of 0 $noun';
+    final first = (page - 1) * pageSize + 1;
+    final last = math.min(page * pageSize, total);
+    return '$first-$last of $total $noun';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final count = pageCount;
+    final strip = SingleChildScrollView(
+      key: const ValueKey('cloudyPaginationStrip'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: CloudySpace.s2,
+        children: [
+          CloudyButton(
+            key: const ValueKey('cloudyPagePrev'),
+            size: CloudyButtonSize.sm,
+            icon: const CloudyIcon(CloudyIcons.chevronLeft),
+            semanticLabel: 'Previous page',
+            onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
+          ),
+          for (var n = 1; n <= count; n++)
+            _PageButton(
+              key: ValueKey(('cloudyPage', n)),
+              page: n,
+              current: n == page,
+              onPressed: () => onPageChanged(n),
+            ),
+          CloudyButton(
+            key: const ValueKey('cloudyPageNext'),
+            size: CloudyButtonSize.sm,
+            icon: const CloudyIcon(CloudyIcons.chevronRight),
+            semanticLabel: 'Next page',
+            onPressed: page < count ? () => onPageChanged(page + 1) : null,
+          ),
+        ],
+      ),
+    );
+    final row = _PagerRow(
+      children: [
+        Text(
+          countLine,
+          key: const ValueKey('cloudyPaginationCount'),
+          style: CloudyType.sm.copyWith(
+            height: 1.4,
+            fontFeatures: CloudyType.tnum,
+            color: p.text3,
+          ),
+        ),
+        strip,
+      ],
+    );
+    final label = semanticLabel;
+    return label == null
+        ? row
+        : Semantics(container: true, label: label, child: row);
+  }
+}
+
+/// A page number in a `.btn .btn-icon .btn-sm` box: the icon button's
+/// costume, or the outlined-primary pair on the current page (which outranks
+/// the hover on the web, so the current page holds it under the pointer).
+class _PageButton extends StatefulWidget {
+  /// Constructs the page button.
+  // ignore: unnecessary_type_name_in_constructor
+  const _PageButton({
+    required this.page,
+    required this.current,
+    required this.onPressed,
+    super.key,
+  });
+
+  final int page;
+  final bool current;
+  final VoidCallback onPressed;
+
+  @override
+  State<_PageButton> createState() => _PageButtonState();
+}
+
+class _PageButtonState extends State<_PageButton> {
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  // The coarse block floors `.btn` and `.btn-icon` to 44 on both axes.
+  bool _coarse(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  CloudyButtonColors _current(CloudyPalette p, Brightness brightness) => (
+    fill: p.accentQuiet,
+    // dark accentText (6.70:1 over the page), light the 70/30 remix (4.92)
+    label: brightness == Brightness.dark
+        ? p.accentText
+        : CloudyMix.tagText(p.accent, p),
+    border: p.accentLine,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final brightness = Theme.of(context).brightness;
+    final extent = _coarse(context)
+        ? CloudyControls.minTarget
+        : CloudyControls.md;
+    final height = _coarse(context)
+        ? CloudyControls.minTarget
+        : CloudyControls.sm;
+    return CloudyPress(
+      onPressed: widget.onPressed,
+      focusNode: _focusNode,
+      semanticLabel: 'Page ${widget.page}',
+      selected: widget.current,
+      builder:
+          (context, {required hovered, required pressed, required focused}) {
+            final colors = widget.current
+                ? _current(p, brightness)
+                : cloudyButtonColors(
+                    p,
+                    CloudyButtonAppearance.icon,
+                    brightness: brightness,
+                    hovered: hovered,
+                    pressed: pressed,
+                    disabled: false,
+                  );
+            return cloudyButtonFrame(
+              p: p,
+              colors: colors,
+              focused: focused,
+              height: height,
+              width: extent,
+              child: Center(
+                child: Text(
+                  '${widget.page}',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: CloudyType.sm.copyWith(
+                    fontWeight: CloudyType.w500,
+                    height: 1.2,
+                    color: colors.label,
+                  ),
+                ),
+              ),
+            );
+          },
+    );
+  }
+}
+
+/// `.pagination`: a wrapping row of the count line and the strip,
+/// `justify-content: space-between`, `gap: 12px`. Both fit: one line, the
+/// count on the start edge, the strip on the end, centred on each other.
+/// Not: the count takes its own line and the strip the next, shrunk to the
+/// row's width so it scrolls inside itself (an `overflow-x: auto` flex item
+/// shrinks below its content).
+class _PagerRow extends MultiChildRenderObjectWidget {
+  /// Constructs the row.
+  // ignore: unnecessary_type_name_in_constructor
+  const _PagerRow({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPagerRow(Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPagerRow renderObject) {
+    renderObject.textDirection = Directionality.of(context);
+  }
+}
+
+class _PagerRowParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderPagerRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _PagerRowParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _PagerRowParentData> {
+  /// Constructs the render row.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderPagerRow(this._textDirection);
+
+  static const double _gap = CloudySpace.s3;
+
+  TextDirection _textDirection;
+
+  /// Which edge is the start.
+  TextDirection get textDirection => _textDirection;
+
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _PagerRowParentData) {
+      child.parentData = _PagerRowParentData();
+    }
+  }
+
+  RenderBox get _count => firstChild!;
+  RenderBox get _strip => lastChild!;
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    _count.getMinIntrinsicWidth(height),
+    _strip.getMinIntrinsicWidth(height),
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _count.getMaxIntrinsicWidth(height) +
+      _gap +
+      _strip.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _fits(width)
+      ? math.max(
+          _count.getMinIntrinsicHeight(width),
+          _strip.getMinIntrinsicHeight(width),
+        )
+      : _count.getMinIntrinsicHeight(width) +
+            _gap +
+            _strip.getMinIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  bool _fits(double width) =>
+      computeMaxIntrinsicWidth(double.infinity) <= width;
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth.isFinite
+        ? constraints.maxWidth
+        : computeMaxIntrinsicWidth(double.infinity);
+    final loose = BoxConstraints(maxWidth: width);
+    _count.layout(loose, parentUsesSize: true);
+    final stripWidth = math.min(
+      _strip.getMaxIntrinsicWidth(double.infinity),
+      width,
+    );
+    _strip.layout(
+      BoxConstraints.tightFor(width: stripWidth),
+      parentUsesSize: true,
+    );
+    final rtl = _textDirection == TextDirection.rtl;
+    double start(RenderBox box) => rtl ? width - box.size.width : 0;
+    double end(RenderBox box) => rtl ? 0 : width - box.size.width;
+    final count = _count.parentData! as _PagerRowParentData;
+    final strip = _strip.parentData! as _PagerRowParentData;
+    if (_fits(width)) {
+      final line = math.max(_count.size.height, _strip.size.height);
+      count.offset = Offset(start(_count), (line - _count.size.height) / 2);
+      strip.offset = Offset(end(_strip), (line - _strip.size.height) / 2);
+      size = constraints.constrain(Size(width, line));
+      return;
+    }
+    count.offset = Offset(start(_count), 0);
+    strip.offset = Offset(start(_strip), _count.size.height + _gap);
+    size = constraints.constrain(
+      Size(width, _count.size.height + _gap + _strip.size.height),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}

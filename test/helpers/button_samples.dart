@@ -17,7 +17,7 @@ const List<CloudyButtonAppearance> cloudyButtonAppearances = [
   CloudyButtonAppearance.icon,
 ];
 
-/// The control ladder (the icon form ignores size, so its callers pass md).
+/// The control ladder (the icon form's goldens run at md, 36 x 36).
 const List<CloudyButtonSize> cloudyButtonSizes = [
   CloudyButtonSize.sm,
   CloudyButtonSize.md,

@@ -299,9 +299,18 @@ void main() {
     }
   });
 
-  testWidgets('the icon form ignores size: 36 fine, 44 coarse', (tester) async {
+  // `.btn-icon` fixes the width at --ctl and leaves the height to the size
+  // class: Chrome lays `.btn.btn-icon.btn-sm` out 36 x 30 on the reference
+  // sheet's pager (x3d-data probe `probe.py`); the coarse block floors both
+  // to 44.
+  testWidgets('the icon form keeps 36 wide, takes its size height; '
+      '44 square coarse', (tester) async {
     final body = find.byKey(const ValueKey('cloudyButtonBody'));
-    for (final size in CloudyButtonSize.values) {
+    for (final (size, height) in [
+      (CloudyButtonSize.sm, 30.0),
+      (CloudyButtonSize.md, 36.0),
+      (CloudyButtonSize.lg, 44.0),
+    ]) {
       await tester.pumpWidget(
         _appPlatform(
           TargetPlatform.macOS,
@@ -315,29 +324,31 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.getSize(body).height,
-        36.0,
+        tester.getSize(body),
+        Size(36, height),
         reason: 'macOS icon ${size.name}',
       );
     }
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(
-        _appPlatform(
-          platform,
-          const CloudyButton(
-            onPressed: _noop,
-            size: CloudyButtonSize.lg,
-            icon: Icon(Icons.settings),
-            semanticLabel: 'Settings',
+      for (final size in CloudyButtonSize.values) {
+        await tester.pumpWidget(
+          _appPlatform(
+            platform,
+            CloudyButton(
+              onPressed: _noop,
+              size: size,
+              icon: const Icon(Icons.settings),
+              semanticLabel: 'Settings',
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.getSize(body).height,
-        44.0,
-        reason: '${platform.name} icon',
-      );
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(body),
+          const Size(44, 44),
+          reason: '${platform.name} icon ${size.name}',
+        );
+      }
     }
   });
 
