@@ -5,8 +5,7 @@
 // The status pairs are the web's two `color-mix` formulas, carried by
 // CloudyMix: the fill 14 percent of the status over the ground, the text 80/20
 // toward `text` (70/30 in light). Info folds into the accent.
-import 'package:cloudy_xui/src/icon.dart';
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,7 +79,7 @@ CloudyTagColors cloudyTagColors(
 /// accessible name is [removeLabel] (`Remove live filter`). On a coarse pointer
 /// the chip row carries the 44px floor and the whole chip is the remove target;
 /// the remove glyph keeps its own 22px box.
-class CloudyTag extends StatefulWidget {
+class CloudyTag extends StatelessWidget {
   /// Constructs a [CloudyTag].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyTag(
@@ -111,23 +110,6 @@ class CloudyTag extends StatefulWidget {
   /// The remove control's accessible name; required with [onRemove].
   final String? removeLabel;
 
-  @override
-  State<CloudyTag> createState() => _CloudyTagState();
-}
-
-class _CloudyTagState extends State<CloudyTag> {
-  FocusNode? _focusNode;
-
-  bool get _removable => widget.onRemove != null;
-
-  FocusNode get _node => _focusNode ??= FocusNode();
-
-  @override
-  void dispose() {
-    _focusNode?.dispose();
-    super.dispose();
-  }
-
   // The web's coarse-pointer block, read off the theme's platform as the
   // button does.
   bool _coarse(BuildContext context) {
@@ -140,40 +122,33 @@ class _CloudyTagState extends State<CloudyTag> {
     final p = CloudyTokens.of(context).palette;
     final colors = cloudyTagColors(
       p,
-      widget.variant,
+      variant,
       brightness: Theme.of(context).brightness,
     );
-    if (!_removable) return _pill(colors, coarse: false);
+    final onRemove = this.onRemove;
+    if (onRemove == null) return _pill(colors, coarse: false);
     final coarse = _coarse(context);
-    if (!coarse) {
-      return _pill(colors, coarse: false, remove: _press(p, colors, coarse));
-    }
-    // The coarse chip is the target: the row carries the floor, so the press
-    // wraps the whole pill and the glyph box keeps its 22px.
-    return _press(p, colors, coarse);
-  }
-
-  Widget _press(CloudyPalette p, CloudyTagColors colors, bool coarse) {
-    return CloudyPress(
-      onPressed: widget.onRemove,
-      focusNode: _node,
-      semanticLabel: widget.removeLabel!,
-      // `.close` is not in the web's press block.
-      squash: false,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final remove = _RemoveGlyph(
-              p: p,
-              rest: colors.text,
-              hovered: hovered,
-              focused: focused,
-              coarse: coarse,
-            );
-            return coarse
-                ? _pill(colors, coarse: true, remove: remove)
-                : remove;
-          },
+    final remove = CloudyClose(
+      label: removeLabel!,
+      onPressed: onRemove,
+      // `.filter-chip .close`: the glyph in the chip's own text colour at
+      // rest; hover turns it `danger` on a `well` fill (the one remove hover,
+      // 6.62:1 dark / 4.89:1 light per components.css).
+      colors: (p, {required hovered}) => hovered
+          ? (glyph: p.danger, fill: p.well)
+          : (glyph: colors.text, fill: p.well.withValues(alpha: 0)),
+      side: coarse ? 22 : 16,
+      radius: CloudyRadii.pill,
+      glyphSize: 8,
+      keyline: true,
+      // The coarse chip is the target: the row carries the floor, so the
+      // press wraps the whole pill and the glyph box keeps its 22px.
+      frame: coarse
+          ? (close) => _pill(colors, coarse: true, remove: close)
+          : null,
+      boxKey: const ValueKey('cloudyTagClose'),
     );
+    return coarse ? remove : _pill(colors, coarse: false, remove: remove);
   }
 
   Widget _pill(CloudyTagColors colors, {required bool coarse, Widget? remove}) {
@@ -192,7 +167,7 @@ class _CloudyTagState extends State<CloudyTag> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.dot) ...[
+          if (dot) ...[
             Container(
               key: const ValueKey('cloudyTagDot'),
               width: 6,
@@ -205,71 +180,13 @@ class _CloudyTagState extends State<CloudyTag> {
             const SizedBox(width: 5),
           ],
           Text(
-            widget.label,
+            label,
             maxLines: 1,
             softWrap: false,
             style: CloudyType.xs.copyWith(height: 1, color: colors.text),
           ),
           if (remove != null) ...[const SizedBox(width: 5), remove],
         ],
-      ),
-    );
-  }
-}
-
-/// The chip's `.close`: a pill box holding the 8px x glyph in the chip's own
-/// text colour; hover turns the glyph `danger` on a `well` fill (the one
-/// remove hover, 6.62:1 dark / 4.89:1 light per components.css), both over
-/// the tint duration.
-class _RemoveGlyph extends StatelessWidget {
-  /// Constructs the remove glyph box.
-  // ignore: unnecessary_type_name_in_constructor
-  const _RemoveGlyph({
-    required this.p,
-    required this.rest,
-    required this.hovered,
-    required this.focused,
-    required this.coarse,
-  });
-
-  final CloudyPalette p;
-  final Color rest;
-  final bool hovered;
-  final bool focused;
-  final bool coarse;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = coarse ? 22.0 : 16.0;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: hovered ? 1 : 0),
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      builder: (context, t, _) => cloudyFocusRing(
-        focused: focused,
-        accent: p.accent,
-        radius: size / 2,
-        child: Container(
-          key: const ValueKey('cloudyTagClose'),
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: Color.lerp(p.well.withValues(alpha: 0), p.well, t),
-            borderRadius: CloudyRadii.pillAll,
-            boxShadow: focused
-                ? [BoxShadow(color: p.bg, spreadRadius: 1)]
-                : null,
-          ),
-          child: Center(
-            child: IconTheme(
-              data: IconThemeData(
-                color: Color.lerp(rest, p.danger, t),
-                size: 8,
-              ),
-              child: const CloudyIcon(CloudyIcons.x),
-            ),
-          ),
-        ),
       ),
     );
   }

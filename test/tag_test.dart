@@ -82,6 +82,10 @@ Color _labelColor(WidgetTester tester, String text) =>
 BoxDecoration _decoration(WidgetTester tester, Finder f) =>
     tester.widget<Container>(f).decoration! as BoxDecoration;
 
+// The remove is the shared close, whose box tints on the tint clock.
+BoxDecoration _closeDecoration(WidgetTester tester) =>
+    tester.widget<AnimatedContainer>(_close).decoration! as BoxDecoration;
+
 void main() {
   testWidgets('the pill is 19 tall: 11px/1 type, 3px padding, 1px edge', (
     tester,
@@ -172,7 +176,7 @@ void main() {
       ),
     );
     expect(tester.getSize(_close), const Size(16, 16));
-    expect(_decoration(tester, _close).borderRadius, CloudyRadii.pillAll);
+    expect(_closeDecoration(tester).borderRadius, CloudyRadii.pillAll);
     expect(
       tester.getSize(
         find.descendant(of: _close, matching: find.byType(CloudyIcon)),
@@ -204,7 +208,7 @@ void main() {
     );
     final glyph = IconTheme.of(tester.element(find.byType(CloudyIcon))).color;
     expect(glyph, _labelColor(tester, 'live'));
-    expect(_decoration(tester, _close).color?.a ?? 0, 0);
+    expect(_closeDecoration(tester).color?.a ?? 0, 0);
   });
 
   for (final (brightness, p) in [
@@ -232,7 +236,7 @@ void main() {
       await tester.pump(CloudyMotion.tint);
       final glyph = IconTheme.of(tester.element(find.byType(CloudyIcon)));
       expect(glyph.color, p.danger);
-      expect(_decoration(tester, _close).color, p.well);
+      expect(_closeDecoration(tester).color, p.well);
       await mouse.removePointer();
     });
   }
