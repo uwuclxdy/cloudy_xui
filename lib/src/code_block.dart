@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/src/code_head.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -169,7 +170,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                 Positioned(
                   top: CloudySpace.s2,
                   right: CloudySpace.s2,
-                  child: _copyButton(p),
+                  child: CloudyHitArea(child: _copyButton(p)),
                 ),
             ],
           ),

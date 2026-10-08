@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
   home: Center(child: child),
@@ -306,5 +308,27 @@ void main() {
     expect(copy.flagsCollection.isButton, isTrue);
     expect(copy.childrenCount, 0);
     handle.dispose();
+  });
+
+  testWidgets('android: the copy takes a tap in its 48 ring under the '
+      'router; iOS keeps the box', (tester) async {
+    var copies = 0;
+    // Three lines, so the block is taller than the copy and its ring.
+    await expectAndroidRing(
+      tester,
+      build: () => SizedBox(
+        width: 400,
+        child: CloudyCodeBlock(
+          code: '$_code\n$_code\n$_code',
+          onCopy: () => copies++,
+        ),
+      ),
+      box: find.byKey(const ValueKey('cloudyCodeCopy')),
+      width: 44,
+      height: 44,
+      count: () => copies,
+    );
+    // The copy waits out its 1200ms check before the test ends.
+    await tester.pump(const Duration(milliseconds: 1200));
   });
 }
