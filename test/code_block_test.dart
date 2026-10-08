@@ -296,4 +296,15 @@ void main() {
       },
     );
   }
+
+  testWidgets('the copy is one named button node, no unnamed tap under it', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(CloudyCodeBlock(code: _code, onCopy: () {})));
+    final copy = tester.getSemantics(find.bySemanticsLabel('Copy code'));
+    expect(copy.flagsCollection.isButton, isTrue);
+    expect(copy.childrenCount, 0);
+    handle.dispose();
+  });
 }

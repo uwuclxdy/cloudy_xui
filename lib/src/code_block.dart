@@ -207,6 +207,9 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
             onExit: (_) => _setCopyHovered(false),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
+              // The Semantics above carries the tap and the name; the
+              // detector's own tap node would be a second, unnamed button.
+              excludeFromSemantics: true,
               onTap: _copy,
               child: Container(
                 key: const ValueKey('cloudyCodeCopy'),
