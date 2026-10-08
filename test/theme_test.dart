@@ -159,6 +159,23 @@ void main() {
     expect(focusedError.borderSide.color, cloudyMocha.danger);
   });
 
+  // Material paints labelMedium on navigation destinations in sentence case,
+  // so it takes the web's tab label, `.tab-box`: 500 --t-2/1.2, text-3, no
+  // tracking.
+  for (final (brightness, p) in [
+    (Brightness.dark, cloudyMocha),
+    (Brightness.light, cloudyLatte),
+  ]) {
+    test('${brightness.name} labelMedium is the untracked tab label', () {
+      final s = buildCloudyTheme(brightness: brightness).textTheme.labelMedium!;
+      expect(s.letterSpacing, isNull);
+      expect(s.fontSize, 12);
+      expect(s.fontWeight, FontWeight.w500);
+      expect(s.height, 1.2);
+      expect(s.color, p.text3);
+    });
+  }
+
   test('the text cursor is the field colour, not the accent', () {
     final theme = buildCloudyTheme();
     expect(theme.textSelectionTheme.cursorColor, cloudyMocha.text);

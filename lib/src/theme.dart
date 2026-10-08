@@ -274,7 +274,9 @@ TextTheme _textTheme(CloudyPalette p) {
     bodyMedium: t(CloudyType.base),
     bodySmall: t(CloudyType.sm, p.text3),
     labelLarge: t(CloudyType.base),
-    labelMedium: t(CloudyType.label, p.text3),
+    // Material paints it on navigation destinations in sentence case: the
+    // web's tab label (`.tab-box`), never the tracked caps.
+    labelMedium: t(CloudyType.fieldLabel, p.text3),
     labelSmall: t(CloudyType.fieldLabel, p.text3),
   );
 }

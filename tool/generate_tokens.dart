@@ -978,9 +978,11 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   }
   b.writeln();
   b.writeln(
-    '  // Signature: uppercase 11px tracked label. Uppercase the string at the call',
+    '  // Signature: the 11px tracked caps. Paint it through CloudyLabel, which',
   );
-  b.writeln('  // site. One tracking value, 0.09em: 0.99 at 11px.');
+  b.writeln(
+    '  // uppercases for the caller. One tracking value, 0.09em: 0.99 at 11px.',
+  );
   b.writeln(
     '  static const TextStyle label = TextStyle('
     'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500, letterSpacing: 0.99);',

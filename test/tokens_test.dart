@@ -367,6 +367,20 @@ void main() {
       }
     }
   });
+
+  test('the caps label comment points at CloudyLabel, not the caller', () {
+    final lines = File('lib/src/tokens.dart').readAsLinesSync();
+    final at = lines.indexWhere(
+      (l) => l.contains('static const TextStyle label ='),
+    );
+    expect(at, greaterThan(0));
+    final comment = [
+      for (var i = at - 1; i >= 0 && lines[i].trim().startsWith('//'); i--)
+        lines[i].trim(),
+    ].reversed.join(' ').toLowerCase();
+    expect(comment, contains('cloudylabel'));
+    expect(comment, isNot(contains('uppercase the string')));
+  });
   test('categorical and language palettes match Chrome', () {
     final dark = <String, Object>{
       'rosewater': cloudyCatDark.rosewater,

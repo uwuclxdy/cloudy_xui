@@ -636,8 +636,8 @@ abstract final class CloudyType {
     letterSpacing: -2.88,
   );
 
-  // Signature: uppercase 11px tracked label. Uppercase the string at the call
-  // site. One tracking value, 0.09em: 0.99 at 11px.
+  // Signature: the 11px tracked caps. Paint it through CloudyLabel, which
+  // uppercases for the caller. One tracking value, 0.09em: 0.99 at 11px.
   static const TextStyle label = TextStyle(
     fontFamily: sansFamily,
     fontSize: 11,
