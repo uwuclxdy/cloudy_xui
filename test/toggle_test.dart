@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 void _noop(bool value) {}
 
 Widget _app(Widget child) {
@@ -350,6 +352,36 @@ void main() {
         ),
         color: cloudyMocha.accent,
       ),
+    );
+  });
+
+  testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
+      'the box', (tester) async {
+    var taps = 0;
+    // The labelled row carries the 44 floor; the bare switch is its 44x26
+    // track.
+    await expectAndroidRing(
+      tester,
+      build: () => CloudyToggle(
+        value: false,
+        onChanged: (_) => taps++,
+        label: 'Auto-scale',
+      ),
+      box: find.byType(CloudyToggle),
+      height: 44,
+      count: () => taps,
+    );
+    await expectAndroidRing(
+      tester,
+      build: () => CloudyToggle(
+        value: false,
+        onChanged: (_) => taps++,
+        semanticLabel: 'Auto-scale',
+      ),
+      box: find.byType(CloudyToggle),
+      width: 44,
+      height: 26,
+      count: () => taps,
     );
   });
 }

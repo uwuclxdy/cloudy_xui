@@ -10,6 +10,7 @@
 // the web's press block does not name turns the transform off and keeps the
 // rest. Keyboard focus plus Enter/Space activate; semantics carries the role
 // (a button, or the control's own state flag), label and enabled state.
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/services.dart';
@@ -28,7 +29,8 @@ typedef CloudyPressBuilder = Widget Function(
 Curve get cloudyPressCurve => CloudyMotion.pressSpring;
 
 /// A reusable press container: hover grow, pointer squash, spring settle,
-/// keyboard activation and the control's semantics, nothing else. The widget
+/// keyboard activation, the control's semantics and its Android hit area
+/// ([CloudyHitArea]), nothing else. The widget
 /// decides how `hovered`/`pressed`/`focused` paint.
 class CloudyPress extends StatefulWidget {
   /// Constructs a [CloudyPress].
@@ -213,54 +215,61 @@ class _CloudyPressState extends State<CloudyPress> {
     final focused =
         widget.focusNode.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    return Focus(
-      focusNode: widget.focusNode,
-      autofocus: widget.autofocus,
-      canRequestFocus: _enabled,
-      onKeyEvent: _onKeyEvent,
-      child: Semantics(
-        button: widget.button,
-        toggled: widget.toggled,
-        checked: widget.checked,
-        mixed: widget.mixed,
-        selected: widget.selected,
-        expanded: widget.expanded,
-        inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
-        enabled: _enabled,
-        label: widget.semanticLabel,
-        // The tap action: screen readers activate the control through it, and
-        // the tap-target guideline only measures nodes that expose one.
-        onTap: _enabled ? () => widget.onPressed?.call() : null,
-        child: ExcludeSemantics(
-          child: MouseRegion(
-            onEnter: _enabled ? (_) => _setHovered(true) : null,
-            onExit: _enabled ? (_) => _setHovered(false) : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _enabled ? () => widget.onPressed?.call() : null,
-              child: Listener(
-                // Opaque like the tap above it: a press landing on an
-                // unpainted part of the control (the gap beside a checkbox's
-                // box) still shows the pressed state the tap will fire.
+    return CloudyHitArea(
+      child: Focus(
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        canRequestFocus: _enabled,
+        onKeyEvent: _onKeyEvent,
+        child: Semantics(
+          button: widget.button,
+          toggled: widget.toggled,
+          checked: widget.checked,
+          mixed: widget.mixed,
+          selected: widget.selected,
+          expanded: widget.expanded,
+          inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
+          enabled: _enabled,
+          label: widget.semanticLabel,
+          // The tap action: screen readers activate the control through it, and
+          // the tap-target guideline only measures nodes that expose one.
+          onTap: _enabled ? () => widget.onPressed?.call() : null,
+          child: ExcludeSemantics(
+            child: MouseRegion(
+              onEnter: _enabled ? (_) => _setHovered(true) : null,
+              onExit: _enabled ? (_) => _setHovered(false) : null,
+              child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: _enabled ? _onPointerDown : null,
-                onPointerMove: _onPointerMove,
-                onPointerUp: _onPointerEnd,
-                onPointerCancel: _onPointerEnd,
-                child: TweenAnimationBuilder<Matrix4>(
-                  tween: Matrix4Tween(begin: Matrix4.identity(), end: _target),
-                  duration: _reduceMotion ? Duration.zero : CloudyMotion.press,
-                  curve: _reduceMotion ? Curves.linear : cloudyPressCurve,
-                  builder: (context, matrix, child) => Transform(
-                    transform: matrix,
-                    alignment: Alignment.center,
-                    child: child,
-                  ),
-                  child: widget.builder(
-                    context,
-                    hovered: _hovered,
-                    pressed: _pressed,
-                    focused: focused,
+                onTap: _enabled ? () => widget.onPressed?.call() : null,
+                child: Listener(
+                  // Opaque like the tap above it: a press landing on an
+                  // unpainted part of the control (the gap beside a checkbox's
+                  // box) still shows the pressed state the tap will fire.
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: _enabled ? _onPointerDown : null,
+                  onPointerMove: _onPointerMove,
+                  onPointerUp: _onPointerEnd,
+                  onPointerCancel: _onPointerEnd,
+                  child: TweenAnimationBuilder<Matrix4>(
+                    tween: Matrix4Tween(
+                      begin: Matrix4.identity(),
+                      end: _target,
+                    ),
+                    duration: _reduceMotion
+                        ? Duration.zero
+                        : CloudyMotion.press,
+                    curve: _reduceMotion ? Curves.linear : cloudyPressCurve,
+                    builder: (context, matrix, child) => Transform(
+                      transform: matrix,
+                      alignment: Alignment.center,
+                      child: child,
+                    ),
+                    child: widget.builder(
+                      context,
+                      hovered: _hovered,
+                      pressed: _pressed,
+                      focused: focused,
+                    ),
                   ),
                 ),
               ),

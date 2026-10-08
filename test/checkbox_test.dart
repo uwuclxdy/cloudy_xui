@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 void _noop(bool value) {}
 
 Widget _app(Widget child) {
@@ -390,6 +392,35 @@ void main() {
         ),
         color: cloudyMocha.accent,
       ),
+    );
+  });
+
+  testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
+      'the box', (tester) async {
+    var taps = 0;
+    // The labelled row carries the 44 floor; the bare box is 20px coarse.
+    await expectAndroidRing(
+      tester,
+      build: () => CloudyCheckbox(
+        value: false,
+        onChanged: (_) => taps++,
+        label: 'Auto-deploy',
+      ),
+      box: find.byType(CloudyCheckbox),
+      height: 44,
+      count: () => taps,
+    );
+    await expectAndroidRing(
+      tester,
+      build: () => CloudyCheckbox(
+        value: false,
+        onChanged: (_) => taps++,
+        semanticLabel: 'Auto-deploy',
+      ),
+      box: find.byType(CloudyCheckbox),
+      width: 20,
+      height: 20,
+      count: () => taps,
     );
   });
 }

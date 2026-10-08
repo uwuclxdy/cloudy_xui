@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 void _noop() {}
 
 Widget _app(Widget child) {
@@ -433,5 +435,54 @@ void main() {
         cloudyLatte.text,
       ),
     );
+  });
+
+  testWidgets('android: every size takes a tap in its 48 ring under the '
+      'router; iOS keeps the 44 box', (tester) async {
+    var taps = 0;
+    for (final size in CloudyButtonSize.values) {
+      await expectAndroidRing(
+        tester,
+        build: () =>
+            CloudyButton(label: 'Deploy', size: size, onPressed: () => taps++),
+        box: find.byType(CloudyButton),
+        height: 44,
+        count: () => taps,
+      );
+    }
+    await expectAndroidRing(
+      tester,
+      build: () => CloudyButton(
+        onPressed: () => taps++,
+        icon: const Icon(Icons.settings),
+        semanticLabel: 'Settings',
+      ),
+      box: find.byType(CloudyButton),
+      width: 44,
+      height: 44,
+      count: () => taps,
+    );
+  });
+
+  testWidgets('android: in a tight row of buttons a tap 1px above the left '
+      'one fires it', (tester) async {
+    final taps = <String>[];
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CloudyButton(label: 'Cancel', onPressed: () => taps.add('cancel')),
+            const SizedBox(width: 8),
+            CloudyButton(label: 'Deploy', onPressed: () => taps.add('deploy')),
+          ],
+        ),
+      ),
+    );
+    final left = tester.getRect(find.byType(CloudyButton).first);
+    await tester.tapAt(Offset(left.center.dx, left.top - 1));
+    await tester.pumpAndSettle();
+    expect(taps, ['cancel']);
   });
 }

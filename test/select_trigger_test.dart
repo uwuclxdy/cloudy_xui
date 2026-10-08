@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(Widget child) {
   return MaterialApp(
     theme: buildCloudyTheme(),
@@ -434,5 +436,24 @@ void main() {
       );
     }
     handle.dispose();
+  });
+
+  testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
+      'the box', (tester) async {
+    var taps = 0;
+    await expectAndroidRing(
+      tester,
+      build: () => SizedBox(
+        width: 240,
+        child: CloudySelectTrigger(
+          value: 'Production',
+          onPressed: () => taps++,
+        ),
+      ),
+      box: find.byType(CloudySelectTrigger),
+      width: 240,
+      height: 44,
+      count: () => taps,
+    );
   });
 }

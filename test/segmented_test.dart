@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(Widget child) {
   return MaterialApp(
     theme: buildCloudyTheme(),
@@ -417,5 +419,54 @@ void main() {
       ),
       throwsAssertionError,
     );
+  });
+
+  testWidgets('android: a segment takes a tap in its 48 ring under the '
+      'router; iOS keeps the box', (tester) async {
+    final picked = <int>[];
+    await expectAndroidRing(
+      tester,
+      build: () => CloudySegmented(
+        segments: const ['Daily', 'Weekly', 'Monthly'],
+        selectedIndex: 1,
+        onSelected: picked.add,
+      ),
+      box: find.byType(CloudyPress).first,
+      height: CloudyControls.minTarget,
+      count: () => picked.length,
+    );
+    expect(picked, everyElement(0));
+  });
+
+  testWidgets("android: a short segment's ring never takes its neighbour's "
+      'box', (tester) async {
+    int? picked;
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudySegmented(
+          segments: const ['1d', '7d', '30d'],
+          selectedIndex: 2,
+          onSelected: (i) => picked = i,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = tester.getRect(find.byType(CloudyPress).at(0));
+    final second = tester.getRect(find.byType(CloudyPress).at(1));
+    // Both are under 48 wide, 2px apart: each ring reaches into the other.
+    expect(first.width, lessThan(androidTarget));
+    expect(second.width, lessThan(androidTarget));
+    expect(second.left - first.right, closeTo(2, 0.01));
+    for (final (point, owner) in [
+      (Offset(first.right - 1, first.center.dy), 0),
+      (Offset(second.left + 1, second.center.dy), 1),
+      (Offset(first.center.dx, first.top - 1), 0),
+    ]) {
+      picked = null;
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(picked, owner, reason: '$point');
+    }
   });
 }

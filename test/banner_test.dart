@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(
   Widget child, {
   Brightness brightness = Brightness.dark,
@@ -520,5 +522,19 @@ void main() {
       );
     }
     handle.dispose();
+  });
+
+  testWidgets('android: the close takes a tap in its 48 ring under the '
+      'router; iOS keeps the box', (tester) async {
+    var dismissed = 0;
+    await expectAndroidRing(
+      tester,
+      build: () =>
+          SizedBox(width: 600, child: _full(onDismiss: () => dismissed++)),
+      box: _close,
+      width: 44,
+      height: 44,
+      count: () => dismissed,
+    );
   });
 }

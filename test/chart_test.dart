@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/chart_samples.dart';
+import 'helpers/hit_ring.dart';
 
 // The web's motion, read off tokens.css rather than the generated table.
 const Duration _far = Duration(milliseconds: 260);
@@ -1600,6 +1601,23 @@ void main() {
       await _hover(tester, 0.5);
       expect(_live(tester), 'Mar 06');
     });
+  });
+
+  testWidgets('android: a legend toggle takes a tap in its 48 ring under the '
+      'router; iOS keeps the row', (tester) async {
+    final legend = find.byKey(const ValueKey('cloudyChartLegend.requests'));
+    // One per fresh chart: the series starts on and a landed tap turns it off.
+    int off() =>
+        tester.getSemantics(legend).flagsCollection.isToggled == Tristate.isTrue
+        ? 0
+        : 1;
+    await expectAndroidRing(
+      tester,
+      build: () => SizedBox(width: 480, child: chartLineSample()),
+      box: legend,
+      height: 44,
+      count: off,
+    );
   });
 }
 

@@ -92,3 +92,55 @@ Widget routedApp(TargetPlatform platform, Widget child, {bool router = true}) {
     home: Center(child: child),
   );
 }
+
+/// Pins one control under the router: on Android its [box] keeps [height]
+/// (and [width] when given),
+/// `androidTapTargetGuideline` passes, a tap 1px past each edge under 48
+/// fires it and one 0.5px past the 48 rect does not; on iOS the box is the
+/// same and the 1px taps do nothing. [build] makes a fresh control per pump.
+Future<void> expectAndroidRing(
+  WidgetTester tester, {
+  required Widget Function() build,
+  required Finder box,
+  required double height,
+  required int Function() count,
+  double? width,
+}) async {
+  final handle = tester.ensureSemantics();
+  Future<void> pump(TargetPlatform platform) async {
+    await tester.pumpWidget(
+      routedApp(platform, KeyedSubtree(key: UniqueKey(), child: build())),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> android() => pump(TargetPlatform.android);
+  Future<void> iOS() => pump(TargetPlatform.iOS);
+
+  await android();
+  final rect = tester.getRect(box);
+  expect(rect.height, height, reason: 'android box height');
+  if (width != null) expect(rect.width, width, reason: 'android box width');
+  await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  final ring = ringPoints(rect);
+  expect(ring, isNotEmpty, reason: 'the box is under 48 on some axis');
+  expect(
+    await countTaps(tester, ring, pump: android, count: count),
+    ring.length,
+    reason: 'android ring',
+  );
+  expect(
+    await countTaps(tester, pastRingPoints(rect), pump: android, count: count),
+    0,
+    reason: 'android past the ring',
+  );
+
+  await iOS();
+  expect(tester.getRect(box), rect, reason: 'iOS box');
+  expect(
+    await countTaps(tester, ring, pump: iOS, count: count),
+    0,
+    reason: 'iOS ring',
+  );
+  handle.dispose();
+}
