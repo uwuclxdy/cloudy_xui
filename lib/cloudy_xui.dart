@@ -20,6 +20,7 @@ export 'src/field.dart' show CloudyField;
 export 'src/info_table.dart' show CloudyInfoTable;
 export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
+export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelectTrigger;
