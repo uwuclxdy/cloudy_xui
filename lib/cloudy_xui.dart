@@ -23,6 +23,7 @@ export 'src/info_table.dart' show CloudyInfoTable;
 export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
+export 'src/log_view.dart' show CloudyLogView;
 export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
