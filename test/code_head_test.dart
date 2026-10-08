@@ -110,5 +110,59 @@ void main() {
         },
       );
     }
+
+    // The log view's scroll-edge fade masks the log alone (the web masks
+    // `pre.log-view`, not the head), so a scrolled log, its top window open,
+    // leaves the head untouched.
+    for (final scrolled in [false, true]) {
+      testWidgets(
+        'a headed log view paints the code block head pixel for pixel, '
+        '${brightness.name}${scrolled ? ', scrolled' : ''}',
+        (tester) async {
+          const head = ('edge-1.log', 'tail');
+          await tester.pumpWidget(
+            _app(
+              brightness,
+              CloudyCodeBlock(
+                code: _code,
+                fileName: head.$1,
+                language: head.$2,
+                onCopy: () {},
+              ),
+            ),
+          );
+          final (block, blockWidth, _) = await _capture(tester);
+          await tester.pumpWidget(
+            _app(
+              brightness,
+              CloudyLogView(
+                head: CloudyCodeHead(fileName: head.$1, language: head.$2),
+                text: [
+                  for (var i = 0; i < (scrolled ? 60 : 3); i++)
+                    '14:02:${i.toString().padLeft(2, '0')} line $i',
+                ].join('\n'),
+              ),
+            ),
+          );
+          if (scrolled) {
+            await tester.drag(
+              find.byKey(const ValueKey('cloudyLogScroll')),
+              const Offset(0, -200),
+            );
+            await tester.pumpAndSettle();
+          }
+          final (log, logWidth, logHeight) = await _capture(tester);
+          expect(logWidth, blockWidth);
+          expect(logHeight, greaterThan(28));
+          expect(
+            _differing(
+              Uint8List.sublistView(log, 0, logWidth * 28 * 4),
+              Uint8List.sublistView(block, 0, blockWidth * 28 * 4),
+            ),
+            0,
+          );
+        },
+      );
+    }
   }
 }

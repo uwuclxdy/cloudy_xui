@@ -3,7 +3,8 @@
 // 12/1.5 in text-2), `.log-view`'s 30rem cap (480px, border-box) with the
 // scroll inside and the wrap that never widens the page, and the scroll-edge
 // fade: off at rest, a 24px window on each edge that has more behind it, and
-// the `.no-scroll-fade` opt-out. The fade is read off painted pixels.
+// the `.no-scroll-fade` opt-out. The fade is read off painted pixels. With a
+// head, `.code-head + pre`: flush, the box squared above, r1 below.
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -183,6 +184,86 @@ void main() {
     expect(_fade, findsNothing);
     final (px, w) = await _pixels(tester);
     expect(_at(px, w, 400 - 8, 480 - 3), cloudyMocha.well);
+  });
+
+  // `.code-head + pre`: the pre keeps its whole 1px line-soft border (its top
+  // edge is the line under the head), drops its top radius to 0 and keeps r1
+  // (10px) below; no margin sits between the two. The head is 28px: 8px
+  // padding either side of an 11px line at line-height 1, its 1px top border.
+  testWidgets('a head joins on top: flush, the log squared above and r1 '
+      'below', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        CloudyLogView(
+          head: const CloudyCodeHead(fileName: 'edge-1.log', language: 'tail'),
+          text: _lines(3),
+        ),
+      ),
+    );
+    final deco = tester.widget<Container>(_box).decoration! as BoxDecoration;
+    expect(deco.border, Border.all(color: cloudyMocha.lineSoft));
+    expect(
+      deco.borderRadius,
+      const BorderRadius.vertical(bottom: Radius.circular(10)),
+    );
+    final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
+    final box = tester.getRect(_box);
+    expect(head.top, 0);
+    expect(head.height, 28);
+    expect(box.top, 28);
+    expect(box.width, head.width);
+
+    final (px, w) = await _pixels(tester);
+    final bottom = box.bottom.round() - 1;
+    expect(_at(px, w, 0, 28), cloudyMocha.lineSoft, reason: 'top left square');
+    expect(_at(px, w, 399, 28), cloudyMocha.lineSoft, reason: 'top right');
+    expect(_at(px, w, 0, bottom), _ground, reason: 'bottom left r1');
+    expect(_at(px, w, 399, bottom), _ground, reason: 'bottom right r1');
+  });
+
+  testWidgets('with a head the 480px cap holds the log alone', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        CloudyLogView(
+          head: const CloudyCodeHead(fileName: 'edge-1.log', language: 'tail'),
+          text: _lines(60),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(CloudyLogView)).height, 28 + 480);
+    expect(tester.getSize(_box).height, 480);
+  });
+
+  testWidgets('without a head a tight height still sizes the box', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(SizedBox(height: 300, child: CloudyLogView(text: _lines(3)))),
+    );
+    expect(tester.getSize(_box).height, 300);
+  });
+
+  testWidgets('adding a head keeps the scroll position', (tester) async {
+    await tester.pumpWidget(_app(CloudyLogView(text: _lines(60))));
+    await tester.drag(_scroll, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    double offset() => tester
+        .state<ScrollableState>(
+          find.descendant(of: _scroll, matching: find.byType(Scrollable)),
+        )
+        .position
+        .pixels;
+    final before = offset();
+    expect(before, greaterThan(0));
+    await tester.pumpWidget(
+      _app(
+        CloudyLogView(
+          head: const CloudyCodeHead(fileName: 'edge-1.log', language: 'tail'),
+          text: _lines(60),
+        ),
+      ),
+    );
+    expect(offset(), before);
   });
 
   testWidgets('a growing log turns the bottom window on without a scroll', (
