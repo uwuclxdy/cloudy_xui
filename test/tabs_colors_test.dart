@@ -1,0 +1,111 @@
+// Colour pins and contrast for the underline tab's label and its count chip.
+// The expected colours are written from the palette field and the web rule
+// (components.css "---- Tabs (underline) ----": `.tab` text-4, `.tab:hover`
+// text-2, `.tab.active` accent-text; `.tab-badge` surface-2 / text-3,
+// `.tab.active .tab-badge` accent-quiet / accent-text), never by calling the
+// code under test. A tab row sits on the page or on a card, so every label is
+// measured on both; the chip's translucent quiet fill is composited onto each
+// ground first.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/tabs.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+double contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void main() {
+  for (final (name, p) in [('mocha', cloudyMocha), ('latte', cloudyLatte)]) {
+    test('$name tab label colours pin to the web rule', () {
+      expect(
+        cloudyTabLabel(p, selected: false, hovered: false),
+        p.text4,
+        reason: 'rest',
+      );
+      expect(
+        cloudyTabLabel(p, selected: false, hovered: true),
+        p.text2,
+        reason: 'hover',
+      );
+      expect(
+        cloudyTabLabel(p, selected: true, hovered: false),
+        p.accentText,
+        reason: 'selected',
+      );
+      // `.tab.active` comes after `.tab:hover` at the same specificity.
+      expect(
+        cloudyTabLabel(p, selected: true, hovered: true),
+        p.accentText,
+        reason: 'selected under the pointer',
+      );
+    });
+
+    test('$name tab badge colours pin to the web rule', () {
+      expect(cloudyTabBadgeColors(p, selected: false), (
+        fill: p.surface2,
+        label: p.text3,
+      ));
+      expect(cloudyTabBadgeColors(p, selected: true), (
+        fill: p.accentQuiet,
+        label: p.accentText,
+      ));
+    });
+
+    test('$name tab labels clear 4.5:1 on page and card', () {
+      for (final (groundName, ground) in [
+        ('page', p.bg),
+        ('card', p.surface1),
+      ]) {
+        for (final (state, selected, hovered) in [
+          ('rest', false, false),
+          ('hover', false, true),
+          ('selected', true, false),
+        ]) {
+          expect(
+            contrast(
+              cloudyTabLabel(p, selected: selected, hovered: hovered),
+              ground,
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name $state on $groundName',
+          );
+        }
+      }
+    });
+
+    test('$name tab badge labels against 4.5:1 on page and card', () {
+      final short = <String>[];
+      for (final (groundName, ground) in [
+        ('page', p.bg),
+        ('card', p.surface1),
+      ]) {
+        for (final selected in [false, true]) {
+          final chip = cloudyTabBadgeColors(p, selected: selected);
+          final ratio = contrast(
+            chip.label,
+            Color.alphaBlend(chip.fill, ground),
+          );
+          if (ratio < 4.5) {
+            short.add(
+              'selected=$selected on $groundName ${ratio.toStringAsFixed(2)}',
+            );
+          }
+        }
+      }
+      // The one short pair is the web's own: `.tab.active .tab-badge` in the
+      // light theme, accent-text on accent-quiet over the page, measured
+      // 4.35:1 in Chrome. A token fix lands through the generator and reds
+      // this line on purpose.
+      expect(
+        short,
+        name == 'latte' ? ['selected=true on page 4.34'] : <String>[],
+        reason: name,
+      );
+    });
+  }
+}

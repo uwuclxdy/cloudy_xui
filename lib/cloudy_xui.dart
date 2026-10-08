@@ -49,6 +49,7 @@ export 'src/spinner.dart' show CloudySpinner, CloudySpinnerVariant;
 export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/swatch.dart' show CloudySwatch;
+export 'src/tabs.dart' show CloudyTab, CloudyTabs;
 export 'src/theme.dart';
 export 'src/toggle.dart' show CloudyToggle;
 export 'src/tokens.dart';
