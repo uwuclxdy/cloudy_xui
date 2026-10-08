@@ -404,8 +404,7 @@ class _CloudyButtonState extends State<CloudyButton> {
           : _labeledContent(p, colors.label, loading),
     );
     // The focus ring: 2px accent outline at 3px offset over the keyline (the
-    // web's `:focus-visible`). The ring reserves its space so focus never
-    // shifts the control's layout.
+    // web's `:focus-visible`), painted outside the box with no layout.
     return cloudyFocusRing(
       focused: focused,
       accent: p.accent,

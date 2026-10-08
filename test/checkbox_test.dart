@@ -299,7 +299,7 @@ void main() {
     },
   );
 
-  testWidgets('the fine labelled row keeps its natural 26px height', (
+  testWidgets('the fine labelled row keeps its natural 22px height', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -313,7 +313,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(CloudyCheckbox)).height, 26);
+    // The 14px label's 1.55 line (21.7, which the test font rounds to 22)
+    // over the 16px box; the focus ring takes no layout.
+    expect(tester.getSize(find.byType(CloudyCheckbox)).height, 22);
   });
 
   testWidgets('the label steps to text on hover (fine pointer)', (
@@ -366,11 +368,28 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(node.hasFocus, isTrue);
-    final ring = tester.widget<Container>(
-      find.ancestor(of: _box, matching: find.byType(Container)).first,
+    final ring = find
+        .ancestor(of: _box, matching: find.byType(CustomPaint))
+        .first;
+    // The web's outline: 2px at a 3px offset, outside the box, no layout.
+    final box = tester.getSize(_box);
+    expect(
+      tester.getTopLeft(_box).dx,
+      tester.getTopLeft(find.byType(CloudyCheckbox)).dx,
     );
-    final decoration = ring.decoration! as BoxDecoration;
-    expect(decoration.border!.top.width, 2);
-    expect(ring.padding, const EdgeInsets.all(3));
+    expect(
+      tester.renderObject(ring),
+      paints..drrect(
+        outer: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(5),
+          const Radius.circular(CloudyRadii.r1 / 2 + 4),
+        ),
+        inner: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(3),
+          const Radius.circular(CloudyRadii.r1 / 2 + 2),
+        ),
+        color: cloudyMocha.accent,
+      ),
+    );
   });
 }

@@ -177,18 +177,41 @@ void main() {
       contains(BoxShadow(color: cloudyMocha.bg, spreadRadius: 1)),
     );
     expect(shadows, contains(cloudyMocha.cardLine));
-    // The ring is a 2px accent border reserving a 3px offset.
-    final ring = tester.widget<Container>(
-      find
-          .ancestor(
-            of: find.byType(AnimatedContainer),
-            matching: find.byType(Container),
-          )
-          .first,
+    final ring = find
+        .ancestor(
+          of: find.byType(AnimatedContainer),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    // The web's outline: 2px at a 3px offset, outside the box, no layout.
+    final bounds = tester.getSize(find.byType(AnimatedContainer));
+    expect(tester.getSize(find.byType(CloudyCard)), bounds);
+    expect(
+      tester.renderObject(ring),
+      paints..drrect(
+        outer: RRect.fromRectAndRadius(
+          (Offset.zero & bounds).inflate(5),
+          const Radius.circular(CloudyRadii.r2 + 4),
+        ),
+        inner: RRect.fromRectAndRadius(
+          (Offset.zero & bounds).inflate(3),
+          const Radius.circular(CloudyRadii.r2 + 2),
+        ),
+        color: cloudyMocha.accent,
+      ),
     );
-    final ringDeco = ring.decoration! as BoxDecoration;
-    expect(ringDeco.border!.top.width, 2);
-    expect(ringDeco.border!.top.color, cloudyMocha.accent);
-    expect(ring.padding, const EdgeInsets.all(3));
+  });
+
+  testWidgets('an interactive card is the size of a static one', (
+    tester,
+  ) async {
+    // The focus ring is the web's outline: it takes no layout, so the
+    // interactive card keeps the static card's box.
+    await tester.pumpWidget(_app(const CloudyCard(child: _child)));
+    final still = tester.getSize(find.byType(CloudyCard));
+    await tester.pumpWidget(
+      _app(const CloudyCard(onTap: _noop, child: _child)),
+    );
+    expect(tester.getSize(find.byType(CloudyCard)), still);
   });
 }

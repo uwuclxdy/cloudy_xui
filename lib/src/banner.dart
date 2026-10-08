@@ -305,41 +305,32 @@ class _BannerCloseState extends State<_BannerClose> {
       builder:
           (context, {required hovered, required pressed, required focused}) {
             final colors = cloudyBannerCloseColors(p, hovered: hovered);
-            // cloudyFocusRing reserves 5px a side; the overflow box hands that
-            // back so the control keeps the web's box.
-            return SizedBox.square(
-              dimension: side,
-              child: OverflowBox(
-                maxWidth: side + 10,
-                maxHeight: side + 10,
-                child: cloudyFocusRing(
-                  focused: focused,
-                  accent: p.accent,
-                  radius: CloudyRadii.r1,
-                  // The box is the platform's; only the colours ride the
-                  // tint clock.
-                  child: SizedBox.square(
-                    dimension: side,
-                    child: AnimatedContainer(
-                      key: const ValueKey('cloudyBannerClose'),
-                      duration: CloudyMotion.tint,
-                      curve: CloudyMotion.standard,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.fill,
-                        borderRadius: CloudyRadii.all,
-                      ),
-                      child: TweenAnimationBuilder<Color?>(
-                        tween: ColorTween(end: colors.glyph),
-                        duration: CloudyMotion.tint,
-                        curve: CloudyMotion.standard,
-                        builder: (context, color, _) => IconTheme(
-                          data: IconThemeData(color: color),
-                          child: const CloudyIcon(
-                            CloudyIcons.x,
-                            size: CloudyIconSize.sm,
-                          ),
-                        ),
+            return cloudyFocusRing(
+              focused: focused,
+              accent: p.accent,
+              radius: CloudyRadii.r1,
+              // The box is the platform's; only the colours ride the
+              // tint clock.
+              child: SizedBox.square(
+                dimension: side,
+                child: AnimatedContainer(
+                  key: const ValueKey('cloudyBannerClose'),
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.fill,
+                    borderRadius: CloudyRadii.all,
+                  ),
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: colors.glyph),
+                    duration: CloudyMotion.tint,
+                    curve: CloudyMotion.standard,
+                    builder: (context, color, _) => IconTheme(
+                      data: IconThemeData(color: color),
+                      child: const CloudyIcon(
+                        CloudyIcons.x,
+                        size: CloudyIconSize.sm,
                       ),
                     ),
                   ),

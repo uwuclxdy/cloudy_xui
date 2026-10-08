@@ -969,11 +969,7 @@ class _CloudyChartState extends State<CloudyChart>
               child: const SizedBox.shrink(),
             ),
             if (focused)
-              Positioned(
-                left: -5,
-                top: -5,
-                right: -5,
-                bottom: -5,
+              Positioned.fill(
                 child: IgnorePointer(
                   child: cloudyFocusRing(
                     focused: true,
@@ -1430,11 +1426,7 @@ class _LegendToggleState extends State<_LegendToggle> {
                 ),
                 // The ring is the web's outline: it takes no layout.
                 if (focused)
-                  Positioned(
-                    left: -5,
-                    top: -5,
-                    right: -5,
-                    bottom: -5,
+                  Positioned.fill(
                     child: cloudyFocusRing(
                       focused: true,
                       accent: p.accent,

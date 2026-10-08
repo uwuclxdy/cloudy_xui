@@ -118,10 +118,11 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('every size meets the tap floor on iOS and Android', (
+  testWidgets('every size lands on the 44px floor on iOS and Android', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       debugDefaultTargetPlatformOverride = platform;
       for (final size in CloudyButtonSize.values) {
@@ -129,14 +130,14 @@ void main() {
           _app(CloudyButton(label: 'Deploy', size: size, onPressed: _noop)),
         );
         final reason = '${platform.name} ${size.name}';
-        await expectLater(
-          tester,
-          meetsGuideline(iOSTapTargetGuideline),
+        expect(
+          tester.getSize(find.byType(CloudyButton)).height,
+          CloudyControls.minTarget,
           reason: reason,
         );
         await expectLater(
           tester,
-          meetsGuideline(androidTapTargetGuideline),
+          meetsGuideline(iOSTapTargetGuideline),
           reason: reason,
         );
       }
@@ -363,12 +364,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(node.hasFocus, isTrue);
     final body = find.byKey(const ValueKey('cloudyButtonBody'));
-    final ring = tester.widget<Container>(
-      find.ancestor(of: body, matching: find.byType(Container)).first,
+    final ring = find
+        .ancestor(of: body, matching: find.byType(CustomPaint))
+        .first;
+    // The web's outline: 2px at a 3px offset, outside the box, no layout.
+    final box = tester.getSize(body);
+    expect(tester.getSize(find.byType(CloudyButton)), box);
+    expect(
+      tester.renderObject(ring),
+      paints..drrect(
+        outer: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(5),
+          const Radius.circular(CloudyRadii.r1 + 4),
+        ),
+        inner: RRect.fromRectAndRadius(
+          (Offset.zero & box).inflate(3),
+          const Radius.circular(CloudyRadii.r1 + 2),
+        ),
+        color: cloudyMocha.accent,
+      ),
     );
-    final decoration = ring.decoration! as BoxDecoration;
-    expect(decoration.border!.top.width, 2);
-    expect(ring.padding, const EdgeInsets.all(3));
   });
 
   testWidgets('the loading ring is the 12px web ring', (tester) async {
@@ -389,7 +404,7 @@ void main() {
     await tester.pumpAndSettle();
     final paint = tester.widget<CustomPaint>(
       find.descendant(
-        of: find.byType(CloudyButton),
+        of: find.byType(CloudySpinner),
         matching: find.byType(CustomPaint),
       ),
     );

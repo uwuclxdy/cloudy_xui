@@ -273,24 +273,49 @@ class _CloudyPressState extends State<CloudyPress> {
 }
 
 /// The focus ring every focusable control shares: a 2px accent outline at a 3px
-/// offset over the box's own 1px bg keyline (the web's `:focus-visible`). The
-/// ring reserves its space so focus never shifts layout; the keyline is the
-/// box's own `BoxShadow(color: bg, spreadRadius: 1)`.
+/// offset over the box's own 1px bg keyline (the web's `:focus-visible`). Like
+/// the web's `outline` it takes no layout: it paints outside [child]'s box, so
+/// an ancestor that clips (the web's `overflow: hidden`) clips it too. The
+/// keyline is the box's own `BoxShadow(color: bg, spreadRadius: 1)`.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
   required Color accent,
   required double radius,
 }) {
-  return Container(
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      border: Border.all(
-        color: focused ? accent : const Color(0x00000000),
-        width: 2,
-      ),
-      borderRadius: BorderRadius.circular(radius + 4),
-    ),
+  return CustomPaint(
+    painter: _FocusRingPainter(color: focused ? accent : null, radius: radius),
     child: child,
   );
+}
+
+class _FocusRingPainter extends CustomPainter {
+  /// Constructs the painter.
+  // ignore: unnecessary_type_name_in_constructor
+  const _FocusRingPainter({required this.color, required this.radius});
+
+  /// The ring colour; null paints nothing.
+  final Color? color;
+
+  /// The box's own corner radius; the ring's outer edge rounds at radius + 4.
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = color;
+    if (ring == null) return;
+    final outer = RRect.fromRectAndRadius(
+      (Offset.zero & size).inflate(5),
+      Radius.circular(radius + 4),
+    );
+    canvas.drawDRRect(outer, outer.deflate(2), Paint()..color = ring);
+  }
+
+  // Paint only: the ring is never a hit target.
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_FocusRingPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
