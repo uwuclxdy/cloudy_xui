@@ -74,6 +74,8 @@ ThemeData buildCloudyTheme({
     splashColor: Colors.transparent,
     highlightColor: Colors.transparent,
     hoverColor: Colors.transparent,
+    // Focus is the ring (cloudyFocusRing), never an ink fill.
+    focusColor: Colors.transparent,
     // The web's `.icon` base, so a bare CloudyIcon sits on the ladder.
     iconTheme: IconThemeData(color: p.text3, size: 16),
     textSelectionTheme: TextSelectionThemeData(
