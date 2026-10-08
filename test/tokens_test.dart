@@ -313,8 +313,13 @@ void main() {
   });
 
   test('icon dim is per brightness', () {
-    expect(CloudyIcon.dimDark, 0.7);
-    expect(CloudyIcon.dimLight, 0.9);
+    expect(CloudyIconDim.dimDark, 0.7);
+    expect(CloudyIconDim.dimLight, 0.9);
+  });
+
+  test('the page column is the web --page-w', () {
+    // tokens.css `--page-w: 1200px`.
+    expect(CloudyLayout.pageW, 1200);
   });
 
   test('radius ladder carries the 24px KPI step', () {

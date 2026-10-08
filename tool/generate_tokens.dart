@@ -832,6 +832,7 @@ String emit(
   _emitSpace(b, d);
   _emitRadii(b, d);
   _emitControls(b, d);
+  _emitLayout(b, d);
   _emitMotion(b, d);
   _emitIcon(b, d, l);
   _emitAccent(b, d, l);
@@ -1049,6 +1050,17 @@ void _emitControls(StringBuffer b, Map<String, String> d) {
   b.writeln();
 }
 
+void _emitLayout(StringBuffer b, Map<String, String> d) {
+  b.writeln('/// The page column. A full-bleed bar holds its content to');
+  b.writeln(
+    "/// pageW - 2 * CloudySpace.s8, the column minus the page's gutter.",
+  );
+  b.writeln('abstract final class CloudyLayout {');
+  b.writeln('  static const double pageW = ${_px(d['page-w']!)};');
+  b.writeln('}');
+  b.writeln();
+}
+
 void _emitMotion(StringBuffer b, Map<String, String> d) {
   final tint = double.parse(d['dur-tint']!.replaceAll('ms', '').trim());
   final near = double.parse(d['dur-near']!.replaceAll('ms', '').trim());
@@ -1160,7 +1172,7 @@ void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// A dimmed icon is a graphic against its surface. Light has less room',
   );
   b.writeln('/// under a dim, so it lifts to 0.9; dark keeps 0.7.');
-  b.writeln('abstract final class CloudyIcon {');
+  b.writeln('abstract final class CloudyIconDim {');
   b.writeln('  static const double dimDark = ${dim(d['icon-dim']!)};');
   b.writeln('  static const double dimLight = ${dim(l['icon-dim']!)};');
   b.writeln('}');

@@ -639,6 +639,12 @@ abstract final class CloudyControls {
   static const double minTarget = 44;
 }
 
+/// The page column. A full-bleed bar holds its content to
+/// pageW - 2 * CloudySpace.s8, the column minus the page's gutter.
+abstract final class CloudyLayout {
+  static const double pageW = 1200;
+}
+
 /// Motion. Durations and easing port 1:1 from the CSS. Duration follows
 /// distance: tint (no travel), near (under 12px), far (a panel), cross
 /// (the viewport), slide (indicators only). Exits run at 0.6x.
@@ -805,7 +811,7 @@ class _LinearCurve extends Curve {
 
 /// A dimmed icon is a graphic against its surface. Light has less room
 /// under a dim, so it lifts to 0.9; dark keeps 0.7.
-abstract final class CloudyIcon {
+abstract final class CloudyIconDim {
   static const double dimDark = 0.7;
   static const double dimLight = 0.9;
 }
