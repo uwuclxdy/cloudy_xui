@@ -1,10 +1,8 @@
-// CloudyEmptyState pins: the 32px text4 icon, the 16px 500 text title, the
-// 14px text3 lede, the 48/24 padding and the action spacing.
+// CloudyEmptyState pins: the 32px text4 sprite glyph, the 16px 500 text
+// title, the 14px text3 lede, the 48/24 padding and the action spacing.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'helpers/sample_icons.dart';
 
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
@@ -12,12 +10,20 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets('the icon slot is 32px in text4', (tester) async {
+  testWidgets('the glyph is 32px in text4', (tester) async {
     await tester.pumpWidget(
       _app(
-        const CloudyEmptyState(title: 'No deploys yet', icon: SampleGlyph()),
+        const CloudyEmptyState(
+          title: 'No deploys yet',
+          icon: CloudyIcons.folder,
+        ),
       ),
     );
+    expect(
+      tester.widget<CloudyIcon>(find.byType(CloudyIcon)).icon,
+      CloudyIcons.folder,
+    );
+    expect(tester.getSize(find.byType(CloudyIcon)), const Size(32, 32));
     final theme = tester.widget<IconTheme>(
       find.descendant(
         of: find.byType(CloudyEmptyState),
