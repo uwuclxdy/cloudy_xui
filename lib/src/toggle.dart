@@ -72,14 +72,6 @@ class _CloudyToggleState extends State<CloudyToggle> {
 
   bool get _enabled => widget.onChanged != null;
 
-  // The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and
-  // Android the track grows to 44x26 (its proportions kept) and the row carries
-  // the 44px floor. Reads the theme's platform, as the button does.
-  bool _coarse(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -104,8 +96,7 @@ class _CloudyToggleState extends State<CloudyToggle> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = _coarse(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final coarse = cloudyToggleCoarse(context);
     return CloudyPress(
       onPressed: _enabled ? () => widget.onChanged!(!widget.value) : null,
       focusNode: _focusNode,
@@ -118,7 +109,11 @@ class _CloudyToggleState extends State<CloudyToggle> {
       toggled: widget.value,
       builder:
           (context, {required hovered, required pressed, required focused}) {
-            final track = _track(p, coarse, reduce, focused);
+            final track = CloudyToggleTrack(
+              value: widget.value,
+              enabled: _enabled,
+              focused: focused,
+            );
             final label = widget.label;
             if (label == null) return track;
             final row = Row(
@@ -140,13 +135,48 @@ class _CloudyToggleState extends State<CloudyToggle> {
           },
     );
   }
+}
+
+/// The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and
+/// Android the track grows to 44x26 (its proportions kept) and the row carries
+/// the 44px floor. Reads the theme's platform, as the button does.
+bool cloudyToggleCoarse(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+}
+
+/// The switch's track and knob, drawn for a control that owns the press: the
+/// toggle's own wrap, or a setting row that is one target. Internal: the
+/// package exports the families, never this piece.
+class CloudyToggleTrack extends StatelessWidget {
+  /// Constructs a [CloudyToggleTrack].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyToggleTrack({
+    required this.value,
+    required this.enabled,
+    required this.focused,
+    super.key,
+  });
+
+  /// The switch state: true = on.
+  final bool value;
+
+  /// Whether the owning control can act; off steps the fills quieter.
+  final bool enabled;
+
+  /// Whether the owning control holds keyboard focus: the ring and keyline.
+  final bool focused;
 
   // The track: 38x22 fine / 44x26 coarse, radius pill, the knob 16px fine /
   // 20px coarse at a 3px inset. The track colour rides --dur-tint / --ease, the
   // knob's slide --dur-near / --ease (reduced motion snaps the slide and keeps
   // the track fade, the web's "fades stay, transforms go").
-  Widget _track(CloudyPalette p, bool coarse, bool reduce, bool focused) {
-    final colors = cloudyToggleColors(p, on: widget.value, disabled: !_enabled);
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final coarse = cloudyToggleCoarse(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final colors = cloudyToggleColors(p, on: value, disabled: !enabled);
     final trackW = coarse ? 44.0 : 38.0;
     final trackH = coarse ? 26.0 : 22.0;
     final knob = coarse ? 20.0 : 16.0;
@@ -164,7 +194,7 @@ class _CloudyToggleState extends State<CloudyToggle> {
         boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
       ),
       child: AnimatedAlign(
-        alignment: widget.value ? Alignment.centerRight : Alignment.centerLeft,
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
         duration: reduce ? Duration.zero : CloudyMotion.near,
         curve: CloudyMotion.standard,
         child: Padding(

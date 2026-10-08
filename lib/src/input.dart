@@ -5,6 +5,7 @@
 // the 3px accent halo on focus. Every colour, height and radius comes from the
 // token table; the invalid halo is the web's `color-mix(in srgb, danger 30%,
 // transparent)` read as `danger` at 30 percent.
+import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -330,7 +331,7 @@ class _CloudyInputState extends State<CloudyInput> {
     final label = widget.semanticLabel;
     // The TextField is a Material widget; a transparent sheet gives it the
     // ancestor it requires without painting over the well the box draws.
-    return Material(
+    final input = Material(
       type: MaterialType.transparency,
       child: MouseRegion(
         onEnter: widget.enabled ? (_) => _setHovered(true) : null,
@@ -338,5 +339,8 @@ class _CloudyInputState extends State<CloudyInput> {
         child: label == null ? box : Semantics(label: label, child: box),
       ),
     );
+    // In a setting row the input takes the web's 160px floor beside the text.
+    final slot = CloudySettingControlScope.widthOf(context, 160);
+    return slot == null ? input : SizedBox(width: slot, child: input);
   }
 }

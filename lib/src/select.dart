@@ -14,6 +14,7 @@
 // fold runs linear and the costume tracks it with no window, the caret's
 // turn snaps and its colour still fades.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -234,7 +235,7 @@ class _CloudySelectTriggerState extends State<CloudySelectTrigger>
     final height = coarse ? CloudyControls.minTarget : CloudyControls.md;
     // No jelly press: the web's press block names `.btn` and `.tab-box`, not
     // the trigger. Hover, focus, keyboard and semantics all stay.
-    return CloudyPress(
+    final trigger = CloudyPress(
       onPressed: widget.onPressed,
       focusNode: _focusNode,
       squash: false,
@@ -284,6 +285,9 @@ class _CloudySelectTriggerState extends State<CloudySelectTrigger>
             );
           },
     );
+    // In a setting row the select takes the web's 200px beside the text.
+    final slot = CloudySettingControlScope.widthOf(context, 200);
+    return slot == null ? trigger : SizedBox(width: slot, child: trigger);
   }
 
   Widget _body({

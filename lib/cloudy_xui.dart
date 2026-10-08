@@ -26,6 +26,7 @@ export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelectTrigger;
+export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;
 export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/slider.dart' show CloudySlider;
 export 'src/sona.dart' show CloudySona;
