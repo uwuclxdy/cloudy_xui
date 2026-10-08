@@ -54,6 +54,7 @@ export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/swatch.dart' show CloudySwatch;
 export 'src/tabs.dart' show CloudyTab, CloudyTabs;
+export 'src/tag.dart' show CloudyTag, CloudyTagVariant;
 export 'src/theme.dart';
 export 'src/toast.dart' show CloudyToast, CloudyToastStack, CloudyToastVariant;
 export 'src/toggle.dart' show CloudyToggle;
