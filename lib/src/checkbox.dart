@@ -1,0 +1,284 @@
+// CloudyCheckbox: the checkbox/radio family (components.css
+// "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
+// 16px box and a label.
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The resolved costume for one state: the box fill, border and mark colour.
+typedef CloudyCheckboxColors = ({Color fill, Color border, Color mark});
+
+/// Resolves a checkbox's (fill, border, mark) for a state. Checked and
+/// indeterminate fill and border accent (the web's merged `:checked` /
+/// `:indeterminate` rule); unchecked fill well, border line. The mark is
+/// always onAccent (it only shows when filled).
+CloudyCheckboxColors cloudyCheckboxColors(
+  CloudyPalette p, {
+  required bool filled,
+}) {
+  return filled
+      ? (fill: p.accent, border: p.accent, mark: p.onAccent)
+      : (fill: p.well, border: p.line, mark: p.onAccent);
+}
+
+/// The web classes one widget maps onto. `.checkbox-label` paints a check or an
+/// indeterminate bar; `.radio-label` paints a dot and sits in a mutually
+/// exclusive group.
+enum CloudyCheckboxVariant {
+  /// `.checkbox-label`: a check mark, or the indeterminate bar when
+  /// [CloudyCheckbox.value] is null.
+  checkbox,
+
+  /// `.radio-label`: a dot, one-of-a-set.
+  radio,
+}
+
+/// One widget for the checkbox/radio family. The label form:
+///
+/// ```dart
+/// CloudyCheckbox(
+///   label: 'Enable auto-deploy',
+///   value: true,
+///   onChanged: (v) => setState(() => deploy = v),
+/// )
+/// ```
+///
+/// A null [value] (checkbox only) is the indeterminate bar; a label-less form
+/// names itself through [semanticLabel].
+class CloudyCheckbox extends StatefulWidget {
+  /// Constructs a [CloudyCheckbox].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyCheckbox({
+    required this.value,
+    required this.onChanged,
+    super.key,
+    this.variant = CloudyCheckboxVariant.checkbox,
+    this.label,
+    this.semanticLabel,
+    this.focusNode,
+    this.autofocus = false,
+  }) : assert(
+         label != null || semanticLabel != null,
+         'CloudyCheckbox: an unlabelled checkbox needs a semanticLabel',
+       ),
+       assert(
+         variant == CloudyCheckboxVariant.checkbox || value != null,
+         'CloudyCheckbox: a radio cannot be indeterminate',
+       );
+
+  /// The checked state. Null (checkbox only) is indeterminate.
+  final bool? value;
+
+  /// Invoked with the next value on a tap, Enter, or Space: a checkbox toggles
+  /// (null steps to true), a radio selects. Null means disabled.
+  final ValueChanged<bool>? onChanged;
+
+  /// Which web control this is.
+  final CloudyCheckboxVariant variant;
+
+  /// The optional visible label, sentence case, beside the box.
+  final String? label;
+
+  /// The semantics label. Defaults to [label]; required for the bare form.
+  final String? semanticLabel;
+
+  /// The focus node the checkbox wires keyboard activation onto. One is created
+  /// and disposed when null.
+  final FocusNode? focusNode;
+
+  /// Whether the checkbox requests focus on mount.
+  final bool autofocus;
+
+  @override
+  State<CloudyCheckbox> createState() => _CloudyCheckboxState();
+}
+
+class _CloudyCheckboxState extends State<CloudyCheckbox> {
+  late FocusNode _focusNode;
+
+  bool get _enabled => widget.onChanged != null;
+
+  // Checked and indeterminate both paint the filled box (the web's merged
+  // `:checked` / `:indeterminate` rule).
+  bool get _filled => widget.value != false;
+
+  // The tap's next value: a checkbox steps false -> true -> false (null steps
+  // to true); a radio always selects.
+  bool get _nextValue =>
+      widget.variant == CloudyCheckboxVariant.radio || widget.value != true;
+
+  // The web's coarse-pointer block: the box grows to 20px and the row carries
+  // the 44px floor. Reads the theme's platform, as the button does.
+  bool _coarse(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = widget.focusNode ?? FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudyCheckbox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      if (oldWidget.focusNode == null) _focusNode.dispose();
+      _focusNode = widget.focusNode ?? FocusNode();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.focusNode == null) _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final coarse = _coarse(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return CloudyPress(
+      onPressed: _enabled ? () => widget.onChanged!(_nextValue) : null,
+      focusNode: _focusNode,
+      autofocus: widget.autofocus,
+      semanticLabel: widget.semanticLabel ?? widget.label ?? '',
+      // No jelly press (the web's press block names .btn and .tab-box only);
+      // the checkbox announces its own checked/mixed state, the radio its
+      // exclusive group.
+      squash: false,
+      button: false,
+      checked: widget.value,
+      mixed: widget.value == null ? true : null,
+      inMutuallyExclusiveGroup: widget.variant == CloudyCheckboxVariant.radio,
+      builder:
+          (context, {required hovered, required pressed, required focused}) {
+            final box = _box(p, coarse, reduce, focused);
+            final label = widget.label;
+            if (label == null) return box;
+            // The label steps to text on hover (fine pointer), the web's
+            // `.checkbox-label:hover`.
+            final color = hovered ? p.text : p.text2;
+            final row = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                box,
+                const SizedBox(width: CloudySpace.s2),
+                Text(label, style: CloudyType.base.copyWith(color: color)),
+              ],
+            );
+            return coarse
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: CloudyControls.minTarget,
+                    ),
+                    child: row,
+                  )
+                : row;
+          },
+    );
+  }
+
+  // The box: 16px fine / 20px coarse, well fill and line border, accent on
+  // checked and indeterminate; the mark (check / dot / bar) is onAccent inset
+  // 3px. The box colours ride --dur-tint / --ease; the mark scales 0.4 -> 1 and
+  // fades on --dur-near / --ease-out (reduced motion snaps the scale and keeps
+  // the fade).
+  Widget _box(CloudyPalette p, bool coarse, bool reduce, bool focused) {
+    final colors = cloudyCheckboxColors(p, filled: _filled);
+    final size = coarse ? 20.0 : 16.0;
+    final markSize = size - 6;
+    final box = AnimatedContainer(
+      key: const ValueKey('cloudyCheckboxBox'),
+      width: size,
+      height: size,
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      decoration: BoxDecoration(
+        color: colors.fill,
+        border: Border.all(color: colors.border),
+        shape: widget.variant == CloudyCheckboxVariant.radio
+            ? BoxShape.circle
+            : BoxShape.rectangle,
+        borderRadius: widget.variant == CloudyCheckboxVariant.radio
+            ? null
+            : BorderRadius.circular(CloudyRadii.r1 / 2),
+        // The focus keyline (the web's `box-shadow: 0 0 0 1px var(--bg)`).
+        boxShadow: focused ? [BoxShadow(color: p.bg, spreadRadius: 1)] : null,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedOpacity(
+            opacity: _filled ? 1 : 0,
+            duration: CloudyMotion.near,
+            curve: CloudyMotion.easeOut,
+            child: AnimatedScale(
+              scale: _filled ? 1 : 0.4,
+              duration: reduce ? Duration.zero : CloudyMotion.near,
+              curve: CloudyMotion.easeOut,
+              child: _mark(p, markSize),
+            ),
+          ),
+        ],
+      ),
+    );
+    return cloudyFocusRing(
+      focused: focused,
+      accent: p.accent,
+      radius: widget.variant == CloudyCheckboxVariant.radio
+          ? size / 2
+          : CloudyRadii.r1 / 2,
+      child: box,
+    );
+  }
+
+  // The mark: the radio dot, the indeterminate 2px bar, or the check polygon.
+  Widget _mark(CloudyPalette p, double markSize) {
+    if (widget.variant == CloudyCheckboxVariant.radio) {
+      return Container(
+        width: markSize,
+        height: markSize,
+        decoration: BoxDecoration(color: p.onAccent, shape: BoxShape.circle),
+      );
+    }
+    if (widget.value == null) {
+      return Container(width: markSize, height: 2, color: p.onAccent);
+    }
+    return ClipPath(
+      clipper: const _CheckMarkClipper(),
+      child: SizedBox(
+        width: markSize,
+        height: markSize,
+        child: ColoredBox(color: p.onAccent),
+      ),
+    );
+  }
+}
+
+/// The web's check polygon (components.css `.checkbox-label input::after`):
+/// a filled six-point mark in the inset box, coordinates as percentages of the
+/// mark's own size.
+class _CheckMarkClipper extends CustomClipper<Path> {
+  /// Constructs the clipper.
+  // ignore: unnecessary_type_name_in_constructor
+  const _CheckMarkClipper();
+
+  @override
+  Path getClip(Size size) {
+    return Path()
+      ..moveTo(size.width * 0.14, size.height * 0.44)
+      ..lineTo(0, size.height * 0.65)
+      ..lineTo(size.width * 0.50, size.height)
+      ..lineTo(size.width, size.height * 0.16)
+      ..lineTo(size.width * 0.80, 0)
+      ..lineTo(size.width * 0.43, size.height * 0.62)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}

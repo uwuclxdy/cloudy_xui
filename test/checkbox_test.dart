@@ -1,0 +1,376 @@
+// CloudyCheckbox behaviour pins: semantics (checked / mixed / the radio's
+// exclusive group), the tap step, disabled, the mark's scale+fade timing,
+// reduced motion, the fine/coarse box ladder, the tap floor, focus, keyboard
+// and the label hover.
+import 'dart:ui' show CheckedState, Tristate;
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void _noop(bool value) {}
+
+Widget _app(Widget child) {
+  return MaterialApp(
+    theme: buildCloudyTheme(),
+    home: Center(child: child),
+  );
+}
+
+Widget _appPlatform(TargetPlatform platform, Widget child) {
+  return MaterialApp(
+    theme: buildCloudyTheme().copyWith(platform: platform),
+    home: Center(child: child),
+  );
+}
+
+final Finder _box = find.byKey(const ValueKey('cloudyCheckboxBox'));
+
+void main() {
+  testWidgets('a checkbox announces checked and mixed, not a button', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudyCheckbox(
+          value: true,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    var data = tester.getSemantics(find.byType(CloudyCheckbox));
+    expect(data.flagsCollection.isButton, isFalse);
+    expect(data.flagsCollection.isChecked, CheckedState.isTrue);
+    expect(data.label, 'Auto-deploy');
+
+    await tester.pumpWidget(
+      _app(
+        const CloudyCheckbox(
+          value: null,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    data = tester.getSemantics(find.byType(CloudyCheckbox));
+    expect(data.flagsCollection.isChecked, CheckedState.mixed);
+    handle.dispose();
+  });
+
+  testWidgets('a radio announces its exclusive group', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudyCheckbox(
+          variant: CloudyCheckboxVariant.radio,
+          value: true,
+          onChanged: _noop,
+          label: 'Production',
+        ),
+      ),
+    );
+    final data = tester.getSemantics(find.byType(CloudyCheckbox));
+    expect(data.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+    expect(data.flagsCollection.isChecked, CheckedState.isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('a disabled checkbox announces disabled and ignores taps', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    var calls = 0;
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(
+          value: false,
+          onChanged: (v) => calls++,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        const CloudyCheckbox(
+          value: false,
+          onChanged: null,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    final data = tester.getSemantics(find.byType(CloudyCheckbox));
+    expect(data.flagsCollection.isEnabled, Tristate.isFalse);
+    await tester.tap(find.text('Auto-deploy'));
+    expect(calls, 0);
+    handle.dispose();
+  });
+
+  testWidgets('a checkbox tap steps false -> true -> false, null -> true', (
+    tester,
+  ) async {
+    final calls = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(
+          value: false,
+          onChanged: calls.add,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.tap(find.text('Auto-deploy'));
+    expect(calls, [true]);
+
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(value: true, onChanged: calls.add, label: 'Auto-deploy'),
+      ),
+    );
+    await tester.tap(find.text('Auto-deploy'));
+    expect(calls, [true, false]);
+
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(value: null, onChanged: calls.add, label: 'Auto-deploy'),
+      ),
+    );
+    await tester.tap(find.text('Auto-deploy'));
+    expect(calls, [true, false, true]);
+  });
+
+  testWidgets('a radio tap always selects', (tester) async {
+    var last = false;
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(
+          variant: CloudyCheckboxVariant.radio,
+          value: false,
+          onChanged: (v) => last = v,
+          label: 'Production',
+        ),
+      ),
+    );
+    await tester.tap(find.text('Production'));
+    expect(last, isTrue);
+  });
+
+  testWidgets('Enter and Space activate a focused checkbox', (tester) async {
+    var calls = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(
+          value: false,
+          onChanged: (v) => calls++,
+          label: 'Auto-deploy',
+          focusNode: node,
+          autofocus: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 2);
+  });
+
+  testWidgets(
+    'the mark scales and fades over dur-near; the box fades over tint',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const CloudyCheckbox(
+            value: false,
+            onChanged: _noop,
+            label: 'Auto-deploy',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scale = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+      final opacity = tester.widget<AnimatedOpacity>(
+        find.byType(AnimatedOpacity),
+      );
+      final box = tester.widget<AnimatedContainer>(_box);
+      expect(scale.duration, CloudyMotion.near);
+      expect(scale.curve, CloudyMotion.easeOut);
+      expect(opacity.duration, CloudyMotion.near);
+      expect(box.duration, CloudyMotion.tint);
+    },
+  );
+
+  testWidgets('reduced motion drops the mark scale and keeps its fade', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: const CloudyCheckbox(
+              value: false,
+              onChanged: _noop,
+              label: 'Auto-deploy',
+            ),
+          ),
+        ),
+      ),
+    );
+    final scale = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+    final opacity = tester.widget<AnimatedOpacity>(
+      find.byType(AnimatedOpacity),
+    );
+    expect(scale.duration, Duration.zero);
+    expect(opacity.duration, CloudyMotion.near);
+  });
+
+  testWidgets('the fine box is 16x16; the coarse box is 20x20', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyCheckbox(
+          value: false,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_box), const Size(16, 16));
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      await tester.pumpWidget(
+        _appPlatform(
+          platform,
+          const CloudyCheckbox(
+            value: false,
+            onChanged: _noop,
+            label: 'Auto-deploy',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(_box), const Size(20, 20), reason: platform.name);
+    }
+  });
+
+  testWidgets(
+    'the labelled checkbox carries the 44px floor on iOS and Android',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      // A failing assertion must not leak the override into later tests.
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await tester.pumpWidget(
+          _app(
+            const CloudyCheckbox(
+              value: false,
+              onChanged: _noop,
+              label: 'Auto-deploy',
+            ),
+          ),
+        );
+        final reason = '${platform.name} labelled checkbox';
+        await expectLater(
+          tester,
+          meetsGuideline(iOSTapTargetGuideline),
+          reason: reason,
+        );
+        expect(
+          tester.getSize(find.byType(CloudyCheckbox)).height,
+          44,
+          reason: '$reason row height',
+        );
+      }
+      debugDefaultTargetPlatformOverride = null;
+      handle.dispose();
+    },
+  );
+
+  testWidgets('the fine labelled row keeps its natural 26px height', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyCheckbox(
+          value: false,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyCheckbox)).height, 26);
+  });
+
+  testWidgets('the label steps to text on hover (fine pointer)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyCheckbox(
+          value: false,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    var text = tester.widget<Text>(find.text('Auto-deploy'));
+    expect(text.style!.color, cloudyMocha.text2);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(CloudyCheckbox)));
+    await tester.pump();
+    text = tester.widget<Text>(find.text('Auto-deploy'));
+    expect(text.style!.color, cloudyMocha.text);
+    await mouse.removePointer();
+  });
+
+  testWidgets('the focus ring is 2px at a 3px offset around the box', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _app(
+        CloudyCheckbox(
+          value: false,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+          focusNode: node,
+          autofocus: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(node.hasFocus, isTrue);
+    final ring = tester.widget<Container>(
+      find.ancestor(of: _box, matching: find.byType(Container)).first,
+    );
+    final decoration = ring.decoration! as BoxDecoration;
+    expect(decoration.border!.top.width, 2);
+    expect(ring.padding, const EdgeInsets.all(3));
+  });
+}
