@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/hit_ring.dart';
+
 Widget _app(Widget child) {
   return MaterialApp(
     theme: buildCloudyTheme(),
@@ -305,5 +307,32 @@ void main() {
       find.byKey(const ValueKey('cloudySliderTrack')),
     );
     expect(thumbCenter.dx, closeTo(trackRect.left + 100, 0.01));
+  });
+
+  testWidgets('android: the 48 ring takes a tap at its true x under the '
+      'router; iOS keeps the box', (tester) async {
+    final values = <double>[];
+    // A tight 200px parent: only the router reaches past it.
+    Widget slider() => SizedBox(
+      width: 200,
+      child: CloudySlider(value: 0, onChanged: values.add),
+    );
+    await expectAndroidRing(
+      tester,
+      build: slider,
+      box: find.byType(CloudySlider),
+      width: 200,
+      height: 44,
+      count: () => values.length,
+    );
+    values.clear();
+    await tester.pumpWidget(routedApp(TargetPlatform.android, slider()));
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byType(CloudySlider));
+    // 50px into a 200px track over 0..100 is 25; 150px is 75.
+    await tester.tapAt(Offset(box.left + 50, box.top - 1));
+    await tester.tapAt(Offset(box.left + 150, box.bottom + 1));
+    await tester.pumpAndSettle();
+    expect(values, [25, 75]);
   });
 }

@@ -4,6 +4,7 @@
 // range input). Drag and tap jump to a position; the keyboard steps by the
 // controller's contract (arrows +-1, page +-10, home/end the bounds). The
 // focus indication is the web's 2px accent outline at a 4px offset.
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart';
@@ -170,40 +171,43 @@ class _CloudySliderState extends State<CloudySlider> {
         : _visualHeight;
     final atMin = widget.value <= widget.min;
     final atMax = widget.value >= widget.max;
-    return Focus(
-      focusNode: _focusNode,
-      autofocus: widget.autofocus,
-      onKeyEvent: _onKeyEvent,
-      child: Semantics(
-        slider: true,
-        value: _fmt(widget.value),
-        increasedValue: atMax ? null : _fmt(widget.value + 1),
-        decreasedValue: atMin ? null : _fmt(widget.value - 1),
-        // The step action and its announced value are a pair: both, or neither.
-        onIncrease: atMax ? null : () => _step(1),
-        onDecrease: atMin ? null : () => _step(-1),
-        // The tap action: screen readers activate the slider through it (the
-        // web's pointerdown focuses the slider), and the tap-target guideline
-        // only measures nodes that expose one.
-        onTap: () => _focusNode.requestFocus(),
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _onPointerDown,
-          child: GestureDetector(
+    return CloudyHitArea(
+      child: Focus(
+        focusNode: _focusNode,
+        autofocus: widget.autofocus,
+        onKeyEvent: _onKeyEvent,
+        child: Semantics(
+          slider: true,
+          value: _fmt(widget.value),
+          increasedValue: atMax ? null : _fmt(widget.value + 1),
+          decreasedValue: atMin ? null : _fmt(widget.value - 1),
+          // The step action and its announced value are a pair: both, or
+          // neither.
+          onIncrease: atMax ? null : () => _step(1),
+          onDecrease: atMin ? null : () => _step(-1),
+          // The tap action: screen readers activate the slider through it (the
+          // web's pointerdown focuses the slider), and the tap-target guideline
+          // only measures nodes that expose one.
+          onTap: () => _focusNode.requestFocus(),
+          child: Listener(
             behavior: HitTestBehavior.opaque,
-            onHorizontalDragUpdate: _onDragUpdate,
-            child: SizedBox(
-              key: _boxKey,
-              height: height,
-              width: double.infinity,
-              child: Align(
-                child: _focusOverlay(
-                  p,
-                  focused: _focused,
-                  child: SizedBox(
-                    height: _visualHeight,
-                    width: double.infinity,
-                    child: _visual(p, _t),
+            onPointerDown: _onPointerDown,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: _onDragUpdate,
+              child: SizedBox(
+                key: _boxKey,
+                height: height,
+                width: double.infinity,
+                child: Align(
+                  child: _focusOverlay(
+                    p,
+                    focused: _focused,
+                    child: SizedBox(
+                      height: _visualHeight,
+                      width: double.infinity,
+                      child: _visual(p, _t),
+                    ),
                   ),
                 ),
               ),
