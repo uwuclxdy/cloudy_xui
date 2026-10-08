@@ -3,8 +3,6 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'sample_icons.dart';
-
 /// An input sample that owns and disposes its [TextEditingController].
 class InputSample extends StatefulWidget {
   /// Constructs the sample.
@@ -51,7 +49,7 @@ class _InputSampleState extends State<InputSample> {
       controller: _controller,
       placeholder: widget.placeholder,
       variant: widget.variant,
-      leading: widget.leading ? const SampleGlyph() : null,
+      leading: widget.leading ? const CloudyIcon(CloudyIcons.search) : null,
       invalid: widget.invalid,
       enabled: widget.enabled,
       focusNode: widget.focusNode,

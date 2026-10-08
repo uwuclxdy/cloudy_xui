@@ -38,7 +38,7 @@ CloudyButton cloudyButtonSample({
     return CloudyButton(
       onPressed: onPressed,
       loading: loading,
-      icon: const _SampleIcon(),
+      icon: const CloudyIcon(CloudyIcons.settings),
       semanticLabel: 'Settings',
       focusNode: focusNode,
       autofocus: autofocus,
@@ -59,27 +59,6 @@ CloudyButton cloudyButtonSample({
     focusNode: focusNode,
     autofocus: autofocus,
   );
-}
-
-/// A deterministic, font-free glyph: a ring in the button's own label colour,
-/// so goldens never depend on a bundled icon font.
-class _SampleIcon extends StatelessWidget {
-  /// Constructs the sample glyph.
-  // ignore: unnecessary_type_name_in_constructor
-  const _SampleIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = IconTheme.of(context).color ?? Colors.black;
-    return SizedBox.expand(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: color, width: 2),
-        ),
-      ),
-    );
-  }
 }
 
 /// Hovers every widget [finder] matches with its own mouse pointer, so a whole

@@ -9,7 +9,6 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
-import 'helpers/sample_icons.dart';
 
 /// A control-shaped well box, standing in for the input family in the field's
 /// own golden. Its width comes from the field (stretch), like the web `.input`.
@@ -63,7 +62,7 @@ void main() {
             const CloudyField(
               label: 'Email address',
               error: 'Enter a valid email address',
-              errorIcon: SampleGlyph(),
+              errorIcon: CloudyIcon(CloudyIcons.error),
               child: _Control(),
             ),
           ),
