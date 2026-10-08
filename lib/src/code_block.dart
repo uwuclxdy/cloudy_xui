@@ -2,10 +2,12 @@
 // the copy affordance). A label strip (file name, language pinned right) over
 // a pre on the well, with a bare 24px copy button floating at the code's
 // top-right corner. The button is hidden until the block is hovered or focused
-// (always visible on touch), copies through the onCopy callback, swaps to a
-// check that pops in and holds 1200ms, and is keyboard-operable.
+// (always visible on touch), copies through the onCopy callback, swaps the
+// sprite's copy glyph for its check, which pops in and holds 1200ms, and is
+// keyboard-operable.
 import 'dart:async';
 
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart';
@@ -245,27 +247,31 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                   color: fill,
                   borderRadius: BorderRadius.circular(CloudyRadii.pill),
                 ),
+                // The web's `.code-copy svg` box: the sprite's `i-copy`, then
+                // `i-check` popping in on the check-pop keyframe (scale 0.6
+                // and opacity 0 up to rest); reduced motion drops the pop.
                 child: Center(
-                  child: SizedBox(
-                    width: 14,
-                    height: 14,
+                  child: IconTheme(
+                    data: IconThemeData(color: color, size: 14),
                     child: _copied
                         ? TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              begin: reduce ? 1 : 0.6,
-                              end: 1,
-                            ),
+                            tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
                             duration: reduce
                                 ? Duration.zero
                                 : CloudyMotion.near,
                             curve: reduce
                                 ? Curves.linear
                                 : CloudyMotion.easeOut,
-                            builder: (context, scale, child) =>
-                                Transform.scale(scale: scale, child: child),
-                            child: CustomPaint(painter: _CheckGlyph(color)),
+                            builder: (context, t, child) => Opacity(
+                              opacity: t,
+                              child: Transform.scale(
+                                scale: 0.6 + 0.4 * t,
+                                child: child,
+                              ),
+                            ),
+                            child: const CloudyIcon(CloudyIcons.check),
                           )
-                        : CustomPaint(painter: _CopyGlyph(color)),
+                        : const CloudyIcon(CloudyIcons.copy),
                   ),
                 ),
               ),
@@ -275,74 +281,4 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
       ),
     );
   }
-}
-
-/// The copy glyph: two overlapping rounded rects, in the button's colour.
-class _CopyGlyph extends CustomPainter {
-  /// Constructs the copy glyph with its [color].
-  // ignore: unnecessary_type_name_in_constructor
-  const _CopyGlyph(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final back = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        size.width * 0.4,
-        size.height * 0.1,
-        size.width * 0.5,
-        size.height * 0.5,
-      ),
-      const Radius.circular(2),
-    );
-    final front = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        size.width * 0.1,
-        size.height * 0.4,
-        size.width * 0.5,
-        size.height * 0.5,
-      ),
-      const Radius.circular(2),
-    );
-    canvas
-      ..drawRRect(back, paint)
-      ..drawRRect(front, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CopyGlyph oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// The check glyph, in the button's colour.
-class _CheckGlyph extends CustomPainter {
-  /// Constructs the check glyph with its [color].
-  // ignore: unnecessary_type_name_in_constructor
-  const _CheckGlyph(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final path = Path()
-      ..moveTo(size.width * 0.2, size.height * 0.55)
-      ..lineTo(size.width * 0.42, size.height * 0.75)
-      ..lineTo(size.width * 0.8, size.height * 0.3);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CheckGlyph oldDelegate) =>
-      oldDelegate.color != color;
 }

@@ -1,7 +1,7 @@
 // CloudyCodeBlock pins: the well label strip (11px mono 500 text4, file name
 // left and language right), the well pre (12px mono text2), and the 24px copy
 // button that stays hidden until hover, copies through the callback and swaps
-// to a check.
+// the sprite's i-copy for its i-check on the check-pop keyframe.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
@@ -231,4 +231,69 @@ void main() {
     final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
     expect(name.right, closeTo(head.right - CloudySpace.s4, 1));
   });
+
+  testWidgets('the copy glyph is the sprite i-copy, swapping to i-check', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    final glyph = find.descendant(
+      of: find.byKey(const ValueKey('cloudyCodeCopy')),
+      matching: find.byType(CloudyIcon),
+    );
+    expect(tester.widget<CloudyIcon>(glyph).icon, CloudyIcons.copy);
+    expect(tester.getSize(glyph), const Size(14, 14));
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    expect(tester.widget<CloudyIcon>(glyph).icon, CloudyIcons.check);
+    expect(tester.getSize(glyph), const Size(14, 14));
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(tester.widget<CloudyIcon>(glyph).icon, CloudyIcons.copy);
+  });
+
+  for (final reduce in [false, true]) {
+    testWidgets(
+      reduce
+          ? 'reduced motion lands the check at rest'
+          : 'the check pops in from 0.6 and transparent',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduce),
+              child: Center(
+                child: CloudyCodeBlock(code: _code, onCopy: () {}),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+        await tester.pump();
+        final check = find.byWidgetPredicate(
+          (w) => w is CloudyIcon && w.icon == CloudyIcons.check,
+        );
+        double opacity() => tester
+            .widget<Opacity>(
+              find.ancestor(of: check, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+        double scale() => tester
+            .widget<Transform>(
+              find.ancestor(of: check, matching: find.byType(Transform)).first,
+            )
+            .transform
+            .storage[0];
+        // check-pop: `from { transform: scale(0.6); opacity: 0 }`, and
+        // `animation: none` under reduced motion.
+        expect(opacity(), reduce ? 1 : 0);
+        expect(scale(), reduce ? 1 : closeTo(0.6, 1e-9));
+        await tester.pump(CloudyMotion.near);
+        expect(opacity(), 1);
+        expect(scale(), 1);
+        await tester.pump(const Duration(milliseconds: 1300));
+      },
+    );
+  }
 }
