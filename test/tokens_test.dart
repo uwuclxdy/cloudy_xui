@@ -18,7 +18,12 @@
 //     --dump-dom file:///mnt/scratch/f1/X/probe/probe.html
 //   mocha card-line #5A5C70, mocha brand-ring #E095C7,
 //   latte card-line #A1A4B2, latte brand-ring #A54C8B
+// The four cursor.css colours were read back the same way, Chrome
+// 154.0.8037.97, and match the standard route:
+//   mocha cursor-comet #68BBEF, mocha cursor-halo-ink #ADDFFF,
+//   latte cursor-comet #006BA4, latte cursor-halo-ink #B0E2FF
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/widgets.dart';
@@ -279,6 +284,35 @@ void main() {
     );
     expect(cloudyLatte.cardLine.offset, Offset.zero);
     expect(cloudyLatte.cardLine.blurRadius, 0);
+  });
+
+  test('the pointer trail tokens are the cursor.css values', () {
+    expect(cloudyCursorDark.comet, const Color(0xFF68BBEF));
+    expect(cloudyCursorDark.haloInk, const Color(0xFFADDFFF));
+    expect(cloudyCursorDark.haloPeak, 0.08);
+    expect(cloudyCursorDark.haloBlend, BlendMode.screen);
+    expect(cloudyCursorLight.comet, const Color(0xFF006BA4));
+    expect(cloudyCursorLight.haloInk, const Color(0xFFB0E2FF));
+    expect(cloudyCursorLight.haloPeak, 0.40);
+    expect(cloudyCursorLight.haloBlend, BlendMode.darken);
+  });
+
+  test('the comet clears the 3:1 graphics floor on its binding surface', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+    }
+
+    // `node tools/contrast.mjs` on the painted hexes: #68BBEF on #2B2D3A
+    // 6.46:1, #006BA4 on #EFF0F4 5.07:1. The cursor.css comments read 6.48
+    // and 5.06 off the unrounded oklch values.
+    final dark = contrast(cloudyCursorDark.comet, cloudyMocha.surface1);
+    final light = contrast(cloudyCursorLight.comet, cloudyLatte.bg);
+    expect(dark, closeTo(6.46, 0.005));
+    expect(light, closeTo(5.07, 0.005));
+    expect(dark, greaterThanOrEqualTo(3));
+    expect(light, greaterThanOrEqualTo(3));
   });
 
   test('lit-edge level counts are the painted deltas', () {
