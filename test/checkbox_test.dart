@@ -347,6 +347,48 @@ void main() {
     await mouse.removePointer();
   });
 
+  // `.checkbox-label:has(input:disabled)` / `.radio-label:has(...)`: the label
+  // takes --text-disabled and the row takes no pointer, so no hover lift.
+  for (final (brightness, p) in [
+    (Brightness.dark, cloudyMocha),
+    (Brightness.light, cloudyLatte),
+  ]) {
+    for (final variant in CloudyCheckboxVariant.values) {
+      testWidgets(
+        '${brightness.name} disabled ${variant.name} label dims and holds',
+        (tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildCloudyTheme(brightness: brightness)
+                  .copyWith(platform: TargetPlatform.macOS),
+              home: Center(
+                child: CloudyCheckbox(
+                  value: true,
+                  onChanged: null,
+                  variant: variant,
+                  label: 'Protect main',
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          Color label() =>
+              tester.widget<Text>(find.text('Protect main')).style!.color!;
+          expect(label(), p.textDisabled, reason: 'rest');
+
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(find.text('Protect main')));
+          await tester.pumpAndSettle();
+          expect(label(), p.textDisabled, reason: 'under the mouse');
+          await mouse.removePointer();
+        },
+      );
+    }
+  }
+
   testWidgets('the focus ring is 2px at a 3px offset around the box', (
     tester,
   ) async {

@@ -160,8 +160,13 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
             final label = widget.label;
             if (label == null) return box;
             // The label steps to text on hover (fine pointer), the web's
-            // `.checkbox-label:hover`.
-            final color = hovered ? p.text : p.text2;
+            // `.checkbox-label:hover`; a disabled row dims it and takes no
+            // pointer, `.checkbox-label:has(input:disabled)`.
+            final color = !_enabled
+                ? p.textDisabled
+                : hovered
+                ? p.text
+                : p.text2;
             final row = Row(
               mainAxisSize: MainAxisSize.min,
               children: [

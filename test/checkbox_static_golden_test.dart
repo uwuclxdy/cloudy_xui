@@ -1,6 +1,6 @@
 // The checkbox/radio family's rest costumes: unchecked, checked and the
-// checkbox's indeterminate bar, plus the disabled form (the web dims only the
-// setting-row label, so a standalone disabled box keeps its costume), both
+// checkbox's indeterminate bar, plus the disabled form (the box keeps its
+// costume, the label dims to textDisabled), both
 // brightnesses, both text scales, on the page and card grounds, under a fine
 // pointer (macOS) so the 16px box shows; coarse rows (iOS) show the 20px box.
 //

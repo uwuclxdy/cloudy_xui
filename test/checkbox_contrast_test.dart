@@ -35,6 +35,15 @@ void main() {
       }
     });
 
+    // A disabled label is held to the 3:1 floor for a control that cannot act;
+    // the web's comment beside `.checkbox-label:has(input:disabled)` measures
+    // 4.50 / 3.89 dark and 3.76 / 4.23 light (page / card) off the oklch tokens.
+    test('$name disabled label clears 3:1 on page and card', () {
+      final want = name == 'mocha' ? (4.50, 3.89) : (3.76, 4.23);
+      expect(contrast(p.textDisabled, p.bg), closeTo(want.$1, 0.02));
+      expect(contrast(p.textDisabled, p.surface1), closeTo(want.$2, 0.02));
+    });
+
     test('$name mark clears 3:1 on the accent fill', () {
       final colors = cloudyCheckboxColors(p, filled: true);
       expect(
