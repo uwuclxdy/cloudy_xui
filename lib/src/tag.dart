@@ -36,14 +36,9 @@ enum CloudyTagVariant {
 /// colour, and the 1px edge.
 typedef CloudyTagColors = ({Color fill, Color text, Color border});
 
-/// Resolves a tag's colours. [brightness] picks the accent tag's light label,
-/// the web's 70/30 remix (`accentText` alone reads under 4.5:1 on its fill
-/// there).
-CloudyTagColors cloudyTagColors(
-  CloudyPalette p,
-  CloudyTagVariant variant, {
-  required Brightness brightness,
-}) {
+/// Resolves a tag's colours. The accent tag's label is the shared accent
+/// label, the web's 70/30 remix in light.
+CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) {
   CloudyTagColors status(Color c) => (
     fill: CloudyMix.tagFill(c),
     text: CloudyMix.tagText(c, p),
@@ -57,9 +52,7 @@ CloudyTagColors cloudyTagColors(
     ),
     CloudyTagVariant.accent => (
       fill: p.accentQuiet,
-      text: brightness == Brightness.dark
-          ? p.accentText
-          : CloudyMix.tagText(p.accent, p),
+      text: CloudyMix.accentLabel(p),
       border: Colors.transparent,
     ),
     CloudyTagVariant.success => status(p.success),
@@ -120,11 +113,7 @@ class CloudyTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final colors = cloudyTagColors(
-      p,
-      variant,
-      brightness: Theme.of(context).brightness,
-    );
+    final colors = cloudyTagColors(p, variant);
     final onRemove = this.onRemove;
     if (onRemove == null) return _pill(colors, coarse: false);
     final coarse = _coarse(context);

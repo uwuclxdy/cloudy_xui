@@ -106,7 +106,7 @@ class CloudyAvatar extends StatelessWidget {
     final isMore = variant == CloudyAvatarVariant.more;
     final fill = isMore ? p.surface2 : p.accentQuiet;
     final edge = isMore ? p.line : p.accentLine;
-    final textColor = isMore ? p.text3 : p.accentText;
+    final textColor = isMore ? p.text3 : CloudyMix.accentLabel(p);
     final presenceColor = switch (presence) {
       null => null,
       CloudyAvatarPresence.online => p.success,

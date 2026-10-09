@@ -8,8 +8,8 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 double contrast(Color a, Color b) {
   final la = a.computeLuminance();
@@ -213,7 +213,37 @@ void main() {
             reason: '$reason accentText on $surface',
           );
         }
+        _expectAccentLabelClears(theme, reason);
       }
     }
   });
+
+  test('the accent label clears 4.5 on its quiet fill at every hue', () {
+    for (var hue = 0.0; hue < 360; hue += 15) {
+      for (final brightness in Brightness.values) {
+        _expectAccentLabelClears(
+          buildCloudyTheme(brightness: brightness, hue: hue),
+          'hue $hue ${brightness.name}',
+        );
+      }
+    }
+  });
+}
+
+/// The accent label (onPrimaryContainer: the tab badge, the avatar, the
+/// accent tag, the current page) on its quiet fill (primaryContainer)
+/// composited over the page and over a card.
+void _expectAccentLabelClears(ThemeData theme, String reason) {
+  final p = theme.extension<CloudyTokens>()!.palette;
+  final scheme = theme.colorScheme;
+  for (final (ground, color) in [('page', p.bg), ('card', p.surface1)]) {
+    expect(
+      contrast(
+        scheme.onPrimaryContainer,
+        Color.alphaBlend(scheme.primaryContainer, color),
+      ),
+      greaterThanOrEqualTo(4.5),
+      reason: '$reason accent label on the quiet fill over the $ground',
+    );
+  }
 }

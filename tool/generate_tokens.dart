@@ -949,6 +949,17 @@ void _emitMix(StringBuffer b) {
   b.writeln('  }');
   b.writeln();
   b.writeln(
+    '  // The accent label on the quiet fill: accentText dark; light takes the',
+  );
+  b.writeln(
+    '  // shared 70/30 remix, since accentText alone reads under 4.5:1 there.',
+  );
+  b.writeln('  static Color accentLabel(CloudyPalette p) {');
+  b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
+  b.writeln('    return dark ? p.accentText : tagText(p.accent, p);');
+  b.writeln('  }');
+  b.writeln();
+  b.writeln(
     '  static Color tagFill(Color status) => status.withValues(alpha: 0.14);',
   );
   b.writeln(

@@ -163,12 +163,9 @@ class _PageButtonState extends State<_PageButton> {
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
-  CloudyButtonColors _current(CloudyPalette p, Brightness brightness) => (
+  CloudyButtonColors _current(CloudyPalette p) => (
     fill: p.accentQuiet,
-    // dark accentText (6.70:1 over the page), light the 70/30 remix (4.92)
-    label: brightness == Brightness.dark
-        ? p.accentText
-        : CloudyMix.tagText(p.accent, p),
+    label: CloudyMix.accentLabel(p),
     border: p.accentLine,
   );
 
@@ -194,7 +191,7 @@ class _PageButtonState extends State<_PageButton> {
       builder:
           (context, {required hovered, required pressed, required focused}) {
             final colors = widget.current
-                ? _current(p, brightness)
+                ? _current(p)
                 : cloudyButtonColors(
                     p,
                     CloudyButtonAppearance.icon,

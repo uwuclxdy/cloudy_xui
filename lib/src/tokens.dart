@@ -548,6 +548,13 @@ abstract final class CloudyMix {
     return Color.alphaBlend(status.withValues(alpha: dark ? 0.8 : 0.7), p.text);
   }
 
+  // The accent label on the quiet fill: accentText dark; light takes the
+  // shared 70/30 remix, since accentText alone reads under 4.5:1 there.
+  static Color accentLabel(CloudyPalette p) {
+    final dark = p.well.computeLuminance() < 0.1;
+    return dark ? p.accentText : tagText(p.accent, p);
+  }
+
   static Color tagFill(Color status) => status.withValues(alpha: 0.14);
   static Color tagBorder(Color status) => status.withValues(alpha: 0.28);
 

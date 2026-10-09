@@ -229,7 +229,7 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   primary: p.accent,
   onPrimary: p.onAccent,
   primaryContainer: p.accentQuiet,
-  onPrimaryContainer: p.accentText,
+  onPrimaryContainer: CloudyMix.accentLabel(p),
   // Orange is annotation-only (never a fill), so the web ships no on-colour
   // for it; onSecondary reuses the neutral onAccent, which nothing paints.
   secondary: p.accent2,

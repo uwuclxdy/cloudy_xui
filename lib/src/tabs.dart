@@ -28,12 +28,12 @@ Color cloudyTabLabel(
 }
 
 /// A tab badge's fill and label: `.tab-badge` surface-2 / text-3,
-/// `.tab.active .tab-badge` accent-quiet / accent-text.
+/// `.tab.active .tab-badge` accent-quiet / the accent label.
 ({Color fill, Color label}) cloudyTabBadgeColors(
   CloudyPalette p, {
   required bool selected,
 }) => selected
-    ? (fill: p.accentQuiet, label: p.accentText)
+    ? (fill: p.accentQuiet, label: CloudyMix.accentLabel(p))
     : (fill: p.surface2, label: p.text3);
 
 /// One underline tab: its label and an optional count chip.

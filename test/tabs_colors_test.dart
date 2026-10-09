@@ -2,7 +2,8 @@
 // The expected colours are written from the palette field and the web rule
 // (components.css "---- Tabs (underline) ----": `.tab` text-4, `.tab:hover`
 // text-2, `.tab.active` accent-text; `.tab-badge` surface-2 / text-3,
-// `.tab.active .tab-badge` accent-quiet / accent-text), never by calling the
+// `.tab.active .tab-badge` accent-quiet / accent-text, the light label the
+// shared 70/30 remix), never by calling the
 // code under test. A tab row sits on the page or on a card, so every label is
 // measured on both; the chip's translucent quiet fill is composited onto each
 // ground first.
@@ -50,10 +51,19 @@ void main() {
         fill: p.surface2,
         label: p.text3,
       ));
-      expect(cloudyTabBadgeColors(p, selected: true), (
-        fill: p.accentQuiet,
-        label: p.accentText,
-      ));
+      final selected = cloudyTabBadgeColors(p, selected: true);
+      expect(selected.fill, p.accentQuiet);
+      if (name == 'mocha') {
+        expect(selected.label, p.accentText);
+      } else {
+        // `[data-theme="light"] .tab.active .tab-badge` takes the shared
+        // remix, which Chrome paints 0xFF006392; CloudyMix mixes the clipped
+        // accent, so red sits +13 (see tag_test).
+        const web = Color(0xFF006392);
+        expect((selected.label.r - web.r) * 255, closeTo(13, 1.01));
+        expect((selected.label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
+        expect((selected.label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
+      }
     });
 
     test('$name tab labels clear 4.5:1 on page and card', () {
@@ -78,7 +88,7 @@ void main() {
       }
     });
 
-    test('$name tab badge labels against 4.5:1 on page and card', () {
+    test('$name tab badge labels clear 4.5:1 on page and card', () {
       final short = <String>[];
       for (final (groundName, ground) in [
         ('page', p.bg),
@@ -97,15 +107,7 @@ void main() {
           }
         }
       }
-      // The one short pair is the web's own: `.tab.active .tab-badge` in the
-      // light theme, accent-text on accent-quiet over the page, measured
-      // 4.35:1 in Chrome. A token fix lands through the generator and reds
-      // this line on purpose.
-      expect(
-        short,
-        name == 'latte' ? ['selected=true on page 4.34'] : <String>[],
-        reason: name,
-      );
+      expect(short, <String>[], reason: name);
     });
   }
 }
