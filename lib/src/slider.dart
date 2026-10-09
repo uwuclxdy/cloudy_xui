@@ -190,24 +190,28 @@ class _CloudySliderState extends State<CloudySlider> {
           // web's pointerdown focuses the slider), and the tap-target guideline
           // only measures nodes that expose one.
           onTap: () => _focusNode.requestFocus(),
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: _onPointerDown,
-            child: GestureDetector(
+          // `.slider { cursor: pointer }`.
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Listener(
               behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: _onDragUpdate,
-              child: SizedBox(
-                key: _boxKey,
-                height: height,
-                width: double.infinity,
-                child: Align(
-                  child: _focusOverlay(
-                    p,
-                    focused: _focused,
-                    child: SizedBox(
-                      height: _visualHeight,
-                      width: double.infinity,
-                      child: _visual(p, _t),
+              onPointerDown: _onPointerDown,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: _onDragUpdate,
+                child: SizedBox(
+                  key: _boxKey,
+                  height: height,
+                  width: double.infinity,
+                  child: Align(
+                    child: _focusOverlay(
+                      p,
+                      focused: _focused,
+                      child: SizedBox(
+                        height: _visualHeight,
+                        width: double.infinity,
+                        child: _visual(p, _t),
+                      ),
                     ),
                   ),
                 ),

@@ -10,6 +10,9 @@
 // the web's press block does not name turns the transform off and keeps the
 // rest. Keyboard focus plus Enter/Space activate; semantics carries the role
 // (a button, or the control's own state flag), label and enabled state.
+// The pointer shows the web's `cursor: pointer` over an enabled control; a
+// disabled one (`cursor: not-allowed; pointer-events: none` on the web)
+// takes whatever cursor sits beneath it.
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
@@ -51,6 +54,7 @@ class CloudyPress extends StatefulWidget {
     this.expanded,
     this.inMutuallyExclusiveGroup = false,
     this.link = false,
+    this.cursor = SystemMouseCursors.click,
   }) : assert(
          button ||
              link ||
@@ -108,6 +112,11 @@ class CloudyPress extends StatefulWidget {
   /// Whether the control is a link (the web's `<a>`): announced as a link,
   /// with [button] off.
   final bool link;
+
+  /// The mouse cursor over the enabled control: the click hand, the web's
+  /// `cursor: pointer`, unless the control's own web rule names another. A
+  /// disabled control always defers to what sits beneath it.
+  final MouseCursor cursor;
 
   @override
   State<CloudyPress> createState() => _CloudyPressState();
@@ -244,6 +253,7 @@ class _CloudyPressState extends State<CloudyPress> {
           onTap: _enabled ? () => widget.onPressed?.call() : null,
           child: ExcludeSemantics(
             child: MouseRegion(
+              cursor: _enabled ? widget.cursor : MouseCursor.defer,
               onEnter: _enabled ? (_) => _setHovered(true) : null,
               onExit: _enabled ? (_) => _setHovered(false) : null,
               child: GestureDetector(

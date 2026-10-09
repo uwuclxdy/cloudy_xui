@@ -249,6 +249,9 @@ class _CloudyInputState extends State<CloudyInput> {
       controller: _controller,
       focusNode: _focusNode,
       enabled: widget.enabled,
+      // The field's own text cursor; disabled, `.input:disabled` takes
+      // `pointer-events: none`, so the cursor is whatever sits beneath.
+      mouseCursor: widget.enabled ? SystemMouseCursors.text : MouseCursor.defer,
       onChanged: widget.onChanged,
       autofocus: widget.autofocus,
       minLines: _multiline ? null : 1,

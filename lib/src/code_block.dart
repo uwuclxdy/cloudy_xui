@@ -204,6 +204,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
           label: _copied ? 'Copied' : 'Copy code',
           onTap: widget.onCopy == null ? null : _copy,
           child: MouseRegion(
+            cursor: SystemMouseCursors.click,
             onEnter: (_) => _setCopyHovered(true),
             onExit: (_) => _setCopyHovered(false),
             child: GestureDetector(

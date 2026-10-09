@@ -187,6 +187,10 @@ class _PageButtonState extends State<_PageButton> {
       focusNode: _focusNode,
       semanticLabel: 'Page ${widget.page}',
       selected: widget.current,
+      // `.pagination .btn[aria-current="page"] { cursor: default }`.
+      cursor: widget.current
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
       builder:
           (context, {required hovered, required pressed, required focused}) {
             final colors = widget.current

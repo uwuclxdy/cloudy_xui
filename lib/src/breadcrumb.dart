@@ -107,7 +107,11 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
               ),
             ),
           if (i == last)
-            _box(i, height, color: p.text)
+            // `.breadcrumb-item.current { cursor: default }`.
+            MouseRegion(
+              cursor: SystemMouseCursors.basic,
+              child: _box(i, height, color: p.text),
+            )
           else
             CloudyPress(
               onPressed: () => widget.onSelected(i),
