@@ -123,16 +123,16 @@ CloudyButtonColors _primary(
       : Color.alphaBlend(p.accent.withValues(alpha: 0.5), p.text);
   if (pressed) {
     return (
-      fill: p.accent.withValues(alpha: 0.27),
+      fill: CloudyMix.tint(p.accent, 0.27, p.tintGround),
       label: label,
-      border: p.accent.withValues(alpha: 0.60),
+      border: CloudyMix.tint(p.accent, 0.60, p.tintGround),
     );
   }
   if (hovered) {
     return (
-      fill: p.accent.withValues(alpha: 0.24),
+      fill: CloudyMix.tint(p.accent, 0.24, p.tintGround),
       label: label,
-      border: p.accent.withValues(alpha: 0.60),
+      border: CloudyMix.tint(p.accent, 0.60, p.tintGround),
     );
   }
   return (fill: p.accentQuiet, label: label, border: p.accentLine);
@@ -165,20 +165,20 @@ CloudyButtonColors _secondary(CloudyPalette p, bool hovered, bool pressed) {
 
 CloudyButtonColors _danger(CloudyPalette p, bool hovered, bool pressed) {
   final border = hovered
-      ? p.danger.withValues(alpha: 0.60)
-      : p.danger.withValues(alpha: 0.40);
+      ? CloudyMix.tint(p.danger, 0.60, p.tintGround)
+      : CloudyMix.tint(p.danger, 0.40, p.tintGround);
   // Label and tint share one hue, so the tinted states step the label to
   // dangerText; the plain danger label falls under 4.5:1 there.
   if (pressed) {
     return (
-      fill: p.danger.withValues(alpha: 0.24),
+      fill: CloudyMix.tint(p.danger, 0.24, p.tintGround),
       label: p.dangerText,
       border: border,
     );
   }
   if (hovered) {
     return (
-      fill: p.danger.withValues(alpha: 0.16),
+      fill: CloudyMix.tint(p.danger, 0.16, p.tintGround),
       label: p.dangerText,
       border: border,
     );

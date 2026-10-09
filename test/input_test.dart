@@ -177,11 +177,15 @@ void main() {
     await tester.pumpWidget(
       _app(CloudyInput(leading: const Icon(Icons.search), onChanged: (_) {})),
     );
+    // The icon theme nearest the glyph: the input's own opaque ground
+    // re-provides the ambient one above it.
     final theme = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudyInput),
-        matching: find.byType(IconTheme),
-      ),
+      find
+          .ancestor(
+            of: find.byIcon(Icons.search),
+            matching: find.byType(IconTheme),
+          )
+          .first,
     );
     expect(theme.data.color, cloudyMocha.text4);
     expect(theme.data.size, 14);

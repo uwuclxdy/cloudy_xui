@@ -252,7 +252,11 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+
+  // Everything the opaque ground holds mixes its tints onto that ground.
+  Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final coarse = _coarse(context);

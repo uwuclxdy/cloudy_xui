@@ -144,7 +144,11 @@ class _CloudyBannerState extends State<CloudyBanner> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+
+  // Everything the opaque ground holds mixes its tints onto that ground.
+  Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final status = cloudyBannerStatus(p, widget.variant);
     final reduce = MediaQuery.disableAnimationsOf(context);

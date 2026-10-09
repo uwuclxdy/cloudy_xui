@@ -31,16 +31,16 @@ enum CloudyTagVariant {
   info,
 }
 
-/// The resolved tag costume: the fill as painted (translucent for the status
-/// variants, composited over whatever the tag sits on), the text and dot
-/// colour, and the 1px edge.
+/// The resolved tag costume: the fill as painted (the status variants mix
+/// onto the tint ground: translucent over whatever the tag sits on, opaque on
+/// a glass surface's tone), the text and dot colour, and the 1px edge.
 typedef CloudyTagColors = ({Color fill, Color text, Color border});
 
 /// Resolves a tag's colours. The accent tag's label is the shared accent
 /// label, the web's 70/30 remix in light.
 CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) {
   CloudyTagColors status(Color c) => (
-    fill: CloudyMix.tagFill(c),
+    fill: CloudyMix.tint(c, 0.14, p.tintGround),
     text: CloudyMix.tagText(c, p),
     border: Colors.transparent,
   );

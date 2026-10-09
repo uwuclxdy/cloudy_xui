@@ -87,6 +87,8 @@ void main() {
     ('glassLineShare', cloudyMocha.glassLineShare, 0.38),
     // `--tint-ground: transparent`; `--icon-dim: 0.7`.
     ('tintGround', cloudyMocha.tintGround, const Color(0x00000000)),
+    // `--glass-ground: transparent`.
+    ('glassGround', cloudyMocha.glassGround, const Color(0x00000000)),
     ('iconDim', cloudyMocha.iconDim, 0.7),
   ];
   for (final (name, actual, expected) in mocha) {
@@ -228,6 +230,7 @@ void main() {
     ('glassQuietShare', cloudyLatte.glassQuietShare, 0.12),
     ('glassLineShare', cloudyLatte.glassLineShare, 0.34),
     ('tintGround', cloudyLatte.tintGround, const Color(0x00000000)),
+    ('glassGround', cloudyLatte.glassGround, const Color(0x00000000)),
     ('iconDim', cloudyLatte.iconDim, 0.9),
   ];
   for (final (name, actual, expected) in latte) {
@@ -385,6 +388,21 @@ void main() {
   test('icon dim is per brightness', () {
     expect(CloudyIconDim.dimDark, 0.7);
     expect(CloudyIconDim.dimLight, 0.9);
+  });
+
+  test('a tint lays its colour at the share, or mixes it onto a ground', () {
+    // Off glass: the colour at that alpha, exactly as the families painted it
+    // before the tint ground existed.
+    expect(
+      CloudyMix.tint(cloudyMocha.accent, 0.24, const Color(0x00000000)),
+      cloudyMocha.accent.withValues(alpha: 0.24),
+    );
+    // On the mocha bar's tone, by hand: 0.24 x (104, 187, 239) + 0.76 x
+    // (32, 34, 46) = (49.28, 70.72, 92.32) -> #31475C.
+    expect(
+      CloudyMix.tint(cloudyMocha.accent, 0.24, cloudyMocha.bg).toARGB32(),
+      0xFF31475C,
+    );
   });
 
   test('a glass surface dims icons at the glass block value', () {

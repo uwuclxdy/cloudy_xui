@@ -35,7 +35,7 @@ class CloudyDiffMark extends StatelessWidget {
       key: const ValueKey('cloudyDiffMarkBody'),
       padding: const EdgeInsets.symmetric(horizontal: 1),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.22),
+        color: CloudyMix.tint(tint, 0.22, p.tintGround),
         borderRadius: BorderRadius.circular(2),
       ),
       child: Text(text, style: CloudyType.code.copyWith(color: p.text)),

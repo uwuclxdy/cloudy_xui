@@ -121,7 +121,11 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+
+  // Everything the opaque ground holds mixes its tints onto that ground.
+  Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return MouseRegion(
       onEnter: (_) => _setHovered(true),
@@ -190,7 +194,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     final emphasized = _copyHovered || copyFocused;
     final color = emphasized ? p.text : p.text3;
     final fill = emphasized
-        ? p.surface2.withValues(alpha: 0.8)
+        ? CloudyMix.tint(p.surface2, 0.8, p.tintGround)
         : const Color(0x00000000);
     final size = _coarse(context) ? 44.0 : 24.0;
     final reduce = MediaQuery.disableAnimationsOf(context);

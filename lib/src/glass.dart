@@ -246,7 +246,7 @@ final class CloudyGlassShape {
 /// The palette a glass surface's subtree reads (the web glass block): the dim
 /// text steps, danger and disabled re-floored, the quiet fill and the accent
 /// line mixed opaque onto the surface's own [ground], the glass icon dim, and
-/// [ground] as the tint ground.
+/// [ground] as the tint ground and the glass ground.
 CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) => p.copyWith(
   text3: p.glassDim,
   text4: p.glassDim,
@@ -258,6 +258,7 @@ CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) => p.copyWith(
   accentLine: CloudyMix.glassLine(p, ground),
   iconDim: CloudyIconDim.glass,
   tintGround: ground,
+  glassGround: ground,
 );
 
 /// One native glass container: every [CloudyGlassPane] below it becomes one

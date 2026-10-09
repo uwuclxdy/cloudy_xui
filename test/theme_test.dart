@@ -603,5 +603,6 @@ CloudyPalette _withLists(
   glassQuietShare: glassQuietShare ?? p.glassQuietShare,
   glassLineShare: p.glassLineShare,
   tintGround: p.tintGround,
+  glassGround: p.glassGround,
   iconDim: p.iconDim,
 );

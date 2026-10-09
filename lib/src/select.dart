@@ -109,7 +109,9 @@ CloudySelectTriggerColors cloudySelectTriggerColors(
     edge: closed.edge,
     seam: closed.edge,
     halo: focused
-        ? (invalid ? p.danger.withValues(alpha: 0.30) : p.accentLine)
+        ? (invalid
+              ? CloudyMix.tint(p.danger, 0.30, p.glassGround)
+              : p.accentLine)
         : null,
     value: closed.value,
     caret: closed.caret,
@@ -243,7 +245,7 @@ class _CloudySelectTriggerState extends State<CloudySelectTrigger>
             );
             final openEdge = widget.invalid ? p.danger : p.accent;
             final ringColor = widget.invalid
-                ? p.danger.withValues(alpha: 0.30)
+                ? CloudyMix.tint(p.danger, 0.30, p.glassGround)
                 : p.accentLine;
             return AnimatedBuilder(
               animation: _fold,

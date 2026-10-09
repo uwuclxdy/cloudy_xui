@@ -139,7 +139,10 @@ class _CloudyCardState extends State<CloudyCard> {
         boxShadow: _shadows(p, hovered),
       ),
       padding: widget.padding,
-      child: widget.child,
+      child: switch (widget.child) {
+        final child? => CloudyOpaqueGround(child: child),
+        null => null,
+      },
     );
 
     if (!_interactive) return card;

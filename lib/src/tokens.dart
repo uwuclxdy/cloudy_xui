@@ -66,6 +66,7 @@ class CloudyPalette {
     required this.glassQuietShare,
     required this.glassLineShare,
     required this.tintGround,
+    required this.glassGround,
     required this.iconDim,
   });
 
@@ -152,6 +153,9 @@ class CloudyPalette {
   // What a tint mixes onto: transparent, or a glass surface's own tone,
   // so a tint inside glass is an opaque mix the backdrop cannot move.
   final Color tintGround;
+  // The same glass tone for a tint painted outside its own box (an invalid
+  // field's ring): an opaque ground resets tintGround, never this one.
+  final Color glassGround;
   // A dimmed icon's opacity on the surface it sits on.
   final double iconDim;
 
@@ -208,6 +212,7 @@ class CloudyPalette {
         other.glassQuietShare == glassQuietShare &&
         other.glassLineShare == glassLineShare &&
         other.tintGround == tintGround &&
+        other.glassGround == glassGround &&
         other.iconDim == iconDim;
   }
 
@@ -262,6 +267,7 @@ class CloudyPalette {
     glassQuietShare,
     glassLineShare,
     tintGround,
+    glassGround,
     iconDim,
   ]);
 
@@ -317,6 +323,7 @@ class CloudyPalette {
     double? glassQuietShare,
     double? glassLineShare,
     Color? tintGround,
+    Color? glassGround,
     double? iconDim,
   }) => CloudyPalette(
     well: well ?? this.well,
@@ -368,6 +375,7 @@ class CloudyPalette {
     glassQuietShare: glassQuietShare ?? this.glassQuietShare,
     glassLineShare: glassLineShare ?? this.glassLineShare,
     tintGround: tintGround ?? this.tintGround,
+    glassGround: glassGround ?? this.glassGround,
     iconDim: iconDim ?? this.iconDim,
   );
 
@@ -430,6 +438,7 @@ class CloudyPalette {
       glassQuietShare: d(a.glassQuietShare, b.glassQuietShare),
       glassLineShare: d(a.glassLineShare, b.glassLineShare),
       tintGround: c(a.tintGround, b.tintGround),
+      glassGround: c(a.glassGround, b.glassGround),
       iconDim: d(a.iconDim, b.iconDim),
     );
   }
@@ -555,6 +564,7 @@ const CloudyPalette cloudyMocha = CloudyPalette(
   glassQuietShare: 0.16,
   glassLineShare: 0.38,
   tintGround: Color(0x00000000),
+  glassGround: Color(0x00000000),
   iconDim: CloudyIconDim.dimDark,
 );
 
@@ -678,6 +688,7 @@ const CloudyPalette cloudyLatte = CloudyPalette(
   glassQuietShare: 0.12,
   glassLineShare: 0.34,
   tintGround: Color(0x00000000),
+  glassGround: Color(0x00000000),
   iconDim: CloudyIconDim.dimLight,
 );
 
@@ -697,7 +708,6 @@ abstract final class CloudyMix {
     return dark ? p.accentText : tagText(p.accent, p);
   }
 
-  static Color tagFill(Color status) => status.withValues(alpha: 0.14);
   static Color tagBorder(Color status) => status.withValues(alpha: 0.28);
 
   // A selected table row: accent 14% over well dark, 12% over surface1 light.
@@ -718,6 +728,15 @@ abstract final class CloudyMix {
 
   static Color glassLine(CloudyPalette p, Color ground) =>
       Color.alphaBlend(p.accent.withValues(alpha: p.glassLineShare), ground);
+
+  // A tint: `color-mix(in srgb, colour share, ground)`, the web's every
+  // translucent fill and edge. On a transparent ground (off glass, or on an
+  // opaque ground inside glass) it is the colour at that alpha, laid over
+  // what sits beneath; on a glass surface's tone it is an opaque mix.
+  static Color tint(Color colour, double share, Color ground) {
+    final laid = colour.withValues(alpha: colour.a * share);
+    return ground.a == 0 ? laid : Color.alphaBlend(laid, ground);
+  }
 }
 
 /// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,

@@ -54,7 +54,7 @@ CloudyInputColors cloudyInputColors(
     );
   }
   final halo = focused
-      ? (invalid ? p.danger.withValues(alpha: 0.30) : p.accentLine)
+      ? (invalid ? CloudyMix.tint(p.danger, 0.30, p.glassGround) : p.accentLine)
       : null;
   final Color border;
   if (focused) {
@@ -206,7 +206,11 @@ class _CloudyInputState extends State<CloudyInput> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+
+  // Everything the opaque ground holds mixes its tints onto that ground.
+  Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarsePointer(context);
     final height = _multiline

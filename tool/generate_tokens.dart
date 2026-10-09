@@ -638,6 +638,7 @@ String emit(
     'glassQuietShare',
     'glassLineShare',
     'tintGround',
+    'glassGround',
     'iconDim',
   ];
   for (final f in fields) {
@@ -762,6 +763,13 @@ String emit(
     '  // so a tint inside glass is an opaque mix the backdrop cannot move.',
   );
   decl('Color', 'tintGround');
+  b.writeln(
+    '  // The same glass tone for a tint painted outside its own box (an invalid',
+  );
+  b.writeln(
+    "  // field's ring): an opaque ground resets tintGround, never this one.",
+  );
+  decl('Color', 'glassGround');
   b.writeln("  // A dimmed icon's opacity on the surface it sits on.");
   decl('double', 'iconDim');
   b.writeln();
@@ -895,9 +903,14 @@ String emit(
     b.writeln('  glassEdge: ${color('glass-edge')},');
     b.writeln('  glassQuietShare: ${share('glass-quiet-share')},');
     b.writeln('  glassLineShare: ${share('glass-line-share')},');
-    b.writeln(
-      '  tintGround: ${_transparentExpr('tint-ground', _resolve(theme, 'tint-ground', d))},',
-    );
+    for (final (field, token) in [
+      ('tintGround', 'tint-ground'),
+      ('glassGround', 'glass-ground'),
+    ]) {
+      b.writeln(
+        '  $field: ${_transparentExpr(token, _resolve(theme, token, d))},',
+      );
+    }
     b.writeln('  iconDim: CloudyIconDim.$iconDim,');
   }
 
@@ -1043,9 +1056,6 @@ void _emitMix(StringBuffer b) {
   b.writeln('  }');
   b.writeln();
   b.writeln(
-    '  static Color tagFill(Color status) => status.withValues(alpha: 0.14);',
-  );
-  b.writeln(
     '  static Color tagBorder(Color status) => status.withValues(alpha: 0.28);',
   );
   b.writeln();
@@ -1077,6 +1087,25 @@ void _emitMix(StringBuffer b) {
   b.writeln(
     '      Color.alphaBlend(p.accent.withValues(alpha: p.glassLineShare), ground);',
   );
+  b.writeln();
+  b.writeln(
+    "  // A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
+  );
+  b.writeln(
+    '  // translucent fill and edge. On a transparent ground (off glass, or on an',
+  );
+  b.writeln(
+    '  // opaque ground inside glass) it is the colour at that alpha, laid over',
+  );
+  b.writeln(
+    "  // what sits beneath; on a glass surface's tone it is an opaque mix.",
+  );
+  b.writeln('  static Color tint(Color colour, double share, Color ground) {');
+  b.writeln('    final laid = colour.withValues(alpha: colour.a * share);');
+  b.writeln(
+    '    return ground.a == 0 ? laid : Color.alphaBlend(laid, ground);',
+  );
+  b.writeln('  }');
   b.writeln('}');
   b.writeln();
 }

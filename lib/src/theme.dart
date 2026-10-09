@@ -114,6 +114,37 @@ ThemeData cloudyThemeWithPalette(ThemeData ambient, CloudyPalette p) =>
       bottomSheetTheme: _bottomSheet(p),
     );
 
+/// The subtree of a family that paints an opaque ground: its tints mix onto
+/// that ground, not onto the glass tone around it (the web's
+/// `--tint-ground: transparent` on every rule that paints an opaque
+/// background). Off glass the tint ground is already transparent and nothing
+/// changes; the Theme stays in the tree either way, so a Reduce Transparency
+/// flip keeps the subtree's state.
+class CloudyOpaqueGround extends StatelessWidget {
+  /// Constructs a [CloudyOpaqueGround].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyOpaqueGround({required this.child, super.key});
+
+  /// The content painted on the opaque ground.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = CloudyTokens.of(context).palette;
+    return Theme(
+      data: p.tintGround.a == 0
+          ? theme
+          : cloudyThemeWithPalette(
+              theme,
+              p.copyWith(tintGround: const Color(0x00000000)),
+            ),
+      // A Theme re-provides its own icon theme; keep the ambient one.
+      child: IconTheme(data: IconTheme.of(context), child: child),
+    );
+  }
+}
+
 TextSelectionThemeData _selection(CloudyPalette p) => TextSelectionThemeData(
   cursorColor: p.text,
   selectionColor: p.accentQuiet,
@@ -262,13 +293,13 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   onSecondary: p.onAccent,
   // A container's label sits on a tint of its own hue, so it takes the web
   // tag's mix toward the text; the bare hue reads under 4.5:1 there.
-  secondaryContainer: CloudyMix.tagFill(p.accent2),
+  secondaryContainer: CloudyMix.tint(p.accent2, 0.14, p.tintGround),
   onSecondaryContainer: CloudyMix.tagText(p.accent2, p),
   tertiary: p.accent, // info folds into the accent
   onTertiary: p.onAccent,
   error: p.danger,
   onError: p.onDanger,
-  errorContainer: CloudyMix.tagFill(p.danger),
+  errorContainer: CloudyMix.tint(p.danger, 0.14, p.tintGround),
   onErrorContainer: CloudyMix.tagText(p.danger, p),
   surface: p.bg,
   onSurface: p.text,

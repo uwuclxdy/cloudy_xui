@@ -39,7 +39,11 @@ class CloudySky extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+
+  // Everything the opaque ground holds mixes its tints onto that ground.
+  Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return RepaintBoundary(
       child: CustomPaint(

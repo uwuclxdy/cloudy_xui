@@ -83,6 +83,7 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   glassQuietShare: cloudyLatte.glassQuietShare,
   glassLineShare: cloudyLatte.glassLineShare,
   tintGround: cloudyLatte.tintGround,
+  glassGround: cloudyLatte.glassGround,
   iconDim: cloudyLatte.iconDim,
 );
 
