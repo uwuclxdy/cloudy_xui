@@ -67,23 +67,19 @@ const _landed = <String>{
   'brand-ring',
   'cursor-comet',
   'cursor-halo-ink',
+  'glass-bar-tint',
+  'glass-tint',
+  'glass-dim',
+  'glass-danger',
+  'glass-danger-text',
+  'glass-disabled',
+  'glass-edge',
 };
 
 /// Colour custom properties the package drops on purpose, each with its reason.
 const _skip = <String, String>{
-  'glass-bar-tint': 'glass*: no BackdropFilter in the package (cloudy ruling); task 4 owns the name',
-  'glass-tint': 'glass*: no BackdropFilter in the package',
-  'glass-blur': 'glass*: a blur radius, not a colour',
-  'glass-sat': 'glass*: a saturation, not a colour',
-  'glass-dim': 'glass*: re-floored panel text; no BackdropFilter',
-  'glass-danger': 'glass*: re-floored panel danger; no BackdropFilter',
-  'glass-danger-text':
-      'glass*: re-floored panel danger label; no BackdropFilter',
-  'glass-disabled': 'glass*: re-floored panel disabled; no BackdropFilter',
-  'glass-quiet': 'glass*: a color-mix over a glass panel; no BackdropFilter',
-  'glass-line':
-      'glass*: the accent line laid opaque on a glass panel; no BackdropFilter',
-  'glass-edge': 'glass*: a glass hairline; no BackdropFilter',
+  'glass-blur': 'a blur radius: the native glass material owns its blur',
+  'glass-sat': 'a saturation: the native glass material owns its saturation',
   'info': 'folds into the accent',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
   'elev-1':
@@ -352,6 +348,40 @@ String _colorExpr(String name, String raw) {
   return 'Color(0x${_alphaHex(o.a)}${_oklchToHex(o)})';
 }
 
+/// [name]'s value in [theme], following a whole-value `var(--x)` alias inside
+/// the same theme. A token [theme] leaves out keeps its [root] value, as the
+/// cascade resolves the light block over `:root`.
+String _resolve(
+  Map<String, String> theme,
+  String name,
+  Map<String, String> root,
+) {
+  var current = name;
+  for (var hops = 0; hops < 8; hops++) {
+    final raw = theme[current] ?? root[current];
+    if (raw == null) throw FormatException('tokens.css declares no --$current');
+    final alias = RegExp(r'^var\(--([\w-]+)\)$').firstMatch(raw.trim());
+    if (alias == null) return raw;
+    current = alias.group(1)!;
+  }
+  throw FormatException('--$name aliases more than 8 deep');
+}
+
+/// A `<n>%` share as its fraction, e.g. `16%` -> `0.16`.
+String _shareExpr(String name, String raw) {
+  final m = RegExp(r'^(\d*\.?\d+)%$').firstMatch(raw.trim());
+  if (m == null) throw FormatException('--$name is not a percentage: $raw');
+  return _dnum(double.parse(m.group(1)!) / 100);
+}
+
+/// A token the web holds at `transparent` until a glass surface sets it.
+String _transparentExpr(String name, String raw) {
+  if (raw.trim() != 'transparent') {
+    throw FormatException('--$name is not transparent: $raw');
+  }
+  return 'Color(0x00000000)';
+}
+
 /// The lit edge's painted sRGB level lift on the surface, measured on the red
 /// channel (the web's own painted-delta rule: 18 / 21 levels). Positive = a
 /// light lift, negative = a shade.
@@ -519,8 +549,8 @@ String emit(
   required String cursorPath,
   required String cursorSha,
 }) {
-  String dcolor(String name) => _colorExpr(name, d[name]!);
-  String lcolor(String name) => _colorExpr(name, l[name]!);
+  String dcolor(String name) => _colorExpr(name, _resolve(d, name, d));
+  String lcolor(String name) => _colorExpr(name, _resolve(l, name, d));
 
   final b = StringBuffer();
   b.writeln('// GENERATED FILE. Do not edit by hand.');
@@ -598,6 +628,17 @@ String emit(
     'litEdge2',
     'cardLine',
     'brandRing',
+    'glassBarTint',
+    'glassTint',
+    'glassDim',
+    'glassDanger',
+    'glassDangerText',
+    'glassDisabled',
+    'glassEdge',
+    'glassQuietShare',
+    'glassLineShare',
+    'tintGround',
+    'iconDim',
   ];
   for (final f in fields) {
     b.writeln('    required this.$f,');
@@ -688,37 +729,56 @@ String emit(
   b.writeln("  // The card's drawn line: a 1px hairline outside the box.");
   decl('BoxShadow', 'cardLine');
   b.writeln();
+  b.writeln(
+    '  // Glass (iOS and macOS 26+ chrome). The web material: the bar and panel',
+  );
+  b.writeln(
+    '  // tints and the edge, translucent; the re-floored text, danger and',
+  );
+  b.writeln(
+    '  // disabled steps a glass surface reads in place of text3/text4, danger,',
+  );
+  b.writeln(
+    "  // dangerText and textDisabled; the accent's share of the opaque quiet",
+  );
+  b.writeln('  // fill and accent line it mixes onto its own tone.');
+  for (final f in [
+    'glassBarTint',
+    'glassTint',
+    'glassDim',
+    'glassDanger',
+    'glassDangerText',
+    'glassDisabled',
+    'glassEdge',
+  ]) {
+    decl('Color', f);
+  }
+  decl('double', 'glassQuietShare');
+  decl('double', 'glassLineShare');
+  b.writeln(
+    "  // What a tint mixes onto: transparent, or a glass surface's own tone,",
+  );
+  b.writeln(
+    '  // so a tint inside glass is an opaque mix the backdrop cannot move.',
+  );
+  decl('Color', 'tintGround');
+  b.writeln("  // A dimmed icon's opacity on the surface it sits on.");
+  decl('double', 'iconDim');
+  b.writeln();
   _emitPaletteEquality(b, fields, types);
   b.writeln(
-    '  /// Overrides only the accent role (dynamic colour swaps it for a seed hue).',
+    '  /// This palette with the named fields replaced: dynamic colour swaps the',
+  );
+  b.writeln(
+    '  /// accent role for a seed hue, a glass surface re-floors its text steps.',
   );
   b.writeln('  CloudyPalette copyWith({');
-  for (final f in [
-    'accent',
-    'accentHover',
-    'accentPress',
-    'accentText',
-    'accentQuiet',
-    'accentLine',
-  ]) {
-    b.writeln('    Color? $f,');
+  for (final f in fields) {
+    b.writeln('    ${types[f]}? $f,');
   }
-  b.writeln('    BoxShadow? accentGlow,');
   b.writeln('  }) => CloudyPalette(');
   for (final f in fields) {
-    if ([
-      'accent',
-      'accentHover',
-      'accentPress',
-      'accentText',
-      'accentQuiet',
-      'accentLine',
-      'accentGlow',
-    ].contains(f)) {
-      b.writeln('      $f: $f ?? this.$f,');
-    } else {
-      b.writeln('      $f: $f,');
-    }
+    b.writeln('      $f: $f ?? this.$f,');
   }
   b.writeln('  );');
   b.writeln();
@@ -726,6 +786,7 @@ String emit(
     '  static CloudyPalette lerp(CloudyPalette a, CloudyPalette b, double t) {',
   );
   b.writeln('    Color c(Color x, Color y) => Color.lerp(x, y, t)!;');
+  b.writeln('    double d(double x, double y) => x + (y - x) * t;');
   b.writeln('    return CloudyPalette(');
   for (final f in fields) {
     if (f == 'accentGlow') {
@@ -757,6 +818,8 @@ String emit(
       b.writeln(
         '      cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,',
       );
+    } else if (types[f] == 'double') {
+      b.writeln('      $f: d(a.$f, b.$f),');
     } else {
       b.writeln('      $f: c(a.$f, b.$f),');
     }
@@ -820,6 +883,25 @@ String emit(
   b.writeln(
     '  cardLine: ${_cardLineExpr('card-line', d['card-line']!)}, // 1px drawn hairline outside the box',
   );
+  void glass(Map<String, String> theme, String iconDim) {
+    String color(String name) => _colorExpr(name, _resolve(theme, name, d));
+    String share(String name) => _shareExpr(name, _resolve(theme, name, d));
+    b.writeln('  glassBarTint: ${color('glass-bar-tint')},');
+    b.writeln('  glassTint: ${color('glass-tint')},');
+    b.writeln('  glassDim: ${color('glass-dim')},');
+    b.writeln('  glassDanger: ${color('glass-danger')},');
+    b.writeln('  glassDangerText: ${color('glass-danger-text')},');
+    b.writeln('  glassDisabled: ${color('glass-disabled')},');
+    b.writeln('  glassEdge: ${color('glass-edge')},');
+    b.writeln('  glassQuietShare: ${share('glass-quiet-share')},');
+    b.writeln('  glassLineShare: ${share('glass-line-share')},');
+    b.writeln(
+      '  tintGround: ${_transparentExpr('tint-ground', _resolve(theme, 'tint-ground', d))},',
+    );
+    b.writeln('  iconDim: CloudyIconDim.$iconDim,');
+  }
+
+  glass(d, 'dimDark');
   b.writeln(');');
   b.writeln();
 
@@ -878,6 +960,7 @@ String emit(
   b.writeln(
     '  cardLine: ${_cardLineExpr('card-line', l['card-line']!)}, // 1px drawn hairline outside the box',
   );
+  glass(l, 'dimLight');
   b.writeln(');');
   b.writeln();
 
@@ -976,6 +1059,24 @@ void _emitMix(StringBuffer b) {
   b.writeln('      dark ? p.well : p.surface1,');
   b.writeln('    );');
   b.writeln('  }');
+  b.writeln();
+  b.writeln(
+    '  // Inside a glass surface the quiet fill and the accent line mix opaque',
+  );
+  b.writeln(
+    "  // onto the surface's own tone, as the web glass block does: the fill in",
+  );
+  b.writeln(
+    '  // oklab, the line in sRGB. A translucent fill over glass composites twice',
+  );
+  b.writeln('  // and drifts with whatever passes behind it.');
+  b.writeln('  static Color glassQuiet(CloudyPalette p, Color ground) =>');
+  b.writeln('      _oklabMix(p.accent, ground, p.glassQuietShare);');
+  b.writeln();
+  b.writeln('  static Color glassLine(CloudyPalette p, Color ground) =>');
+  b.writeln(
+    '      Color.alphaBlend(p.accent.withValues(alpha: p.glassLineShare), ground);',
+  );
   b.writeln('}');
   b.writeln();
 }
@@ -1308,6 +1409,11 @@ void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('abstract final class CloudyIconDim {');
   b.writeln('  static const double dimDark = ${dim(d['icon-dim']!)};');
   b.writeln('  static const double dimLight = ${dim(l['icon-dim']!)};');
+  b.writeln(
+    "  // A glass surface's dim, both themes: components.css's glass block lifts",
+  );
+  b.writeln('  // it to hold the 3:1 graphics floor on the translucent panel.');
+  b.writeln('  static const double glass = 0.9;');
   b.writeln('}');
   b.writeln();
 }
@@ -1325,8 +1431,10 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   );
   b.writeln('Color cloudyOklchToColor(double l, double c, double h) {');
   b.writeln('  final rad = h * math.pi / 180;');
-  b.writeln('  final a = c * math.cos(rad);');
-  b.writeln('  final bb = c * math.sin(rad);');
+  b.writeln('  return _oklabToColor(l, c * math.cos(rad), c * math.sin(rad));');
+  b.writeln('}');
+  b.writeln();
+  b.writeln('Color _oklabToColor(double l, double a, double bb) {');
   b.writeln('  final lp = l + 0.3963377774 * a + 0.2158037573 * bb;');
   b.writeln('  final mp = l - 0.1055613458 * a - 0.0638541728 * bb;');
   b.writeln('  final sp = l - 0.0894841775 * a - 1.2914855480 * bb;');
@@ -1365,6 +1473,11 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// space with it (dynamic_color exposes a CAM16 hue, a different scale).',
   );
   b.writeln('double cloudyColorHue(Color color) {');
+  b.writeln('  final (_, a, bb) = _colorToOklab(color);');
+  b.writeln('  return math.atan2(bb, a) * 180 / math.pi;');
+  b.writeln('}');
+  b.writeln();
+  b.writeln('(double, double, double) _colorToOklab(Color color) {');
   b.writeln('  final r = _linearize(color.r);');
   b.writeln('  final g = _linearize(color.g);');
   b.writeln('  final b = _linearize(color.b);');
@@ -1380,13 +1493,24 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('  final lp = math.pow(l, 1 / 3);');
   b.writeln('  final mp = math.pow(m, 1 / 3);');
   b.writeln('  final sp = math.pow(s, 1 / 3);');
+  b.writeln('  return (');
+  b.writeln('    0.2104542553 * lp + 0.793617785 * mp - 0.0040720468 * sp,');
+  b.writeln('    1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp,');
+  b.writeln('    0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp,');
+  b.writeln('  );');
+  b.writeln('}');
+  b.writeln();
   b.writeln(
-    '  final a = 1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp;',
+    '/// CSS `color-mix(in oklab, x share, y)` for two opaque colours.',
   );
-  b.writeln(
-    '  final bb = 0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp;',
-  );
-  b.writeln('  return math.atan2(bb, a) * 180 / math.pi;');
+  b.writeln('Color _oklabMix(Color x, Color y, double share) {');
+  b.writeln('  final (xl, xa, xb) = _colorToOklab(x);');
+  b.writeln('  final (yl, ya, yb) = _colorToOklab(y);');
+  b.writeln('  return _oklabToColor(');
+  b.writeln('    yl + (xl - yl) * share,');
+  b.writeln('    ya + (xa - ya) * share,');
+  b.writeln('    yb + (xb - yb) * share,');
+  b.writeln('  );');
   b.writeln('}');
   b.writeln();
   b.writeln('double _linearize(double v) =>');

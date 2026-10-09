@@ -22,6 +22,16 @@
 // 154.0.8037.97, and match the standard route:
 //   mocha cursor-comet #68BBEF, mocha cursor-halo-ink #ADDFFF,
 //   latte cursor-comet #006BA4, latte cursor-halo-ink #B0E2FF
+// The glass colours were read back the same way, Chrome 154.0.0.0 headless
+// (the alpha tokens read opaque, their alpha hand-converted: 0.90 x 255 =
+// 229.5 -> 0xE6, 0.86 -> 219.3 -> 0xDB, 0.93 -> 237.15 -> 0xED, 0.10 -> 25.5
+// -> 0x1A, 0.12 -> 30.6 -> 0x1F), and match the standard route:
+//   mocha glass-bar-tint #20222E, glass-tint #2B2D3A, glass-dim #B9BCD1,
+//   glass-danger #FFA3AD, glass-danger-text #FFB0BA, glass-disabled #9A9DB1,
+//   glass-edge #FFFFFF; latte glass-bar-tint #EFF0F4, glass-tint #FDFDFF,
+//   glass-dim #60636E, glass-danger (= --danger) #BD1F44, glass-danger-text
+//   (= --danger-text) #A80034, glass-disabled (= --text-disabled) #777A84,
+//   glass-edge #505466
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -65,6 +75,19 @@ void main() {
     ('litEdge2', cloudyMocha.litEdge2.top.color, const Color(0x1AFFFFFF)),
     ('cardLine', cloudyMocha.cardLine.color, const Color(0xFF5A5C70)),
     ('brandRing', cloudyMocha.brandRing, const Color(0xFFE095C7)),
+    ('glassBarTint', cloudyMocha.glassBarTint, const Color(0xE620222E)),
+    ('glassTint', cloudyMocha.glassTint, const Color(0xDB2B2D3A)),
+    ('glassDim', cloudyMocha.glassDim, const Color(0xFFB9BCD1)),
+    ('glassDanger', cloudyMocha.glassDanger, const Color(0xFFFFA3AD)),
+    ('glassDangerText', cloudyMocha.glassDangerText, const Color(0xFFFFB0BA)),
+    ('glassDisabled', cloudyMocha.glassDisabled, const Color(0xFF9A9DB1)),
+    ('glassEdge', cloudyMocha.glassEdge, const Color(0x1AFFFFFF)),
+    // tokens.css `--glass-quiet-share: 16%`, `--glass-line-share: 38%`.
+    ('glassQuietShare', cloudyMocha.glassQuietShare, 0.16),
+    ('glassLineShare', cloudyMocha.glassLineShare, 0.38),
+    // `--tint-ground: transparent`; `--icon-dim: 0.7`.
+    ('tintGround', cloudyMocha.tintGround, const Color(0x00000000)),
+    ('iconDim', cloudyMocha.iconDim, 0.7),
   ];
   for (final (name, actual, expected) in mocha) {
     test('mocha $name', () => expect(actual, expected));
@@ -193,6 +216,19 @@ void main() {
     ('litEdge2', cloudyLatte.litEdge2.bottom.color, const Color(0x256C7184)),
     ('cardLine', cloudyLatte.cardLine.color, const Color(0xFFA1A4B2)),
     ('brandRing', cloudyLatte.brandRing, const Color(0xFFA54C8B)),
+    ('glassBarTint', cloudyLatte.glassBarTint, const Color(0xEDEFF0F4)),
+    ('glassTint', cloudyLatte.glassTint, const Color(0xE6FDFDFF)),
+    ('glassDim', cloudyLatte.glassDim, const Color(0xFF60636E)),
+    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFBD1F44)),
+    ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFFA80034)),
+    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF777A84)),
+    ('glassEdge', cloudyLatte.glassEdge, const Color(0x1F505466)),
+    // tokens.css light block `--glass-quiet-share: 12%`, `--glass-line-share:
+    // 34%`; `--tint-ground` is the :root `transparent`; `--icon-dim: 0.90`.
+    ('glassQuietShare', cloudyLatte.glassQuietShare, 0.12),
+    ('glassLineShare', cloudyLatte.glassLineShare, 0.34),
+    ('tintGround', cloudyLatte.tintGround, const Color(0x00000000)),
+    ('iconDim', cloudyLatte.iconDim, 0.9),
   ];
   for (final (name, actual, expected) in latte) {
     test('latte $name', () => expect(actual, expected));
@@ -351,6 +387,70 @@ void main() {
     expect(CloudyIconDim.dimLight, 0.9);
   });
 
+  test('a glass surface dims icons at the glass block value', () {
+    // components.css glass block: `--icon-dim: 0.90;`.
+    expect(CloudyIconDim.glass, 0.9);
+  });
+
+  test('the glass quiet fill and accent line mix opaque onto the ground', () {
+    // Hand-computed off the painted hexes (an independent python of the
+    // web's color-mix(): oklab for the fill, sRGB for the line). Chrome 154's
+    // readback of the web expressions on the unclipped oklch values agrees
+    // on dark within a level (mocha quiet on the bar #2C3749, line on the bar
+    // #3C5C77) and sits up to 14 levels off on light, where the web mixes the
+    // out-of-gamut accent before clipping: latte quiet on the bar #D5E2EE,
+    // on the panel #E1EEF8, line on the bar #90C8E0, on the panel #99D1E7.
+    final cases = <(String, Color, Color)>[
+      (
+        'mocha quiet bar',
+        CloudyMix.glassQuiet(cloudyMocha, cloudyMocha.bg),
+        const Color(0xFF2C3849),
+      ),
+      (
+        'mocha quiet panel',
+        CloudyMix.glassQuiet(cloudyMocha, cloudyMocha.surface1),
+        const Color(0xFF364154),
+      ),
+      (
+        'mocha line bar',
+        CloudyMix.glassLine(cloudyMocha, cloudyMocha.bg),
+        const Color(0xFF3B5C77),
+      ),
+      (
+        'mocha line panel',
+        CloudyMix.glassLine(cloudyMocha, cloudyMocha.surface1),
+        const Color(0xFF42637F),
+      ),
+      (
+        'latte quiet bar',
+        CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.bg),
+        const Color(0xFFD7E2EE),
+      ),
+      (
+        'latte quiet panel',
+        CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.surface1),
+        const Color(0xFFE3EDF7),
+      ),
+      (
+        'latte line bar',
+        CloudyMix.glassLine(cloudyLatte, cloudyLatte.bg),
+        const Color(0xFF9EC8E0),
+      ),
+      (
+        'latte line panel',
+        CloudyMix.glassLine(cloudyLatte, cloudyLatte.surface1),
+        const Color(0xFFA7D0E7),
+      ),
+    ];
+    for (final (name, actual, expected) in cases) {
+      expect(
+        actual.toARGB32().toRadixString(16),
+        expected.toARGB32().toRadixString(16),
+        reason: name,
+      );
+    }
+  });
+
   test('the page column is the web --page-w', () {
     // tokens.css `--page-w: 1200px`.
     expect(CloudyLayout.pageW, 1200);
@@ -387,11 +487,10 @@ void main() {
     expect(curve.transform(0.26), closeTo(0.759676, 1e-4));
   });
 
-  test('no glass / retired on-colour identifiers survive', () {
+  test('no BackdropFilter / retired on-colour identifiers survive', () {
     for (final path in ['lib/src/tokens.dart', 'lib/src/theme.dart']) {
       final src = File(path).readAsStringSync().toLowerCase();
       for (final banned in [
-        'glass',
         'onsuccess',
         'onwarning',
         'onaccent2',

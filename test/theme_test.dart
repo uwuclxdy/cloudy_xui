@@ -443,6 +443,39 @@ void main() {
       );
     });
 
+    test('copyWith replaces only the fields it names', () {
+      expect(cloudyMocha.copyWith(), cloudyMocha);
+      final dimmed = cloudyMocha.copyWith(
+        text3: cloudyMocha.glassDim,
+        iconDim: CloudyIconDim.glass,
+      );
+      expect(dimmed.text3, cloudyMocha.glassDim);
+      expect(dimmed.iconDim, CloudyIconDim.glass);
+      expect(
+        dimmed.copyWith(text3: cloudyMocha.text3, iconDim: cloudyMocha.iconDim),
+        cloudyMocha,
+      );
+    });
+
+    test('the glass colour and share fields enter equality and lerp', () {
+      expect(
+        _withLists(cloudyMocha, glassEdge: const Color(0x1BFFFFFF)),
+        isNot(cloudyMocha),
+      );
+      expect(
+        _withLists(cloudyMocha, glassQuietShare: 0.17),
+        isNot(cloudyMocha),
+      );
+      final mid = CloudyPalette.lerp(cloudyMocha, cloudyLatte, 0.5);
+      // Halfway between the web's dark and light values: (16 + 12) / 2 %,
+      // (38 + 34) / 2 %, (0.7 + 0.9) / 2.
+      expect(mid.glassQuietShare, closeTo(0.14, 1e-9));
+      expect(mid.glassLineShare, closeTo(0.36, 1e-9));
+      expect(mid.iconDim, closeTo(0.8, 1e-9));
+      // glassDim 0xFFB9BCD1 -> 0xFF60636E: each channel halfway, rounded.
+      expect(mid.glassDim.toARGB32(), 0xFF8D90A0);
+    });
+
     testWidgets('CloudyThemeBuilder rebuilt at a wallpaper hue is equal', (
       tester,
     ) async {
@@ -518,6 +551,8 @@ CloudyPalette _withLists(
   CloudyPalette p, {
   List<BoxShadow>? elev1,
   List<Color>? chartSeries,
+  Color? glassEdge,
+  double? glassQuietShare,
 }) => CloudyPalette(
   well: p.well,
   bg: p.bg,
@@ -558,4 +593,15 @@ CloudyPalette _withLists(
   litEdge2: p.litEdge2,
   cardLine: p.cardLine,
   brandRing: p.brandRing,
+  glassBarTint: p.glassBarTint,
+  glassTint: p.glassTint,
+  glassDim: p.glassDim,
+  glassDanger: p.glassDanger,
+  glassDangerText: p.glassDangerText,
+  glassDisabled: p.glassDisabled,
+  glassEdge: glassEdge ?? p.glassEdge,
+  glassQuietShare: glassQuietShare ?? p.glassQuietShare,
+  glassLineShare: p.glassLineShare,
+  tintGround: p.tintGround,
+  iconDim: p.iconDim,
 );

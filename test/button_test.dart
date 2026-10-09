@@ -73,6 +73,17 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   litEdge2: cloudyLatte.litEdge2,
   cardLine: cloudyLatte.cardLine,
   brandRing: cloudyLatte.brandRing,
+  glassBarTint: cloudyLatte.glassBarTint,
+  glassTint: cloudyLatte.glassTint,
+  glassDim: cloudyLatte.glassDim,
+  glassDanger: cloudyLatte.glassDanger,
+  glassDangerText: cloudyLatte.glassDangerText,
+  glassDisabled: cloudyLatte.glassDisabled,
+  glassEdge: cloudyLatte.glassEdge,
+  glassQuietShare: cloudyLatte.glassQuietShare,
+  glassLineShare: cloudyLatte.glassLineShare,
+  tintGround: cloudyLatte.tintGround,
+  iconDim: cloudyLatte.iconDim,
 );
 
 Matrix4 _transform(WidgetTester tester) {

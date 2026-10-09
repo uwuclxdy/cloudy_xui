@@ -56,6 +56,17 @@ class CloudyPalette {
     required this.litEdge2,
     required this.cardLine,
     required this.brandRing,
+    required this.glassBarTint,
+    required this.glassTint,
+    required this.glassDim,
+    required this.glassDanger,
+    required this.glassDangerText,
+    required this.glassDisabled,
+    required this.glassEdge,
+    required this.glassQuietShare,
+    required this.glassLineShare,
+    required this.tintGround,
+    required this.iconDim,
   });
 
   // Surface tones. Dark: well < bg < surface1 < surface2 < surface3.
@@ -124,6 +135,26 @@ class CloudyPalette {
   // The card's drawn line: a 1px hairline outside the box.
   final BoxShadow cardLine;
 
+  // Glass (iOS and macOS 26+ chrome). The web material: the bar and panel
+  // tints and the edge, translucent; the re-floored text, danger and
+  // disabled steps a glass surface reads in place of text3/text4, danger,
+  // dangerText and textDisabled; the accent's share of the opaque quiet
+  // fill and accent line it mixes onto its own tone.
+  final Color glassBarTint;
+  final Color glassTint;
+  final Color glassDim;
+  final Color glassDanger;
+  final Color glassDangerText;
+  final Color glassDisabled;
+  final Color glassEdge;
+  final double glassQuietShare;
+  final double glassLineShare;
+  // What a tint mixes onto: transparent, or a glass surface's own tone,
+  // so a tint inside glass is an opaque mix the backdrop cannot move.
+  final Color tintGround;
+  // A dimmed icon's opacity on the surface it sits on.
+  final double iconDim;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -166,7 +197,18 @@ class CloudyPalette {
         other.litEdge == litEdge &&
         other.litEdge2 == litEdge2 &&
         other.cardLine == cardLine &&
-        other.brandRing == brandRing;
+        other.brandRing == brandRing &&
+        other.glassBarTint == glassBarTint &&
+        other.glassTint == glassTint &&
+        other.glassDim == glassDim &&
+        other.glassDanger == glassDanger &&
+        other.glassDangerText == glassDangerText &&
+        other.glassDisabled == glassDisabled &&
+        other.glassEdge == glassEdge &&
+        other.glassQuietShare == glassQuietShare &&
+        other.glassLineShare == glassLineShare &&
+        other.tintGround == tintGround &&
+        other.iconDim == iconDim;
   }
 
   @override
@@ -210,10 +252,38 @@ class CloudyPalette {
     litEdge2,
     cardLine,
     brandRing,
+    glassBarTint,
+    glassTint,
+    glassDim,
+    glassDanger,
+    glassDangerText,
+    glassDisabled,
+    glassEdge,
+    glassQuietShare,
+    glassLineShare,
+    tintGround,
+    iconDim,
   ]);
 
-  /// Overrides only the accent role (dynamic colour swaps it for a seed hue).
+  /// This palette with the named fields replaced: dynamic colour swaps the
+  /// accent role for a seed hue, a glass surface re-floors its text steps.
   CloudyPalette copyWith({
+    Color? well,
+    Color? bg,
+    Color? surface1,
+    Color? surface2,
+    Color? surface3,
+    Color? line,
+    Color? lineSoft,
+    Color? text,
+    Color? text2,
+    Color? text3,
+    Color? text4,
+    Color? textPlaceholder,
+    Color? textDisabled,
+    Color? skyPeak,
+    Color? skyMid,
+    Color? bandAccent,
     Color? accent,
     Color? accentHover,
     Color? accentPress,
@@ -221,23 +291,50 @@ class CloudyPalette {
     Color? accentQuiet,
     Color? accentLine,
     BoxShadow? accentGlow,
+    Color? onAccent,
+    Color? accent2,
+    Color? success,
+    Color? warning,
+    Color? danger,
+    Color? dangerText,
+    Color? onDanger,
+    List<Color>? chartSeries,
+    Color? backdrop,
+    List<BoxShadow>? elev1,
+    List<BoxShadow>? elev2,
+    List<BoxShadow>? elevFloat,
+    Border? litEdge,
+    Border? litEdge2,
+    BoxShadow? cardLine,
+    Color? brandRing,
+    Color? glassBarTint,
+    Color? glassTint,
+    Color? glassDim,
+    Color? glassDanger,
+    Color? glassDangerText,
+    Color? glassDisabled,
+    Color? glassEdge,
+    double? glassQuietShare,
+    double? glassLineShare,
+    Color? tintGround,
+    double? iconDim,
   }) => CloudyPalette(
-    well: well,
-    bg: bg,
-    surface1: surface1,
-    surface2: surface2,
-    surface3: surface3,
-    line: line,
-    lineSoft: lineSoft,
-    text: text,
-    text2: text2,
-    text3: text3,
-    text4: text4,
-    textPlaceholder: textPlaceholder,
-    textDisabled: textDisabled,
-    skyPeak: skyPeak,
-    skyMid: skyMid,
-    bandAccent: bandAccent,
+    well: well ?? this.well,
+    bg: bg ?? this.bg,
+    surface1: surface1 ?? this.surface1,
+    surface2: surface2 ?? this.surface2,
+    surface3: surface3 ?? this.surface3,
+    line: line ?? this.line,
+    lineSoft: lineSoft ?? this.lineSoft,
+    text: text ?? this.text,
+    text2: text2 ?? this.text2,
+    text3: text3 ?? this.text3,
+    text4: text4 ?? this.text4,
+    textPlaceholder: textPlaceholder ?? this.textPlaceholder,
+    textDisabled: textDisabled ?? this.textDisabled,
+    skyPeak: skyPeak ?? this.skyPeak,
+    skyMid: skyMid ?? this.skyMid,
+    bandAccent: bandAccent ?? this.bandAccent,
     accent: accent ?? this.accent,
     accentHover: accentHover ?? this.accentHover,
     accentPress: accentPress ?? this.accentPress,
@@ -245,26 +342,38 @@ class CloudyPalette {
     accentQuiet: accentQuiet ?? this.accentQuiet,
     accentLine: accentLine ?? this.accentLine,
     accentGlow: accentGlow ?? this.accentGlow,
-    onAccent: onAccent,
-    accent2: accent2,
-    success: success,
-    warning: warning,
-    danger: danger,
-    dangerText: dangerText,
-    onDanger: onDanger,
-    chartSeries: chartSeries,
-    backdrop: backdrop,
-    elev1: elev1,
-    elev2: elev2,
-    elevFloat: elevFloat,
-    litEdge: litEdge,
-    litEdge2: litEdge2,
-    cardLine: cardLine,
-    brandRing: brandRing,
+    onAccent: onAccent ?? this.onAccent,
+    accent2: accent2 ?? this.accent2,
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    danger: danger ?? this.danger,
+    dangerText: dangerText ?? this.dangerText,
+    onDanger: onDanger ?? this.onDanger,
+    chartSeries: chartSeries ?? this.chartSeries,
+    backdrop: backdrop ?? this.backdrop,
+    elev1: elev1 ?? this.elev1,
+    elev2: elev2 ?? this.elev2,
+    elevFloat: elevFloat ?? this.elevFloat,
+    litEdge: litEdge ?? this.litEdge,
+    litEdge2: litEdge2 ?? this.litEdge2,
+    cardLine: cardLine ?? this.cardLine,
+    brandRing: brandRing ?? this.brandRing,
+    glassBarTint: glassBarTint ?? this.glassBarTint,
+    glassTint: glassTint ?? this.glassTint,
+    glassDim: glassDim ?? this.glassDim,
+    glassDanger: glassDanger ?? this.glassDanger,
+    glassDangerText: glassDangerText ?? this.glassDangerText,
+    glassDisabled: glassDisabled ?? this.glassDisabled,
+    glassEdge: glassEdge ?? this.glassEdge,
+    glassQuietShare: glassQuietShare ?? this.glassQuietShare,
+    glassLineShare: glassLineShare ?? this.glassLineShare,
+    tintGround: tintGround ?? this.tintGround,
+    iconDim: iconDim ?? this.iconDim,
   );
 
   static CloudyPalette lerp(CloudyPalette a, CloudyPalette b, double t) {
     Color c(Color x, Color y) => Color.lerp(x, y, t)!;
+    double d(double x, double y) => x + (y - x) * t;
     return CloudyPalette(
       well: c(a.well, b.well),
       bg: c(a.bg, b.bg),
@@ -311,6 +420,17 @@ class CloudyPalette {
       litEdge2: b.litEdge2,
       cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,
       brandRing: c(a.brandRing, b.brandRing),
+      glassBarTint: c(a.glassBarTint, b.glassBarTint),
+      glassTint: c(a.glassTint, b.glassTint),
+      glassDim: c(a.glassDim, b.glassDim),
+      glassDanger: c(a.glassDanger, b.glassDanger),
+      glassDangerText: c(a.glassDangerText, b.glassDangerText),
+      glassDisabled: c(a.glassDisabled, b.glassDisabled),
+      glassEdge: c(a.glassEdge, b.glassEdge),
+      glassQuietShare: d(a.glassQuietShare, b.glassQuietShare),
+      glassLineShare: d(a.glassLineShare, b.glassLineShare),
+      tintGround: c(a.tintGround, b.tintGround),
+      iconDim: d(a.iconDim, b.iconDim),
     );
   }
 }
@@ -425,6 +545,17 @@ const CloudyPalette cloudyMocha = CloudyPalette(
     color: Color(0xFF5A5C70),
     spreadRadius: 1,
   ), // 1px drawn hairline outside the box
+  glassBarTint: Color(0xE620222E),
+  glassTint: Color(0xDB2B2D3A),
+  glassDim: Color(0xFFB9BCD1),
+  glassDanger: Color(0xFFFFA3AD),
+  glassDangerText: Color(0xFFFFB0BA),
+  glassDisabled: Color(0xFF9A9DB1),
+  glassEdge: Color(0x1AFFFFFF),
+  glassQuietShare: 0.16,
+  glassLineShare: 0.38,
+  tintGround: Color(0x00000000),
+  iconDim: CloudyIconDim.dimDark,
 );
 
 /// Light mode (Latte). Primary darkens; pressed tones go down, not up.
@@ -537,6 +668,17 @@ const CloudyPalette cloudyLatte = CloudyPalette(
     color: Color(0xFFA1A4B2),
     spreadRadius: 1,
   ), // 1px drawn hairline outside the box
+  glassBarTint: Color(0xEDEFF0F4),
+  glassTint: Color(0xE6FDFDFF),
+  glassDim: Color(0xFF60636E),
+  glassDanger: Color(0xFFBD1F44),
+  glassDangerText: Color(0xFFA80034),
+  glassDisabled: Color(0xFF777A84),
+  glassEdge: Color(0x1F505466),
+  glassQuietShare: 0.12,
+  glassLineShare: 0.34,
+  tintGround: Color(0x00000000),
+  iconDim: CloudyIconDim.dimLight,
 );
 
 /// Status and selection mixes. Raw status colours fail 4.5:1 on their own
@@ -566,6 +708,16 @@ abstract final class CloudyMix {
       dark ? p.well : p.surface1,
     );
   }
+
+  // Inside a glass surface the quiet fill and the accent line mix opaque
+  // onto the surface's own tone, as the web glass block does: the fill in
+  // oklab, the line in sRGB. A translucent fill over glass composites twice
+  // and drifts with whatever passes behind it.
+  static Color glassQuiet(CloudyPalette p, Color ground) =>
+      _oklabMix(p.accent, ground, p.glassQuietShare);
+
+  static Color glassLine(CloudyPalette p, Color ground) =>
+      Color.alphaBlend(p.accent.withValues(alpha: p.glassLineShare), ground);
 }
 
 /// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,
@@ -925,14 +1077,19 @@ class _LinearCurve extends Curve {
 abstract final class CloudyIconDim {
   static const double dimDark = 0.7;
   static const double dimLight = 0.9;
+  // A glass surface's dim, both themes: components.css's glass block lifts
+  // it to hold the 3:1 graphics floor on the translucent panel.
+  static const double glass = 0.9;
 }
 
 /// oklch -> sRGB with a per-channel clip, the conversion the generator
 /// uses for every token (matches a headless Chrome canvas readback).
 Color cloudyOklchToColor(double l, double c, double h) {
   final rad = h * math.pi / 180;
-  final a = c * math.cos(rad);
-  final bb = c * math.sin(rad);
+  return _oklabToColor(l, c * math.cos(rad), c * math.sin(rad));
+}
+
+Color _oklabToColor(double l, double a, double bb) {
   final lp = l + 0.3963377774 * a + 0.2158037573 * bb;
   final mp = l - 0.1055613458 * a - 0.0638541728 * bb;
   final sp = l - 0.0894841775 * a - 1.2914855480 * bb;
@@ -957,6 +1114,11 @@ int _srgbLevel(double lin) {
 /// dynamic-colour switch reads the wallpaper's hue in the accent's oklch
 /// space with it (dynamic_color exposes a CAM16 hue, a different scale).
 double cloudyColorHue(Color color) {
+  final (_, a, bb) = _colorToOklab(color);
+  return math.atan2(bb, a) * 180 / math.pi;
+}
+
+(double, double, double) _colorToOklab(Color color) {
   final r = _linearize(color.r);
   final g = _linearize(color.g);
   final b = _linearize(color.b);
@@ -966,9 +1128,22 @@ double cloudyColorHue(Color color) {
   final lp = math.pow(l, 1 / 3);
   final mp = math.pow(m, 1 / 3);
   final sp = math.pow(s, 1 / 3);
-  final a = 1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp;
-  final bb = 0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp;
-  return math.atan2(bb, a) * 180 / math.pi;
+  return (
+    0.2104542553 * lp + 0.793617785 * mp - 0.0040720468 * sp,
+    1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp,
+    0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp,
+  );
+}
+
+/// CSS `color-mix(in oklab, x share, y)` for two opaque colours.
+Color _oklabMix(Color x, Color y, double share) {
+  final (xl, xa, xb) = _colorToOklab(x);
+  final (yl, ya, yb) = _colorToOklab(y);
+  return _oklabToColor(
+    yl + (xl - yl) * share,
+    ya + (xa - ya) * share,
+    yb + (xb - yb) * share,
+  );
 }
 
 double _linearize(double v) =>
