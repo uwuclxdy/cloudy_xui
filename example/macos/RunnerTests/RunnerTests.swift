@@ -27,4 +27,33 @@ class RunnerTests: XCTestCase {
     waitForExpectations(timeout: 1)
   }
 
+  func testParsePanesRejectsNonFiniteGeometry() {
+    let pane: [String: Any] = [
+      "id": 0, "x": 16.0, "y": 8.0, "w": 44.0, "h": 44.0, "shape": "capsule", "radius": 22.0,
+      "tint": NSNull(), "interactive": true,
+    ]
+    guard case .panes(let spacing, let panes) = parsePanes(["spacing": 0.0, "panes": [pane]]) else {
+      return XCTFail("a well-formed pane list was refused")
+    }
+    XCTAssertEqual(spacing, 0)
+    XCTAssertEqual(panes.map(\.radius), [22])
+    var nanRadius = pane
+    nanRadius["radius"] = Double.nan
+    guard case .invalid(let paneError) = parsePanes(["spacing": 0.0, "panes": [nanRadius]]) else {
+      return XCTFail("a NaN radius was accepted")
+    }
+    XCTAssertEqual(paneError.code, "bad-pane")
+    var infiniteWidth = pane
+    infiniteWidth["w"] = Double.infinity
+    guard case .invalid(let widthError) = parsePanes(["spacing": 0.0, "panes": [infiniteWidth]]) else {
+      return XCTFail("an infinite width was accepted")
+    }
+    XCTAssertEqual(widthError.code, "bad-pane")
+    guard case .invalid(let spacingError) = parsePanes(["spacing": Double.infinity, "panes": [pane]])
+    else {
+      return XCTFail("an infinite spacing was accepted")
+    }
+    XCTAssertEqual(spacingError.code, "bad-panes")
+  }
+
 }

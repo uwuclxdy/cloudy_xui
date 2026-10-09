@@ -79,71 +79,97 @@ ThemeData buildCloudyTheme({
     focusColor: Colors.transparent,
     // The web's `.icon` base, so a bare CloudyIcon sits on the ladder.
     iconTheme: IconThemeData(color: p.text3, size: 16),
-    textSelectionTheme: TextSelectionThemeData(
-      cursorColor: p.text,
-      selectionColor: p.accentQuiet,
-      selectionHandleColor: p.accent,
-    ),
+    textSelectionTheme: _selection(p),
     // A bare TextField reaches the family's colours through this theme but not
     // its 36/44px ladder or 3px halo (geometry InputDecorationTheme cannot
     // express); the CloudyInput widget paints those itself.
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: p.well,
-      hintStyle: CloudyType.base.copyWith(
-        height: 1.4,
-        color: p.textPlaceholder,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
-      border: OutlineInputBorder(
-        borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.line),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.line),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.accent),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.danger),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: CloudyRadii.all,
-        borderSide: BorderSide(color: p.danger),
-      ),
-    ),
+    inputDecorationTheme: _inputDecoration(p),
     // A raw SnackBar wears the toast's tone and corners; CloudyToast is the
     // toast, with its float shadow and timing.
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: p.surface1,
-      elevation: 0,
-      contentTextStyle: CloudyType.base.copyWith(color: p.text),
-      shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
-    ),
+    snackBarTheme: _snackBar(p),
     // Dialogs and sheets: raised tone, r3 corners, no Material shadow.
-    dialogTheme: DialogThemeData(
-      backgroundColor: p.surface1,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR3),
-    ),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: p.surface1,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(CloudyRadii.r3),
-        ),
-      ),
-    ),
+    dialogTheme: _dialog(p),
+    bottomSheetTheme: _bottomSheet(p),
   );
 }
+
+/// [ambient] with every colour [buildCloudyTheme] takes from the palette
+/// re-derived from [p], so a subtree on another palette (a glass surface's
+/// re-floor) keeps the rest of the app's theme: its platform, its own
+/// extensions, its density.
+ThemeData cloudyThemeWithPalette(ThemeData ambient, CloudyPalette p) =>
+    ambient.copyWith(
+      colorScheme: _scheme(p, ambient.brightness),
+      // Keyed by type, the later CloudyTokens replaces the ambient one.
+      extensions: ambient.extensions.values.followedBy([CloudyTokens(p)]),
+      textTheme: ambient.textTheme.merge(_textTheme(p)),
+      scaffoldBackgroundColor: p.bg,
+      canvasColor: p.bg,
+      dividerColor: p.line,
+      iconTheme: ambient.iconTheme.copyWith(color: p.text3),
+      textSelectionTheme: _selection(p),
+      inputDecorationTheme: _inputDecoration(p),
+      snackBarTheme: _snackBar(p),
+      dialogTheme: _dialog(p),
+      bottomSheetTheme: _bottomSheet(p),
+    );
+
+TextSelectionThemeData _selection(CloudyPalette p) => TextSelectionThemeData(
+  cursorColor: p.text,
+  selectionColor: p.accentQuiet,
+  selectionHandleColor: p.accent,
+);
+
+InputDecorationTheme _inputDecoration(CloudyPalette p) => InputDecorationTheme(
+  filled: true,
+  fillColor: p.well,
+  hintStyle: CloudyType.base.copyWith(height: 1.4, color: p.textPlaceholder),
+  contentPadding: const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
+  border: OutlineInputBorder(
+    borderRadius: CloudyRadii.all,
+    borderSide: BorderSide(color: p.line),
+  ),
+  enabledBorder: OutlineInputBorder(
+    borderRadius: CloudyRadii.all,
+    borderSide: BorderSide(color: p.line),
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: CloudyRadii.all,
+    borderSide: BorderSide(color: p.accent),
+  ),
+  errorBorder: OutlineInputBorder(
+    borderRadius: CloudyRadii.all,
+    borderSide: BorderSide(color: p.danger),
+  ),
+  focusedErrorBorder: OutlineInputBorder(
+    borderRadius: CloudyRadii.all,
+    borderSide: BorderSide(color: p.danger),
+  ),
+);
+
+SnackBarThemeData _snackBar(CloudyPalette p) => SnackBarThemeData(
+  behavior: SnackBarBehavior.floating,
+  backgroundColor: p.surface1,
+  elevation: 0,
+  contentTextStyle: CloudyType.base.copyWith(color: p.text),
+  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
+);
+
+DialogThemeData _dialog(CloudyPalette p) => DialogThemeData(
+  backgroundColor: p.surface1,
+  surfaceTintColor: Colors.transparent,
+  elevation: 0,
+  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR3),
+);
+
+BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
+  backgroundColor: p.surface1,
+  surfaceTintColor: Colors.transparent,
+  elevation: 0,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(CloudyRadii.r3)),
+  ),
+);
 
 /// Re-derives the accent role at [hue] (an oklch hue in degrees) with the
 /// web's own oklch chroma per tier, through the generator's clip conversion.

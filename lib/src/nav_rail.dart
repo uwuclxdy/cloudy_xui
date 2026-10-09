@@ -209,9 +209,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final dim = Theme.of(context).brightness == Brightness.dark
-        ? CloudyIconDim.dimDark
-        : CloudyIconDim.dimLight;
+    final dim = p.iconDim;
     final rowHeight = _coarse(context) ? CloudyControls.minTarget : _rowHeight;
     return AnimatedBuilder(
       animation: Listenable.merge([_fold, _fade]),
