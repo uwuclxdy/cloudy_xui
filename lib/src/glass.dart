@@ -261,16 +261,61 @@ CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) => p.copyWith(
   glassGround: ground,
 );
 
+/// Whether [context] paints inside a [CloudyGlassHost]'s surface: a host
+/// above it in the element tree holds it, unless an [OverlayPortal] between
+/// the two lifts it into an [Overlay] that sits above that host (a panel
+/// opened from a glass bar inherits the bar's scope but paints beside it).
+bool cloudyGlassNested(BuildContext context) {
+  final chain = <Element>[context as Element];
+  context.visitAncestorElements((element) {
+    chain.add(element);
+    return true;
+  });
+  var i = 1;
+  while (i < chain.length) {
+    final widget = chain[i].widget;
+    if (widget is _GlassHostScope) return true;
+    // The portal's render widget holds two children: the regular one with
+    // no slot, the overlay child slotted at its overlay location. Coming up
+    // from the overlay child, every host short of the target Overlay is
+    // painted beside, not around.
+    if (widget is OverlayPortal && i >= 2 && chain[i - 2].slot != null) {
+      final root = widget.overlayLocation == OverlayChildLocation.rootOverlay;
+      var target = -1;
+      for (var j = i + 1; j < chain.length; j++) {
+        if (chain[j].widget is! Overlay) continue;
+        target = j;
+        if (!root) break;
+      }
+      if (target < 0) return false;
+      i = target + 1;
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
 /// One native glass container: every [CloudyGlassPane] below it becomes one
 /// glass child of a single platform view, grouped with [spacing]. Off glass
-/// it adds nothing and each pane paints its tonal surface.
+/// it adds nothing and each pane paints its tonal surface; its content
+/// takes the host's own constraints either way.
 class CloudyGlassHost extends StatefulWidget {
   /// Constructs a [CloudyGlassHost].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyGlassHost({required this.child, super.key, this.spacing = 0});
+  const CloudyGlassHost({
+    required this.child,
+    super.key,
+    this.spacing = 0,
+    this.tonal = false,
+  });
 
   /// The distance at which Apple's container starts merging its panes.
   final double spacing;
+
+  /// Holds every pane below it on its tonal surface and never mounts the
+  /// native view: a surface that must not join glass where it stands.
+  final bool tonal;
 
   /// The surface's content; its panes may sit anywhere inside it.
   final Widget child;
@@ -363,7 +408,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   // The instance this host listens to, held so dispose never creates one.
   late final CloudyGlassSupport _support;
 
-  bool get _glass => _support.value;
+  bool get _glass => !widget.tonal && _support.value;
 
   bool get _macOS => defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -394,7 +439,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.getInheritedWidgetOfExactType<_GlassHostScope>() != null) {
+    if (!widget.tonal && cloudyGlassNested(context)) {
       throw FlutterError(
         'CloudyGlassHost inside another CloudyGlassHost.\n'
         'Glass never nests: place the inner surface beside the outer host, '
@@ -412,6 +457,11 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   }
 
   void _onSupport() {
+    _onGlassChanged();
+    setState(() {});
+  }
+
+  void _onGlassChanged() {
     if (_glass) {
       _holdForView();
     } else {
@@ -419,7 +469,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
       _releaseViewHold();
       _closeChannel();
     }
-    setState(() {});
   }
 
   /// Ends every re-injected pointer still down or hovering, so a control
@@ -631,6 +680,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   @override
   void didUpdateWidget(CloudyGlassHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tonal != widget.tonal) _onGlassChanged();
     if (oldWidget.spacing != widget.spacing) scheduleMeasure();
   }
 
@@ -659,6 +709,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
       host: this,
       glass: glass,
       child: Stack(
+        fit: StackFit.passthrough,
         children: [
           if (glass)
             Positioned.fill(

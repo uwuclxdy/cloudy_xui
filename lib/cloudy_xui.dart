@@ -50,6 +50,7 @@ export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
 export 'src/nav_rail.dart' show CloudyNavGroup, CloudyNavItem, CloudyNavRail;
 export 'src/pagination.dart' show CloudyPagination;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;
+export 'src/popover.dart' show CloudyPopover;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/segmented.dart' show CloudySegmented;

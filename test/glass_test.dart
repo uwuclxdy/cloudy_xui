@@ -15,109 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _support = MethodChannel('cloudy_xui');
-const _transparency = EventChannel('cloudy_xui/reduce_transparency');
-const _codec = StandardMethodCodec();
-
-/// Every fake native channel one test drives, with what each one heard.
-class _Native {
-  /// Constructs the fakes for one test.
-  // ignore: unnecessary_type_name_in_constructor
-  _Native(this.tester);
-
-  final WidgetTester tester;
-  Map<String, Object?> support = {
-    'available': true,
-    'reduceTransparency': false,
-  };
-  final supportCalls = <MethodCall>[];
-  final viewCalls = <MethodCall>[];
-  final setPanes = <Map<Object?, Object?>>[];
-  final glassChannels = <String>{};
-  PlatformException? setPanesError;
-  Completer<void>? supportGate;
-  Completer<void>? createGate;
-  MockStreamHandlerEventSink? transparency;
-
-  TestDefaultBinaryMessenger get _messenger =>
-      tester.binding.defaultBinaryMessenger;
-
-  void install() {
-    _messenger.setMockMethodCallHandler(_support, (call) async {
-      supportCalls.add(call);
-      if (supportGate case final gate?) await gate.future;
-      return call.method == 'glassSupport' ? support : null;
-    });
-    _messenger.setMockStreamHandler(
-      _transparency,
-      MockStreamHandler.inline(
-        onListen: (arguments, sink) {
-          transparency = sink;
-        },
-        onCancel: (arguments) {
-          transparency = null;
-        },
-      ),
-    );
-    _messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
-      call,
-    ) async {
-      viewCalls.add(call);
-      if (call.method == 'create') {
-        if (createGate case final gate?) await gate.future;
-        final id = (call.arguments as Map<Object?, Object?>)['id']! as int;
-        final name = 'cloudy_xui/glass/$id';
-        glassChannels.add(name);
-        _messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
-          if (call.method == 'setPanes') {
-            setPanes.add(call.arguments as Map<Object?, Object?>);
-            if (setPanesError case final error?) throw error;
-          }
-          return null;
-        });
-      }
-      return null;
-    });
-    addTearDown(() {
-      _messenger
-        ..setMockMethodCallHandler(_support, null)
-        ..setMockStreamHandler(_transparency, null)
-        ..setMockMethodCallHandler(SystemChannels.platform_views, null);
-      for (final name in glassChannels) {
-        _messenger.setMockMethodCallHandler(MethodChannel(name), null);
-      }
-    });
-  }
-
-  int get viewId {
-    final create = viewCalls.lastWhere((c) => c.method == 'create');
-    return (create.arguments as Map<Object?, Object?>)['id']! as int;
-  }
-
-  /// Native reporting one [phase] of [touch] on pane [id] at host-local
-  /// [x], [y].
-  Future<void> pointer(
-    String phase,
-    int id,
-    double x,
-    double y, {
-    int touch = 1,
-  }) async {
-    await _messenger.handlePlatformMessage(
-      'cloudy_xui/glass/$viewId',
-      _codec.encodeMethodCall(
-        MethodCall('pointer', {
-          'phase': phase,
-          'id': id,
-          'touch': touch,
-          'x': x,
-          'y': y,
-        }),
-      ),
-      (_) {},
-    );
-  }
-}
+import 'helpers/glass_native.dart';
 
 /// What one press under test saw.
 class _Probe {
@@ -132,7 +30,12 @@ const _hostSize = Size(400, 60);
 const _backRect = Rect.fromLTWH(16, 8, 44, 44);
 const _actionRect = Rect.fromLTWH(296, 8, 88, 44);
 
-Widget _app(_Probe probe, {Rect back = _backRect, FocusNode? focus}) {
+Widget _app(
+  _Probe probe, {
+  Rect back = _backRect,
+  FocusNode? focus,
+  bool tonal = false,
+}) {
   final node = focus ?? FocusNode();
   return MaterialApp(
     theme: buildCloudyTheme(),
@@ -141,6 +44,7 @@ Widget _app(_Probe probe, {Rect back = _backRect, FocusNode? focus}) {
       child: SizedBox.fromSize(
         size: _hostSize,
         child: CloudyGlassHost(
+          tonal: tonal,
           child: Stack(
             children: [
               Positioned.fromRect(
@@ -224,7 +128,7 @@ void main() {
     testWidgets('Android: glass off, no channel call, no platform view', (
       tester,
     ) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       final probe = _Probe();
       await tester.pumpWidget(_app(probe));
       await tester.pumpAndSettle();
@@ -239,7 +143,7 @@ void main() {
     testWidgets('Linux: glass off, no channel call, no platform view', (
       tester,
     ) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       await tester.pumpWidget(_app(_Probe()));
       await tester.pumpAndSettle();
       expect(CloudyGlassSupport.instance.value, isFalse);
@@ -250,7 +154,7 @@ void main() {
     testWidgets(
       'iOS 26+ with Reduce Transparency off: glass on, one UiKitView',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
         expect(native.supportCalls.map((c) => c.method), ['glassSupport']);
@@ -265,7 +169,7 @@ void main() {
     );
 
     testWidgets('macOS 26+: glass on, one AppKitView', (tester) async {
-      _Native(tester).install();
+      GlassNative(tester).install();
       await tester.pumpWidget(_app(_Probe()));
       await tester.pumpAndSettle();
       expect(CloudyGlassSupport.instance.value, isTrue);
@@ -275,7 +179,7 @@ void main() {
     testWidgets('an OS under 26 or Reduce Transparency on at launch: tonal', (
       tester,
     ) async {
-      final native = _Native(tester)
+      final native = GlassNative(tester)
         ..support = {'available': false, 'reduceTransparency': false}
         ..install();
       await tester.pumpWidget(_app(_Probe()));
@@ -297,7 +201,7 @@ void main() {
     testWidgets('a malformed reply is reported and leaves glass off', (
       tester,
     ) async {
-      _Native(tester)
+      GlassNative(tester)
         ..support = {'available': 'yes'}
         ..install();
       final errors = <FlutterErrorDetails>[];
@@ -320,7 +224,7 @@ void main() {
     testWidgets('a Reduce Transparency flip swaps every live host in place', (
       tester,
     ) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       final probe = _Probe();
       await tester.pumpWidget(_app(probe));
       await tester.pumpAndSettle();
@@ -356,7 +260,7 @@ void main() {
     testWidgets(
       'waits for the probe, then for the native view, and shows glass',
       (tester) async {
-        final native = _Native(tester)
+        final native = GlassNative(tester)
           ..supportGate = Completer<void>()
           ..createGate = Completer<void>()
           ..install();
@@ -378,7 +282,7 @@ void main() {
     testWidgets(
       'a probe that never answers shows the app after 500 ms, tonal',
       (tester) async {
-        _Native(tester)
+        GlassNative(tester)
           ..supportGate = Completer<void>()
           ..install();
         tester.binding.resetFirstFrameSent();
@@ -393,7 +297,7 @@ void main() {
     );
 
     testWidgets('Android never holds it', (tester) async {
-      _Native(tester).install();
+      GlassNative(tester).install();
       tester.binding.resetFirstFrameSent();
       await tester.pumpWidget(_app(_Probe()));
       expect(tester.binding.sendFramesToEngine, isTrue);
@@ -404,7 +308,7 @@ void main() {
     testWidgets(
       'one send per layout with exact rects, none when nothing moved',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -457,7 +361,7 @@ void main() {
     testWidgets(
       'macOS sends no native tint: Flutter paints it over the glass',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
         final panes = native.setPanes.single['panes']! as List<Object?>;
@@ -523,7 +427,7 @@ void main() {
     testWidgets(
       'a native down/up over an interactive pane presses the control once',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -542,7 +446,7 @@ void main() {
     testWidgets('two fingers on one pane are two re-injected pointers', (
       tester,
     ) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       final probe = _Probe();
       await tester.pumpWidget(_app(probe));
       await tester.pumpAndSettle();
@@ -567,7 +471,7 @@ void main() {
     testWidgets(
       'a re-injected pointer carries its button only while it is down',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -592,7 +496,7 @@ void main() {
     );
 
     testWidgets('a native cancel lets go without pressing', (tester) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       final probe = _Probe();
       await tester.pumpWidget(_app(probe));
       await tester.pumpAndSettle();
@@ -608,7 +512,7 @@ void main() {
     testWidgets(
       'a real tap on the pane while glass is on reaches native, not Flutter',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -628,7 +532,7 @@ void main() {
     testWidgets(
       'a real tap off every interactive pane never reaches the platform view',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
         // The gap between the capsules, and the non-interactive pane.
@@ -646,7 +550,7 @@ void main() {
     testWidgets('the same real tap with glass off fires the control', (
       tester,
     ) async {
-      final native = _Native(tester)
+      final native = GlassNative(tester)
         ..support = {'available': true, 'reduceTransparency': true}
         ..install();
       final probe = _Probe();
@@ -661,7 +565,7 @@ void main() {
     testWidgets(
       'macOS: a real click on an interactive pane reaches the control',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -676,7 +580,7 @@ void main() {
     testWidgets(
       'macOS: a native click presses, native hover holds across frames',
       (tester) async {
-        final native = _Native(tester)..install();
+        final native = GlassNative(tester)..install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -710,7 +614,7 @@ void main() {
     testWidgets(
       "glass: the pane's subtree reads the web glass block's tokens",
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -748,7 +652,7 @@ void main() {
     testWidgets(
       'tonal: each pane paints its opaque surface and re-floors nothing',
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         final probe = _Probe();
         await tester.pumpWidget(_app(probe));
         await tester.pumpAndSettle();
@@ -792,7 +696,7 @@ void main() {
     testWidgets(
       'a tonal panel floats on elev-float, a bar and native glass carry none',
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
         BoxDecoration decoration(Finder pane) =>
@@ -863,7 +767,7 @@ void main() {
       testWidgets('the danger button mixes its edge, hover and press $where', (
         tester,
       ) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         await tester.pumpWidget(
           placed(
             CloudyButton(
@@ -905,7 +809,7 @@ void main() {
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
       testWidgets('the diff marks mix $where', (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         await tester.pumpWidget(
           placed(
             const Row(
@@ -950,7 +854,7 @@ void main() {
     testWidgets(
       "Material's containers mix onto the tone, and lay translucent in a card",
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         late BuildContext onTone;
         late BuildContext onCard;
         await tester.pumpWidget(
@@ -995,7 +899,7 @@ void main() {
     testWidgets(
       "an invalid select's ring in a card on glass mixes onto the glass tone",
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         final node = FocusNode();
         addTearDown(node.dispose);
         late CloudyPalette inCard;
@@ -1048,7 +952,7 @@ void main() {
     testWidgets('the code copy hover lays translucent on its own well', (
       tester,
     ) async {
-      _Native(tester).install();
+      GlassNative(tester).install();
       await tester.pumpWidget(
         onGlass(
           SizedBox(
@@ -1070,7 +974,7 @@ void main() {
     testWidgets('every opaque ground resets the tint ground for its subtree', (
       tester,
     ) async {
-      _Native(tester).install();
+      GlassNative(tester).install();
       final seen = <String, Color>{};
       Widget probe(String where) => Builder(
         builder: (context) {
@@ -1183,7 +1087,7 @@ void main() {
       'a hovered and a pressed button and a tag mix opaque on the glass tone, '
       'and lay translucent over a card on it',
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         await tester.pumpWidget(app());
         await tester.pumpAndSettle();
         expect(CloudyGlassSupport.instance.value, isTrue);
@@ -1240,7 +1144,7 @@ void main() {
     testWidgets(
       "an invalid field's ring in a card on glass mixes onto the glass tone",
       (tester) async {
-        _Native(tester).install();
+        GlassNative(tester).install();
         final node = FocusNode();
         addTearDown(node.dispose);
         await tester.pumpWidget(
@@ -1330,7 +1234,7 @@ void main() {
   testWidgets('a pane list native refuses is reported, naming the step', (
     tester,
   ) async {
-    _Native(tester)
+    GlassNative(tester)
       ..setPanesError = PlatformException(code: 'bad-pane')
       ..install();
     final errors = <FlutterErrorDetails>[];
@@ -1351,7 +1255,7 @@ void main() {
   testWidgets(
     'glass turning off mid-press lets the control go without pressing',
     (tester) async {
-      final native = _Native(tester)..install();
+      final native = GlassNative(tester)..install();
       final probe = _Probe();
       await tester.pumpWidget(_app(probe));
       await tester.pumpAndSettle();
@@ -1362,6 +1266,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(probe.pressed, isFalse);
       expect(probe.presses, 0);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'a host turned tonal mid-press drops its view and lets the control go',
+    (tester) async {
+      final native = GlassNative(tester)..install();
+      final probe = _Probe();
+      await tester.pumpWidget(_app(probe));
+      await tester.pumpAndSettle();
+      await native.pointer('down', 0, 38, 30);
+      await tester.pump();
+      expect(probe.pressed, isTrue);
+      await tester.pumpWidget(_app(probe, tonal: true));
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsNothing);
+      expect(probe.pressed, isFalse);
+      expect(probe.presses, 0);
+      // The pane paints its own surface and the subtree reads the plain
+      // palette, though glass itself is still on.
+      expect(CloudyGlassSupport.instance.value, isTrue);
+      expect(CloudyTokens.of(probe.context!).palette, cloudyMocha);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
