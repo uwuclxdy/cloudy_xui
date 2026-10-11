@@ -86,11 +86,15 @@ final class CloudyGlassSupport extends ChangeNotifier
       _instance ??= CloudyGlassSupport._();
 
   /// Drops the probed state, so the next [instance] probes afresh.
+  ///
+  /// Completes once the flag's stream subscription has cancelled, so a test
+  /// awaiting it can remove the channel's fake afterwards.
   @visibleForTesting
-  static void debugReset() {
+  static Future<void> debugReset() async {
     _instance?._hold?.release();
-    unawaited(_instance?._subscription?.cancel());
+    final subscription = _instance?._subscription;
     _instance = null;
+    await subscription?.cancel();
   }
 
   static const MethodChannel _channel = MethodChannel('cloudy_xui');

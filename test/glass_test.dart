@@ -188,7 +188,7 @@ void main() {
       // An OS without glass never subscribes to the flag.
       expect(native.transparency, isNull);
 
-      CloudyGlassSupport.debugReset();
+      await CloudyGlassSupport.debugReset();
       native.support = {'available': true, 'reduceTransparency': true};
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_app(_Probe()));

@@ -4,7 +4,9 @@
 // native bar's (iOS 26+'s UINavigationBar and UITabBar) channel.
 import 'dart:async';
 
+import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _support = MethodChannel('cloudy_xui');
@@ -104,7 +106,11 @@ class GlassNative {
       }
       return null;
     });
-    addTearDown(() {
+    // A test's own tear-downs run before its file's, so the views and the
+    // flag's subscription go here, while the fakes still answer them.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await CloudyGlassSupport.debugReset();
       _messenger
         ..setMockMethodCallHandler(_support, null)
         ..setMockStreamHandler(_transparency, null)
