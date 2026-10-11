@@ -92,13 +92,12 @@ final class EmptyHost: NSObject, FlutterPlatformView {
 }
 
 /// One pane as Dart sends it: the rect in the host's points, the corner
-/// shape, the tint, and whether the glass takes the touch.
+/// shape, and whether the glass takes the touch.
 struct PaneSpec: Equatable {
   let id: Int
   let frame: CGRect
   let shape: String
   let radius: CGFloat
-  let tint: UInt32?
   let interactive: Bool
 
   init?(_ raw: Any) {
@@ -113,14 +112,6 @@ struct PaneSpec: Equatable {
       let interactive = map["interactive"] as? Bool,
       [x, y, width, height, radius].allSatisfy(\.isFinite)
     else { return nil }
-    switch map["tint"] {
-    case let argb as Int where argb >= 0 && argb <= Int(UInt32.max):
-      tint = UInt32(argb)
-    case is NSNull, nil:
-      tint = nil
-    default:
-      return nil
-    }
     self.id = id
     frame = CGRect(x: x, y: y, width: width, height: height)
     self.shape = shape
@@ -154,7 +145,7 @@ func parsePanes(_ arguments: Any?) -> PaneUpdate {
         FlutterError(
           code: "bad-pane",
           message:
-            "pane \(index) is not {id, finite x y w h, shape, finite radius, tint, interactive}",
+            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}",
           details: String(describing: item)))
     }
     panes.append(pane)
@@ -247,9 +238,8 @@ final class GlassContainerView: UIVisualEffectView {
   private func apply(_ spec: PaneSpec, to view: GlassPaneView, over old: PaneSpec?) {
     view.frame = spec.frame
     view.interactive = spec.interactive
-    if old?.tint != spec.tint || old?.interactive != spec.interactive {
+    if old?.interactive != spec.interactive {
       let effect = UIGlassEffect(style: .regular)
-      effect.tintColor = spec.tint.map(UIColor.init(argb:))
       effect.isInteractive = spec.interactive
       view.effect = effect
     }
@@ -346,15 +336,5 @@ final class TouchReporter: UIGestureRecognizer {
     }
     // Only once the last touch lifts: failing earlier drops the fingers still down.
     if ids.isEmpty { state = .failed }
-  }
-}
-
-extension UIColor {
-  convenience init(argb: UInt32) {
-    self.init(
-      red: CGFloat((argb >> 16) & 0xFF) / 255,
-      green: CGFloat((argb >> 8) & 0xFF) / 255,
-      blue: CGFloat(argb & 0xFF) / 255,
-      alpha: CGFloat((argb >> 24) & 0xFF) / 255)
   }
 }

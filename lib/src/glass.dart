@@ -11,11 +11,13 @@
 // pipeline under [cloudyGlassPointerDevice], so the control under the point
 // sees an ordinary press. macOS reports and re-injects the same way, but
 // there the Flutter content painted above the glass takes the click itself
-// (see [_GlassPaneGate]). Glass on iOS carries the web tint natively
-// (tintColor); macOS glass stays untinted and the host paints the web tint
-// over it.
+// (see [_GlassPaneGate]). The glass stays untinted on both OSes and each
+// pane paints the web tint over it in Flutter (iOS's native tintColor
+// rendered the light tints blue-violet over dark content); on iOS the tint
+// and the content ride Apple's press swell together ([CloudyGlassSwell]).
 import 'dart:async';
 
+import 'package:cloudy_xui/src/glass_swell.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
@@ -110,6 +112,10 @@ final class CloudyGlassSupport extends ChangeNotifier
 
   @override
   bool get value => _available && !_reduceTransparency;
+
+  /// Whether the OS ships Liquid Glass (iOS / macOS 26+), whatever Reduce
+  /// Transparency says: Apple's own bars stay native and handle it themselves.
+  bool get available => _available;
 
   Future<void> _probe() async {
     final Object? reply;
@@ -233,6 +239,12 @@ final class CloudyGlassShape {
   double cornerFor(Size size) =>
       _kind == _ShapeKind.capsule ? size.shortestSide / 2 : radius;
 
+  /// The outline the pane's tint fills: a capsule, or the radius (the
+  /// concentric shape's fallback included).
+  ShapeBorder get _tintBorder => _kind == _ShapeKind.capsule
+      ? const StadiumBorder()
+      : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+
   @override
   bool operator ==(Object other) =>
       other is CloudyGlassShape &&
@@ -333,21 +345,19 @@ class _PaneSpec {
     required this.rect,
     required this.shape,
     required this.interactive,
-    required this.tint,
   });
 
   final int id;
   final Rect rect;
   final CloudyGlassShape shape;
   final bool interactive;
-  final Color tint;
 
   RRect get rrect => RRect.fromRectAndRadius(
     rect,
     Radius.circular(shape.cornerFor(rect.size)),
   );
 
-  Map<String, Object?> encode({required bool nativeTint}) => {
+  Map<String, Object?> encode() => {
     'id': id,
     'x': rect.left,
     'y': rect.top,
@@ -355,7 +365,6 @@ class _PaneSpec {
     'h': rect.height,
     'shape': shape._kind.name,
     'radius': shape.cornerFor(rect.size),
-    'tint': nativeTint ? tint.toARGB32() : null,
     'interactive': interactive,
   };
 
@@ -365,11 +374,10 @@ class _PaneSpec {
       other.id == id &&
       other.rect == rect &&
       other.shape == shape &&
-      other.interactive == interactive &&
-      other.tint == tint;
+      other.interactive == interactive;
 
   @override
-  int get hashCode => Object.hash(id, rect, shape, interactive, tint);
+  int get hashCode => Object.hash(id, rect, shape, interactive);
 }
 
 /// The re-injection state every gate reads while a hit test runs.
@@ -515,7 +523,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     if (!mounted || !_glass) return;
     final host = context.findRenderObject();
     if (host is! RenderBox || !host.attached || !host.hasSize) return;
-    final p = CloudyTokens.of(context).palette;
     final specs = <_PaneSpec>[];
     for (final MapEntry(key: id, value: pane) in _panes.entries) {
       final box = pane.context.findRenderObject();
@@ -530,7 +537,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           rect: rect,
           shape: pane.widget.shape,
           interactive: pane.widget.interactive,
-          tint: pane.widget.material.tint(p),
         ),
       );
     }
@@ -548,7 +554,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
       channel
           .invokeMethod<void>('setPanes', {
             'spacing': widget.spacing,
-            'panes': [for (final s in _specs) s.encode(nativeTint: !_macOS)],
+            'panes': [for (final s in _specs) s.encode()],
           })
           .catchError(
             (Object error, StackTrace stack) => CloudyGlassSupport._report(
@@ -715,15 +721,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
             Positioned.fill(
               child: _GlassViewGate(specs: _specs, child: _platformView()),
             ),
-          // macOS glass stays untinted; the web tint paints here, a later
-          // sibling of the platform view, the form measured to composite
-          // above it (an overlay nested beside the view did not).
-          if (glass && _macOS)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _TintPainter(_specs)),
-              ),
-            ),
           KeyedSubtree(key: const ValueKey('content'), child: widget.child),
         ],
       ),
@@ -758,25 +755,6 @@ class _GlassHostScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_GlassHostScope oldWidget) =>
       oldWidget.glass != glass || oldWidget.host != host;
-}
-
-class _TintPainter extends CustomPainter {
-  /// Constructs the tint painter.
-  // ignore: unnecessary_type_name_in_constructor
-  _TintPainter(this.specs);
-
-  final List<_PaneSpec> specs;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final spec in specs) {
-      canvas.drawRRect(spec.rrect, Paint()..color = spec.tint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TintPainter oldDelegate) =>
-      !listEquals(oldDelegate.specs, specs);
 }
 
 /// Admits a real pointer only inside an interactive pane, where the platform
@@ -817,11 +795,14 @@ class _RenderGlassViewGate extends RenderProxyBox {
   }
 }
 
-/// One glass pane of the [CloudyGlassHost] above it. On glass it paints
-/// nothing of its own (iOS tints natively, the host tints macOS), not the
-/// web's glass edge either, since Apple's material draws its own rim, and its
-/// subtree reads [cloudyGlassPalette]; off glass it paints [tonal] on
-/// [tonalRadius] with [tonalBorder] and re-floors nothing.
+/// One glass pane of the [CloudyGlassHost] above it. On glass it paints the
+/// web tint over the untinted glass in its [shape], in the host's content
+/// subtree, a later sibling of the platform view, the form measured to
+/// composite above it (an overlay nested beside the view did not); no
+/// `--glass-edge`, since Apple's material draws its own rim; its subtree
+/// reads [cloudyGlassPalette]; an [interactive] pane's tint and content ride
+/// Apple's press swell on iOS. Off glass it paints [tonal] on [tonalRadius]
+/// with [tonalBorder] and re-floors nothing.
 class CloudyGlassPane extends StatefulWidget {
   /// Constructs a [CloudyGlassPane].
   // ignore: unnecessary_type_name_in_constructor
@@ -834,6 +815,7 @@ class CloudyGlassPane extends StatefulWidget {
     super.key,
     this.tonalBorder,
     this.interactive = false,
+    this.tint,
   });
 
   /// The web material: its tint and its ground.
@@ -854,6 +836,10 @@ class CloudyGlassPane extends StatefulWidget {
   /// Whether the glass takes the touch and plays Apple's press response; the
   /// control under the point then fires from the re-injected press.
   final bool interactive;
+
+  /// The tint over this pane's glass in place of [material]'s: a glass bar's
+  /// one filled CTA tints its glass sapphire.
+  final Color? tint;
 
   /// The pane's content.
   final Widget child;
@@ -900,23 +886,31 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
     return _GlassPaneGate(
       blocking: glass && widget.interactive && _host!._iOS,
       onPaint: _host!.scheduleMeasure,
-      child: DecoratedBox(
-        decoration: glass
-            ? const BoxDecoration()
-            : BoxDecoration(
-                color: widget.tonal,
-                borderRadius: widget.tonalRadius,
-                border: widget.tonalBorder,
-                boxShadow: widget.material.tonalShadow(p),
-              ),
-        child: Theme(
-          data: glass
-              ? cloudyThemeWithPalette(
-                  theme,
-                  cloudyGlassPalette(p, widget.material.ground(p)),
+      // Inside the gate, so the measured box stays at rest size while the
+      // swell scales what paints.
+      child: CloudyGlassSwell(
+        enabled: glass && widget.interactive,
+        child: DecoratedBox(
+          decoration: glass
+              ? ShapeDecoration(
+                  color: widget.tint ?? widget.material.tint(p),
+                  shape: widget.shape._tintBorder,
                 )
-              : theme,
-          child: widget.child,
+              : BoxDecoration(
+                  color: widget.tonal,
+                  borderRadius: widget.tonalRadius,
+                  border: widget.tonalBorder,
+                  boxShadow: widget.material.tonalShadow(p),
+                ),
+          child: Theme(
+            data: glass
+                ? cloudyThemeWithPalette(
+                    theme,
+                    cloudyGlassPalette(p, widget.material.ground(p)),
+                  )
+                : theme,
+            child: widget.child,
+          ),
         ),
       ),
     );

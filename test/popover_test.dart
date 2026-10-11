@@ -40,23 +40,30 @@ Widget _app(
   );
 }
 
+/// The panel tint Flutter paints over the untinted glass, in the pane's r2.
+const _glassTint = ShapeDecoration(
+  color: Color(0xDB2B2D3A),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(14)),
+  ),
+);
+
 /// The pane's own surface decoration; asserts the one pane first.
-BoxDecoration _decoration(WidgetTester tester) {
+Decoration _decoration(WidgetTester tester) {
   expect(find.byType(CloudyGlassPane), findsOneWidget);
   return tester
-          .widget<DecoratedBox>(
-            find
-                .descendant(
-                  of: find.byType(CloudyGlassPane),
-                  matching: find.byType(DecoratedBox),
-                )
-                .first,
-          )
-          .decoration
-      as BoxDecoration;
+      .widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(CloudyGlassPane),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      )
+      .decoration;
 }
 
-Map<String, Object?> _pane({required int? tint}) => {
+final Map<String, Object?> _pane = {
   'id': 0,
   'x': 0.0,
   'y': 0.0,
@@ -64,7 +71,6 @@ Map<String, Object?> _pane({required int? tint}) => {
   'h': _size.height,
   'shape': 'radius',
   'radius': 14.0,
-  'tint': tint,
   'interactive': false,
 };
 
@@ -83,15 +89,15 @@ void main() {
       expect(native.setPanes, [
         {
           'spacing': 0.0,
-          'panes': [_pane(tint: 0xDB2B2D3A)],
+          'panes': [_pane],
         },
       ]);
       final pane = tester.widget<CloudyGlassPane>(find.byType(CloudyGlassPane));
       expect(pane.material, CloudyGlassMaterial.panel);
       expect(pane.shape, const CloudyGlassShape.radius(14));
       expect(pane.interactive, isFalse);
-      // Apple's material draws its own rim and depth.
-      expect(_decoration(tester), const BoxDecoration());
+      // Apple's material draws its own rim and depth; Flutter paints the tint.
+      expect(_decoration(tester), _glassTint);
       expect(find.byType(BackdropFilter), findsNothing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -107,7 +113,7 @@ void main() {
     expect(native.setPanes, [
       {
         'spacing': 0.0,
-        'panes': [_pane(tint: null)],
+        'panes': [_pane],
       },
     ]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
@@ -122,7 +128,7 @@ void main() {
         final p = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
         expect(find.byType(UiKitView), findsNothing);
         expect(find.byType(BackdropFilter), findsNothing);
-        final decoration = _decoration(tester);
+        final decoration = _decoration(tester) as BoxDecoration;
         expect(decoration.color, p.surface1);
         expect(decoration.borderRadius, CloudyRadii.allR2);
         expect(decoration.boxShadow, p.elevFloat);
@@ -156,7 +162,7 @@ void main() {
     native.transparency!.success(true);
     await tester.pumpAndSettle();
     expect(find.byType(UiKitView), findsNothing);
-    expect(_decoration(tester).color, cloudyMocha.surface1);
+    expect((_decoration(tester) as BoxDecoration).color, cloudyMocha.surface1);
     expect(CloudyTokens.of(seen.context!).palette, cloudyMocha);
     // The content kept its element across the swap.
     expect(
@@ -167,7 +173,7 @@ void main() {
     native.transparency!.success(false);
     await tester.pumpAndSettle();
     expect(find.byType(UiKitView), findsOneWidget);
-    expect(_decoration(tester), const BoxDecoration());
+    expect(_decoration(tester), _glassTint);
     expect(CloudyTokens.of(seen.context!).palette.text3, cloudyMocha.glassDim);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -376,7 +382,7 @@ void main() {
           anyElement(
             equals({
               'spacing': 0.0,
-              'panes': [_pane(tint: 0xDB2B2D3A)],
+              'panes': [_pane],
             }),
           ),
         );

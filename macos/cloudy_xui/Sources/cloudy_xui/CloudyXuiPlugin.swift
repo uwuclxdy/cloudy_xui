@@ -79,13 +79,12 @@ final class GlassViewFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 /// One pane as Dart sends it: the rect in the host's points (top-left
-/// origin), the corner shape, the tint, and whether the glass takes the click.
+/// origin), the corner shape, and whether the glass takes the click.
 struct PaneSpec: Equatable {
   let id: Int
   let frame: NSRect
   let shape: String
   let radius: CGFloat
-  let tint: UInt32?
   let interactive: Bool
 
   init?(_ raw: Any) {
@@ -100,14 +99,6 @@ struct PaneSpec: Equatable {
       let interactive = map["interactive"] as? Bool,
       [x, y, width, height, radius].allSatisfy(\.isFinite)
     else { return nil }
-    switch map["tint"] {
-    case let argb as Int where argb >= 0 && argb <= Int(UInt32.max):
-      tint = UInt32(argb)
-    case is NSNull, nil:
-      tint = nil
-    default:
-      return nil
-    }
     self.id = id
     frame = NSRect(x: x, y: y, width: width, height: height)
     self.shape = shape
@@ -141,7 +132,7 @@ func parsePanes(_ arguments: Any?) -> PaneUpdate {
         FlutterError(
           code: "bad-pane",
           message:
-            "pane \(index) is not {id, finite x y w h, shape, finite radius, tint, interactive}",
+            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}",
           details: String(describing: item)))
     }
     panes.append(pane)
@@ -214,7 +205,6 @@ final class GlassContainerView: NSGlassEffectContainerView {
   private func apply(_ spec: PaneSpec, to view: GlassPaneView) {
     view.frame = spec.frame
     view.interactive = spec.interactive
-    view.tintColor = spec.tint.map(NSColor.init(argb:))
     // macOS has no concentric glass corner: Dart's fallback radius stands in.
     view.cornerRadius =
       spec.shape == "capsule" ? min(spec.frame.width, spec.frame.height) / 2 : spec.radius
@@ -309,15 +299,5 @@ final class GlassPaneView: NSGlassEffectView {
   override func mouseExited(with event: NSEvent) {
     super.mouseExited(with: event)
     if interactive { report?("exit", event.locationInWindow) }
-  }
-}
-
-extension NSColor {
-  convenience init(argb: UInt32) {
-    self.init(
-      srgbRed: CGFloat((argb >> 16) & 0xFF) / 255,
-      green: CGFloat((argb >> 8) & 0xFF) / 255,
-      blue: CGFloat(argb & 0xFF) / 255,
-      alpha: CGFloat((argb >> 24) & 0xFF) / 255)
   }
 }

@@ -30,7 +30,7 @@ class RunnerTests: XCTestCase {
   func testParsePanesRejectsNonFiniteGeometry() {
     let pane: [String: Any] = [
       "id": 0, "x": 16.0, "y": 8.0, "w": 44.0, "h": 44.0, "shape": "capsule", "radius": 22.0,
-      "tint": NSNull(), "interactive": true,
+      "interactive": true,
     ]
     guard case .panes(let spacing, let panes) = parsePanes(["spacing": 0.0, "panes": [pane]]) else {
       return XCTFail("a well-formed pane list was refused")

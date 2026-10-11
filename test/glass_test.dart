@@ -10,6 +10,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/select.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,7 +107,6 @@ Map<String, Object?> _pane(
   Rect r, {
   required String shape,
   required double radius,
-  required int? tint,
   required bool interactive,
 }) => {
   'id': id,
@@ -116,7 +116,6 @@ Map<String, Object?> _pane(
   'h': r.height,
   'shape': shape,
   'radius': radius,
-  'tint': tint,
   'interactive': interactive,
 };
 
@@ -320,7 +319,6 @@ void main() {
               _backRect,
               shape: 'capsule',
               radius: 22,
-              tint: 0xE620222E,
               interactive: true,
             ),
             _pane(
@@ -328,7 +326,6 @@ void main() {
               _actionRect,
               shape: 'radius',
               radius: 14,
-              tint: 0xDB2B2D3A,
               interactive: false,
             ),
           ],
@@ -359,18 +356,17 @@ void main() {
     );
 
     testWidgets(
-      'macOS sends no native tint: Flutter paints it over the glass',
+      'no native tint on either OS: Flutter paints it over the glass',
       (tester) async {
         final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
         final panes = native.setPanes.single['panes']! as List<Object?>;
-        expect(panes.map((p) => (p! as Map<Object?, Object?>)['tint']), [
-          null,
-          null,
-        ]);
-        // The tint paints in a later sibling of the platform view, inside
-        // the same Stack: view, tint, content.
+        for (final pane in panes) {
+          expect((pane! as Map<Object?, Object?>).containsKey('tint'), isFalse);
+        }
+        // Each pane paints its tint in the host's content subtree, a later
+        // sibling of the platform view: view, content.
         final stack = tester.widget<Stack>(
           find
               .descendant(
@@ -379,51 +375,86 @@ void main() {
               )
               .first,
         );
-        expect(stack.children, hasLength(3));
-        final view = stack.children[0] as Positioned;
-        final tint = stack.children[1] as Positioned;
+        expect(stack.children, hasLength(2));
         expect(
           find.descendant(
-            of: find.byWidget(view),
-            matching: find.byType(AppKitView),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byWidget(tint),
-            matching: find.byType(CustomPaint),
-          ),
-          findsOneWidget,
-        );
-        final painter = find.descendant(
-          of: find.byWidget(tint),
-          matching: find.byType(CustomPaint),
-        );
-        expect(
-          tester.renderObject(painter),
-          paints
-            ..rrect(
-              rrect: RRect.fromRectAndRadius(
-                _backRect,
-                const Radius.circular(22),
-              ),
-              color: cloudyMocha.glassBarTint,
-            )
-            ..rrect(
-              rrect: RRect.fromRectAndRadius(
-                _actionRect,
-                const Radius.circular(14),
-              ),
-              color: cloudyMocha.glassTint,
+            of: find.byWidget(stack.children[0]),
+            matching: find.byWidgetPredicate(
+              (w) => w is UiKitView || w is AppKitView,
             ),
+          ),
+          findsOneWidget,
+        );
+        final tints = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byType(CloudyGlassPane),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .map((b) => b.decoration)
+            .whereType<ShapeDecoration>()
+            .toList();
+        expect(tints.map((d) => d.color), [
+          cloudyMocha.glassBarTint,
+          cloudyMocha.glassTint,
+        ]);
+        expect(tints.first.shape, const StadiumBorder());
+        expect(
+          tints.last.shape,
+          const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+          ),
         );
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
+      }),
     );
   });
 
   group('touch', () {
+    testWidgets(
+      "a native press swells the interactive pane's tint and content, "
+      'never its measured rect',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(_app(_Probe()));
+        await tester.pumpAndSettle();
+        double scale(int pane) => tester
+            .widget<Transform>(
+              find
+                  .descendant(
+                    of: find.byType(CloudyGlassPane).at(pane),
+                    matching: find.byType(Transform),
+                  )
+                  .first,
+            )
+            .transform
+            .storage[0];
+        expect(scale(0), 1);
+        await native.pointer('down', 0, 38, 30);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        // The 44pt back pane grows by the measured 15pt: (44 + 15) / 44.
+        final swollen = defaultTargetPlatform == TargetPlatform.iOS
+            ? 59 / 44
+            : 1.0;
+        expect(scale(0), closeTo(swollen, 1e-9));
+        // The static action pane does not swell.
+        expect(scale(1), 1);
+        expect(native.setPanes, hasLength(1));
+        await native.pointer('up', 0, 38, 30);
+        await tester.pumpAndSettle();
+        expect(scale(0), 1);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
+      }),
+    );
+
     testWidgets(
       'a native down/up over an interactive pane presses the control once',
       (tester) async {
@@ -699,25 +730,23 @@ void main() {
         GlassNative(tester).install();
         await tester.pumpWidget(_app(_Probe()));
         await tester.pumpAndSettle();
-        BoxDecoration decoration(Finder pane) =>
-            tester
-                    .widget<DecoratedBox>(
-                      find
-                          .descendant(
-                            of: pane,
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration;
+        // On glass the pane paints its tint (a ShapeDecoration), off glass
+        // its tonal surface (a BoxDecoration).
+        List<BoxShadow>? shadow(Finder pane) => switch (tester
+            .widget<DecoratedBox>(
+              find
+                  .descendant(of: pane, matching: find.byType(DecoratedBox))
+                  .first,
+            )
+            .decoration) {
+          final BoxDecoration d => d.boxShadow,
+          final ShapeDecoration d => d.shadows,
+          final other => throw StateError('pane decoration $other'),
+        };
         final panes = find.byType(CloudyGlassPane);
         final glass = platform == TargetPlatform.iOS;
-        expect(decoration(panes.first).boxShadow, isNull);
-        expect(
-          decoration(panes.last).boxShadow,
-          glass ? isNull : cloudyMocha.elevFloat,
-        );
+        expect(shadow(panes.first), isNull);
+        expect(shadow(panes.last), glass ? isNull : cloudyMocha.elevFloat);
       },
       variant: TargetPlatformVariant.only(platform),
     );
