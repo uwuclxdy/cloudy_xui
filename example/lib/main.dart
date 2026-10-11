@@ -1,4 +1,5 @@
-// The glass native check: a two-capsule glass host over scrolling content.
+// The glass native check: a two-capsule glass host over scrolling content;
+// asked for the bars (bars.dart), the bars' screen instead.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
 // takes the touch itself). Every count, the probe's answer and every pointer
@@ -8,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/bars.dart';
 // The glass core is internal until a chrome surface exports it.
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/glass.dart';
@@ -17,7 +19,18 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  runApp(const CheckApp());
+  final config = barLaunchConfig();
+  if (!barsWanted(config)) {
+    runApp(const CheckApp());
+    return;
+  }
+  final plate = config['BAR_PLATE'];
+  runApp(
+    BarsApp(
+      dark: config['BAR_THEME'] != 'light',
+      plate: plate == null || plate == 'none' ? null : plate,
+    ),
+  );
 }
 
 /// The check app.

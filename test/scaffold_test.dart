@@ -4,11 +4,13 @@
 // number is the OS inset plus the web's bar height (`--topbar-h` 52 at 768px
 // and under, `--navbar-h` 56 over it), worked by hand.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/bar_samples.dart';
+import 'helpers/glass_native.dart';
 
 final Finder _body = find.byKey(const ValueKey('probeBody'));
 
@@ -72,6 +74,75 @@ void main() {
     expect(probe.data!.padding, const EdgeInsets.only(top: 56));
     expect(tester.getSize(find.byType(CloudyTopBar)).height, 56);
   });
+
+  testWidgets('the floating action button rides 16px above the tab bar', (
+    tester,
+  ) async {
+    sizeWindow(tester);
+    await tester.pumpWidget(
+      barApp(
+        CloudyScaffold(
+          tabBar: CloudyTabBar(
+            items: tabItems,
+            selectedIndex: 0,
+            onSelected: (_) {},
+          ),
+          floatingActionButton: const SizedBox.square(
+            key: ValueKey('fab'),
+            dimension: 56,
+          ),
+          body: probeBody(BodyProbe()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fab = tester.getRect(find.byKey(const ValueKey('fab')));
+    // The capsule's top: 844 - 34 inset - 8 gap - 56.4 capsule = 745.6; the
+    // FAB keeps Material's 16px margin above it, 16px in from the edge.
+    expect(fab.bottom, closeTo(745.6 - 16, 1e-9));
+    expect(fab.right, 390 - 16);
+  });
+
+  testWidgets("iOS 26+: both paddings and the FAB's lift are the native "
+      "bars' reported extents", (tester) async {
+    sizeWindow(tester);
+    final native = GlassNative(tester)..install();
+    final probe = BodyProbe();
+    await tester.runAsync(
+      () => cloudyBarGlyphs([
+        CloudyIcons.search,
+        CloudyIcons.bell,
+        ...tabItems.map((item) => item.icon),
+      ]),
+    );
+    await tester.pumpWidget(
+      barApp(
+        CloudyScaffold(
+          topBar: fullTopBar(),
+          tabBar: CloudyTabBar(
+            items: tabItems,
+            selectedIndex: 0,
+            onSelected: (_) {},
+          ),
+          floatingActionButton: const SizedBox.square(
+            key: ValueKey('fab'),
+            dimension: 56,
+          ),
+          body: probeBody(probe),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await native.barEvent('cloudy_xui/navbar', 'extent', {'extent': 116.0});
+    await native.barEvent('cloudy_xui/tabbar', 'extent', {'extent': 83.0});
+    await tester.pumpAndSettle();
+    expect(probe.data!.padding, const EdgeInsets.only(top: 116, bottom: 83));
+    expect(probe.data!.viewPadding, const EdgeInsets.only(top: 47, bottom: 34));
+    expect(tester.getRect(_body), const Rect.fromLTWH(0, 0, 390, 844));
+    // Material's 16px margin above the native bar's top edge, 844 - 83.
+    final fab = tester.getRect(find.byKey(const ValueKey('fab')));
+    expect(fab.bottom, 844 - 83 - 16);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('the bar paints over the body, the passthroughs reach Scaffold', (
     tester,

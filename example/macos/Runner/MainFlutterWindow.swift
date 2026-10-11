@@ -17,7 +17,8 @@ class MainFlutterWindow: NSWindow {
   }
 
   /// The glass check's native half: macOS UI tests cannot click, so the app
-  /// answers a hit test at a Flutter point and captures its own window.
+  /// answers a hit test at a Flutter point and captures its own window; the
+  /// bars' screen also sizes the window and reports its number.
   private func registerProbe(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "cloudy_xui_example/probe", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -46,6 +47,15 @@ class MainFlutterWindow: NSWindow {
         }
         self.click(x: x, y: y)
         result(nil)
+      case "resize":
+        guard let w = args?["w"] as? Double, let h = args?["h"] as? Double else {
+          result(FlutterError(code: "bad-size", message: "resize wants {w, h}", details: nil))
+          return
+        }
+        self.setContentSize(NSSize(width: w, height: h))
+        result(nil)
+      case "windowNumber":
+        result(self.windowNumber)
       case "quit":
         result(nil)
         NSApp.terminate(nil)

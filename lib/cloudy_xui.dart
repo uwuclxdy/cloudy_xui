@@ -66,6 +66,7 @@ export 'src/spinner.dart' show CloudySpinner, CloudySpinnerVariant;
 export 'src/stat_card.dart'
     show CloudyDeltaTone, CloudySparklinePainter, CloudyStatCard;
 export 'src/swatch.dart' show CloudySwatch;
+export 'src/tab_bar.dart' show CloudyTabBar, CloudyTabBarItem;
 export 'src/tabs.dart' show CloudyTab, CloudyTabs;
 export 'src/tag.dart' show CloudyTag, CloudyTagVariant;
 export 'src/theme.dart' show CloudyThemeBuilder, CloudyTokens, buildCloudyTheme;

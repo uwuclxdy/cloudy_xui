@@ -96,3 +96,35 @@ CloudyTopBar fullTopBar({
       cta ??
       CloudyBarItem(label: 'Save', onPressed: () => taps?.taps.add('save')),
 );
+
+/// The four items every tab bar test mounts, one with a count chip.
+const List<CloudyTabBarItem> tabItems = [
+  CloudyTabBarItem(icon: CloudyIcons.grid, label: 'Home'),
+  CloudyTabBarItem(icon: CloudyIcons.bell, label: 'Inbox', badge: '3'),
+  CloudyTabBarItem(icon: CloudyIcons.folder, label: 'Files'),
+  CloudyTabBarItem(icon: CloudyIcons.user, label: 'You'),
+];
+
+/// A page whose tab bar keeps its own selection, the way an app wires it,
+/// recording every index the bar reported.
+Widget livePage({
+  List<CloudyTabBarItem> items = tabItems,
+  int initial = 0,
+  List<int>? picked,
+  BodyProbe? probe,
+}) {
+  var selected = initial;
+  return StatefulBuilder(
+    builder: (context, setState) => CloudyScaffold(
+      tabBar: CloudyTabBar(
+        items: items,
+        selectedIndex: selected,
+        onSelected: (i) {
+          picked?.add(i);
+          setState(() => selected = i);
+        },
+      ),
+      body: probeBody(probe ?? BodyProbe()),
+    ),
+  );
+}

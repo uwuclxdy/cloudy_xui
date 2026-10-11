@@ -133,18 +133,12 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
 /// The fade under the bar on glass: the page colour, solid through the OS
 /// inset (the status bar), clear at the bar's bottom edge.
 Widget _fade(Color bg, {required double inset, required double extent}) =>
-    IgnorePointer(
+    CloudyBarFade(
       key: const ValueKey('cloudyTopBarFade'),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0, inset / extent, 1],
-            colors: [bg, bg, bg.withValues(alpha: 0)],
-          ),
-        ),
-      ),
+      color: bg,
+      inset: inset,
+      extent: extent,
+      bottom: false,
     );
 
 // MARK: Apple's bar

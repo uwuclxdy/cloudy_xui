@@ -17,6 +17,10 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
       BarViewFactory(messenger: registrar.messenger()) { id, args, messenger in
         NavBarHost(viewId: id, args: args, messenger: messenger)
       }, withId: "cloudy_xui/navbar")
+    registrar.register(
+      BarViewFactory(messenger: registrar.messenger()) { id, args, messenger in
+        TabBarHost(viewId: id, args: args, messenger: messenger)
+      }, withId: "cloudy_xui/tabbar")
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

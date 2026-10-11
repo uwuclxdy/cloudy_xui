@@ -3,12 +3,12 @@ import Flutter
 import UIKit
 
 // The iOS 26+ bars (cloudy's ruling, 2026-10-11): Apple's own UINavigationBar
-// in a platform view (the UITabBar joins it), in Apple's glass and adaptive item
-// colours, with the package's Onest, its sprite glyphs (rendered by Dart to
-// template images) and the sapphire selection and CTA. Dart sends the whole
-// bar as data (`update`); native reports what the user did and the extent the
-// bar covers from its own edge of the screen (`extent`), which the scaffold
-// hands the page as padding.
+// (here) and UITabBar (NativeTabBar.swift) in a platform view each, in Apple's
+// glass and adaptive item colours, with the package's Onest, its sprite glyphs
+// (rendered by Dart to template images) and the sapphire selection and CTA.
+// Dart sends the whole bar as data (`update`); native reports what the user
+// did and the extent the bar covers from its own edge of the screen
+// (`extent`), which the scaffold hands the page as padding.
 
 /// The package's bundled Onest, registered with Core Text once. Its file is
 /// the Flutter asset `packages/cloudy_xui/fonts/Onest-wght.ttf`, found through

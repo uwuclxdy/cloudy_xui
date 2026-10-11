@@ -8,10 +8,12 @@
 // and report how far they reach; the scaffold pads the page by that.
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/tab_bar.dart';
 import 'package:cloudy_xui/src/top_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the page frame: the body under a [CloudyTopBar].
+/// One widget for the page frame: the body under a [CloudyTopBar] and over a
+/// [CloudyTabBar].
 ///
 /// ```dart
 /// CloudyScaffold(
@@ -31,6 +33,7 @@ class CloudyScaffold extends StatefulWidget {
     required this.body,
     super.key,
     this.topBar,
+    this.tabBar,
     this.floatingActionButton,
     this.drawer,
     this.endDrawer,
@@ -45,7 +48,10 @@ class CloudyScaffold extends StatefulWidget {
   /// The top bar, over the body's top edge.
   final CloudyTopBar? topBar;
 
-  /// Material's floating action button.
+  /// The tab bar, floating over the body's bottom edge.
+  final CloudyTabBar? tabBar;
+
+  /// Material's floating action button, lifted above the tab bar.
   final Widget? floatingActionButton;
 
   /// Material's start drawer.
@@ -87,22 +93,36 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
   @override
   Widget build(BuildContext context) {
     final topBar = widget.topBar;
+    final tabBar = widget.tabBar;
+    final fab = widget.floatingActionButton;
     return CloudyBarExtentsScope(
       extents: _extents,
       child: Builder(
         builder: (context) {
           final native = cloudyNativeBars();
           final inset = MediaQuery.paddingOf(context);
-          // How far the bar reaches into the screen, the OS inset included:
-          // Apple's bar as it reports it, the package's from its own size.
+          // How far each bar reaches into the screen, the OS inset included:
+          // Apple's bars as they report it, the package's from its own sizes.
           final top = topBar == null
               ? inset.top
               : native
               ? _extents.top ?? inset.top + cloudyNativeTopBarHeight
               : inset.top + cloudyTopBarHeight(context);
+          final bottom = tabBar == null
+              ? inset.bottom
+              : native
+              ? _extents.bottom ?? inset.bottom + cloudyNativeTabBarHeight
+              : inset.bottom + cloudyTabBarHeight(context) + cloudyTabBarGap;
           return Scaffold(
             backgroundColor: widget.backgroundColor,
-            floatingActionButton: widget.floatingActionButton,
+            // Material places the button over the OS inset; the floating tab
+            // bar sits there too, so the button rides above it.
+            floatingActionButton: fab == null || tabBar == null
+                ? fab
+                : Padding(
+                    padding: EdgeInsets.only(bottom: bottom - inset.bottom),
+                    child: fab,
+                  ),
             drawer: widget.drawer,
             endDrawer: widget.endDrawer,
             bottomSheet: widget.bottomSheet,
@@ -114,13 +134,18 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                     Positioned.fill(
                       child: MediaQuery(
                         data: media.copyWith(
-                          padding: media.padding.copyWith(top: top),
+                          padding: media.padding.copyWith(
+                            top: top,
+                            bottom: bottom,
+                          ),
                         ),
                         child: widget.body,
                       ),
                     ),
                     if (topBar != null)
                       Positioned(top: 0, left: 0, right: 0, child: topBar),
+                    if (tabBar != null)
+                      Positioned(left: 0, right: 0, bottom: 0, child: tabBar),
                   ],
                 );
               },
