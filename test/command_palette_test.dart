@@ -431,6 +431,18 @@ void main() {
       ]);
     });
 
+    testWidgets('a rebuild that keeps the active row says nothing', (
+      tester,
+    ) async {
+      final announced = _announcements(tester);
+      await _open(tester, <String>[]);
+      await tester.enterText(find.byType(EditableText), 'go');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'go ');
+      await tester.pumpAndSettle();
+      expect(announced, ['Go to deployments']);
+    });
+
     testWidgets('Tab steps the row forward, Shift+Tab back, focus stays', (
       tester,
     ) async {
