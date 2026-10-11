@@ -10,6 +10,7 @@ export 'src/avatar.dart'
         CloudyAvatarSize,
         CloudyAvatarVariant;
 export 'src/banner.dart' show CloudyBanner, CloudyBannerVariant;
+export 'src/bar_item.dart' show CloudyBarItem;
 export 'src/breadcrumb.dart' show CloudyBreadcrumb;
 export 'src/button.dart'
     show CloudyButton, CloudyButtonSize, CloudyButtonVariant;
@@ -53,6 +54,7 @@ export 'src/pointer_trail.dart' show CloudyPointerTrail;
 export 'src/popover.dart' show CloudyPopover;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
+export 'src/scaffold.dart' show CloudyScaffold;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelectTrigger;
 export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;
@@ -71,6 +73,7 @@ export 'src/toast.dart' show CloudyToast, CloudyToastStack, CloudyToastVariant;
 export 'src/toggle.dart' show CloudyToggle;
 export 'src/tokens.dart';
 export 'src/tooltip.dart' show CloudyTooltip;
+export 'src/top_bar.dart' show CloudyTopBar;
 export 'src/zoom_image.dart' show CloudyZoomImage;
 
 /// The cloudy_xui plugin.

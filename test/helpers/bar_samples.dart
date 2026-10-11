@@ -1,0 +1,98 @@
+// The bar tests' shared frame: a phone-sized window with fixed OS insets, the
+// cloudy theme, and a body that records the MediaQuery it was handed.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The OS insets every bar test pins: an iPhone's status bar and home
+/// indicator.
+const double osTop = 47;
+
+/// The home indicator's inset.
+const double osBottom = 34;
+
+/// Sizes the test window to [width] x [height] logical pixels at ratio 1,
+/// with [top] and [bottom] as both the padding and the view padding.
+void sizeWindow(
+  WidgetTester tester, {
+  double width = 390,
+  double height = 844,
+  double top = osTop,
+  double bottom = osBottom,
+}) {
+  tester.view
+    ..physicalSize = Size(width, height)
+    ..devicePixelRatio = 1
+    ..padding = FakeViewPadding(top: top, bottom: bottom)
+    ..viewPadding = FakeViewPadding(top: top, bottom: bottom);
+  addTearDown(tester.view.reset);
+}
+
+/// What the body was handed.
+class BodyProbe {
+  /// The body's MediaQuery as last built.
+  MediaQueryData? data;
+}
+
+/// The body every scaffold test mounts: fills what it gets, records its
+/// MediaQuery.
+Widget probeBody(BodyProbe probe) => Builder(
+  builder: (context) {
+    probe.data = MediaQuery.of(context);
+    return const SizedBox.expand(key: ValueKey('probeBody'));
+  },
+);
+
+/// [home] in the cloudy theme for [brightness], on [platform].
+Widget barApp(
+  Widget home, {
+  Brightness brightness = Brightness.dark,
+  TargetPlatform? platform,
+  TextScaler scaler = TextScaler.noScaling,
+}) {
+  final theme = buildCloudyTheme(brightness: brightness);
+  return MaterialApp(
+    theme: platform == null ? theme : theme.copyWith(platform: platform),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: scaler),
+      child: child!,
+    ),
+    home: home,
+  );
+}
+
+/// What a top bar's controls were pressed, in order.
+class BarTaps {
+  /// The taps, by name.
+  final taps = <String>[];
+}
+
+/// A top bar wearing every slot: back, a title and subtitle, two icon
+/// actions (the second disabled when [alertsEnabled] is false) and the
+/// CTA, each tap recorded in [taps].
+CloudyTopBar fullTopBar({
+  BarTaps? taps,
+  bool alertsEnabled = true,
+  bool back = true,
+  String? subtitle = 'Synced',
+  CloudyBarItem? cta,
+}) => CloudyTopBar(
+  title: 'Library',
+  subtitle: subtitle,
+  onBack: back ? () => taps?.taps.add('back') : null,
+  actions: [
+    CloudyBarItem(
+      icon: CloudyIcons.search,
+      label: 'Search',
+      onPressed: () => taps?.taps.add('search'),
+    ),
+    CloudyBarItem(
+      icon: CloudyIcons.bell,
+      label: 'Alerts',
+      onPressed: alertsEnabled ? () => taps?.taps.add('alerts') : null,
+    ),
+  ],
+  cta:
+      cta ??
+      CloudyBarItem(label: 'Save', onPressed: () => taps?.taps.add('save')),
+);

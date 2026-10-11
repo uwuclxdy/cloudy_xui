@@ -1,6 +1,7 @@
 // The fake native side of the glass plugin, shared by every test that mounts
-// a glass host: the support probe, the Reduce Transparency stream, the
-// platform-view creation and each view's pane channel.
+// a glass host or a native bar: the support probe, the Reduce Transparency
+// stream, the platform-view creation, each glass view's pane channel and each
+// native bar's (iOS 26+'s UINavigationBar and UITabBar) channel.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -36,6 +37,14 @@ class GlassNative {
 
   /// The per-view channels created so far.
   final glassChannels = <String>{};
+
+  /// Each native bar's creation params, by view type, newest last.
+  final barCreated = <String, List<Map<Object?, Object?>>>{};
+
+  /// Each native bar's `update` payloads, by view type, oldest first.
+  final barUpdates = <String, List<Map<Object?, Object?>>>{};
+
+  final _barIds = <String, int>{};
 
   /// Thrown back at every `setPanes` when set.
   PlatformException? setPanesError;
@@ -76,7 +85,13 @@ class GlassNative {
       viewCalls.add(call);
       if (call.method == 'create') {
         if (createGate case final gate?) await gate.future;
-        final id = (call.arguments as Map<Object?, Object?>)['id']! as int;
+        final arguments = call.arguments as Map<Object?, Object?>;
+        final id = arguments['id']! as int;
+        final viewType = arguments['viewType']! as String;
+        if (viewType != 'cloudy_xui/glass') {
+          _createBar(viewType, id, arguments['params'] as Uint8List?);
+          return null;
+        }
         final name = 'cloudy_xui/glass/$id';
         glassChannels.add(name);
         _messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
@@ -100,10 +115,53 @@ class GlassNative {
     });
   }
 
-  /// The id of the last view created.
+  /// The id of the last glass view created.
   int get viewId {
-    final create = viewCalls.lastWhere((c) => c.method == 'create');
+    final create = viewCalls.lastWhere(
+      (c) =>
+          c.method == 'create' &&
+          (c.arguments as Map<Object?, Object?>)['viewType'] ==
+              'cloudy_xui/glass',
+    );
     return (create.arguments as Map<Object?, Object?>)['id']! as int;
+  }
+
+  void _createBar(String viewType, int id, Uint8List? params) {
+    final decoded = params == null
+        ? null
+        : const StandardMessageCodec().decodeMessage(
+            ByteData.sublistView(params),
+          );
+    (barCreated[viewType] ??= []).add(decoded! as Map<Object?, Object?>);
+    _barIds[viewType] = id;
+    final name = '$viewType/$id';
+    glassChannels.add(name);
+    _messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
+      if (call.method == 'update') {
+        (barUpdates[viewType] ??= []).add(
+          call.arguments as Map<Object?, Object?>,
+        );
+      }
+      return null;
+    });
+  }
+
+  /// The bar of [viewType] as Dart last described it: its creation params,
+  /// else its latest update.
+  Map<Object?, Object?> bar(String viewType) =>
+      barUpdates[viewType]?.last ?? barCreated[viewType]!.last;
+
+  /// The native bar of [viewType] sending [method] with [arguments] to Dart.
+  Future<void> barEvent(
+    String viewType,
+    String method, [
+    Object? arguments,
+  ]) async {
+    await _messenger.handlePlatformMessage(
+      '$viewType/${_barIds[viewType]}',
+      _codec.encodeMethodCall(MethodCall(method, arguments)),
+      (_) {},
+    );
   }
 
   /// Native reporting one [phase] of [touch] on pane [id] at host-local

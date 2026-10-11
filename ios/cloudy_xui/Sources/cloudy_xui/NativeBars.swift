@@ -1,0 +1,320 @@
+import CoreText
+import Flutter
+import UIKit
+
+// The iOS 26+ bars (cloudy's ruling, 2026-10-11): Apple's own UINavigationBar
+// in a platform view (the UITabBar joins it), in Apple's glass and adaptive item
+// colours, with the package's Onest, its sprite glyphs (rendered by Dart to
+// template images) and the sapphire selection and CTA. Dart sends the whole
+// bar as data (`update`); native reports what the user did and the extent the
+// bar covers from its own edge of the screen (`extent`), which the scaffold
+// hands the page as padding.
+
+/// The package's bundled Onest, registered with Core Text once. Its file is
+/// the Flutter asset `packages/cloudy_xui/fonts/Onest-wght.ttf`, found through
+/// the registrar's asset key lookup in the app bundle.
+enum BarFonts {
+  private static var postScriptName: String?
+
+  static func register(_ registrar: FlutterPluginRegistrar) {
+    guard postScriptName == nil else { return }
+    let key = registrar.lookupKey(forAsset: "fonts/Onest-wght.ttf", fromPackage: "cloudy_xui")
+    guard let path = Bundle.main.path(forResource: key, ofType: nil) else {
+      NSLog("cloudy_xui: no Onest at the asset key %@; the bars keep the system font", key)
+      return
+    }
+    let url = URL(fileURLWithPath: path) as CFURL
+    var error: Unmanaged<CFError>?
+    if !CTFontManagerRegisterFontsForURL(url, .process, &error) {
+      // An earlier engine in this process registering it first is fine.
+      NSLog("cloudy_xui: Onest registration: %@", String(describing: error?.takeRetainedValue()))
+    }
+    let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url) as? [CTFontDescriptor]
+    postScriptName = descriptors?.first.flatMap {
+      CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String
+    }
+  }
+
+  /// Onest at `size` on the variable font's `wght` axis at `weight`, else the
+  /// system font at the nearest weight.
+  static func onest(_ size: CGFloat, weight: CGFloat) -> UIFont {
+    guard let name = postScriptName else {
+      let system: UIFont.Weight = weight >= 600 ? .semibold : weight >= 500 ? .medium : .regular
+      return .systemFont(ofSize: size, weight: system)
+    }
+    let wghtAxis = 0x7767_6874  // 'wght'
+    let descriptor = UIFontDescriptor(fontAttributes: [
+      .name: name,
+      UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [
+        wghtAxis: weight
+      ],
+    ])
+    return UIFont(descriptor: descriptor, size: size)
+  }
+}
+
+/// An ARGB colour Dart sent under `key`.
+func barColor(_ map: [String: Any], _ key: String) -> UIColor? {
+  (map[key] as? Int).map { UIColor(argb: UInt32(truncatingIfNeeded: $0)) }
+}
+
+extension UIColor {
+  convenience init(argb: UInt32) {
+    self.init(
+      red: CGFloat((argb >> 16) & 0xFF) / 255,
+      green: CGFloat((argb >> 8) & 0xFF) / 255,
+      blue: CGFloat(argb & 0xFF) / 255,
+      alpha: CGFloat((argb >> 24) & 0xFF) / 255)
+  }
+}
+
+/// A template glyph Dart rendered at 3x.
+func barGlyph(_ raw: Any?) -> UIImage? {
+  (raw as? FlutterStandardTypedData).flatMap {
+    UIImage(data: $0.data, scale: 3)?.withRenderingMode(.alwaysTemplate)
+  }
+}
+
+/// A bar item as Dart sends it.
+struct BarItemSpec {
+  let label: String
+  let icon: UIImage?
+  let enabled: Bool
+
+  /// Nil for no item (Dart's null); a malformed item is dropped and logged.
+  init?(_ raw: Any?) {
+    if raw == nil || raw is NSNull { return nil }
+    guard let map = raw as? [String: Any] else {
+      NSLog("cloudy_xui: bar item dropped, not a map: %@", String(reflecting: raw))
+      return nil
+    }
+    guard let label = map["label"] as? String else {
+      NSLog("cloudy_xui: bar item dropped, label is %@", String(reflecting: map["label"]))
+      return nil
+    }
+    guard let enabled = map["enabled"] as? Bool else {
+      NSLog("cloudy_xui: bar item dropped, enabled is %@", String(reflecting: map["enabled"]))
+      return nil
+    }
+    self.label = label
+    self.enabled = enabled
+    icon = barGlyph(map["icon"])
+  }
+}
+
+/// Calls back after every layout, so its bar's extent stays current.
+final class ReportingView: UIView {
+  var onLayout: (() -> Void)?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    onLayout?()
+  }
+}
+
+/// A platform view holding one bar: its channel, and the extent report.
+class BarHost: NSObject, FlutterPlatformView {
+  let container = ReportingView()
+  let channel: FlutterMethodChannel
+  private var lastExtent: CGFloat = -1
+
+  init(viewId: Int64, name: String, messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "\(name)/\(viewId)", binaryMessenger: messenger)
+    super.init()
+    container.backgroundColor = .clear
+    container.onLayout = { [weak self] in self?.reportExtent() }
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self, call.method == "update" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.apply(call.arguments)
+      result(nil)
+    }
+  }
+
+  deinit {
+    channel.setMethodCallHandler(nil)
+  }
+
+  func view() -> UIView { container }
+
+  /// Apple's colours follow the app's theme, which Dart sends, not the OS
+  /// appearance.
+  func applyStyle(_ map: [String: Any]) {
+    container.overrideUserInterfaceStyle = (map["dark"] as? Bool ?? false) ? .dark : .light
+  }
+
+  /// The bar's extent from its own screen edge; zero before it is laid out.
+  func extent() -> CGFloat { 0 }
+
+  func apply(_ args: Any?) {}
+
+  private func reportExtent() {
+    let extent = extent()
+    guard extent > 0, extent != lastExtent else { return }
+    lastExtent = extent
+    channel.invokeMethod("extent", arguments: ["extent": Double(extent)])
+  }
+}
+
+final class BarViewFactory: NSObject, FlutterPlatformViewFactory {
+  private let messenger: FlutterBinaryMessenger
+  private let make: (Int64, Any?, FlutterBinaryMessenger) -> FlutterPlatformView
+
+  init(
+    messenger: FlutterBinaryMessenger,
+    make: @escaping (Int64, Any?, FlutterBinaryMessenger) -> FlutterPlatformView
+  ) {
+    self.messenger = messenger
+    self.make = make
+  }
+
+  func createArgsCodec() -> any FlutterMessageCodec & NSObjectProtocol {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?)
+    -> FlutterPlatformView
+  {
+    make(viewId, args, messenger)
+  }
+}
+
+// MARK: the top bar
+
+/// A standalone UINavigationBar: the back item when Dart has a back, the
+/// title and subtitle, the actions as one trailing group sharing a capsule,
+/// the CTA as its own prominent sapphire item.
+final class NavBarHost: BarHost, UINavigationBarDelegate {
+  private let bar = UINavigationBar()
+  private let root = UINavigationItem(title: "")
+  private let page = UINavigationItem(title: "")
+  private var lastArgs: Any?
+  private var sizeObserver: NSObjectProtocol?
+
+  init(viewId: Int64, args: Any?, messenger: FlutterBinaryMessenger) {
+    super.init(viewId: viewId, name: "cloudy_xui/navbar", messenger: messenger)
+    bar.delegate = self
+    bar.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(bar)
+    NSLayoutConstraint.activate([
+      bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      bar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
+    ])
+    page.backButtonDisplayMode = .minimal
+    if #available(iOS 16.0, *) {
+      page.backAction = UIAction { [weak self] _ in
+        self?.channel.invokeMethod("back", arguments: nil)
+      }
+    }
+    apply(args)
+    sizeObserver = NotificationCenter.default.addObserver(
+      forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      guard let self else { return }
+      self.apply(self.lastArgs)
+    }
+  }
+
+  deinit {
+    if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
+  }
+
+  override func extent() -> CGFloat { bar.frame.height > 0 ? bar.frame.maxY : 0 }
+
+  override func apply(_ args: Any?) {
+    guard let map = args as? [String: Any] else { return }
+    lastArgs = args
+    applyStyle(map)
+    applyAppearance()
+    page.title = map["title"] as? String ?? ""
+    if #available(iOS 26.0, *) {
+      page.subtitle = map["subtitle"] as? String
+    }
+    page.rightBarButtonItems = trailingItems(map)
+    let back = map["back"] as? Bool ?? false
+    bar.setItems(back ? [root, page] : [page], animated: false)
+  }
+
+  /// Apple's default bar with Onest at the web's sizes: the title
+  /// `.logo-name` 600 16, the subtitle the caption 400 12, the items `.btn`
+  /// 500 14, each scaled with Dynamic Type as Apple's bar scales that slot.
+  /// Fonts only, so Apple keeps its adaptive colours.
+  private func applyAppearance() {
+    let appearance = UINavigationBarAppearance()
+    appearance.configureWithDefaultBackground()
+    appearance.titleTextAttributes = [.font: scaled(16, weight: 600, .subheadline)]
+    if #available(iOS 26.0, *) {
+      appearance.subtitleTextAttributes = [.font: scaled(12, weight: 400, .caption1)]
+    }
+    let items = UIBarButtonItemAppearance(style: .plain)
+    items.normal.titleTextAttributes = [.font: scaled(14, weight: 500, .body)]
+    appearance.buttonAppearance = items
+    appearance.doneButtonAppearance = items
+    appearance.prominentButtonAppearance = items
+    bar.standardAppearance = appearance
+    bar.scrollEdgeAppearance = appearance
+    bar.compactAppearance = appearance
+  }
+
+  /// Onest at `size`, grown with the user's text size as `style` grows, no
+  /// further than the extra-extra-large size. That is how Apple's own bar
+  /// sizes these slots (measured on iOS 27, its fonts read at the large and
+  /// the accessibility extra-extra-large settings): the title `.subheadline`
+  /// 15 -> 19, the subtitle `.caption1` 12 -> 16, the items `.body` 17 -> 21.
+  private func scaled(_ size: CGFloat, weight: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
+    let category = min(UIApplication.shared.preferredContentSizeCategory, .extraExtraLarge)
+    return UIFontMetrics(forTextStyle: style).scaledFont(
+      for: BarFonts.onest(size, weight: weight),
+      compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+  }
+
+  /// The CTA trailing, split from the actions by a fixed space, the actions
+  /// before it in Dart's order (rightBarButtonItems run trailing to leading).
+  private func trailingItems(_ map: [String: Any]) -> [UIBarButtonItem] {
+    var items: [UIBarButtonItem] = []
+    if let cta = BarItemSpec(map["cta"]) {
+      let item = barItem(cta, tag: -1)
+      if #available(iOS 26.0, *) { item.style = .prominent }
+      item.tintColor = barColor(map, "accent")
+      items.append(item)
+      items.append(.fixedSpace(0))
+    }
+    let actions = (map["actions"] as? [Any] ?? []).compactMap(BarItemSpec.init)
+    for (index, spec) in actions.enumerated().reversed() {
+      items.append(barItem(spec, tag: index))
+    }
+    return items
+  }
+
+  private func barItem(_ spec: BarItemSpec, tag: Int) -> UIBarButtonItem {
+    let item =
+      spec.icon.map {
+        UIBarButtonItem(image: $0, style: .plain, target: self, action: #selector(tapped(_:)))
+      }
+      ?? UIBarButtonItem(
+        title: spec.label, style: .plain, target: self, action: #selector(tapped(_:)))
+    item.accessibilityLabel = spec.label
+    item.isEnabled = spec.enabled
+    item.tag = tag
+    return item
+  }
+
+  @objc private func tapped(_ sender: UIBarButtonItem) {
+    if sender.tag < 0 {
+      channel.invokeMethod("cta", arguments: nil)
+    } else {
+      channel.invokeMethod("action", arguments: ["index": sender.tag])
+    }
+  }
+
+  // A pop is Dart's to make (onBack); the bar keeps its items.
+  func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
+    channel.invokeMethod("back", arguments: nil)
+    return false
+  }
+
+  func position(for bar: UIBarPositioning) -> UIBarPosition { .topAttached }
+}

@@ -12,6 +12,11 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
       name: "cloudy_xui/reduce_transparency", binaryMessenger: registrar.messenger()
     ).setStreamHandler(transparency)
     registrar.register(GlassViewFactory(messenger: registrar.messenger()), withId: "cloudy_xui/glass")
+    BarFonts.register(registrar)
+    registrar.register(
+      BarViewFactory(messenger: registrar.messenger()) { id, args, messenger in
+        NavBarHost(viewId: id, args: args, messenger: messenger)
+      }, withId: "cloudy_xui/navbar")
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
