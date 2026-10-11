@@ -49,6 +49,7 @@ export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/log_view.dart' show CloudyLogView;
+export 'src/menu.dart' show CloudyMenu, CloudyMenuDivider, CloudyMenuItem;
 export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
 export 'src/nav_rail.dart' show CloudyNavGroup, CloudyNavItem, CloudyNavRail;
 export 'src/pagination.dart' show CloudyPagination;

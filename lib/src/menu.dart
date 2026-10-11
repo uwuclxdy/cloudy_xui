@@ -1,0 +1,631 @@
+// CloudyMenu: the popover menu (components.css `.popover-menu`, `.menu-item`,
+// `.menu-divider`, overlays.md §Popover / menu, ui.js `initPopovers`). A
+// CloudyPopover hung 4px under its anchor on the start edge, at least 180
+// wide and as wide as its widest row, flipped up 4px over the anchor when the
+// window has no room below it. Rows sit in the panel's 4px gutter on a 2px
+// lane, --r-1 in every state, 8px / 10px padding, 44 tall on a coarse
+// pointer: --text-2 at rest, --text on --surface-2 under the pointer and on
+// the focused row (plus the inset accent ring under keyboard focus); a danger
+// row reads --danger and its hover and focus mix 10% of it onto the tint
+// ground (opaque on glass); a row with no action is inert in --text-disabled.
+//
+// The keys are the WAI-ARIA menu-button pattern the web's controller runs:
+// the anchor is the one Tab stop and the rows take focus by script only.
+// Enter, Space or ArrowDown on the anchor open the menu on the first row,
+// ArrowUp on the last; a pointer open leaves focus on the anchor and the
+// first arrow moves it in. In the rows the arrows walk and wrap (past the
+// dividers and the inert rows), Home / End land on the ends, Enter / Space
+// fire the row and close, Escape closes and returns focus to the anchor, Tab
+// closes and moves focus on from it. A press outside closes it. The open
+// state is the app's. The entrance is `popover-in` from the edge nearest the
+// anchor; a flipped menu rises in from below and sinks out to it.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// A menu hanging under its anchor.
+///
+/// ```dart
+/// CloudyMenu(
+///   open: open,
+///   onOpenChanged: (value) => setState(() => open = value),
+///   anchor: CloudyButton(
+///     label: 'Actions',
+///     onPressed: () => setState(() => open = !open),
+///   ),
+///   items: [
+///     CloudyMenuItem(label: 'Rename', onPressed: rename),
+///     const CloudyMenuDivider(),
+///     CloudyMenuItem(label: 'Delete', danger: true, onPressed: delete),
+///   ],
+/// )
+/// ```
+///
+/// The [anchor] toggles [open] through the app; the menu asks the app to
+/// open it from the arrow keys and to close it from a row, Escape, Tab or a
+/// press outside.
+class CloudyMenu extends StatefulWidget {
+  /// Constructs a [CloudyMenu].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenu({
+    required this.open,
+    required this.onOpenChanged,
+    required this.anchor,
+    required this.items,
+    super.key,
+  });
+
+  /// Whether the menu is open.
+  final bool open;
+
+  /// Asks the app to open or close the menu.
+  final ValueChanged<bool> onOpenChanged;
+
+  /// The control that opens the menu: exactly one, and the menu's one Tab
+  /// stop.
+  final Widget anchor;
+
+  /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
+  final List<Widget> items;
+
+  @override
+  State<CloudyMenu> createState() => _CloudyMenuState();
+}
+
+/// One row of a [CloudyMenu].
+class CloudyMenuItem extends StatelessWidget {
+  /// Constructs a row.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenuItem({
+    required this.label,
+    super.key,
+    this.onPressed,
+    this.icon,
+    this.danger = false,
+  });
+
+  /// The row's label.
+  final String label;
+
+  /// Runs the row's action; the menu closes first. Null makes the row inert:
+  /// no hover, no focus, no action.
+  final VoidCallback? onPressed;
+
+  /// The 14px leading glyph, in the row's own colour.
+  final CloudyIcons? icon;
+
+  /// A destructive row (`.menu-item.danger`).
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_RowScope>();
+    if (scope == null) {
+      throw FlutterError(
+        'CloudyMenuItem outside a CloudyMenu.\n'
+        'A menu row takes its focus and its close from the menu: pass it in '
+        "a CloudyMenu's items.",
+      );
+    }
+    return _Row(item: this, scope: scope);
+  }
+}
+
+/// The 1px --line-soft rule between two runs of rows.
+class CloudyMenuDivider extends StatelessWidget {
+  /// Constructs a divider.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenuDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    // 1px and not 3: the 2px lane adds the rest on each side.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: SizedBox(height: 1, child: ColoredBox(color: p.lineSoft)),
+    );
+  }
+}
+
+class _RowScope extends InheritedWidget {
+  /// Constructs one row's scope.
+  // ignore: unnecessary_type_name_in_constructor
+  const _RowScope({
+    required this.menu,
+    required this.node,
+    required super.child,
+  });
+
+  final _CloudyMenuState menu;
+  final FocusNode node;
+
+  @override
+  bool updateShouldNotify(_RowScope oldWidget) =>
+      oldWidget.menu != menu || oldWidget.node != node;
+}
+
+class _CloudyMenuState extends State<CloudyMenu>
+    with SingleTickerProviderStateMixin {
+  OverlayPortalController _portal = OverlayPortalController();
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: CloudyMotion.near,
+  )..addStatusListener(_onStatus);
+  final FocusNode _wrapper = FocusNode(
+    canRequestFocus: false,
+    skipTraversal: true,
+    debugLabel: 'CloudyMenu',
+  );
+  final List<FocusNode> _rows = [];
+  bool _closing = false;
+  bool _asked = false;
+  bool _up = false;
+  bool _pointerOnAnchor = false;
+
+  /// The row an arrow key asked the next open to focus: 0 the first, -1 the
+  /// last.
+  int? _pending;
+
+  List<CloudyMenuItem> get _items =>
+      widget.items.whereType<CloudyMenuItem>().toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRows();
+    if (widget.open) _show(focus: false);
+  }
+
+  @override
+  void didUpdateWidget(CloudyMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncRows();
+    if (widget.open != oldWidget.open) {
+      if (widget.open) {
+        _show(focus: true);
+      } else {
+        _hide();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    _wrapper.dispose();
+    for (final node in _rows) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _syncRows() {
+    final count = _items.length;
+    while (_rows.length < count) {
+      _rows.add(FocusNode(skipTraversal: true, debugLabel: 'CloudyMenuItem'));
+    }
+    while (_rows.length > count) {
+      _rows.removeLast().dispose();
+    }
+  }
+
+  /// The indices of the rows that act.
+  List<int> get _enabled => [
+    for (final (i, item) in _items.indexed)
+      if (item.onPressed != null) i,
+  ];
+
+  bool get _focusInRows => _rows.any((node) => node.hasFocus);
+
+  int get _focusedRow => _rows.indexWhere((node) => node.hasFocus);
+
+  /// The anchor's own focus node: the focusable node under the menu that is
+  /// a Tab stop (the rows never are).
+  FocusNode? get _anchorNode => _wrapper.descendants
+      .where((node) => node.canRequestFocus && !node.skipTraversal)
+      .firstOrNull;
+
+  void _show({required bool focus}) {
+    _asked = false;
+    _closing = false;
+    if (!_portal.isShowing) _portal = OverlayPortalController()..show();
+    _clock
+      ..duration = CloudyMotion.near
+      ..forward(from: 0);
+    // A pointer open leaves focus on the anchor; every other open moves it
+    // into the rows, on the row an arrow asked for or the first.
+    final target = _pending ?? (focus && !_pointerOnAnchor ? 0 : null);
+    _pending = null;
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.open) _focusRow(target);
+    });
+  }
+
+  void _hide() {
+    if (!_portal.isShowing || _closing) return;
+    _closing = true;
+    _clock
+      ..duration = CloudyMotion.outNear
+      ..forward(from: 0);
+    // Focus never stays on a row the exit is about to remove.
+    if (_focusInRows) _anchorNode?.requestFocus();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (_closing && status == AnimationStatus.completed) {
+      _portal.hide();
+      setState(() => _closing = false);
+    }
+  }
+
+  void _askOpen() {
+    if (widget.open && !_closing) return;
+    widget.onOpenChanged(true);
+  }
+
+  void _askClose() {
+    if (!widget.open || _closing || _asked) return;
+    _asked = true;
+    widget.onOpenChanged(false);
+  }
+
+  /// Focuses the enabled row [index] counts to, wrapping: 0 the first, -1
+  /// the last.
+  void _focusRow(int index) {
+    final enabled = _enabled;
+    if (enabled.isEmpty) return;
+    final at = (index % enabled.length + enabled.length) % enabled.length;
+    _rows[enabled[at]].requestFocus();
+  }
+
+  /// Moves focus [step] enabled rows on from the focused one, wrapping.
+  void _walk(int step) {
+    final enabled = _enabled;
+    final from = enabled.indexOf(_focusedRow);
+    _focusRow(from < 0 ? (step > 0 ? 0 : -1) : from + step);
+  }
+
+  void _closeToAnchor() {
+    _askClose();
+    _anchorNode?.requestFocus();
+  }
+
+  void _activate(CloudyMenuItem item) {
+    final action = item.onPressed;
+    if (action == null) return;
+    _closeToAnchor();
+    action();
+  }
+
+  // Focus is on the anchor: the closed keys open, an open menu takes focus
+  // into its rows on the first arrow.
+  KeyEventResult _onAnchorKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (_focusInRows) return KeyEventResult.ignored;
+    final open = widget.open && !_closing;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final target = key == LogicalKeyboardKey.arrowDown ? 0 : -1;
+      if (open) {
+        _focusRow(target);
+      } else {
+        _pending = target;
+        _askOpen();
+      }
+      return KeyEventResult.handled;
+    }
+    if (open && key == LogicalKeyboardKey.home) {
+      _focusRow(0);
+      return KeyEventResult.handled;
+    }
+    if (open && key == LogicalKeyboardKey.end) {
+      _focusRow(-1);
+      return KeyEventResult.handled;
+    }
+    if (open && key == LogicalKeyboardKey.escape) {
+      _askClose();
+      return KeyEventResult.handled;
+    }
+    // Tab closes and lets focus move on as it would.
+    if (open && key == LogicalKeyboardKey.tab) _askClose();
+    return KeyEventResult.ignored;
+  }
+
+  // Focus is on a row: Enter and Space are the row's own (CloudyPress).
+  KeyEventResult _onMenuKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _walk(1);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _walk(-1);
+    } else if (key == LogicalKeyboardKey.home) {
+      _focusRow(0);
+    } else if (key == LogicalKeyboardKey.end) {
+      _focusRow(-1);
+    } else if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) _closeToAnchor();
+    } else if (key == LogicalKeyboardKey.tab) {
+      if (event is! KeyDownEvent) return KeyEventResult.handled;
+      final back = HardwareKeyboard.instance.isShiftPressed;
+      final anchor = _anchorNode;
+      _closeToAnchor();
+      // Tab moves on from the anchor, as it does from the web's button once
+      // the menu is gone; it runs once the anchor holds focus.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (anchor == null || !anchor.hasFocus) return;
+        if (back) {
+          anchor.previousFocus();
+        } else {
+          anchor.nextFocus();
+        }
+      });
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _onOutside(PointerDownEvent event) {
+    if (!widget.open || _closing) return;
+    final inRows = _focusInRows;
+    _askClose();
+    if (inRows) _anchorNode?.requestFocus();
+  }
+
+  void _setUp(bool up) {
+    if (up == _up) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && up != _up) setState(() => _up = up);
+    });
+  }
+
+  Widget _overlay(BuildContext context, OverlayChildLayoutInfo info) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final trigger = MatrixUtils.transformRect(
+      info.childPaintTransform,
+      Offset.zero & info.childSize,
+    );
+    final rows = <Widget>[];
+    var row = 0;
+    for (final child in widget.items) {
+      rows.add(
+        child is CloudyMenuItem
+            ? _RowScope(menu: this, node: _rows[row++], child: child)
+            : child,
+      );
+    }
+    return CustomSingleChildLayout(
+      delegate: _MenuLayout(
+        trigger: trigger,
+        rtl: Directionality.of(context) == TextDirection.rtl,
+        onFlip: _setUp,
+      ),
+      child: TapRegion(
+        groupId: this,
+        child: cloudyPanelMotion(
+          clock: _clock,
+          closing: _closing,
+          reduce: reduce,
+          enter: _up ? CloudyPanelMove.rise : CloudyPanelMove.popover,
+          exit: _up ? CloudyPanelMove.sink : CloudyPanelMove.popover,
+          origin: _up
+              ? AlignmentDirectional.bottomStart
+              : AlignmentDirectional.topStart,
+          child: Semantics(
+            key: const ValueKey('cloudyMenuPanel'),
+            role: SemanticsRole.menu,
+            explicitChildNodes: true,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _onMenuKey,
+              child: CloudyPopover(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Padding(
+                    padding: const EdgeInsets.all(CloudySpace.s1),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 2,
+                        children: rows,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: _wrapper,
+      onKeyEvent: _onAnchorKey,
+      child: TapRegion(
+        groupId: this,
+        onTapOutside: _onOutside,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _pointerOnAnchor = true,
+          onPointerUp: (_) => _pointerEnded(),
+          onPointerCancel: (_) => _pointerEnded(),
+          child: OverlayPortal.overlayChildLayoutBuilder(
+            controller: _portal,
+            overlayChildBuilder: _overlay,
+            child: widget.anchor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // The tap that opens the menu lands on the release; the open it asks for
+  // builds in the next frame, so the mark holds until that frame is out.
+  void _pointerEnded() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _pointerOnAnchor = false)
+      ..scheduleFrame();
+  }
+}
+
+/// Hangs the panel 4px under the anchor on its start edge, or 4px over it
+/// when the window has no room below and has room above; at least 180 wide,
+/// kept 8px inside the window's sides.
+class _MenuLayout extends SingleChildLayoutDelegate {
+  /// Constructs the layout.
+  // ignore: unnecessary_type_name_in_constructor
+  const _MenuLayout({
+    required this.trigger,
+    required this.rtl,
+    required this.onFlip,
+  });
+
+  static const double _gap = CloudySpace.s1;
+  static const double _minWidth = 180;
+  static const double _inset = 8;
+
+  final Rect trigger;
+  final bool rtl;
+  final ValueChanged<bool> onFlip;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        minWidth: _minWidth,
+        maxWidth: math.max(_minWidth, constraints.maxWidth - 2 * _inset),
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final below = trigger.bottom + _gap;
+    final up =
+        below + childSize.height > size.height &&
+        trigger.top - _gap - childSize.height >= 0;
+    onFlip(up);
+    final top = up ? trigger.top - _gap - childSize.height : below;
+    final start = rtl ? trigger.right - childSize.width : trigger.left;
+    final left = math.max(
+      _inset,
+      math.min(start, size.width - _inset - childSize.width),
+    );
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(_MenuLayout oldDelegate) =>
+      oldDelegate.trigger != trigger || oldDelegate.rtl != rtl;
+}
+
+/// One row on [CloudyPress], no squash: the web's press block does not name
+/// `.menu-item`.
+class _Row extends StatelessWidget {
+  /// Constructs a row.
+  // ignore: unnecessary_type_name_in_constructor
+  const _Row({required this.item, required this.scope});
+
+  final CloudyMenuItem item;
+  final _RowScope scope;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final scaler = MediaQuery.textScalerOf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final platform = Theme.of(context).platform;
+    final coarse =
+        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    final enabled = item.onPressed != null;
+    final icon = item.icon;
+    return CloudyPress(
+      key: ValueKey('cloudyMenuRow:${item.label}'),
+      onPressed: enabled ? () => scope.menu._activate(item) : null,
+      focusNode: scope.node,
+      semanticLabel: item.label,
+      squash: false,
+      button: false,
+      role: SemanticsRole.menuItem,
+      builder:
+          (context, {required hovered, required pressed, required focused}) {
+            // The band follows real focus, the ring keyboard focus alone.
+            final lit = enabled && (hovered || scope.node.hasFocus);
+            final Color? fill;
+            final Color label;
+            if (!enabled) {
+              fill = null;
+              label = p.textDisabled;
+            } else if (item.danger) {
+              fill = lit ? CloudyMix.tint(p.danger, 0.10, p.tintGround) : null;
+              label = lit ? p.dangerText : p.danger;
+            } else {
+              fill = lit ? p.surface2 : null;
+              label = lit ? p.text : p.text2;
+            }
+            return cloudyFocusRing(
+              focused: focused,
+              accent: p.accent,
+              radius: CloudyRadii.r1,
+              inset: true,
+              child: AnimatedContainer(
+                duration: reduce ? Duration.zero : CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                constraints: BoxConstraints(
+                  minHeight: coarse ? CloudyControls.minTarget : 0,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: CloudyRadii.all,
+                ),
+                child: Row(
+                  spacing: CloudySpace.s3,
+                  children: [
+                    if (icon != null)
+                      IconTheme(
+                        data: IconThemeData(color: label),
+                        child: CloudyIcon(icon, size: CloudyIconSize.sm),
+                      ),
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: CloudyType.scaled(
+                          CloudyType.base,
+                          scaler,
+                        ).copyWith(color: label),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+    );
+  }
+}

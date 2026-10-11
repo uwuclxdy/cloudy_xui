@@ -16,6 +16,7 @@
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -55,8 +56,10 @@ class CloudyPress extends StatefulWidget {
     this.inMutuallyExclusiveGroup = false,
     this.link = false,
     this.cursor = SystemMouseCursors.click,
+    this.role,
   }) : assert(
          button ||
+             role != null ||
              link ||
              toggled != null ||
              checked != null ||
@@ -117,6 +120,10 @@ class CloudyPress extends StatefulWidget {
   /// `cursor: pointer`, unless the control's own web rule names another. A
   /// disabled control always defers to what sits beneath it.
   final MouseCursor cursor;
+
+  /// The node's role where a flag does not carry it (a menu's
+  /// [SemanticsRole.menuItem]); it replaces [button].
+  final SemanticsRole? role;
 
   @override
   State<CloudyPress> createState() => _CloudyPressState();
@@ -238,6 +245,7 @@ class _CloudyPressState extends State<CloudyPress> {
         canRequestFocus: _enabled,
         onKeyEvent: _onKeyEvent,
         child: Semantics(
+          role: widget.role,
           button: widget.button,
           link: widget.link,
           toggled: widget.toggled,
@@ -311,9 +319,10 @@ class _CloudyPressState extends State<CloudyPress> {
 ///
 /// A null [accent] paints the keyline alone, for a control that draws its own
 /// outline (the slider's, at the web's 4px offset). [inset] paints the ring
-/// 2px inside the box on its own corners instead, the web's
-/// `outline-offset: -2px` for a row whose outside belongs to its neighbours
-/// (the disclosure summary); such a row keeps no keyline.
+/// 2px inside the box on its own corners instead, over the box's own fill:
+/// the web's `outline-offset: -2px` for a row whose outside belongs to its
+/// neighbours (the disclosure summary, a menu row); such a row keeps no
+/// keyline.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
@@ -322,13 +331,17 @@ Widget cloudyFocusRing({
   bool inset = false,
   Color? keyline,
 }) {
+  final painter = _FocusRingPainter(
+    color: focused ? accent : null,
+    radius: radius,
+    inset: inset,
+    keyline: focused ? keyline : null,
+  );
+  // An inset ring lies over the box's own fill, as the web's outline paints
+  // over its background; an outside one never meets the box.
   return CustomPaint(
-    painter: _FocusRingPainter(
-      color: focused ? accent : null,
-      radius: radius,
-      inset: inset,
-      keyline: focused ? keyline : null,
-    ),
+    painter: inset ? null : painter,
+    foregroundPainter: inset ? painter : null,
     child: child,
   );
 }
