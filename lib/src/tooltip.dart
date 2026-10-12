@@ -8,12 +8,14 @@
 // on resize): centred on the trigger, clamped 8px inside the viewport, 8px
 // above it, flipped below when the top is too near and the bottom has room;
 // after that the tip rides the trigger, as the web's rides its wrapper.
-// Entrance out of the trigger's side over --dur-near, decelerating; exit back
-// toward it over --dur-out-near; reduced motion keeps the fades.
+// Entrance out of the trigger's side over --dur-near, decelerating (on
+// Android the move on the fast spring); exit back toward it over
+// --dur-out-near; reduced motion keeps the fades.
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -94,6 +96,11 @@ class _CloudyTooltipState extends State<CloudyTooltip>
   bool _hovering = false;
   bool _focused = false;
   bool _closing = false;
+  CloudyMove _entrance = const CloudyMove(
+    CloudyMotion.near,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
   Timer? _hoverTimer;
   _Placement? _placement;
 
@@ -123,8 +130,14 @@ class _CloudyTooltipState extends State<CloudyTooltip>
     // A reopen mid-exit restarts the entrance, as dropping `.closing` does.
     setState(() => _closing = false);
     _portal.show();
+    _entrance = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: MediaQuery.disableAnimationsOf(context),
+    );
     _clock
-      ..duration = CloudyMotion.near
+      ..duration = _entrance.duration
       ..forward(from: 0);
   }
 
@@ -229,6 +242,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
         clock: _clock,
         closing: _closing,
         reduce: reduce,
+        move: _entrance.move,
       ),
       child: TapRegion(
         groupId: this,
@@ -243,12 +257,12 @@ class _CloudyTooltipState extends State<CloudyTooltip>
                 final e = CloudyMotion.standard.transform(_clock.value);
                 opacity = 1 - e;
                 scale = reduce ? 1 : 1 - 0.01 * e;
+              } else if (reduce) {
+                opacity = CloudyMotion.standard.transform(_clock.value);
+                scale = 1;
               } else {
-                final e =
-                    (reduce ? CloudyMotion.standard : CloudyMotion.easeOut)
-                        .transform(_clock.value);
-                opacity = e;
-                scale = reduce ? 1 : 0.98 + 0.02 * e;
+                opacity = _entrance.fade.transform(_clock.value);
+                scale = 0.98 + 0.02 * _entrance.move.transform(_clock.value);
               }
               return Opacity(
                 opacity: opacity,
@@ -358,6 +372,7 @@ class _TipLayout extends SingleChildLayoutDelegate {
     required this.clock,
     required this.closing,
     required this.reduce,
+    required this.move,
   }) : super(relayout: clock);
 
   final Rect trigger;
@@ -365,6 +380,9 @@ class _TipLayout extends SingleChildLayoutDelegate {
   final Animation<double> clock;
   final bool closing;
   final bool reduce;
+
+  /// The entrance's move curve.
+  final Curve move;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -382,7 +400,7 @@ class _TipLayout extends SingleChildLayoutDelegate {
     } else if (closing) {
       travel = 4 * CloudyMotion.standard.transform(clock.value);
     } else {
-      travel = 4 * (1 - CloudyMotion.easeOut.transform(clock.value));
+      travel = 4 * (1 - move.transform(clock.value));
     }
     final top = placement.below
         ? trigger.bottom + _CloudyTooltipState._gap - travel
@@ -395,5 +413,6 @@ class _TipLayout extends SingleChildLayoutDelegate {
       oldDelegate.trigger != trigger ||
       oldDelegate.closing != closing ||
       oldDelegate.reduce != reduce ||
+      oldDelegate.move != move ||
       oldDelegate.clock != clock;
 }

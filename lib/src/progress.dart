@@ -1,9 +1,12 @@
 // CloudyProgress: the determinate progress bar (components.css
 // "---- Progress ----"). A 3px surface2 track with an accent pill fill whose
-// width animates over --dur-far.
+// width animates over --dur-far (on Android on the default spring).
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One widget for the determinate progress bar. Use it for a value that climbs
 /// to 100 and is then done, never as a busy indicator.
@@ -22,6 +25,11 @@ class CloudyProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final travel = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.far,
+      CloudyMotion.standard,
+    );
     final clamped = value.clamp(0.0, 1.0);
     return Semantics(
       label: semanticLabel,
@@ -37,13 +45,14 @@ class CloudyProgress extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) => TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: clamped),
-                duration: reduce ? Duration.zero : CloudyMotion.far,
-                curve: reduce ? Curves.linear : CloudyMotion.standard,
+                duration: reduce ? Duration.zero : travel.duration,
+                curve: reduce ? Curves.linear : travel.move,
                 builder: (context, v, _) => Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(
                     key: const ValueKey('cloudyProgressFill'),
-                    width: constraints.maxWidth * v,
+                    // A spring dips under an empty bar; a width cannot.
+                    width: math.max(0, constraints.maxWidth * v),
                     height: 3,
                     child: DecoratedBox(
                       decoration: BoxDecoration(

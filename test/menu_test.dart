@@ -4,6 +4,8 @@
 // room below; the WAI-ARIA menu-button keys with real focus in the rows; the
 // focused row's band and inset ring; the row states mixed opaque on glass;
 // motion, semantics, the touch floor and every text tier on the panel.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -16,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyMenuPanel');
 
@@ -832,7 +835,13 @@ void main() {
             : 'popover-in from 4px up at 0.98 on the start-top, popover-out',
         (tester) async {
           final log = <String>[];
-          await _pump(tester, _app(_Harness(log: log, bottom: bottom)));
+          await _pump(
+            tester,
+            _app(
+              _Harness(log: log, bottom: bottom),
+              platform: TargetPlatform.macOS,
+            ),
+          );
           await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
           await tester.pump();
           await tester.pump();
@@ -874,6 +883,53 @@ void main() {
         },
       );
     }
+
+    testWidgets('android: the open moves on the fast spring and fades over '
+        'dur-near; the close keeps the web exit', (tester) async {
+      await _pump(
+        tester,
+        _app(_Harness(log: _sink()), platform: TargetPlatform.android),
+      );
+      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+      await tester.pump();
+      await tester.pump();
+      var elapsed = Duration.zero;
+      for (final step in const [30, 30, 60, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final x = springAt(m3Fast, elapsed);
+        final ms = elapsed.inMilliseconds;
+        expect(
+          opacity(tester),
+          closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
+          reason: 'opacity at ${ms}ms',
+        );
+        expect(
+          translate(tester).transform.getTranslation().y,
+          closeTo(-4 * (1 - x), 1e-6),
+          reason: 'translate at ${ms}ms',
+        );
+        expect(
+          scale(tester).transform.storage[0],
+          closeTo(0.98 + 0.02 * x, 1e-6),
+          reason: 'scale at ${ms}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 54));
+      // Half the 108ms exit on the web's standard ease, no spring.
+      final e = webStandard.transform(0.5);
+      expect(opacity(tester), closeTo(1 - e, 1e-6));
+      expect(
+        translate(tester).transform.getTranslation().y,
+        closeTo(-4 * e, 1e-6),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(_panel), findsNothing);
+    });
 
     testWidgets('reduced motion keeps the fade and drops the move', (
       tester,

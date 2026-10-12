@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 // The web's slide curve, written from `.tab-ink`'s transition.
 const Cubic _webSlide = Cubic(0, 0.85, 0.35, 1);
@@ -201,6 +202,37 @@ void main() {
         tester.renderObject<RenderBox>(_ink).size,
         restSize,
         reason: 'layout at ${ms}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_ink).left, closeTo(to.left, 0.01));
+    expect(tester.getRect(_ink).width, closeTo(to.width, 0.01));
+  });
+
+  testWidgets('android: the ink slides on the default spring, position and '
+      'length together', (tester) async {
+    await tester.pumpWidget(_app(_live(), platform: TargetPlatform.android));
+    final from = tester.getRect(_body(0));
+    final to = tester.getRect(_body(2));
+
+    await tester.tap(find.byType(CloudyPress).at(2));
+    await tester.pump();
+    var elapsed = Duration.zero;
+    for (final step in const [40, 40, 80, 80, 120]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final ink = tester.getRect(_ink);
+      final reason = 'at ${elapsed.inMilliseconds}ms';
+      expect(
+        ink.left,
+        closeTo(springLerp(m3Default, from.left, to.left, elapsed), 0.05),
+        reason: reason,
+      );
+      expect(
+        ink.width,
+        closeTo(springLerp(m3Default, from.width, to.width, elapsed), 0.05),
+        reason: reason,
       );
     }
     await tester.pumpAndSettle();

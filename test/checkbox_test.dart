@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 void _noop(bool value) {}
 
@@ -192,7 +193,8 @@ void main() {
     'the mark scales and fades over dur-near; the box fades over tint',
     (tester) async {
       await tester.pumpWidget(
-        _app(
+        _appPlatform(
+          TargetPlatform.macOS,
           const CloudyCheckbox(
             value: false,
             onChanged: _noop,
@@ -212,6 +214,41 @@ void main() {
       expect(box.duration, CloudyMotion.tint);
     },
   );
+
+  testWidgets('android: the mark scales on the fast spring and fades over '
+      'dur-near', (tester) async {
+    Widget box({required bool value}) => _appPlatform(
+      TargetPlatform.android,
+      CloudyCheckbox(value: value, onChanged: _noop, label: 'Auto-deploy'),
+    );
+    final markScale = find.descendant(
+      of: find.byType(AnimatedScale),
+      matching: find.byType(ScaleTransition),
+    );
+    await tester.pumpWidget(box(value: false));
+    await tester.pumpAndSettle();
+    final opacity = tester.widget<AnimatedOpacity>(
+      find.byType(AnimatedOpacity),
+    );
+    expect(opacity.duration, CloudyMotion.near);
+    expect(opacity.curve, CloudyMotion.easeOut);
+    expect(tester.widget<AnimatedContainer>(_box).duration, CloudyMotion.tint);
+
+    await tester.pumpWidget(box(value: true));
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      expect(
+        tester.widget<ScaleTransition>(markScale).scale.value,
+        closeTo(springLerp(m3Fast, 0.4, 1, elapsed), 1e-6),
+        reason: 'scale at ${elapsed.inMilliseconds}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(tester.widget<ScaleTransition>(markScale).scale.value, 1);
+  });
 
   testWidgets('reduced motion drops the mark scale and keeps its fade', (
     tester,

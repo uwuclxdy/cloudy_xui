@@ -7,13 +7,15 @@
 // pointer, text at 500 on the accent-quiet band when active, every colour on
 // --dur-tint. The active row's own dot is the marker: it grows 6x6 to 6x16 and
 // takes the accent and its glow while the leaving row's dot shrinks back on
-// the same frame, over --dur-near; there is no sliding bar.
+// the same frame, over --dur-near (on Android the fast spring); there is no
+// sliding bar.
 //
 // `collapsed` folds the column to the 66px rail. The move runs on one number,
 // the web's `--rail` (1 the 252px column, 0 the rail): the width, the list's
 // inset, each row's margin, width and padding are all functions of it, and all
 // monotone, so the rows become centred 40px pills with their dots dead centre.
-// Expanding is the entrance (--dur-far, ease-out), folding the exit at 0.6x
+// Expanding is the entrance (--dur-far, ease-out; on Android the default
+// spring, held at the column's width), folding the exit at 0.6x
 // (--dur-out-far, ease). Width and padding animate layout, the web's named
 // deviation: a rail fold moves where the page starts, which no transform does.
 // The labels crossfade on their own clock (out --dur-out-near ease, in
@@ -23,6 +25,7 @@
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -177,12 +180,21 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     final target = folding ? 0.0 : 1.0;
     if (MediaQuery.disableAnimationsOf(context)) {
       _fold.value = target;
-    } else {
+    } else if (folding) {
       _fold.animateTo(
         target,
-        duration: folding ? CloudyMotion.outFar : CloudyMotion.far,
-        curve: folding ? CloudyMotion.standard : CloudyMotion.easeOut,
+        duration: CloudyMotion.outFar,
+        curve: CloudyMotion.standard,
       );
+    } else {
+      // The fold's bounds hold the open move at the column's width: the
+      // insets the rail derives from it never go negative.
+      final open = cloudyMove(
+        Theme.of(context).platform,
+        CloudyMotion.far,
+        CloudyMotion.easeOut,
+      );
+      _fold.animateTo(target, duration: open.duration, curve: open.move);
     }
     _fade.animateTo(
       target,
@@ -396,6 +408,11 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     required bool reduce,
   }) {
     final icon = item.icon;
+    final grow = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.standard,
+    );
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: label),
       duration: CloudyMotion.tint,
@@ -410,8 +427,8 @@ class _CloudyNavRailState extends State<CloudyNavRail>
             key: ValueKey('cloudyNavDot$i'),
             width: _dot,
             height: active && !widget.collapsed ? _dotGrown : _dot,
-            duration: reduce ? Duration.zero : CloudyMotion.near,
-            curve: CloudyMotion.standard,
+            duration: reduce ? Duration.zero : grow.duration,
+            curve: grow.move,
             child: TweenAnimationBuilder<Decoration>(
               tween: DecorationTween(
                 end: BoxDecoration(

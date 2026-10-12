@@ -25,6 +25,7 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
@@ -170,6 +171,12 @@ class _CloudyMenuState extends State<CloudyMenu>
   final List<FocusNode> _rows = [];
   bool _closing = false;
   bool _asked = false;
+  bool _mounted = false;
+  CloudyMove _entrance = const CloudyMove(
+    CloudyMotion.near,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
   bool _up = false;
   bool _pointerOnAnchor = false;
 
@@ -184,6 +191,15 @@ class _CloudyMenuState extends State<CloudyMenu>
   void initState() {
     super.initState();
     _syncRows();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The first open reads the platform and reduced motion, which initState
+    // cannot.
+    if (_mounted) return;
+    _mounted = true;
     if (widget.open) _show(focus: false);
   }
 
@@ -240,8 +256,15 @@ class _CloudyMenuState extends State<CloudyMenu>
     _asked = false;
     _closing = false;
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    _entrance = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: reduce,
+    );
     _clock
-      ..duration = CloudyMotion.near
+      ..duration = _entrance.duration
       ..forward(from: 0);
     // A pointer open leaves focus on the anchor; every other open moves it
     // into the rows, on the row an arrow asked for or the first.
@@ -424,6 +447,7 @@ class _CloudyMenuState extends State<CloudyMenu>
           clock: _clock,
           closing: _closing,
           reduce: reduce,
+          entrance: _entrance,
           enter: _up ? CloudyPanelMove.rise : CloudyPanelMove.popover,
           exit: _up ? CloudyPanelMove.sink : CloudyPanelMove.popover,
           origin: _up

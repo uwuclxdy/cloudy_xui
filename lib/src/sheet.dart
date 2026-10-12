@@ -7,7 +7,8 @@
 // view to the controller it is given). A release settles on the nearest stop
 // (below halfway to the half stop dismisses); a fling moves one stop in its
 // direction from there, as Apple's sheet does; a settle runs on the
-// CloudyMotion cubic for its distance. On iOS 26+ it is one glass pane in
+// CloudyMotion cubic for its distance, on Android the default spatial spring
+// from the release's own speed. On iOS 26+ it is one glass pane in
 // Apple's own corner configuration (top corners 38pt; bottom corners at the
 // half stop concentric with the screen across the 8pt float, 20pt at least,
 // going square on the extent at the full stop), going from glass at the half
@@ -17,18 +18,20 @@
 // on the floating bottom. On macOS it presents as the modal does, a centred
 // panel with no stops and no grabber, as Apple's sheets do there. The flat
 // --backdrop scrim fades on its colour; the sheet slides up from below the
-// screen and leaves downward at 0.6x; reduced motion fades it in place and
-// settles without moving.
+// screen (on Android on the default spring) and leaves downward at 0.6x;
+// reduced motion fades it in place and settles without moving.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/modal.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -212,8 +215,11 @@ class CloudySheetRoute<T> extends PopupRoute<T> {
   @override
   Color? get barrierColor => null;
 
+  /// The entrance, read once off the navigator the route is pushed on.
+  late final CloudyMove _entrance = cloudyRouteEntrance(navigator!);
+
   @override
-  Duration get transitionDuration => CloudyMotion.far;
+  Duration get transitionDuration => _entrance.duration;
 
   @override
   Duration get reverseTransitionDuration => CloudyMotion.outFar;
@@ -229,6 +235,7 @@ class CloudySheetRoute<T> extends PopupRoute<T> {
   ) => themes.wrap(
     CloudySheet(
       animation: animation,
+      entrance: _entrance,
       dismissible: barrierDismissible,
       builder: builder,
     ),
@@ -335,6 +342,7 @@ class CloudySheet extends StatefulWidget {
   // ignore: unnecessary_type_name_in_constructor
   const CloudySheet({
     required this.animation,
+    required this.entrance,
     required this.dismissible,
     required this.builder,
     super.key,
@@ -342,6 +350,9 @@ class CloudySheet extends StatefulWidget {
 
   /// The route's animation: the entrance on push, the exit on pop.
   final Animation<double> animation;
+
+  /// The curves the entrance rides over [animation]'s push.
+  final CloudyMove entrance;
 
   /// Whether a drag down may dismiss it.
   final bool dismissible;
@@ -400,6 +411,13 @@ class _CloudySheetState extends State<CloudySheet>
   /// How far the sheet's top stands above its floor at extent [at].
   double _rise(double at) => at * _fullHeight + _floatAt(at);
 
+  /// How fast the sheet's top rises per unit of extent at [at], going
+  /// [up]: the derivative of [_rise] on the side the move heads to.
+  double _riseRate(double at, {required bool up}) =>
+      at < _half || (at == _half && !up)
+      ? _fullHeight
+      : _fullHeight - _float / (_full - _half);
+
   /// The extent whose top stands [rise] above the floor: the inverse of
   /// [_rise], so the sheet's top follows a finger one to one.
   double _atRise(double rise) {
@@ -426,15 +444,29 @@ class _CloudySheetState extends State<CloudySheet>
       Navigator.pop(context);
       return;
     }
-    _settle(stop == 0 ? _half : stop);
+    _settle(stop == 0 ? _half : stop, velocity: velocity);
   }
 
-  void _settle(double stop) {
+  void _settle(double stop, {double velocity = 0}) {
     _settleTo = stop;
     final travel = (_rise(stop) - _rise(_extent.value)).abs();
     if (travel == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _extent.value = stop;
+      return;
+    }
+    if (Theme.of(context).platform == TargetPlatform.android) {
+      // The release's speed carries into the spring, in extent per second.
+      final at = _extent.value;
+      _extent.animateWith(
+        SpringSimulation(
+          CloudySpring.standard.description,
+          at,
+          stop,
+          velocity / _riseRate(at, up: velocity > 0),
+          snapToEnd: true,
+        ),
+      );
       return;
     }
     // Duration follows distance; an arrival decelerates.
@@ -516,16 +548,17 @@ class _CloudySheetState extends State<CloudySheet>
     var opacity = 1.0;
     if (reduce) {
       // `fade-in` over --dur-near, `fade-out` across the exit.
+      final share = cloudyNearShare(widget.entrance.duration);
       opacity = leaving
           ? 1 - CloudyMotion.standard.transform(1 - route.value)
           : CloudyMotion.standard.transform(
-              (route.value / cloudyNearShare).clamp(0.0, 1.0),
+              (route.value / share).clamp(0.0, 1.0),
             );
     } else {
       final travel = size.height - rect.top;
       dy = leaving
           ? travel * CloudyMotion.standard.transform(1 - route.value)
-          : travel * (1 - CloudyMotion.easeOut.transform(route.value));
+          : travel * (1 - widget.entrance.move.transform(route.value));
     }
 
     final panel = Positioned.fromRect(

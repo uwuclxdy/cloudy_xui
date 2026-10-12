@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 const _short = 'Copy api key';
 const _long =
@@ -33,9 +34,9 @@ Widget _app({
   String message = _short,
   Brightness brightness = Brightness.dark,
   bool reduceMotion = false,
+  TargetPlatform platform = TargetPlatform.macOS,
 }) => MaterialApp(
-  theme: buildCloudyTheme(brightness: brightness)
-      .copyWith(platform: TargetPlatform.macOS),
+  theme: buildCloudyTheme(brightness: brightness).copyWith(platform: platform),
   home: Builder(
     builder: (context) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
@@ -65,6 +66,7 @@ Future<FocusNode> _pump(
   String message = _short,
   Brightness brightness = Brightness.dark,
   bool reduceMotion = false,
+  TargetPlatform platform = TargetPlatform.macOS,
 }) async {
   final node = FocusNode();
   addTearDown(node.dispose);
@@ -75,6 +77,7 @@ Future<FocusNode> _pump(
       message: message,
       brightness: brightness,
       reduceMotion: reduceMotion,
+      platform: platform,
     ),
   );
   return node;
@@ -349,6 +352,50 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
     expect(_tip, findsNothing);
+  });
+
+  testWidgets('android: the rise and the scale ride the fast spring, the fade '
+      'keeps 180ms; the exit keeps the web curve', (tester) async {
+    final node = await _pump(tester, platform: TargetPlatform.android);
+    await _keyboardFocus(tester, node);
+    final seen = <(Duration, Rect, double)>[];
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      seen.add((elapsed, tester.getRect(_tip), _opacity(tester)));
+    }
+    await tester.pumpAndSettle();
+    final settled = tester.getRect(_tip);
+    for (final (at, tip, opacity) in seen) {
+      final x = springAt(m3Fast, at);
+      final ms = at.inMilliseconds;
+      expect(
+        opacity,
+        closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
+        reason: 'opacity at ${ms}ms',
+      );
+      expect(
+        tip.center.dy - settled.center.dy,
+        closeTo(4 * (1 - x), 1e-6),
+        reason: 'rise at ${ms}ms',
+      );
+      expect(
+        tip.width / settled.width,
+        closeTo(0.98 + 0.02 * x, 1e-6),
+        reason: 'scale at ${ms}ms',
+      );
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 54));
+    final e = webStandard.transform(0.5);
+    expect(_opacity(tester), closeTo(1 - e, 1e-6));
+    expect(
+      tester.getRect(_tip).center.dy - settled.center.dy,
+      closeTo(4 * e, 1e-6),
+    );
   });
 
   testWidgets('below, it settles in from the trigger and lifts back out', (

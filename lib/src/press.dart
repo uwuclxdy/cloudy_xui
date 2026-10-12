@@ -28,8 +28,8 @@ typedef CloudyPressBuilder = Widget Function(
   required bool focused,
 });
 
-/// The press curve. X5 swaps it per platform here, so every pressable
-/// widget's swap is one line and not a scatter of literal curves.
+/// The press curve: the web's jelly on every platform, Android included,
+/// the one place every pressable reads it.
 Curve get cloudyPressCurve => CloudyMotion.pressSpring;
 
 /// A reusable press container: hover grow, pointer squash, spring settle,

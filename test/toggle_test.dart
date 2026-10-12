@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 void _noop(bool value) {}
 
@@ -189,6 +190,36 @@ void main() {
       expect(_knobDx(tester), 19);
     },
   );
+
+  testWidgets('android: the knob rides the fast spring, the track keeps '
+      'dur-tint', (tester) async {
+    Widget toggle({required bool value}) => _appPlatform(
+      TargetPlatform.android,
+      CloudyToggle(value: value, onChanged: _noop, semanticLabel: 'x'),
+    );
+    await tester.pumpWidget(toggle(value: false));
+    await tester.pumpAndSettle();
+    // The coarse track: 44 wide, a 20px knob at a 3px inset.
+    expect(_knobDx(tester), 3);
+    final track = tester.widget<AnimatedContainer>(_track);
+    expect(track.duration, CloudyMotion.tint);
+    expect(track.curve, CloudyMotion.standard);
+
+    await tester.pumpWidget(toggle(value: true));
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60, 120]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      expect(
+        _knobDx(tester),
+        closeTo(springLerp(m3Fast, 3, 21, elapsed), 0.01),
+        reason: 'knob at ${elapsed.inMilliseconds}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(_knobDx(tester), 21);
+  });
 
   testWidgets('reduced motion snaps the knob and keeps the track fade', (
     tester,

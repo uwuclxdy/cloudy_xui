@@ -1,9 +1,10 @@
 // CloudyZoomImage: the image zoom (components.css
 // "---- Image zoom on hover ----"). A clipped box whose image leans in 2
-// percent on a fine pointer's hover over --dur-far, the clip holding the
-// overflow.
+// percent on a fine pointer's hover over --dur-far (on Android on the
+// default spring), the clip holding the overflow.
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One widget for the image zoom. Wrap the image; a fine pointer's hover leans
 /// it in 2 percent.
@@ -29,14 +30,19 @@ class _CloudyZoomImageState extends State<CloudyZoomImage> {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final lean = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.far,
+      CloudyMotion.standard,
+    );
     return ClipRect(
       child: MouseRegion(
         onEnter: (_) => _setHovered(true),
         onExit: (_) => _setHovered(false),
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: _hovered ? 1.02 : 1.0),
-          duration: reduce ? Duration.zero : CloudyMotion.far,
-          curve: reduce ? Curves.linear : CloudyMotion.standard,
+          duration: reduce ? Duration.zero : lean.duration,
+          curve: reduce ? Curves.linear : lean.move,
           builder: (context, scale, child) =>
               Transform.scale(scale: scale, child: child),
           child: widget.child,

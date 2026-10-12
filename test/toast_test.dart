@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 const _title = 'Deploy complete';
 const _message = 'Production updated to v3.2.1.';
@@ -263,6 +264,33 @@ void main() {
     // The ticker retires on the frame after the tween's last value.
     await tester.pump(const Duration(milliseconds: 1));
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('android: the rise rides the fast spring, the fade keeps '
+      '180ms', (tester) async {
+    await tester.pumpWidget(
+      _app(home: _static(), platform: TargetPlatform.android),
+    );
+    final first = tester.getTopLeft(_body).dy;
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60, 120]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final ms = elapsed.inMilliseconds;
+      expect(
+        _opacity(tester),
+        closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
+        reason: 'opacity at ${ms}ms',
+      );
+      expect(
+        tester.getTopLeft(_body).dy,
+        closeTo(first - 8 * springAt(m3Fast, elapsed), 1e-6),
+        reason: 'rise at ${ms}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(first - tester.getTopLeft(_body).dy, 8);
   });
 
   testWidgets('dismissing fades and sinks 4px over 108ms, then calls back', (

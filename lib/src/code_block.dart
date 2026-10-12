@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart';
@@ -198,6 +199,11 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
         : const Color(0x00000000);
     final size = _coarse(context) ? 44.0 : 24.0;
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final pop = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+    );
     return Opacity(
       opacity: visible ? 1 : 0,
       child: Focus(
@@ -227,7 +233,8 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                 ),
                 // The web's `.code-copy svg` box: the sprite's `i-copy`, then
                 // `i-check` popping in on the check-pop keyframe (scale 0.6
-                // and opacity 0 up to rest); reduced motion drops the pop.
+                // and opacity 0 up to rest, on Android the scale on the fast
+                // spring); reduced motion drops the pop.
                 child: Center(
                   child: IconTheme(
                     data: IconThemeData(color: color, size: 14),
@@ -240,14 +247,21 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                             curve: reduce
                                 ? Curves.linear
                                 : CloudyMotion.easeOut,
-                            builder: (context, t, child) => Opacity(
-                              opacity: t,
-                              child: Transform.scale(
+                            builder: (context, t, child) =>
+                                Opacity(opacity: t, child: child),
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween<double>(
+                                begin: reduce ? 1 : 0,
+                                end: 1,
+                              ),
+                              duration: reduce ? Duration.zero : pop.duration,
+                              curve: reduce ? Curves.linear : pop.move,
+                              builder: (context, t, child) => Transform.scale(
                                 scale: 0.6 + 0.4 * t,
                                 child: child,
                               ),
+                              child: const CloudyIcon(CloudyIcons.check),
                             ),
-                            child: const CloudyIcon(CloudyIcons.check),
                           )
                         : const CloudyIcon(CloudyIcons.copy),
                   ),

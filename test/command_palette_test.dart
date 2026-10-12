@@ -4,6 +4,8 @@
 // query field keeps focus and the keys walk one active row, the flat scrim
 // under a CloudyPopover at the top centre, the popover-in / lift-out motion,
 // glass and tonal, the touch floor and every text tier on the panel.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -15,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyPalettePanel');
 const ValueKey<String> _scrim = ValueKey('cloudyScrim');
@@ -118,9 +121,11 @@ Widget _app(
   Widget child, {
   Brightness brightness = Brightness.dark,
   bool reduce = false,
+  TargetPlatform? platform,
 }) {
+  final theme = buildCloudyTheme(brightness: brightness);
   return MaterialApp(
-    theme: buildCloudyTheme(brightness: brightness),
+    theme: platform == null ? theme : theme.copyWith(platform: platform),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
       child: child!,
@@ -723,7 +728,9 @@ void main() {
       tester,
     ) async {
       final log = <String>[];
-      await tester.pumpWidget(_app(_Harness(log: log)));
+      await tester.pumpWidget(
+        _app(_Harness(log: log), platform: TargetPlatform.macOS),
+      );
       await tester.tap(find.byType(CloudyButton));
       await tester.pump();
       await tester.pump(CloudyMotion.near ~/ 2);
@@ -747,6 +754,67 @@ void main() {
       expect(scale(tester).transform.storage[0], closeTo(0.99, 0.001));
       expect(translate(tester).transform.getTranslation().y, closeTo(-4, 0.05));
       expect(opacity(tester), closeTo(0, 0.02));
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyPopover), findsNothing);
+    });
+
+    testWidgets('android: the open moves on the fast spring and fades over '
+        'dur-near; the close keeps the web exit', (tester) async {
+      await tester.pumpWidget(
+        _app(_Harness(log: _sink()), platform: TargetPlatform.android),
+      );
+      // The scrim is a fade: --dur-near on the web's standard ease, beside
+      // the panel, whatever the spring's clock runs to.
+      final backdrop = buildCloudyTheme()
+          .extension<CloudyTokens>()!
+          .palette
+          .backdrop
+          .a;
+      double scrim() => tester
+          .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
+          .color
+          .a;
+      await tester.tap(find.byType(CloudyButton));
+      await tester.pump();
+      var elapsed = Duration.zero;
+      for (final step in const [30, 30, 60, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final x = springAt(m3Fast, elapsed);
+        final ms = elapsed.inMilliseconds;
+        expect(
+          opacity(tester),
+          closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
+          reason: 'opacity at ${ms}ms',
+        );
+        expect(
+          scrim(),
+          closeTo(
+            backdrop * webStandard.transform(math.min(1, ms / 180)),
+            1e-6,
+          ),
+          reason: 'scrim at ${ms}ms',
+        );
+        expect(
+          translate(tester).transform.getTranslation().y,
+          closeTo(-4 * (1 - x), 1e-6),
+          reason: 'translate at ${ms}ms',
+        );
+        expect(
+          scale(tester).transform.storage[0],
+          closeTo(0.98 + 0.02 * x, 1e-6),
+          reason: 'scale at ${ms}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 54));
+      // Half the 108ms exit on the web's standard ease, no spring.
+      final e = webStandard.transform(0.5);
+      expect(opacity(tester), closeTo(1 - e, 1e-6));
+      expect(scale(tester).transform.storage[0], closeTo(1 - 0.01 * e, 1e-6));
+      expect(scrim(), closeTo(backdrop * (1 - e), 1e-6), reason: 'scrim out');
       await tester.pumpAndSettle();
       expect(find.byType(CloudyPopover), findsNothing);
     });

@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/spring_oracle.dart';
+
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
   home: Center(child: child),
@@ -30,19 +32,49 @@ void main() {
 
   testWidgets('hover takes the text3 edge and lifts 2px', (tester) async {
     await tester.pumpWidget(_app(const CloudySwatch(color: Color(0xFF68BBEF))));
-    final center = tester.getCenter(
-      find.byKey(const ValueKey('cloudySwatchBody')),
-    );
+    final body = find.byKey(const ValueKey('cloudySwatchBody'));
+    final center = tester.getCenter(body);
+    final rest = tester.getRect(body).top;
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     await gesture.moveTo(center);
     await tester.pumpAndSettle();
-    final container = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('cloudySwatchBody')),
-    );
+    final container = tester.widget<AnimatedContainer>(body);
     final deco = container.decoration! as BoxDecoration;
     expect((deco.border! as Border).top.color, cloudyMocha.text3);
-    expect(container.transform!.storage[13], closeTo(-2, 0.001));
+    expect(tester.getRect(body).top, closeTo(rest - 2, 0.001));
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('android: the lift rides the fast spring, the edge keeps '
+      'dur-tint', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+        home: const Center(child: CloudySwatch(color: Color(0xFF68BBEF))),
+      ),
+    );
+    final body = find.byKey(const ValueKey('cloudySwatchBody'));
+    final rest = tester.getRect(body).top;
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(tester.getCenter(body));
+    await tester.pump();
+    final container = tester.widget<AnimatedContainer>(body);
+    expect(container.duration, CloudyMotion.tint);
+    expect(container.curve, CloudyMotion.standard);
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      expect(
+        tester.getRect(body).top,
+        closeTo(springLerp(m3Fast, rest, rest - 2, elapsed), 1e-6),
+        reason: 'lift at ${elapsed.inMilliseconds}ms',
+      );
+    }
     await gesture.removePointer();
     await tester.pumpAndSettle();
   });

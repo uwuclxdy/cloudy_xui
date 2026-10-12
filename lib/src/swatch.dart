@@ -1,10 +1,11 @@
 // CloudySwatch: the colour swatch (components.css "---- Color swatch ----").
 // A 48px r1 chip of one colour with a 2px transparent border; a fine pointer's
-// hover lifts it 2px and takes the text-3 edge, the swatch's own 3:1 floor
-// against a same-tone ground.
+// hover lifts it 2px (on Android on the fast spring) and takes the text-3
+// edge, the swatch's own 3:1 floor against a same-tone ground.
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One widget for the colour swatch.
 ///
@@ -54,21 +55,30 @@ class _CloudySwatchState extends State<CloudySwatch> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final chip = AnimatedContainer(
-      key: const ValueKey('cloudySwatchBody'),
-      width: 48,
-      height: 48,
-      duration: reduce ? Duration.zero : CloudyMotion.tint,
-      curve: reduce ? Curves.linear : CloudyMotion.standard,
-      transform: _hovered
-          ? Matrix4.translationValues(0, -2, 0)
-          : Matrix4.identity(),
-      decoration: BoxDecoration(
-        color: widget.color,
-        borderRadius: BorderRadius.circular(CloudyRadii.r1),
-        border: Border.all(
-          color: _hovered ? p.text3 : const Color(0x00000000),
-          width: 2,
+    final lift = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.tint,
+      CloudyMotion.standard,
+    );
+    final chip = TweenAnimationBuilder<double>(
+      tween: Tween(end: _hovered ? -2 : 0),
+      duration: reduce ? Duration.zero : lift.duration,
+      curve: reduce ? Curves.linear : lift.move,
+      builder: (context, dy, child) =>
+          Transform.translate(offset: Offset(0, dy), child: child),
+      child: AnimatedContainer(
+        key: const ValueKey('cloudySwatchBody'),
+        width: 48,
+        height: 48,
+        duration: reduce ? Duration.zero : CloudyMotion.tint,
+        curve: reduce ? Curves.linear : CloudyMotion.standard,
+        decoration: BoxDecoration(
+          color: widget.color,
+          borderRadius: BorderRadius.circular(CloudyRadii.r1),
+          border: Border.all(
+            color: _hovered ? p.text3 : const Color(0x00000000),
+            width: 2,
+          ),
         ),
       ),
     );

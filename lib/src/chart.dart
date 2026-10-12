@@ -5,7 +5,9 @@
 // mark are derived from the line's own points ([cloudyLineMarks], the
 // sparkline's code), never handed in. Marks keep their css-px stroke widths
 // and diameters at any plot size (the web's non-scaling stroke), so the
-// entrance scales point coordinates, never the canvas.
+// entrance scales point coordinates, never the canvas. On Android the
+// entrance's scales and the plate's move ride the M3 springs; their fades
+// keep the web's clock.
 import 'dart:math' as math;
 import 'dart:ui' as ui show FlutterView, SceneBuilder;
 
@@ -13,6 +15,7 @@ import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/empty_state.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -286,6 +289,17 @@ class _CloudyChartState extends State<CloudyChart>
   int? _active;
   int? _plateIndex;
   bool _entranceStarted = false;
+  // The entrance's scales and the plate's arrival, read when each starts.
+  CloudyMove _entranceMove = const CloudyMove(
+    CloudyMotion.far,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
+  CloudyMove _plateMove = const CloudyMove(
+    CloudyMotion.near,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
 
   int get _samples => widget.xLabels.length;
 
@@ -296,11 +310,12 @@ class _CloudyChartState extends State<CloudyChart>
     return _Status.data;
   }
 
-  // The bar entrance runs one --dur-far per band, the sixth band onward
-  // leaving five staggers late.
+  // The bar entrance runs one scale per band (--dur-far, on Android the
+  // default spring's settle), the sixth band onward leaving five staggers
+  // late.
   Duration get _entranceDuration => widget.variant == CloudyChartVariant.bar
-      ? CloudyMotion.far + CloudyMotion.stagger * _staggerCap
-      : CloudyMotion.far;
+      ? _entranceMove.duration + CloudyMotion.stagger * _staggerCap
+      : _entranceMove.duration;
 
   @override
   void initState() {
@@ -368,6 +383,12 @@ class _CloudyChartState extends State<CloudyChart>
   void _maybeStartEntrance() {
     if (!mounted || _entranceStarted || _status != _Status.data) return;
     setState(() => _entranceStarted = true);
+    _entranceMove = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.far,
+      CloudyMotion.easeOut,
+      reduce: _reduceMotion,
+    );
     _entrance
       ..duration = _reduceMotion ? CloudyMotion.far : _entranceDuration
       ..forward(from: 0);
@@ -395,7 +416,16 @@ class _CloudyChartState extends State<CloudyChart>
       _active = index;
       _plateIndex = index;
     });
-    if (!wasShown) _plate.forward(from: 0);
+    if (wasShown) return;
+    _plateMove = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: MediaQuery.disableAnimationsOf(context),
+    );
+    _plate
+      ..duration = _plateMove.duration
+      ..forward(from: 0);
   }
 
   void _hide() {
@@ -1048,7 +1078,7 @@ class _CloudyChartState extends State<CloudyChart>
                   color: p.chartSeries[index],
                   scale: reduce || widget.variant == CloudyChartVariant.bar
                       ? 1
-                      : fade,
+                      : _rise(elapsed, 0),
                   barScales: List.generate(
                     widget.series[index].values.length,
                     (b) => reduce ? 1.0 : _barScale(elapsed, b),
@@ -1063,16 +1093,24 @@ class _CloudyChartState extends State<CloudyChart>
     );
   }
 
-  // A bar's own scale: its band's stagger, capped at six, then --dur-far.
-  double _barScale(double elapsedMs, int band) => _ease(
+  // A bar's own scale: its band's stagger, capped at six, then its rise.
+  double _barScale(double elapsedMs, int band) => _rise(
     elapsedMs,
     (CloudyMotion.stagger * math.min(band, _staggerCap)).inMilliseconds
         .toDouble(),
-    reduce: false,
   );
 
+  // One mark's scale after its own delay: --dur-far on --ease-out, on
+  // Android the default spring.
+  double _rise(double elapsedMs, double delayMs) {
+    final t =
+        ((elapsedMs - delayMs) * 1000 / _entranceMove.duration.inMicroseconds)
+            .clamp(0.0, 1.0);
+    return _entranceMove.move.transform(t);
+  }
+
   double _entranceMs(bool reduce) =>
-      (reduce ? CloudyMotion.far : _entranceDuration).inMilliseconds.toDouble();
+      (reduce ? CloudyMotion.far : _entranceDuration).inMicroseconds / 1000;
 
   // One mark's eased progress: --dur-far after its own delay, on --ease-out
   // (the reduced-motion fade rides --ease).
@@ -1112,8 +1150,8 @@ class _CloudyChartState extends State<CloudyChart>
               rise = -4 * e;
               scale = 1 - 0.01 * e;
             } else {
-              final e = CloudyMotion.easeOut.transform(_plate.value);
-              opacity = e;
+              final e = _plateMove.move.transform(_plate.value);
+              opacity = _plateMove.fade.transform(_plate.value);
               rise = -4 * (1 - e);
               scale = 0.98 + 0.02 * e;
             }

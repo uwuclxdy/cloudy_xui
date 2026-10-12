@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
+import 'helpers/spring_oracle.dart';
 
 void _noop() {}
 
@@ -54,6 +55,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(const CloudyCard(child: _child)));
     final center = tester.getCenter(find.byType(CloudyCard));
+    final rest = tester.getRect(find.byType(AnimatedContainer)).top;
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     await gesture.moveTo(center);
@@ -64,7 +66,7 @@ void main() {
     expect((container.decoration! as BoxDecoration).boxShadow, [
       cloudyMocha.cardLine,
     ]);
-    expect(container.transform!.storage[13], 0);
+    expect(tester.getRect(find.byType(AnimatedContainer)).top, rest);
     await gesture.removePointer();
     await tester.pumpAndSettle();
   });
@@ -95,6 +97,7 @@ void main() {
         _app(const CloudyCard(onTap: _noop, child: _child)),
       );
       final center = tester.getCenter(find.byType(CloudyCard));
+      final rest = tester.getRect(find.byType(AnimatedContainer)).top;
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: Offset.zero);
       await gesture.moveTo(center);
@@ -106,11 +109,48 @@ void main() {
         (container.decoration! as BoxDecoration).boxShadow,
         cloudyMocha.elev2,
       );
-      expect(container.transform!.storage[13], closeTo(-2, 0.001));
+      expect(
+        tester.getRect(find.byType(AnimatedContainer)).top,
+        closeTo(rest - 2, 0.001),
+      );
       await gesture.removePointer();
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('android: the lift rides the fast spring, the coats keep '
+      'dur-tint', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+        home: const Center(
+          child: CloudyCard(onTap: _noop, child: _child),
+        ),
+      ),
+    );
+    final box = find.byType(AnimatedContainer);
+    final rest = tester.getRect(box).top;
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(tester.getCenter(find.byType(CloudyCard)));
+    await tester.pump();
+    final container = tester.widget<AnimatedContainer>(box);
+    expect(container.duration, CloudyMotion.tint);
+    expect(container.curve, CloudyMotion.standard);
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      expect(
+        tester.getRect(box).top,
+        closeTo(springLerp(m3Fast, rest, rest - 2, elapsed), 1e-6),
+        reason: 'lift at ${elapsed.inMilliseconds}ms',
+      );
+    }
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('tapping an interactive card fires the callback', (tester) async {
     var calls = 0;

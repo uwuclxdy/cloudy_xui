@@ -8,6 +8,7 @@
 // content clips to --r-2 (the web's `overflow: hidden`): the native pane
 // rounds its own material but never the Flutter content above it.
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,13 +113,15 @@ class CloudyPanelMove {
 /// native glass with its content: one [Opacity] and one [Transform] around
 /// the whole panel, glass host included, so the glass fades and moves in the
 /// same frame as the Flutter content (the X4c spike's variant (a)). The
-/// entrance decelerates from [enter]; the exit runs to [exit] on the standard
-/// curve; [reduce] keeps the fades and drops the moves. [clock] runs 0 to 1
-/// for whichever of the two is playing, at the panel's own durations.
+/// entrance arrives from [enter], its move and fade on [entrance]'s curves;
+/// the exit runs to [exit] on the standard curve; [reduce] keeps the fades,
+/// on the standard curve, and drops the moves. [clock] runs 0 to 1 for
+/// whichever of the two is playing, at the panel's own durations.
 Widget cloudyPanelMotion({
   required Animation<double> clock,
   required bool closing,
   required bool reduce,
+  required CloudyMove entrance,
   required CloudyPanelMove enter,
   required CloudyPanelMove exit,
   required AlignmentGeometry origin,
@@ -137,9 +140,10 @@ Widget cloudyPanelMotion({
         dy = exit.dy * e;
         scale = 1 + (exit.scale - 1) * e;
       } else {
-        final e = (reduce ? CloudyMotion.standard : CloudyMotion.easeOut)
-            .transform(clock.value);
-        opacity = e;
+        final e = (reduce ? CloudyMotion.standard : entrance.move).transform(
+          clock.value,
+        );
+        opacity = reduce ? e : entrance.fade.transform(clock.value);
         dy = enter.dy * (1 - e);
         scale = enter.scale + (1 - enter.scale) * e;
       }

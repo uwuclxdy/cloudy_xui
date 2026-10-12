@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/keycap.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -163,6 +164,18 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   final Map<CloudyPaletteGroup, GlobalKey> _groupKeys = {};
   final Map<CloudyPaletteItem, FocusNode> _rowNodes = {};
   bool _closing = false;
+  bool _mounted = false;
+  CloudyMove _entrance = const CloudyMove(
+    CloudyMotion.near,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
+  // The scrim's clock: --dur-near of an open whose spring runs the panel's
+  // clock longer, the whole close.
+  late final CurvedAnimation _scrimClock = CurvedAnimation(
+    parent: _clock,
+    curve: Curves.linear,
+  );
   // A run or a close asked the app already; set until the next open.
   bool _asked = false;
   int _active = 0;
@@ -179,12 +192,22 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onShortcut);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The first open reads the platform and reduced motion, which initState
+    // cannot.
+    if (_mounted) return;
+    _mounted = true;
     if (widget.open) _show();
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onShortcut);
+    _scrimClock.dispose();
     _clock.dispose();
     _text.dispose();
     _field.dispose();
@@ -238,8 +261,16 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
     _active = 0;
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    _entrance = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: reduce,
+    );
+    _scrimClock.curve = Interval(0, cloudyNearShare(_entrance.duration));
     _clock
-      ..duration = CloudyMotion.near
+      ..duration = _entrance.duration
       ..forward(from: 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.open) _field.requestFocus();
@@ -249,6 +280,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   void _hide() {
     if (!_portal.isShowing || _closing) return;
     _closing = true;
+    _scrimClock.curve = Curves.linear;
     _clock
       ..duration = CloudyMotion.outNear
       ..forward(from: 0);
@@ -413,7 +445,11 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
       child: Stack(
         children: [
           Positioned.fill(
-            child: CloudyScrim(clock: _clock, closing: _closing, onTap: _ask),
+            child: CloudyScrim(
+              clock: _scrimClock,
+              closing: _closing,
+              onTap: _ask,
+            ),
           ),
           Positioned(
             top: window.height * 0.10,
@@ -437,6 +473,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
                     clock: _clock,
                     closing: _closing,
                     reduce: reduce,
+                    entrance: _entrance,
                     enter: CloudyPanelMove.popover,
                     exit: CloudyPanelMove.lift,
                     origin: Alignment.topCenter,

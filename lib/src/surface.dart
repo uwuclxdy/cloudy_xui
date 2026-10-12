@@ -7,7 +7,10 @@
 // --glass-edge; everywhere else, and under Reduce Transparency, the opaque
 // surface-1 with --elev-float and its --lit-2 edge. The scrim is the
 // `.modal-backdrop`'s flat --backdrop, faded on its colour.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -148,10 +151,10 @@ class CloudyScrim extends StatelessWidget {
   }
 }
 
-/// The share of a --dur-far route push a --dur-near fade plays over: the
-/// scrim's `backdrop-in` beside `modal-in`, and reduced motion's `fade-in`.
-final double cloudyNearShare =
-    CloudyMotion.near.inMicroseconds / CloudyMotion.far.inMicroseconds;
+/// The share of a route [push] a --dur-near fade plays over: the scrim's
+/// `backdrop-in` beside `modal-in`, and reduced motion's `fade-in`.
+double cloudyNearShare(Duration push) =>
+    math.min(1, CloudyMotion.near.inMicroseconds / push.inMicroseconds);
 
 /// A route's [animation] (0 to 1 on push, 1 to 0 on pop) read as the clock
 /// the overlay motion runs on: 0 to 1 over the first [span] of the push, then
@@ -231,15 +234,29 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
       widget.builder(context, _closing ? _exit : _enter, closing: _closing);
 }
 
+/// A route's entrance over --dur-far, read off the navigator it is pushed on:
+/// the move decelerates (on Android on the default spring), the fade keeps
+/// the web's curve; reduced motion keeps the web's clock.
+CloudyMove cloudyRouteEntrance(NavigatorState navigator) {
+  final context = navigator.context;
+  final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  return cloudyMove(
+    Theme.of(context).platform,
+    CloudyMotion.far,
+    CloudyMotion.easeOut,
+    reduce: reduce,
+  );
+}
+
 /// A route's barrier: the [CloudyScrim] fading in over --dur-near of the
-/// --dur-far push and out across the pop, under the route's own
+/// push and out across the pop, under the route's own
 /// [ModalBarrier], which owns the dismiss tap and its semantics.
 Widget cloudyRouteBarrier(ModalRoute<Object?> route) => Stack(
   fit: StackFit.expand,
   children: [
     CloudyRouteClock(
       animation: route.animation!,
-      span: cloudyNearShare,
+      span: cloudyNearShare(route.transitionDuration),
       builder: (context, clock, {required closing}) =>
           CloudyScrim(clock: clock, closing: closing),
     ),

@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
+import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _pane = ValueKey('cloudySheetPane');
 const ValueKey<String> _grabber = ValueKey('cloudySheetGrabber');
@@ -59,9 +60,11 @@ Widget _app({
   bool barrierDismissible = true,
   bool reduceMotion = false,
   Brightness brightness = Brightness.dark,
+  TargetPlatform? platform,
 }) {
+  final theme = buildCloudyTheme(brightness: brightness);
   return MaterialApp(
-    theme: buildCloudyTheme(brightness: brightness),
+    theme: platform == null ? theme : theme.copyWith(platform: platform),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
       child: child!,
@@ -115,12 +118,13 @@ enum _Ends { dismissed, half, full }
 /// Drags the grabber (or [on]) until the sheet's top sits at [to], then lets
 /// go: at
 /// [speed] px/s with no pause when it is a fling, else slowly and after
-/// holding still.
+/// holding still. [settle] waits out the settle.
 Future<void> _release(
   WidgetTester tester,
   double to, {
   double speed = 0,
   Finder? on,
+  bool settle = true,
 }) async {
   final from = _rect(tester).top;
   final down = to > from ? 1.0 : -1.0;
@@ -146,7 +150,7 @@ Future<void> _release(
   // A pointer still for 40ms has stopped, to the velocity tracker.
   if (speed == 0) await tester.pump(const Duration(milliseconds: 100));
   await gesture.up(timeStamp: at);
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 /// A model of UIKit's concentric rule on the 18 Pro (a 62pt screen corner):
@@ -348,7 +352,9 @@ void main() {
       tester,
     ) async {
       _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.linux),
+      );
       await _open(tester);
       final gesture = await tester.startGesture(
         tester.getCenter(find.byKey(_grabber)),
@@ -641,10 +647,123 @@ void main() {
     }
   });
 
+  group('android springs', () {
+    testWidgets('it slides up from below the screen on the default spring', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.android),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      expect(_rect(tester).top, 874);
+      var elapsed = Duration.zero;
+      for (final step in const [45, 45, 90, 90, 90]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        expect(
+          _rect(tester).top,
+          closeTo(springLerp(m3Default, 874, _half.top, elapsed), 1e-6),
+          reason: 'top at ${elapsed.inMilliseconds}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_rect(tester).top, closeTo(_half.top, 1e-6));
+    });
+
+    testWidgets('a still release settles on the default spring from rest', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.android),
+      );
+      await _open(tester);
+      // Held still near the full stop, released with no speed: up to 62.
+      await _release(tester, 132.75, settle: false);
+      await tester.pump();
+      const from = 132.75;
+      var elapsed = Duration.zero;
+      for (final step in const [30, 30, 60, 60, 120]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        // The full stop bounds the extent: an overshoot holds at its top.
+        expect(
+          _rect(tester).top,
+          closeTo(math.max(62, springLerp(m3Default, from, 62, elapsed)), 1e-3),
+          reason: 'top at ${elapsed.inMilliseconds}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_rect(tester).top, 62);
+    });
+
+    testWidgets("a fling's speed carries into the spring", (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          barrierDismissible: false,
+          platform: TargetPlatform.android,
+        ),
+      );
+      await _open(tester);
+      await tester.tap(find.byKey(_grabber));
+      await tester.pumpAndSettle();
+      expect(_rect(tester).top, 62);
+      // Down from the full stop to 300 at a steady 1500 px/s, longer than
+      // the velocity tracker's 100ms window: nearest the half stop, the fling
+      // moves one stop on, to dismissed, which a non-dismissible sheet
+      // settles at the half stop instead. The top leaves at 1500 px/s.
+      await _release(tester, 300, speed: 1500, settle: false);
+      await tester.pump();
+      var elapsed = Duration.zero;
+      for (final step in const [8, 8, 16]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        expect(
+          _rect(tester).top,
+          closeTo(springFrom(m3Default, 300, _half.top, 1500, elapsed), 0.5),
+          reason: 'top at ${elapsed.inMilliseconds}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_rect(tester).top, closeTo(_half.top, 1e-6));
+    });
+
+    testWidgets('the exit keeps the web cubic over --dur-out-far', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.android),
+      );
+      await _open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 78));
+      // Half the 156ms exit on the standard ease: the whole sheet's travel
+      // below the window, 874 - 414.8528, times the eased share.
+      expect(
+        _rect(tester).top,
+        closeTo(
+          _half.top + (874 - _half.top) * webStandard.transform(0.5),
+          1e-3,
+        ),
+      );
+    });
+  });
+
   group('motion', () {
     testWidgets('it slides up from below the screen', (tester) async {
       _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.linux),
+      );
       await tester.tap(find.text('Open'));
       await tester.pump();
       // The whole sheet starts below the window: 874 - 414.8528 down.

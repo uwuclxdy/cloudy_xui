@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 Widget _app(Widget child) {
   return MaterialApp(
@@ -190,7 +191,8 @@ void main() {
   ) async {
     var selected = 0;
     await tester.pumpWidget(
-      _app(
+      _appPlatform(
+        TargetPlatform.macOS,
         StatefulBuilder(
           builder: (context, setState) => _sample(
             selectedIndex: selected,
@@ -220,7 +222,8 @@ void main() {
   ) async {
     var selected = 0;
     await tester.pumpWidget(
-      _app(
+      _appPlatform(
+        TargetPlatform.macOS,
         StatefulBuilder(
           builder: (context, setState) => _sample(
             selectedIndex: selected,
@@ -248,6 +251,48 @@ void main() {
     expect(tester.getRect(ink).left, closeTo(midway.left, 0.5));
     await tester.pumpAndSettle();
     expect(tester.getRect(ink).left, closeTo(seg0.left, 0.01));
+  });
+
+  testWidgets('android: the pill slides on the default spring', (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.android,
+        StatefulBuilder(
+          builder: (context, setState) => _sample(
+            selectedIndex: selected,
+            onSelected: (i) => setState(() => selected = i),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
+    final from = tester.getRect(find.byType(CloudyPress).at(0));
+    final to = tester.getRect(find.byType(CloudyPress).at(2));
+
+    await tester.tap(find.byType(CloudyPress).at(2));
+    await tester.pump();
+    var elapsed = Duration.zero;
+    for (final step in const [40, 40, 80, 80, 120]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final rect = tester.getRect(ink);
+      final reason = 'at ${elapsed.inMilliseconds}ms';
+      expect(
+        rect.left,
+        closeTo(springLerp(m3Default, from.left, to.left, elapsed), 0.01),
+        reason: reason,
+      );
+      expect(
+        rect.width,
+        closeTo(springLerp(m3Default, from.width, to.width, elapsed), 0.01),
+        reason: reason,
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getRect(ink).left, closeTo(to.left, 0.01));
   });
 
   testWidgets('reduced motion lands the pill at once', (tester) async {

@@ -10,6 +10,7 @@
 // 12px and floors the tab at 44. The family reports the selection; switching a
 // panel is the app's.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
@@ -143,7 +144,15 @@ class _CloudyTabsState extends State<CloudyTabs>
       if (MediaQuery.disableAnimationsOf(context)) {
         _slideController.value = 1;
       } else {
-        _slideController.forward(from: 0);
+        final slide = cloudyMove(
+          Theme.of(context).platform,
+          CloudyMotion.slide,
+          CloudyMotion.slideCurve,
+        );
+        _slide.curve = slide.move;
+        _slideController
+          ..duration = slide.duration
+          ..forward(from: 0);
       }
     }
   }
@@ -444,13 +453,13 @@ class _RenderTabs extends RenderBox
       tab.width,
       _inkHeight,
     );
-    final t = _slide.value;
+    // The slide ends when its clock does: a spring passes 1 on the way.
     final from = _slideFrom;
-    if (from == null || t >= 1) {
+    if (from == null || _slide.isCompleted) {
       _slideFrom = null;
       return to;
     }
-    return Rect.lerp(from, to, t)!;
+    return Rect.lerp(from, to, _slide.value)!;
   }
 
   Matrix4 _inkTransform(Rect ink) => Matrix4.identity()

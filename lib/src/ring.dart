@@ -9,9 +9,10 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:cloudy_xui/src/meter.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The web classes one widget maps onto: the meter's thresholds and
 /// vocabulary, plus the indeterminate `.loading` form.
@@ -309,10 +310,10 @@ class CloudyRingPainter extends CustomPainter {
       oldDelegate.opacity != opacity;
 }
 
-/// The determinate arc: the sweep travels over `--dur-far` (the named
-/// deviation from transform-and-opacity, since the arc's length IS the
-/// value) and the colour over `--dur-tint`. Reduced motion keeps the value
-/// and drops the travel to it; the colour still fades.
+/// The determinate arc: the sweep travels over `--dur-far`, on Android on the
+/// default spring (the named deviation from transform-and-opacity, since the
+/// arc's length IS the value) and the colour over `--dur-tint`. Reduced
+/// motion keeps the value and drops the travel to it; the colour still fades.
 class _CloudyRingDeterminate extends StatelessWidget {
   /// Constructs the determinate arc at [value].
   // ignore: unnecessary_type_name_in_constructor
@@ -330,14 +331,19 @@ class _CloudyRingDeterminate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final travel = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.far,
+      CloudyMotion.standard,
+    );
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: fill),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
       builder: (context, color, _) => TweenAnimationBuilder<double>(
         tween: Tween<double>(end: value),
-        duration: reduce ? Duration.zero : CloudyMotion.far,
-        curve: CloudyMotion.standard,
+        duration: reduce ? Duration.zero : travel.duration,
+        curve: travel.move,
         builder: (context, v, _) => CustomPaint(
           key: const ValueKey('cloudyRingArc'),
           painter: CloudyRingPainter(

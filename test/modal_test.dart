@@ -6,6 +6,8 @@
 // reduced motion, the scrim fading on its colour, and the surface per
 // platform: Apple's alert corner on iOS glass, --r-3 on macOS glass and off
 // glass.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyModalPanel');
 const ValueKey<String> _scrim = ValueKey('cloudyScrim');
@@ -38,9 +41,11 @@ Widget _app({
   bool reduceMotion = false,
   FocusNode? opener,
   Brightness brightness = Brightness.dark,
+  TargetPlatform? platform,
 }) {
+  final theme = buildCloudyTheme(brightness: brightness);
   return MaterialApp(
-    theme: buildCloudyTheme(brightness: brightness),
+    theme: platform == null ? theme : theme.copyWith(platform: platform),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
       child: child!,
@@ -342,6 +347,46 @@ void main() {
       expect(find.byType(CloudyModal), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 10));
       expect(find.byType(CloudyModal), findsNothing);
+    });
+
+    testWidgets('android: modal-in moves on the default spring, the panel '
+        'fades over --dur-far and the scrim over --dur-near', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          modal: _dialog,
+          platform: TargetPlatform.android,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      var elapsed = Duration.zero;
+      for (final step in const [45, 45, 90, 90]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final x = springAt(m3Default, elapsed);
+        final ms = elapsed.inMilliseconds;
+        expect(
+          _opacity(tester).opacity,
+          closeTo(webEaseOut.transform(math.min(1, ms / 260)), 1e-6),
+          reason: 'opacity at ${ms}ms',
+        );
+        expect(_translate(tester).dy, closeTo(12 * (1 - x), 1e-6));
+        expect(_scale(tester), closeTo(0.98 + 0.02 * x, 1e-6));
+        expect(
+          _scrimColor(tester).a,
+          closeTo(
+            cloudyMocha.backdrop.a *
+                webStandard.transform(math.min(1, ms / 180)),
+            1e-6,
+          ),
+          reason: 'scrim at ${ms}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_translate(tester), Offset.zero);
+      expect(_scale(tester), 1);
     });
 
     testWidgets('reduced motion keeps the fade over --dur-near and drops the '

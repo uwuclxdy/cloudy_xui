@@ -3,10 +3,11 @@
 // plus the float shadow, the one sanctioned place for it, r2, 16px padding, a
 // 12px gap: the status glyph at 16px in its semantic colour (no stripe), the
 // title over the message, the `.close`. Enter: a fade plus an 8px rise over
-// --dur-near, decelerating; exit: a fade plus a 4px sink over --dur-out-near
-// (0.6x), and the node goes once the exit has played. Reduced motion keeps
-// both fades and drops both moves. Opaque on every platform: the toast is not
-// one of the native glass surfaces.
+// --dur-near, decelerating (on Android the rise on the fast spring); exit: a
+// fade plus a 4px sink over --dur-out-near (0.6x), and the node goes once the
+// exit has played. Reduced motion keeps both fades and drops both moves.
+// Opaque on every platform: the toast is not one of the native glass
+// surfaces.
 //
 // CloudyToastStack is `.toast-stack`: installed by one `MaterialApp.builder`
 // line, so it sits over every route and dialog, as the web's stack (z 1000)
@@ -18,6 +19,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart' show SemanticsRole;
@@ -149,12 +151,30 @@ class _CloudyToastState extends State<CloudyToast>
     duration: CloudyMotion.near,
   );
   bool _closing = false;
+  bool _started = false;
+  late CloudyMove _entrance;
 
   @override
   void initState() {
     super.initState();
+    _clock.addStatusListener(_onStatus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The entrance reads the platform and reduced motion, which initState
+    // cannot.
+    if (_started) return;
+    _started = true;
+    _entrance = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: MediaQuery.disableAnimationsOf(context),
+    );
     _clock
-      ..addStatusListener(_onStatus)
+      ..duration = _entrance.duration
       ..forward();
   }
 
@@ -255,11 +275,12 @@ class _CloudyToastState extends State<CloudyToast>
               final t = CloudyMotion.standard.transform(_clock.value);
               opacity = 1 - t;
               dy = reduce ? 0 : 4 * t;
+            } else if (reduce) {
+              opacity = CloudyMotion.standard.transform(_clock.value);
+              dy = 0;
             } else {
-              final t = (reduce ? CloudyMotion.standard : CloudyMotion.easeOut)
-                  .transform(_clock.value);
-              opacity = t;
-              dy = reduce ? 0 : 8 * (1 - t);
+              opacity = _entrance.fade.transform(_clock.value);
+              dy = 8 * (1 - _entrance.move.transform(_clock.value));
             }
             return Opacity(
               opacity: opacity,

@@ -3,9 +3,10 @@
 // pill track whose fill rides scaleX from the left, an optional limit tick
 // standing ABOVE the track, and an optional hint naming what the limit means.
 import 'package:cloudy_xui/src/skeleton.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The web classes one widget maps onto (`status.md` §The state table).
 enum CloudyMeterVariant {
@@ -300,8 +301,14 @@ class _MeterBody extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     // The track clips at its own pill radius, so the fill declares no radius
     // and the scale cannot distort a cap. scaleX, not width: a value change
-    // is never a layout change. Reduced motion keeps the colour's fade and
-    // drops the travel to the value.
+    // is never a layout change; on Android the travel rides the default
+    // spring. Reduced motion keeps the colour's fade and drops the travel to
+    // the value.
+    final travel = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.far,
+      CloudyMotion.standard,
+    );
     final track = ClipRRect(
       key: const ValueKey('cloudyMeterTrack'),
       borderRadius: CloudyRadii.pillAll,
@@ -315,8 +322,8 @@ class _MeterBody extends StatelessWidget {
             curve: CloudyMotion.standard,
             builder: (context, color, _) => TweenAnimationBuilder<double>(
               tween: Tween<double>(end: level),
-              duration: reduce ? Duration.zero : CloudyMotion.far,
-              curve: CloudyMotion.standard,
+              duration: reduce ? Duration.zero : travel.duration,
+              curve: travel.move,
               builder: (context, v, _) => Transform.scale(
                 key: const ValueKey('cloudyMeterFill'),
                 scaleX: v,

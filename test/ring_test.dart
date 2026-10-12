@@ -14,6 +14,8 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/spring_oracle.dart';
+
 // One theme per brightness, built once. A rebuilt theme compares equal, so
 // only a brightness change runs MaterialApp's theme lerp.
 final Map<Brightness, ThemeData> _themes = {
@@ -25,13 +27,22 @@ Widget _app(
   Brightness brightness = Brightness.dark,
   bool reduce = false,
   TextScaler textScaler = TextScaler.noScaling,
+  TargetPlatform? platform,
 }) {
+  final home = MediaQuery(
+    data: MediaQueryData(disableAnimations: reduce, textScaler: textScaler),
+    child: Center(child: child),
+  );
   return MaterialApp(
     theme: _themes[brightness],
-    home: MediaQuery(
-      data: MediaQueryData(disableAnimations: reduce, textScaler: textScaler),
-      child: Center(child: child),
-    ),
+    home: platform == null
+        ? home
+        : Builder(
+            builder: (context) => Theme(
+              data: Theme.of(context).copyWith(platform: platform),
+              child: home,
+            ),
+          ),
   );
 }
 
@@ -465,14 +476,34 @@ void main() {
   testWidgets('mount paints the value; a change sweeps over --dur-far', (
     tester,
   ) async {
-    await tester.pumpWidget(_app(_ring(value: 0.2)));
+    const macOS = TargetPlatform.macOS;
+    await tester.pumpWidget(_app(_ring(value: 0.2), platform: macOS));
     expect(_painter(tester).end, 0.2);
-    await tester.pumpWidget(_app(_ring(value: 0.8)));
+    await tester.pumpWidget(_app(_ring(value: 0.8), platform: macOS));
     await tester.pump(const Duration(milliseconds: 130));
     final mid = _painter(tester).end;
     expect(mid, greaterThan(0.2));
     expect(mid, lessThan(0.8));
     await tester.pump(const Duration(milliseconds: 130));
+    expect(_painter(tester).end, 0.8);
+  });
+
+  testWidgets('android: a change sweeps on the default spring', (tester) async {
+    const android = TargetPlatform.android;
+    await tester.pumpWidget(_app(_ring(value: 0.2), platform: android));
+    await tester.pumpWidget(_app(_ring(value: 0.8), platform: android));
+    var elapsed = Duration.zero;
+    for (final step in const [45, 45, 90, 90, 90]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      expect(
+        _painter(tester).end,
+        closeTo(springLerp(m3Default, 0.2, 0.8, elapsed), 1e-9),
+        reason: 'at ${elapsed.inMilliseconds}ms',
+      );
+    }
+    await tester.pumpAndSettle();
     expect(_painter(tester).end, 0.8);
   });
 

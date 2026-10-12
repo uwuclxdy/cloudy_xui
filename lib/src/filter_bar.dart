@@ -13,11 +13,12 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One active filter: its identity (what the bar diffs on) and its noun
 /// fragment, the chip's text.
@@ -172,9 +173,10 @@ class _CloudyFilterBarState extends State<CloudyFilterBar> {
 }
 
 /// `chip-in` on arrival (opacity 0 -> 1, scale 0.85 -> 1 over --dur-near,
-/// ease-out); `chip-out` while [closing] (back to 0 / 0.85 over
-/// --dur-out-near, the standard ease), then [onGone]. Reduced motion keeps
-/// both fades and drops the scale. A closing chip takes no press.
+/// ease-out; on Android the scale on the fast spring); `chip-out` while
+/// [closing] (back to 0 / 0.85 over --dur-out-near, the standard ease), then
+/// [onGone]. Reduced motion keeps both fades and drops the scale. A closing
+/// chip takes no press.
 class _AnimatedChip extends StatefulWidget {
   /// Constructs the animated chip.
   // ignore: unnecessary_type_name_in_constructor
@@ -194,12 +196,21 @@ class _AnimatedChip extends StatefulWidget {
 }
 
 class _AnimatedChipState extends State<_AnimatedChip>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _t = AnimationController(vsync: this);
+    with TickerProviderStateMixin {
+  // The fade and the scale run apart: on Android the scale springs, past 1
+  // and back, while the fade keeps the web's curve and clock.
+  late final AnimationController _fade = AnimationController(vsync: this);
+  late final AnimationController _scale = AnimationController.unbounded(
+    vsync: this,
+  );
+  bool _started = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The first phase reads the platform, which initState cannot.
+    if (_started) return;
+    _started = true;
     widget.closing ? _leave() : _enter();
   }
 
@@ -211,12 +222,27 @@ class _AnimatedChipState extends State<_AnimatedChip>
   }
 
   void _enter() {
-    _t.animateTo(1, duration: CloudyMotion.near, curve: CloudyMotion.easeOut);
+    final pop = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+    );
+    _fade.animateTo(
+      1,
+      duration: CloudyMotion.near,
+      curve: CloudyMotion.easeOut,
+    );
+    _scale.animateTo(1, duration: pop.duration, curve: pop.move);
   }
 
   void _leave() {
+    _scale.animateBack(
+      0,
+      duration: CloudyMotion.outNear,
+      curve: CloudyMotion.standard,
+    );
     unawaited(
-      _t
+      _fade
           .animateBack(
             0,
             duration: CloudyMotion.outNear,
@@ -230,7 +256,8 @@ class _AnimatedChipState extends State<_AnimatedChip>
 
   @override
   void dispose() {
-    _t.dispose();
+    _fade.dispose();
+    _scale.dispose();
     super.dispose();
   }
 
@@ -238,11 +265,11 @@ class _AnimatedChipState extends State<_AnimatedChip>
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     return AnimatedBuilder(
-      animation: _t,
+      animation: Listenable.merge([_fade, _scale]),
       builder: (context, child) {
-        final scale = reduce ? 1.0 : 0.85 + 0.15 * _t.value;
+        final scale = reduce ? 1.0 : 0.85 + 0.15 * _scale.value;
         return Opacity(
-          opacity: _t.value,
+          opacity: _fade.value,
           child: Transform(
             alignment: Alignment.center,
             transform: Matrix4.diagonal3Values(scale, scale, 1),

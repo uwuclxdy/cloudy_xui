@@ -2,14 +2,16 @@
 // surface-1 box with the drawn card line (--card-line), r2 corners and the
 // web's default 20px padding. A static card never moves; an interactive card
 // (onTap set) is the whole surface as a button: a fine pointer's hover lifts
-// it 2px and swaps the line for the contact-2 coats (p.elev2), Enter or Space
+// it 2px (on Android on the fast spring) and swaps the line for the
+// contact-2 coats (p.elev2), Enter or Space
 // activate it, and focus draws a 2px accent outline. No border, no lit edge,
 // no shadow at rest beyond the drawn line.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One widget for the card family. A static card takes no [onTap]; an
 /// interactive card is the whole surface as a button:
@@ -127,22 +129,31 @@ class _CloudyCardState extends State<CloudyCard> {
         _focusNode.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
-    final card = AnimatedContainer(
-      duration: reduce ? Duration.zero : CloudyMotion.tint,
-      curve: reduce ? Curves.linear : CloudyMotion.standard,
-      transform: hovered
-          ? Matrix4.translationValues(0, -2, 0)
-          : Matrix4.identity(),
-      decoration: BoxDecoration(
-        color: p.surface1,
-        borderRadius: CloudyRadii.allR2,
-        boxShadow: _shadows(p, hovered),
+    final lift = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.tint,
+      CloudyMotion.standard,
+    );
+    final card = TweenAnimationBuilder<double>(
+      tween: Tween(end: hovered ? -2 : 0),
+      duration: reduce ? Duration.zero : lift.duration,
+      curve: reduce ? Curves.linear : lift.move,
+      builder: (context, dy, child) =>
+          Transform.translate(offset: Offset(0, dy), child: child),
+      child: AnimatedContainer(
+        duration: reduce ? Duration.zero : CloudyMotion.tint,
+        curve: reduce ? Curves.linear : CloudyMotion.standard,
+        decoration: BoxDecoration(
+          color: p.surface1,
+          borderRadius: CloudyRadii.allR2,
+          boxShadow: _shadows(p, hovered),
+        ),
+        padding: widget.padding,
+        child: switch (widget.child) {
+          final child? => CloudyOpaqueGround(child: child),
+          null => null,
+        },
       ),
-      padding: widget.padding,
-      child: switch (widget.child) {
-        final child? => CloudyOpaqueGround(child: child),
-        null => null,
-      },
     );
 
     if (!_interactive) return card;

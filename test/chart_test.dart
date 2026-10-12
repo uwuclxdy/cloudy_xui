@@ -9,6 +9,7 @@
 // `(pointer: coarse)` legend floor (--ctl-lg 44px). The package fonts load in
 // tests; JetBrains Mono advances 0.6em, so an 11px tick of n characters is
 // 6.6n wide and the "40.0" column is 26.4 + 7 + 8 = 41.4.
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Tristate;
 
@@ -31,6 +32,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/chart_samples.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 // The web's motion, read off tokens.css rather than the generated table.
 const Duration _far = Duration(milliseconds: 260);
@@ -38,6 +40,12 @@ const Duration _out = Duration(milliseconds: 72);
 const Duration _stagger = Duration(milliseconds: 40);
 const Cubic _easeOut = Cubic(0.16, 1, 0.3, 1);
 const Cubic _ease = Cubic(0.2, 0, 0, 1);
+
+// A platform whose entrance rides the web's cubic: the viewport tests pin
+// when the entrance starts, read on the cubic's numbers.
+final ThemeData _cubicTheme = buildCloudyTheme().copyWith(
+  platform: TargetPlatform.macOS,
+);
 
 Widget _app(
   Widget child, {
@@ -404,7 +412,9 @@ void main() {
     testWidgets('lines grow from the floor and fade in over 260ms ease-out', (
       tester,
     ) async {
-      await tester.pumpWidget(_app(chartLineSample()));
+      await tester.pumpWidget(
+        _app(chartLineSample(), platform: TargetPlatform.macOS),
+      );
       expect(_painters(tester).first.scale, 0);
       expect(
         tester
@@ -439,6 +449,7 @@ void main() {
             yAxis: chartBarAxis,
             series: [CloudyChartSeries(name: 'a', values: List.filled(8, 10))],
           ),
+          platform: TargetPlatform.macOS,
         ),
       );
       // the frame that composites it on screen starts the entrance after it;
@@ -457,6 +468,64 @@ void main() {
       }
       // the line scale stays 1: bars carry their own geometry
       expect(_painters(tester).first.scale, 1);
+    });
+
+    testWidgets('android: lines grow on the default spring, the fade keeps '
+        '260ms ease-out', (tester) async {
+      await tester.pumpWidget(
+        _app(chartLineSample(), platform: TargetPlatform.android),
+      );
+      // the frame that composites it on screen starts the entrance after it;
+      // the next is the entrance's first tick
+      await tester.pump();
+      final fade = find.byKey(const ValueKey('cloudyChartEntrance.requests'));
+      var elapsed = Duration.zero;
+      for (final step in const [45, 45, 90, 90, 90]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final ms = elapsed.inMilliseconds;
+        expect(
+          _painters(tester).first.scale,
+          closeTo(springAt(m3Default, elapsed), 1e-9),
+          reason: 'scale at ${ms}ms',
+        );
+        expect(
+          tester.widget<Opacity>(fade).opacity,
+          closeTo(_easeOut.transform(math.min(1, ms / 260)), 1e-9),
+          reason: 'fade at ${ms}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_painters(tester).first.scale, 1);
+    });
+
+    testWidgets('android: each bar rises on the default spring after its '
+        'stagger', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          CloudyChart(
+            semanticLabel: 'eight bands',
+            variant: CloudyChartVariant.bar,
+            xLabels: [for (var i = 0; i < 8; i++) 'B$i'],
+            yAxis: chartBarAxis,
+            series: [CloudyChartSeries(name: 'a', values: List.filled(8, 10))],
+          ),
+          platform: TargetPlatform.android,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(_stagger * 6);
+      final scales = _painters(tester).first.barScales;
+      for (var b = 0; b < 8; b++) {
+        expect(
+          scales[b],
+          closeTo(springAt(m3Default, _stagger * (6 - math.min(b, 5))), 1e-9),
+          reason: 'band $b',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_painters(tester).first.barScales, everyElement(1));
     });
 
     testWidgets('reduced motion snaps the geometry and keeps the fade', (
@@ -758,6 +827,48 @@ void main() {
       expect(find.byKey(const ValueKey('cloudyChartCrosshair')), findsNothing);
     });
 
+    testWidgets('android: the plate settles on the fast spring and fades over '
+        '180ms', (tester) async {
+      await tester.pumpWidget(
+        _app(chartLineSample(), platform: TargetPlatform.android),
+      );
+      await tester.pumpAndSettle();
+      await _hover(tester, 0.5);
+      final plate = find.byKey(const ValueKey('cloudyChartPlate'));
+      final moves = find.ancestor(of: plate, matching: find.byType(Transform));
+      var elapsed = Duration.zero;
+      for (final step in const [30, 30, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final x = springAt(m3Fast, elapsed);
+        final ms = elapsed.inMilliseconds;
+        final matrices = tester
+            .widgetList<Transform>(moves)
+            .map((t) => t.transform)
+            .toList();
+        expect(
+          matrices.map((m) => m.getTranslation().y),
+          contains(closeTo(-4 * (1 - x), 1e-9)),
+          reason: 'rise at ${ms}ms',
+        );
+        expect(
+          matrices.map((m) => m.entry(0, 0)),
+          contains(closeTo(0.98 + 0.02 * x, 1e-6)),
+          reason: 'scale at ${ms}ms',
+        );
+        expect(
+          tester
+              .widget<Opacity>(
+                find.ancestor(of: plate, matching: find.byType(Opacity)).first,
+              )
+              .opacity,
+          closeTo(_easeOut.transform(math.min(1, ms / 180)), 1e-9),
+          reason: 'fade at ${ms}ms',
+        );
+      }
+    });
+
     testWidgets('the plate enters on a 4px settle; reduced motion only fades', (
       tester,
     ) async {
@@ -877,7 +988,7 @@ void main() {
   group('the entrance waits for the viewport', () {
     Widget list(Widget chart, {ScrollController? controller, double gap = 0}) =>
         MaterialApp(
-          theme: buildCloudyTheme(),
+          theme: _cubicTheme,
           home: ListView(
             controller: controller,
             children: [
@@ -990,7 +1101,7 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCloudyTheme(),
+          theme: _cubicTheme,
           home: ValueListenableBuilder<ScrollPhysics>(
             valueListenable: physics,
             builder: (context, value, _) => ListView(
@@ -1028,7 +1139,7 @@ void main() {
       addTearDown(outer.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCloudyTheme(),
+          theme: _cubicTheme,
           home: ListView(
             controller: outer,
             children: [
@@ -1098,7 +1209,7 @@ void main() {
         addTearDown(controller.dispose);
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildCloudyTheme(),
+            theme: _cubicTheme,
             home: ListView(
               controller: controller,
               children: [
@@ -1169,7 +1280,7 @@ void main() {
         tester,
       ) async {
         await tester.pumpWidget(
-          MaterialApp(theme: buildCloudyTheme(), home: home(short())),
+          MaterialApp(theme: _cubicTheme, home: home(short())),
         );
         expectUnderTheLine(tester);
         await tester.pump();
@@ -1187,7 +1298,7 @@ void main() {
       addTearDown(inner.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCloudyTheme(),
+          theme: _cubicTheme,
           home: ListView(
             children: [
               const SizedBox(height: 545),
@@ -1236,7 +1347,7 @@ void main() {
       ValueNotifier<ScrollPhysics> physics,
       ScrollController outer,
     ) => MaterialApp(
-      theme: buildCloudyTheme(),
+      theme: _cubicTheme,
       home: ValueListenableBuilder<ScrollPhysics>(
         valueListenable: physics,
         builder: (context, value, _) => ListView(
@@ -1350,6 +1461,7 @@ void main() {
               builder: (context, value, child) => wrap(child!, hidden: value),
               child: chartLineSample(),
             ),
+            platform: TargetPlatform.macOS,
           ),
         );
         await tester.pump();

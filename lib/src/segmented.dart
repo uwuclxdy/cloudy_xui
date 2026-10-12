@@ -8,6 +8,7 @@
 // transparent at rest in text3, surface2 + text2 on hover, text over the pill
 // when selected, the jelly press from the shared CloudyPress.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
@@ -128,7 +129,15 @@ class _CloudySegmentedState extends State<CloudySegmented>
       if (MediaQuery.disableAnimationsOf(context)) {
         _slideController.value = 1.0;
       } else {
-        _slideController.forward(from: 0);
+        final slide = cloudyMove(
+          Theme.of(context).platform,
+          CloudyMotion.slide,
+          CloudyMotion.slideCurve,
+        );
+        _slideCurve.curve = slide.move;
+        _slideController
+          ..duration = slide.duration
+          ..forward(from: 0);
       }
     }
   }
@@ -401,10 +410,13 @@ class _RenderSegmented extends RenderBox
     }
 
     final to = rects[_selectedIndex.clamp(0, rects.length - 1)];
-    final t = _slide.value;
+    // The slide ends when its clock does: a spring passes 1 on the way.
+    final settled = _slide.isCompleted;
     final from = _slideFrom;
-    final rect = from == null || t >= 1 ? to : Rect.lerp(from, to, t)!;
-    if (t >= 1) _slideFrom = null;
+    final rect = from == null || settled
+        ? to
+        : Rect.lerp(from, to, _slide.value)!;
+    if (settled) _slideFrom = null;
     pill.layout(BoxConstraints.tight(rect.size));
     (pill.parentData! as _SegmentedParentData).offset = rect.topLeft;
     _pillRect = rect;

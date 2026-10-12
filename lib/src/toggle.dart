@@ -2,6 +2,7 @@
 // `.toggle-wrap` of a `.toggle` track and an optional `.toggle-label`, the wrap
 // one target.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -169,8 +170,9 @@ class CloudyToggleTrack extends StatelessWidget {
 
   // The track: 38x22 fine / 44x26 coarse, radius pill, the knob 16px fine /
   // 20px coarse at a 3px inset. The track colour rides --dur-tint / --ease, the
-  // knob's slide --dur-near / --ease (reduced motion snaps the slide and keeps
-  // the track fade, the web's "fades stay, transforms go").
+  // knob's slide --dur-near / --ease, on Android the fast spring (reduced
+  // motion snaps the slide and keeps the track fade, the web's "fades stay,
+  // transforms go").
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -180,6 +182,11 @@ class CloudyToggleTrack extends StatelessWidget {
     final trackW = coarse ? 44.0 : 38.0;
     final trackH = coarse ? 26.0 : 22.0;
     final knob = coarse ? 20.0 : 16.0;
+    final slide = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.standard,
+    );
     final box = AnimatedContainer(
       key: const ValueKey('cloudyToggleTrack'),
       width: trackW,
@@ -192,8 +199,8 @@ class CloudyToggleTrack extends StatelessWidget {
       ),
       child: AnimatedAlign(
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        duration: reduce ? Duration.zero : CloudyMotion.near,
-        curve: CloudyMotion.standard,
+        duration: reduce ? Duration.zero : slide.duration,
+        curve: slide.move,
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: Container(

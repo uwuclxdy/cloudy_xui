@@ -6,6 +6,7 @@
 // (components.css "---- Sidebar nav ----", "---- Rail collapse ----", the
 // geometry block, the coarse block's `.nav-item`, references/shells.md
 // "Sidebar"), never read off the widget.
+import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 // The web's two easings, written from tokens.css.
 const Cubic _webEase = Cubic(0.2, 0, 0, 1);
@@ -326,6 +328,36 @@ void main() {
     expect(tester.getSize(_dot(0)), const Size(6, 6));
   });
 
+  testWidgets('android: the dots grow and shrink on the fast spring', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const _Live(), platform: TargetPlatform.android),
+    );
+    await tester.tap(_row(2));
+    await tester.pump();
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final x = springAt(m3Fast, elapsed);
+      final ms = elapsed.inMilliseconds;
+      expect(
+        tester.getSize(_dot(2)).height,
+        closeTo(6 + 10 * x, 1e-6),
+        reason: 'growing at ${ms}ms',
+      );
+      expect(
+        tester.getSize(_dot(0)).height,
+        closeTo(16 - 10 * x, 1e-6),
+        reason: 'shrinking at ${ms}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_dot(2)), const Size(6, 16));
+  });
+
   testWidgets('reduced motion snaps the dot and keeps its colour fade', (
     tester,
   ) async {
@@ -429,6 +461,45 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.getSize(_rail).width, 252);
+  });
+
+  testWidgets('android: expanding rides the default spring, held at 252; '
+      'the labels keep their clock; the fold keeps the web exit', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const _Live(collapsed: true), platform: TargetPlatform.android),
+    );
+    await tester.pumpAndSettle();
+    _live(tester).fold();
+    await tester.pump();
+    var elapsed = Duration.zero;
+    for (final step in const [45, 45, 90, 90]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final ms = elapsed.inMilliseconds;
+      expect(
+        tester.getSize(_rail).width,
+        closeTo(66 + 186 * math.min(1, springAt(m3Default, elapsed)), 0.05),
+        reason: 'width at ${ms}ms',
+      );
+      expect(
+        _opacity(tester, find.text('Typography')),
+        closeTo(_webEaseOut.transform(math.min(1, ms / 180)), 0.001),
+        reason: 'label at ${ms}ms',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_rail).width, 252);
+
+    _live(tester).fold();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(
+      tester.getSize(_rail).width,
+      closeTo(252 - 186 * _webEase.transform(60 / 156), 0.05),
+    );
   });
 
   testWidgets('labels crossfade on their own clock: out at 108ms, in at '

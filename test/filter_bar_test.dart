@@ -9,9 +9,13 @@
 //    and the `.closing` costume (`chip-out`, back to 0 / 0.85 over
 //    --dur-out-near, the 0.6x exit) before the chip leaves; reduced motion
 //    keeps the fades and drops the scale
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/spring_oracle.dart';
 
 Widget _app(
   Widget child, {
@@ -199,6 +203,42 @@ void main() {
       await tester.pump(CloudyMotion.near ~/ 2);
       expect(_costume(tester, 'pending'), (1.0, 1.0));
       expect(_costume(tester, 'live'), (1.0, 1.0));
+    });
+
+    testWidgets('android: a new chip scales on the fast spring and fades over '
+        '--dur-near; a removed one keeps the web exit', (tester) async {
+      const android = TargetPlatform.android;
+      await tester.pumpWidget(_app(_bar(const [_live]), platform: android));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _app(_bar(const [_live, _pending]), platform: android),
+      );
+      var elapsed = Duration.zero;
+      for (final step in const [30, 30, 60, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final ms = elapsed.inMilliseconds;
+        final (opacity, scale) = _costume(tester, 'pending');
+        expect(
+          opacity,
+          closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-9),
+          reason: 'fade at ${ms}ms',
+        );
+        expect(
+          scale,
+          closeTo(0.85 + 0.15 * springAt(m3Fast, elapsed), 1e-9),
+          reason: 'scale at ${ms}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_costume(tester, 'pending'), (1.0, 1.0));
+      await tester.pumpWidget(_app(_bar(const [_live]), platform: android));
+      await tester.pump(const Duration(milliseconds: 54));
+      final e = 1 - webStandard.transform(0.5);
+      final (opacity, scale) = _costume(tester, 'pending');
+      expect(opacity, closeTo(e, 1e-9));
+      expect(scale, closeTo(0.85 + 0.15 * e, 1e-9));
     });
 
     testWidgets('a removed chip rides the closing costume out at 0.6x, '

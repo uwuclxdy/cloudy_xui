@@ -2,6 +2,7 @@
 // "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
 // 16px box and a label.
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -190,12 +191,17 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
   // The box: 16px fine / 20px coarse, well fill and line border, accent on
   // checked and indeterminate; the mark (check / dot / bar) is onAccent inset
   // 3px. The box colours ride --dur-tint / --ease; the mark scales 0.4 -> 1 and
-  // fades on --dur-near / --ease-out (reduced motion snaps the scale and keeps
-  // the fade).
+  // fades on --dur-near / --ease-out, the scale on Android the fast spring
+  // (reduced motion snaps the scale and keeps the fade).
   Widget _box(CloudyPalette p, bool coarse, bool reduce, bool focused) {
     final colors = cloudyCheckboxColors(p, filled: _filled);
     final size = coarse ? 20.0 : 16.0;
     final markSize = size - 6;
+    final pop = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+    );
     final box = AnimatedContainer(
       key: const ValueKey('cloudyCheckboxBox'),
       width: size,
@@ -221,8 +227,8 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
             curve: CloudyMotion.easeOut,
             child: AnimatedScale(
               scale: _filled ? 1 : 0.4,
-              duration: reduce ? Duration.zero : CloudyMotion.near,
-              curve: CloudyMotion.easeOut,
+              duration: reduce ? Duration.zero : pop.duration,
+              curve: pop.move,
               child: _mark(p, markSize),
             ),
           ),

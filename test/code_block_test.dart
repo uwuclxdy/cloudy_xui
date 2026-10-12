@@ -2,6 +2,8 @@
 // left and language right), the well pre (12px mono text2), and the 24px copy
 // button that stays hidden until hover, copies through the callback and swaps
 // the sprite's i-copy for its i-check on the check-pop keyframe.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/spring_oracle.dart';
 
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
@@ -298,6 +301,48 @@ void main() {
       },
     );
   }
+
+  testWidgets('android: the check pops on the fast spring and fades over '
+      '--dur-near', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.android,
+        CloudyCodeBlock(code: _code, onCopy: () {}),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    final check = find.byWidgetPredicate(
+      (w) => w is CloudyIcon && w.icon == CloudyIcons.check,
+    );
+    var elapsed = Duration.zero;
+    for (final step in const [30, 30, 60, 60]) {
+      final d = Duration(milliseconds: step);
+      await tester.pump(d);
+      elapsed += d;
+      final ms = elapsed.inMilliseconds;
+      expect(
+        tester
+            .widget<Opacity>(
+              find.ancestor(of: check, matching: find.byType(Opacity)).first,
+            )
+            .opacity,
+        closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-9),
+        reason: 'fade at ${ms}ms',
+      );
+      expect(
+        tester
+            .widget<Transform>(
+              find.ancestor(of: check, matching: find.byType(Transform)).first,
+            )
+            .transform
+            .storage[0],
+        closeTo(0.6 + 0.4 * springAt(m3Fast, elapsed), 1e-9),
+        reason: 'scale at ${ms}ms',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 1300));
+  });
 
   testWidgets('the copy is one named button node, no unnamed tap under it', (
     tester,

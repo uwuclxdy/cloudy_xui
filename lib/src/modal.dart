@@ -15,6 +15,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -196,8 +197,11 @@ class CloudyModalRoute<T> extends PopupRoute<T> {
   @override
   Color? get barrierColor => null;
 
+  /// The entrance, read once off the navigator the route is pushed on.
+  late final CloudyMove _entrance = cloudyRouteEntrance(navigator!);
+
   @override
-  Duration get transitionDuration => CloudyMotion.far;
+  Duration get transitionDuration => _entrance.duration;
 
   @override
   Duration get reverseTransitionDuration => CloudyMotion.outFar;
@@ -223,11 +227,12 @@ class CloudyModalRoute<T> extends PopupRoute<T> {
     // Reduced motion swaps `modal-in` for `fade-in` over --dur-near.
     return CloudyRouteClock(
       animation: animation,
-      span: reduce ? cloudyNearShare : 1,
+      span: reduce ? cloudyNearShare(transitionDuration) : 1,
       builder: (context, clock, {required closing}) => cloudyPanelMotion(
         clock: clock,
         closing: closing,
         reduce: reduce,
+        entrance: _entrance,
         enter: CloudyPanelMove.modalIn,
         exit: CloudyPanelMove.modalOut,
         origin: Alignment.center,
