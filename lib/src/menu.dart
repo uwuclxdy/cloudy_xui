@@ -21,6 +21,7 @@
 // anchor; a flipped menu rises in from below and sinks out to it.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -69,7 +70,9 @@ class CloudyMenu extends StatefulWidget {
   final ValueChanged<bool> onOpenChanged;
 
   /// The control that opens the menu: exactly one, and the menu's one Tab
-  /// stop.
+  /// stop. Its semantics node reads expanded while [open] holds. An anchor
+  /// holding two controls that each build a semantics node of their own
+  /// (every package control does) fails in debug once semantics is built.
   final Widget anchor;
 
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
@@ -473,7 +476,10 @@ class _CloudyMenuState extends State<CloudyMenu>
           child: OverlayPortal.overlayChildLayoutBuilder(
             controller: _portal,
             overlayChildBuilder: _overlay,
-            child: widget.anchor,
+            child: _AnchorSemantics(
+              expanded: widget.open,
+              child: widget.anchor,
+            ),
           ),
         ),
       ),
@@ -487,6 +493,61 @@ class _CloudyMenuState extends State<CloudyMenu>
       ..addPostFrameCallback((_) => _pointerOnAnchor = false)
       ..scheduleFrame();
   }
+}
+
+/// One semantics node for the anchor: its own label, role and actions, with
+/// the menu's state as its expanded flag (the web's `aria-expanded`, set on
+/// the open and on the close).
+class _AnchorSemantics extends SingleChildRenderObjectWidget {
+  /// Constructs the node.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AnchorSemantics({required this.expanded, required Widget super.child});
+
+  final bool expanded;
+
+  @override
+  _RenderAnchorSemantics createRenderObject(BuildContext context) =>
+      _RenderAnchorSemantics(expanded: expanded);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAnchorSemantics renderObject,
+  ) {
+    renderObject.expanded = expanded;
+  }
+}
+
+class _RenderAnchorSemantics extends RenderCloudyMergedControl {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderAnchorSemantics({required this._expanded});
+
+  bool _expanded;
+  bool get expanded => _expanded;
+  set expanded(bool value) {
+    if (value == _expanded) return;
+    _expanded = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config.isExpanded = _expanded;
+  }
+
+  @override
+  List<DiagnosticsNode> describeExtraControls(int controls) => [
+    ErrorSummary('CloudyMenu takes exactly one anchor control.'),
+    ErrorDescription(
+      'Its anchor holds $controls controls, which would merge into one node '
+      'under one expanded state.',
+    ),
+    ErrorHint(
+      'Pass one control as the anchor; put any others beside the menu.',
+    ),
+  ];
 }
 
 /// Hangs the panel 4px under the anchor on its start edge, or 4px over it

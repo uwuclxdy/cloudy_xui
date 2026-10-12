@@ -99,6 +99,50 @@ class _HarnessState extends State<_Harness> {
   }
 }
 
+/// The app's menu with a [CloudyTooltip] on its anchor, or around the whole
+/// menu when [around].
+class _TipHarness extends StatefulWidget {
+  const new({required this.log, required this.around});
+
+  final List<String> log;
+  final bool around;
+
+  @override
+  State<_TipHarness> createState() => _TipHarnessState();
+}
+
+class _TipHarnessState extends State<_TipHarness> {
+  bool _open = false;
+
+  void _set(bool open) {
+    widget.log.add('open:$open');
+    setState(() => _open = open);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final button = CloudyButton(
+      label: 'Actions',
+      onPressed: () => _set(!_open),
+    );
+    Widget tip(Widget child) =>
+        CloudyTooltip(message: 'More actions', child: child);
+    final menu = CloudyMenu(
+      open: _open,
+      onOpenChanged: _set,
+      anchor: widget.around ? button : tip(button),
+      items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
+    );
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: widget.around ? tip(menu) : menu,
+      ),
+    );
+  }
+}
+
 Widget _app(
   Widget child, {
   Brightness brightness = Brightness.dark,
@@ -545,6 +589,172 @@ void main() {
       final archive = tester.getSemantics(find.bySemanticsLabel('Archive'));
       expect(archive.getSemanticsData().role, SemanticsRole.menuItem);
       expect(archive, isSemantics(isEnabled: false, hasTapAction: false));
+      handle.dispose();
+    });
+
+    testWidgets('the anchor reads collapsed closed, expanded open', (
+      tester,
+    ) async {
+      // The web's menu button flips `aria-expanded` on open and on close
+      // (ui.js initPopovers); the anchor's one node carries it.
+      final handle = tester.ensureSemantics();
+      final log = <String>[];
+      await _pump(tester, _app(_Harness(log: log)));
+      final anchor = find.widgetWithText(CloudyButton, 'Actions');
+      Matcher reads({required bool expanded}) => isSemantics(
+        label: 'Actions',
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: expanded,
+      );
+      expect(tester.getSemantics(anchor), reads(expanded: false));
+      await tester.tap(anchor);
+      await tester.pumpAndSettle();
+      expect(log, ['open:true']);
+      expect(tester.getSemantics(anchor), reads(expanded: true));
+      await tester.tap(anchor);
+      await tester.pump();
+      expect(log, ['open:true', 'open:false']);
+      // Collapsed from the close on, while the panel is still leaving.
+      expect(find.byKey(_panel), findsOneWidget);
+      expect(tester.getSemantics(anchor), reads(expanded: false));
+      handle.dispose();
+    });
+
+    testWidgets('a small anchor keeps 44 on iOS and its 48 ring on Android', (
+      tester,
+    ) async {
+      // The anchor's node is the merged one, so it takes the control's ring
+      // as its rect, as CloudyTooltip's does.
+      final handle = tester.ensureSemantics();
+      for (final (platform, guideline) in [
+        (TargetPlatform.iOS, iOSTapTargetGuideline),
+        (TargetPlatform.android, androidTapTargetGuideline),
+      ]) {
+        await tester.pumpWidget(
+          routedApp(
+            platform,
+            CloudyMenu(
+              key: UniqueKey(),
+              open: false,
+              onOpenChanged: (_) {},
+              anchor: CloudyButton(
+                label: 'More',
+                size: CloudyButtonSize.sm,
+                onPressed: () {},
+              ),
+              items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final anchor = find.widgetWithText(CloudyButton, 'More');
+        expect(tester.getSize(anchor).height, 44, reason: '$platform');
+        expect(
+          tester.getSemantics(anchor),
+          isSemantics(label: 'More', hasExpandedState: true),
+        );
+        await expectLater(tester, meetsGuideline(guideline));
+      }
+      handle.dispose();
+    });
+
+    testWidgets('an anchor holding two controls fails loudly in debug', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          CloudyMenu(
+            open: false,
+            onOpenChanged: (_) {},
+            anchor: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CloudyButton(label: 'Alpha', onPressed: () {}),
+                CloudyButton(label: 'Beta', onPressed: () {}),
+              ],
+            ),
+            items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
+          ),
+        ),
+      );
+      final error = tester.takeException();
+      expect(error, isA<FlutterError>());
+      expect(
+        (error as FlutterError).message,
+        'CloudyMenu takes exactly one anchor control.\n'
+        'Its anchor holds 2 controls, which would merge into one node under '
+        'one expanded state.\n'
+        'Pass one control as the anchor; put any others beside the menu.',
+      );
+      handle.dispose();
+    });
+
+    // A tooltip's node merges its button too, so the tooltip and the button
+    // under it are one control, wherever the tooltip sits.
+    for (final around in [false, true]) {
+      testWidgets(
+        around
+            ? 'a tooltip around the menu: one node, the tip and the state'
+            : 'a tooltip on the anchor: one node, the tip and the state',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          final log = <String>[];
+          await _pump(tester, _app(_TipHarness(log: log, around: around)));
+          expect(tester.takeException(), isNull);
+          final anchor = find.widgetWithText(CloudyButton, 'Actions');
+          Matcher reads({required bool expanded}) => isSemantics(
+            label: 'Actions',
+            tooltip: 'More actions',
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: expanded,
+          );
+          expect(tester.getSemantics(anchor), reads(expanded: false));
+          await tester.tap(anchor);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(log, ['open:true']);
+          expect(tester.getSemantics(anchor), reads(expanded: true));
+          handle.dispose();
+        },
+      );
+    }
+
+    testWidgets('two tooltip-wrapped controls as the anchor still fail', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          CloudyMenu(
+            open: false,
+            onOpenChanged: (_) {},
+            anchor: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final label in ['Alpha', 'Beta'])
+                  CloudyTooltip(
+                    message: label,
+                    child: CloudyButton(label: label, onPressed: () {}),
+                  ),
+              ],
+            ),
+            items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
+          ),
+        ),
+      );
+      final error = tester.takeException();
+      expect(error, isA<FlutterError>());
+      expect(
+        (error as FlutterError).message,
+        'CloudyMenu takes exactly one anchor control.\n'
+        'Its anchor holds 2 controls, which would merge into one node under '
+        'one expanded state.\n'
+        'Pass one control as the anchor; put any others beside the menu.',
+      );
       handle.dispose();
     });
 

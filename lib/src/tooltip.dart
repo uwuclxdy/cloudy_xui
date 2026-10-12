@@ -43,9 +43,10 @@ class CloudyTooltip extends StatefulWidget {
   /// The tip's text, and the trigger's description.
   final String message;
 
-  /// The trigger: exactly one control. A child holding two fails in debug
-  /// while semantics is built (every widget test, and any run with a screen
-  /// reader on); wrap each control in its own [CloudyTooltip].
+  /// The trigger: exactly one control. A child holding two controls that each
+  /// build a semantics node of their own (every package control does) fails
+  /// in debug while semantics is built (every widget test, and any run with a
+  /// screen reader on); wrap each control in its own [CloudyTooltip].
   final Widget child;
 
   @override
@@ -294,10 +295,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
 }
 
 /// One semantics node for the trigger: its own label, role and actions, with
-/// the tip as its description (the web's `aria-describedby`). Every package
-/// control is a node of its own ([RenderCloudyHitArea]), so the trigger's node
-/// merges into this one, and this node keeps the trigger's Android 48dp ring
-/// as its rect.
+/// the tip as its description (the web's `aria-describedby`).
 class _TooltipSemantics extends SingleChildRenderObjectWidget {
   /// Constructs the node.
   // ignore: unnecessary_type_name_in_constructor
@@ -318,7 +316,7 @@ class _TooltipSemantics extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderTooltipSemantics extends RenderProxyBox {
+class _RenderTooltipSemantics extends RenderCloudyMergedControl {
   /// Constructs the render box.
   // ignore: unnecessary_type_name_in_constructor
   _RenderTooltipSemantics(this._tooltip);
@@ -334,75 +332,18 @@ class _RenderTooltipSemantics extends RenderProxyBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config
-      ..isSemanticBoundary = true
-      ..isMergingSemanticsOfDescendants = true
-      ..tooltip = _tooltip;
+    config.tooltip = _tooltip;
   }
 
-  // The merge runs here, at semantics time, so this is where a second
-  // control under one tip shows: its node arrives among the merged children.
   @override
-  void assembleSemanticsNode(
-    SemanticsNode node,
-    SemanticsConfiguration config,
-    Iterable<SemanticsNode> children,
-  ) {
-    assert(() {
-      var controls = 0;
-      void count(SemanticsNode n) {
-        final data = n.getSemanticsData();
-        if (_actions.any(data.hasAction)) controls++;
-        n.visitChildren((child) {
-          count(child);
-          return true;
-        });
-      }
-
-      children.forEach(count);
-      if (controls > 1) {
-        throw FlutterError.fromParts([
-          ErrorSummary('CloudyTooltip wraps exactly one trigger.'),
-          ErrorDescription(
-            'Its child holds $controls controls, which would merge into one '
-            'node under one description.',
-          ),
-          ErrorHint('Wrap each control in its own CloudyTooltip.'),
-        ]);
-      }
-      return true;
-    }(), 'checks the one trigger in debug builds only');
-    super.assembleSemanticsNode(node, config, children);
-  }
-
-  /// The actions that make a node a control a user acts on.
-  static const List<SemanticsAction> _actions = [
-    SemanticsAction.tap,
-    SemanticsAction.longPress,
-    SemanticsAction.increase,
-    SemanticsAction.decrease,
-    SemanticsAction.setText,
+  List<DiagnosticsNode> describeExtraControls(int controls) => [
+    ErrorSummary('CloudyTooltip wraps exactly one trigger.'),
+    ErrorDescription(
+      'Its child holds $controls controls, which would merge into one '
+      'node under one description.',
+    ),
+    ErrorHint('Wrap each control in its own CloudyTooltip.'),
   ];
-
-  // The box, grown to every control ring inside it.
-  @override
-  Rect get semanticBounds {
-    var bounds = paintBounds;
-    void visit(RenderObject node) {
-      if (node is RenderCloudyHitArea) {
-        bounds = bounds.expandToInclude(
-          MatrixUtils.transformRect(
-            node.getTransformTo(this),
-            node.semanticBounds,
-          ),
-        );
-      }
-      node.visitChildren(visit);
-    }
-
-    visitChildren(visit);
-    return bounds;
-  }
 }
 
 /// Lays the tip against its trigger: the placement read once per open, the

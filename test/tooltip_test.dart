@@ -517,11 +517,10 @@ void main() {
     expect(error, isA<FlutterError>());
     expect(
       (error as FlutterError).message,
-      allOf(
-        contains('CloudyTooltip wraps exactly one trigger'),
-        contains('2 controls'),
-        contains('Wrap each control in its own CloudyTooltip.'),
-      ),
+      'CloudyTooltip wraps exactly one trigger.\n'
+      'Its child holds 2 controls, which would merge into one node under one '
+      'description.\n'
+      'Wrap each control in its own CloudyTooltip.',
     );
     handle.dispose();
   });

@@ -6,10 +6,13 @@
 // under a [CloudyHitAreaRouter] at the app root, because a tight parent (a
 // row, a list item) ends a hit outside its own box before any child sees it.
 // The router sits above every parent, so it can hand a tap that lands on no
-// control to the control whose ring holds it.
+// control to the control whose ring holds it. A widget that adds to a
+// control's node (a tooltip, a menu's anchor) merges it through
+// [RenderCloudyMergedControl], which keeps the ring as the merged node's rect.
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/foundation.dart'
+    show DiagnosticsNode, FlutterError, clampDouble;
 import 'package:flutter/gestures.dart' show HitTestTarget;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -117,6 +120,88 @@ class RenderCloudyHitArea extends RenderProxyBox {
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
     config.isSemanticBoundary = true;
+  }
+}
+
+/// One semantics node for a control and the widget around it that adds to
+/// it (a tooltip's description, a menu's expanded state). Every package
+/// control is a node of its own ([RenderCloudyHitArea]), so the control's
+/// node merges into this one, and this node keeps the control's Android 48dp
+/// ring as its rect. A subclass adds its state in
+/// [describeSemanticsConfiguration] and names the misuse in
+/// [describeExtraControls].
+abstract class RenderCloudyMergedControl extends RenderProxyBox {
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..isSemanticBoundary = true
+      ..isMergingSemanticsOfDescendants = true;
+  }
+
+  /// The debug error for a child holding [controls] controls, more than one,
+  /// which would merge into one node.
+  List<DiagnosticsNode> describeExtraControls(int controls);
+
+  // The merge runs here, at semantics time, so this is where a second
+  // control shows: its node arrives among the merged children.
+  @override
+  void assembleSemanticsNode(
+    SemanticsNode node,
+    SemanticsConfiguration config,
+    Iterable<SemanticsNode> children,
+  ) {
+    assert(() {
+      int count(SemanticsNode n) {
+        var inner = 0;
+        n.visitChildren((child) {
+          inner += count(child);
+          return true;
+        });
+        // A merging node (a tooltip's, a menu anchor's) also reports the
+        // actions of the nodes under it: it is a control of its own only
+        // when none of them is.
+        if (n.mergeAllDescendantsIntoThisNode && inner > 0) return inner;
+        final acts = _actions.any(n.getSemanticsData().hasAction);
+        return inner + (acts ? 1 : 0);
+      }
+
+      final controls = children.fold(0, (sum, n) => sum + count(n));
+      if (controls > 1) {
+        throw FlutterError.fromParts(describeExtraControls(controls));
+      }
+      return true;
+    }(), 'checks the one control in debug builds only');
+    super.assembleSemanticsNode(node, config, children);
+  }
+
+  /// The actions that make a node a control a user acts on.
+  static const List<SemanticsAction> _actions = [
+    SemanticsAction.tap,
+    SemanticsAction.longPress,
+    SemanticsAction.increase,
+    SemanticsAction.decrease,
+    SemanticsAction.setText,
+  ];
+
+  // The box, grown to every control ring inside it.
+  @override
+  Rect get semanticBounds {
+    var bounds = paintBounds;
+    void visit(RenderObject node) {
+      if (node is RenderCloudyHitArea) {
+        bounds = bounds.expandToInclude(
+          MatrixUtils.transformRect(
+            node.getTransformTo(this),
+            node.semanticBounds,
+          ),
+        );
+      }
+      node.visitChildren(visit);
+    }
+
+    visitChildren(visit);
+    return bounds;
   }
 }
 
