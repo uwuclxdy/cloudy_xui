@@ -3,9 +3,10 @@
 // padding, 2px gaps) holds the segments; one surface1 ink pill (the lit edge
 // plus a small contact shadow) sits behind them, laid out from the segments'
 // live rects every layout and sliding between them over --dur-slide on the
-// slide curve on a selection change. Each segment is a tab-box: transparent at
-// rest in text3, surface2 + text2 on hover, text over the pill when selected,
-// the jelly press from the shared CloudyPress.
+// slide curve on a selection change; reduced motion lands it at once
+// (`.tabs-boxed-ink { transition: opacity }`). Each segment is a tab-box:
+// transparent at rest in text3, surface2 + text2 on hover, text over the pill
+// when selected, the jelly press from the shared CloudyPress.
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -124,7 +125,11 @@ class _CloudySegmentedState extends State<CloudySegmented>
       // A new segment list snaps the pill, never slides it.
       _slideController.value = 1.0;
     } else if (oldWidget.selectedIndex != widget.selectedIndex) {
-      _slideController.forward(from: 0);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _slideController.value = 1.0;
+      } else {
+        _slideController.forward(from: 0);
+      }
     }
   }
 

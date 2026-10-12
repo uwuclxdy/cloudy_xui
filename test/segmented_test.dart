@@ -250,6 +250,34 @@ void main() {
     expect(tester.getRect(ink).left, closeTo(seg0.left, 0.01));
   });
 
+  testWidgets('reduced motion lands the pill at once', (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: StatefulBuilder(
+              builder: (context, setState) => _sample(
+                selectedIndex: selected,
+                onSelected: (i) => setState(() => selected = i),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(CloudyPress).at(2));
+    await tester.pump();
+    final ink = tester.getRect(
+      find.byKey(const ValueKey('cloudySegmentedInk')),
+    );
+    final seg2 = tester.getRect(find.byType(CloudyPress).at(2));
+    expect(ink.left, closeTo(seg2.left, 0.01));
+    expect(ink.width, closeTo(seg2.width, 0.01));
+  });
+
   testWidgets('the ink tracks live geometry with no slide', (tester) async {
     var scale = 1.0;
     var firstLabel = '7d';
