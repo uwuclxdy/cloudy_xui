@@ -79,7 +79,9 @@ final class GlassViewFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 /// One pane as Dart sends it: the rect in the host's points (top-left
-/// origin), the corner shape, and whether the glass takes the click.
+/// origin), the corner shape, and whether the glass takes the click. macOS
+/// glass takes one corner radius, so a per-corner shape parses only as four
+/// equal fixed corners, which become its radius.
 struct PaneSpec: Equatable {
   let id: Int
   let frame: NSRect
@@ -94,11 +96,21 @@ struct PaneSpec: Equatable {
       let x = map["x"] as? Double, let y = map["y"] as? Double,
       let width = map["w"] as? Double, let height = map["h"] as? Double,
       let shape = map["shape"] as? String,
-      ["capsule", "radius", "concentric"].contains(shape),
-      let radius = map["radius"] as? Double,
+      ["capsule", "radius", "concentric", "corners"].contains(shape),
+      var radius = map["radius"] as? Double,
       let interactive = map["interactive"] as? Bool,
       [x, y, width, height, radius].allSatisfy(\.isFinite)
     else { return nil }
+    if shape == "corners" {
+      guard
+        let corners = map["corners"] as? [[String: Any]], corners.count == 4,
+        let first = corners[0]["radius"] as? Double, first.isFinite,
+        corners.allSatisfy({
+          $0["concentric"] as? Bool == false && $0["radius"] as? Double == first
+        })
+      else { return nil }
+      radius = first
+    }
     self.id = id
     frame = NSRect(x: x, y: y, width: width, height: height)
     self.shape = shape
@@ -132,7 +144,8 @@ func parsePanes(_ arguments: Any?) -> PaneUpdate {
         FlutterError(
           code: "bad-pane",
           message:
-            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}",
+            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}"
+            + " with four equal fixed corners when its shape is corners",
           details: String(describing: item)))
     }
     panes.append(pane)

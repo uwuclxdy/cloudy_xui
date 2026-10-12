@@ -28,6 +28,7 @@ void main() {
         dark: config['OVERLAY_THEME'] != 'light',
         plate: config['OVERLAY_PLATE'] ?? 'stripes',
         open: config['OVERLAY_OPEN'],
+        stop: config['OVERLAY_STOP'] ?? 'half',
       ),
     );
     return;

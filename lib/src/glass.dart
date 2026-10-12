@@ -214,54 +214,214 @@ enum CloudyGlassMaterial {
   };
 }
 
-enum _ShapeKind { capsule, radius, concentric }
+enum _ShapeKind { capsule, radius, concentric, corners }
+
+/// One corner of a [CloudyGlassShape.corners] shape.
+@immutable
+final class CloudyGlassCorner {
+  /// A fixed corner [radius].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyGlassCorner.fixed(this.radius)
+    : concentric = false,
+      minimum = null,
+      inset = null,
+      scale = 1;
+
+  /// A corner concentric with the container's (iOS), never under [minimum]:
+  /// native resolves it, and [fallback] stands in until it has. With an
+  /// [inset], native resolves the radius a corner [inset] in from the
+  /// container's would take, wherever the pane stands, and applies it times
+  /// [scale]: a sheet's bottom corner holding its floating value and fading
+  /// it to square as the sheet goes flush.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyGlassCorner.concentric({
+    required double fallback,
+    this.minimum,
+    this.inset,
+    this.scale = 1,
+  }) : radius = fallback,
+       concentric = true;
+
+  /// The fixed radius, or the concentric corner's stand-in.
+  final double radius;
+
+  /// Whether native resolves the corner against its container's.
+  final bool concentric;
+
+  /// A concentric corner's floor; null for none.
+  final double? minimum;
+
+  /// The inset a concentric corner resolves at; null resolves at the pane's
+  /// own place.
+  final double? inset;
+
+  /// What the radius resolved at [inset] is multiplied by.
+  final double scale;
+
+  Map<String, Object?> _encode() => {
+    'radius': radius,
+    'concentric': concentric,
+    'minimum': ?minimum,
+    if (inset != null) ...{'inset': inset, 'scale': scale},
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CloudyGlassCorner &&
+      other.radius == radius &&
+      other.concentric == concentric &&
+      other.minimum == minimum &&
+      other.inset == inset &&
+      other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(radius, concentric, minimum, inset, scale);
+}
 
 /// A pane's native corner shape.
 @immutable
 final class CloudyGlassShape {
   /// Fully rounded ends: half the shorter side.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyGlassShape.capsule() : _kind = _ShapeKind.capsule, radius = 0;
+  const CloudyGlassShape.capsule()
+    : _kind = _ShapeKind.capsule,
+      radius = 0,
+      topLeft = null,
+      topRight = null,
+      bottomLeft = null,
+      bottomRight = null;
 
   /// A fixed corner [radius].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyGlassShape.radius(this.radius) : _kind = _ShapeKind.radius;
+  const CloudyGlassShape.radius(this.radius)
+    : _kind = _ShapeKind.radius,
+      topLeft = null,
+      topRight = null,
+      bottomLeft = null,
+      bottomRight = null;
 
   /// Corners concentric with the container's (iOS); macOS has no concentric
-  /// glass corner, so it and the macOS tint take [fallback].
+  /// glass corner, so it takes [fallback], as the tint does until native
+  /// resolves the corners.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyGlassShape.concentric({required double fallback})
     : _kind = _ShapeKind.concentric,
-      radius = fallback;
+      radius = fallback,
+      topLeft = null,
+      topRight = null,
+      bottomLeft = null,
+      bottomRight = null;
+
+  /// One shape per corner (iOS): a sheet's fixed top beside its concentric
+  /// bottom. macOS glass takes one radius, so it takes only four equal fixed
+  /// corners.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyGlassShape.corners({
+    required CloudyGlassCorner this.topLeft,
+    required CloudyGlassCorner this.topRight,
+    required CloudyGlassCorner this.bottomLeft,
+    required CloudyGlassCorner this.bottomRight,
+  }) : _kind = _ShapeKind.corners,
+       radius = 0;
 
   final _ShapeKind _kind;
 
-  /// The fixed radius, or the concentric shape's macOS fallback.
+  /// The fixed radius, or the concentric shape's macOS fallback; 0 for a
+  /// capsule and for a per-corner shape.
   final double radius;
 
-  /// The corner radius a [size] pane paints with off iOS.
-  double cornerFor(Size size) =>
-      _kind == _ShapeKind.capsule ? size.shortestSide / 2 : radius;
+  /// A per-corner shape's top-left corner; null for every other shape.
+  final CloudyGlassCorner? topLeft;
 
-  /// The outline the pane's tint fills: a capsule, or the radius (the
-  /// concentric shape's fallback included).
-  ShapeBorder get _tintBorder => _kind == _ShapeKind.capsule
-      ? const StadiumBorder()
-      : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+  /// A per-corner shape's top-right corner.
+  final CloudyGlassCorner? topRight;
+
+  /// A per-corner shape's bottom-left corner.
+  final CloudyGlassCorner? bottomLeft;
+
+  /// A per-corner shape's bottom-right corner.
+  final CloudyGlassCorner? bottomRight;
+
+  /// The four corners, top left, top right, bottom left, bottom right; null
+  /// for a capsule.
+  List<CloudyGlassCorner>? get _corners => switch (_kind) {
+    _ShapeKind.capsule => null,
+    _ShapeKind.radius => List.filled(4, CloudyGlassCorner.fixed(radius)),
+    _ShapeKind.concentric => List.filled(
+      4,
+      CloudyGlassCorner.concentric(fallback: radius),
+    ),
+    _ShapeKind.corners => [topLeft!, topRight!, bottomLeft!, bottomRight!],
+  };
+
+  /// The corner radius a [size] pane paints with off iOS.
+  double cornerFor(Size size) => switch (_kind) {
+    _ShapeKind.capsule => size.shortestSide / 2,
+    _ShapeKind.corners => topLeft!.radius,
+    _ => radius,
+  };
+
+  /// The four radii the tint and the clip follow: each concentric corner at
+  /// the radius native [resolved] it to, else at its stand-in. Null for a
+  /// capsule.
+  BorderRadius? _radii(List<double>? resolved) {
+    final corners = _corners;
+    if (corners == null) return null;
+    Radius at(int i) => Radius.circular(
+      corners[i].concentric && resolved != null
+          ? resolved[i]
+          : corners[i].radius,
+    );
+    return BorderRadius.only(
+      topLeft: at(0),
+      topRight: at(1),
+      bottomLeft: at(2),
+      bottomRight: at(3),
+    );
+  }
+
+  /// The outline the pane's tint fills.
+  ShapeBorder _tintBorder(List<double>? resolved) => switch (_radii(resolved)) {
+    null => const StadiumBorder(),
+    final radii => RoundedRectangleBorder(borderRadius: radii),
+  };
 
   /// [child] clipped to the outline the tint fills.
-  Widget _clip(Widget child) => _kind == _ShapeKind.capsule
-      ? ClipPath.shape(shape: _tintBorder, child: child)
-      : ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
+  Widget _clip(Widget child, List<double>? resolved) =>
+      switch (_radii(resolved)) {
+        null => ClipPath.shape(shape: const StadiumBorder(), child: child),
+        final radii => ClipRRect(borderRadius: radii, child: child),
+      };
+
+  /// The outline a [rect] pane takes hits in.
+  RRect _rrect(Rect rect, List<double>? resolved) => switch (_radii(resolved)) {
+    null => RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(rect.shortestSide / 2),
+    ),
+    final radii => radii.toRRect(rect),
+  };
+
+  Map<String, Object?> _encode(Size size) => {
+    'shape': _kind.name,
+    'radius': cornerFor(size),
+    if (_kind == _ShapeKind.corners)
+      'corners': [for (final c in _corners!) c._encode()],
+  };
 
   @override
   bool operator ==(Object other) =>
       other is CloudyGlassShape &&
       other._kind == _kind &&
-      other.radius == radius;
+      other.radius == radius &&
+      other.topLeft == topLeft &&
+      other.topRight == topRight &&
+      other.bottomLeft == bottomLeft &&
+      other.bottomRight == bottomRight;
 
   @override
-  int get hashCode => Object.hash(_kind, radius);
+  int get hashCode =>
+      Object.hash(_kind, radius, topLeft, topRight, bottomLeft, bottomRight);
 }
 
 /// The palette a glass surface's subtree reads (the web glass block): the dim
@@ -361,10 +521,7 @@ class _PaneSpec {
   final CloudyGlassShape shape;
   final bool interactive;
 
-  RRect get rrect => RRect.fromRectAndRadius(
-    rect,
-    Radius.circular(shape.cornerFor(rect.size)),
-  );
+  RRect get rrect => shape._rrect(rect, null);
 
   Map<String, Object?> encode() => {
     'id': id,
@@ -372,8 +529,7 @@ class _PaneSpec {
     'y': rect.top,
     'w': rect.width,
     'h': rect.height,
-    'shape': shape._kind.name,
-    'radius': shape.cornerFor(rect.size),
+    ...shape._encode(rect.size),
     'interactive': interactive,
   };
 
@@ -412,6 +568,8 @@ class _ActivePointer {
 
 class _CloudyGlassHostState extends State<CloudyGlassHost> {
   final Map<int, _CloudyGlassPaneState> _panes = {};
+  // Each concentric pane's corners as native resolved them, by pane id.
+  final Map<int, List<double>> _resolved = {};
   int _nextPaneId = 0;
   List<_PaneSpec> _specs = const [];
   List<_PaneSpec>? _sent;
@@ -502,6 +660,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     _channel = null;
     _sent = null;
     _sentSpacing = null;
+    _resolved.clear();
     _pointers.clear();
     _hoverPointer = null;
   }
@@ -515,6 +674,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
 
   void _unregister(int id) {
     _panes.remove(id);
+    _resolved.remove(id);
     scheduleMeasure();
   }
 
@@ -561,10 +721,11 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     _sentSpacing = widget.spacing;
     unawaited(
       channel
-          .invokeMethod<void>('setPanes', {
+          .invokeMethod<Object?>('setPanes', {
             'spacing': widget.spacing,
             'panes': [for (final s in _specs) s.encode()],
           })
+          .then(_onResolved)
           .catchError(
             (Object error, StackTrace stack) => CloudyGlassSupport._report(
               error,
@@ -573,6 +734,29 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
             ),
           ),
     );
+  }
+
+  /// Takes native's reply to a pane list: the radii each pane with a
+  /// concentric corner resolved to (iOS), top left, top right, bottom left,
+  /// bottom right, by pane id; none from a native side that resolves none.
+  void _onResolved(Object? reply) {
+    if (reply == null || !mounted) return;
+    final radii = reply is Map ? reply['radii'] : null;
+    if (radii is! Map) {
+      throw FormatException('setPanes replied ${reply.runtimeType}: $reply');
+    }
+    for (final MapEntry(:key, :value) in radii.entries) {
+      if (key is! int ||
+          value is! List ||
+          value.length != 4 ||
+          value.any((r) => r is! num || !r.isFinite)) {
+        throw FormatException('setPanes resolved pane $key to $value');
+      }
+      final resolved = [for (final r in value) (r as num).toDouble()];
+      if (listEquals(_resolved[key], resolved)) continue;
+      _resolved[key] = resolved;
+      _panes[key]?._onResolved();
+    }
   }
 
   void _onCreated(int id) {
@@ -828,6 +1012,7 @@ class CloudyGlassPane extends StatefulWidget {
     this.interactive = false,
     this.tint,
     this.clip = false,
+    this.veil = 0,
   });
 
   /// The web material: its tint and its ground.
@@ -856,6 +1041,11 @@ class CloudyGlassPane extends StatefulWidget {
   /// Whether the content clips to the pane's outline: [shape] on glass,
   /// [tonalRadius] off it.
   final bool clip;
+
+  /// How much of [tonal] lies opaque over the glass tint, 0 to 1: a sheet
+  /// going opaque toward its full stop, as Apple's does. Off glass the pane
+  /// is [tonal] already.
+  final double veil;
 
   /// The pane's content.
   final Widget child;
@@ -894,11 +1084,15 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
     super.dispose();
   }
 
+  void _onResolved() => setState(() {});
+
   @override
   Widget build(BuildContext context) {
     final glass = _GlassHostScope.of(context).glass;
     final theme = Theme.of(context);
     final p = CloudyTokens.of(context).palette;
+    final resolved = _host!._resolved[_id];
+    final tint = widget.tint ?? widget.material.tint(p);
     return _GlassPaneGate(
       blocking: glass && widget.interactive && _host!._iOS,
       onPaint: _host!.scheduleMeasure,
@@ -909,8 +1103,15 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
         child: DecoratedBox(
           decoration: glass
               ? ShapeDecoration(
-                  color: widget.tint ?? widget.material.tint(p),
-                  shape: widget.shape._tintBorder,
+                  color: widget.veil <= 0
+                      ? tint
+                      : Color.alphaBlend(
+                          widget.tonal.withValues(
+                            alpha: widget.veil.clamp(0, 1),
+                          ),
+                          tint,
+                        ),
+                  shape: widget.shape._tintBorder(resolved),
                 )
               : BoxDecoration(
                   color: widget.tonal,
@@ -928,7 +1129,7 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
             child: !widget.clip
                 ? widget.child
                 : glass
-                ? widget.shape._clip(widget.child)
+                ? widget.shape._clip(widget.child, resolved)
                 : ClipRRect(
                     borderRadius: widget.tonalRadius,
                     child: widget.child,

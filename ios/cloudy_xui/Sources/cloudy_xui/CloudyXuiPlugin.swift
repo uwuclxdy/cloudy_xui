@@ -100,13 +100,60 @@ final class EmptyHost: NSObject, FlutterPlatformView {
   func view() -> UIView { root }
 }
 
+/// One corner of a per-corner shape: a fixed radius, or concentric with the
+/// container's corner, never under its minimum when it has one. A concentric
+/// corner with an inset takes the radius a corner that far in from the
+/// container's would resolve to, times its scale, wherever the pane stands.
+struct CornerSpec: Equatable {
+  let radius: CGFloat
+  let concentric: Bool
+  let minimum: CGFloat?
+  let inset: CGFloat?
+  let scale: CGFloat
+
+  init?(_ raw: Any) {
+    guard
+      let map = raw as? [String: Any],
+      let radius = map["radius"] as? Double, radius.isFinite,
+      let concentric = map["concentric"] as? Bool
+    else { return nil }
+    if let minimum = map["minimum"] {
+      guard let minimum = minimum as? Double, minimum.isFinite else { return nil }
+      self.minimum = CGFloat(minimum)
+    } else {
+      minimum = nil
+    }
+    if let inset = map["inset"] {
+      guard
+        let inset = inset as? Double, inset.isFinite,
+        let scale = map["scale"] as? Double, scale.isFinite
+      else { return nil }
+      self.inset = CGFloat(inset)
+      self.scale = CGFloat(scale)
+    } else {
+      inset = nil
+      scale = 1
+    }
+    self.radius = CGFloat(radius)
+    self.concentric = concentric
+  }
+
+  @available(iOS 26.0, *)
+  var cornerRadius: UICornerRadius {
+    concentric ? .containerConcentric(minimum: minimum) : .fixed(Double(radius))
+  }
+}
+
 /// One pane as Dart sends it: the rect in the host's points, the corner
-/// shape, and whether the glass takes the touch.
+/// shape (with its four corners, top left, top right, bottom left, bottom
+/// right, when the shape is per-corner), and whether the glass takes the
+/// touch.
 struct PaneSpec: Equatable {
   let id: Int
   let frame: CGRect
   let shape: String
   let radius: CGFloat
+  let corners: [CornerSpec]?
   let interactive: Bool
 
   init?(_ raw: Any) {
@@ -116,16 +163,31 @@ struct PaneSpec: Equatable {
       let x = map["x"] as? Double, let y = map["y"] as? Double,
       let width = map["w"] as? Double, let height = map["h"] as? Double,
       let shape = map["shape"] as? String,
-      ["capsule", "radius", "concentric"].contains(shape),
+      ["capsule", "radius", "concentric", "corners"].contains(shape),
       let radius = map["radius"] as? Double,
       let interactive = map["interactive"] as? Bool,
       [x, y, width, height, radius].allSatisfy(\.isFinite)
     else { return nil }
+    if shape == "corners" {
+      guard
+        let raw = map["corners"] as? [Any], raw.count == 4
+      else { return nil }
+      let corners = raw.compactMap(CornerSpec.init)
+      guard corners.count == 4 else { return nil }
+      self.corners = corners
+    } else {
+      corners = nil
+    }
     self.id = id
     frame = CGRect(x: x, y: y, width: width, height: height)
     self.shape = shape
     self.radius = CGFloat(radius)
     self.interactive = interactive
+  }
+
+  /// Whether a corner resolves against the container's.
+  var concentric: Bool {
+    shape == "concentric" || (corners?.contains { $0.concentric } ?? false)
   }
 }
 
@@ -154,7 +216,8 @@ func parsePanes(_ arguments: Any?) -> PaneUpdate {
         FlutterError(
           code: "bad-pane",
           message:
-            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}",
+            "pane \(index) is not {id, finite x y w h, shape, finite radius, interactive}"
+            + " with four {finite radius, concentric, finite minimum?} corners when its shape is corners",
           details: String(describing: item)))
     }
     panes.append(pane)
@@ -185,8 +248,10 @@ final class GlassHost: NSObject, FlutterPlatformView {
       }
       switch parsePanes(call.arguments) {
       case .panes(let spacing, let panes):
-        self.container.update(spacing: spacing, panes: panes)
-        result(nil)
+        let radii = self.container.update(spacing: spacing, panes: panes)
+        // Dart paints the tint and clips the content on the radii a
+        // concentric corner resolved to.
+        result(radii.isEmpty ? nil : ["radii": radii])
       case .invalid(let error):
         result(error)
       }
@@ -225,7 +290,9 @@ final class GlassContainerView: UIVisualEffectView {
     return hit === self || hit === contentView ? nil : hit
   }
 
-  func update(spacing newSpacing: CGFloat, panes newPanes: [PaneSpec]) {
+  /// Applies the panes; returns each concentric pane's resolved corners,
+  /// top left, top right, bottom left, bottom right, by pane id.
+  func update(spacing newSpacing: CGFloat, panes newPanes: [PaneSpec]) -> [Int: [Double]] {
     if newSpacing != spacing {
       let effect = UIGlassContainerEffect()
       effect.spacing = newSpacing
@@ -242,6 +309,14 @@ final class GlassContainerView: UIVisualEffectView {
       apply(spec, to: panes[spec.id] ?? addPane(spec.id), over: specs[spec.id])
       specs[spec.id] = spec
     }
+    var radii: [Int: [Double]] = [:]
+    for spec in newPanes where spec.concentric {
+      guard let view = panes[spec.id] else { continue }
+      radii[spec.id] = [.topLeft, .topRight, .bottomLeft, .bottomRight].map {
+        Double(view.effectiveRadius(corner: $0))
+      }
+    }
+    return radii
   }
 
   private func apply(_ spec: PaneSpec, to view: GlassPaneView, over old: PaneSpec?) {
@@ -252,11 +327,27 @@ final class GlassContainerView: UIVisualEffectView {
       effect.isInteractive = spec.interactive
       view.effect = effect
     }
-    if old?.shape != spec.shape || old?.radius != spec.radius {
+    if old?.shape != spec.shape || old?.radius != spec.radius || old?.corners != spec.corners {
       // cornerConfiguration, never layer.cornerRadius: glass ignores the layer.
       switch spec.shape {
       case "capsule": view.cornerConfiguration = .capsule()
       case "concentric": view.cornerConfiguration = .corners(radius: .containerConcentric())
+      case "corners":
+        let corners = spec.corners ?? []
+        // The container corner's own radius, read off the pane where it
+        // stands (a concentric corner resolves to that radius less the
+        // pane's inset), so an inset corner can resolve at its own inset.
+        var reach: CGFloat = 0
+        if corners.contains(where: { $0.concentric && $0.inset != nil }) {
+          view.cornerConfiguration = .corners(radius: .containerConcentric())
+          reach = view.effectiveRadius(corner: .bottomLeft) + spec.frame.minX
+        }
+        let r = corners.map { corner -> UICornerRadius in
+          guard corner.concentric, let inset = corner.inset else { return corner.cornerRadius }
+          return .fixed(Double(max(reach - inset, corner.minimum ?? 0) * corner.scale))
+        }
+        view.cornerConfiguration = .corners(
+          topLeftRadius: r[0], topRightRadius: r[1], bottomLeftRadius: r[2], bottomRightRadius: r[3])
       default: view.cornerConfiguration = .corners(radius: .fixed(spec.radius))
       }
     }

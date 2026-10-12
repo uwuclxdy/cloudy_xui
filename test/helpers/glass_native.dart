@@ -51,6 +51,10 @@ class GlassNative {
   /// Thrown back at every `setPanes` when set.
   PlatformException? setPanesError;
 
+  /// Native's reply to each `setPanes`, from the pane list it heard: the
+  /// radii a concentric pane resolved to. Null replies nothing.
+  Object? Function(Map<Object?, Object?> panes)? setPanesReply;
+
   /// Holds the probe's reply until completed.
   Completer<void>? supportGate;
 
@@ -98,8 +102,10 @@ class GlassNative {
         glassChannels.add(name);
         _messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
           if (call.method == 'setPanes') {
-            setPanes.add(call.arguments as Map<Object?, Object?>);
+            final panes = call.arguments as Map<Object?, Object?>;
+            setPanes.add(panes);
             if (setPanesError case final error?) throw error;
+            return setPanesReply?.call(panes);
           }
           return null;
         });

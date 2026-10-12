@@ -22,4 +22,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CloudyModal), findsOneWidget);
   });
+
+  testWidgets('the sheet opens and resolves to the row picked', (tester) async {
+    await tester.pumpWidget(const OverlaysApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open sheet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Target 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Result: sheet target 2'), findsOneWidget);
+  });
+
+  testWidgets('OVERLAY_STOP=full taps the grabber to the full stop', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const OverlaysApp(open: 'sheet', stop: 'full'));
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.text('Share deployment')).dy;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Share deployment')).dy,
+      lessThan(before),
+    );
+  });
 }

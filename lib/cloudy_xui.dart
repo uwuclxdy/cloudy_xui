@@ -62,6 +62,7 @@ export 'src/scaffold.dart' show CloudyScaffold;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelectTrigger;
 export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;
+export 'src/sheet.dart' show showCloudySheet;
 export 'src/skeleton.dart' show CloudySkeleton;
 export 'src/sky.dart' show CloudySky;
 export 'src/slider.dart' show CloudySlider;

@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 /// The panel pane: the panel material in [shape] on glass, surface-1 on
 /// [tonalRadius] with --elev-float and the --lit-2 edge off it, the content
 /// clipped to whichever outline paints. Never interactive: no panel plays
-/// Apple's press swell.
+/// Apple's press swell. [veil] lays surface-1 over the glass tint, 0 to 1
+/// (the sheet going opaque toward its full stop).
 class CloudyPanelPane extends StatelessWidget {
   /// Constructs a [CloudyPanelPane].
   // ignore: unnecessary_type_name_in_constructor
@@ -24,6 +25,7 @@ class CloudyPanelPane extends StatelessWidget {
     required this.tonalRadius,
     required this.child,
     super.key,
+    this.veil = 0,
   });
 
   /// The native corner shape on glass.
@@ -31,6 +33,9 @@ class CloudyPanelPane extends StatelessWidget {
 
   /// The web radius off glass.
   final BorderRadius tonalRadius;
+
+  /// How much surface-1 lies opaque over the glass tint, 0 to 1.
+  final double veil;
 
   /// The panel's content.
   final Widget child;
@@ -45,6 +50,7 @@ class CloudyPanelPane extends StatelessWidget {
       tonalRadius: tonalRadius,
       tonalBorder: p.litEdge2,
       clip: true,
+      veil: veil,
       child: child,
     );
   }
