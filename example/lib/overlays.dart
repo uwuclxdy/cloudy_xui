@@ -159,7 +159,7 @@ class _OverlaysPageState extends State<OverlaysPage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          _Plate(widget.plate),
+          Plate(widget.plate),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(CloudySpace.s4),
@@ -238,9 +238,11 @@ class _SheetRows extends StatelessWidget {
 }
 
 /// A full-page plate the glass samples: white, black, or colour stripes.
-class _Plate extends StatelessWidget {
-  const _Plate(this.name);
+class Plate extends StatelessWidget {
+  /// Constructs the plate named stripes, white or black.
+  const Plate(this.name, {super.key});
 
+  /// The plate's name: stripes, white or black.
   final String name;
 
   @override
