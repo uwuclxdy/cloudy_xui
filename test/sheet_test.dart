@@ -62,9 +62,11 @@ Widget _app({
   bool reduceMotion = false,
   Brightness brightness = Brightness.dark,
   TargetPlatform? platform,
+  List<NavigatorObserver> observers = const [],
 }) {
   final theme = buildCloudyTheme(brightness: brightness);
   return MaterialApp(
+    navigatorObservers: observers,
     theme: platform == null ? theme : theme.copyWith(platform: platform),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
@@ -91,6 +93,41 @@ Widget _app({
       ),
     ),
   );
+}
+
+/// Puts a local history entry on the sheet's route once mounted, as a
+/// drawer or an inline search inside the content would.
+class _LocalEntry extends StatefulWidget {
+  const new({required this.log, required this.child});
+
+  final List<String> log;
+  final Widget child;
+
+  @override
+  State<_LocalEntry> createState() => _LocalEntryState();
+}
+
+class _LocalEntryState extends State<_LocalEntry> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route == null || route.willHandlePopInternally) return;
+    route.addLocalHistoryEntry(
+      LocalHistoryEntry(onRemove: () => widget.log.add('entry removed')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Counts the routes the navigator pops.
+class _Pops extends NavigatorObserver {
+  int count = 0;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => count++;
 }
 
 Future<void> _open(WidgetTester tester) async {
@@ -175,6 +212,46 @@ Decoration _paneDecoration(WidgetTester tester) => tester
           .first,
     )
     .decoration;
+
+/// Drives the OS back gesture through Flutter's own channel: a swipe from
+/// the left edge at [progress], or the back button when [button].
+Future<void> _back(
+  WidgetTester tester,
+  String method, {
+  double progress = 0,
+  bool button = false,
+}) async {
+  final arguments =
+      method == 'startBackGesture' || method == 'updateBackGestureProgress'
+      ? <String, Object?>{
+          'touchOffset': button ? null : <double>[4, 500],
+          'progress': progress,
+          'swipeEdge': 0,
+        }
+      : null;
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    'flutter/backgesture',
+    const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments)),
+    (_) {},
+  );
+  await tester.pump();
+}
+
+/// M3's sheet under a back gesture at [progress] (Compose M3
+/// ModalBottomSheet.android.kt at 28a145f0: X shrinks by up to 48dp, Y by up
+/// to 24dp, the progress eased by `PredictiveBack.transform`, Compose's
+/// `EaseOut`, cubic(0, 0, 0.58, 1); the sheet scales about its bottom centre,
+/// its content keeps its aspect from its top), applied to the half stop.
+Rect _m3Back(double progress) {
+  final e = const Cubic(0, 0, 0.58, 1).transform(progress);
+  final sx = 1 - math.min(48, _half.width) * e / _half.width;
+  final sy = 1 - math.min(24, _half.height) * e / _half.height;
+  return Rect.fromCenter(
+    center: Offset(_half.center.dx, _half.bottom - _half.height * sy / 2),
+    width: _half.width * sx,
+    height: _half.height * sy,
+  );
+}
 
 Map<Object?, Object?> _sentPane(GlassNative native) =>
     (native.setPanes.last['panes']! as List).single as Map<Object?, Object?>;
@@ -673,6 +750,341 @@ void main() {
         await _release(tester, 800);
         expect(find.byKey(_pane), findsNothing);
         expect(played, isEmpty, reason: 'a dismissal');
+      });
+    }
+
+    testWidgets('a list drag that carries the sheet to full and on into '
+        'scrolling snaps once there; the grabber back to half snaps again', (
+      tester,
+    ) async {
+      _phone(tester);
+      final played = recordHaptics(tester);
+      await tester.pumpWidget(_app(result: _Result()));
+      await _open(tester);
+      await tester.timedDrag(
+        find.text('Row 2'),
+        const Offset(0, -600),
+        const Duration(seconds: 2),
+      );
+      await tester.pumpAndSettle();
+      expect(_rect(tester).top, 62);
+      expect(played, [snap], reason: 'carried to the full stop');
+      played.clear();
+      await tester.tap(find.byKey(_grabber));
+      await tester.pumpAndSettle();
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      expect(played, [snap], reason: 'back to the half stop');
+    });
+  });
+
+  group('predictive back', () {
+    Future<_Result> open(
+      WidgetTester tester, {
+      TargetPlatform platform = TargetPlatform.android,
+      bool dismissible = true,
+      bool reduce = false,
+    }) async {
+      _phone(tester);
+      final result = _Result();
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          platform: platform,
+          barrierDismissible: dismissible,
+          reduceMotion: reduce,
+        ),
+      );
+      await _open(tester);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      return result;
+    }
+
+    testWidgets('android: the sheet follows the gesture on M3 numbers, its '
+        'content keeping its aspect', (tester) async {
+      await open(tester);
+      final row = tester.getRect(find.text('Row 0')).size;
+      await _back(tester, 'startBackGesture');
+      for (final p in [0.1, 0.5, 1.0]) {
+        await _back(tester, 'updateBackGestureProgress', progress: p);
+        final want = _m3Back(p);
+        expect(
+          _rect(tester),
+          rectMoreOrLessEquals(want, epsilon: 1e-6),
+          reason: 'at $p',
+        );
+        // The content scales by the sheet's X on both axes.
+        final sx = want.width / _half.width;
+        final text = tester.getRect(find.text('Row 0')).size;
+        expect(text.width, closeTo(row.width * sx, 1e-6), reason: 'at $p');
+        expect(text.height, closeTo(row.height * sx, 1e-6), reason: 'at $p');
+      }
+    });
+
+    testWidgets('android: after a list drag carries the sheet to full and on '
+        'into scrolling, the next gesture follows', (tester) async {
+      await open(tester);
+      await tester.timedDrag(
+        find.text('Row 2'),
+        const Offset(0, -600),
+        const Duration(seconds: 2),
+      );
+      await tester.pumpAndSettle();
+      final full = _rect(tester);
+      expect(full.top, 62);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      // Narrower: the drag that carried it is over, so the gesture is
+      // followed rather than swallowed as a mid-drag one.
+      expect(_rect(tester).width, lessThan(full.width));
+    });
+
+    // A route that would not pop on a back (a PopScope veto, a local history
+    // entry) is left to the back the binding runs unclaimed, as the page
+    // routes' own predictive back leaves it.
+    for (final dismissible in [true, false]) {
+      testWidgets('android: a ${dismissible ? '' : 'non-'}dismissible sheet '
+          'whose content vetoes the pop neither follows nor closes, and its '
+          'PopScope hears the back', (tester) async {
+        _phone(tester);
+        final log = <String>[];
+        await tester.pumpWidget(
+          _app(
+            result: _Result(),
+            platform: TargetPlatform.android,
+            barrierDismissible: dismissible,
+            builder: (context, controller) => PopScope<Object?>(
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) => log.add('didPop=$didPop'),
+              child: _rows(context, controller),
+            ),
+          ),
+        );
+        await _open(tester);
+        final rest = _rect(tester);
+        await _back(tester, 'startBackGesture', progress: 0.1);
+        await _back(tester, 'updateBackGestureProgress', progress: 0.6);
+        expect(_rect(tester), rest);
+        await _back(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(find.byKey(_pane), findsOneWidget);
+        expect(_rect(tester), rest);
+        expect(log, ['didPop=false']);
+      });
+    }
+
+    testWidgets('android: a veto that arrives mid-gesture keeps the sheet '
+        'open at full size on the commit', (tester) async {
+      _phone(tester);
+      final log = <String>[];
+      final canPop = ValueNotifier<bool>(true);
+      addTearDown(canPop.dispose);
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          platform: TargetPlatform.android,
+          builder: (context, controller) => ValueListenableBuilder<bool>(
+            valueListenable: canPop,
+            builder: (context, value, child) => PopScope<Object?>(
+              canPop: value,
+              onPopInvokedWithResult: (didPop, _) => log.add('didPop=$didPop'),
+              child: child!,
+            ),
+            child: _rows(context, controller),
+          ),
+        ),
+      );
+      await _open(tester);
+      final rest = _rect(tester);
+      await _back(tester, 'startBackGesture', progress: 0.1);
+      await _back(tester, 'updateBackGestureProgress', progress: 0.6);
+      expect(_rect(tester).width, lessThan(rest.width), reason: 'followed');
+      canPop.value = false;
+      await tester.pump();
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byKey(_pane), findsOneWidget);
+      expect(_rect(tester), rest);
+      expect(log, ['didPop=false']);
+    });
+
+    testWidgets('android: a page pushed over the sheet mid-gesture takes the '
+        'back on the commit; the sheet returns to full size', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.android),
+      );
+      await _open(tester);
+      final rest = _rect(tester);
+      await _back(tester, 'startBackGesture', progress: 0.1);
+      await _back(tester, 'updateBackGestureProgress', progress: 0.6);
+      expect(_rect(tester).width, lessThan(rest.width), reason: 'followed');
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed')));
+      await tester.pumpAndSettle();
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('Pushed'), findsNothing);
+      expect(find.byKey(_pane), findsOneWidget);
+      expect(_rect(tester), rest);
+    });
+
+    testWidgets('android: a sheet holding a local history entry neither '
+        'follows nor stays shrunk; the back removes the entry', (tester) async {
+      _phone(tester);
+      final log = <String>[];
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          platform: TargetPlatform.android,
+          builder: (context, controller) =>
+              _LocalEntry(log: log, child: _rows(context, controller)),
+        ),
+      );
+      await _open(tester);
+      final rest = _rect(tester);
+      await _back(tester, 'startBackGesture', progress: 0.1);
+      await _back(tester, 'updateBackGestureProgress', progress: 0.6);
+      expect(_rect(tester), rest);
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(log, ['entry removed']);
+      expect(find.byKey(_pane), findsOneWidget);
+      expect(_rect(tester), rest);
+    });
+
+    testWidgets('android: a sheet popped while the gesture is held is not '
+        'popped again by the commit', (tester) async {
+      _phone(tester);
+      final pops = _Pops();
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          platform: TargetPlatform.android,
+          observers: [pops],
+        ),
+      );
+      await _open(tester);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      // Another path closes the sheet mid-gesture (an app's own pop).
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(pops.count, 1);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('android: a commit closes it from the scaled pose', (
+      tester,
+    ) async {
+      final result = await open(tester);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      final pose = _m3Back(0.5);
+      await _back(tester, 'commitBackGesture');
+      await tester.pump(const Duration(milliseconds: 40));
+      // Leaving: still the scaled width, never back to full size first.
+      expect(_rect(tester).width, closeTo(pose.width, 1e-6));
+      expect(_rect(tester).top, greaterThan(pose.top));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_pane), findsNothing);
+      expect(result.done, isTrue);
+    });
+
+    testWidgets('android: a cancel springs back to full size on the fast '
+        'spring', (tester) async {
+      final result = await open(tester);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      final e = const Cubic(0, 0, 0.58, 1).transform(0.5);
+      await _back(tester, 'cancelBackGesture');
+      var elapsed = Duration.zero;
+      for (final step in const [20, 20, 40, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        // The progress runs e -> 0 on the fast spring, held at 0 (full size).
+        final progress = math.max(0, e * (1 - springAt(m3Fast, elapsed)));
+        final sx = 1 - 48 * progress / _half.width;
+        expect(
+          _rect(tester).width,
+          closeTo(_half.width * sx, 1e-6),
+          reason: 'at ${elapsed.inMilliseconds}ms',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      expect(result.done, isFalse);
+    });
+
+    testWidgets('android: the back button pops it with no scale', (
+      tester,
+    ) async {
+      final result = await open(tester);
+      await _back(tester, 'startBackGesture', button: true);
+      await _back(
+        tester,
+        'updateBackGestureProgress',
+        progress: 0.5,
+        button: true,
+      );
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(result.done, isTrue);
+    });
+
+    testWidgets('android: a non-dismissible sheet neither follows nor closes', (
+      tester,
+    ) async {
+      final result = await open(tester, dismissible: false);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(result.done, isFalse);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('android: a gesture starting mid-drag is ignored', (
+      tester,
+    ) async {
+      final result = await open(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 6; i++) {
+        await drag.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final held = _rect(tester);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      expect(_rect(tester), rectMoreOrLessEquals(held, epsilon: 1e-6));
+      await _back(tester, 'commitBackGesture');
+      await tester.pump();
+      expect(result.done, isFalse);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(_pane), findsOneWidget);
+    });
+
+    for (final (name, platform, reduce) in [
+      ('reduced motion', TargetPlatform.android, true),
+      ('iOS', TargetPlatform.iOS, false),
+      ('linux', TargetPlatform.linux, false),
+    ]) {
+      testWidgets('$name: no scale, a committed back pops it', (tester) async {
+        final result = await open(tester, platform: platform, reduce: reduce);
+        await _back(tester, 'startBackGesture');
+        await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+        expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+        await _back(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
       });
     }
   });

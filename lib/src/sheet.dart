@@ -19,7 +19,10 @@
 // panel with no stops and no grabber, as Apple's sheets do there. The flat
 // --backdrop scrim fades on its colour; the sheet slides up from below the
 // screen (on Android on the default spring) and leaves downward at 0.6x;
-// reduced motion fades it in place and settles without moving.
+// reduced motion fades it in place and settles without moving. On Android
+// the sheet follows the back gesture on M3's numbers: it shrinks about its
+// bottom centre, its content keeping its aspect, closes from that pose on a
+// commit and springs back on a cancel.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
@@ -34,6 +37,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 
 /// The sheet's content: the scroll view wired to [scrollController] hands a
@@ -89,6 +93,31 @@ const double _iosBottomFloor = 20;
 
 /// A settle shorter than this travels on --dur-near, else on --dur-far.
 const double _nearTravel = 12;
+
+/// M3's sheet under a back gesture, Compose M3 `ModalBottomSheet.android.kt`
+/// at 28a145f04340ee3cab8c26c4cab0817199d0f14e
+/// (https://android.googlesource.com/platform/frameworks/support/+/28a145f04340ee3cab8c26c4cab0817199d0f14e/compose/material3/material3/src/androidMain/kotlin/androidx/compose/material3/ModalBottomSheet.android.kt):
+/// `PredictiveBackMaxScaleXDistance = 48.dp`, the width it gives up at the
+/// gesture's end, and `PredictiveBackMaxScaleYDistance = 24.dp`, the height.
+const double _backShrinkX = 48;
+const double _backShrinkY = 24;
+
+/// `PredictiveBack.transform`, Compose's `EaseOut`, cubic(0, 0, 0.58, 1):
+/// Flutter's [Curves.easeOut] is the same cubic.
+const Curve _backEase = Curves.easeOut;
+
+/// What the sheet does with a back gesture it was offered.
+enum _BackGesture {
+  /// None under way, or one the sheet left to the route.
+  none,
+
+  /// The sheet follows it and closes on its commit.
+  follow,
+
+  /// The sheet takes it and does nothing: a non-dismissible sheet, or one a
+  /// drag holds.
+  swallow,
+}
 
 /// Apple's grabber, measured on the iOS 27 simulator at 3x: 172 by 11 px,
 /// its top 17 px below the sheet's, at the medium stop; 180 by 11, 18 px
@@ -324,12 +353,18 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 
   @override
   void goBallistic(double velocity) {
-    if (!_moved || (_listScrolled && sheet.atTop)) {
-      _moved = false;
+    if (!_moved) {
       super.goBallistic(velocity);
       return;
     }
     _moved = false;
+    if (_listScrolled && sheet.atTop) {
+      // The drag carried the sheet to its full stop and on into the list:
+      // the sheet lands there at rest, the list keeps the fling.
+      sheet.release(0);
+      super.goBallistic(velocity);
+      return;
+    }
     sheet.release(velocity);
     super.goBallistic(0);
   }
@@ -366,7 +401,7 @@ class CloudySheet extends StatefulWidget {
 }
 
 class _CloudySheetState extends State<CloudySheet>
-    with SingleTickerProviderStateMixin
+    with TickerProviderStateMixin, WidgetsBindingObserver
     implements _SheetDrive {
   // The sheet's height as a share of the full stop's.
   late final AnimationController _extent = AnimationController(
@@ -390,8 +425,24 @@ class _CloudySheetState extends State<CloudySheet>
 
   bool get _leaving => widget.animation.status == AnimationStatus.reverse;
 
+  // The back gesture's eased progress, 0 at rest: the sheet's frame reads it
+  // on top of its stop, apart from the route's entrance and exit clock.
+  late final AnimationController _back = AnimationController(vsync: this);
+  _BackGesture _gesture = _BackGesture.none;
+
+  // Whether a drag holds the sheet, from its first move to its release.
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _back.dispose();
     _extent.dispose();
     _scroll.dispose();
     _grabberFocus.dispose();
@@ -430,8 +481,82 @@ class _CloudySheetState extends State<CloudySheet>
   }
 
   @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    _gesture = _BackGesture.none;
+    if (!mounted || backEvent.isButtonEvent || _leaving) return false;
+    final route = ModalRoute.of(context);
+    // A route a back would not pop (a PopScope veto, a local history entry)
+    // keeps the back the binding runs unclaimed, as the page routes' own
+    // predictive back does.
+    if (route == null || !route.isCurrent || !_popsOnBack(route)) return false;
+    // Elsewhere, and under reduced motion (the shrink is a transform), the
+    // route pops on the commit as it always has.
+    if (Theme.of(context).platform != TargetPlatform.android ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return false;
+    }
+    if (!widget.dismissible || _dragging) {
+      _gesture = _BackGesture.swallow;
+      return true;
+    }
+    _gesture = _BackGesture.follow;
+    _back
+      ..stop()
+      ..value = _backEase.transform(backEvent.progress);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_gesture != _BackGesture.follow) return;
+    _back.value = _backEase.transform(backEvent.progress);
+  }
+
+  static bool _popsOnBack(ModalRoute<Object?> route) =>
+      route.popDisposition == RoutePopDisposition.pop &&
+      !route.willHandlePopInternally;
+
+  @override
+  void handleCommitBackGesture() {
+    final follow = _gesture == _BackGesture.follow;
+    _gesture = _BackGesture.none;
+    // A sheet something else popped mid-gesture is already leaving.
+    if (!follow || !mounted || _leaving) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isCurrent && _popsOnBack(route)) {
+      // The exit leaves from the shrunk pose: the progress holds.
+      Navigator.pop(context);
+      return;
+    }
+    // A veto or a route pushed over the sheet arrived mid-gesture: the back
+    // runs as an unclaimed one would, and the sheet returns to full size.
+    Navigator.maybePop(context);
+    _springBack();
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    final follow = _gesture == _BackGesture.follow;
+    _gesture = _BackGesture.none;
+    if (follow) _springBack();
+  }
+
+  void _springBack() {
+    _back.animateWith(
+      SpringSimulation(
+        CloudySpring.fast.description,
+        _back.value,
+        0,
+        0,
+        snapToEnd: true,
+      ),
+    );
+  }
+
+  @override
   void dragBy(double pixels) {
     if (_leaving || _fullHeight <= 0) return;
+    _dragging = true;
     _extent
       ..stop()
       ..value = _atRise(_rise(_extent.value) + pixels);
@@ -439,6 +564,7 @@ class _CloudySheetState extends State<CloudySheet>
 
   @override
   void release(double velocity) {
+    _dragging = false;
     if (_leaving || !mounted) return;
     final stop = _restAfterRelease(_extent.value, velocity);
     if (stop == 0 && widget.dismissible) {
@@ -498,7 +624,7 @@ class _CloudySheetState extends State<CloudySheet>
         final floor = size.height - media.viewInsets.bottom;
         _fullHeight = math.max(0, floor - media.padding.top);
         return AnimatedBuilder(
-          animation: Listenable.merge([_extent, widget.animation]),
+          animation: Listenable.merge([_extent, widget.animation, _back]),
           child: content,
           builder: (context, content) => _frame(
             context,
@@ -564,38 +690,57 @@ class _CloudySheetState extends State<CloudySheet>
           : travel * (1 - widget.entrance.move.transform(route.value));
     }
 
+    // M3's back shrink: the sheet gives up to 48 of its width and 24 of its
+    // height about its bottom centre; its content scales back up in height
+    // from its top, so it shrinks by the width's share on both axes.
+    final back = _back.value;
+    final shrinkX = 1 - math.min(_backShrinkX, rect.width) * back / rect.width;
+    final shrinkY = rect.height <= 0
+        ? 1.0
+        : 1 - math.min(_backShrinkY, rect.height) * back / rect.height;
+
     final panel = Positioned.fromRect(
       rect: rect,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: (details) => dragBy(-details.primaryDelta!),
-        onVerticalDragEnd: (details) => release(-details.primaryVelocity!),
-        child: CloudyPanelPane(
-          key: const ValueKey('cloudySheetPane'),
-          shape: CloudyGlassShape.corners(
-            topLeft: glassTop,
-            topRight: glassTop,
-            bottomLeft: glassBottom,
-            bottomRight: glassBottom,
-          ),
-          tonalRadius: BorderRadius.vertical(
-            top: const Radius.circular(CloudyRadii.r3),
-            bottom: Radius.circular(tonalBottom),
-          ),
-          veil: toFull,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Grabber(
-                  focusNode: _grabberFocus,
-                  full: _stop >= _full,
-                  toFull: toFull,
-                  onPressed: _toggle,
+      child: Transform(
+        key: const ValueKey('cloudySheetBack'),
+        alignment: Alignment.bottomCenter,
+        transform: Matrix4.diagonal3Values(shrinkX, shrinkY, 1),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragUpdate: (details) => dragBy(-details.primaryDelta!),
+          onVerticalDragEnd: (details) => release(-details.primaryVelocity!),
+          onVerticalDragCancel: () => _dragging = false,
+          child: CloudyPanelPane(
+            key: const ValueKey('cloudySheetPane'),
+            shape: CloudyGlassShape.corners(
+              topLeft: glassTop,
+              topRight: glassTop,
+              bottomLeft: glassBottom,
+              bottomRight: glassBottom,
+            ),
+            tonalRadius: BorderRadius.vertical(
+              top: const Radius.circular(CloudyRadii.r3),
+              bottom: Radius.circular(tonalBottom),
+            ),
+            veil: toFull,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Transform(
+                alignment: Alignment.topCenter,
+                transform: Matrix4.diagonal3Values(1, shrinkX / shrinkY, 1),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Grabber(
+                      focusNode: _grabberFocus,
+                      full: _stop >= _full,
+                      toFull: toFull,
+                      onPressed: _toggle,
+                    ),
+                    Expanded(child: content),
+                  ],
                 ),
-                Expanded(child: content),
-              ],
+              ),
             ),
           ),
         ),
