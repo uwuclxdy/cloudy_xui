@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
+import 'helpers/haptics.dart';
 import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _pane = ValueKey('cloudySheetPane');
@@ -644,6 +645,35 @@ void main() {
         },
         variant: TargetPlatformVariant.only(TargetPlatform.iOS),
       );
+    }
+  });
+
+  group('haptics', () {
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+    ]) {
+      final plays = platform != TargetPlatform.linux;
+      testWidgets('${platform.name}: settling on a new stop '
+          '${plays ? 'snaps once' : 'is silent'}; a release back to its stop '
+          'and a dismissal are silent', (tester) async {
+        _phone(tester);
+        final played = recordHaptics(tester);
+        await tester.pumpWidget(_app(result: _Result(), platform: platform));
+        await _open(tester);
+        await _release(tester, 400);
+        expect(_rect(tester).top, closeTo(_half.top, 1e-6));
+        expect(played, isEmpty, reason: 'back to the half stop');
+        await tester.tap(find.byKey(_grabber));
+        await tester.pumpAndSettle();
+        expect(_rect(tester).top, 62);
+        expect(played, plays ? [snap] : isEmpty);
+        played.clear();
+        await _release(tester, 800);
+        expect(find.byKey(_pane), findsNothing);
+        expect(played, isEmpty, reason: 'a dismissal');
+      });
     }
   });
 

@@ -23,6 +23,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/modal.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
@@ -448,6 +449,8 @@ class _CloudySheetState extends State<CloudySheet>
   }
 
   void _settle(double stop, {double velocity = 0}) {
+    // A new stop snaps once, when the sheet heads for it.
+    if (stop != _settleTo) cloudyStopImpact(context);
     _settleTo = stop;
     final travel = (_rise(stop) - _rise(_extent.value)).abs();
     if (travel == 0) return;

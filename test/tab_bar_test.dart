@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/bar_samples.dart';
 import 'helpers/glass_native.dart';
+import 'helpers/haptics.dart';
 
 final Finder _bar = find.byType(CloudyTabBar);
 Finder _item(int i) => find.byKey(ValueKey('cloudyTabBarItem$i'));
@@ -303,6 +304,22 @@ void main() {
       expect(picked, [3]);
       expect(native.barUpdates[tabbar], hasLength(1));
       expect(native.barUpdates[tabbar]!.last['selected'], 3);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('a native selection of a new tab ticks once; the selected '
+        'one is silent', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      final played = recordHaptics(tester);
+      await glyphs(tester);
+      await tester.pumpWidget(barApp(livePage()));
+      await tester.pumpAndSettle();
+      await native.barEvent(tabbar, 'selected', {'index': 0});
+      await tester.pumpAndSettle();
+      expect(played, isEmpty);
+      await native.barEvent(tabbar, 'selected', {'index': 3});
+      await tester.pumpAndSettle();
+      expect(played, [tick]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('an app that keeps its selection pushes it back to native', (

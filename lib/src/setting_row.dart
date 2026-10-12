@@ -241,7 +241,13 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     }
     final description = widget.description;
     return CloudyPress(
-      onPressed: _enabled ? () => widget.onChanged!(!widget.value!) : null,
+      onPressed: _enabled
+          ? () => cloudyToggleFlip(
+              context,
+              widget.onChanged!,
+              value: widget.value!,
+            )
+          : null,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
       semanticLabel: description == null

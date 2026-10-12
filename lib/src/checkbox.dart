@@ -1,6 +1,7 @@
 // CloudyCheckbox: the checkbox/radio family (components.css
 // "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
 // 16px box and a label.
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -137,13 +138,20 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
     super.dispose();
   }
 
+  // A press that changes the value ticks; a radio pressed on itself does not.
+  void _press() {
+    final next = _nextValue;
+    if (next != widget.value) cloudySelectionTick(context);
+    widget.onChanged!(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarse(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
     return CloudyPress(
-      onPressed: _enabled ? () => widget.onChanged!(_nextValue) : null,
+      onPressed: _enabled ? _press : null,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
       semanticLabel: widget.semanticLabel ?? widget.label ?? '',

@@ -1,6 +1,7 @@
 // CloudyToggle: the toggle family (components.css "---- Toggle ----"): a
 // `.toggle-wrap` of a `.toggle` track and an optional `.toggle-label`, the wrap
 // one target.
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -99,7 +100,13 @@ class _CloudyToggleState extends State<CloudyToggle> {
     final p = CloudyTokens.of(context).palette;
     final coarse = cloudyToggleCoarse(context);
     return CloudyPress(
-      onPressed: _enabled ? () => widget.onChanged!(!widget.value) : null,
+      onPressed: _enabled
+          ? () => cloudyToggleFlip(
+              context,
+              widget.onChanged!,
+              value: widget.value,
+            )
+          : null,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
       semanticLabel: widget.semanticLabel ?? widget.label ?? '',
@@ -136,6 +143,17 @@ class _CloudyToggleState extends State<CloudyToggle> {
           },
     );
   }
+}
+
+/// A switch the user flips through its own press: the selection tick, then
+/// the next value. The toggle and a setting row's own switch both flip here.
+void cloudyToggleFlip(
+  BuildContext context,
+  ValueChanged<bool> onChanged, {
+  required bool value,
+}) {
+  cloudySelectionTick(context);
+  onChanged(!value);
 }
 
 /// The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and

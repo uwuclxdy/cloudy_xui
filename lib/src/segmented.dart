@@ -7,6 +7,7 @@
 // (`.tabs-boxed-ink { transition: opacity }`). Each segment is a tab-box:
 // transparent at rest in text3, surface2 + text2 on hover, text over the pill
 // when selected, the jelly press from the shared CloudyPress.
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -152,6 +153,12 @@ class _CloudySegmentedState extends State<CloudySegmented>
     super.dispose();
   }
 
+  // A new segment ticks; the selected one pressed again does not.
+  void _select(int i) {
+    if (i != widget.selectedIndex) cloudySelectionTick(context);
+    widget.onSelected(i);
+  }
+
   BoxShadow _contactShadow(CloudyPalette p) {
     // The web writes the pill's contact shadow inline (components.css
     // "---- Tabs (boxed segmented control) ----"), not as a token.
@@ -199,7 +206,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
 
   Widget _segment(CloudyPalette p, int i, {required bool coarse}) {
     return CloudyPress(
-      onPressed: () => widget.onSelected(i),
+      onPressed: () => _select(i),
       focusNode: _focusNodes[i],
       autofocus: widget.autofocus && i == widget.selectedIndex,
       semanticLabel: widget.segments[i],

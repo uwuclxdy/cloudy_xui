@@ -9,6 +9,7 @@
 // (`.tab-ink { transition: opacity }`). The coarse block raises the padding to
 // 12px and floors the tab at 44. The family reports the selection; switching a
 // panel is the app's.
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -167,6 +168,12 @@ class _CloudyTabsState extends State<CloudyTabs>
     super.dispose();
   }
 
+  // A new tab ticks; the selected one pressed again does not.
+  void _select(int i) {
+    if (i != widget.selectedIndex) cloudySelectionTick(context);
+    widget.onSelected(i);
+  }
+
   bool _coarse(BuildContext context) {
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
@@ -215,7 +222,7 @@ class _CloudyTabsState extends State<CloudyTabs>
     final selected = i == widget.selectedIndex;
     final badge = tab.badge;
     return CloudyPress(
-      onPressed: () => widget.onSelected(i),
+      onPressed: () => _select(i),
       focusNode: _focusNodes[i],
       autofocus: widget.autofocus && selected,
       // No jelly press: the web's press block names `.btn` and `.tab-box`.

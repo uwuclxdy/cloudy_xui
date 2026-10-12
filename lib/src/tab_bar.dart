@@ -27,6 +27,7 @@
 // above the capsule, so Apple's labels keep the ground their style assumes.
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -183,6 +184,12 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
 
   void _onSupport() => setState(() {});
 
+  // A new item ticks; the selected one pressed again does not.
+  void _select(int i) {
+    if (i != widget.selectedIndex) cloudySelectionTick(context);
+    widget.onSelected(i);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (cloudyNativeBars()) return _NativeTabBar(bar: widget);
@@ -210,7 +217,7 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
                 selected: i == widget.selectedIndex,
                 height: height,
                 focusNode: _focusNodes[i],
-                onPressed: () => widget.onSelected(i),
+                onPressed: () => _select(i),
               ),
             ),
         ],
@@ -314,6 +321,8 @@ class _NativeTabBarState extends State<_NativeTabBar> {
       case ('selected', {'index': final int index})
           when index >= 0 && index < widget.bar.items.length:
         setState(() => _resync++);
+        // A new tab ticks; the selected one picked again does not.
+        if (index != widget.bar.selectedIndex) cloudySelectionTick(context);
         widget.bar.onSelected(index);
       default:
         throw ArgumentError.value(arguments, method, 'not a tab bar event');
