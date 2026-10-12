@@ -243,6 +243,8 @@ class _NativeTopBarState extends State<_NativeTopBar> {
                 'actions': [for (final item in bar.actions) _item(item)],
                 'cta': bar.cta == null ? null : _item(bar.cta!),
                 'accent': p.accent.toARGB32(),
+                'onAccent': p.onAccent.toARGB32(),
+                'textDisabled': p.textDisabled.toARGB32(),
                 'dark': dark,
               },
               signature: [
@@ -252,6 +254,8 @@ class _NativeTopBarState extends State<_NativeTopBar> {
                 for (final item in bar.actions) _signature(item),
                 _signature(bar.cta),
                 p.accent.toARGB32(),
+                p.onAccent.toARGB32(),
+                p.textDisabled.toARGB32(),
                 dark,
               ].join('\n'),
               onEvent: _onEvent,

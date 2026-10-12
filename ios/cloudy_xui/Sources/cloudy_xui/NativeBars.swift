@@ -279,6 +279,11 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
       let item = barItem(cta, tag: -1)
       if #available(iOS 26.0, *) { item.style = .prominent }
       item.tintColor = barColor(map, "accent")
+      // A disabled CTA's label reads `--text-disabled`, as the web's
+      // disabled filled button does; the drawn label never dims itself.
+      if let ink = barColor(map, cta.enabled ? "onAccent" : "textDisabled") {
+        inkCta(item, cta, ink)
+      }
       items.append(item)
       items.append(.fixedSpace(0))
     }
@@ -287,6 +292,32 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
       items.append(barItem(spec, tag: index))
     }
     return items
+  }
+
+  /// The CTA's label in the web's on-accent ink: iOS 26's prominent item
+  /// paints a title or a template image white over its fill and takes no
+  /// title colour (its appearance's and the item's own title attributes
+  /// measured ignored on the iOS 27 simulator), so the label goes in as an
+  /// image drawn in the ink, kept in its own colours; the item keeps the
+  /// label as its accessibility label.
+  private func inkCta(_ item: UIBarButtonItem, _ spec: BarItemSpec, _ ink: UIColor) {
+    if let icon = spec.icon {
+      item.image = icon.withTintColor(ink, renderingMode: .alwaysOriginal)
+      return
+    }
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: scaled(14, weight: 500, .body), .foregroundColor: ink,
+    ]
+    let text = spec.label as NSString
+    let size = text.size(withAttributes: attributes)
+    // The bar insets a title 16pt a side and an image 6, measured on the
+    // iOS 27 simulator: 10 more a side keeps the title item's capsule.
+    let pad: CGFloat = 10
+    let image = UIGraphicsImageRenderer(
+      size: CGSize(width: size.width + 2 * pad, height: ceil(size.height))
+    ).image { _ in text.draw(at: CGPoint(x: pad, y: 0), withAttributes: attributes) }
+    item.title = nil
+    item.image = image.withRenderingMode(.alwaysOriginal)
   }
 
   private func barItem(_ spec: BarItemSpec, tag: Int) -> UIBarButtonItem {

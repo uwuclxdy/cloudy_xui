@@ -424,6 +424,50 @@ void main() {
       expect(cta['enabled'], isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+    // The CTA's label takes the web's on-accent ink, per theme (the owner's
+    // 2026-10-12 pick): dark #191A24, light #FCFEFF, from tokens.css by hand
+    // in tokens_test.dart.
+    for (final (brightness, ink) in [
+      (Brightness.dark, 0xFF191A24),
+      (Brightness.light, 0xFFFCFEFF),
+    ]) {
+      testWidgets('the CTA label goes to native as the on-accent ink '
+          '(${brightness.name})', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        await _glyphs(tester);
+        await tester.pumpWidget(
+          barApp(_page(fullTopBar()), brightness: brightness),
+        );
+        await tester.pumpAndSettle();
+        expect(native.bar(_navbar)['onAccent'], ink);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
+    // A disabled CTA's label takes the web's --text-disabled, as a disabled
+    // filled button's does: dark #85889C, light #777A84 (tokens_test.dart).
+    for (final (brightness, ink) in [
+      (Brightness.dark, 0xFF85889C),
+      (Brightness.light, 0xFF777A84),
+    ]) {
+      testWidgets('a disabled CTA goes to native with the disabled ink '
+          '(${brightness.name})', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        await _glyphs(tester);
+        await tester.pumpWidget(
+          barApp(
+            _page(fullTopBar(cta: const CloudyBarItem(label: 'Save'))),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bar = native.bar(_navbar);
+        expect((bar['cta']! as Map<Object?, Object?>)['enabled'], isFalse);
+        expect(bar['textDisabled'], ink);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
     testWidgets('a change goes out as an update: a disabled item, no back, '
         'no subtitle', (tester) async {
       sizeWindow(tester);
