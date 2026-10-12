@@ -6,6 +6,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,62 @@ final Finder _body = find.byKey(const ValueKey('probeBody'));
 void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
+
+  group('the system bars', () {
+    // What the OS receives once a frame composites the page: the status and
+    // navigation bar icons against the theme, the bars themselves clear, the
+    // OS's own contrast scrims left to it.
+    testWidgets('android: dark icons on a light page, light on a dark one', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      for (final (theme, icons) in [
+        (Brightness.light, Brightness.dark),
+        (Brightness.dark, Brightness.light),
+      ]) {
+        await tester.pumpWidget(
+          barApp(
+            CloudyScaffold(body: probeBody(BodyProbe())),
+            brightness: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final style = SystemChrome.latestStyle;
+        final reason = '${theme.name} theme';
+        expect(style, isNotNull, reason: reason);
+        expect(style!.statusBarIconBrightness, icons, reason: reason);
+        expect(style.systemNavigationBarIconBrightness, icons, reason: reason);
+        expect(style.statusBarColor, const Color(0x00000000), reason: reason);
+        expect(
+          style.systemNavigationBarColor,
+          const Color(0x00000000),
+          reason: reason,
+        );
+        expect(style.systemNavigationBarContrastEnforced, isNull);
+        expect(style.systemStatusBarContrastEnforced, isNull);
+      }
+    });
+
+    testWidgets('iOS: the status bar reads the theme', (tester) async {
+      sizeWindow(tester);
+      // iOS names the bar's ground, not its glyphs: a light ground takes dark
+      // text.
+      for (final theme in [Brightness.light, Brightness.dark]) {
+        await tester.pumpWidget(
+          barApp(
+            CloudyScaffold(body: probeBody(BodyProbe())),
+            brightness: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          SystemChrome.latestStyle?.statusBarBrightness,
+          theme,
+          reason: '${theme.name} theme',
+        );
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
 
   testWidgets('no bar: the body reads the OS insets unchanged', (tester) async {
     sizeWindow(tester);

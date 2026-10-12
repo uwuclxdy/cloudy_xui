@@ -90,8 +90,26 @@ ThemeData buildCloudyTheme({
     // Dialogs and sheets: raised tone, r3 corners, no Material shadow.
     dialogTheme: _dialog(p),
     bottomSheetTheme: _bottomSheet(p),
+    pageTransitionsTheme: _pageTransitions,
   );
 }
+
+/// Each platform's page route transition, named so the package owns it:
+/// material_ui 1.6.0's own map. Android follows the predictive back gesture;
+/// iOS and macOS take Apple's slide, read off material_ui's map, whose
+/// builder lives in cupertino_ui, a package this one does not depend on.
+final PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(),
+    TargetPlatform.iOS: _materialDefault(TargetPlatform.iOS),
+    TargetPlatform.macOS: _materialDefault(TargetPlatform.macOS),
+    TargetPlatform.windows: const ZoomPageTransitionsBuilder(),
+    TargetPlatform.linux: const ZoomPageTransitionsBuilder(),
+  },
+);
+
+PageTransitionsBuilder _materialDefault(TargetPlatform platform) =>
+    const PageTransitionsTheme().builders[platform]!;
 
 /// [ambient] with every colour [buildCloudyTheme] takes from the palette
 /// re-derived from [p], so a subtree on another palette (a glass surface's

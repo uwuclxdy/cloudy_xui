@@ -107,6 +107,43 @@ const List<int> _corePalette = [
 }
 
 void main() {
+  test("the theme names each platform's page transition", () {
+    // material_ui 1.6.0's own defaults, pinned so the package owns them.
+    for (final brightness in Brightness.values) {
+      final builders = buildCloudyTheme(brightness: brightness)
+          .pageTransitionsTheme
+          .builders;
+      expect(
+        builders.keys,
+        unorderedEquals(<TargetPlatform>[
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+          TargetPlatform.macOS,
+          TargetPlatform.windows,
+          TargetPlatform.linux,
+        ]),
+      );
+      expect(
+        builders[TargetPlatform.android],
+        isA<PredictiveBackPageTransitionsBuilder>(),
+      );
+      // cupertino_ui's builder, the one material_ui's own map holds; the
+      // package does not depend on cupertino_ui directly, so it is named.
+      for (final apple in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+        expect(
+          builders[apple].runtimeType.toString(),
+          'CupertinoPageTransitionsBuilder',
+          reason: apple.name,
+        );
+      }
+      expect(
+        builders[TargetPlatform.windows],
+        isA<ZoomPageTransitionsBuilder>(),
+      );
+      expect(builders[TargetPlatform.linux], isA<ZoomPageTransitionsBuilder>());
+    }
+  });
+
   test('dark theme is the default and maps the palette onto ColorScheme', () {
     final theme = buildCloudyTheme();
     expect(theme.brightness, Brightness.dark);
