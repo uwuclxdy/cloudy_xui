@@ -51,6 +51,7 @@ export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/log_view.dart' show CloudyLogView;
 export 'src/menu.dart' show CloudyMenu, CloudyMenuDivider, CloudyMenuItem;
 export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
+export 'src/modal.dart' show CloudyModal, showCloudyModal;
 export 'src/nav_rail.dart' show CloudyNavGroup, CloudyNavItem, CloudyNavRail;
 export 'src/pagination.dart' show CloudyPagination;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;

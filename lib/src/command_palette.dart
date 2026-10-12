@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/keycap.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/semantics.dart';
@@ -404,7 +405,6 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   );
 
   Widget _overlay(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final window = MediaQuery.sizeOf(context);
     final noMatch = _noMatch();
@@ -413,26 +413,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
       child: Stack(
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _ask,
-              // The scrim fades on its colour, never on an opacity above
-              // the glass (`backdrop-in`, `backdrop-out`).
-              child: AnimatedBuilder(
-                animation: _clock,
-                builder: (context, _) {
-                  final t = CloudyMotion.standard.transform(_clock.value);
-                  return ColoredBox(
-                    key: const ValueKey('cloudyPaletteScrim'),
-                    color: Color.lerp(
-                      p.backdrop.withValues(alpha: 0),
-                      p.backdrop,
-                      _closing ? 1 - t : t,
-                    )!,
-                  );
-                },
-              ),
-            ),
+            child: CloudyScrim(clock: _clock, closing: _closing, onTap: _ask),
           ),
           Positioned(
             top: window.height * 0.10,

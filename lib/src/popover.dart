@@ -8,7 +8,7 @@
 // content clips to --r-2 (the web's `overflow: hidden`): the native pane
 // rounds its own material but never the Flutter content above it.
 import 'package:cloudy_xui/src/glass.dart';
-import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -66,24 +66,11 @@ class _CloudyPopoverState extends State<CloudyPopover> {
   Widget build(BuildContext context) {
     final nested = cloudyGlassNested(context);
     if (nested) _reportNested();
-    final p = CloudyTokens.of(context).palette;
-    // `.popover` resets --tint-ground on its opaque surface; on glass the
-    // pane mixes every tint onto surface-1 instead.
-    return CloudyOpaqueGround(
-      child: CloudyGlassHost(
-        tonal: nested,
-        child: CloudyGlassPane(
-          material: CloudyGlassMaterial.panel,
-          shape: const CloudyGlassShape.radius(CloudyRadii.r2),
-          tonal: p.surface1,
-          tonalRadius: CloudyRadii.allR2,
-          tonalBorder: p.litEdge2,
-          child: ClipRRect(
-            borderRadius: CloudyRadii.allR2,
-            child: widget.child,
-          ),
-        ),
-      ),
+    return CloudyPanelSurface(
+      tonal: nested,
+      shape: const CloudyGlassShape.radius(CloudyRadii.r2),
+      tonalRadius: CloudyRadii.allR2,
+      child: widget.child,
     );
   }
 }
@@ -108,6 +95,12 @@ class CloudyPanelMove {
   /// `tooltip-out-top`, that panel leaving downward.
   static const CloudyPanelMove sink = CloudyPanelMove(4, 0.99);
 
+  /// `modal-in`, the modal arriving from the front: 12px down at 0.98.
+  static const CloudyPanelMove modalIn = CloudyPanelMove(12, 0.98);
+
+  /// `modal-out`, the modal leaving: 6px down at 0.99.
+  static const CloudyPanelMove modalOut = CloudyPanelMove(6, 0.99);
+
   /// The vertical offset, logical px.
   final double dy;
 
@@ -119,9 +112,9 @@ class CloudyPanelMove {
 /// native glass with its content: one [Opacity] and one [Transform] around
 /// the whole panel, glass host included, so the glass fades and moves in the
 /// same frame as the Flutter content (the X4c spike's variant (a)). The
-/// entrance decelerates from [enter] over `--dur-near`; the exit runs to
-/// [exit] at 0.6x on the standard curve; [reduce] keeps the fades and drops
-/// the moves. [clock] runs 0 to 1 for whichever of the two is playing.
+/// entrance decelerates from [enter]; the exit runs to [exit] on the standard
+/// curve; [reduce] keeps the fades and drops the moves. [clock] runs 0 to 1
+/// for whichever of the two is playing, at the panel's own durations.
 Widget cloudyPanelMotion({
   required Animation<double> clock,
   required bool closing,

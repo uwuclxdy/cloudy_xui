@@ -1,0 +1,246 @@
+// The floating-panel costume and the scrim the overlay families share.
+// Internal: the popover, the command palette, the modal and the sheet export
+// their own widgets built on these.
+//
+// The panel is the web's `.popover` / `.modal` surface: on iOS / macOS 26+ one
+// static glass pane in the panel material, Apple's rim standing in for
+// --glass-edge; everywhere else, and under Reduce Transparency, the opaque
+// surface-1 with --elev-float and its --lit-2 edge. The scrim is the
+// `.modal-backdrop`'s flat --backdrop, faded on its colour.
+import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The panel pane: the panel material in [shape] on glass, surface-1 on
+/// [tonalRadius] with --elev-float and the --lit-2 edge off it, the content
+/// clipped to whichever outline paints. Never interactive: no panel plays
+/// Apple's press swell.
+class CloudyPanelPane extends StatelessWidget {
+  /// Constructs a [CloudyPanelPane].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyPanelPane({
+    required this.shape,
+    required this.tonalRadius,
+    required this.child,
+    super.key,
+  });
+
+  /// The native corner shape on glass.
+  final CloudyGlassShape shape;
+
+  /// The web radius off glass.
+  final BorderRadius tonalRadius;
+
+  /// The panel's content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return CloudyGlassPane(
+      material: CloudyGlassMaterial.panel,
+      shape: shape,
+      tonal: p.surface1,
+      tonalRadius: tonalRadius,
+      tonalBorder: p.litEdge2,
+      clip: true,
+      child: child,
+    );
+  }
+}
+
+/// A panel on its own glass host: the popover's and the modal's surface.
+/// [tonal] holds it on its tonal surface (a panel that must not join glass
+/// where it stands).
+class CloudyPanelSurface extends StatelessWidget {
+  /// Constructs a [CloudyPanelSurface].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyPanelSurface({
+    required this.shape,
+    required this.tonalRadius,
+    required this.child,
+    super.key,
+    this.tonal = false,
+  });
+
+  /// The native corner shape on glass.
+  final CloudyGlassShape shape;
+
+  /// The web radius off glass.
+  final BorderRadius tonalRadius;
+
+  /// Holds the panel on its tonal surface.
+  final bool tonal;
+
+  /// The panel's content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // The panel resets --tint-ground on its opaque surface; on glass the pane
+    // mixes every tint onto surface-1 instead.
+    return CloudyOpaqueGround(
+      child: CloudyGlassHost(
+        tonal: tonal,
+        child: CloudyPanelPane(
+          shape: shape,
+          tonalRadius: tonalRadius,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The `.modal-backdrop` scrim: the flat --backdrop, faded on its colour as
+/// the web's `backdrop-in` / `backdrop-out` do, never on an opacity.
+/// [clock] runs 0 to 1 for whichever fade plays, on the standard curve; a
+/// [closing] scrim fades out. [onTap] makes it a tap target.
+class CloudyScrim extends StatelessWidget {
+  /// Constructs a [CloudyScrim].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyScrim({
+    required this.clock,
+    required this.closing,
+    super.key,
+    this.onTap,
+  });
+
+  /// The fade's clock, 0 to 1.
+  final Animation<double> clock;
+
+  /// Whether the scrim is fading out.
+  final bool closing;
+
+  /// Called on a tap; null leaves taps to whatever sits above.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final scrim = AnimatedBuilder(
+      animation: clock,
+      builder: (context, _) {
+        final t = CloudyMotion.standard.transform(clock.value);
+        return ColoredBox(
+          key: const ValueKey('cloudyScrim'),
+          color: Color.lerp(
+            p.backdrop.withValues(alpha: 0),
+            p.backdrop,
+            closing ? 1 - t : t,
+          )!,
+        );
+      },
+    );
+    if (onTap == null) return scrim;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: scrim,
+    );
+  }
+}
+
+/// The share of a --dur-far route push a --dur-near fade plays over: the
+/// scrim's `backdrop-in` beside `modal-in`, and reduced motion's `fade-in`.
+final double cloudyNearShare =
+    CloudyMotion.near.inMicroseconds / CloudyMotion.far.inMicroseconds;
+
+/// A route's [animation] (0 to 1 on push, 1 to 0 on pop) read as the clock
+/// the overlay motion runs on: 0 to 1 over the first [span] of the push, then
+/// 0 to 1 again across the pop, `closing` set. Rebuilds [builder] only when
+/// the direction flips; the clock drives each frame.
+class CloudyRouteClock extends StatefulWidget {
+  /// Constructs a [CloudyRouteClock].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyRouteClock({
+    required this.animation,
+    required this.span,
+    required this.builder,
+    super.key,
+  });
+
+  /// The route's animation.
+  final Animation<double> animation;
+
+  /// The share of the push the entrance plays over, from its start.
+  final double span;
+
+  /// Builds the motion from the clock and its direction.
+  final Widget Function(
+    BuildContext context,
+    Animation<double> clock, {
+    required bool closing,
+  })
+  builder;
+
+  @override
+  State<CloudyRouteClock> createState() => _CloudyRouteClockState();
+}
+
+class _CloudyRouteClockState extends State<CloudyRouteClock> {
+  late Animation<double> _enter;
+  late Animation<double> _exit;
+  late bool _closing;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(CloudyRouteClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.span != widget.span) {
+      oldWidget.animation.removeStatusListener(_onStatus);
+      _bind();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  void _bind() {
+    final animation = widget.animation..addStatusListener(_onStatus);
+    _enter = widget.span >= 1
+        ? animation
+        : animation.drive(CurveTween(curve: Interval(0, widget.span)));
+    _exit = ReverseAnimation(animation);
+    _closing = animation.status == AnimationStatus.reverse;
+  }
+
+  void _onStatus(AnimationStatus status) {
+    final closing = status == AnimationStatus.reverse;
+    if (closing != _closing) setState(() => _closing = closing);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _closing ? _exit : _enter, closing: _closing);
+}
+
+/// A route's barrier: the [CloudyScrim] fading in over --dur-near of the
+/// --dur-far push and out across the pop, under the route's own
+/// [ModalBarrier], which owns the dismiss tap and its semantics.
+Widget cloudyRouteBarrier(ModalRoute<Object?> route) => Stack(
+  fit: StackFit.expand,
+  children: [
+    CloudyRouteClock(
+      animation: route.animation!,
+      span: cloudyNearShare,
+      builder: (context, clock, {required closing}) =>
+          CloudyScrim(clock: clock, closing: closing),
+    ),
+    ModalBarrier(
+      dismissible: route.barrierDismissible,
+      semanticsLabel: route.barrierLabel,
+      barrierSemanticsDismissible: route.semanticsDismissible,
+    ),
+  ],
+);

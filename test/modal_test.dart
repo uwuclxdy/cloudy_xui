@@ -1,0 +1,527 @@
+// CloudyModal through showCloudyModal (components.css "---- Modal ----"):
+// min(560, window - 32) wide and centred at every width, capped at 92% of
+// the window with the body scrolling, the head / body / actions paddings and
+// hairlines, the title's type, the route's value, scrim tap, Escape and back,
+// focus back to the opener, `modal-in` / `modal-out` with the exit at 0.6x,
+// reduced motion, the scrim fading on its colour, and the surface per
+// platform: Apple's alert corner on iOS glass, --r-3 on macOS glass and off
+// glass.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/glass.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/glass_native.dart';
+
+const ValueKey<String> _panel = ValueKey('cloudyModalPanel');
+const ValueKey<String> _scrim = ValueKey('cloudyScrim');
+
+void _window(WidgetTester tester, Size size) {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+}
+
+/// What the opened modal resolved to, once it did.
+class _Result {
+  bool done = false;
+  Object? value;
+}
+
+/// An app whose one button opens [modal]; [opener] takes the button's focus.
+Widget _app({
+  required _Result result,
+  required WidgetBuilder modal,
+  bool barrierDismissible = true,
+  bool reduceMotion = false,
+  FocusNode? opener,
+  Brightness brightness = Brightness.dark,
+}) {
+  return MaterialApp(
+    theme: buildCloudyTheme(brightness: brightness),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+      child: child!,
+    ),
+    home: Builder(
+      builder: (context) => Align(
+        alignment: Alignment.topLeft,
+        child: CloudyButton(
+          label: 'Open',
+          focusNode: opener,
+          onPressed: () async {
+            final value = await showCloudyModal<Object>(
+              context: context,
+              barrierDismissible: barrierDismissible,
+              builder: modal,
+            );
+            result
+              ..done = true
+              ..value = value;
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// A modal with a head, a short body and two actions popping 'no' / 'yes'.
+Widget _dialog(BuildContext context) => CloudyModal(
+  head: const Text('Discard changes?', key: ValueKey('head')),
+  body: const Text('Your edits will be lost.', key: ValueKey('body')),
+  actions: [
+    CloudyButton(
+      key: const ValueKey('no'),
+      label: 'Cancel',
+      variant: CloudyButtonVariant.secondary,
+      onPressed: () => Navigator.pop(context, 'no'),
+    ),
+    CloudyButton(
+      key: const ValueKey('yes'),
+      label: 'Discard',
+      variant: CloudyButtonVariant.danger,
+      onPressed: () => Navigator.pop(context, 'yes'),
+    ),
+  ],
+);
+
+Future<void> _open(WidgetTester tester) async {
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+}
+
+Opacity _opacity(WidgetTester tester) =>
+    tester.widget<Opacity>(find.byKey(const ValueKey('cloudyPanelOpacity')));
+
+Offset _translate(WidgetTester tester) {
+  final m = tester
+      .widget<Transform>(find.byKey(const ValueKey('cloudyPanelTranslate')))
+      .transform;
+  return Offset(m.storage[12], m.storage[13]);
+}
+
+double _scale(WidgetTester tester) => tester
+    .widget<Transform>(find.byKey(const ValueKey('cloudyPanelScale')))
+    .transform
+    .storage[0];
+
+Color _scrimColor(WidgetTester tester) =>
+    tester.widget<ColoredBox>(find.byKey(_scrim)).color;
+
+void main() {
+  setUp(CloudyGlassSupport.debugReset);
+  tearDown(CloudyGlassSupport.debugReset);
+
+  group('size', () {
+    // By hand: 390 - 2 * 16 = 358 wide, 16 in from each side; at 1280 the
+    // 560 cap holds, (1280 - 560) / 2 = 360 in from each side.
+    for (final (window, width, inset) in [
+      (const Size(390, 844), 358.0, 16.0),
+      (const Size(1280, 800), 560.0, 360.0),
+    ]) {
+      testWidgets('at ${window.width.toInt()}px the panel is $width wide, '
+          'centred', (tester) async {
+        _window(tester, window);
+        await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+        await _open(tester);
+        final panel = tester.getRect(find.byKey(_panel));
+        expect(panel.width, width);
+        expect(panel.left, inset);
+        expect(window.width - panel.right, inset);
+        // Centred on the vertical too: equal space above and below.
+        expect(panel.top, window.height - panel.bottom);
+      });
+    }
+
+    testWidgets('a tall body caps the panel at 92% of the window and '
+        'scrolls', (tester) async {
+      _window(tester, const Size(390, 800));
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          modal: (context) => CloudyModal(
+            head: const Text('Terms'),
+            body: Column(
+              children: [for (var i = 0; i < 60; i++) Text('Clause $i')],
+            ),
+          ),
+        ),
+      );
+      await _open(tester);
+      // By hand: 0.92 * 800 = 736.
+      expect(tester.getSize(find.byKey(_panel)).height, 736);
+      final body = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(const ValueKey('cloudyModalBody')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(body.position.maxScrollExtent, greaterThan(0));
+      await tester.drag(
+        find.byKey(const ValueKey('cloudyModalBody')),
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      expect(body.position.pixels, greaterThan(0));
+    });
+  });
+
+  testWidgets('head 16/20 over a line-soft hairline, body 20, actions 16/20 '
+      'under one, end-aligned 8 apart', (tester) async {
+    _window(tester, const Size(1280, 800));
+    await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+    await _open(tester);
+    final panel = tester.getRect(find.byKey(_panel));
+    final head = tester.getRect(find.byKey(const ValueKey('cloudyModalHead')));
+    final title = tester.getRect(find.byKey(const ValueKey('head')));
+    final body = tester.getRect(find.byKey(const ValueKey('body')));
+    final actions = tester.getRect(
+      find.byKey(const ValueKey('cloudyModalActions')),
+    );
+    final no = tester.getRect(find.byKey(const ValueKey('no')));
+    final yes = tester.getRect(find.byKey(const ValueKey('yes')));
+
+    expect(title.left - panel.left, 20);
+    expect(title.top - head.top, 16);
+    // 16 of padding, then the 1px hairline below it.
+    expect(head.bottom - title.bottom, 17);
+    expect(body.left - panel.left, 20);
+    expect(body.top - head.bottom, 20);
+    expect(actions.top - body.bottom, 20);
+    // The 1px hairline, then 16 of padding.
+    expect(no.top - actions.top, 17);
+    expect(actions.bottom - no.bottom, 16);
+    expect(panel.right - yes.right, 20);
+    expect(yes.left - no.right, 8);
+    expect(actions.bottom, panel.bottom);
+
+    const p = cloudyMocha;
+    final headBox = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudyModalHead')),
+    );
+    expect(
+      headBox.decoration,
+      BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.lineSoft)),
+      ),
+    );
+    final actionsBox = tester.widget<Container>(
+      find.byKey(const ValueKey('cloudyModalActions')),
+    );
+    expect(
+      actionsBox.decoration,
+      BoxDecoration(
+        border: Border(top: BorderSide(color: p.lineSoft)),
+      ),
+    );
+  });
+
+  testWidgets('the title is .modal-title: 600, 16px, line height 1.3, text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+    await _open(tester);
+    final style = tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('head')),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style!;
+    expect(style.fontSize, 16);
+    expect(style.fontWeight, FontWeight.w600);
+    expect(style.height, 1.3);
+    expect(style.color, cloudyMocha.text);
+  });
+
+  group('the route', () {
+    testWidgets('resolves to the value an action pops', (tester) async {
+      final result = _Result();
+      await tester.pumpWidget(_app(result: result, modal: _dialog));
+      await _open(tester);
+      await tester.tap(find.byKey(const ValueKey('yes')));
+      await tester.pumpAndSettle();
+      expect(result.done, isTrue);
+      expect(result.value, 'yes');
+      expect(find.byType(CloudyModal), findsNothing);
+    });
+
+    for (final (name, close) in <(String, Future<void> Function(WidgetTester))>[
+      ('a scrim tap', (t) => t.tapAt(const Offset(4, 400))),
+      ('Escape', (t) => t.sendKeyEvent(LogicalKeyboardKey.escape)),
+    ]) {
+      testWidgets('$name closes it with null', (tester) async {
+        final result = _Result();
+        await tester.pumpWidget(_app(result: result, modal: _dialog));
+        await _open(tester);
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(result.value, isNull);
+        expect(find.byType(CloudyModal), findsNothing);
+      });
+
+      testWidgets('$name leaves a non-dismissible modal open', (tester) async {
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(result: result, modal: _dialog, barrierDismissible: false),
+        );
+        await _open(tester);
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(result.done, isFalse);
+        expect(find.byType(CloudyModal), findsOneWidget);
+      });
+    }
+
+    testWidgets('system back closes it', (tester) async {
+      final result = _Result();
+      await tester.pumpWidget(_app(result: result, modal: _dialog));
+      await _open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(result.done, isTrue);
+      expect(find.byType(CloudyModal), findsNothing);
+    });
+
+    testWidgets('focus moves into the dialog and back to the opener', (
+      tester,
+    ) async {
+      final opener = FocusNode();
+      addTearDown(opener.dispose);
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, opener: opener),
+      );
+      opener.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyModal), findsOneWidget);
+      expect(opener.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyModal), findsNothing);
+      expect(opener.hasFocus, isTrue);
+    });
+  });
+
+  group('motion', () {
+    testWidgets('modal-in arrives from 12px down at 0.98, transparent', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      expect(_opacity(tester).opacity, 0);
+      expect(_translate(tester), const Offset(0, 12));
+      expect(_scale(tester), 0.98);
+      await tester.pumpAndSettle();
+      expect(_opacity(tester).opacity, 1);
+      expect(_translate(tester), Offset.zero);
+      expect(_scale(tester), 1);
+    });
+
+    testWidgets('modal-out leaves downward toward 6px at 0.99 and is gone '
+        'after --dur-out-far (156ms)', (tester) async {
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await _open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 78));
+      final dy = _translate(tester).dy;
+      expect(dy, greaterThan(0));
+      expect(dy, lessThan(6));
+      expect(_scale(tester), lessThan(1));
+      expect(_scale(tester), greaterThan(0.99));
+      expect(_opacity(tester).opacity, lessThan(1));
+      await tester.pump(const Duration(milliseconds: 70));
+      expect(find.byType(CloudyModal), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byType(CloudyModal), findsNothing);
+    });
+
+    testWidgets('reduced motion keeps the fade over --dur-near and drops the '
+        'move', (tester) async {
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, reduceMotion: true),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(_translate(tester), Offset.zero);
+      expect(_scale(tester), 1);
+      expect(_opacity(tester).opacity, greaterThan(0));
+      expect(_opacity(tester).opacity, lessThan(1));
+      // `fade-in` over --dur-near: whole at 180ms, before the push ends.
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(_opacity(tester).opacity, 1);
+    });
+
+    testWidgets('the scrim fades in on its colour over --dur-near, under no '
+        'opacity, across the window', (tester) async {
+      _window(tester, const Size(800, 600));
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      const p = cloudyMocha;
+      expect(_scrimColor(tester).a, 0);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(_scrimColor(tester).a, greaterThan(0));
+      expect(_scrimColor(tester).a, lessThan(p.backdrop.a));
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(_scrimColor(tester), p.backdrop);
+      // The panel is still arriving when the scrim is whole.
+      expect(_opacity(tester).opacity, lessThan(1));
+      expect(
+        tester.getRect(find.byKey(_scrim)),
+        Offset.zero & const Size(800, 600),
+      );
+      expect(
+        find.ancestor(of: find.byKey(_scrim), matching: find.byType(Opacity)),
+        findsNothing,
+      );
+    });
+  });
+
+  group('surface', () {
+    testWidgets("iOS glass: one static pane at Apple's own alert corner, 34", (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await _open(tester);
+      expect(find.byType(UiKitView), findsOneWidget);
+      final pane = (native.setPanes.last['panes']! as List).single as Map;
+      expect(pane['shape'], 'radius');
+      expect(pane['radius'], 34.0);
+      expect(pane['interactive'], isFalse);
+      final clip = tester.widget<ClipRRect>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('body')),
+          matching: find.byType(ClipRRect),
+        ),
+      );
+      expect(clip.borderRadius, BorderRadius.circular(34));
+      expect(find.byType(BackdropFilter), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('macOS glass: one static pane at --r-3', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await _open(tester);
+      expect(find.byType(AppKitView), findsOneWidget);
+      final pane = (native.setPanes.last['panes']! as List).single as Map;
+      expect(pane['radius'], 18.0);
+      expect(pane['interactive'], isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'tonal ${brightness.name}: surface-1 on --r-3 with --elev-float and '
+        'its --lit-2 edge, content clipped to --r-3',
+        (tester) async {
+          GlassNative(tester).install();
+          await tester.pumpWidget(
+            _app(result: _Result(), modal: _dialog, brightness: brightness),
+          );
+          await _open(tester);
+          final p = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
+          expect(find.byType(UiKitView), findsNothing);
+          final decoration =
+              tester
+                      .widget<DecoratedBox>(
+                        find
+                            .descendant(
+                              of: find.byType(CloudyGlassPane),
+                              matching: find.byType(DecoratedBox),
+                            )
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration;
+          expect(decoration.color, p.surface1);
+          expect(
+            decoration.borderRadius,
+            const BorderRadius.all(Radius.circular(18)),
+          );
+          expect(decoration.boxShadow, p.elevFloat);
+          expect(decoration.border, p.litEdge2);
+          final clip = tester.widget<ClipRRect>(
+            find.ancestor(
+              of: find.byKey(const ValueKey('body')),
+              matching: find.byType(ClipRRect),
+            ),
+          );
+          expect(
+            clip.borderRadius,
+            const BorderRadius.all(Radius.circular(18)),
+          );
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
+    }
+  });
+
+  testWidgets('on a phone the panel centres in, and caps at 92% of, the safe '
+      'area, the 16px gutter inside it', (tester) async {
+    _window(tester, const Size(402, 874));
+    tester.view
+      ..padding = const FakeViewPadding(top: 62, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    await tester.pumpWidget(
+      _app(
+        result: _Result(),
+        modal: (context) => const CloudyModal(
+          head: Text('Terms'),
+          body: SizedBox(height: 2000),
+        ),
+      ),
+    );
+    await _open(tester);
+    final panel = tester.getRect(find.byKey(_panel));
+    // By hand: the safe area is 874 - 62 - 34 = 778 tall; 92% of it is
+    // 715.76, centred: (778 - 715.76) / 2 = 31.12 below the safe top,
+    // 62 + 31.12 = 93.12 down, its bottom at 808.88.
+    expect(panel.top, closeTo(93.12, 1e-6));
+    expect(panel.bottom, closeTo(808.88, 1e-6));
+    expect(panel.top, greaterThanOrEqualTo(62 + 16));
+    expect(panel.bottom, lessThanOrEqualTo(874 - 34 - 16));
+    expect(panel.left, 16);
+    expect(panel.width, 370);
+  });
+
+  // The SDK's split (`AlertDialog`): off Apple's platforms the dialog label
+  // names the route; on iOS and macOS no route label, the head names it.
+  for (final (platform, apple) in [
+    (TargetPlatform.android, false),
+    (TargetPlatform.iOS, true),
+    (TargetPlatform.macOS, true),
+  ]) {
+    testWidgets('the route is named as Material names a dialog '
+        '(${platform.name})', (tester) async {
+      if (apple) GlassNative(tester).install();
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await _open(tester);
+      expect(
+        tester.getSemantics(find.byKey(_panel)),
+        apple
+            ? isSemantics(label: '', scopesRoute: true, namesRoute: false)
+            : isSemantics(label: 'Dialog', scopesRoute: true, namesRoute: true),
+      );
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('head'))),
+        isSemantics(
+          label: 'Discard changes?',
+          isHeader: true,
+          namesRoute: apple,
+        ),
+      );
+      semantics.dispose();
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+}

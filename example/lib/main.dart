@@ -1,5 +1,6 @@
 // The glass native check: a two-capsule glass host over scrolling content;
-// asked for the bars (bars.dart), the bars' screen instead.
+// asked for the bars (bars.dart) or the overlays (overlays.dart), that
+// screen instead.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
 // takes the touch itself). Every count, the probe's answer and every pointer
@@ -10,6 +11,7 @@ import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/bars.dart';
+import 'package:cloudy_xui_example/overlays.dart';
 // The glass core is internal until a chrome surface exports it.
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/glass.dart';
@@ -20,6 +22,16 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   final config = barLaunchConfig();
+  if (overlaysWanted(config)) {
+    runApp(
+      OverlaysApp(
+        dark: config['OVERLAY_THEME'] != 'light',
+        plate: config['OVERLAY_PLATE'] ?? 'stripes',
+        open: config['OVERLAY_OPEN'],
+      ),
+    );
+    return;
+  }
   if (!barsWanted(config)) {
     runApp(const CheckApp());
     return;

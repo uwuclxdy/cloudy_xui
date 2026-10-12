@@ -249,6 +249,11 @@ final class CloudyGlassShape {
       ? const StadiumBorder()
       : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
 
+  /// [child] clipped to the outline the tint fills.
+  Widget _clip(Widget child) => _kind == _ShapeKind.capsule
+      ? ClipPath.shape(shape: _tintBorder, child: child)
+      : ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
+
   @override
   bool operator ==(Object other) =>
       other is CloudyGlassShape &&
@@ -806,7 +811,9 @@ class _RenderGlassViewGate extends RenderProxyBox {
 /// `--glass-edge`, since Apple's material draws its own rim; its subtree
 /// reads [cloudyGlassPalette]; an [interactive] pane's tint and content ride
 /// Apple's press swell on iOS. Off glass it paints [tonal] on [tonalRadius]
-/// with [tonalBorder] and re-floors nothing.
+/// with [tonalBorder] and re-floors nothing. A [clip] pane clips its content
+/// to whichever outline it paints (the web's `overflow: hidden`): the native
+/// pane rounds its own material but never the Flutter content above it.
 class CloudyGlassPane extends StatefulWidget {
   /// Constructs a [CloudyGlassPane].
   // ignore: unnecessary_type_name_in_constructor
@@ -820,6 +827,7 @@ class CloudyGlassPane extends StatefulWidget {
     this.tonalBorder,
     this.interactive = false,
     this.tint,
+    this.clip = false,
   });
 
   /// The web material: its tint and its ground.
@@ -844,6 +852,10 @@ class CloudyGlassPane extends StatefulWidget {
   /// The tint over this pane's glass in place of [material]'s: a glass bar's
   /// one filled CTA tints its glass sapphire.
   final Color? tint;
+
+  /// Whether the content clips to the pane's outline: [shape] on glass,
+  /// [tonalRadius] off it.
+  final bool clip;
 
   /// The pane's content.
   final Widget child;
@@ -913,7 +925,14 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
                     cloudyGlassPalette(p, widget.material.ground(p)),
                   )
                 : theme,
-            child: widget.child,
+            child: !widget.clip
+                ? widget.child
+                : glass
+                ? widget.shape._clip(widget.child)
+                : ClipRRect(
+                    borderRadius: widget.tonalRadius,
+                    child: widget.child,
+                  ),
           ),
         ),
       ),

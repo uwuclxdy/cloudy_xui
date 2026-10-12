@@ -17,7 +17,7 @@ import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyPalettePanel');
-const ValueKey<String> _scrim = ValueKey('cloudyPaletteScrim');
+const ValueKey<String> _scrim = ValueKey('cloudyScrim');
 const ValueKey<String> _empty = ValueKey('cloudyPaletteEmpty');
 
 const _placeholder = 'Search commands';
