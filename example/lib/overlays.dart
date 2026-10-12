@@ -169,6 +169,13 @@ class _OverlaysPageState extends State<OverlaysPage> {
                 children: [
                   CloudyButton(label: 'Open modal', onPressed: _openModal),
                   CloudyButton(label: 'Open sheet', onPressed: _openSheet),
+                  CloudyButton(
+                    label: 'Open page',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(builder: (_) => const _Page()),
+                    ),
+                  ),
                   ColoredBox(
                     color: p.bg,
                     child: Text(
@@ -255,5 +262,22 @@ class _Plate extends StatelessWidget {
         ],
       ),
     };
+  }
+}
+
+/// A plain page route over the overlays page, for the platform's page
+/// transition (on Android, the predictive back gesture).
+class _Page extends StatelessWidget {
+  const _Page();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return Scaffold(
+      backgroundColor: p.surface1,
+      body: Center(
+        child: Text('A page', style: CloudyType.base.copyWith(color: p.text)),
+      ),
+    );
   }
 }
