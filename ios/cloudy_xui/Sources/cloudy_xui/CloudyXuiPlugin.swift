@@ -25,8 +25,6 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
-    case "getPlatformVersion":
-      result("iOS " + UIDevice.current.systemVersion)
     case "glassSupport":
       var available = false
       if #available(iOS 26.0, *) {

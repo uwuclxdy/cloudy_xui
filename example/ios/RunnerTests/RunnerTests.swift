@@ -13,19 +13,6 @@ import XCTest
 
 class RunnerTests: XCTestCase {
 
-  func testGetPlatformVersion() {
-    let plugin = CloudyXuiPlugin()
-
-    let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
-
-    let resultExpectation = expectation(description: "result block must be called.")
-    plugin.handle(call) { result in
-      XCTAssertEqual(result as! String, "iOS " + UIDevice.current.systemVersion)
-      resultExpectation.fulfill()
-    }
-    waitForExpectations(timeout: 1)
-  }
-
   func testParsePanesRejectsNonFiniteGeometry() {
     let pane: [String: Any] = [
       "id": 0, "x": 16.0, "y": 8.0, "w": 44.0, "h": 44.0, "shape": "capsule", "radius": 22.0,

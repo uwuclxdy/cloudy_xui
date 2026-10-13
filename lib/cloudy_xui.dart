@@ -1,7 +1,3 @@
-import 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
-
-export 'package:cloudy_xui/cloudy_xui_platform_interface.dart';
-
 export 'src/annot.dart' show CloudyAnnot, CloudyAnnotVariant;
 export 'src/avatar.dart'
     show
@@ -81,11 +77,3 @@ export 'src/tokens.dart';
 export 'src/tooltip.dart' show CloudyTooltip;
 export 'src/top_bar.dart' show CloudyTopBar;
 export 'src/zoom_image.dart' show CloudyZoomImage;
-
-/// The cloudy_xui plugin.
-class CloudyXui {
-  /// Returns the host platform's OS version.
-  Future<String?> getPlatformVersion() {
-    return CloudyXuiPlatform.instance.getPlatformVersion();
-  }
-}
