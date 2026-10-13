@@ -1,5 +1,5 @@
 name: cloudy_xui
-description: "A design language for Flutter: native Liquid Glass chrome on iOS and macOS 26+, an opaque tonal surface everywhere else."
+description: "A design language for Flutter: on iOS 26+ Apple's own controls and Liquid Glass chrome, an opaque tonal surface everywhere else."
 version: 0.0.1
 publish_to: none
 
@@ -39,8 +39,6 @@ flutter:
   plugin:
     platforms:
       ios:
-        pluginClass: CloudyXuiPlugin
-      macos:
         pluginClass: CloudyXuiPlugin
 
   # The two brand typefaces, bundled as local variable fonts (never

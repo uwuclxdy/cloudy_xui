@@ -15,10 +15,9 @@
 // stop to an opaque surface-1 at the
 // full stop as Apple's does; everywhere else, and under Reduce Transparency,
 // the opaque surface-1 in the same geometry with --r-3 on top and --r-3 + 8
-// on the floating bottom. On macOS it presents as the modal does, a centred
-// panel with no stops and no grabber, as Apple's sheets do there. The flat
-// --backdrop scrim fades on its colour; the sheet slides up from below the
-// screen (on Android on the default spring) and leaves downward at 0.6x;
+// on the floating bottom. The flat --backdrop scrim fades on its colour;
+// the sheet slides up from below the screen (on Android on the default
+// spring) and leaves downward at 0.6x;
 // reduced motion fades it in place and settles without moving. On Android
 // the sheet follows the back gesture on M3's numbers: it shrinks about its
 // bottom centre, its content keeping its aspect, closes from that pose on a
@@ -33,7 +32,6 @@ import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/semantics.dart';
@@ -128,7 +126,7 @@ const double _grabberTopHalf = 17 / 3;
 const double _grabberTopFull = 18 / 3;
 
 /// Shows the sheet [builder] returns over the page on the --backdrop scrim,
-/// at its half stop (on macOS a centred panel). A tap on the scrim, Escape,
+/// at its half stop. A tap on the scrim, Escape,
 /// back and a drag down close it when [barrierDismissible]. Resolves to the
 /// value passed to [Navigator.pop], or null.
 ///
@@ -160,17 +158,6 @@ Future<T?> showCloudySheet<T>({
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
   final label = MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  if (cloudySheetIsPanel(web: kIsWeb, platform: defaultTargetPlatform)) {
-    return navigator.push(
-      CloudyModalRoute<T>(
-        builder: (context) => _PanelSheet(builder: builder),
-        barrierDismissible: barrierDismissible,
-        barrierLabel: label,
-        themes: themes,
-        settings: routeSettings,
-      ),
-    );
-  }
   return navigator.push(
     CloudySheetRoute<T>(
       builder: builder,
@@ -182,43 +169,8 @@ Future<T?> showCloudySheet<T>({
   );
 }
 
-/// Whether the sheet presents as the modal's centred panel: on a native
-/// macOS build, as Apple's sheets do there; a web build keeps its stops on
-/// every host, a Mac's included (web is tonal, with everything else).
-@visibleForTesting
-bool cloudySheetIsPanel({
-  required bool web,
-  required TargetPlatform platform,
-}) => !web && platform == TargetPlatform.macOS;
-
-/// The sheet on macOS: the builder's content in the modal's centred panel,
-/// scrolling on a controller of its own.
-class _PanelSheet extends StatefulWidget {
-  /// Constructs the panel's content.
-  // ignore: unnecessary_type_name_in_constructor
-  const _PanelSheet({required this.builder});
-
-  final CloudySheetBuilder builder;
-
-  @override
-  State<_PanelSheet> createState() => _PanelSheetState();
-}
-
-class _PanelSheetState extends State<_PanelSheet> {
-  final ScrollController _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _scroll);
-}
-
 /// The sheet's route: the --backdrop scrim as its barrier, the sheet on its
-/// stops over it. Internal; [showCloudySheet] pushes it off macOS.
+/// stops over it. Internal; [showCloudySheet] pushes it.
 class CloudySheetRoute<T> extends PopupRoute<T> {
   /// Constructs the route.
   // ignore: unnecessary_type_name_in_constructor

@@ -2,15 +2,14 @@
 // 402 x 874 phone (safe area 62 top, 34 bottom), the grabber, the drag and
 // the inner list's handoff, the dismissal rule, the settle on the cubic, the
 // entrance and the exit, reduced motion, the route's value, scrim tap and
-// Escape, the iOS 26+ glass shape and its swap to opaque, the tonal shape
-// everywhere else, and the macOS centred panel.
+// Escape, the iOS 26+ glass shape and its swap to opaque, and the tonal shape
+// everywhere else, macOS included.
 import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/modal.dart';
-import 'package:cloudy_xui/src/sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1552,50 +1551,36 @@ void main() {
     }
 
     testWidgets(
-      'macOS: the centred panel, no stops, no grabber, the list scrolling',
+      'macOS: the tonal sheet on its stops with its grabber, as on every '
+      'desktop',
       (tester) async {
         tester.view
           ..devicePixelRatio = 1
           ..physicalSize = const Size(1280, 800);
         addTearDown(tester.view.reset);
-        GlassNative(tester).install();
+        final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(result: _Result()));
         await _open(tester);
-        expect(find.byKey(_grabber), findsNothing);
-        expect(find.byKey(_pane), findsNothing);
-        final panel = tester.getRect(
-          find.byKey(const ValueKey('cloudyModalPanel')),
-        );
-        // The modal's rules: 560 wide at 1280, centred; at most 0.92 x 800.
-        expect(panel.width, 560);
-        expect(panel.left, 360);
-        expect(panel.height, 736);
-        expect(find.byType(CloudyModalPanel), findsOneWidget);
-        final list = tester.state<ScrollableState>(
-          find.descendant(
-            of: find.byKey(_list),
-            matching: find.byType(Scrollable),
-          ),
-        );
-        await tester.drag(find.byKey(_list), const Offset(0, -300));
-        await tester.pumpAndSettle();
-        expect(list.position.pixels, greaterThan(0));
+        expect(find.byKey(_grabber), findsOneWidget);
+        expect(find.byKey(_pane), findsOneWidget);
+        expect(find.byType(CloudyModalPanel), findsNothing);
+        expect(native.viewCalls, isEmpty);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
   });
 
   // The SDK's split (`ModalBottomSheetRoute._getRouteLabel`): the dialog
-  // label off Apple's platforms, an empty one on iOS; macOS presents the
-  // centred panel, which carries no route label there.
+  // label off Apple's platforms, an empty one on iOS and macOS.
   for (final (platform, label) in [
     (TargetPlatform.android, 'Dialog'),
     (TargetPlatform.iOS, ''),
+    (TargetPlatform.macOS, ''),
   ]) {
     testWidgets('the route is named as Material names a sheet '
         '(${platform.name})', (tester) async {
       _phone(tester);
-      if (platform == TargetPlatform.iOS) GlassNative(tester).install();
+      if (platform != TargetPlatform.android) GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(_app(result: _Result()));
       await _open(tester);
@@ -1606,32 +1591,4 @@ void main() {
       semantics.dispose();
     }, variant: TargetPlatformVariant.only(platform));
   }
-
-  testWidgets('the macOS sheet panel carries no route label', (tester) async {
-    GlassNative(tester).install();
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(_app(result: _Result()));
-    await _open(tester);
-    expect(
-      tester.getSemantics(find.byKey(const ValueKey('cloudyModalPanel'))),
-      isSemantics(label: '', scopesRoute: true, namesRoute: false),
-    );
-    semantics.dispose();
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-  test('the centred panel is native macOS only: a web build keeps its stops '
-      'on a Mac', () {
-    expect(
-      cloudySheetIsPanel(web: false, platform: TargetPlatform.macOS),
-      isTrue,
-    );
-    expect(
-      cloudySheetIsPanel(web: true, platform: TargetPlatform.macOS),
-      isFalse,
-    );
-    expect(
-      cloudySheetIsPanel(web: false, platform: TargetPlatform.iOS),
-      isFalse,
-    );
-  });
 }

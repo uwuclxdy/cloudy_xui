@@ -10,7 +10,6 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/select.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +21,6 @@ import 'helpers/glass_native.dart';
 class _Probe {
   int presses = 0;
   bool pressed = false;
-  bool hovered = false;
   BuildContext? context;
   final events = <PointerEvent>[];
 }
@@ -69,7 +67,6 @@ Widget _app(
                         }) {
                           probe
                             ..pressed = pressed
-                            ..hovered = hovered
                             ..context = context;
                           return Listener(
                             behavior: HitTestBehavior.opaque,
@@ -167,12 +164,17 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
-    testWidgets('macOS 26+: glass on, one AppKitView', (tester) async {
-      GlassNative(tester).install();
+    testWidgets('macOS: glass off, no channel call, no platform view', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
       await tester.pumpWidget(_app(_Probe()));
       await tester.pumpAndSettle();
-      expect(CloudyGlassSupport.instance.value, isTrue);
-      expect(find.byType(AppKitView), findsOneWidget);
+      expect(CloudyGlassSupport.instance.value, isFalse);
+      expect(CloudyGlassSupport.instance.available, isFalse);
+      expect(native.supportCalls, isEmpty);
+      expect(native.viewCalls, isEmpty);
+      expect(find.byType(AppKitView), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('an OS under 26 or Reduce Transparency on at launch: tonal', (
@@ -355,63 +357,56 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
-    testWidgets(
-      'no native tint on either OS: Flutter paints it over the glass',
-      (tester) async {
-        final native = GlassNative(tester)..install();
-        await tester.pumpWidget(_app(_Probe()));
-        await tester.pumpAndSettle();
-        final panes = native.setPanes.single['panes']! as List<Object?>;
-        for (final pane in panes) {
-          expect((pane! as Map<Object?, Object?>).containsKey('tint'), isFalse);
-        }
-        // Each pane paints its tint in the host's content subtree, a later
-        // sibling of the platform view: view, content.
-        final stack = tester.widget<Stack>(
-          find
-              .descendant(
-                of: find.byType(CloudyGlassHost),
-                matching: find.byType(Stack),
-              )
-              .first,
-        );
-        expect(stack.children, hasLength(2));
-        expect(
-          find.descendant(
-            of: find.byWidget(stack.children[0]),
-            matching: find.byWidgetPredicate(
-              (w) => w is UiKitView || w is AppKitView,
-            ),
-          ),
-          findsOneWidget,
-        );
-        final tints = tester
-            .widgetList<DecoratedBox>(
-              find.descendant(
-                of: find.byType(CloudyGlassPane),
-                matching: find.byType(DecoratedBox),
-              ),
+    testWidgets('no native tint: Flutter paints it over the glass', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_app(_Probe()));
+      await tester.pumpAndSettle();
+      final panes = native.setPanes.single['panes']! as List<Object?>;
+      for (final pane in panes) {
+        expect((pane! as Map<Object?, Object?>).containsKey('tint'), isFalse);
+      }
+      // Each pane paints its tint in the host's content subtree, a later
+      // sibling of the platform view: view, content.
+      final stack = tester.widget<Stack>(
+        find
+            .descendant(
+              of: find.byType(CloudyGlassHost),
+              matching: find.byType(Stack),
             )
-            .map((b) => b.decoration)
-            .whereType<ShapeDecoration>()
-            .toList();
-        expect(tints.map((d) => d.color), [
-          cloudyMocha.glassBarTint,
-          cloudyMocha.glassTint,
-        ]);
-        expect(tints.first.shape, const StadiumBorder());
-        expect(
-          tints.last.shape,
-          const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-          ),
-        );
-      },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.iOS,
-        TargetPlatform.macOS,
-      }),
-    );
+            .first,
+      );
+      expect(stack.children, hasLength(2));
+      expect(
+        find.descendant(
+          of: find.byWidget(stack.children[0]),
+          matching: find.byWidgetPredicate((w) => w is UiKitView),
+        ),
+        findsOneWidget,
+      );
+      final tints = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(CloudyGlassPane),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((b) => b.decoration)
+          .whereType<ShapeDecoration>()
+          .toList();
+      expect(tints.map((d) => d.color), [
+        cloudyMocha.glassBarTint,
+        cloudyMocha.glassTint,
+      ]);
+      expect(tints.first.shape, const StadiumBorder());
+      expect(
+        tints.last.shape,
+        const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+        ),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   group('touch', () {
@@ -438,10 +433,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         // The 44pt back pane grows by the measured 15pt: (44 + 15) / 44.
-        final swollen = defaultTargetPlatform == TargetPlatform.iOS
-            ? 59 / 44
-            : 1.0;
-        expect(scale(0), closeTo(swollen, 1e-9));
+        expect(scale(0), closeTo(59 / 44, 1e-9));
         // The static action pane does not swell.
         expect(scale(1), 1);
         expect(native.setPanes, hasLength(1));
@@ -449,10 +441,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(scale(0), 1);
       },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.iOS,
-        TargetPlatform.macOS,
-      }),
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
     testWidgets(
@@ -513,13 +502,16 @@ void main() {
         await native.pointer('cancel', 0, 30, 30, touch: 2);
         await tester.pumpAndSettle();
         expect(
-          [for (final e in probe.events) (e.original!.runtimeType, e.buttons)],
           [
-            (PointerDownEvent, kPrimaryButton),
-            (PointerMoveEvent, kPrimaryButton),
-            (PointerUpEvent, 0),
-            (PointerDownEvent, kPrimaryButton),
-            (PointerCancelEvent, 0),
+            for (final e in probe.events)
+              (e.original!.runtimeType, e.buttons, e.kind),
+          ],
+          [
+            (PointerDownEvent, kPrimaryButton, PointerDeviceKind.touch),
+            (PointerMoveEvent, kPrimaryButton, PointerDeviceKind.touch),
+            (PointerUpEvent, 0, PointerDeviceKind.touch),
+            (PointerDownEvent, kPrimaryButton, PointerDeviceKind.touch),
+            (PointerCancelEvent, 0, PointerDeviceKind.touch),
           ],
         );
       },
@@ -592,53 +584,6 @@ void main() {
       expect(probe.presses, 1);
       expect(native.viewCalls, isEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
-
-    testWidgets(
-      'macOS: a real click on an interactive pane reaches the control',
-      (tester) async {
-        final native = GlassNative(tester)..install();
-        final probe = _Probe();
-        await tester.pumpWidget(_app(probe));
-        await tester.pumpAndSettle();
-        await tester.tapAt(const Offset(38, 30), kind: PointerDeviceKind.mouse);
-        await tester.pumpAndSettle();
-        expect(probe.presses, 1);
-        expect(native.setPanes, hasLength(1));
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-    );
-
-    testWidgets(
-      'macOS: a native click presses, native hover holds across frames',
-      (tester) async {
-        final native = GlassNative(tester)..install();
-        final probe = _Probe();
-        await tester.pumpWidget(_app(probe));
-        await tester.pumpAndSettle();
-        await native.pointer('hover', 0, 30, 30);
-        await tester.pump();
-        expect(probe.hovered, isTrue);
-        // The mouse tracker re-hit-tests every device after each frame.
-        for (var i = 0; i < 5; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        expect(probe.hovered, isTrue);
-        await native.pointer('hover', 0, 38, 30);
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(probe.hovered, isTrue);
-        await native.pointer('down', 0, 38, 30);
-        await tester.pump();
-        expect(probe.pressed, isTrue);
-        await native.pointer('up', 0, 38, 30);
-        await tester.pumpAndSettle();
-        expect(probe.presses, 1);
-        expect(probe.hovered, isTrue);
-        await native.pointer('exit', 0, 70, 30);
-        await tester.pumpAndSettle();
-        expect(probe.hovered, isFalse);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-    );
   });
 
   group('re-floor', () {

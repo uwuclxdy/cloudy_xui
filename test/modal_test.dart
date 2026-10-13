@@ -4,8 +4,7 @@
 // hairlines, the title's type, the route's value, scrim tap, Escape and back,
 // focus back to the opener, `modal-in` / `modal-out` with the exit at 0.6x,
 // reduced motion, the scrim fading on its colour, and the surface per
-// platform: Apple's alert corner on iOS glass, --r-3 on macOS glass and off
-// glass.
+// platform: Apple's alert corner on iOS glass, --r-3 off glass.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -453,16 +452,6 @@ void main() {
       expect(clip.borderRadius, BorderRadius.circular(34));
       expect(find.byType(BackdropFilter), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
-
-    testWidgets('macOS glass: one static pane at --r-3', (tester) async {
-      final native = GlassNative(tester)..install();
-      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
-      await _open(tester);
-      expect(find.byType(AppKitView), findsOneWidget);
-      final pane = (native.setPanes.last['panes']! as List).single as Map;
-      expect(pane['radius'], 18.0);
-      expect(pane['interactive'], isFalse);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     for (final brightness in Brightness.values) {
       testWidgets(

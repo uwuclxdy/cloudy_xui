@@ -1,20 +1,17 @@
-// Native Liquid Glass behind Flutter chrome on iOS and macOS 26+, one opaque
-// tonal surface everywhere else. Internal: each chrome surface (top bar, tab
-// bar, floating panels, sheets, modal) exports its own widget built on these.
+// Native Liquid Glass behind Flutter chrome on iOS 26+, one opaque tonal
+// surface everywhere else. Internal: each chrome surface (tab bar, floating
+// panels, sheets, modal) exports its own widget built on these.
 //
-// A [CloudyGlassHost] is one platform view: an iOS UIGlassContainerEffect or a
-// macOS NSGlassEffectContainerView holding one glass child per
-// [CloudyGlassPane] below it. The host measures each pane after the frame and
-// sends the set to native only when it changed. On iOS an interactive pane's
-// glass takes the touch itself, so Apple's press response plays; native
-// reports the touch back and the host re-injects it into Flutter's pointer
-// pipeline under [cloudyGlassPointerDevice], so the control under the point
-// sees an ordinary press. macOS reports and re-injects the same way, but
-// there the Flutter content painted above the glass takes the click itself
-// (see [_GlassPaneGate]). The glass stays untinted on both OSes and each
-// pane paints the web tint over it in Flutter (iOS's native tintColor
-// rendered the light tints blue-violet over dark content); on iOS the tint
-// and the content ride Apple's press swell together ([CloudyGlassSwell]).
+// A [CloudyGlassHost] is one platform view: a UIGlassContainerEffect holding
+// one glass child per [CloudyGlassPane] below it. The host measures each pane
+// after the frame and sends the set to native only when it changed. An
+// interactive pane's glass takes the touch itself, so Apple's press response
+// plays; native reports the touch back and the host re-injects it into
+// Flutter's pointer pipeline under [cloudyGlassPointerDevice], so the control
+// under the point sees an ordinary press. The glass stays untinted and each
+// pane paints the web tint over it in Flutter (the native tintColor rendered
+// the light tints blue-violet over dark content); the tint and the content
+// ride Apple's press swell together ([CloudyGlassSwell]).
 import 'dart:async';
 
 import 'package:cloudy_xui/src/glass_swell.dart';
@@ -59,16 +56,16 @@ final class _FirstFrameHold {
   }
 }
 
-/// Whether native glass is on: an Apple platform whose OS ships Liquid Glass
-/// (iOS / macOS 26+) with Reduce Transparency off. Every other platform reads
-/// false without a channel call. A Reduce Transparency flip notifies, so every
-/// live host swaps between glass and tonal in place.
+/// Whether native glass is on: an iOS that ships Liquid Glass (26+) with
+/// Reduce Transparency off. Every other platform reads false without a channel
+/// call. A Reduce Transparency flip notifies, so every live host swaps between
+/// glass and tonal in place.
 final class CloudyGlassSupport extends ChangeNotifier
     implements ValueListenable<bool> {
-  /// Probes the platform on first use, Apple platforms only.
+  /// Probes the platform on first use, iOS only.
   // ignore: unnecessary_type_name_in_constructor
   CloudyGlassSupport._() {
-    if (!_apple) return;
+    if (!_iOS) return;
     final hold = _hold = _FirstFrameHold();
     unawaited(_probe().whenComplete(hold.release));
   }
@@ -102,10 +99,8 @@ final class CloudyGlassSupport extends ChangeNotifier
     'cloudy_xui/reduce_transparency',
   );
 
-  static bool get _apple =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS);
+  static bool get _iOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   bool _available = false;
   bool _reduceTransparency = false;
@@ -117,7 +112,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   @override
   bool get value => _available && !_reduceTransparency;
 
-  /// Whether the OS ships Liquid Glass (iOS / macOS 26+), whatever Reduce
+  /// Whether the OS ships Liquid Glass (iOS 26+), whatever Reduce
   /// Transparency says: Apple's own bars stay native and handle it themselves.
   bool get available => _available;
 
@@ -300,9 +295,8 @@ final class CloudyGlassShape {
       bottomLeft = null,
       bottomRight = null;
 
-  /// Corners concentric with the container's (iOS); macOS has no concentric
-  /// glass corner, so it takes [fallback], as the tint does until native
-  /// resolves the corners.
+  /// Corners concentric with the container's; the tonal surface takes
+  /// [fallback], as the tint does until native resolves the corners.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyGlassShape.concentric({required double fallback})
     : _kind = _ShapeKind.concentric,
@@ -312,9 +306,7 @@ final class CloudyGlassShape {
       bottomLeft = null,
       bottomRight = null;
 
-  /// One shape per corner (iOS): a sheet's fixed top beside its concentric
-  /// bottom. macOS glass takes one radius, so it takes only four equal fixed
-  /// corners.
+  /// One shape per corner: a sheet's fixed top beside its concentric bottom.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyGlassShape.corners({
     required CloudyGlassCorner this.topLeft,
@@ -326,7 +318,7 @@ final class CloudyGlassShape {
 
   final _ShapeKind _kind;
 
-  /// The fixed radius, or the concentric shape's macOS fallback; 0 for a
+  /// The fixed radius, or the concentric shape's fallback; 0 for a
   /// capsule and for a per-corner shape.
   final double radius;
 
@@ -354,7 +346,7 @@ final class CloudyGlassShape {
     _ShapeKind.corners => [topLeft!, topRight!, bottomLeft!, bottomRight!],
   };
 
-  /// The corner radius a [size] pane paints with off iOS.
+  /// The corner radius a [size] pane paints with off glass.
   double cornerFor(Size size) => switch (_kind) {
     _ShapeKind.capsule => size.shortestSide / 2,
     _ShapeKind.corners => topLeft!.radius,
@@ -578,16 +570,11 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   bool _measureScheduled = false;
   // Active re-injected pointers, keyed by the native touch id.
   final Map<int, _ActivePointer> _pointers = {};
-  int? _hoverPointer;
 
   // The instance this host listens to, held so dispose never creates one.
   late final CloudyGlassSupport _support;
 
   bool get _glass => !widget.tonal && _support.value;
-
-  bool get _macOS => defaultTargetPlatform == TargetPlatform.macOS;
-
-  bool get _iOS => defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -646,13 +633,12 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     }
   }
 
-  /// Ends every re-injected pointer still down or hovering, so a control
-  /// pressed when glass turns off lets go instead of staying pressed.
+  /// Ends every re-injected pointer still down, so a control pressed when
+  /// glass turns off lets go instead of staying pressed.
   void _releasePointers() {
     for (final touch in [..._pointers.keys]) {
       _inject('cancel', touch, Offset.zero);
     }
-    if (_hoverPointer != null) _inject('exit', 0, Offset.zero);
   }
 
   void _closeChannel() {
@@ -662,7 +648,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     _sentSpacing = null;
     _resolved.clear();
     _pointers.clear();
-    _hoverPointer = null;
   }
 
   int _register(_CloudyGlassPaneState pane) {
@@ -797,8 +782,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     if (!mounted || host is! RenderBox || !host.attached) return;
     final global = host.localToGlobal(local);
     final viewId = View.of(context).viewId;
-    final kind = _macOS ? PointerDeviceKind.mouse : PointerDeviceKind.touch;
-    final buttons = _macOS ? kPrimaryMouseButton : kPrimaryButton;
     final active = _pointers[touch];
     final PointerEvent event;
     switch (phase) {
@@ -810,8 +793,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           viewId: viewId,
           pointer: pointer,
           device: cloudyGlassPointerDevice,
-          kind: kind,
-          buttons: buttons,
           position: global,
         );
       case 'move':
@@ -820,8 +801,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           viewId: viewId,
           pointer: active.pointer,
           device: cloudyGlassPointerDevice,
-          kind: kind,
-          buttons: buttons,
           position: global,
           delta: global - active.position,
         );
@@ -833,7 +812,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           viewId: viewId,
           pointer: active.pointer,
           device: cloudyGlassPointerDevice,
-          kind: kind,
           position: global,
         );
       case 'cancel':
@@ -843,28 +821,8 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           viewId: viewId,
           pointer: active.pointer,
           device: cloudyGlassPointerDevice,
-          kind: kind,
           position: active.position,
         );
-      case 'hover':
-        if (!_macOS) return;
-        event = PointerHoverEvent(
-          viewId: viewId,
-          pointer: _hoverPointer ??= _GlassInput.nextPointer(),
-          device: cloudyGlassPointerDevice,
-          kind: kind,
-          position: global,
-        );
-      case 'exit':
-        if (!_macOS || _hoverPointer == null) return;
-        event = PointerRemovedEvent(
-          viewId: viewId,
-          pointer: _hoverPointer!,
-          device: cloudyGlassPointerDevice,
-          kind: kind,
-          position: global,
-        );
-        _hoverPointer = null;
       default:
         throw ArgumentError.value(phase, 'phase', 'not a glass pointer phase');
     }
@@ -884,9 +842,6 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   }
 
   Widget _platformView() {
-    if (_macOS) {
-      return AppKitView(viewType: _viewType, onPlatformViewCreated: _onCreated);
-    }
     return UiKitView(
       viewType: _viewType,
       gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
@@ -1010,7 +965,6 @@ class CloudyGlassPane extends StatefulWidget {
     super.key,
     this.tonalBorder,
     this.interactive = false,
-    this.tint,
     this.clip = false,
     this.veil = 0,
   });
@@ -1033,10 +987,6 @@ class CloudyGlassPane extends StatefulWidget {
   /// Whether the glass takes the touch and plays Apple's press response; the
   /// control under the point then fires from the re-injected press.
   final bool interactive;
-
-  /// The tint over this pane's glass in place of [material]'s: a glass bar's
-  /// one filled CTA tints its glass sapphire.
-  final Color? tint;
 
   /// Whether the content clips to the pane's outline: [shape] on glass,
   /// [tonalRadius] off it.
@@ -1092,9 +1042,9 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
     final theme = Theme.of(context);
     final p = CloudyTokens.of(context).palette;
     final resolved = _host!._resolved[_id];
-    final tint = widget.tint ?? widget.material.tint(p);
+    final tint = widget.material.tint(p);
     return _GlassPaneGate(
-      blocking: glass && widget.interactive && _host!._iOS,
+      blocking: glass && widget.interactive,
       onPaint: _host!.scheduleMeasure,
       // Inside the gate, so the measured box stays at rest size while the
       // swell scales what paints.
@@ -1141,16 +1091,11 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
   }
 }
 
-/// While [blocking] (iOS glass on, an interactive pane), refuses every real
+/// While [blocking] (glass on, an interactive pane), refuses every real
 /// pointer, so the platform view below takes it and native glass gets the
 /// touch (a Flutter hit above the view blocks native from the touch), and
-/// admits the host's re-injected ones. macOS blocks nothing: Flutter 3.47
-/// makes the Flutter content painted above a platform view (the macOS tint,
-/// the pane's own content) the platform-view wrapper's hit-test ignore region
-/// (FlutterMutatorView), so a click on macOS glass lands on Flutter itself
-/// while the glass alone still resolves the hit (measured on macOS 27.0.1).
-/// Reports each paint to the host, which re-measures the panes after the
-/// frame.
+/// admits the host's re-injected ones. Reports each paint to the host,
+/// which re-measures the panes after the frame.
 class _GlassPaneGate extends SingleChildRenderObjectWidget {
   /// Constructs the pane gate.
   // ignore: unnecessary_type_name_in_constructor

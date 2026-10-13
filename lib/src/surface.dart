@@ -2,7 +2,7 @@
 // Internal: the popover, the command palette, the modal and the sheet export
 // their own widgets built on these.
 //
-// The panel is the web's `.popover` / `.modal` surface: on iOS / macOS 26+ one
+// The panel is the web's `.popover` / `.modal` surface: on iOS 26+ one
 // static glass pane in the panel material, Apple's rim standing in for
 // --glass-edge; everywhere else, and under Reduce Transparency, the opaque
 // surface-1 with --elev-float and its --lit-2 edge. The scrim is the

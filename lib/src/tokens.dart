@@ -136,7 +136,7 @@ class CloudyPalette {
   // The card's drawn line: a 1px hairline outside the box.
   final BoxShadow cardLine;
 
-  // Glass (iOS and macOS 26+ chrome). The web material: the bar and panel
+  // Glass (iOS 26+ chrome). The web material: the bar and panel
   // tints and the edge, translucent; the re-floored text, danger and
   // disabled steps a glass surface reads in place of text3/text4, danger,
   // dangerText and textDisabled; the accent's share of the opaque quiet

@@ -1,7 +1,7 @@
 // CloudyPopover: the floating-panel surface (components.css `.popover`,
 // overlays.md §Popover / menu). Bare, as the web's is: no position, no open
 // state, no motion; the consumer places it (in an OverlayPortal, as every
-// floating panel mounts) and runs its own clock. On iOS / macOS 26+ it is one
+// floating panel mounts) and runs its own clock. On iOS 26+ it is one
 // static glass pane at --r-2 on its own glass host, Apple's rim standing in
 // for --glass-edge; everywhere else, and under Reduce Transparency, the
 // opaque surface-1 on --r-2 with --elev-float and its --lit-2 edge. The

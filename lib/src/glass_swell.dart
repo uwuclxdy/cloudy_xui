@@ -3,9 +3,7 @@
 // the touch natively and its glass swells; the host re-injects the touch into
 // Flutter under [cloudyGlassPointerDevice], and while one is down the pane's
 // Flutter tint and content scale with the glass. Internal: every
-// interactive `CloudyGlassPane` wraps its tint and content in it. macOS
-// capsules are static glass with Flutter-owned clicks, so nothing swells
-// there.
+// interactive `CloudyGlassPane` wraps its tint and content in it.
 //
 // The model, measured on the iOS 27.0 simulator (dark, over white): a held
 // press grows a capsule by about the same length whatever its size. The 44pt

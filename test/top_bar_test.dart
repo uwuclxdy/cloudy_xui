@@ -1,14 +1,13 @@
 // CloudyTopBar pins. The data API (cloudy's ruling, 2026-10-11): an item
 // with an icon shows the icon and is named by its label, one without shows
 // its label, a null onPressed disables it, a null onBack shows no back.
-// Package-drawn (Android, macOS and the tonal fallback): the web's slab,
+// Package-drawn (every platform but iOS 26+): the web's slab,
 // `.mobile-topbar` at 768px and under (16px padding) and `.navbar` over it
 // (32px), surface-1 with a line-soft bottom hairline, the title centred in
-// `.logo-name`, the subtitle under it in the caption (`--t-2`, `--text-3`);
-// on macOS 26+ glass the back, the shared action capsule and the CTA float
-// as capsules, the CTA's tint sapphire. iOS 26+ (faked): Apple's
+// `.logo-name`, the subtitle under it in the caption (`--t-2`, `--text-3`).
+// iOS 26+ (faked): Apple's
 // UINavigationBar in a platform view, fed the bar as data, its taps and
-// extent reported back. On glass the bar sits on the 1a fade: the page
+// extent reported back, over the 1a fade: the page
 // colour solid through the OS inset, clear at the bar's bottom edge. The
 // numbers are the web's and the OS inset's,
 // worked by hand.
@@ -45,20 +44,6 @@ Finder _slab(CloudyPalette p) => find.descendant(
             ),
   ),
 );
-
-/// The tints the glass panes paint over the untinted glass, in pane order
-/// (back, the action group, the CTA).
-List<Color?> _tints(WidgetTester tester) => tester
-    .widgetList<DecoratedBox>(
-      find.descendant(
-        of: find.byType(CloudyGlassPane),
-        matching: find.byType(DecoratedBox),
-      ),
-    )
-    .map((b) => b.decoration)
-    .whereType<ShapeDecoration>()
-    .map((d) => d.color)
-    .toList();
 
 Widget _page(CloudyTopBar bar, [BodyProbe? probe]) =>
     CloudyScaffold(topBar: bar, body: probeBody(probe ?? BodyProbe()));
@@ -269,128 +254,6 @@ void main() {
     });
   });
 
-  group('package-drawn, macOS glass', () {
-    testWidgets('no slab: back, one shared action capsule and the CTA float', (
-      tester,
-    ) async {
-      sizeWindow(tester, top: 0, bottom: 0);
-      final native = GlassNative(tester)..install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      await tester.pumpAndSettle();
-      expect(find.byType(AppKitView), findsOneWidget);
-      expect(_slab(cloudyMocha), findsNothing);
-      expect(find.byType(BackdropFilter), findsNothing);
-      // macOS is a fine pointer: 36px controls, centred in the 52px row.
-      final back = tester.getRect(_button('Back'));
-      expect(back, const Rect.fromLTWH(16, 8, 36, 36));
-      final group = tester
-          .getRect(_button('Search'))
-          .expandToInclude(tester.getRect(_button('Alerts')));
-      // Inside the one capsule the buttons touch; the capsule is the box.
-      expect(group.width, 72);
-      expect(group.right, tester.getRect(_save).left - 8);
-      final panes = (native.setPanes.last['panes']! as List<Object?>)
-          .cast<Map<Object?, Object?>>();
-      expect(panes, hasLength(3));
-      expect(panes.where((m) => m.containsKey('tint')), isEmpty);
-      expect(panes.map((m) => m['interactive']), everyElement(isTrue));
-      // `--glass-bar-tint` dark over the back and the group; the CTA's the
-      // accent at the bar's own 0.90: 0xE6 over #68BBEF.
-      expect(_tints(tester), const [
-        Color(0xE620222E),
-        Color(0xE620222E),
-        Color(0xE668BBEF),
-      ]);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    testWidgets('inside a capsule the controls draw no box of their own', (
-      tester,
-    ) async {
-      sizeWindow(tester, top: 0, bottom: 0);
-      GlassNative(tester).install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      await tester.pumpAndSettle();
-      BoxDecoration body(Finder button) =>
-          tester
-                  .widget<Container>(
-                    find.descendant(
-                      of: button,
-                      matching: find.byKey(const ValueKey('cloudyButtonBody')),
-                    ),
-                  )
-                  .decoration!
-              as BoxDecoration;
-      expect(
-        body(_button('Back')).border,
-        Border.all(color: const Color(0x00000000)),
-      );
-      expect(body(_save).color, const Color(0x00000000));
-      expect(body(_save).border, Border.all(color: const Color(0x00000000)));
-      expect(
-        tester.widget<Text>(find.text('Save')).style!.color,
-        cloudyMocha.onAccent,
-      );
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    testWidgets('a focused CTA rings its capsule in the accent', (
-      tester,
-    ) async {
-      sizeWindow(tester, top: 0, bottom: 0);
-      FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.alwaysTraditional;
-      addTearDown(
-        () => FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.automatic,
-      );
-      GlassNative(tester).install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      await tester.pumpAndSettle();
-      final ring = find.byKey(const ValueKey('cloudyTopBarCtaRing'));
-      expect(ring, isNot(paints..drrect(color: cloudyMocha.accent)));
-      tester
-          .widget<CloudyPress>(
-            find.descendant(of: _save, matching: find.byType(CloudyPress)),
-          )
-          .focusNode
-          .requestFocus();
-      await tester.pumpAndSettle();
-      expect(
-        ring,
-        paints
-          ..drrect(color: cloudyMocha.bg)
-          ..drrect(color: cloudyMocha.accent),
-      );
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    testWidgets('a Reduce Transparency flip swaps capsules and slab in place', (
-      tester,
-    ) async {
-      sizeWindow(tester, top: 0, bottom: 0);
-      final native = GlassNative(tester)..install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      await tester.pumpAndSettle();
-      final back = tester.state(
-        find.descendant(
-          of: _button('Back'),
-          matching: find.byType(CloudyPress),
-        ),
-      );
-      native.transparency!.success(true);
-      await tester.pumpAndSettle();
-      expect(find.byType(AppKitView), findsNothing);
-      expect(_slab(cloudyMocha), findsOneWidget);
-      expect(
-        tester.state(
-          find.descendant(
-            of: _button('Back'),
-            matching: find.byType(CloudyPress),
-          ),
-        ),
-        same(back),
-      );
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-  });
-
   group("iOS 26+: Apple's UINavigationBar", () {
     testWidgets('the bar goes to native as data: title, subtitle, back, '
         'items, CTA, the sapphire', (tester) async {
@@ -579,15 +442,6 @@ void main() {
       expect(gradient.stops![1], closeTo(47 / rect.bottom, 1e-9));
       expect(gradient.stops![2], 1);
     }
-
-    testWidgets('package-drawn on macOS glass: to the 52px bar under the '
-        '47pt inset', (tester) async {
-      sizeWindow(tester);
-      GlassNative(tester).install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      await tester.pumpAndSettle();
-      expectFade(tester, const Rect.fromLTRB(0, 0, 390, 99));
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets("Apple's bar: to its 54pt bar, then to its reported extent", (
       tester,

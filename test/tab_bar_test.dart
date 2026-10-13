@@ -234,32 +234,6 @@ void main() {
     expect(label(), CloudyMix.accentLabel(cloudyMocha));
   });
 
-  testWidgets('macOS glass: one interactive capsule, the opaque --well pill, '
-      'a flip back to tonal in place', (tester) async {
-    sizeWindow(tester, top: 0, bottom: 0);
-    final native = GlassNative(tester)..install();
-    await tester.pumpWidget(barApp(livePage()));
-    await tester.pumpAndSettle();
-    expect(find.byType(AppKitView), findsOneWidget);
-    expect(find.byType(BackdropFilter), findsNothing);
-    final panes = native.setPanes.last['panes']! as List<Object?>;
-    expect(panes, hasLength(1));
-    final pane = panes.single! as Map<Object?, Object?>;
-    expect(pane['shape'], 'capsule');
-    expect(pane['interactive'], isTrue);
-    expect(pane.containsKey('tint'), isFalse);
-    final fill = _fill(tester, 0)!.color!;
-    expect(fill, cloudyMocha.well);
-    expect(fill.a, 1);
-    final state = tester.state(find.byType(CloudyTabBar));
-
-    native.transparency!.success(true);
-    await tester.pumpAndSettle();
-    expect(find.byType(AppKitView), findsNothing);
-    expect(_fill(tester, 0)!.color, cloudyMocha.well);
-    expect(tester.state(find.byType(CloudyTabBar)), same(state));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
   group("iOS 26+: Apple's UITabBar", () {
     const tabbar = 'cloudy_xui/tabbar';
     Future<void> glyphs(WidgetTester tester) => tester.runAsync(

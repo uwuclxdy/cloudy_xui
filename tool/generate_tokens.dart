@@ -730,9 +730,7 @@ String emit(
   b.writeln("  // The card's drawn line: a 1px hairline outside the box.");
   decl('BoxShadow', 'cardLine');
   b.writeln();
-  b.writeln(
-    '  // Glass (iOS and macOS 26+ chrome). The web material: the bar and panel',
-  );
+  b.writeln('  // Glass (iOS 26+ chrome). The web material: the bar and panel');
   b.writeln(
     '  // tints and the edge, translucent; the re-floored text, danger and',
   );

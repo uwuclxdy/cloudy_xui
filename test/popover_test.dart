@@ -1,5 +1,5 @@
 // CloudyPopover, the bare floating-panel surface (components.css `.popover`):
-// native glass on one static panel pane at r2 on iOS / macOS 26+, the opaque
+// native glass on one static panel pane at r2 on iOS 26+, the opaque
 // surface1 + elev-float + lit-2 surface everywhere else, the live swap
 // between the two, the content clipped to r2 and reading the panel's
 // re-floored palette, and the nesting rule.
@@ -102,21 +102,6 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
-
-  testWidgets('macOS glass: one native view, the tint left to Flutter', (
-    tester,
-  ) async {
-    final native = GlassNative(tester)..install();
-    await tester.pumpWidget(_app(_Seen()));
-    await tester.pumpAndSettle();
-    expect(find.byType(AppKitView), findsOneWidget);
-    expect(native.setPanes, [
-      {
-        'spacing': 0.0,
-        'panes': [_pane],
-      },
-    ]);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   for (final brightness in Brightness.values) {
     testWidgets(

@@ -4,10 +4,10 @@
 // gutter at every width, inside the safe area (the phone's viewport),
 // min(560, safe width - 32) wide and at most 92% of the safe height: a head
 // under a --line-soft hairline, a scrolling body, the
-// actions end-aligned over a --line-soft hairline. On iOS / macOS 26+ it is
-// one static glass pane, Apple's alert corner on iOS and --r-3 on macOS;
-// everywhere else, and under Reduce Transparency, the opaque surface-1 on
-// --r-3 with --elev-float. The flat --backdrop scrim fades on its colour.
+// actions end-aligned over a --line-soft hairline. On iOS 26+ it is one
+// static glass pane in Apple's alert corner; everywhere else, and under
+// Reduce Transparency, the opaque surface-1 on --r-3 with --elev-float. The
+// flat --backdrop scrim fades on its colour.
 // The entrance is `modal-in` over --dur-far, the exit `modal-out` at 0.6x;
 // reduced motion keeps the fades and drops the moves. The route owns back,
 // Escape, the scrim tap, the focus trap and the focus return.
@@ -168,8 +168,7 @@ Future<T?> showCloudyModal<T>({
 }
 
 /// The modal's route: the --backdrop scrim as its barrier, the panel centred
-/// in the window's 16px gutter. Internal; the sheet presents through it on
-/// macOS.
+/// in the window's 16px gutter. Internal; [showCloudyModal] pushes it.
 class CloudyModalRoute<T> extends PopupRoute<T> {
   /// Constructs the route.
   // ignore: unnecessary_type_name_in_constructor
@@ -281,8 +280,8 @@ class _CloudyModalFrame extends StatelessWidget {
   }
 }
 
-/// The modal's panel surface: Apple's alert corner on iOS glass, --r-3 on
-/// macOS glass and off glass, never interactive, announced as a dialog. Off
+/// The modal's panel surface: Apple's alert corner on iOS glass, --r-3 off
+/// glass, never interactive, announced as a dialog. Off
 /// Apple's platforms it names its route with the SDK's dialog label; on iOS
 /// and macOS it leaves the name to the head, as Material's `AlertDialog`
 /// does.

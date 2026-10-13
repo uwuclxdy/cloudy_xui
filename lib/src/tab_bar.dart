@@ -15,10 +15,8 @@
 // fill of its own over the pill. The coarse block floors an item at 44.
 //
 // The capsule wears the panel material (`--surface-1`): the shots float it
-// as a raised surface over the page. On macOS 26+ it is native glass,
-// everywhere else the capsule's own tone under the panel's float shadow; the
-// same tree serves both, so a Reduce Transparency flip keeps the selection's
-// focus and state. On iOS with Liquid Glass (26+) the bar is Apple's own
+// as a raised surface over the page, in the capsule's own tone under the
+// panel's float shadow. On iOS with Liquid Glass (26+) the bar is Apple's own
 // UITabBar instead (cloudy's ruling, 2026-10-11; native_bar.dart): Apple's
 // glass, lens and adaptive item colours, the sprite glyphs, Onest, the chip
 // in the web's colours and the selection in sapphire. Under either bar sits
