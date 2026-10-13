@@ -1,11 +1,13 @@
 // CloudySettingRow + CloudySettingsCard: the setting row family
 // (components.css "---- Setting rows ----"). A row is a label over a
 // description with a control beside them; a row whose control is a switch is
-// one target and draws the switch itself. The web's card drops its padding
+// one target and draws the switch itself (Apple's UISwitch on iOS 26+, which
+// takes no touch of its own). The web's card drops its padding
 // for the rows because CSS can see a card's children; a Flutter row cannot see
 // its siblings, so the settings card owns the flush layout, the dividers and
 // the edge rows' corners.
 import 'package:cloudy_xui/src/card.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart';
@@ -240,37 +242,55 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
       );
     }
     final description = widget.description;
-    return CloudyPress(
-      onPressed: _enabled
-          ? () => cloudyToggleFlip(
-              context,
-              widget.onChanged!,
-              value: widget.value!,
-            )
-          : null,
-      focusNode: _focusNode,
-      autofocus: widget.autofocus,
-      semanticLabel: description == null
-          ? widget.label
-          : '${widget.label}\n$description',
-      // The web's press block names .btn and .tab-box only: the row gets no
-      // jelly press, and it announces the switch's state, not a button.
-      squash: false,
-      button: false,
-      toggled: widget.value,
-      builder:
-          (context, {required hovered, required pressed, required focused}) =>
-              _body(
+    final semanticLabel = description == null
+        ? widget.label
+        : '${widget.label}\n$description';
+    return CloudyNativeSwitchover(
+      builder: (context, {required native}) => CloudyPress(
+        onPressed: _enabled
+            ? () => cloudyToggleFlip(
                 context,
-                p,
-                slot,
-                hovered: hovered,
-                control: CloudyToggleTrack(
-                  value: widget.value!,
-                  enabled: _enabled,
-                  focused: focused,
+                widget.onChanged!,
+                value: widget.value!,
+              )
+            : null,
+        focusNode: _focusNode,
+        autofocus: widget.autofocus,
+        semanticLabel: semanticLabel,
+        // The web's press block names .btn and .tab-box only: the row gets no
+        // jelly press, and it announces the switch's state, not a button.
+        squash: false,
+        button: false,
+        toggled: widget.value,
+        builder:
+            (context, {required hovered, required pressed, required focused}) =>
+                _body(
+                  context,
+                  p,
+                  slot,
+                  hovered: hovered,
+                  // Apple's switch shows the row's state; the row stays the
+                  // one target and the one screen-reader element, so the
+                  // switch takes no touch of its own.
+                  control: native
+                      ? IgnorePointer(
+                          child: CloudyNativeControl<bool>(
+                            kind: CloudyNativeSwitch(
+                              value: widget.value!,
+                              enabled: _enabled,
+                              label: semanticLabel,
+                            ),
+                            onChanged: null,
+                            focused: focused,
+                          ),
+                        )
+                      : CloudyToggleTrack(
+                          value: widget.value!,
+                          enabled: _enabled,
+                          focused: focused,
+                        ),
                 ),
-              ),
+      ),
     );
   }
 

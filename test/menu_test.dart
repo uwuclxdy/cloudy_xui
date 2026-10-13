@@ -7,7 +7,6 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';

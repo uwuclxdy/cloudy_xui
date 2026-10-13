@@ -5,7 +5,6 @@
 // and under, `--navbar-h` 56 over it), worked by hand.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
-import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -61,6 +61,9 @@ class GlassNative {
   /// Holds each view's creation until completed.
   Completer<void>? createGate;
 
+  /// Holds each native bar's reply to an `update` it heard until completed.
+  Completer<void>? updateGate;
+
   /// The live Reduce Transparency stream, once a listener subscribed.
   MockStreamHandlerEventSink? transparency;
 
@@ -153,6 +156,7 @@ class GlassNative {
         (barUpdates[viewType] ??= []).add(
           call.arguments as Map<Object?, Object?>,
         );
+        if (updateGate case final gate?) await gate.future;
       }
       return null;
     });

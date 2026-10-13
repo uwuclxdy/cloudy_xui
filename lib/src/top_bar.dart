@@ -116,7 +116,7 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
   void _onSupport() => setState(() {});
 
   @override
-  Widget build(BuildContext context) => cloudyNativeBars()
+  Widget build(BuildContext context) => cloudyNativeApple()
       ? _NativeTopBar(bar: widget)
       : _PackageTopBar(bar: widget);
 }

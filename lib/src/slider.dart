@@ -3,8 +3,11 @@
 // rides the fill's right edge (the web's real-element slider, not the native
 // range input). Drag and tap jump to a position; the keyboard steps by the
 // controller's contract (arrows +-1, page +-10, home/end the bounds). The
-// focus indication is the web's 2px accent outline at a 4px offset.
+// focus indication is the web's 2px accent outline at a 4px offset. On iOS
+// 26+ the slider is Apple's UISlider (native_control.dart), stepped by the
+// same keys.
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -165,7 +168,36 @@ class _CloudySliderState extends State<CloudySlider> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyNativeSwitchover(
+    builder: (context, {required native}) =>
+        native ? _apple() : _drawn(context),
+  );
+
+  // Apple's slider takes its own drag and is its own screen-reader element;
+  // the slider keeps its place in the focus order and its keys, and a touch
+  // focuses it as on the drawn one (the listener joins no gesture, so the
+  // drag stays Apple's).
+  Widget _apple() => Focus(
+    focusNode: _focusNode,
+    autofocus: widget.autofocus,
+    onKeyEvent: _onKeyEvent,
+    includeSemantics: false,
+    child: Listener(
+      onPointerDown: (_) => _focusNode.requestFocus(),
+      child: CloudyNativeControl<double>(
+        kind: CloudyNativeSlider(
+          value: _clampedValue,
+          min: widget.min,
+          max: widget.max,
+          enabled: true,
+        ),
+        onChanged: widget.onChanged,
+        focused: _focused,
+      ),
+    ),
+  );
+
+  Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final height = _coarsePointer(context)
         ? CloudyControls.minTarget

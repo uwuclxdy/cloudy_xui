@@ -13,9 +13,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Whether the bars are Apple's own here: iOS with Liquid Glass (26+),
-/// Reduce Transparency or not, since Apple's bars handle it themselves.
-bool cloudyNativeBars() =>
+/// Whether the bars and the families with a native path
+/// (`native_control.dart`) are Apple's own here: iOS with Liquid Glass (26+),
+/// Reduce Transparency or not, since Apple's own handle it themselves.
+bool cloudyNativeApple() =>
     !kIsWeb &&
     defaultTargetPlatform == TargetPlatform.iOS &&
     CloudyGlassSupport.instance.available;

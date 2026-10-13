@@ -222,6 +222,63 @@ void main() {
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+    testWidgets("a malformed control size is reported; glass and Apple's "
+        'controls stay on', (tester) async {
+      GlassNative(tester)
+        ..support = {
+          'available': true,
+          'reduceTransparency': false,
+          'controls': {
+            'switch': {'width': 63.0, 'height': 28.0},
+            'slider': {'width': null, 'height': '34'},
+          },
+        }
+        ..install();
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previous);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Center(
+            child: CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      FlutterError.onError = previous;
+      expect(CloudyGlassSupport.instance.value, isTrue);
+      expect(find.byType(UiKitView), findsOneWidget);
+      // Nothing seeded: the switch waits for its own report.
+      expect(tester.getSize(find.byType(UiKitView)), Size.zero);
+      expect(errors, hasLength(1));
+      expect(
+        errors.single.context.toString(),
+        "while reading the native controls' sizes; each control lays out at "
+        'its own report',
+      );
+      expect(
+        (errors.single.exception as FormatException).message,
+        'glassSupport sent controls '
+        '{"switch": {"width": 63.0, "height": 28.0}, '
+        '"slider": {"width": null, "height": "34"}}',
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('an override off iOS reads no glass, as the probe does', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      CloudyGlassSupport.debugOverride(available: true);
+      await tester.pumpWidget(_app(_Probe()));
+      await tester.pumpAndSettle();
+      expect(CloudyGlassSupport.instance.available, isFalse);
+      expect(CloudyGlassSupport.instance.value, isFalse);
+      expect(find.byType(UiKitView), findsNothing);
+      expect(native.viewCalls, isEmpty);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('a Reduce Transparency flip swaps every live host in place', (
       tester,
     ) async {
@@ -1267,9 +1324,11 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
-  test('the glass core is not public: nothing exports it', () {
-    final exports = File('lib/cloudy_xui.dart').readAsStringSync();
-    expect(exports, isNot(contains('glass')));
+  test('the glass core is not public: only the support state is exported', () {
+    final exports = File('lib/cloudy_xui.dart').readAsLinesSync();
+    expect(exports.where((line) => line.contains('glass')), [
+      "export 'src/glass.dart' show CloudyGlassSupport;",
+    ]);
   });
 
   test('no BackdropFilter or blur anywhere in lib', () {

@@ -190,7 +190,7 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
 
   @override
   Widget build(BuildContext context) {
-    if (cloudyNativeBars()) return _NativeTabBar(bar: widget);
+    if (cloudyNativeApple()) return _NativeTabBar(bar: widget);
     final p = CloudyTokens.of(context).palette;
     const material = CloudyGlassMaterial.panel;
     final height = _itemHeight(context);

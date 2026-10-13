@@ -14,26 +14,33 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
     registrar.register(GlassViewFactory(messenger: registrar.messenger()), withId: "cloudy_xui/glass")
     BarFonts.register(registrar)
     registrar.register(
-      BarViewFactory(messenger: registrar.messenger()) { id, args, messenger in
+      ChannelViewFactory(messenger: registrar.messenger()) { id, args, messenger in
         NavBarHost(viewId: id, args: args, messenger: messenger)
       }, withId: "cloudy_xui/navbar")
     registrar.register(
-      BarViewFactory(messenger: registrar.messenger()) { id, args, messenger in
+      ChannelViewFactory(messenger: registrar.messenger()) { id, args, messenger in
         TabBarHost(viewId: id, args: args, messenger: messenger)
       }, withId: "cloudy_xui/tabbar")
+    registrar.register(
+      ChannelViewFactory(messenger: registrar.messenger()) { id, args, messenger in
+        if let host = ControlHost(viewId: id, args: args, messenger: messenger) { return host }
+        return EmptyHost(frame: .zero)
+      }, withId: "cloudy_xui/control")
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "glassSupport":
-      var available = false
-      if #available(iOS 26.0, *) {
-        available = true
-      }
-      result([
-        "available": available,
+      var reply: [String: Any] = [
+        "available": false,
         "reduceTransparency": UIAccessibility.isReduceTransparencyEnabled,
-      ])
+      ]
+      if #available(iOS 26.0, *) {
+        reply["available"] = true
+        // Apple's controls go native only here.
+        reply["controls"] = controlSizes()
+      }
+      result(reply)
     default:
       result(FlutterMethodNotImplemented)
     }

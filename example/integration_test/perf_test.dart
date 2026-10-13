@@ -39,7 +39,7 @@ void main() {
     // `glass` alone cannot tell that arm from Flutter's tonal bars.
     binding.reportData!['glass_available'] =
         CloudyGlassSupport.instance.available;
-    binding.reportData!['native_bars'] = cloudyNativeBars();
+    binding.reportData!['native_bars'] = cloudyNativeApple();
     final view = binding.platformDispatcher.implicitView!;
     binding.reportData!['window'] = <String, dynamic>{
       'physical_width': view.physicalSize.width,

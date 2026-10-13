@@ -1,11 +1,13 @@
 // CloudyToggle: the toggle family (components.css "---- Toggle ----"): a
 // `.toggle-wrap` of a `.toggle` track and an optional `.toggle-label`, the wrap
-// one target.
+// one target. On iOS 26+ the track is Apple's UISwitch (native_control.dart).
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The resolved costume for one state: the track fill and the knob colour.
@@ -96,7 +98,13 @@ class _CloudyToggleState extends State<CloudyToggle> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyNativeSwitchover(
+    builder: (context, {required native}) => native
+        ? _AppleToggle(toggle: widget, focusNode: _focusNode)
+        : _drawn(context),
+  );
+
+  Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = cloudyToggleCoarse(context);
     return CloudyPress(
@@ -141,6 +149,120 @@ class _CloudyToggleState extends State<CloudyToggle> {
                   )
                 : row;
           },
+    );
+  }
+}
+
+/// The toggle on iOS 26+: Apple's switch takes its own touches and is its
+/// own screen-reader element, label and state; the toggle keeps its place in
+/// the focus order, the keys the drawn one answers, and its label inside the
+/// drawn row's coarse 44px floor as the rest of the target.
+class _AppleToggle extends StatefulWidget {
+  /// Constructs the native toggle.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AppleToggle({required this.toggle, required this.focusNode});
+
+  final CloudyToggle toggle;
+  final FocusNode focusNode;
+
+  @override
+  State<_AppleToggle> createState() => _AppleToggleState();
+}
+
+class _AppleToggleState extends State<_AppleToggle> {
+  bool get _enabled => widget.toggle.onChanged != null;
+
+  // The press container tracks its own ring on the drawn path.
+  bool get _focused =>
+      widget.focusNode.hasFocus &&
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
+    super.dispose();
+  }
+
+  void _handleHighlightMode(FocusHighlightMode mode) {
+    if (mounted) setState(() {});
+  }
+
+  void _flip() => cloudyToggleFlip(
+    context,
+    widget.toggle.onChanged!,
+    value: widget.toggle.value,
+  );
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    _flip();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final toggle = widget.toggle;
+    final label = toggle.label;
+    final control = CloudyNativeControl<bool>(
+      kind: CloudyNativeSwitch(
+        value: toggle.value,
+        enabled: _enabled,
+        label: toggle.semanticLabel ?? label ?? '',
+      ),
+      // No Dart tick: Apple documents its switch playing its own haptic
+      // (https://developer.apple.com/design/human-interface-guidelines/playing-haptics);
+      // unmeasured on a device.
+      onChanged: toggle.onChanged,
+      focused: _focused,
+    );
+    return Focus(
+      focusNode: widget.focusNode,
+      autofocus: toggle.autofocus,
+      canRequestFocus: _enabled,
+      includeSemantics: false,
+      onFocusChange: (_) => setState(() {}),
+      onKeyEvent: _onKeyEvent,
+      child: label == null
+          ? control
+          // A tap on the switch is Apple's: the platform view joins the
+          // gesture arena first and wins it; a tap anywhere else in the row
+          // flips through Dart.
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _enabled ? _flip : null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: cloudyToggleCoarse(context)
+                      ? CloudyControls.minTarget
+                      : 0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    control,
+                    const SizedBox(width: CloudySpace.s3),
+                    ExcludeSemantics(
+                      child: Text(
+                        label,
+                        style: CloudyType.base.copyWith(color: p.text2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

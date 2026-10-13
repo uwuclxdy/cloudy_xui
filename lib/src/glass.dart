@@ -13,6 +13,7 @@
 // the light tints blue-violet over dark content); the tint and the content
 // ride Apple's press swell together ([CloudyGlassSwell]).
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloudy_xui/src/glass_swell.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -36,17 +37,19 @@ const Duration _firstFrameHoldLimit = Duration(milliseconds: 500);
 
 /// Defers Flutter's first frame until [release] or [_firstFrameHoldLimit],
 /// whichever comes first. A hold taken after the first frame went out changes
-/// nothing.
-final class _FirstFrameHold {
+/// nothing. Internal: the probe, the glass host and the native controls
+/// hold with it.
+final class CloudyFirstFrameHold {
   /// Defers the first frame now.
   // ignore: unnecessary_type_name_in_constructor
-  _FirstFrameHold() {
+  CloudyFirstFrameHold() {
     WidgetsBinding.instance.deferFirstFrame();
     _timer = Timer(_firstFrameHoldLimit, release);
   }
 
   Timer? _timer;
 
+  /// Lets the first frame go, if this hold still defers it.
   void release() {
     final timer = _timer;
     if (timer == null) return;
@@ -55,6 +58,40 @@ final class _FirstFrameHold {
     WidgetsBinding.instance.allowFirstFrame();
   }
 }
+
+/// The size UIKit draws a native control at; a null width fills the width it
+/// is given. Internal.
+typedef CloudyControlSize = ({double? width, double height});
+
+/// [raw] as a native control's size report, or null when it is not one.
+/// Internal.
+CloudyControlSize? cloudyControlSize(Object? raw) => switch (raw) {
+  {'width': final double? width, 'height': final double height}
+      when _extent(height) && (width == null || _extent(width)) =>
+    (width: width, height: height),
+  _ => null,
+};
+
+bool _extent(double v) => v >= 0 && v.isFinite;
+
+/// The size each kind of native control (`switch`, `slider`) takes: measured
+/// by native at launch and replaced by each view's own report, so a view of
+/// any kind lays out at it from its first frame. Kept with the probe state,
+/// so [CloudyGlassSupport.debugReset] drops it. Internal.
+Map<String, CloudyControlSize> get cloudyControlSizes =>
+    CloudyGlassSupport.instance._controlSizes;
+
+/// [value], a payload native sent, as error text cannot misread it: strings
+/// quoted and escaped, maps and lists spelled out. Internal.
+String cloudyRepr(Object? value) => switch (value) {
+  String() => jsonEncode(value),
+  Map<Object?, Object?>() => '{${value.entries.map(_reprEntry).join(', ')}}',
+  List<Object?>() => '[${value.map(cloudyRepr).join(', ')}]',
+  _ => '$value',
+};
+
+String _reprEntry(MapEntry<Object?, Object?> e) =>
+    '${cloudyRepr(e.key)}: ${cloudyRepr(e.value)}';
 
 /// Whether native glass is on: an iOS that ships Liquid Glass (26+) with
 /// Reduce Transparency off. Every other platform reads false without a channel
@@ -66,13 +103,32 @@ final class CloudyGlassSupport extends ChangeNotifier
   // ignore: unnecessary_type_name_in_constructor
   CloudyGlassSupport._() {
     if (!_iOS) return;
-    final hold = _hold = _FirstFrameHold();
+    final hold = _hold = CloudyFirstFrameHold();
     unawaited(_probe().whenComplete(hold.release));
   }
 
+  // The answer a test gave in place of the probe: no channel call, no hold.
+  // ignore: unnecessary_type_name_in_constructor
+  CloudyGlassSupport._answered({
+    required bool available,
+    required bool reduceTransparency,
+  }) {
+    _available = available;
+    _reduceTransparency = reduceTransparency;
+    _controlSizes.addAll(_answeredControlSizes);
+  }
+
+  // No native measures the controls in a test, so an answered probe seeds
+  // what native's probe replied on the iOS 27.0 simulator (iPhone 18 Pro); a
+  // view's own report still replaces them.
+  static const Map<String, CloudyControlSize> _answeredControlSizes = {
+    'switch': (width: 63, height: 28),
+    'slider': (width: null, height: 34),
+  };
+
   // Holds the app's first frame until the probe answers, so a glass-capable
   // device never shows a frame of the tonal fallback first.
-  _FirstFrameHold? _hold;
+  CloudyFirstFrameHold? _hold;
 
   static CloudyGlassSupport? _instance;
 
@@ -82,7 +138,34 @@ final class CloudyGlassSupport extends ChangeNotifier
   static CloudyGlassSupport get instance =>
       _instance ??= CloudyGlassSupport._();
 
-  /// Drops the probed state, so the next [instance] probes afresh.
+  /// Answers [instance] with [available] and [reduceTransparency] in place
+  /// of the platform's probe, for a widget test: no channel call, no
+  /// first-frame hold and no timer start. As the probe, it answers on iOS
+  /// only: under any other platform [available] and [value] read false
+  /// whatever it was given. Apple's controls lay out at the sizes Apple gives
+  /// them on iOS 27. Call it before the widgets mount, and [debugReset] after
+  /// the test:
+  ///
+  /// ```dart
+  /// setUp(() => CloudyGlassSupport.debugOverride(available: false));
+  /// tearDown(CloudyGlassSupport.debugReset);
+  /// ```
+  @visibleForTesting
+  static void debugOverride({
+    required bool available,
+    bool reduceTransparency = false,
+  }) {
+    final probed = _instance;
+    probed?._hold?.release();
+    unawaited(probed?._subscription?.cancel());
+    _instance = CloudyGlassSupport._answered(
+      available: available,
+      reduceTransparency: reduceTransparency,
+    );
+  }
+
+  /// Drops the probed or overridden state, so the next [instance] probes
+  /// afresh.
   ///
   /// Completes once the flag's stream subscription has cancelled, so a test
   /// awaiting it can remove the channel's fake afterwards.
@@ -104,17 +187,18 @@ final class CloudyGlassSupport extends ChangeNotifier
 
   bool _available = false;
   bool _reduceTransparency = false;
+  final Map<String, CloudyControlSize> _controlSizes = {};
   // Held for the process, the OS flag outliving every host; debugReset
   // cancels it.
   // ignore: cancel_subscriptions
   StreamSubscription<Object?>? _subscription;
 
   @override
-  bool get value => _available && !_reduceTransparency;
+  bool get value => available && !_reduceTransparency;
 
   /// Whether the OS ships Liquid Glass (iOS 26+), whatever Reduce
   /// Transparency says: Apple's own bars stay native and handle it themselves.
-  bool get available => _available;
+  bool get available => _available && _iOS;
 
   Future<void> _probe() async {
     final Object? reply;
@@ -135,9 +219,14 @@ final class CloudyGlassSupport extends ChangeNotifier
       }:
         _available = available;
         _reduceTransparency = reduce;
+        if (reply case {'controls': final Object? controls}) {
+          _seedControlSizes(controls);
+        }
       default:
         _report(
-          FormatException('glassSupport replied ${reply.runtimeType}: $reply'),
+          FormatException(
+            'glassSupport replied ${reply.runtimeType}: ${cloudyRepr(reply)}',
+          ),
           StackTrace.current,
           'while reading the native glass support reply; the glass surfaces '
           'stay tonal',
@@ -150,7 +239,7 @@ final class CloudyGlassSupport extends ChangeNotifier
       (flag) {
         if (flag is! bool) {
           _report(
-            FormatException('reduce_transparency sent $flag'),
+            FormatException('reduce_transparency sent ${cloudyRepr(flag)}'),
             StackTrace.current,
             'while reading a Reduce Transparency change; the last flag stays',
           );
@@ -166,6 +255,30 @@ final class CloudyGlassSupport extends ChangeNotifier
         'while listening for Reduce Transparency; the last flag stays',
       ),
     );
+  }
+
+  // Native measures each kind of control once at launch, so the first view
+  // of a kind, mounted on any later frame, lays out at Apple's size.
+  void _seedControlSizes(Object? raw) {
+    final sizes = <String, CloudyControlSize>{
+      if (raw is Map<Object?, Object?>)
+        for (final MapEntry(:key, :value) in raw.entries)
+          if ((key, cloudyControlSize(value)) case (
+            final String kind,
+            final size?,
+          ))
+            kind: size,
+    };
+    if (raw is! Map<Object?, Object?> || sizes.length != raw.length) {
+      _report(
+        FormatException('glassSupport sent controls ${cloudyRepr(raw)}'),
+        StackTrace.current,
+        "while reading the native controls' sizes; each control lays out at "
+        'its own report',
+      );
+      return;
+    }
+    _controlSizes.addAll(sizes);
   }
 
   static void _report(Object error, StackTrace stack, String context) {
@@ -585,12 +698,12 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
 
   // Holds the first frame until this host's native view exists, so the first
   // frame on glass never shows its panes bare.
-  _FirstFrameHold? _viewHold;
+  CloudyFirstFrameHold? _viewHold;
 
   void _holdForView() {
     if (!_glass || _channel != null || _viewHold != null) return;
     if (WidgetsBinding.instance.firstFrameRasterized) return;
-    _viewHold = _FirstFrameHold();
+    _viewHold = CloudyFirstFrameHold();
   }
 
   void _releaseViewHold() {

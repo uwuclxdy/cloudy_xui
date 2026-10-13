@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
+import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -296,6 +297,12 @@ void main() {
   testWidgets('the labelled row carries the 44px floor on iOS and Android', (
     tester,
   ) async {
+    // The drawn toggle: on iOS the probe answers no Liquid Glass, so the
+    // native switch stays out.
+    await CloudyGlassSupport.debugReset();
+    GlassNative(tester)
+      ..support = {'available': false, 'reduceTransparency': false}
+      ..install();
     final handle = tester.ensureSemantics();
     // A failing assertion must not leak the override into the tests after it.
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

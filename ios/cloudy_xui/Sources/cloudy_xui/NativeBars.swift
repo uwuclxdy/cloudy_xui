@@ -158,7 +158,9 @@ class BarHost: NSObject, FlutterPlatformView {
   }
 }
 
-final class BarViewFactory: NSObject, FlutterPlatformViewFactory {
+/// Hands each platform view its id, its creation params and the messenger
+/// its channel rides: the bars' and the controls' views.
+final class ChannelViewFactory: NSObject, FlutterPlatformViewFactory {
   private let messenger: FlutterBinaryMessenger
   private let make: (Int64, Any?, FlutterBinaryMessenger) -> FlutterPlatformView
 

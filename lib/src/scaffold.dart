@@ -115,7 +115,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
         extents: _extents,
         child: Builder(
           builder: (context) {
-            final native = cloudyNativeBars();
+            final native = cloudyNativeApple();
             final inset = MediaQuery.paddingOf(context);
             // How far each bar reaches into the screen, the OS inset included:
             // Apple's bars as they report it, the package's from its own sizes.

@@ -1,0 +1,248 @@
+// The iOS 26+ native controls' Flutter side (cloudy's ruling, 2026-10-13): on
+// iOS with Liquid Glass, CloudyToggle, CloudySlider and a setting row's switch
+// are Apple's UISwitch / UISlider in a `cloudy_xui/control` platform view,
+// fed as data; everywhere else they stay the package's own.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/glass_native.dart';
+
+const _control = 'cloudy_xui/control';
+
+final Finder _track = find.byKey(const ValueKey('cloudyToggleTrack'));
+
+Widget _app(Widget child, {Brightness brightness = Brightness.dark}) {
+  return MaterialApp(
+    theme: buildCloudyTheme(brightness: brightness),
+    home: Center(child: child),
+  );
+}
+
+/// Every `cloudy_xui/control` view Dart asked the platform to create.
+int _created(GlassNative native) => native.viewCalls
+    .where(
+      (c) =>
+          c.method == 'create' &&
+          (c.arguments as Map<Object?, Object?>)['viewType'] == _control,
+    )
+    .length;
+
+void main() {
+  setUp(CloudyGlassSupport.debugReset);
+  tearDown(CloudyGlassSupport.debugReset);
+
+  group('CloudyToggle', () {
+    testWidgets(
+      "iOS with Liquid Glass: Apple's switch, fed the toggle as data",
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(
+          _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        );
+        await tester.pumpAndSettle();
+        expect(_created(native), 1);
+        final params = native.bar(_control);
+        expect(params, containsPair('kind', 'switch'));
+        expect(params, containsPair('value', true));
+        expect(params, containsPair('enabled', true));
+        expect(params, containsPair('label', 'Wi-Fi'));
+        // Her pick: the on-track takes the accent, not Apple's green.
+        expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
+        expect(_track, findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets('Reduce Transparency on keeps the native switch', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)
+        ..support = {'available': true, 'reduceTransparency': true}
+        ..install();
+      await tester.pumpWidget(
+        _app(CloudyToggle(value: false, onChanged: (_) {}, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      expect(_track, findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS without Liquid Glass keeps the drawn switch', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)
+        ..support = {'available': false, 'reduceTransparency': false}
+        ..install();
+      await tester.pumpWidget(
+        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 0);
+      expect(_track, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('every other platform keeps the drawn switch', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(
+        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 0);
+      expect(find.byType(UiKitView), findsNothing);
+      expect(_track, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets(
+      'a new value and a theme switch reach the live view, never a new one',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        Widget toggle({required bool value, required Brightness brightness}) =>
+            _app(
+              CloudyToggle(value: value, onChanged: (_) {}, label: 'Wi-Fi'),
+              brightness: brightness,
+            );
+        await tester.pumpWidget(
+          toggle(value: true, brightness: Brightness.dark),
+        );
+        await tester.pumpAndSettle();
+        expect(_created(native), 1);
+        await tester.pumpWidget(
+          toggle(value: false, brightness: Brightness.dark),
+        );
+        await tester.pumpAndSettle();
+        expect(native.bar(_control), containsPair('value', false));
+        await tester.pumpWidget(
+          toggle(value: false, brightness: Brightness.light),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          native.bar(_control),
+          containsPair('tint', cloudyLatte.accent.toARGB32()),
+        );
+        expect(_created(native), 1);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets("the user's flip on Apple's switch calls onChanged once", (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      final heard = <bool>[];
+      await tester.pumpWidget(
+        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      await native.barEvent(_control, 'changed', {'value': false});
+      await tester.pump();
+      expect(heard, [false]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('onChanged null disables the native switch', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(
+        _app(const CloudyToggle(value: true, onChanged: null, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      expect(native.bar(_control), containsPair('enabled', false));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
+
+  group('CloudySlider', () {
+    Widget slider(ValueChanged<double> onChanged) => _app(
+      SizedBox(
+        width: 300,
+        child: CloudySlider(value: 30, onChanged: onChanged),
+      ),
+    );
+
+    testWidgets(
+      "iOS with Liquid Glass: Apple's slider, fed the range and the accent",
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(slider((_) {}));
+        await tester.pumpAndSettle();
+        expect(_created(native), 1);
+        final params = native.bar(_control);
+        expect(params, containsPair('kind', 'slider'));
+        expect(params, containsPair('value', 30.0));
+        expect(params, containsPair('min', 0.0));
+        expect(params, containsPair('max', 100.0));
+        expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets("a drag on Apple's slider reaches onChanged", (tester) async {
+      final native = GlassNative(tester)..install();
+      final heard = <double>[];
+      await tester.pumpWidget(slider(heard.add));
+      await tester.pumpAndSettle();
+      await native.barEvent(_control, 'changed', {'value': 41.5});
+      await native.barEvent(_control, 'changed', {'value': 57.25});
+      await tester.pump();
+      expect(heard, [41.5, 57.25]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('every other platform keeps the drawn slider', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(slider((_) {}));
+      await tester.pumpAndSettle();
+      expect(_created(native), 0);
+      expect(find.byType(UiKitView), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
+
+  group('CloudySettingRow', () {
+    Widget row(ValueChanged<bool>? onChanged) => _app(
+      SizedBox(
+        width: 480,
+        child: CloudySettingsCard(
+          rows: [
+            CloudySettingRow(
+              label: 'Notifications',
+              value: true,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    testWidgets("iOS with Liquid Glass: the row shows Apple's switch", (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(row((_) {}));
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      expect(native.bar(_control), containsPair('kind', 'switch'));
+      expect(native.bar(_control), containsPair('value', true));
+      expect(_track, findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets(
+      "a tap on the row's label flips Apple's switch through onChanged",
+      (tester) async {
+        GlassNative(tester).install();
+        final heard = <bool>[];
+        await tester.pumpWidget(row(heard.add));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Notifications'));
+        await tester.pump();
+        expect(heard, [false]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets('a disabled row disables the native switch', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(row(null));
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      expect(native.bar(_control), containsPair('enabled', false));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
+}

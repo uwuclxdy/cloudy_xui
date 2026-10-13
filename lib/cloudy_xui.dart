@@ -36,6 +36,7 @@ export 'src/disclosure.dart' show CloudyDisclosure;
 export 'src/empty_state.dart' show CloudyEmptyState;
 export 'src/field.dart' show CloudyField;
 export 'src/filter_bar.dart' show CloudyFilter, CloudyFilterBar;
+export 'src/glass.dart' show CloudyGlassSupport;
 export 'src/hit_area.dart' show CloudyHitAreaRouter;
 export 'src/icon.dart' show CloudyIcon, CloudyIconSize, CloudyIcons;
 export 'src/icon_tile.dart' show CloudyIconTile, CloudyIconTileVariant;
