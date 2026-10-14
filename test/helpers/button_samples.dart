@@ -38,7 +38,7 @@ CloudyButton cloudyButtonSample({
     return CloudyButton(
       onPressed: onPressed,
       loading: loading,
-      icon: const CloudyIcon(CloudyIcons.settings),
+      icon: CloudyIcons.settings,
       semanticLabel: 'Settings',
       focusNode: focusNode,
       autofocus: autofocus,

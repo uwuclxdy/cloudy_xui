@@ -81,6 +81,70 @@ bool _extent(double v) => v >= 0 && v.isFinite;
 Map<String, CloudyControlSize> get cloudyControlSizes =>
     CloudyGlassSupport.instance._controlSizes;
 
+/// The button's metrics as native's probe measured them on the iOS 27.0
+/// simulator (iPhone 18 Pro), to the thousandth of a point: for each of
+/// Apple's sizes the title font and each shape's extent, its width less the
+/// title. An answered probe ([CloudyGlassSupport.debugOverride]) and the
+/// tests' fake native seed it. Internal.
+const Map<String, Object?> cloudyMeasuredButtonMetrics = {
+  'small': {
+    'font': 12.0,
+    'title': {'width': 20.239, 'height': 25.333},
+    'glyphTitle': {'width': 48.239, 'height': 30.0},
+    'spinnerTitle': {'width': 46.239, 'height': 28.0},
+    'glyph': {'width': 40.0, 'height': 40.0},
+  },
+  'medium': {
+    'font': 14.0,
+    'title': {'width': 24.168, 'height': 32.0},
+    'glyphTitle': {'width': 52.168, 'height': 34.0},
+    'spinnerTitle': {'width': 52.502, 'height': 34.333},
+    'glyph': {'width': 44.0, 'height': 44.0},
+  },
+  'large': {
+    'font': 16.0,
+    'title': {'width': 40.097, 'height': 50.667},
+    'glyphTitle': {'width': 68.097, 'height': 50.667},
+    'spinnerTitle': {'width': 68.430, 'height': 50.667},
+    'glyph': {'width': 60.0, 'height': 60.0},
+  },
+};
+
+/// What native measured at launch, inside the probe's reply, and again after
+/// each change of the user's text size, for each kind of control whose size
+/// follows its content (`button`): a tree of named extents in points, which
+/// that kind reads to derive each view's size before the view reports its
+/// own, on whatever frame the view mounts. Kept with the probe state, so
+/// [CloudyGlassSupport.debugReset] drops it. Internal.
+Map<String, Object?> get cloudyControlMetrics =>
+    CloudyGlassSupport.instance._controlMetrics;
+
+// The button's metrics: each of Apple's three sizes, and only those, holds
+// the title font and every shape the button takes.
+bool _buttonMetrics(Object? node) =>
+    node is Map<Object?, Object?> &&
+    node.length == 3 &&
+    const ['small', 'medium', 'large'].every((size) => _buttonSize(node[size]));
+
+bool _buttonSize(Object? node) =>
+    node is Map<Object?, Object?> &&
+    node['font'] is double &&
+    const [
+      'title',
+      'glyphTitle',
+      'spinnerTitle',
+      'glyph',
+    ].every((shape) => cloudyControlSize(node[shape])?.width != null);
+
+// A metrics tree: string keys down to finite, non-negative extents.
+bool _metricsTree(Object? node) => switch (node) {
+  final double v => _extent(v),
+  final Map<Object?, Object?> map =>
+    map.isNotEmpty &&
+        map.entries.every((e) => e.key is String && _metricsTree(e.value)),
+  _ => false,
+};
+
 /// [value], a payload native sent, as error text cannot misread it: strings
 /// quoted and escaped, maps and lists spelled out. Internal.
 String cloudyRepr(Object? value) => switch (value) {
@@ -116,6 +180,7 @@ final class CloudyGlassSupport extends ChangeNotifier
     _available = available;
     _reduceTransparency = reduceTransparency;
     _controlSizes.addAll(_answeredControlSizes);
+    _controlMetrics.addAll(_answeredControlMetrics);
   }
 
   // No native measures the controls in a test, so an answered probe seeds
@@ -124,6 +189,10 @@ final class CloudyGlassSupport extends ChangeNotifier
   static const Map<String, CloudyControlSize> _answeredControlSizes = {
     'switch': (width: 63, height: 28),
     'slider': (width: null, height: 34),
+  };
+
+  static const Map<String, Object?> _answeredControlMetrics = {
+    'button': cloudyMeasuredButtonMetrics,
   };
 
   // Holds the app's first frame until the probe answers, so a glass-capable
@@ -172,6 +241,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   @visibleForTesting
   static Future<void> debugReset() async {
     _instance?._hold?.release();
+    _channel.setMethodCallHandler(null);
     final subscription = _instance?._subscription;
     _instance = null;
     await subscription?.cancel();
@@ -188,6 +258,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   bool _available = false;
   bool _reduceTransparency = false;
   final Map<String, CloudyControlSize> _controlSizes = {};
+  final Map<String, Object?> _controlMetrics = {};
   // Held for the process, the OS flag outliving every host; debugReset
   // cancels it.
   // ignore: cancel_subscriptions
@@ -222,6 +293,9 @@ final class CloudyGlassSupport extends ChangeNotifier
         if (reply case {'controls': final Object? controls}) {
           _seedControlSizes(controls);
         }
+        if (available) {
+          _seedControlMetrics(reply['metrics'], 'glassSupport sent metrics');
+        }
       default:
         _report(
           FormatException(
@@ -235,6 +309,7 @@ final class CloudyGlassSupport extends ChangeNotifier
     }
     if (!_available) return;
     notifyListeners();
+    _channel.setMethodCallHandler(_onNative);
     _subscription = _transparency.receiveBroadcastStream().listen(
       (flag) {
         if (flag is! bool) {
@@ -279,6 +354,36 @@ final class CloudyGlassSupport extends ChangeNotifier
       return;
     }
     _controlSizes.addAll(sizes);
+  }
+
+  // Native measures the button inside the probe, so a button mounting on any
+  // later frame lays out at its own content's size; native's iOS 26+ reply
+  // always carries it, and native sends it again when the user's text size
+  // changes.
+  void _seedControlMetrics(Object? raw, String sent) {
+    if (raw is! Map<Object?, Object?> ||
+        !_metricsTree(raw) ||
+        !_buttonMetrics(raw['button'])) {
+      _report(
+        FormatException('$sent ${cloudyRepr(raw)}'),
+        StackTrace.current,
+        "while reading the native controls' metrics; each button lays out at "
+        'its own report',
+      );
+      return;
+    }
+    _controlMetrics.addAll(raw.cast<String, Object?>());
+  }
+
+  // What native sends unasked: the button's metrics again after a text size
+  // change, so a button mounting or changing after it lays out at the new
+  // size.
+  Future<Object?> _onNative(MethodCall call) async {
+    if (call.method != 'metrics') {
+      throw MissingPluginException('no glass support method ${call.method}');
+    }
+    _seedControlMetrics(call.arguments, 'metrics sent');
+    return null;
   }
 
   static void _report(Object error, StackTrace stack, String context) {

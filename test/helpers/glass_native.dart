@@ -13,6 +13,12 @@ const _support = MethodChannel('cloudy_xui');
 const _transparency = EventChannel('cloudy_xui/reduce_transparency');
 const _codec = StandardMethodCodec();
 
+/// The glass hosts' native views; Apple's own controls (a CloudyButton on
+/// iOS 26+) ride their own `cloudy_xui/control` views beside them.
+final Finder glassViews = find.byWidgetPredicate(
+  (w) => w is UiKitView && w.viewType == 'cloudy_xui/glass',
+);
+
 /// Every fake native channel one test drives, with what each one heard.
 class GlassNative {
   /// Constructs the fakes for one test.
@@ -27,6 +33,16 @@ class GlassNative {
     'available': true,
     'reduceTransparency': false,
   };
+
+  /// The button's metrics the probe's reply carries under `metrics`, as the
+  /// real native's does on iOS 26+: what the iOS 27.0 simulator measured.
+  /// Null leaves `metrics` out of the reply.
+  Object? buttonMetrics = measuredButtonMetrics;
+
+  /// The button's metrics as the iOS 27.0 simulator measured them, to the
+  /// thousandth of a point: the package's one copy.
+  static const Map<String, Object?> measuredButtonMetrics =
+      cloudyMeasuredButtonMetrics;
 
   /// Every call the support channel heard.
   final supportCalls = <MethodCall>[];
@@ -75,7 +91,13 @@ class GlassNative {
     _messenger.setMockMethodCallHandler(_support, (call) async {
       supportCalls.add(call);
       if (supportGate case final gate?) await gate.future;
-      return call.method == 'glassSupport' ? support : null;
+      return switch (call.method) {
+        'glassSupport' => {
+          ...support,
+          if (buttonMetrics case final metrics?) 'metrics': {'button': metrics},
+        },
+        _ => null,
+      };
     });
     _messenger.setMockStreamHandler(
       _transparency,

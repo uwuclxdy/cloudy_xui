@@ -438,7 +438,7 @@ void main() {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
       await _open(tester);
-      expect(find.byType(UiKitView), findsOneWidget);
+      expect(glassViews, findsOneWidget);
       final pane = (native.setPanes.last['panes']! as List).single as Map;
       expect(pane['shape'], 'radius');
       expect(pane['radius'], 34.0);
@@ -537,10 +537,17 @@ void main() {
   ]) {
     testWidgets('the route is named as Material names a dialog '
         '(${platform.name})', (tester) async {
-      if (apple) GlassNative(tester).install();
+      final native = apple ? (GlassNative(tester)..install()) : null;
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
-      await _open(tester);
+      if (platform == TargetPlatform.iOS) {
+        // On iOS 26+ the opener is Apple's button, pressed from native.
+        await tester.pumpAndSettle();
+        await native!.barEvent('cloudy_xui/control', 'pressed');
+        await tester.pumpAndSettle();
+      } else {
+        await _open(tester);
+      }
       expect(
         tester.getSemantics(find.byKey(_panel)),
         apple

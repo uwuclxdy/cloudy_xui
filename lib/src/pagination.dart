@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -75,35 +76,52 @@ class CloudyPagination extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final count = pageCount;
-    final strip = SingleChildScrollView(
-      key: const ValueKey('cloudyPaginationStrip'),
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: CloudySpace.s2,
-        children: [
-          CloudyButton(
-            key: const ValueKey('cloudyPagePrev'),
-            size: CloudyButtonSize.sm,
-            icon: const CloudyIcon(CloudyIcons.chevronLeft),
-            semanticLabel: 'Previous page',
-            onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
-          ),
-          for (var n = 1; n <= count; n++)
-            _PageButton(
-              key: ValueKey(('cloudyPage', n)),
-              page: n,
-              current: n == page,
-              onPressed: () => onPageChanged(n),
+    // On iOS 26+ every button in the strip is Apple's (cloudy's pick,
+    // 2026-10-14, "all native"): prev and next at its `.medium`, the current
+    // page the fill tier and selected for VoiceOver, the rest primary.
+    final strip = CloudyNativeSwitchover(
+      builder: (context, {required native}) => SingleChildScrollView(
+        key: const ValueKey('cloudyPaginationStrip'),
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: CloudySpace.s2,
+          children: [
+            CloudyButton(
+              key: const ValueKey('cloudyPagePrev'),
+              size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
+              icon: CloudyIcons.chevronLeft,
+              semanticLabel: 'Previous page',
+              onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
             ),
-          CloudyButton(
-            key: const ValueKey('cloudyPageNext'),
-            size: CloudyButtonSize.sm,
-            icon: const CloudyIcon(CloudyIcons.chevronRight),
-            semanticLabel: 'Next page',
-            onPressed: page < count ? () => onPageChanged(page + 1) : null,
-          ),
-        ],
+            for (var n = 1; n <= count; n++)
+              if (native)
+                CloudySelectableButton(
+                  key: ValueKey(('cloudyPage', n)),
+                  selected: n == page,
+                  label: '$n',
+                  semanticLabel: 'Page $n',
+                  variant: n == page
+                      ? CloudyButtonVariant.fill
+                      : CloudyButtonVariant.primary,
+                  onPressed: () => onPageChanged(n),
+                )
+              else
+                _PageButton(
+                  key: ValueKey(('cloudyPage', n)),
+                  page: n,
+                  current: n == page,
+                  onPressed: () => onPageChanged(n),
+                ),
+            CloudyButton(
+              key: const ValueKey('cloudyPageNext'),
+              size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
+              icon: CloudyIcons.chevronRight,
+              semanticLabel: 'Next page',
+              onPressed: page < count ? () => onPageChanged(page + 1) : null,
+            ),
+          ],
+        ),
       ),
     );
     final row = _PagerRow(

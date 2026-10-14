@@ -5,11 +5,21 @@
 // .btn-icon (36 wide at the size's height; 44 x 44 coarse). Every colour,
 // radius, height and duration comes from the token table; a color-mix the web
 // writes is computed with the same alphaBlend / withValues route CloudyMix
-// uses, never a raw hex.
+// uses, never a raw hex. On iOS 26+ the button is Apple's UIButton
+// (native_control.dart), each tier its own glass (cloudy's ruling,
+// 2026-10-13, "4 distinct"), at Apple's own size with no tap floor (her
+// ruling, 2026-10-14, "Apple's size, no floor").
+import 'dart:async';
+
+import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The web button variants. `.btn-ghost` is retired on the web, so it has no
@@ -32,15 +42,17 @@ enum CloudyButtonVariant {
 /// The control ladder. On iOS and Android every size collapses to the 44px
 /// tap floor (the web's coarse-pointer block); padding and type size still
 /// separate them. The icon form keeps its 36 width at every size and takes
-/// the size's height, as `.btn.btn-icon.btn-sm` does (36 x 30).
+/// the size's height, as `.btn.btn-icon.btn-sm` does (36 x 30). On iOS 26+
+/// each size is Apple's (`.small`, `.medium`, `.large`) at the box UIKit
+/// draws, under the floor included.
 enum CloudyButtonSize {
-  /// `.btn-sm`: 30px.
+  /// `.btn-sm`: 30px; Apple's `.small`.
   sm,
 
-  /// `.btn`: 36px, the default.
+  /// `.btn`: 36px, the default; Apple's `.medium`.
   md,
 
-  /// `.btn-lg`: 44px, the tap floor.
+  /// `.btn-lg`: 44px, the tap floor; Apple's `.large`.
   lg,
 }
 
@@ -276,9 +288,10 @@ class CloudyButton extends StatefulWidget {
   /// `.btn-icon` width (36) and takes this height.
   final CloudyButtonSize size;
 
-  /// An optional leading icon (14px, inherits the label colour). The only
-  /// content of the icon-only form (15px).
-  final Widget? icon;
+  /// An optional leading glyph (14px, inherits the label colour). The only
+  /// content of the icon-only form (15px). On iOS 26+ Apple's button draws
+  /// it as the native bars do.
+  final CloudyIcons? icon;
 
   /// The semantics label. Defaults to [label]; required for the icon-only form.
   final String? semanticLabel;
@@ -296,6 +309,26 @@ class CloudyButton extends StatefulWidget {
 
   @override
   State<CloudyButton> createState() => _CloudyButtonState();
+}
+
+/// A [CloudyButton] that is one of a group, which knows whether it is the
+/// group's selected one (a pager's current page): on iOS 26+ Apple's button
+/// carries VoiceOver's selected trait. Internal: a family builds it, so an
+/// app's own button never reaches native as selected.
+class CloudySelectableButton extends CloudyButton {
+  /// Constructs a selectable button.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudySelectableButton({
+    required this.selected,
+    required super.onPressed,
+    super.key,
+    super.label,
+    super.variant,
+    super.semanticLabel,
+  });
+
+  /// Whether this button is its group's selected one.
+  final bool selected;
 }
 
 class _CloudyButtonState extends State<CloudyButton> {
@@ -384,7 +417,13 @@ class _CloudyButtonState extends State<CloudyButton> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyNativeSwitchover(
+    builder: (context, {required native}) => native
+        ? _AppleButton(button: widget, focusNode: _focusNode)
+        : _drawn(context),
+  );
+
+  Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final brightness = Theme.of(context).brightness;
     final height = _height(context);
@@ -474,7 +513,170 @@ class _CloudyButtonState extends State<CloudyButton> {
   Widget _icon(Color color, double size) {
     return IconTheme(
       data: IconThemeData(color: color, size: size),
-      child: SizedBox(width: size, height: size, child: widget.icon),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CloudyIcon(widget.icon!),
+      ),
+    );
+  }
+}
+
+/// The button on iOS 26+: Apple's UIButton takes its own touches and is its
+/// own screen-reader element; the button keeps its place in the focus order
+/// and the keys the drawn one answers, the ring drawn around what UIKit
+/// draws.
+class _AppleButton extends StatefulWidget {
+  /// Constructs the native button.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AppleButton({required this.button, required this.focusNode});
+
+  final CloudyButton button;
+  final FocusNode focusNode;
+
+  @override
+  State<_AppleButton> createState() => _AppleButtonState();
+}
+
+class _AppleButtonState extends State<_AppleButton> {
+  // Holds the app's first frame while the glyph renders, so the first frame
+  // never shows the button without it.
+  CloudyFirstFrameHold? _hold;
+  // What native shows: the newest glyph rendered, or none. Once the view is
+  // live ([_live]) a new icon still rendering keeps what it shows, so the
+  // view stays; before it, [_icon] alone holds the shape while the first
+  // glyph renders. [_failed]: the icon's glyph failed, so the button shows
+  // no glyph and an icon-only one its name as the title.
+  CloudyIcons? _icon;
+  Uint8List? _glyph;
+  bool _failed = false;
+  bool _live = false;
+
+  bool get _enabled =>
+      widget.button.onPressed != null && !widget.button.loading;
+
+  // The press container tracks its own ring on the drawn path.
+  bool get _focused =>
+      widget.focusNode.hasFocus &&
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+    _syncGlyph();
+    _loadGlyph();
+  }
+
+  @override
+  void didUpdateWidget(_AppleButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.button.icon == oldWidget.button.icon) return;
+    _syncGlyph();
+    _loadGlyph();
+  }
+
+  @override
+  void dispose() {
+    _hold?.release();
+    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
+    super.dispose();
+  }
+
+  void _handleHighlightMode(FocusHighlightMode mode) {
+    if (mounted) setState(() {});
+  }
+
+  void _loadGlyph() {
+    final icon = widget.button.icon;
+    if (icon == null || cloudyBarGlyphSettled(icon)) return;
+    if (!WidgetsBinding.instance.firstFrameRasterized) {
+      _hold ??= CloudyFirstFrameHold();
+    }
+    // A glyph that fails to render is reported there; the button then
+    // shows its name instead.
+    unawaited(
+      cloudyBarGlyphs([icon]).then((_) {
+        _hold?.release();
+        _hold = null;
+        if (mounted) setState(_syncGlyph);
+      }),
+    );
+  }
+
+  void _syncGlyph() {
+    final icon = widget.button.icon;
+    final glyph = icon == null ? null : cloudyBarGlyph(icon);
+    if (icon == null || glyph != null || cloudyBarGlyphSettled(icon)) {
+      _failed = icon != null && glyph == null;
+      _icon = _failed ? null : icon;
+      _glyph = glyph;
+    } else if (!_live) {
+      _icon = icon;
+    }
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    widget.button.onPressed!();
+    return KeyEventResult.handled;
+  }
+
+  CloudyNativeButton _kind() {
+    final button = widget.button;
+    return CloudyNativeButton(
+      style: button.variant.name,
+      size: switch (button.size) {
+        CloudyButtonSize.sm => 'small',
+        CloudyButtonSize.md => 'medium',
+        CloudyButtonSize.lg => 'large',
+      },
+      title: button.label ?? (_failed ? button.semanticLabel : null),
+      label: button.semanticLabel ?? button.label ?? '',
+      icon: _icon,
+      glyph: _glyph,
+      enabled: button.onPressed != null,
+      loading: button.loading,
+      selected: button is CloudySelectableButton && button.selected,
+      // The light theme's deeper sapphire in both themes (cloudy's ruling,
+      // 2026-10-14): Apple's white title on the dark theme's accent measured
+      // 2.06:1 on the iOS 27.0 simulator.
+      tint: button.variant == CloudyButtonVariant.fill
+          ? cloudyLatte.accentHover
+          : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final button = widget.button;
+    final kind = _kind();
+    final Widget child;
+    if (kind.icon != null && kind.glyph == null) {
+      // The glyph renders first; the box already holds the button's size.
+      final size = kind.measuredSize;
+      child = SizedBox(width: size?.width ?? 0, height: size?.height ?? 0);
+    } else {
+      _live = true;
+      child = CloudyNativeControl<Never>(
+        kind: kind,
+        onChanged: null,
+        onPressed: _enabled ? button.onPressed : null,
+        focused: _focused,
+      );
+    }
+    return Focus(
+      focusNode: widget.focusNode,
+      autofocus: button.autofocus,
+      canRequestFocus: _enabled,
+      includeSemantics: false,
+      onFocusChange: (_) => setState(() {}),
+      onKeyEvent: _onKeyEvent,
+      child: child,
     );
   }
 }

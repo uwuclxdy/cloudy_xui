@@ -35,39 +35,77 @@ const double _glyphPoints = 20;
 const double _glyphScale = 3;
 
 final Map<CloudyIcons, Uint8List> _glyphs = {};
-final Map<CloudyIcons, Future<Uint8List>> _pending = {};
+final Map<CloudyIcons, Future<void>> _pending = {};
+// Glyphs whose render failed, reported once and never retried.
+final Set<CloudyIcons> _failed = {};
 
 /// [icon]'s template image, once [cloudyBarGlyphs] has rendered it.
 Uint8List? cloudyBarGlyph(CloudyIcons icon) => _glyphs[icon];
 
+/// Whether [icon]'s render is over: its image is there, or its render
+/// failed and was reported, and the control shows without it.
+bool cloudyBarGlyphSettled(CloudyIcons icon) =>
+    _glyphs.containsKey(icon) || _failed.contains(icon);
+
 /// Renders every glyph of [icons] not rendered yet: a black stroke on clear,
-/// 20pt at 3x, the sprite's own stroke scaled to the box.
+/// 20pt at 3x, the sprite's own stroke scaled to the box. Never fails: a
+/// render that throws is reported (library `cloudy_xui`, the glyph named)
+/// and settles without its image.
 Future<void> cloudyBarGlyphs(Iterable<CloudyIcons> icons) =>
     Future.wait([for (final icon in icons) _render(icon)]);
 
-Future<Uint8List> _render(CloudyIcons icon) {
-  final done = _glyphs[icon];
-  if (done != null) return SynchronousFuture(done);
+/// Stands in for the glyph renderer in a test. Internal.
+@visibleForTesting
+Future<Uint8List> Function(CloudyIcons icon)? debugCloudyGlyphRenderer;
+
+/// Drops every rendered, pending and failed glyph. Internal.
+@visibleForTesting
+void debugCloudyGlyphsReset() {
+  _glyphs.clear();
+  _pending.clear();
+  _failed.clear();
+}
+
+Future<void> _render(CloudyIcons icon) {
+  if (cloudyBarGlyphSettled(icon)) return SynchronousFuture(null);
   return _pending[icon] ??= () async {
-    const px = _glyphPoints * _glyphScale;
-    final recorder = ui.PictureRecorder();
-    const scale = px / 16;
-    final canvas = Canvas(recorder)..scale(scale, scale);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = cloudyIconStrokeWidth(px) / scale
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0xFF000000);
-    for (final path in cloudyIconPaths(icon)) {
-      canvas.drawPath(path, paint);
+    try {
+      _glyphs[icon] = await (debugCloudyGlyphRenderer ?? _draw)(icon);
+    } on Object catch (error, stack) {
+      _failed.add(icon);
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'cloudy_xui',
+          context: ErrorDescription(
+            'while rendering the ${icon.name} glyph for a native control; '
+            'the control shows without it',
+          ),
+        ),
+      );
+    } finally {
+      unawaited(_pending.remove(icon));
     }
-    final image = await recorder.endRecording().toImage(px.toInt(), px.toInt());
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final png = bytes!.buffer.asUint8List();
-    _glyphs[icon] = png;
-    unawaited(_pending.remove(icon));
-    return png;
   }();
+}
+
+Future<Uint8List> _draw(CloudyIcons icon) async {
+  const px = _glyphPoints * _glyphScale;
+  final recorder = ui.PictureRecorder();
+  const scale = px / 16;
+  final canvas = Canvas(recorder)..scale(scale, scale);
+  final paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = cloudyIconStrokeWidth(px) / scale
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = const Color(0xFF000000);
+  for (final path in cloudyIconPaths(icon)) {
+    canvas.drawPath(path, paint);
+  }
+  final image = await recorder.endRecording().toImage(px.toInt(), px.toInt());
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return bytes!.buffer.asUint8List();
 }

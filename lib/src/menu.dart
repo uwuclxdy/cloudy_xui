@@ -169,6 +169,8 @@ class _CloudyMenuState extends State<CloudyMenu>
     debugLabel: 'CloudyMenu',
   );
   final List<FocusNode> _rows = [];
+  // A native anchor (iOS 26+) takes the open state as its own.
+  final CloudyNativeChildren _natives = CloudyNativeChildren();
   bool _closing = false;
   bool _asked = false;
   bool _mounted = false;
@@ -220,6 +222,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   void dispose() {
     _clock.dispose();
     _wrapper.dispose();
+    _natives.dispose();
     for (final node in _rows) {
       node.dispose();
     }
@@ -502,7 +505,12 @@ class _CloudyMenuState extends State<CloudyMenu>
             overlayChildBuilder: _overlay,
             child: _AnchorSemantics(
               expanded: widget.open,
-              child: widget.anchor,
+              natives: _natives,
+              child: CloudyMergedAdditions(
+                natives: _natives,
+                expanded: widget.open,
+                child: widget.anchor,
+              ),
             ),
           ),
         ),
@@ -521,24 +529,32 @@ class _CloudyMenuState extends State<CloudyMenu>
 
 /// One semantics node for the anchor: its own label, role and actions, with
 /// the menu's state as its expanded flag (the web's `aria-expanded`, set on
-/// the open and on the close).
+/// the open and on the close). A native anchor is its own node, the state
+/// its expanded status.
 class _AnchorSemantics extends SingleChildRenderObjectWidget {
   /// Constructs the node.
   // ignore: unnecessary_type_name_in_constructor
-  const _AnchorSemantics({required this.expanded, required Widget super.child});
+  const _AnchorSemantics({
+    required this.expanded,
+    required this.natives,
+    required Widget super.child,
+  });
 
   final bool expanded;
+  final CloudyNativeChildren natives;
 
   @override
   _RenderAnchorSemantics createRenderObject(BuildContext context) =>
-      _RenderAnchorSemantics(expanded: expanded);
+      _RenderAnchorSemantics(expanded: expanded)..natives = natives;
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderAnchorSemantics renderObject,
   ) {
-    renderObject.expanded = expanded;
+    renderObject
+      ..expanded = expanded
+      ..natives = natives;
   }
 }
 
@@ -558,7 +574,7 @@ class _RenderAnchorSemantics extends RenderCloudyMergedControl {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config.isExpanded = _expanded;
+    if (mergesControl) config.isExpanded = _expanded;
   }
 
   @override

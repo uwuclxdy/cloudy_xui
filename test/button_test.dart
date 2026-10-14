@@ -122,7 +122,7 @@ void main() {
       _app(
         const CloudyButton(
           onPressed: _noop,
-          icon: Icon(Icons.settings),
+          icon: CloudyIcons.settings,
           semanticLabel: 'Settings',
         ),
       ),
@@ -330,7 +330,7 @@ void main() {
           CloudyButton(
             onPressed: _noop,
             size: size,
-            icon: const Icon(Icons.settings),
+            icon: CloudyIcons.settings,
             semanticLabel: 'Settings',
           ),
         ),
@@ -350,7 +350,7 @@ void main() {
             CloudyButton(
               onPressed: _noop,
               size: size,
-              icon: const Icon(Icons.settings),
+              icon: CloudyIcons.settings,
               semanticLabel: 'Settings',
             ),
           ),
@@ -491,7 +491,7 @@ void main() {
       tester,
       build: () => CloudyButton(
         onPressed: () => taps++,
-        icon: const Icon(Icons.settings),
+        icon: CloudyIcons.settings,
         semanticLabel: 'Settings',
       ),
       box: find.byType(CloudyButton),

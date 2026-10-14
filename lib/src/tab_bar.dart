@@ -23,6 +23,8 @@
 // the top bar's page-colour fade mirrored (cloudy's ruling, 2026-10-11): the
 // page colour along the bottom edge through the home indicator, clear just
 // above the capsule, so Apple's labels keep the ground their style assumes.
+import 'dart:async';
+
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
@@ -303,15 +305,19 @@ class _NativeTabBarState extends State<_NativeTabBar> {
   @override
   void didUpdateWidget(_NativeTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_icons.any((icon) => cloudyBarGlyph(icon) == null)) _loadGlyphs();
+    if (!_icons.every(cloudyBarGlyphSettled)) _loadGlyphs();
   }
 
   void _loadGlyphs() {
-    _glyphsReady = _icons.every((icon) => cloudyBarGlyph(icon) != null);
+    _glyphsReady = _icons.every(cloudyBarGlyphSettled);
     if (_glyphsReady) return;
-    cloudyBarGlyphs(_icons).then((_) {
-      if (mounted) setState(() => _glyphsReady = true);
-    }).ignore();
+    // A glyph that fails to render is reported there and its item shows
+    // without it.
+    unawaited(
+      cloudyBarGlyphs(_icons).then((_) {
+        if (mounted) setState(() => _glyphsReady = true);
+      }),
+    );
   }
 
   void _onEvent(String method, Object? arguments) {

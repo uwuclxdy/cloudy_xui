@@ -134,6 +134,22 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Opens through the opener as [platform] draws it: on iOS 26+ Apple's
+/// button, pressed from native; elsewhere the package's, tapped.
+Future<void> _openOn(
+  WidgetTester tester,
+  GlassNative? native,
+  TargetPlatform platform,
+) async {
+  if (platform != TargetPlatform.iOS) {
+    await _open(tester);
+    return;
+  }
+  await tester.pumpAndSettle();
+  await native!.barEvent('cloudy_xui/control', 'pressed');
+  await tester.pumpAndSettle();
+}
+
 Rect _rect(WidgetTester tester) => tester.getRect(find.byKey(_pane));
 
 /// A slow drag on the grabber: no fling, the sheet follows the finger past
@@ -1311,7 +1327,7 @@ void main() {
         final native = GlassNative(tester)..install();
         await tester.pumpWidget(_app(result: _Result()));
         await _open(tester);
-        expect(find.byType(UiKitView), findsOneWidget);
+        expect(glassViews, findsOneWidget);
         expect(find.byType(BackdropFilter), findsNothing);
         var pane = _sentPane(native);
         expect(pane['interactive'], isFalse);
@@ -1580,10 +1596,12 @@ void main() {
     testWidgets('the route is named as Material names a sheet '
         '(${platform.name})', (tester) async {
       _phone(tester);
-      if (platform != TargetPlatform.android) GlassNative(tester).install();
+      final native = platform == TargetPlatform.android
+          ? null
+          : (GlassNative(tester)..install());
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
+      await _openOn(tester, native, platform);
       expect(
         tester.getSemantics(find.byKey(const ValueKey('cloudySheetRoute'))),
         isSemantics(label: label, scopesRoute: true, namesRoute: true),

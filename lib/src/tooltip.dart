@@ -88,6 +88,8 @@ class _CloudyTooltipState extends State<CloudyTooltip>
   static const double _inset = 8;
 
   final OverlayPortalController _portal = OverlayPortalController();
+  // A native trigger (iOS 26+) takes the message as its own hint.
+  final CloudyNativeChildren _natives = CloudyNativeChildren();
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
@@ -108,6 +110,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
   void dispose() {
     _hoverTimer?.cancel();
     _clock.dispose();
+    _natives.dispose();
     super.dispose();
   }
 
@@ -286,6 +289,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
         overlayChildBuilder: _tip,
         child: _TooltipSemantics(
           tooltip: widget.message,
+          natives: _natives,
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
@@ -298,7 +302,11 @@ class _CloudyTooltipState extends State<CloudyTooltip>
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerDown: _onDown,
-                child: widget.child,
+                child: CloudyMergedAdditions(
+                  natives: _natives,
+                  hint: widget.message,
+                  child: widget.child,
+                ),
               ),
             ),
           ),
@@ -309,24 +317,32 @@ class _CloudyTooltipState extends State<CloudyTooltip>
 }
 
 /// One semantics node for the trigger: its own label, role and actions, with
-/// the tip as its description (the web's `aria-describedby`).
+/// the tip as its description (the web's `aria-describedby`). A native
+/// trigger is its own node, the tip its hint.
 class _TooltipSemantics extends SingleChildRenderObjectWidget {
   /// Constructs the node.
   // ignore: unnecessary_type_name_in_constructor
-  const _TooltipSemantics({required this.tooltip, required Widget super.child});
+  const _TooltipSemantics({
+    required this.tooltip,
+    required this.natives,
+    required Widget super.child,
+  });
 
   final String tooltip;
+  final CloudyNativeChildren natives;
 
   @override
   _RenderTooltipSemantics createRenderObject(BuildContext context) =>
-      _RenderTooltipSemantics(tooltip);
+      _RenderTooltipSemantics(tooltip)..natives = natives;
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderTooltipSemantics renderObject,
   ) {
-    renderObject.tooltip = tooltip;
+    renderObject
+      ..tooltip = tooltip
+      ..natives = natives;
   }
 }
 
@@ -346,7 +362,7 @@ class _RenderTooltipSemantics extends RenderCloudyMergedControl {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config.tooltip = _tooltip;
+    if (mergesControl) config.tooltip = _tooltip;
   }
 
   @override

@@ -801,15 +801,15 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(UiKitView), findsOneWidget);
+      expect(glassViews, findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
       native.transparency!.success(true);
       await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsNothing);
+      expect(glassViews, findsNothing);
       expect(find.byKey(_panel), findsOneWidget);
       native.transparency!.success(false);
       await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsOneWidget);
+      expect(glassViews, findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 

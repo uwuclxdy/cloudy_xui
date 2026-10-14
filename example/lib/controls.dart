@@ -1,5 +1,6 @@
-// The controls' screen: CloudyToggle, CloudySlider and a settings card's
-// switch rows in a scrolling list, the surface every control with an Apple
+// The controls' screen: CloudyButton in every tier, state, size and form, a
+// pager, then CloudyToggle, CloudySlider and a settings card's switch rows in
+// a scrolling list, the surface every control with an Apple
 // twin is checked on (Apple's own on iOS 26+, the package's elsewhere). Shown
 // when the launch config (see bars.dart: the environment plus `bars.env` in
 // the app's temp directory) sets CONTROLS=1. It picks the theme
@@ -63,6 +64,7 @@ class _ControlsPageState extends State<ControlsPage> {
   );
   late final List<bool> _rows = List.filled(controlSets, widget.on);
   String _receipt = 'none';
+  int _page = 1;
 
   // The simulator run reads it off the app's container; buffered, so a drag's
   // stream of changes never writes on the UI thread.
@@ -114,12 +116,90 @@ class _ControlsPageState extends State<ControlsPage> {
                 },
                 child: ListView(
                   padding: const EdgeInsets.all(CloudySpace.s5),
-                  children: [for (var i = 0; i < controlSets; i++) _set(i)],
+                  children: [
+                    _buttons(),
+                    for (var i = 0; i < controlSets; i++) _set(i),
+                  ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Every tier enabled and disabled, a loading one, the three sizes, the
+  /// icon forms and a pager.
+  Widget _buttons() {
+    CloudyButton tier(CloudyButtonVariant variant, {required bool enabled}) {
+      final name =
+          '${variant.name[0].toUpperCase()}${variant.name.substring(1)}';
+      return CloudyButton(
+        label: enabled ? name : '$name off',
+        variant: variant,
+        onPressed: enabled ? () => _hear('button ${variant.name}') : null,
+      );
+    }
+
+    Widget row(List<Widget> children) => Wrap(
+      spacing: CloudySpace.s2,
+      runSpacing: CloudySpace.s2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: CloudySpace.s3,
+        children: [
+          row([
+            for (final variant in CloudyButtonVariant.values)
+              tier(variant, enabled: true),
+          ]),
+          row([
+            for (final variant in CloudyButtonVariant.values)
+              tier(variant, enabled: false),
+          ]),
+          row([
+            for (final size in CloudyButtonSize.values)
+              CloudyButton(
+                label: 'Size ${size.name}',
+                size: size,
+                onPressed: () => _hear('button ${size.name}'),
+              ),
+          ]),
+          row([
+            CloudyButton(
+              label: 'Saving',
+              variant: CloudyButtonVariant.fill,
+              loading: true,
+              onPressed: () => _hear('button saving'),
+            ),
+            CloudyButton(
+              label: 'Copy',
+              icon: CloudyIcons.copy,
+              onPressed: () => _hear('button copy'),
+            ),
+            CloudyButton(
+              icon: CloudyIcons.settings,
+              semanticLabel: 'Settings',
+              onPressed: () => _hear('button settings'),
+            ),
+          ]),
+          CloudyPagination(
+            page: _page,
+            pageSize: 5,
+            total: 12,
+            noun: 'rows',
+            onPageChanged: (page) {
+              setState(() => _page = page);
+              _hear('page $page');
+            },
+          ),
+        ],
       ),
     );
   }

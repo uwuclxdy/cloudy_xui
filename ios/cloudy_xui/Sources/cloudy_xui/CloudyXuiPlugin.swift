@@ -3,11 +3,16 @@ import UIKit
 
 public class CloudyXuiPlugin: NSObject, FlutterPlugin {
   private static let transparency = ReduceTransparencyStream()
+  private var channel: FlutterMethodChannel?
+  private var sizeObserver: NSObjectProtocol?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "cloudy_xui", binaryMessenger: registrar.messenger())
     let instance = CloudyXuiPlugin()
+    instance.channel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
+    // The engine calls detachFromEngine(for:) only on what a plugin published.
+    registrar.publish(instance)
     FlutterEventChannel(
       name: "cloudy_xui/reduce_transparency", binaryMessenger: registrar.messenger()
     ).setStreamHandler(transparency)
@@ -28,6 +33,13 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
       }, withId: "cloudy_xui/control")
   }
 
+  // An engine going away (add-to-app, an engine group) drops its text-size
+  // watch.
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
+    sizeObserver = nil
+  }
+
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "glassSupport":
@@ -39,10 +51,27 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
         reply["available"] = true
         // Apple's controls go native only here.
         reply["controls"] = controlSizes()
+        reply["metrics"] = ["button": buttonMetrics()]
+        watchTextSize()
       }
       result(reply)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+extension CloudyXuiPlugin {
+  /// The user's text size grows every button's title: the button is measured
+  /// again and sent, so Dart's estimate for a button mounting or changing
+  /// after it follows.
+  @available(iOS 26.0, *)
+  fileprivate func watchTextSize() {
+    guard sizeObserver == nil else { return }
+    sizeObserver = NotificationCenter.default.addObserver(
+      forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.channel?.invokeMethod("metrics", arguments: ["button": buttonMetrics()])
     }
   }
 }

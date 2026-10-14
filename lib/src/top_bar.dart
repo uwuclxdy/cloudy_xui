@@ -14,6 +14,8 @@
 // line-soft bottom hairline, the title in `.logo-name`, the subtitle the
 // caption (`.prose figcaption`: `--t-2`, `--text-3`), the actions
 // `.navbar-actions`' 8px apart.
+import 'dart:async';
+
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/glass.dart';
@@ -163,7 +165,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
   @override
   void didUpdateWidget(_NativeTopBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_icons.any((icon) => cloudyBarGlyph(icon) == null)) _loadGlyphs();
+    if (!_icons.every(cloudyBarGlyphSettled)) _loadGlyphs();
   }
 
   @override
@@ -173,11 +175,15 @@ class _NativeTopBarState extends State<_NativeTopBar> {
   }
 
   void _loadGlyphs() {
-    _glyphsReady = _icons.every((icon) => cloudyBarGlyph(icon) != null);
+    _glyphsReady = _icons.every(cloudyBarGlyphSettled);
     if (_glyphsReady) return;
-    cloudyBarGlyphs(_icons).then((_) {
-      if (mounted) setState(() => _glyphsReady = true);
-    }).ignore();
+    // A glyph that fails to render is reported there and its item shows
+    // without it.
+    unawaited(
+      cloudyBarGlyphs(_icons).then((_) {
+        if (mounted) setState(() => _glyphsReady = true);
+      }),
+    );
   }
 
   Map<String, Object?> _item(CloudyBarItem item) => {
@@ -286,7 +292,7 @@ class _PackageTopBar extends StatelessWidget {
     return CloudyButton(
       variant: variant,
       label: icon == null ? item.label : null,
-      icon: icon == null ? null : CloudyIcon(icon),
+      icon: icon,
       semanticLabel: item.label,
       onPressed: item.onPressed,
     );
@@ -339,7 +345,7 @@ class _PackageTopBar extends StatelessWidget {
           : Center(
               widthFactor: 1,
               child: CloudyButton(
-                icon: const CloudyIcon(CloudyIcons.chevronLeft),
+                icon: CloudyIcons.chevronLeft,
                 semanticLabel: MaterialLocalizations.of(context)
                     .backButtonTooltip,
                 onPressed: onBack,

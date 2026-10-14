@@ -757,12 +757,10 @@ void main() {
   group('every converted tint site, on glass', () {
     // Expected mixes by hand (python, `color-mix(in srgb, c p%, ground)` on
     // the painted hexes), ground mocha bg #20222E, glass-danger #FFA3AD:
-    // 40% #795661, 16% #443742, 60% #A66F7A, 24% #56414C, 22% #513E4A,
-    // 14% #3F3440, 30% #634954; success #7CD591 22% #344944; accent-2 #E88761
-    // 14% #3C3035. Inside an opaque ground the tint ground is transparent,
-    // so the same tint lays translucent at its share as alpha (share x 255,
-    // rounded): 14% 0x24, 16% 0x29, 22% 0x38, 24% 0x3D, 40% 0x66, 60% 0x99,
-    // 80% 0xCC.
+    // 22% #513E4A, 14% #3F3440, 30% #634954; success #7CD591 22% #344944;
+    // accent-2 #E88761 14% #3C3035. Inside an opaque ground the tint ground
+    // is transparent, so the same tint lays translucent at its share as alpha
+    // (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
     Widget onGlass(Widget child) => MaterialApp(
       theme: buildCloudyTheme(),
       home: Align(
@@ -794,50 +792,6 @@ void main() {
       final where = inCard ? 'in a card on the tone' : 'on the tone';
       Widget placed(Widget child) =>
           onGlass(inCard ? CloudyCard(child: child) : child);
-
-      testWidgets('the danger button mixes its edge, hover and press $where', (
-        tester,
-      ) async {
-        GlassNative(tester).install();
-        await tester.pumpWidget(
-          placed(
-            CloudyButton(
-              label: 'Delete',
-              variant: CloudyButtonVariant.danger,
-              onPressed: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        Border edge() =>
-            (tester
-                            .widget<Container>(
-                              find.byKey(const ValueKey('cloudyButtonBody')),
-                            )
-                            .decoration!
-                        as BoxDecoration)
-                    .border!
-                as Border;
-        expect(edge().top.color.toARGB32(), inCard ? 0x66FFA3AD : 0xFF795661);
-        final center = tester.getCenter(find.byType(CloudyButton));
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        await mouse.addPointer(location: center);
-        await tester.pumpAndSettle();
-        expect(
-          boxColor(tester, 'cloudyButtonBody'),
-          inCard ? 0x29FFA3AD : 0xFF443742,
-        );
-        expect(edge().top.color.toARGB32(), inCard ? 0x99FFA3AD : 0xFFA66F7A);
-        await mouse.down(center);
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(
-          boxColor(tester, 'cloudyButtonBody'),
-          inCard ? 0x3DFFA3AD : 0xFF56414C,
-        );
-        await mouse.up();
-        await mouse.removePointer();
-        await tester.pumpAndSettle();
-      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
       testWidgets('the diff marks mix $where', (tester) async {
         GlassNative(tester).install();
@@ -1062,19 +1016,15 @@ void main() {
   });
 
   group('tints on glass', () {
-    // A bar pane (tint ground: mocha bg #20222E) holding a primary button and
-    // a success tag, and the same pair inside a card on that pane. Expected
-    // mixes by hand, `color-mix(in srgb, c p%, ground)` on the painted hexes:
-    // accent #68BBEF 24% -> #31475C, 60% -> #4B7EA2, 27% -> #334B62; success
-    // #7CD591 14% -> #2D3B3C. Inside the card the ground resets, so each tint
-    // lays translucent over the card: accent 0x3D / 0x99 / 0x45, success 0x24.
-    Widget tinted(Key key) => Column(
+    // A bar pane (tint ground: mocha bg #20222E) holding a success tag, and
+    // the same tag inside a card on that pane. On iOS 26+ every button,
+    // a pager's pages included, is Apple's own, so no drawn button costume
+    // sits on glass; the tag does. By hand, `color-mix(in srgb, c p%,
+    // ground)`: success #7CD591 14% -> #2D3B3C, and inside the card, where
+    // the ground resets, translucent at 0x24.
+    Widget tinted(Key key) => KeyedSubtree(
       key: key,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CloudyButton(label: 'Go', onPressed: () {}),
-        const CloudyTag('live', variant: CloudyTagVariant.success),
-      ],
+      child: const CloudyTag('live', variant: CloudyTagVariant.success),
     );
 
     Widget app() => MaterialApp(
@@ -1115,56 +1065,22 @@ void main() {
             as BoxDecoration;
 
     testWidgets(
-      'a hovered and a pressed button and a tag mix opaque on the glass tone, '
-      'and lay translucent over a card on it',
+      'a tag mixes opaque on the glass tone, and lays translucent over a card '
+      'on it',
       (tester) async {
         GlassNative(tester).install();
         await tester.pumpWidget(app());
         await tester.pumpAndSettle();
         expect(CloudyGlassSupport.instance.value, isTrue);
-        for (final (where, fill, tag) in [
-          ('onGlass', 0xFF31475C, 0xFF2D3B3C),
-          ('onCard', 0x3D68BBEF, 0x247CD591),
+        for (final (where, tag) in [
+          ('onGlass', 0xFF2D3B3C),
+          ('onCard', 0x247CD591),
         ]) {
           expect(
             (body(tester, where, 'cloudyTagBody').color!).toARGB32(),
             tag,
             reason: '$where tag',
           );
-          final button = find.descendant(
-            of: find.byKey(ValueKey(where)),
-            matching: find.byType(CloudyButton),
-          );
-          final mouse = await tester.createGesture(
-            kind: PointerDeviceKind.mouse,
-          );
-          await mouse.addPointer(location: tester.getCenter(button));
-          await tester.pumpAndSettle();
-          final hovered = body(tester, where, 'cloudyButtonBody');
-          expect(hovered.color!.toARGB32(), fill, reason: '$where hover');
-          expect(
-            (hovered.border! as Border).top.color.toARGB32(),
-            where == 'onGlass' ? 0xFF4B7EA2 : 0x9968BBEF,
-            reason: '$where hover edge',
-          );
-          await mouse.down(tester.getCenter(button));
-          await tester.pump(const Duration(milliseconds: 50));
-          expect(
-            body(tester, where, 'cloudyButtonBody').color!.toARGB32(),
-            where == 'onGlass' ? 0xFF334B62 : 0x4568BBEF,
-            reason: '$where press',
-          );
-          expect(
-            (body(tester, where, 'cloudyButtonBody').border! as Border)
-                .top
-                .color
-                .toARGB32(),
-            where == 'onGlass' ? 0xFF4B7EA2 : 0x9968BBEF,
-            reason: '$where press edge',
-          );
-          await mouse.up();
-          await mouse.removePointer();
-          await tester.pumpAndSettle();
         }
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),

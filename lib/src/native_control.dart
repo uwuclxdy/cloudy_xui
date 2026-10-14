@@ -2,18 +2,23 @@
 // with Liquid Glass every control with an Apple twin is Apple's own UIKit
 // control, one per platform view of the plugin
 // (`ios/.../NativeControls.swift`). Dart sends the control as data (its kind,
-// value, range, enabled state and label, the theme's accent and brightness)
-// at creation and in each `update`; native measures each kind's size at
-// launch (the glass probe's reply) and reports each user change (`changed`)
-// and the control's own size (`size`). Each family builds its
-// native path on [CloudyNativeControl] and keeps its own path everywhere
-// else. Internal.
+// value, range, enabled state and label, its tint, the theme's accent unless
+// the kind names its own, the brightness, and what a family around it adds:
+// a tooltip's message as its hint, a menu anchor's open state) at creation
+// and in each `update`; native measures each kind's size, or for a kind sized
+// by its content the metrics that give it, at launch (the glass probe's
+// reply), and reports each user change (`changed`) or press (`pressed`) and
+// the control's own size (`size`). Each family builds its native path on
+// [CloudyNativeControl] and keeps its own path everywhere else. Internal.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
@@ -39,6 +44,44 @@ sealed class CloudyNativeKind<T> {
   /// The value a `changed` report carries; null when it is not one of this
   /// kind's.
   T? read(Object? value);
+
+  /// The size UIKit draws this control at before its view reports one, from
+  /// what native measured; null when native measured nothing that gives it
+  /// yet. Apple draws every control of a fixed-size kind alike, so this
+  /// is the kind's size, which each view's report keeps current
+  /// ([remember]); a kind whose size follows its content derives it from
+  /// [cloudyControlMetrics] instead.
+  CloudyControlSize? get measuredSize => cloudyControlSizes[name];
+
+  /// Keeps [size], one view's own report, for the views that mount after it.
+  void remember(CloudyControlSize size) => cloudyControlSizes[name] = size;
+
+  /// Whether this kind's size follows its content, derived from the metrics
+  /// the probe's reply carries: a view of it never holds the first frame
+  /// past the probe's own hold, and with no metrics lays out at its own
+  /// report.
+  bool get sizedByContent => false;
+
+  /// The fields that decide this control's size: a change of them lays the
+  /// view out at [measuredSize] ahead of native's report, and any other
+  /// change keeps the size native reported. Null for a kind Apple draws at
+  /// one size.
+  Object? get sizeKey => null;
+
+  /// The tint native colours the control with; null takes the theme's
+  /// accent.
+  Color? get tint => null;
+
+  /// Whether native reports a `pressed` when the user activates the control.
+  bool get presses => false;
+
+  /// The gestures the control claims from the Flutter arena. A horizontal
+  /// drag is the control's from the slop on (a slider's thumb, a switch's
+  /// knob); a vertical one scrolls the list it sits in, and a tap reaches
+  /// the control once nothing else wants it.
+  Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {
+    Factory<OneSequenceGestureRecognizer>(HorizontalDragGestureRecognizer.new),
+  };
 }
 
 /// Apple's `UISwitch`.
@@ -113,6 +156,146 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
       value is double && value.isFinite ? value : null;
 }
 
+/// Apple's `UIButton` in one of its glass configurations. It reports no
+/// value, only each press.
+final class CloudyNativeButton extends CloudyNativeKind<Never> {
+  /// Constructs the button's data.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyNativeButton({
+    required this.style,
+    required this.size,
+    required this.title,
+    required this.label,
+    required this.icon,
+    required this.glyph,
+    required this.enabled,
+    required this.loading,
+    required this.selected,
+    this.tint,
+  });
+
+  /// The tier's glass: `fill`, `primary`, `secondary` or `danger`.
+  final String style;
+
+  /// Apple's button size: `small`, `medium` or `large`.
+  final String size;
+
+  /// The visible title; null for the icon-only form.
+  final String? title;
+
+  /// The name VoiceOver reads.
+  final String label;
+
+  /// The glyph the button shows, which decides its shape before [glyph]
+  /// has rendered.
+  final CloudyIcons? icon;
+
+  /// [icon]'s template image, as the native bars take it.
+  final Uint8List? glyph;
+
+  /// Whether the user can press it.
+  final bool enabled;
+
+  /// Whether Apple's activity indicator shows in the image's place.
+  final bool loading;
+
+  /// Whether it is its group's selected one (a pager's current page), which
+  /// VoiceOver reads.
+  final bool selected;
+
+  @override
+  final Color? tint;
+
+  @override
+  String get name => 'button';
+
+  @override
+  Map<String, Object?> get fields => {
+    'style': style,
+    'size': size,
+    'title': title,
+    'label': label,
+    'icon': glyph,
+    'enabled': enabled,
+    'loading': loading,
+    'selected': selected,
+  };
+
+  @override
+  Never? read(Object? value) => null;
+
+  @override
+  bool get presses => true;
+
+  @override
+  bool get sizedByContent => true;
+
+  @override
+  Object? get sizeKey => (title, icon, size, loading);
+
+  // A tap reaches the button once nothing else wants it; a drag starting on
+  // it scrolls whatever it sits in, a pager's strip included.
+  @override
+  Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
+
+  // Apple's activity indicator takes the glyph's place and box; with no
+  // glyph it leads the title in a box of its own.
+  String get _shape => switch ((icon != null, title != null)) {
+    (true, true) => 'glyphTitle',
+    (true, false) => 'glyph',
+    (false, _) => loading ? 'spinnerTitle' : 'title',
+  };
+
+  /// Native measured each shape at each of Apple's sizes, with its
+  /// title's own width taken out, and the title's font: the title's width in
+  /// that font goes back in. One tier stands for all four, which UIKit
+  /// draws alike.
+  @override
+  CloudyControlSize? get measuredSize {
+    final metrics = _at(cloudyControlMetrics['button'], [size]);
+    final shape = cloudyControlSize(_at(metrics, [_shape]));
+    final title = this.title;
+    if (shape == null || title == null) return shape;
+    final font = _at(metrics, ['font']);
+    final width = shape.width;
+    if (font is! double || width == null) return null;
+    return (width: width + _titleWidth(title, font), height: shape.height);
+  }
+
+  // Each button's size follows its own content, never a kind-wide size.
+  @override
+  void remember(CloudyControlSize size) {}
+
+  static Object? _at(Object? node, List<String> keys) {
+    var at = node;
+    for (final key in keys) {
+      if (at is! Map<Object?, Object?>) return null;
+      at = at[key];
+    }
+    return at;
+  }
+
+  // Onest at the point size native sets the title in, at the drawn label's
+  // weight; that size already carries the user's text size.
+  static double _titleWidth(String title, double font) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: CloudyType.base.copyWith(
+          fontSize: font,
+          fontWeight: CloudyType.w500,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+}
+
 /// Builds a family's native path where Apple's controls render
 /// ([cloudyNativeApple]) and its own path everywhere else, rebuilding when
 /// the glass probe answers.
@@ -153,7 +336,8 @@ class _CloudyNativeSwitchoverState extends State<CloudyNativeSwitchover> {
 /// One Apple control in its own platform view, fed [kind] as data and sized
 /// to what native reports; [onChanged] hears each change the user makes on
 /// it, and the control then shows whatever [kind] the app rebuilds with
-/// (an app refusing the change snaps it back). The view's semantics node is
+/// (an app refusing the change snaps it back); [onPressed] hears each press
+/// of a kind that [CloudyNativeKind.presses]. The view's semantics node is
 /// the control's own accessibility element; [focused] draws the package's
 /// focus ring around it for the family that owns its focus.
 class CloudyNativeControl<T> extends StatefulWidget {
@@ -163,6 +347,7 @@ class CloudyNativeControl<T> extends StatefulWidget {
     required this.kind,
     required this.onChanged,
     super.key,
+    this.onPressed,
     this.focused = false,
   });
 
@@ -171,6 +356,9 @@ class CloudyNativeControl<T> extends StatefulWidget {
 
   /// A change the user made on the control itself.
   final ValueChanged<T>? onChanged;
+
+  /// A press the user made on the control itself; null hears none.
+  final VoidCallback? onPressed;
 
   /// Whether the family holding the control has keyboard focus.
   final bool focused;
@@ -195,13 +383,30 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   // arrived while one was.
   int _inFlight = 0;
   bool _crossed = false;
+  // What a family around the control adds (a tooltip's hint, a menu
+  // anchor's open state), and the families it counts itself into.
+  CloudyMergedAdditionsScope? _additions;
+  List<CloudyNativeChildren> _counted = const [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _additions = CloudyMergedAdditions.of(context);
+    final counted = _additions?.natives ?? const <CloudyNativeChildren>[];
+    if (!listEquals(counted, _counted)) {
+      for (final family in _counted) {
+        family.remove();
+      }
+      for (final family in counted) {
+        family.add();
+      }
+      _counted = counted;
+    }
     if (_createdWith == null) {
-      _size = cloudyControlSizes[widget.kind.name];
-      if (_size == null && !WidgetsBinding.instance.firstFrameRasterized) {
+      _size = widget.kind.measuredSize;
+      if (_size == null &&
+          !widget.kind.sizedByContent &&
+          !WidgetsBinding.instance.firstFrameRasterized) {
         _hold = CloudyFirstFrameHold();
       }
     }
@@ -211,12 +416,21 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   @override
   void didUpdateWidget(CloudyNativeControl<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // New content lays out at what it measures to on this frame; native's
+    // report after the update then lands on what UIKit drew. A change that
+    // cannot move the size keeps native's own.
+    if (oldWidget.kind.sizeKey != widget.kind.sizeKey) {
+      _size = widget.kind.measuredSize ?? _size;
+    }
     _want();
   }
 
   @override
   void dispose() {
     _hold?.release();
+    for (final family in _counted) {
+      family.remove();
+    }
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }
@@ -226,8 +440,11 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
     _wanted = {
       'kind': widget.kind.name,
       ...widget.kind.fields,
-      'tint': CloudyTokens.of(context).palette.accent.toARGB32(),
+      'tint': (widget.kind.tint ?? CloudyTokens.of(context).palette.accent)
+          .toARGB32(),
       'dark': theme.brightness == Brightness.dark,
+      'hint': _additions?.hint,
+      'expanded': _additions?.expanded,
     };
     _createdWith ??= _wanted;
     _sync();
@@ -285,20 +502,25 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
             if (mounted) _sync();
           }, debugLabel: 'CloudyNativeControl.sync')
           ..ensureVisualUpdate();
+      case ('pressed', null) when widget.kind.presses:
+        widget.onPressed?.call();
       case ('size', final Object? raw) when cloudyControlSize(raw) != null:
         final size = cloudyControlSize(raw)!;
-        cloudyControlSizes[widget.kind.name] = size;
+        widget.kind.remember(size);
         _hold?.release();
         _hold = null;
         if (_size != size && mounted) setState(() => _size = size);
-      case ('changed' || 'size', _):
+      case ('changed' || 'size' || 'pressed', _):
         final error = ArgumentError.value(
           call.arguments,
           call.method,
-          call.method == 'changed'
-              ? 'expected {value: a ${widget.kind.name} value}'
-              : 'expected {width: finite double >= 0 or null, height: '
-                    'finite double >= 0}',
+          switch (call.method) {
+            'changed' => 'expected {value: a ${widget.kind.name} value}',
+            'pressed' => 'expected no arguments, from a control that presses',
+            _ =>
+              'expected {width: finite double >= 0 or null, height: '
+                  'finite double >= 0}',
+          },
         );
         // Native sends its reports without a reply handler, so the error
         // reply alone would vanish.
@@ -347,15 +569,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
             viewType: _viewType,
             creationParams: _createdWith,
             creationParamsCodec: const StandardMessageCodec(),
-            // A horizontal drag is the control's from the slop on (a slider's
-            // thumb, a switch's knob); a vertical one scrolls the list it
-            // sits in, and a tap reaches the control once nothing else wants
-            // it.
-            gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
-              Factory<OneSequenceGestureRecognizer>(
-                HorizontalDragGestureRecognizer.new,
-              ),
-            },
+            gestureRecognizers: widget.kind.gestures,
             onPlatformViewCreated: _onCreated,
           ),
         ),
