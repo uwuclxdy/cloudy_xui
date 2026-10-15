@@ -6,13 +6,18 @@
 // slide curve on a selection change; reduced motion lands it at once
 // (`.tabs-boxed-ink { transition: opacity }`). Each segment is a tab-box:
 // transparent at rest in text3, surface2 + text2 on hover, text over the pill
-// when selected, the jelly press from the shared CloudyPress.
+// when selected, the jelly press from the shared CloudyPress. On iOS 26+ the
+// control is Apple's UISegmentedControl (native_control.dart).
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The resolved colours for one segment. `fill` is the segment's own fill as
@@ -102,10 +107,15 @@ class _CloudySegmentedState extends State<CloudySegmented>
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
+  // The titles as last built, so a list the app edits in place still reads
+  // as new, and an equal new list keeps the one native already shows.
+  late List<String> _segments;
+
   @override
   void initState() {
     super.initState();
-    _focusNodes = List.generate(widget.segments.length, (_) => FocusNode());
+    _segments = List.unmodifiable(widget.segments);
+    _focusNodes = List.generate(_segments.length, (_) => FocusNode());
     _slideController = AnimationController(
       vsync: this,
       duration: CloudyMotion.slide,
@@ -119,11 +129,15 @@ class _CloudySegmentedState extends State<CloudySegmented>
   @override
   void didUpdateWidget(covariant CloudySegmented oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.segments.length != widget.segments.length) {
+    final old = _segments;
+    if (!listEquals(old, widget.segments)) {
+      _segments = List.unmodifiable(widget.segments);
+    }
+    if (old.length != _segments.length) {
       for (final node in _focusNodes) {
         node.dispose();
       }
-      _focusNodes = List.generate(widget.segments.length, (_) => FocusNode());
+      _focusNodes = List.generate(_segments.length, (_) => FocusNode());
       // A new segment list snaps the pill, never slides it.
       _slideController.value = 1.0;
     } else if (oldWidget.selectedIndex != widget.selectedIndex) {
@@ -168,8 +182,65 @@ class _CloudySegmentedState extends State<CloudySegmented>
     return BoxShadow(color: color, offset: const Offset(0, 1), blurRadius: 3);
   }
 
+  // The segments are one control to a tooltip or a menu anchor around it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyControlFamily(
+    child: CloudyNativeSwitchover(
+      builder: (context, {required native}) =>
+          native ? _apple(context) : _drawn(context),
+    ),
+  );
+
+  // Apple's control takes its own touches and is the screen reader's, one
+  // element per segment; each segment keeps the drawn one's Tab stop and
+  // keys, its ring over the segment's share of the control (Apple's segments
+  // split its width equally). The keys span Apple's control whatever width
+  // the parent gives, and the control sits at the left and runs left to
+  // right in either text direction, as the drawn segments do (Apple's are
+  // forced left to right natively).
+  Widget _apple(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Stack(
+        children: [
+          CloudyNativeControl<int>(
+            kind: CloudyNativeSegmented(
+              segments: _segments,
+              value: widget.selectedIndex,
+              enabled: true,
+            ),
+            // Apple's control plays no haptic of its own on a pick: a tap on
+            // a segment or a thumb drag across segments on the iOS 27
+            // simulator reached no UIKit feedback generator, so the drawn
+            // path's tick plays.
+            onChanged: _select,
+          ),
+          Positioned.fill(
+            child: Row(
+              textDirection: TextDirection.ltr,
+              children: [
+                for (var i = 0; i < _segments.length; i++)
+                  Expanded(
+                    child: _AppleSegmentKeys(
+                      focusNode: _focusNodes[i],
+                      autofocus: widget.autofocus && i == widget.selectedIndex,
+                      onPressed: () => _select(i),
+                      accent: p.accent,
+                      keyline: p.bg,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarsePointer(context);
     return Container(
@@ -177,13 +248,13 @@ class _CloudySegmentedState extends State<CloudySegmented>
       padding: const EdgeInsets.all(_trackPad),
       decoration: BoxDecoration(color: p.well, borderRadius: CloudyRadii.allR2),
       child: _SegmentedLayout(
-        segmentCount: widget.segments.length,
+        segmentCount: _segments.length,
         selectedIndex: widget.selectedIndex,
         slide: _slideCurve,
         gap: _gap,
         children: [
           _inkPill(p),
-          for (var i = 0; i < widget.segments.length; i++)
+          for (var i = 0; i < _segments.length; i++)
             _segment(p, i, coarse: coarse),
         ],
       ),
@@ -209,14 +280,14 @@ class _CloudySegmentedState extends State<CloudySegmented>
       onPressed: () => _select(i),
       focusNode: _focusNodes[i],
       autofocus: widget.autofocus && i == widget.selectedIndex,
-      semanticLabel: widget.segments[i],
+      semanticLabel: _segments[i],
       button: false,
       selected: i == widget.selectedIndex,
       builder:
           (context, {required hovered, required pressed, required focused}) =>
               _segmentBody(
                 p,
-                widget.segments[i],
+                _segments[i],
                 selected: i == widget.selectedIndex,
                 hovered: hovered,
                 focused: focused,
@@ -263,6 +334,75 @@ class _CloudySegmentedState extends State<CloudySegmented>
       ),
     );
   }
+}
+
+/// One native segment's Tab stop: Enter or Space picks it, as on the drawn
+/// segment's press, and keyboard focus rings its share of Apple's control.
+class _AppleSegmentKeys extends StatefulWidget {
+  /// Constructs one segment's keys.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AppleSegmentKeys({
+    required this.focusNode,
+    required this.autofocus,
+    required this.onPressed,
+    required this.accent,
+    required this.keyline,
+  });
+
+  final FocusNode focusNode;
+  final bool autofocus;
+  final VoidCallback onPressed;
+  final Color accent;
+  final Color keyline;
+
+  @override
+  State<_AppleSegmentKeys> createState() => _AppleSegmentKeysState();
+}
+
+class _AppleSegmentKeysState extends State<_AppleSegmentKeys> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
+    super.dispose();
+  }
+
+  void _handleHighlightMode(FocusHighlightMode mode) {
+    if (mounted) setState(() {});
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    widget.onPressed();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: widget.focusNode,
+    autofocus: widget.autofocus,
+    includeSemantics: false,
+    onFocusChange: (_) => setState(() {}),
+    onKeyEvent: _onKeyEvent,
+    child: cloudyFocusRing(
+      focused:
+          widget.focusNode.hasFocus &&
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+      accent: widget.accent,
+      radius: CloudyRadii.pill,
+      keyline: widget.keyline,
+      child: const SizedBox.expand(),
+    ),
+  );
 }
 
 /// Lays the segments out left to right and places the ink pill (the first

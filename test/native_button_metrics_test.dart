@@ -3,7 +3,8 @@
 // user's text size), each shape at each of Apple's sizes, and the metrics
 // native sends again after a text size change.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredButtonMetrics;
+import 'package:cloudy_xui/src/glass.dart'
+    show cloudyMeasuredButtonMetrics, cloudyMeasuredSegmentedMetrics;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -150,7 +151,10 @@ void main() {
       await tester.pumpWidget(_launch());
       await tester.pumpAndSettle();
       expect(CloudyGlassSupport.instance.available, isTrue);
-      await _nativeSends(tester, 'metrics', {'button': _large});
+      await _nativeSends(tester, 'metrics', {
+        'button': _large,
+        'segmented': cloudyMeasuredSegmentedMetrics,
+      });
       await tester.pumpWidget(_screen('Deploy now', 17));
       await tester.pumpAndSettle();
       expect(
@@ -175,6 +179,7 @@ void main() {
           ...cloudyMeasuredButtonMetrics,
           'medium': {'font': 17.0},
         },
+        'segmented': cloudyMeasuredSegmentedMetrics,
       });
       await tester.pumpWidget(_screen('Save', 14));
       await tester.pumpAndSettle();

@@ -34,9 +34,9 @@ class GlassNative {
     'reduceTransparency': false,
   };
 
-  /// The button's metrics the probe's reply carries under `metrics`, as the
-  /// real native's does on iOS 26+: what the iOS 27.0 simulator measured.
-  /// Null leaves `metrics` out of the reply.
+  /// The button's metrics the probe's reply carries under `metrics`, beside
+  /// the segmented control's, as the real native's does on iOS 26+: what the
+  /// iOS 27.0 simulator measured. Null leaves `metrics` out of the reply.
   Object? buttonMetrics = measuredButtonMetrics;
 
   /// The button's metrics as the iOS 27.0 simulator measured them, to the
@@ -94,7 +94,11 @@ class GlassNative {
       return switch (call.method) {
         'glassSupport' => {
           ...support,
-          if (buttonMetrics case final metrics?) 'metrics': {'button': metrics},
+          if (buttonMetrics case final metrics?)
+            'metrics': {
+              'button': metrics,
+              'segmented': cloudyMeasuredSegmentedMetrics,
+            },
         },
         _ => null,
       };

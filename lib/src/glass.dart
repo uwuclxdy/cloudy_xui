@@ -110,12 +110,22 @@ const Map<String, Object?> cloudyMeasuredButtonMetrics = {
   },
 };
 
+/// The segmented control's metrics as native's probe measured them on the
+/// iOS 27.0 simulator (iPhone 18 Pro): the selected title's font, and a
+/// segment's extent with its title taken out. An answered probe
+/// ([CloudyGlassSupport.debugOverride]) and the tests' fake native seed it.
+/// Internal.
+const Map<String, Object?> cloudyMeasuredSegmentedMetrics = {
+  'font': 13.0,
+  'segment': {'width': 18.0, 'height': 32.0},
+};
+
 /// What native measured at launch, inside the probe's reply, and again after
 /// each change of the user's text size, for each kind of control whose size
-/// follows its content (`button`): a tree of named extents in points, which
-/// that kind reads to derive each view's size before the view reports its
-/// own, on whatever frame the view mounts. Kept with the probe state, so
-/// [CloudyGlassSupport.debugReset] drops it. Internal.
+/// follows its content (`button`, `segmented`): a tree of named extents in
+/// points, which that kind reads to derive each view's size before the view
+/// reports its own, on whatever frame the view mounts. Kept with the probe
+/// state, so [CloudyGlassSupport.debugReset] drops it. Internal.
 Map<String, Object?> get cloudyControlMetrics =>
     CloudyGlassSupport.instance._controlMetrics;
 
@@ -135,6 +145,12 @@ bool _buttonSize(Object? node) =>
       'spinnerTitle',
       'glyph',
     ].every((shape) => cloudyControlSize(node[shape])?.width != null);
+
+// The segmented control's metrics: the title font and a segment's extent.
+bool _segmentedMetrics(Object? node) =>
+    node is Map<Object?, Object?> &&
+    node['font'] is double &&
+    cloudyControlSize(node['segment'])?.width != null;
 
 // A metrics tree: string keys down to finite, non-negative extents.
 bool _metricsTree(Object? node) => switch (node) {
@@ -193,6 +209,7 @@ final class CloudyGlassSupport extends ChangeNotifier
 
   static const Map<String, Object?> _answeredControlMetrics = {
     'button': cloudyMeasuredButtonMetrics,
+    'segmented': cloudyMeasuredSegmentedMetrics,
   };
 
   // Holds the app's first frame until the probe answers, so a glass-capable
@@ -356,28 +373,60 @@ final class CloudyGlassSupport extends ChangeNotifier
     _controlSizes.addAll(sizes);
   }
 
-  // Native measures the button inside the probe, so a button mounting on any
-  // later frame lays out at its own content's size; native's iOS 26+ reply
-  // always carries it, and native sends it again when the user's text size
-  // changes.
+  // Native measures the button and the segmented control inside the probe,
+  // so one mounting on any later frame lays out at its own content's size;
+  // native's iOS 26+ reply always carries them, and native sends them again
+  // when the user's text size changes. Each kind stands on its own: one
+  // kind's malformed metrics leave the other's.
   void _seedControlMetrics(Object? raw, String sent) {
-    if (raw is! Map<Object?, Object?> ||
-        !_metricsTree(raw) ||
-        !_buttonMetrics(raw['button'])) {
+    if (raw is! Map<Object?, Object?>) {
       _report(
         FormatException('$sent ${cloudyRepr(raw)}'),
         StackTrace.current,
-        "while reading the native controls' metrics; each button lays out at "
-        'its own report',
+        "while reading the native controls' metrics; "
+        '${_fallback(_metricsKinds.keys)}',
       );
       return;
     }
-    _controlMetrics.addAll(raw.cast<String, Object?>());
+    for (final MapEntry(key: kind, value: (:name, :valid))
+        in _metricsKinds.entries) {
+      final node = raw[kind];
+      if (_metricsTree(node) && valid(node)) {
+        _controlMetrics[kind] = node;
+        continue;
+      }
+      _report(
+        FormatException('$sent $kind ${cloudyRepr(node)}'),
+        StackTrace.current,
+        "while reading the native $name's metrics; ${_fallback([kind])}",
+      );
+    }
   }
 
-  // What native sends unasked: the button's metrics again after a text size
-  // change, so a button mounting or changing after it lays out at the new
-  // size.
+  // What a kind falls back to after malformed metrics: those native sent
+  // before, else each control's own report.
+  String _fallback(Iterable<String> kinds) {
+    final names = <String, List<String>>{};
+    for (final kind in kinds) {
+      final fallback = _controlMetrics.containsKey(kind)
+          ? 'keeps the metrics native sent before'
+          : 'lays out at its own report';
+      (names[fallback] ??= []).add(_metricsKinds[kind]!.name);
+    }
+    return [
+      for (final MapEntry(key: fallback, value: kinds) in names.entries)
+        'each ${kinds.join(' and ')} $fallback',
+    ].join('; ');
+  }
+
+  static const Map<String, ({String name, bool Function(Object?) valid})>
+  _metricsKinds = {
+    'button': (name: 'button', valid: _buttonMetrics),
+    'segmented': (name: 'segmented control', valid: _segmentedMetrics),
+  };
+
+  // What native sends unasked: the metrics again after a text size change,
+  // so a control mounting or changing after it lays out at the new size.
   Future<Object?> _onNative(MethodCall call) async {
     if (call.method != 'metrics') {
       throw MissingPluginException('no glass support method ${call.method}');

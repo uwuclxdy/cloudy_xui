@@ -1,0 +1,133 @@
+// The iOS 26+ native CloudySegmented's own wiring, beside the family's
+// native-path pins (native_segmented_test): each segment keeps the drawn
+// control's Tab stop, Enter and Space and its ring; a pick on Apple's control
+// ticks once and an app-driven change plays nothing; an equal new segment
+// list sends native nothing.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/glass_native.dart';
+import 'helpers/haptics.dart';
+
+const _control = 'cloudy_xui/control';
+
+final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+const _segments = ['Day', 'Week', 'Month'];
+
+Widget _app(
+  int selected,
+  ValueChanged<int> onSelected, {
+  List<String> segments = _segments,
+}) => MaterialApp(
+  theme: buildCloudyTheme(),
+  home: Center(
+    child: CloudySegmented(
+      segments: segments,
+      selectedIndex: selected,
+      onSelected: onSelected,
+    ),
+  ),
+);
+
+/// Each native segment's ring painter, left to right.
+List<RenderObject> _rings(WidgetTester tester) => tester
+    .renderObjectList(
+      find.descendant(
+        of: find.byType(CloudySegmented),
+        matching: find.descendant(
+          of: find.byType(Row),
+          matching: find.byType(CustomPaint),
+        ),
+      ),
+    )
+    .toList();
+
+void main() {
+  setUp(CloudyGlassSupport.debugReset);
+  tearDown(CloudyGlassSupport.debugReset);
+
+  testWidgets(
+    'Tab reaches each native segment in order, its ring on it, and Enter or '
+    'Space picks it',
+    (tester) async {
+      GlassNative(tester).install();
+      final heard = <int>[];
+      await tester.pumpWidget(_app(0, heard.add));
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsOneWidget);
+      final p = CloudyTokens.of(tester.element(find.byType(CloudySegmented)))
+          .palette;
+      for (var i = 0; i < _segments.length; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final rings = _rings(tester);
+        expect(rings, hasLength(_segments.length));
+        for (var j = 0; j < rings.length; j++) {
+          expect(
+            rings[j],
+            j == i
+                ? (paints
+                    ..drrect(color: p.bg)
+                    ..drrect(color: p.accent))
+                : paintsNothing,
+            reason: 'Tab $i: segment $j',
+          );
+        }
+        await tester.sendKeyEvent(
+          i.isEven ? LogicalKeyboardKey.enter : LogicalKeyboardKey.space,
+        );
+        await tester.pump();
+      }
+      expect(heard, [0, 1, 2]);
+    },
+    variant: _iOS,
+  );
+
+  testWidgets(
+    "a pick on Apple's control ticks once; an app-driven change plays nothing",
+    (tester) async {
+      final native = GlassNative(tester)..install();
+      final played = recordHaptics(tester);
+      final heard = <int>[];
+      await tester.pumpWidget(_app(1, heard.add));
+      await tester.pumpAndSettle();
+      await native.barEvent(_control, 'changed', {'value': 2});
+      await tester.pump();
+      expect(heard, [2]);
+      expect(played, [tick]);
+      await tester.pumpWidget(_app(0, heard.add));
+      await tester.pumpAndSettle();
+      expect(played, [tick]);
+    },
+    variant: _iOS,
+  );
+
+  testWidgets(
+    'an equal new segment list sends native nothing; a changed one sends it '
+    'once',
+    (tester) async {
+      final native = GlassNative(tester)..install();
+      List<Map<Object?, Object?>> updates() =>
+          native.barUpdates[_control] ?? const [];
+      await tester.pumpWidget(_app(0, (_) {}));
+      await tester.pumpAndSettle();
+      expect(updates(), isEmpty);
+      await tester.pumpWidget(_app(0, (_) {}, segments: List.of(_segments)));
+      await tester.pumpAndSettle();
+      expect(updates(), isEmpty);
+      await tester.pumpWidget(
+        _app(0, (_) {}, segments: const ['Day', 'Week', 'Year']),
+      );
+      await tester.pumpAndSettle();
+      expect(updates(), hasLength(1));
+      expect(
+        updates().single,
+        containsPair('segments', ['Day', 'Week', 'Year']),
+      );
+    },
+    variant: _iOS,
+  );
+}

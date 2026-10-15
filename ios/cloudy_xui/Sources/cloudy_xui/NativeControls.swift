@@ -2,13 +2,13 @@ import Flutter
 import UIKit
 
 // The iOS 26+ controls (cloudy's ruling, 2026-10-13): Apple's own UISwitch,
-// UISlider and UIButton, one per platform view, in Apple's colours, shape and
-// motion, the sapphire Dart sends where cloudy picked it (the switch's
-// on-track, the filled button's glass) and where Apple shows its tint (the
-// slider's filled track). Dart sends the control as data at
-// creation and in each `update`; native reports each user change (`changed`)
-// or press (`pressed`) and the control's own size (`size`), which Dart lays
-// the view out at.
+// UISlider, UIButton and UISegmentedControl, one per platform view, in
+// Apple's colours, shape and motion, the sapphire Dart sends where cloudy
+// picked it (the switch's on-track, the filled button's glass) and where
+// Apple shows its tint (the slider's filled track), Onest on the titles. Dart
+// sends the control as data at creation and in each `update`; native reports
+// each user change (`changed`) or press (`pressed`) and the control's own
+// size (`size`), which Dart lays the view out at.
 
 /// A button as Dart sends it: its tier, Apple's size, and its content.
 struct ButtonSpec: Equatable {
@@ -95,6 +95,7 @@ struct ControlSpec {
     case toggle(isOn: Bool)
     case slider(value: Double, min: Double, max: Double)
     case button(ButtonSpec)
+    case segmented(titles: [String], selected: Int)
   }
 
   let kind: Kind
@@ -127,6 +128,12 @@ struct ControlSpec {
     case "button":
       guard let button = ButtonSpec(map) else { return nil }
       kind = .button(button)
+    case "segmented":
+      guard
+        let titles = map["segments"] as? [String], let selected = map["value"] as? Int,
+        titles.indices.contains(selected)
+      else { return nil }
+      kind = .segmented(titles: titles, selected: selected)
     default:
       return nil
     }
@@ -172,7 +179,8 @@ private func sizeReport(_ size: CGSize) -> [String: Any] {
 }
 
 /// Each kind's size, for the launch probe: Dart lays the first view of a kind
-/// out at it, on whatever frame that view mounts.
+/// out at it, on whatever frame that view mounts. A button and a segmented
+/// control size by their content instead (`controlMetrics`).
 func controlSizes() -> [String: Any] {
   ["switch": sizeReport(ownSize(UISwitch())), "slider": sizeReport(ownSize(UISlider()))]
 }
@@ -264,11 +272,65 @@ func buttonMetrics() -> [String: Any] {
   return sizes
 }
 
+/// Apple's segmented control with Onest on its titles at Apple's own sizes
+/// and weights (13pt regular, the selected segment 13pt medium, read off a
+/// live control on iOS 27), which Apple keeps as the text size grows (its own
+/// control measured 174x31 for Day, Week, Month at both the large and the
+/// extra-extra-large text size on the iOS 27.0 simulator). Its segments run
+/// left to right in any layout direction, as the drawn control's do and as
+/// the keys Dart lays over them expect.
+func segmentedControl() -> UISegmentedControl {
+  let segmented = UISegmentedControl()
+  segmented.setTitleTextAttributes([.font: BarFonts.onest(13, weight: 400)], for: .normal)
+  segmented.setTitleTextAttributes([.font: BarFonts.onest(13, weight: 500)], for: .selected)
+  segmented.semanticContentAttribute = .forceLeftToRight
+  return segmented
+}
+
+/// Puts `titles` on `segmented`, left to right, unless it shows them already.
+func setTitles(_ segmented: UISegmentedControl, _ titles: [String]) {
+  guard (0..<segmented.numberOfSegments).map({ segmented.titleForSegment(at: $0) }) != titles
+  else { return }
+  segmented.removeAllSegments()
+  for (i, title) in titles.enumerated() {
+    segmented.insertSegment(withTitle: title, at: i, animated: false)
+  }
+}
+
+/// What UIKit draws a segmented control at, for the launch probe: Dart lays
+/// every segmented control out at it, on whatever frame that control mounts.
+/// Apple gives every segment the widest title's width in the selected
+/// title's font (`font`), rounded up to a whole point, plus the segment's
+/// padding (`segment`'s width), whichever segment is selected (measured over
+/// 33 titles on the iOS 27.0 simulator).
+func segmentedMetrics() -> [String: Any] {
+  let reference = "Measure"
+  let segmented = segmentedControl()
+  setTitles(segmented, [reference])
+  let font =
+    segmented.titleTextAttributes(for: .selected)?[.font] as? UIFont
+    ?? BarFonts.onest(13, weight: 500)
+  let titleWidth = (reference as NSString).size(withAttributes: [.font: font]).width
+  let own = ownSize(segmented)
+  return [
+    "font": Double(font.pointSize),
+    "segment": ["width": Double(own.width - titleWidth.rounded(.up)), "height": Double(own.height)],
+  ]
+}
+
+/// Every content-sized kind's metrics, for the launch probe and again after
+/// each change of the user's text size.
+@available(iOS 26.0, *)
+func controlMetrics() -> [String: Any] {
+  ["button": buttonMetrics(), "segmented": segmentedMetrics()]
+}
+
 /// The wire shape every `update` must take, for the error naming a bad one.
 private let controlShape =
   "{kind: switch, value: bool | kind: slider, finite value, min < max"
   + " | kind: button, style: fill|primary|secondary|danger, size: small|medium|large,"
-  + " title: string?, icon: PNG bytes?, loading: bool, selected: bool}"
+  + " title: string?, icon: PNG bytes?, loading: bool, selected: bool"
+  + " | kind: segmented, segments: [string], value: an index into them}"
   + " with {enabled: bool, tint: ARGB int, dark: bool, label: string?, hint: string?,"
   + " expanded: bool?}"
 
@@ -289,6 +351,10 @@ final class ControlHost: NSObject, FlutterPlatformView {
     case .toggle: control = UISwitch()
     case .slider: control = UISlider()
     case .button: control = ControlButton(type: .system)
+    // Inside a Flutter scrollable the engine's accessibility hit test returns
+    // the list, never a segment, so VoiceOver touch cannot pick one there
+    // (flutter/flutter#194389).
+    case .segmented: control = segmentedControl()
     }
     channel = FlutterMethodChannel(name: "cloudy_xui/control/\(viewId)", binaryMessenger: messenger)
     super.init()
@@ -355,6 +421,7 @@ final class ControlHost: NSObject, FlutterPlatformView {
     case .toggle: return control is UISwitch
     case .slider: return control is UISlider
     case .button: return control is UIButton
+    case .segmented: return control is UISegmentedControl
     }
   }
 
@@ -389,6 +456,9 @@ final class ControlHost: NSObject, FlutterPlatformView {
       button.isUserInteractionEnabled = !content.loading
       (button as? ControlButton)?.accessibilitySelected = content.selected
       (button as? ControlButton)?.accessibilityBusy = content.loading
+    case (.segmented(let titles, let selected), let segmented as UISegmentedControl):
+      setTitles(segmented, titles)
+      if segmented.selectedSegmentIndex != selected { segmented.selectedSegmentIndex = selected }
     default:
       break
     }
@@ -413,6 +483,8 @@ final class ControlHost: NSObject, FlutterPlatformView {
       channel.invokeMethod("changed", arguments: ["value": toggle.isOn])
     case let slider as UISlider:
       channel.invokeMethod("changed", arguments: ["value": Double(slider.value)])
+    case let segmented as UISegmentedControl:
+      channel.invokeMethod("changed", arguments: ["value": segmented.selectedSegmentIndex])
     default:
       break
     }

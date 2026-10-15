@@ -2,15 +2,17 @@
 // with Liquid Glass every control with an Apple twin is Apple's own UIKit
 // control, one per platform view of the plugin
 // (`ios/.../NativeControls.swift`). Dart sends the control as data (its kind,
-// value, range, enabled state and label, its tint, the theme's accent unless
-// the kind names its own, the brightness, and what a family around it adds:
-// a tooltip's message as its hint, a menu anchor's open state) at creation
-// and in each `update`; native measures each kind's size, or for a kind sized
-// by its content the metrics that give it, at launch (the glass probe's
-// reply), and reports each user change (`changed`) or press (`pressed`) and
-// the control's own size (`size`). Each family builds its native path on
-// [CloudyNativeControl] and keeps its own path everywhere else. Internal.
+// value, range or segments, enabled state and label, its tint, the theme's
+// accent unless the kind names its own, the brightness, and what a family
+// around it adds: a tooltip's message as its hint, a menu anchor's open state)
+// at creation and in each `update`; native measures each kind's size, or for
+// a kind sized by its content the metrics that give it, at launch (the glass
+// probe's reply), and reports each user change (`changed`) or press
+// (`pressed`) and the control's own size (`size`). Each family builds its
+// native path on [CloudyNativeControl] and keeps its own path everywhere
+// else. Internal.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
@@ -67,6 +69,20 @@ sealed class CloudyNativeKind<T> {
   /// change keeps the size native reported. Null for a kind Apple draws at
   /// one size.
   Object? get sizeKey => null;
+
+  /// The fields that decide which values a `changed` can carry (a segmented
+  /// control's titles, a slider's range). A change native made before an
+  /// update of them landed reaches the app only when [read] takes it under
+  /// the new fields and the value means the same under both
+  /// ([valuesFollowDomain] false). Null for a kind whose values hold
+  /// whatever its fields.
+  Object? get valueDomain => null;
+
+  /// Whether a value names a place in [valueDomain] rather than standing on
+  /// its own: a segment's index names a title, so one picked before new
+  /// titles landed names the wrong title; a slider's value is a number, true
+  /// under any range that holds it.
+  bool get valuesFollowDomain => false;
 
   /// The tint native colours the control with; null takes the theme's
   /// accent.
@@ -151,9 +167,21 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
     'enabled': enabled,
   };
 
+  /// UIKit holds the range as float32, so a thumb at a bound reports that
+  /// bound's float32 rounding, which may sit a hair past the app's double
+  /// bound: it reads as the app's own bound. A bound float32 cannot hold
+  /// keeps its double.
   @override
-  double? read(Object? value) =>
-      value is double && value.isFinite ? value : null;
+  double? read(Object? value) {
+    if (value is! double || !value.isFinite) return null;
+    final rounded = Float32List.fromList([min, max]);
+    final low = rounded[0].isFinite ? math.min(min, rounded[0]) : min;
+    final high = rounded[1].isFinite ? math.max(max, rounded[1]) : max;
+    return value >= low && value <= high ? value.clamp(min, max) : null;
+  }
+
+  @override
+  Object? get valueDomain => (min, max);
 }
 
 /// Apple's `UIButton` in one of its glass configurations. It reports no
@@ -259,41 +287,112 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     final font = _at(metrics, ['font']);
     final width = shape.width;
     if (font is! double || width == null) return null;
-    return (width: width + _titleWidth(title, font), height: shape.height);
+    return (
+      width: width + _titleWidth(title, font, CloudyType.w500),
+      height: shape.height,
+    );
   }
 
   // Each button's size follows its own content, never a kind-wide size.
   @override
   void remember(CloudyControlSize size) {}
+}
 
-  static Object? _at(Object? node, List<String> keys) {
-    var at = node;
-    for (final key in keys) {
-      if (at is! Map<Object?, Object?>) return null;
-      at = at[key];
+Object? _at(Object? node, List<String> keys) {
+  var at = node;
+  for (final key in keys) {
+    if (at is! Map<Object?, Object?>) return null;
+    at = at[key];
+  }
+  return at;
+}
+
+// Onest at the point size native sets the title in, at [weight]; that size
+// already carries the user's text size.
+double _titleWidth(String title, double font, FontWeight weight) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: title,
+      style: CloudyType.base.copyWith(fontSize: font, fontWeight: weight),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    textScaler: TextScaler.noScaling,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// Apple's `UISegmentedControl`.
+final class CloudyNativeSegmented extends CloudyNativeKind<int> {
+  /// Constructs the segmented control's data.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyNativeSegmented({
+    required this.segments,
+    required this.value,
+    required this.enabled,
+  });
+
+  /// The segment titles, left to right.
+  final List<String> segments;
+
+  /// The index of the selected segment.
+  final int value;
+
+  /// Whether the user can pick a segment.
+  final bool enabled;
+
+  @override
+  String get name => 'segmented';
+
+  @override
+  Map<String, Object?> get fields => {
+    'segments': segments,
+    'value': value,
+    'enabled': enabled,
+  };
+
+  @override
+  int? read(Object? value) =>
+      value is int && value >= 0 && value < segments.length ? value : null;
+
+  @override
+  Object? get valueDomain => segments;
+
+  @override
+  bool get valuesFollowDomain => true;
+
+  @override
+  bool get sizedByContent => true;
+
+  @override
+  Object? get sizeKey => segments;
+
+  /// Apple splits the control's width equally: every segment takes the
+  /// widest title's width in the selected title's weight, rounded up to a
+  /// whole point, plus the padding native measured, at the height native
+  /// measured.
+  @override
+  CloudyControlSize? get measuredSize {
+    final metrics = cloudyControlMetrics['segmented'];
+    final segment = cloudyControlSize(_at(metrics, ['segment']));
+    final font = _at(metrics, ['font']);
+    final padding = segment?.width;
+    if (segment == null || font is! double || padding == null) return null;
+    var widest = 0.0;
+    for (final title in segments) {
+      widest = math.max(widest, _titleWidth(title, font, CloudyType.w500));
     }
-    return at;
+    return (
+      width: segments.length * (widest.ceilToDouble() + padding),
+      height: segment.height,
+    );
   }
 
-  // Onest at the point size native sets the title in, at the drawn label's
-  // weight; that size already carries the user's text size.
-  static double _titleWidth(String title, double font) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: title,
-        style: CloudyType.base.copyWith(
-          fontSize: font,
-          fontWeight: CloudyType.w500,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      textScaler: TextScaler.noScaling,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
+  // Each control's size follows its own titles, never a kind-wide size.
+  @override
+  void remember(CloudyControlSize size) {}
 }
 
 /// Builds a family's native path where Apple's controls render
@@ -383,6 +482,10 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   // arrived while one was.
   int _inFlight = 0;
   bool _crossed = false;
+  // The value domain native shows as Dart knows it, and the updates in
+  // flight that change it.
+  Object? _shownDomain;
+  int _domainsInFlight = 0;
   // What a family around the control adds (a tooltip's hint, a menu
   // anchor's open state), and the families it counts itself into.
   CloudyMergedAdditionsScope? _additions;
@@ -392,16 +495,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _additions = CloudyMergedAdditions.of(context);
-    final counted = _additions?.natives ?? const <CloudyNativeChildren>[];
-    if (!listEquals(counted, _counted)) {
-      for (final family in _counted) {
-        family.remove();
-      }
-      for (final family in counted) {
-        family.add();
-      }
-      _counted = counted;
-    }
+    _counted = cloudyRecount(context, _counted);
     if (_createdWith == null) {
       _size = widget.kind.measuredSize;
       if (_size == null &&
@@ -419,7 +513,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
     // New content lays out at what it measures to on this frame; native's
     // report after the update then lands on what UIKit drew. A change that
     // cannot move the size keeps native's own.
-    if (oldWidget.kind.sizeKey != widget.kind.sizeKey) {
+    if (!_equal(oldWidget.kind.sizeKey, widget.kind.sizeKey)) {
       _size = widget.kind.measuredSize ?? _size;
     }
     _want();
@@ -446,16 +540,23 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       'hint': _additions?.hint,
       'expanded': _additions?.expanded,
     };
-    _createdWith ??= _wanted;
+    if (_createdWith == null) {
+      _createdWith = _wanted;
+      _shownDomain = widget.kind.valueDomain;
+    }
     _sync();
   }
 
   /// Sends what the control should show, when native shows anything else.
   void _sync() {
     final channel = _channel;
-    if (channel == null || mapEquals(_wanted, _shown)) return;
+    if (channel == null || _same(_wanted, _shown)) return;
     _shown = _wanted;
+    final domain = widget.kind.valueDomain;
+    final redomains = !_equal(domain, _shownDomain);
+    _shownDomain = domain;
     _inFlight++;
+    if (redomains) _domainsInFlight++;
     unawaited(
       channel
           .invokeMethod<void>('update', _wanted)
@@ -466,9 +567,23 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
               'while updating the native ${widget.kind.name}',
             ),
           )
-          .whenComplete(_landed),
+          .whenComplete(() {
+            if (redomains) _domainsInFlight--;
+            _landed();
+          }),
     );
   }
+
+  static bool _same(Map<String, Object?> a, Map<String, Object?> b) =>
+      a.length == b.length &&
+      a.entries.every((e) => b.containsKey(e.key) && _equal(e.value, b[e.key]));
+
+  // A list (the segments) compares by its items, so an app rebuilding with
+  // an equal new list sends nothing and keeps native's size.
+  static bool _equal(Object? x, Object? y) => switch ((x, y)) {
+    (final List<Object?> x, final List<Object?> y) => listEquals(x, y),
+    _ => x == y,
+  };
 
   // An update in flight when native reported a change lands after it and
   // may set native back to a value the app no longer holds: once the last
@@ -489,6 +604,14 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
 
   Future<Object?> _onNative(MethodCall call) async {
     switch ((call.method, call.arguments)) {
+      // A change native made before an update of the value's domain landed
+      // may name a value the new domain does not hold (a segment of the old
+      // titles, a point past the new range); the landing update sets native
+      // to what the app holds.
+      case ('changed', {'value': final Object? raw})
+          when _domainsInFlight > 0 &&
+              (widget.kind.valuesFollowDomain || widget.kind.read(raw) == null):
+        break;
       case ('changed', {'value': final Object? raw})
           when widget.kind.read(raw) != null:
         final value = widget.kind.read(raw) as T;

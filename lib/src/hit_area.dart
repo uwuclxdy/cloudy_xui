@@ -136,17 +136,19 @@ class RenderCloudyHitArea extends RenderProxyBox {
 /// A native control under it (iOS 26+, a platform view) is the native view's
 /// own accessibility element: a node with no label or text direction, which
 /// a merge would leave holding the family's state alone (a tooltip with no
-/// text direction asserts). While [natives] counts one, this node merges
-/// and adds nothing ([mergesControl] false), a plain container, and the
-/// native control carries what the family adds ([CloudyMergedAdditions]) to
-/// UIKit.
+/// text direction asserts). A [CloudyControlFamily] under it keeps a node per
+/// target, which a merge would fold into one. While [natives] counts either,
+/// this node merges and adds nothing ([mergesControl] false), a plain
+/// container, and a native control carries what the family adds
+/// ([CloudyMergedAdditions]) to UIKit.
 abstract class RenderCloudyMergedControl extends RenderProxyBox {
   CloudyNativeChildren? _natives;
   // Whether the one-control check refused the controls now under this node,
   // debug only: it refuses once, and again once they drop to one.
   bool _refused = false;
 
-  /// The native controls under this node, counted by each one as it mounts.
+  /// The controls under this node that keep nodes of their own (a native
+  /// control, a [CloudyControlFamily]), counted by each one as it mounts.
   CloudyNativeChildren? get natives => _natives;
   set natives(CloudyNativeChildren? value) {
     if (identical(value, _natives)) return;
@@ -157,7 +159,7 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
   }
 
   /// Whether this node merges its control and adds its state: false while a
-  /// native control sits under it.
+  /// native control or a [CloudyControlFamily] sits under it.
   bool get mergesControl => !(_natives?.any ?? false);
 
   @override
@@ -196,25 +198,7 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
     Iterable<SemanticsNode> children,
   ) {
     assert(() {
-      int count(SemanticsNode n) {
-        var inner = 0;
-        n.visitChildren((child) {
-          inner += count(child);
-          return true;
-        });
-        // A merging node (a tooltip's, a menu anchor's) also reports the
-        // actions of the nodes under it: it is a control of its own only
-        // when none of them is.
-        if (n.mergeAllDescendantsIntoThisNode && inner > 0) return inner;
-        // A native control's node is its platform view, which carries no
-        // action of its own.
-        final data = n.getSemanticsData();
-        final control =
-            _actions.any(data.hasAction) || data.platformViewId != null;
-        return inner + (control ? 1 : 0);
-      }
-
-      final controls = children.fold(0, (sum, n) => sum + count(n));
+      final controls = _countAll(children);
       if (controls <= 1) {
         _refused = false;
       } else if (!_refused) {
@@ -225,6 +209,40 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
       return true;
     }(), 'checks the one control in debug builds only');
     super.assembleSemanticsNode(node, config, children);
+  }
+
+  // A family's own targets arrive as siblings carrying its tag, and count as
+  // one control between them.
+  static int _countAll(Iterable<SemanticsNode> nodes) {
+    var controls = 0;
+    final families = <_CloudyFamilyTag, int>{};
+    for (final n in nodes) {
+      final family = n.tags?.whereType<_CloudyFamilyTag>().firstOrNull;
+      if (family == null) {
+        controls += _count(n);
+      } else {
+        families[family] = (families[family] ?? 0) + _count(n);
+      }
+    }
+    return controls + families.values.where((c) => c > 0).length;
+  }
+
+  static int _count(SemanticsNode n) {
+    final nodes = <SemanticsNode>[];
+    n.visitChildren((child) {
+      nodes.add(child);
+      return true;
+    });
+    final inner = _countAll(nodes);
+    // A merging node (a tooltip's, a menu anchor's) also reports the actions
+    // of the nodes under it: it is a control of its own only when none of
+    // them is.
+    if (n.mergeAllDescendantsIntoThisNode && inner > 0) return inner;
+    // A native control's node is its platform view, which carries no action
+    // of its own.
+    final data = n.getSemanticsData();
+    final control = _actions.any(data.hasAction) || data.platformViewId != null;
+    return inner + (control ? 1 : 0);
   }
 
   /// The actions that make a node a control a user acts on.
@@ -380,9 +398,10 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
   }
 }
 
-/// The native controls (iOS 26+ platform views) mounted under one family's
-/// [RenderCloudyMergedControl]; it notifies when the first arrives and when
-/// the last leaves. Internal.
+/// The controls mounted under one family's [RenderCloudyMergedControl] that
+/// keep nodes of their own: a native control (an iOS 26+ platform view) and
+/// a [CloudyControlFamily]. It notifies when the first arrives and when the
+/// last leaves. Internal.
 final class CloudyNativeChildren extends ChangeNotifier {
   int _count = 0;
 
@@ -400,6 +419,73 @@ final class CloudyNativeChildren extends ChangeNotifier {
   }
 }
 
+/// Counts a control that keeps its own nodes into the families around
+/// [context] ([CloudyMergedAdditions]), out of those in [counted] it left;
+/// returns the families it now counts in, which its owner removes itself
+/// from on dispose. Internal.
+List<CloudyNativeChildren> cloudyRecount(
+  BuildContext context,
+  List<CloudyNativeChildren> counted,
+) {
+  final now =
+      CloudyMergedAdditions.of(context)?.natives ??
+      const <CloudyNativeChildren>[];
+  if (listEquals(now, counted)) return counted;
+  for (final family in counted) {
+    family.remove();
+  }
+  for (final family in now) {
+    family.add();
+  }
+  return now;
+}
+
+/// A family of tap targets that is one control (a segmented control's
+/// segments): a [RenderCloudyMergedControl] around it counts the family as
+/// one control and leaves each target its own node, as it does a native
+/// control's. Internal.
+class CloudyControlFamily extends StatefulWidget {
+  /// Constructs a [CloudyControlFamily].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyControlFamily({required this.child, super.key});
+
+  /// The family's targets.
+  final Widget child;
+
+  @override
+  State<CloudyControlFamily> createState() => _CloudyControlFamilyState();
+}
+
+class _CloudyControlFamilyState extends State<CloudyControlFamily> {
+  final _tag = _CloudyFamilyTag();
+  List<CloudyNativeChildren> _counted = const [];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _counted = cloudyRecount(context, _counted);
+  }
+
+  @override
+  void dispose() {
+    for (final family in _counted) {
+      family.remove();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(tagForChildren: _tag, child: widget.child);
+}
+
+// One family's tag, on the first nodes under it; never sent to the platform.
+final class _CloudyFamilyTag extends SemanticsTag {
+  /// Constructs one family's tag.
+  // ignore: unnecessary_type_name_in_constructor
+  _CloudyFamilyTag() : super('CloudyControlFamily');
+}
+
 /// What a family adds to the one control it wraps (a tooltip's message as
 /// its hint, a menu anchor's open state), for a native control under it to
 /// carry to UIKit, and the family's [natives] it counts itself into. Nested
@@ -415,7 +501,8 @@ class CloudyMergedAdditions extends StatelessWidget {
     this.expanded,
   });
 
-  /// The family's count of native controls under it.
+  /// The family's count of the controls under it that keep nodes of their
+  /// own: native controls and [CloudyControlFamily]s.
   final CloudyNativeChildren natives;
 
   /// The tooltip's message, read after the control's label.

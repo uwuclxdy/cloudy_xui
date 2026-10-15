@@ -51,7 +51,7 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
         reply["available"] = true
         // Apple's controls go native only here.
         reply["controls"] = controlSizes()
-        reply["metrics"] = ["button": buttonMetrics()]
+        reply["metrics"] = controlMetrics()
         watchTextSize()
       }
       result(reply)
@@ -62,16 +62,16 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
 }
 
 extension CloudyXuiPlugin {
-  /// The user's text size grows every button's title: the button is measured
-  /// again and sent, so Dart's estimate for a button mounting or changing
-  /// after it follows.
+  /// The user's text size grows every button's title: the controls are
+  /// measured again and sent, so Dart's estimate for a control mounting or
+  /// changing after it follows.
   @available(iOS 26.0, *)
   fileprivate func watchTextSize() {
     guard sizeObserver == nil else { return }
     sizeObserver = NotificationCenter.default.addObserver(
       forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
     ) { [weak self] _ in
-      self?.channel?.invokeMethod("metrics", arguments: ["button": buttonMetrics()])
+      self?.channel?.invokeMethod("metrics", arguments: controlMetrics())
     }
   }
 }

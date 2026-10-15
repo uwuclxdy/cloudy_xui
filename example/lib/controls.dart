@@ -1,14 +1,14 @@
 // The controls' screen: CloudyButton in every tier, state, size and form, a
-// pager, then CloudyToggle, CloudySlider and a settings card's switch rows in
-// a scrolling list, the surface every control with an Apple
-// twin is checked on (Apple's own on iOS 26+, the package's elsewhere). Shown
-// when the launch config (see bars.dart: the environment plus `bars.env` in
-// the app's temp directory) sets CONTROLS=1. It picks the theme
-// (CONTROL_THEME dark | light) and whether every control starts on
-// (CONTROL_ON=1), so a device run can capture both states. Each change the
-// app hears and each scroll's resting offset show as the receipt at the top
-// and land in the log (on iOS also `controls.log` in the app's temp
-// directory), for the iOS UI test and the host to read.
+// pager, a CloudySegmented of three segments, then CloudyToggle, CloudySlider
+// and a settings card's switch rows in a scrolling list, the surface every
+// control with an Apple twin is checked on (Apple's own on iOS 26+, the
+// package's elsewhere). Shown when the launch config (see bars.dart: the
+// environment plus `bars.env` in the app's temp directory) sets CONTROLS=1.
+// It picks the theme (CONTROL_THEME dark | light) and whether every control
+// starts on (CONTROL_ON=1), so a device run can capture both states. Each
+// change the app hears and each scroll's resting offset show as the receipt
+// at the top and land in the log (on iOS also `controls.log` in the app's
+// temp directory), for the iOS UI test and the host to read.
 import 'dart:async';
 import 'dart:io';
 
@@ -63,6 +63,7 @@ class _ControlsPageState extends State<ControlsPage> {
     widget.on ? 80 : 30,
   );
   late final List<bool> _rows = List.filled(controlSets, widget.on);
+  int _segment = 0;
   String _receipt = 'none';
   int _page = 1;
 
@@ -118,6 +119,20 @@ class _ControlsPageState extends State<ControlsPage> {
                   padding: const EdgeInsets.all(CloudySpace.s5),
                   children: [
                     _buttons(),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: CloudySegmented(
+                          segments: const ['Day', 'Week', 'Month'],
+                          selectedIndex: _segment,
+                          onSelected: (i) {
+                            _segment = i;
+                            _hear('segmented $i');
+                          },
+                        ),
+                      ),
+                    ),
                     for (var i = 0; i < controlSets; i++) _set(i),
                   ],
                 ),

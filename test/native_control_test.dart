@@ -2,6 +2,8 @@
 // iOS with Liquid Glass, CloudyToggle, CloudySlider and a setting row's switch
 // are Apple's UISwitch / UISlider in a `cloudy_xui/control` platform view,
 // fed as data; everywhere else they stay the package's own.
+import 'dart:async';
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -185,6 +187,35 @@ void main() {
       await tester.pump();
       expect(heard, [41.5, 57.25]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets(
+      'a drag native sent before a new range landed never reaches the app',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        final heard = <double>[];
+        Widget ranged(double max) => _app(
+          SizedBox(
+            width: 300,
+            child: CloudySlider(value: 5, max: max, onChanged: heard.add),
+          ),
+        );
+        await tester.pumpWidget(ranged(100));
+        await tester.pumpAndSettle();
+        final gate = Completer<void>();
+        native.updateGate = gate;
+        await tester.pumpWidget(ranged(10));
+        // A thumb 80% along the old 0..100 track.
+        await native.barEvent(_control, 'changed', {'value': 80.0});
+        gate.complete();
+        native.updateGate = null;
+        await tester.pumpAndSettle();
+        expect(heard, isEmpty);
+        await native.barEvent(_control, 'changed', {'value': 7.5});
+        await tester.pump();
+        expect(heard, [7.5]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
 
     testWidgets('every other platform keeps the drawn slider', (tester) async {
       final native = GlassNative(tester)..install();
