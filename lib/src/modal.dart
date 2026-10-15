@@ -57,7 +57,7 @@ const EdgeInsets _rowPadding = EdgeInsets.symmetric(
 ///     actions: [
 ///       CloudyButton(
 ///         label: 'Cancel',
-///         variant: CloudyButtonVariant.ghost,
+///         variant: CloudyButtonVariant.secondary,
 ///         onPressed: () => Navigator.pop(context, false),
 ///       ),
 ///       CloudyButton(
