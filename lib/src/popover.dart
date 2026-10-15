@@ -114,9 +114,10 @@ class CloudyPanelMove {
 /// the whole panel, glass host included, so the glass fades and moves in the
 /// same frame as the Flutter content (the X4c spike's variant (a)). The
 /// entrance arrives from [enter], its move and fade on [entrance]'s curves;
-/// the exit runs to [exit] on the standard curve; [reduce] keeps the fades,
-/// on the standard curve, and drops the moves. [clock] runs 0 to 1 for
-/// whichever of the two is playing, at the panel's own durations.
+/// the exit runs to [exit] on the standard curve, starting from the pose the
+/// entrance left on screen at [from]; [reduce] keeps the fades, on the
+/// standard curve, and drops the moves. [clock] runs 0 to 1 for whichever of
+/// the two is playing, at the panel's own durations.
 Widget cloudyPanelMotion({
   required Animation<double> clock,
   required bool closing,
@@ -126,6 +127,7 @@ Widget cloudyPanelMotion({
   required CloudyPanelMove exit,
   required AlignmentGeometry origin,
   required Widget child,
+  double from = 1,
 }) {
   return AnimatedBuilder(
     animation: clock,
@@ -135,10 +137,17 @@ Widget cloudyPanelMotion({
       final double dy;
       final double scale;
       if (closing) {
+        // The exit leaves from the pose the entrance had reached at [from],
+        // then runs to the exit's end over the full exit clock.
+        final start = (reduce ? CloudyMotion.standard : entrance.move)
+            .transform(from);
+        final startOpacity = reduce ? start : entrance.fade.transform(from);
+        final startDy = enter.dy * (1 - start);
+        final startScale = enter.scale + (1 - enter.scale) * start;
         final e = CloudyMotion.standard.transform(clock.value);
-        opacity = 1 - e;
-        dy = exit.dy * e;
-        scale = 1 + (exit.scale - 1) * e;
+        opacity = startOpacity * (1 - e);
+        dy = startDy + (exit.dy - startDy) * e;
+        scale = startScale + (exit.scale - startScale) * e;
       } else {
         final e = (reduce ? CloudyMotion.standard : entrance.move).transform(
           clock.value,

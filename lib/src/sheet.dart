@@ -112,8 +112,7 @@ enum _BackGesture {
   /// The sheet follows it and closes on its commit.
   follow,
 
-  /// The sheet takes it and does nothing: a non-dismissible sheet, or one a
-  /// drag holds.
+  /// The sheet takes it and does nothing: a drag holds it.
   swallow,
 }
 
@@ -171,7 +170,8 @@ Future<T?> showCloudySheet<T>({
 
 /// The sheet's route: the --backdrop scrim as its barrier, the sheet on its
 /// stops over it. Internal; [showCloudySheet] pushes it.
-class CloudySheetRoute<T> extends PopupRoute<T> {
+class CloudySheetRoute<T> extends PopupRoute<T>
+    with CloudyOverlayRouteMixin<T> {
   /// Constructs the route.
   // ignore: unnecessary_type_name_in_constructor
   CloudySheetRoute({
@@ -239,6 +239,10 @@ abstract interface class _SheetDrive {
   /// Lets go of the sheet moving up at [velocity] logical px/s (negative
   /// moves down).
   void release(double velocity);
+
+  /// Ends a drag that was holding the sheet without a release (its scroll view
+  /// was replaced mid-drag), settling at the nearest stop without dismissing.
+  void dragEnded();
 }
 
 /// The sheet's scroll controller: its list hands a drag to the sheet.
@@ -320,6 +324,14 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
     sheet.release(velocity);
     super.goBallistic(0);
   }
+
+  @override
+  void dispose() {
+    // A scroll view replaced mid-drag disposes its position without a
+    // release; end the drag by settling at the nearest stop.
+    if (_moved) sheet.dragEnded();
+    super.dispose();
+  }
 }
 
 /// The sheet over its route: the panel on its stops, the drag, the grabber,
@@ -385,20 +397,44 @@ class _CloudySheetState extends State<CloudySheet>
   // Whether a drag holds the sheet, from its first move to its release.
   bool _dragging = false;
 
+  // Whether a drag dismissal's pop is still awaiting its veto.
+  bool _popInFlight = false;
+
+  // The route animation's value where the pop interrupted the entrance: the
+  // exit leaves from the pose on screen there.
+  double _exitFrom = 1;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.animation.addStatusListener(_onRouteStatus);
   }
 
   @override
   void dispose() {
+    widget.animation.removeStatusListener(_onRouteStatus);
     WidgetsBinding.instance.removeObserver(this);
     _back.dispose();
     _extent.dispose();
     _scroll.dispose();
     _grabberFocus.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(CloudySheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation == widget.animation) return;
+    oldWidget.animation.removeStatusListener(_onRouteStatus);
+    widget.animation.addStatusListener(_onRouteStatus);
+    if (widget.animation.status == AnimationStatus.reverse) {
+      _exitFrom = widget.animation.value;
+    }
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) _exitFrom = widget.animation.value;
   }
 
   @override
@@ -437,9 +473,9 @@ class _CloudySheetState extends State<CloudySheet>
     _gesture = _BackGesture.none;
     if (!mounted || backEvent.isButtonEvent || _leaving) return false;
     final route = ModalRoute.of(context);
-    // A route a back would not pop (a PopScope veto, a local history entry)
-    // keeps the back the binding runs unclaimed, as the page routes' own
-    // predictive back does.
+    // A route a back would not pop (a PopScope veto, a local history entry,
+    // a non-dismissible sheet) keeps the back the binding runs unclaimed, as
+    // the page routes' own predictive back does.
     if (route == null || !route.isCurrent || !_popsOnBack(route)) return false;
     // Elsewhere, and under reduced motion (the shrink is a transform), the
     // route pops on the commit as it always has.
@@ -447,7 +483,7 @@ class _CloudySheetState extends State<CloudySheet>
         MediaQuery.disableAnimationsOf(context)) {
       return false;
     }
-    if (!widget.dismissible || _dragging) {
+    if (_dragging) {
       _gesture = _BackGesture.swallow;
       return true;
     }
@@ -515,15 +551,64 @@ class _CloudySheetState extends State<CloudySheet>
   }
 
   @override
-  void release(double velocity) {
+  Future<void> release(double velocity) async {
+    try {
+      await _release(velocity);
+    } catch (error, stackTrace) {
+      // The gesture's callback discards this future: report the error through
+      // the gesture's own channel, never the zone.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'cloudy_xui',
+          context: ErrorDescription('while dismissing the sheet'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _release(double velocity) async {
     _dragging = false;
     if (_leaving || !mounted) return;
     final stop = _restAfterRelease(_extent.value, velocity);
     if (stop == 0 && widget.dismissible) {
-      Navigator.pop(context);
+      final route = ModalRoute.of(context);
+      // A drag dismissal acts only while the sheet is current: a route pushed
+      // over it mid-drag is not what the drag dismisses.
+      if (route == null || !route.isCurrent) {
+        _settle(_half);
+        return;
+      }
+      if (_popInFlight) {
+        // A pop is already awaiting its veto: settle instead of queueing a
+        // second pop.
+        _settle(_half);
+        return;
+      }
+      _popInFlight = true;
+      try {
+        // A dismissal by drag asks the route the same question a back does: a
+        // PopScope veto keeps the sheet open (and hears the attempt), settling
+        // back at the half stop; otherwise the route pops.
+        await Navigator.maybePop(context);
+      } finally {
+        _popInFlight = false;
+        if (mounted && !_leaving) _settle(_half);
+      }
       return;
     }
     _settle(stop == 0 ? _half : stop, velocity: velocity);
+  }
+
+  @override
+  void dragEnded() {
+    _dragging = false;
+    if (_leaving || !mounted) return;
+    // A scroll view swapped mid-drag is not the user letting go: settle at
+    // the nearest stop, never dismissing.
+    final stop = _restAfterRelease(_extent.value, 0);
+    _settle(stop == 0 ? _half : stop);
   }
 
   void _settle(double stop, {double velocity = 0}) {
@@ -590,6 +675,11 @@ class _CloudySheetState extends State<CloudySheet>
     );
   }
 
+  // The exit's share of the route animation: 0 where the pop interrupted the
+  // entrance, 1 where the pop ends.
+  double _exitShare(Animation<double> route) =>
+      cloudyExitShare(_exitFrom, route.value);
+
   Widget _frame(
     BuildContext context, {
     required Size size,
@@ -602,11 +692,14 @@ class _CloudySheetState extends State<CloudySheet>
     final toFull = ((at - _half) / (_full - _half)).clamp(0.0, 1.0);
     final float = _floatAt(at);
     final top = floor - _rise(at);
+    // Below the half stop the pane keeps the half stop's height and moves
+    // down instead of shrinking, so a drag past the bottom never lays the
+    // column out short.
     final rect = Rect.fromLTRB(
       float,
       top,
       size.width - float,
-      math.max(top, floor - float),
+      top + math.max(at * _fullHeight, _half * _fullHeight),
     );
     final tonalBottom = (CloudyRadii.r3 + _float) * float / _float;
     // Apple's floating bottom radius, as the concentric rule resolves it at
@@ -625,21 +718,33 @@ class _CloudySheetState extends State<CloudySheet>
 
     final route = widget.animation;
     final leaving = _leaving;
+    // The exit clock: 0 where the pop interrupted the entrance, 1 where it
+    // ends, over the full reverse duration.
+    final exitClock = leaving ? _exitShare(route) : 0.0;
     var dy = 0.0;
     var opacity = 1.0;
     if (reduce) {
       // `fade-in` over --dur-near, `fade-out` across the exit.
       final share = cloudyNearShare(widget.entrance.duration);
       opacity = leaving
-          ? 1 - CloudyMotion.standard.transform(1 - route.value)
+          ? CloudyMotion.standard.transform(
+                  (_exitFrom / share).clamp(0.0, 1.0),
+                ) *
+                (1 - CloudyMotion.standard.transform(exitClock))
           : CloudyMotion.standard.transform(
               (route.value / share).clamp(0.0, 1.0),
             );
     } else {
       final travel = size.height - rect.top;
-      dy = leaving
-          ? travel * CloudyMotion.standard.transform(1 - route.value)
-          : travel * (1 - widget.entrance.move.transform(route.value));
+      if (leaving) {
+        // The exit runs from the travel the entrance left on screen at
+        // [_exitFrom] down to the floor.
+        final start = travel * (1 - widget.entrance.move.transform(_exitFrom));
+        final e = CloudyMotion.standard.transform(exitClock);
+        dy = start + (travel - start) * e;
+      } else {
+        dy = travel * (1 - widget.entrance.move.transform(route.value));
+      }
     }
 
     // M3's back shrink: the sheet gives up to 48 of its width and 24 of its

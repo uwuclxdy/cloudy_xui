@@ -4,6 +4,7 @@
 // entrance and the exit, reduced motion, the route's value, scrim tap and
 // Escape, the iOS 26+ glass shape and its swap to opaque, and the tonal shape
 // everywhere else, macOS included.
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
@@ -1087,6 +1088,53 @@ void main() {
       expect(find.byKey(_pane), findsOneWidget);
     });
 
+    testWidgets('android: a scroll view swapped mid-drag does not swallow the '
+        'next back gesture', (tester) async {
+      _phone(tester);
+      final swap = ValueNotifier<bool>(false);
+      addTearDown(swap.dispose);
+      final result = _Result();
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          platform: TargetPlatform.android,
+          builder: (context, controller) => ValueListenableBuilder<bool>(
+            valueListenable: swap,
+            builder: (context, value, child) => ListView(
+              key: ValueKey('sheet-list-${value ? 'b' : 'a'}'),
+              controller: controller,
+              children: [
+                for (var i = 0; i < 40; i++)
+                  SizedBox(height: 44, child: Text('Row $i')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await _open(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 2')),
+      );
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // The builder swaps its scroll view mid-drag, disposing the position.
+      swap.value = true;
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // A later back gesture follows (shrinks), not swallowed.
+      final rest = _rect(tester);
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      expect(_rect(tester).width, lessThan(rest.width));
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byKey(_pane), findsNothing);
+      expect(result.done, isTrue);
+    });
+
     for (final (name, platform, reduce) in [
       ('reduced motion', TargetPlatform.android, true),
       ('iOS', TargetPlatform.iOS, false),
@@ -1273,6 +1321,107 @@ void main() {
       await tester.pump();
       expect(_rect(tester).top, 62);
     });
+
+    for (final (name, platform, reduce) in const [
+      ('linux', TargetPlatform.linux, false),
+      ('android', TargetPlatform.android, false),
+      ('reduced motion', TargetPlatform.linux, true),
+    ]) {
+      testWidgets('$name: popped 100ms into its entrance it leaves from the '
+          'pose on screen, with no jump', (tester) async {
+        _phone(tester);
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(result: result, platform: platform, reduceMotion: reduce),
+        );
+        double opacity() => tester
+            .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
+            .opacity;
+        double scrim() => tester
+            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
+            .color
+            .a;
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final top = _rect(tester).top;
+        final fade = opacity();
+        final ground = scrim();
+        if (reduce) {
+          expect(fade, inExclusiveRange(0, 1));
+        } else {
+          expect(top, inExclusiveRange(414.8528, 874));
+        }
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        expect(_rect(tester).top, closeTo(top, 0.5));
+        expect(opacity(), closeTo(fade, 0.01));
+        expect(scrim(), closeTo(ground, 0.01));
+        // Then it keeps leaving: lower (or fainter, under reduced motion)
+        // every frame, and gone in the end.
+        var lastTop = top;
+        var lastFade = fade;
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (reduce) {
+            expect(opacity(), lessThan(lastFade));
+          } else {
+            expect(_rect(tester).top, greaterThan(lastTop));
+          }
+          lastTop = _rect(tester).top;
+          lastFade = opacity();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byKey(_pane), findsNothing);
+        expect(result.done, isTrue);
+      });
+    }
+
+    for (final platform in const [
+      TargetPlatform.linux,
+      TargetPlatform.android,
+    ]) {
+      testWidgets('${platform.name}: an ordinary pop fades the scrim out '
+          'across the whole exit, from its first frame', (tester) async {
+        _phone(tester);
+        await tester.pumpWidget(_app(result: _Result(), platform: platform));
+        await _open(tester);
+        double scrim() => tester
+            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
+            .color
+            .a;
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        var last = scrim();
+        var frames = 0;
+        while (find.byKey(_pane).evaluate().isNotEmpty) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (find.byKey(_pane).evaluate().isEmpty) break;
+          final now = scrim();
+          expect(now, lessThan(last), reason: 'scrim at frame $frames');
+          last = now;
+          frames++;
+        }
+        expect(frames, greaterThan(3));
+      });
+    }
+
+    testWidgets("under the OS's disable-animations flag the exit is as quick "
+        'as the entrance', (tester) async {
+      _phone(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(_app(result: _Result()));
+      await _open(tester);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byKey(_pane), findsNothing);
+    });
   });
 
   group('the route', () {
@@ -1314,6 +1463,283 @@ void main() {
       await _slowDrag(tester, 302);
       expect(result.done, isFalse);
       expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    for (final platform in const [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+    ]) {
+      testWidgets('${platform.name}: system back leaves a non-dismissible '
+          'sheet open', (tester) async {
+        _phone(tester);
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(result: result, barrierDismissible: false, platform: platform),
+        );
+        await _open(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(result.done, isFalse);
+        expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      });
+
+      final button = platform == TargetPlatform.android;
+      testWidgets('${platform.name}: a committed back '
+          '${button ? 'button' : 'gesture'} leaves a non-dismissible sheet '
+          'open', (tester) async {
+        _phone(tester);
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(result: result, barrierDismissible: false, platform: platform),
+        );
+        await _open(tester);
+        await _back(tester, 'startBackGesture', button: button);
+        await _back(
+          tester,
+          'updateBackGestureProgress',
+          progress: 0.5,
+          button: button,
+        );
+        await _back(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(result.done, isFalse);
+        expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+      });
+    }
+
+    testWidgets("a drag down to dismiss honours the content's PopScope veto: "
+        'the veto hears the attempt and the sheet snaps back to half', (
+      tester,
+    ) async {
+      _phone(tester);
+      final result = _Result();
+      final invoked = <bool>[];
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          builder: (context, controller) => PopScope<Object?>(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) => invoked.add(didPop),
+            child: _rows(context, controller),
+          ),
+        ),
+      );
+      await _open(tester);
+      await _slowDrag(tester, 302);
+      expect(result.done, isFalse);
+      expect(invoked, [false]);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('a drag held past the bottom of the screen lays the sheet out '
+        'with no overflow', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), barrierDismissible: false),
+      );
+      await _open(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 30; i++) {
+        await drag.moveBy(const Offset(0, 20));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.takeException(), isNull);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('system back still removes a local history entry inside a '
+        'non-dismissible sheet, leaving the sheet open', (tester) async {
+      _phone(tester);
+      final result = _Result();
+      final log = <String>[];
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          barrierDismissible: false,
+          builder: (context, controller) =>
+              _LocalEntry(log: log, child: _rows(context, controller)),
+        ),
+      );
+      await _open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(log, ['entry removed']);
+      expect(result.done, isFalse);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('a scroll view swapped mid-drag leaves the sheet resting on a '
+        'stop', (tester) async {
+      _phone(tester);
+      final swap = ValueNotifier<bool>(false);
+      addTearDown(swap.dispose);
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          platform: TargetPlatform.android,
+          builder: (context, controller) => ValueListenableBuilder<bool>(
+            valueListenable: swap,
+            builder: (context, value, _) => ListView(
+              key: ValueKey('swap-$value'),
+              controller: controller,
+              children: [
+                for (var i = 0; i < 40; i++)
+                  SizedBox(height: 44, child: Text('Row $i')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await _open(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Row 2')),
+      );
+      for (var i = 0; i < 6; i++) {
+        await drag.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      swap.value = true;
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('a drag dismissal while a route covers the sheet settles at '
+        'half, leaving the cover', (tester) async {
+      _phone(tester);
+      final result = _Result();
+      await tester.pumpWidget(_app(result: result));
+      await _open(tester);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 30; i++) {
+        await gesture.moveBy(const Offset(0, 20));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // A transparent route pushed over the sheet mid-drag: the drag must not
+      // pop it.
+      navigator.push(
+        PageRouteBuilder<void>(
+          opaque: false,
+          pageBuilder: (_, _, _) => const Text('Pushed'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Pushed'), findsOneWidget);
+      expect(result.done, isFalse);
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('an error from a drag dismissal is reported, not dropped', (
+      tester,
+    ) async {
+      _phone(tester);
+      final result = _Result();
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          builder: (context, controller) =>
+              // The deprecated async veto is the only pop path that awaits.
+              // ignore: deprecated_member_use
+              WillPopScope(
+                onWillPop: () async => throw StateError('veto failed'),
+                child: _rows(context, controller),
+              ),
+        ),
+      );
+      await _open(tester);
+      await _slowDrag(tester, 302);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isA<StateError>());
+      expect(result.done, isFalse);
+    });
+
+    testWidgets('after a drag dismissal whose veto throws, the sheet rests on '
+        'the half stop', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          builder: (context, controller) =>
+              // The deprecated async veto is the only pop path that awaits.
+              // ignore: deprecated_member_use
+              WillPopScope(
+                onWillPop: () async => throw StateError('veto failed'),
+                child: _rows(context, controller),
+              ),
+        ),
+      );
+      await _open(tester);
+      await _slowDrag(tester, 302);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isA<StateError>());
+      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('a second drag-release while a pop veto is pending does not '
+        'pop twice', (tester) async {
+      _phone(tester);
+      final result = _Result();
+      var pops = 0;
+      final confirm = Completer<bool>();
+      addTearDown(() {
+        if (!confirm.isCompleted) confirm.complete(true);
+      });
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          builder: (context, controller) =>
+              // The deprecated async veto is the only pop path that awaits.
+              // ignore: deprecated_member_use
+              WillPopScope(
+                onWillPop: () {
+                  pops++;
+                  return confirm.future;
+                },
+                child: _rows(context, controller),
+              ),
+        ),
+      );
+      await _open(tester);
+      // A slow drag past the dismiss threshold, released with the veto pending.
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 40; i++) {
+        await drag.moveBy(const Offset(0, 8));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pump();
+      expect(pops, 1);
+      // A second drag-release while the first pop awaits its veto.
+      final again = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 6; i++) {
+        await again.moveBy(const Offset(0, 8));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await again.up();
+      await tester.pumpAndSettle();
+      expect(pops, 1);
+      expect(result.done, isFalse);
+      // The first veto resolves: it still never asked twice.
+      confirm.complete(false);
+      await tester.pumpAndSettle();
+      expect(pops, 1);
+      expect(result.done, isFalse);
     });
   });
 

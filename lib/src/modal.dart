@@ -169,7 +169,8 @@ Future<T?> showCloudyModal<T>({
 
 /// The modal's route: the --backdrop scrim as its barrier, the panel centred
 /// in the window's 16px gutter. Internal; [showCloudyModal] pushes it.
-class CloudyModalRoute<T> extends PopupRoute<T> {
+class CloudyModalRoute<T> extends PopupRoute<T>
+    with CloudyOverlayRouteMixin<T> {
   /// Constructs the route.
   // ignore: unnecessary_type_name_in_constructor
   CloudyModalRoute({
@@ -227,16 +228,18 @@ class CloudyModalRoute<T> extends PopupRoute<T> {
     return CloudyRouteClock(
       animation: animation,
       span: reduce ? cloudyNearShare(transitionDuration) : 1,
-      builder: (context, clock, {required closing}) => cloudyPanelMotion(
-        clock: clock,
-        closing: closing,
-        reduce: reduce,
-        entrance: _entrance,
-        enter: CloudyPanelMove.modalIn,
-        exit: CloudyPanelMove.modalOut,
-        origin: Alignment.center,
-        child: child,
-      ),
+      builder: (context, clock, {required closing, required from}) =>
+          cloudyPanelMotion(
+            clock: clock,
+            closing: closing,
+            reduce: reduce,
+            entrance: _entrance,
+            enter: CloudyPanelMove.modalIn,
+            exit: CloudyPanelMove.modalOut,
+            origin: Alignment.center,
+            from: from,
+            child: child,
+          ),
     );
   }
 }

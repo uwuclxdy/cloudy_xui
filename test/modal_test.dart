@@ -114,6 +114,35 @@ double _scale(WidgetTester tester) => tester
 Color _scrimColor(WidgetTester tester) =>
     tester.widget<ColoredBox>(find.byKey(_scrim)).color;
 
+/// Puts a local history entry on the modal's route once mounted, as a drawer
+/// or an inline search inside the content would.
+class _LocalEntry extends StatefulWidget {
+  const new({required this.log, required this.child});
+
+  final List<String> log;
+  final Widget child;
+
+  @override
+  State<_LocalEntry> createState() => _LocalEntryState();
+}
+
+class _LocalEntryState extends State<_LocalEntry> {
+  bool _added = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_added) return;
+    _added = true;
+    ModalRoute.of(context)!.addLocalHistoryEntry(
+      LocalHistoryEntry(onRemove: () => widget.log.add('entry removed')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
@@ -292,6 +321,49 @@ void main() {
       expect(find.byType(CloudyModal), findsNothing);
     });
 
+    for (final platform in const [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+    ]) {
+      testWidgets('${platform.name}: system back leaves a non-dismissible '
+          'modal open', (tester) async {
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(
+            result: result,
+            modal: _dialog,
+            barrierDismissible: false,
+            platform: platform,
+          ),
+        );
+        await _open(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(result.done, isFalse);
+        expect(find.byType(CloudyModal), findsOneWidget);
+      });
+    }
+
+    testWidgets('system back still removes a local history entry inside a '
+        'non-dismissible modal, leaving the modal open', (tester) async {
+      final result = _Result();
+      final log = <String>[];
+      await tester.pumpWidget(
+        _app(
+          result: result,
+          modal: (context) => _LocalEntry(log: log, child: _dialog(context)),
+          barrierDismissible: false,
+        ),
+      );
+      await _open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(log, ['entry removed']);
+      expect(result.done, isFalse);
+      expect(find.byType(CloudyModal), findsOneWidget);
+    });
+
     testWidgets('focus moves into the dialog and back to the opener', (
       tester,
     ) async {
@@ -345,6 +417,109 @@ void main() {
       await tester.pump(const Duration(milliseconds: 70));
       expect(find.byType(CloudyModal), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byType(CloudyModal), findsNothing);
+    });
+
+    for (final (name, platform, reduce) in const [
+      ('linux', TargetPlatform.linux, false),
+      ('android', TargetPlatform.android, false),
+      ('reduced motion', TargetPlatform.linux, true),
+    ]) {
+      testWidgets('$name: popped 100ms into modal-in it leaves from the pose '
+          'on screen, with no jump', (tester) async {
+        final result = _Result();
+        await tester.pumpWidget(
+          _app(
+            result: result,
+            modal: _dialog,
+            platform: platform,
+            reduceMotion: reduce,
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final opacity = _opacity(tester).opacity;
+        final dy = _translate(tester).dy;
+        final scale = _scale(tester);
+        final scrim = _scrimColor(tester).a;
+        expect(opacity, inExclusiveRange(0, 1));
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        expect(_opacity(tester).opacity, closeTo(opacity, 0.01));
+        expect(_translate(tester).dy, closeTo(dy, 0.05));
+        expect(_scale(tester), closeTo(scale, 0.0005));
+        expect(_scrimColor(tester).a, closeTo(scrim, 0.01));
+        // Then it keeps leaving: fainter every frame, and gone in the end.
+        var last = opacity;
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final now = _opacity(tester).opacity;
+          expect(now, lessThan(last));
+          last = now;
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(CloudyModal), findsNothing);
+        expect(result.done, isTrue);
+      });
+    }
+
+    for (final platform in const [
+      TargetPlatform.linux,
+      TargetPlatform.android,
+    ]) {
+      testWidgets('${platform.name}: an ordinary pop fades the scrim out '
+          'across the whole exit, from its first frame', (tester) async {
+        await tester.pumpWidget(
+          _app(result: _Result(), modal: _dialog, platform: platform),
+        );
+        await _open(tester);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        var last = _scrimColor(tester).a;
+        var frames = 0;
+        while (find.byType(CloudyModal).evaluate().isNotEmpty) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (find.byType(CloudyModal).evaluate().isEmpty) break;
+          final now = _scrimColor(tester).a;
+          expect(now, lessThan(last), reason: 'scrim at frame $frames');
+          last = now;
+          frames++;
+        }
+        expect(frames, greaterThan(3));
+      });
+    }
+
+    testWidgets('reduced motion: an ordinary pop fades the panel out from its '
+        'first exit frame', (tester) async {
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, reduceMotion: true),
+      );
+      await _open(tester);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      var last = _opacity(tester).opacity;
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = _opacity(tester).opacity;
+        expect(now, lessThan(last), reason: 'opacity at frame $i');
+        last = now;
+      }
+    });
+
+    testWidgets("under the OS's disable-animations flag the exit is as quick "
+        'as the entrance', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+      await _open(tester);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
       expect(find.byType(CloudyModal), findsNothing);
     });
 
