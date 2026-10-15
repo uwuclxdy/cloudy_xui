@@ -14,6 +14,7 @@
 // ride Apple's press swell together ([CloudyGlassSwell]).
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/src/glass_swell.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -37,8 +38,8 @@ const Duration _firstFrameHoldLimit = Duration(milliseconds: 500);
 
 /// Defers Flutter's first frame until [release] or [_firstFrameHoldLimit],
 /// whichever comes first. A hold taken after the first frame went out changes
-/// nothing. Internal: the probe, the glass host and the native controls
-/// hold with it.
+/// nothing. Internal: the families waiting on the probe, the glass host and
+/// the native controls hold with it.
 final class CloudyFirstFrameHold {
   /// Defers the first frame now.
   // ignore: unnecessary_type_name_in_constructor
@@ -129,6 +130,58 @@ const Map<String, Object?> cloudyMeasuredSegmentedMetrics = {
 Map<String, Object?> get cloudyControlMetrics =>
     CloudyGlassSupport.instance._controlMetrics;
 
+/// Holds the app's first frame until the glass probe answers, while it is
+/// still out and no frame went: each family with a native path (the glass
+/// host, the bars, `CloudyNativeSwitchover`) calls it as it mounts, so a
+/// glass-capable device never shows a frame of the family's own path first,
+/// and a first screen holding none is never held. A glass host ([glass])
+/// also waits for native's first Reduce Transparency flag when the probe
+/// answered before the binding existed. Internal.
+void cloudyHoldForProbe({bool glass = false}) =>
+    CloudyGlassSupport.instance._holdFirstFrame(glass: glass);
+
+/// Starts the glass probe, unless it already started: `CloudyXuiPlugin`'s
+/// registrant entry calls it before `main`. Internal.
+void cloudyStartGlassProbe() {
+  // A background isolate runs the app's registrant too
+  // (BackgroundIsolateBinaryMessenger.ensureInitialized); only the root
+  // isolate holds the app's glass state.
+  if (ui.RootIsolateToken.instance == null) return;
+  CloudyGlassSupport._instance ??= CloudyGlassSupport._(
+    // Before main no binding exists; a test calling this has one, which
+    // carries its fakes.
+    _bindingExists()
+        ? CloudyGlassSupport._askChannel
+        : CloudyGlassSupport._askEngine,
+  );
+}
+
+/// Stands in for whether a services binding exists, in a test: the suite
+/// always has one, so the probe's leg before `main` is reached only through
+/// this. Internal.
+@visibleForTesting
+bool Function()? debugCloudyGlassBinding;
+
+/// Stands in for the engine's own send, which the probe takes before a
+/// binding exists, in a test. Internal.
+@visibleForTesting
+void Function(
+  String name,
+  ByteData? data,
+  ui.PlatformMessageResponseCallback? callback,
+)?
+debugCloudyEngineSend;
+
+// Whether a services binding exists to carry the channels. Release keeps no
+// record of the binding, so this reads the dispatcher's view-focus hook,
+// which two writers set: ServicesBinding as it initializes, and
+// flutter_test's dispatcher as it is built, for every widget test. The suite
+// therefore never sees ServicesBinding's write; only a device run proves it
+// (the hook unset before main, set by the time the probe answers).
+bool _bindingExists() =>
+    debugCloudyGlassBinding?.call() ??
+    ui.PlatformDispatcher.instance.onViewFocusChange != null;
+
 // The button's metrics: each of Apple's three sizes, and only those, holds
 // the title font and every shape the button takes.
 bool _buttonMetrics(Object? node) =>
@@ -179,12 +232,18 @@ String _reprEntry(MapEntry<Object?, Object?> e) =>
 /// glass and tonal in place.
 final class CloudyGlassSupport extends ChangeNotifier
     implements ValueListenable<bool> {
-  /// Probes the platform on first use, iOS only.
+  /// Probes the platform through [ask], iOS only: at app launch through
+  /// [cloudyStartGlassProbe], else on first use.
   // ignore: unnecessary_type_name_in_constructor
-  CloudyGlassSupport._() {
+  CloudyGlassSupport._(Future<Object?> Function() ask) {
     if (!_iOS) return;
-    final hold = _hold = CloudyFirstFrameHold();
-    unawaited(_probe().whenComplete(hold.release));
+    _pending = true;
+    unawaited(
+      _probe(ask).whenComplete(() {
+        _pending = false;
+        _releaseHold();
+      }),
+    );
   }
 
   // The answer a test gave in place of the probe: no channel call, no hold.
@@ -212,9 +271,23 @@ final class CloudyGlassSupport extends ChangeNotifier
     'segmented': cloudyMeasuredSegmentedMetrics,
   };
 
-  // Holds the app's first frame until the probe answers, so a glass-capable
-  // device never shows a frame of the tonal fallback first.
+  // Whether the probe is still out, and the hold the first family with a
+  // native path to mount took on the app's first frame meanwhile
+  // ([cloudyHoldForProbe]); a glass host also holds while the flag is
+  // pending ([_flagPending]).
+  bool _pending = false;
   CloudyFirstFrameHold? _hold;
+
+  void _holdFirstFrame({required bool glass}) {
+    if (!(_pending || (glass && _flagPending)) || _hold != null) return;
+    if (WidgetsBinding.instance.firstFrameRasterized) return;
+    _hold = CloudyFirstFrameHold();
+  }
+
+  void _releaseHold() {
+    _hold?.release();
+    _hold = null;
+  }
 
   static CloudyGlassSupport? _instance;
 
@@ -222,7 +295,11 @@ final class CloudyGlassSupport extends ChangeNotifier
   // A process-wide singleton, so a getter and not a constructor.
   // ignore: prefer_constructors_over_static_methods
   static CloudyGlassSupport get instance =>
-      _instance ??= CloudyGlassSupport._();
+      _instance ??= CloudyGlassSupport._(_askChannel);
+
+  // Whether this is still the process's state: a probe answering after a
+  // test replaced it ([debugOverride], [debugReset]) lands nowhere.
+  bool get _current => identical(_instance, this);
 
   /// Answers [instance] with [available] and [reduceTransparency] in place
   /// of the platform's probe, for a widget test: no channel call, no
@@ -269,6 +346,30 @@ final class CloudyGlassSupport extends ChangeNotifier
     'cloudy_xui/reduce_transparency',
   );
 
+  static Future<Object?> _askChannel() =>
+      _channel.invokeMethod<Object?>('glassSupport');
+
+  // Before main no binding exists to carry the channel, so the call goes to
+  // the engine itself and the reply is decoded as the channel would.
+  static Future<Object?> _askEngine() async {
+    final codec = _channel.codec;
+    final answered = Completer<ByteData?>();
+    (debugCloudyEngineSend ??
+        ui.PlatformDispatcher.instance.sendPlatformMessage)(
+      _channel.name,
+      codec.encodeMethodCall(const MethodCall('glassSupport')),
+      answered.complete,
+    );
+    final reply = await answered.future;
+    if (reply == null) {
+      throw MissingPluginException(
+        'No implementation found for method glassSupport on channel '
+        '${_channel.name}',
+      );
+    }
+    return codec.decodeEnvelope(reply);
+  }
+
   static bool get _iOS =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -282,17 +383,18 @@ final class CloudyGlassSupport extends ChangeNotifier
   StreamSubscription<Object?>? _subscription;
 
   @override
-  bool get value => available && !_reduceTransparency;
+  bool get value => available && !_reduceTransparency && !_flagPending;
 
   /// Whether the OS ships Liquid Glass (iOS 26+), whatever Reduce
   /// Transparency says: Apple's own bars stay native and handle it themselves.
   bool get available => _available && _iOS;
 
-  Future<void> _probe() async {
+  Future<void> _probe(Future<Object?> Function() ask) async {
     final Object? reply;
     try {
-      reply = await _channel.invokeMethod<Object?>('glassSupport');
+      reply = await ask();
     } on Exception catch (error, stack) {
+      if (!_current) return;
       _report(
         error,
         stack,
@@ -300,6 +402,7 @@ final class CloudyGlassSupport extends ChangeNotifier
       );
       return;
     }
+    if (!_current) return;
     switch (reply) {
       case {
         'available': final bool available,
@@ -325,28 +428,77 @@ final class CloudyGlassSupport extends ChangeNotifier
         return;
     }
     if (!_available) return;
+    _unwired = true;
+    _flagPending = !_bindingExists();
     notifyListeners();
+    _wire();
+  }
+
+  // Set once the probe answered with glass, until [_wire] ran: native's
+  // unasked metrics and the Reduce Transparency flag need the binding. A
+  // probe sent before main can answer ahead of it; they then wait for the
+  // first listener added once a binding exists, a widget, and
+  // [_flagPending] covers the flag meanwhile.
+  bool _unwired = false;
+
+  // Set when the probe answered before the binding existed, until native's
+  // first Reduce Transparency event: the user may have turned it on since
+  // the answer, so [value] reads tonal and a glass host mounting before the
+  // first frame holds it ([cloudyHoldForProbe]) until that event.
+  bool _flagPending = false;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _wire();
+  }
+
+  void _wire() {
+    if (!_unwired || !_bindingExists()) return;
+    _unwired = false;
     _channel.setMethodCallHandler(_onNative);
     _subscription = _transparency.receiveBroadcastStream().listen(
       (flag) {
         if (flag is! bool) {
-          _report(
+          _flagFailed(
             FormatException('reduce_transparency sent ${cloudyRepr(flag)}'),
             StackTrace.current,
-            'while reading a Reduce Transparency change; the last flag stays',
+            'while reading a Reduce Transparency change',
           );
           return;
         }
-        if (flag == _reduceTransparency) return;
+        final pending = _flagPending;
+        if (flag == _reduceTransparency && !pending) return;
         _reduceTransparency = flag;
-        notifyListeners();
+        _settleFlag(pending);
       },
-      onError: (Object error, StackTrace stack) => _report(
-        error,
-        stack,
-        'while listening for Reduce Transparency; the last flag stays',
-      ),
+      onError: (Object error, StackTrace stack) =>
+          _flagFailed(error, stack, 'while listening for Reduce Transparency'),
     );
+  }
+
+  // A failed or malformed flag. While it is pending none was ever delivered,
+  // so the glass surfaces settle tonal, as the probe's own error path keeps
+  // them, and a held first frame goes; after it, the last flag stays.
+  void _flagFailed(Object error, StackTrace stack, String reading) {
+    final pending = _flagPending;
+    _report(
+      error,
+      stack,
+      '$reading; '
+      '${pending ? 'the glass surfaces stay tonal' : 'the last flag stays'}',
+    );
+    if (!pending) return;
+    _reduceTransparency = true;
+    _settleFlag(true);
+  }
+
+  // The flag is known: hosts rebuild on it, and a hold that waited for it
+  // lets the first frame go after they did.
+  void _settleFlag(bool pending) {
+    _flagPending = false;
+    notifyListeners();
+    if (pending) _releaseHold();
   }
 
   // Native measures each kind of control once at launch, so the first view
@@ -847,6 +999,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   void initState() {
     super.initState();
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
+    if (!widget.tonal) cloudyHoldForProbe(glass: true);
     _holdForView();
   }
 

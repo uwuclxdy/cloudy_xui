@@ -107,6 +107,7 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
   void initState() {
     super.initState();
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
+    cloudyHoldForProbe();
   }
 
   @override

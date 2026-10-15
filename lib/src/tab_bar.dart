@@ -160,6 +160,7 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
     super.initState();
     _focusNodes = List.generate(widget.items.length, (_) => FocusNode());
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
+    cloudyHoldForProbe();
   }
 
   @override

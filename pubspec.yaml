@@ -39,6 +39,7 @@ flutter:
     platforms:
       ios:
         pluginClass: CloudyXuiPlugin
+        dartPluginClass: CloudyXuiPlugin
 
   # The two brand typefaces, bundled as local variable fonts (never
   # google_fonts: the HTTP fetch breaks golden determinism). Consumers get

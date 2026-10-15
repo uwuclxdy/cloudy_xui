@@ -417,6 +417,7 @@ class _CloudyNativeSwitchoverState extends State<CloudyNativeSwitchover> {
   void initState() {
     super.initState();
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
+    cloudyHoldForProbe();
   }
 
   @override
