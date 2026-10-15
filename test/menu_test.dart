@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyMenuPanel');
@@ -1093,6 +1094,69 @@ void main() {
       expect(translate(tester).transform.getTranslation().y, 0);
       expect(scale(tester).transform.storage[0], 1);
     });
+
+    Map<String, double> pose(WidgetTester tester) => {
+      'opacity': opacity(tester),
+      'dy': translate(tester).transform.getTranslation().y,
+      'scale': scale(tester).transform.storage[0],
+    };
+
+    // The anchor toggles the app's open state.
+    Future<void> toggle(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      testWidgets('a close 60ms into the entrance leaves from the pose on '
+          'screen (${platform.name})', (tester) async {
+        await _pump(tester, _app(_Harness(log: _sink()), platform: platform));
+        await toggle(tester);
+        await tester.pump(const Duration(milliseconds: 60));
+        final shown = pose(tester);
+        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+        await toggle(tester);
+        expectSamePose(pose(tester), shown, when: 'on the close frame');
+        // popover-out: 4px up at 0.98.
+        await expectPoseRun(
+          tester,
+          () => pose(tester),
+          from: shown,
+          to: const {'opacity': 0, 'dy': -4, 'scale': 0.98},
+          share: exitShare,
+          phase: 'exit',
+        );
+        expect(find.byKey(_panel), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.byKey(_panel), findsNothing);
+      });
+
+      testWidgets('a reopen 50ms into the exit carries on from the pose on '
+          'screen (${platform.name})', (tester) async {
+        await _pump(tester, _app(_Harness(log: _sink()), platform: platform));
+        await toggle(tester);
+        await tester.pumpAndSettle();
+        final rest = pose(tester);
+        await toggle(tester);
+        await tester.pump(const Duration(milliseconds: 50));
+        final shown = pose(tester);
+        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+        await toggle(tester);
+        expectSamePose(pose(tester), shown, when: 'on the reopen frame');
+        await expectPoseRun(
+          tester,
+          () => pose(tester),
+          from: shown,
+          to: rest,
+          share: entranceShare(platform),
+          phase: 'entrance',
+          steps: const [16, 44, 60],
+        );
+        await tester.pumpAndSettle();
+        expectSamePose(pose(tester), rest, when: 'at rest');
+      });
+    }
   });
 
   group('every text tier on the panel', () {

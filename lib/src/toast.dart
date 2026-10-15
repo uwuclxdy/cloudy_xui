@@ -145,6 +145,9 @@ class CloudyToast extends StatefulWidget {
 
 class _CloudyToastState extends State<CloudyToast>
     with SingleTickerProviderStateMixin {
+  /// The entrance's start pose: the toast's 8px rise.
+  static const double _startDy = 8;
+
   // One clock per phase: 0 to 1 over the entrance, then again over the exit.
   late final AnimationController _clock = AnimationController(
     vsync: this,
@@ -153,6 +156,13 @@ class _CloudyToastState extends State<CloudyToast>
   bool _closing = false;
   bool _started = false;
   late CloudyMove _entrance;
+  // The pose the current phase started from: captured on screen at the
+  // dismiss, the entrance's own start pose before it.
+  double _fromOpacity = 0;
+  double _fromDy = _startDy;
+  // The pose the last frame left on screen, read back at the dismiss.
+  double _opacity = 0;
+  double _dy = _startDy;
 
   @override
   void initState() {
@@ -191,11 +201,13 @@ class _CloudyToastState extends State<CloudyToast>
     super.dispose();
   }
 
-  /// Plays the exit, then calls back. The exit replaces whatever of the
-  /// entrance is left, from the toast's rest state (the web swaps the
-  /// animation for `toast-out`, whose start is the element's own).
+  /// Plays the exit, then calls back. The exit starts from the pose on
+  /// screen at the dismiss, whatever of the entrance it interrupts, and runs
+  /// its full duration to the toast's own end.
   void dismiss() {
     if (_closing) return;
+    _fromOpacity = _opacity;
+    _fromDy = _dy;
     setState(() => _closing = true);
     _clock
       ..duration = CloudyMotion.outNear
@@ -273,15 +285,24 @@ class _CloudyToastState extends State<CloudyToast>
             final double dy;
             if (_closing) {
               final t = CloudyMotion.standard.transform(_clock.value);
-              opacity = 1 - t;
-              dy = reduce ? 0 : 4 * t;
+              opacity = _fromOpacity * (1 - t);
+              dy = reduce ? 0 : _fromDy + (4 - _fromDy) * t;
             } else if (reduce) {
-              opacity = CloudyMotion.standard.transform(_clock.value);
+              opacity =
+                  _fromOpacity +
+                  (1 - _fromOpacity) *
+                      CloudyMotion.standard.transform(_clock.value);
               dy = 0;
             } else {
-              opacity = _entrance.fade.transform(_clock.value);
-              dy = 8 * (1 - _entrance.move.transform(_clock.value));
+              opacity =
+                  _fromOpacity +
+                  (1 - _fromOpacity) * _entrance.fade.transform(_clock.value);
+              dy = _fromDy * (1 - _entrance.move.transform(_clock.value));
             }
+            // Recorded in build: the painted pose is this formula's output, so
+            // dismiss reads it back rather than recompute the formula.
+            _opacity = opacity;
+            _dy = dy;
             return Opacity(
               opacity: opacity,
               child: Transform.translate(offset: Offset(0, dy), child: child),

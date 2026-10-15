@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
 const _short = 'Copy api key';
@@ -435,22 +436,81 @@ void main() {
     expect(tester.getRect(_tip), first);
   });
 
-  testWidgets('a reopen mid-exit restarts the entrance', (tester) async {
-    final node = await _pump(tester);
-    await _keyboardFocus(tester, node);
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    final touch = await tester.startGesture(tester.getCenter(_trigger));
-    await tester.pump();
-    expect(_opacity(tester), 0);
-    await touch.up();
-    await tester.pump(CloudyMotion.near);
-    expect(_opacity(tester), 1);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(_tip, findsOneWidget);
-  });
+  // The tip against its settled rect: the travel off its rest (the tip sits
+  // above the trigger, so down is toward it) and the scale about its centre.
+  Map<String, double> pose(WidgetTester tester, Rect rest) {
+    final rect = tester.getRect(_tip);
+    return {
+      'opacity': _opacity(tester),
+      'dy': rect.center.dy - rest.center.dy,
+      'scale': rect.width / rest.width,
+    };
+  }
+
+  const atRest = {'opacity': 1.0, 'dy': 0.0, 'scale': 1.0};
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    testWidgets('a close 60ms into the entrance leaves from the pose on '
+        'screen (${platform.name})', (tester) async {
+      final node = await _pump(tester, platform: platform);
+      await _keyboardFocus(tester, node);
+      await tester.pumpAndSettle();
+      final rest = tester.getRect(_tip);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_tip, findsNothing);
+      // A fresh open, closed partway in.
+      final touch = await tester.startGesture(tester.getCenter(_trigger));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final shown = pose(tester, rest);
+      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expectSamePose(pose(tester, rest), shown, when: 'on the close frame');
+      // tooltip-out-top: 4px back toward the trigger at 0.99.
+      await expectPoseRun(
+        tester,
+        () => pose(tester, rest),
+        from: shown,
+        to: const {'opacity': 0, 'dy': 4, 'scale': 0.99},
+        share: exitShare,
+        phase: 'exit',
+      );
+      expect(_tip, findsOneWidget);
+      await touch.up();
+      await tester.pumpAndSettle();
+      expect(_tip, findsNothing);
+    });
+
+    testWidgets('a reopen 50ms into the exit carries on from the pose on '
+        'screen (${platform.name})', (tester) async {
+      final node = await _pump(tester, platform: platform);
+      await _keyboardFocus(tester, node);
+      await tester.pumpAndSettle();
+      final rest = tester.getRect(_tip);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final shown = pose(tester, rest);
+      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+      final touch = await tester.startGesture(tester.getCenter(_trigger));
+      await tester.pump();
+      expectSamePose(pose(tester, rest), shown, when: 'on the reopen frame');
+      await expectPoseRun(
+        tester,
+        () => pose(tester, rest),
+        from: shown,
+        to: atRest,
+        share: entranceShare(platform),
+        phase: 'entrance',
+        steps: const [16, 44, 60],
+      );
+      await touch.up();
+      await tester.pumpAndSettle();
+      expectSamePose(pose(tester, rest), atRest, when: 'at rest');
+    });
+  }
 
   testWidgets('the tip rides the trigger when the page scrolls', (
     tester,

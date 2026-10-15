@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
 const _title = 'Deploy complete';
@@ -332,6 +333,46 @@ void main() {
     expect(tester.getTopLeft(_body), first);
     expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
   });
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    testWidgets('a dismiss 60ms into the entrance leaves from the pose on '
+        'screen (${platform.name})', (tester) async {
+      var dismissed = 0;
+      await tester.pumpWidget(
+        _app(
+          home: _static(onDismiss: () => dismissed++),
+          platform: platform,
+        ),
+      );
+      // The first frame holds the entrance's start, 8px under the rest.
+      final rest = tester.getTopLeft(_body).dy - 8;
+      Map<String, double> pose() => {
+        'opacity': _opacity(tester),
+        'top': tester.getTopLeft(_body).dy,
+      };
+      await tester.pump(const Duration(milliseconds: 60));
+      final shown = pose();
+      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+      await tester.tap(_close);
+      await tester.pump();
+      expectSamePose(pose(), shown, when: 'on the dismiss frame');
+      // toast-out: 4px down from the rest.
+      await expectPoseRun(
+        tester,
+        pose,
+        from: shown,
+        to: {'opacity': 0, 'top': rest + 4},
+        share: exitShare,
+        phase: 'exit',
+      );
+      expect(dismissed, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(_opacity(tester), 0);
+      expect(tester.getTopLeft(_body).dy, closeTo(rest + 4, 1e-6));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(dismissed, 1);
+    });
+  }
 
   testWidgets('show without a stack throws, naming the builder line', (
     tester,

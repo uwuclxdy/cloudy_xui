@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyPalettePanel');
@@ -829,6 +830,133 @@ void main() {
       expect(opacity(tester), lessThan(0.95));
       expect(translate(tester).transform.getTranslation().y, 0);
       expect(scale(tester).transform.storage[0], 1);
+    });
+
+    Map<String, double> pose(WidgetTester tester) => {
+      'opacity': opacity(tester),
+      'dy': translate(tester).transform.getTranslation().y,
+      'scale': scale(tester).transform.storage[0],
+      'scrim': tester.widget<ColoredBox>(find.byKey(_scrim)).color.a,
+    };
+
+    Future<void> ctrlK(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    }
+
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      testWidgets('a close 60ms into the entrance leaves from the pose on '
+          'screen (${platform.name})', (tester) async {
+        await tester.pumpWidget(
+          _app(_Harness(log: _sink()), platform: platform),
+        );
+        await tester.tap(find.byType(CloudyButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final shown = pose(tester);
+        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expectSamePose(pose(tester), shown, when: 'on the close frame');
+        // lift-out: 4px up at 0.99, the scrim to clear.
+        await expectPoseRun(
+          tester,
+          () => pose(tester),
+          from: shown,
+          to: const {'opacity': 0, 'dy': -4, 'scale': 0.99, 'scrim': 0},
+          share: exitShare,
+          phase: 'exit',
+        );
+        expect(find.byType(CloudyPopover), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.byType(CloudyPopover), findsNothing);
+      });
+
+      testWidgets('a reopen 50ms into the exit carries on from the pose on '
+          'screen (${platform.name})', (tester) async {
+        await tester.pumpWidget(
+          _app(_Harness(log: _sink(), open: true), platform: platform),
+        );
+        await tester.pumpAndSettle();
+        final rest = pose(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final shown = pose(tester);
+        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+        await ctrlK(tester);
+        await tester.pump();
+        expectSamePose(pose(tester), shown, when: 'on the reopen frame');
+        await expectPoseRun(
+          tester,
+          () => pose(tester),
+          from: shown,
+          to: rest,
+          share: entranceShare(platform),
+          phase: 'entrance',
+          steps: const [16, 44, 60],
+        );
+        await tester.pumpAndSettle();
+        expectSamePose(pose(tester), rest, when: 'at rest');
+      });
+    }
+
+    testWidgets('a close and a reopen inside one entrance keep the pose', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(_Harness(log: _sink()), platform: TargetPlatform.macOS),
+      );
+      await tester.tap(find.byType(CloudyButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      final shown = pose(tester);
+      await ctrlK(tester);
+      await tester.pump();
+      expectSamePose(pose(tester), shown, when: 'on the reopen frame');
+      final rest = {
+        'opacity': 1.0,
+        'dy': 0.0,
+        'scale': 1.0,
+        'scrim': cloudyMocha.backdrop.a,
+      };
+      await expectPoseRun(
+        tester,
+        () => pose(tester),
+        from: shown,
+        to: rest,
+        share: entranceShare(TargetPlatform.macOS),
+        phase: 'entrance',
+        steps: const [16, 44, 60],
+      );
+      await tester.pumpAndSettle();
+      expectSamePose(pose(tester), rest, when: 'at rest');
+    });
+
+    testWidgets('reduced motion: a close mid-fade leaves from the fade on '
+        'screen', (tester) async {
+      await tester.pumpWidget(_app(_Harness(log: _sink()), reduce: true));
+      await tester.tap(find.byType(CloudyButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final shown = pose(tester);
+      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expectSamePose(pose(tester), shown, when: 'on the close frame');
+      // The fade alone: no move, no scale.
+      await expectPoseRun(
+        tester,
+        () => pose(tester),
+        from: shown,
+        to: const {'opacity': 0, 'dy': 0, 'scale': 1, 'scrim': 0},
+        share: exitShare,
+        phase: 'exit',
+      );
     });
   });
 

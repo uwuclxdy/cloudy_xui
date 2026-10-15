@@ -87,6 +87,10 @@ class _CloudyTooltipState extends State<CloudyTooltip>
   /// The viewport inset the tip is clamped to.
   static const double _inset = 8;
 
+  /// The entrance's start pose (`tooltip-in-top`): 4px low at 0.98.
+  static const double _startScale = 0.98;
+  static const double _startTravel = 4;
+
   final OverlayPortalController _portal = OverlayPortalController();
   // A native trigger (iOS 26+) takes the message as its own hint.
   final CloudyNativeChildren _natives = CloudyNativeChildren();
@@ -103,6 +107,15 @@ class _CloudyTooltipState extends State<CloudyTooltip>
     CloudyMotion.easeOut,
     CloudyMotion.easeOut,
   );
+  // The pose the current phase started from: captured on screen at a swap of
+  // the direction, the entrance's own start pose before the first open.
+  double _fromOpacity = 0;
+  double _fromScale = _startScale;
+  double _fromTravel = _startTravel;
+  // The pose the last frame left on screen, read back at a swap.
+  double _opacity = 0;
+  double _scale = _startScale;
+  double _travel = _startTravel;
   Timer? _hoverTimer;
   _Placement? _placement;
 
@@ -130,7 +143,15 @@ class _CloudyTooltipState extends State<CloudyTooltip>
       setState(() {});
       return;
     }
-    // A reopen mid-exit restarts the entrance, as dropping `.closing` does.
+    if (_portal.isShowing) {
+      _fromOpacity = _opacity;
+      _fromScale = _scale;
+      _fromTravel = _travel;
+    } else {
+      _fromOpacity = 0;
+      _fromScale = _startScale;
+      _fromTravel = _startTravel;
+    }
     setState(() => _closing = false);
     _portal.show();
     _entrance = cloudyMove(
@@ -146,6 +167,9 @@ class _CloudyTooltipState extends State<CloudyTooltip>
 
   void _close() {
     if (!_portal.isShowing || _closing) return;
+    _fromOpacity = _opacity;
+    _fromScale = _scale;
+    _fromTravel = _travel;
     setState(() => _closing = true);
     _clock
       ..duration = CloudyMotion.outNear
@@ -217,6 +241,10 @@ class _CloudyTooltipState extends State<CloudyTooltip>
     );
   }
 
+  // The layout delegate's travel reader: a method tear-off compares equal
+  // across builds, so _TipLayout relayouts on the clock and the trigger only.
+  double _tipTravel() => _travel;
+
   Widget _tip(BuildContext context, OverlayChildLayoutInfo info) {
     final p = CloudyTokens.of(context).palette;
     final reduce = MediaQuery.disableAnimationsOf(context);
@@ -243,9 +271,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
         trigger: trigger,
         place: _place,
         clock: _clock,
-        closing: _closing,
-        reduce: reduce,
-        move: _entrance.move,
+        travel: _tipTravel,
       ),
       child: TapRegion(
         groupId: this,
@@ -256,17 +282,34 @@ class _CloudyTooltipState extends State<CloudyTooltip>
             builder: (context, child) {
               final double opacity;
               final double scale;
+              final double travel;
               if (_closing) {
                 final e = CloudyMotion.standard.transform(_clock.value);
-                opacity = 1 - e;
-                scale = reduce ? 1 : 1 - 0.01 * e;
+                opacity = _fromOpacity * (1 - e);
+                scale = reduce ? 1 : _fromScale + (0.99 - _fromScale) * e;
+                travel = reduce ? 0 : _fromTravel + (4 - _fromTravel) * e;
               } else if (reduce) {
-                opacity = CloudyMotion.standard.transform(_clock.value);
+                opacity =
+                    _fromOpacity +
+                    (1 - _fromOpacity) *
+                        CloudyMotion.standard.transform(_clock.value);
                 scale = 1;
+                travel = 0;
               } else {
-                opacity = _entrance.fade.transform(_clock.value);
-                scale = 0.98 + 0.02 * _entrance.move.transform(_clock.value);
+                opacity =
+                    _fromOpacity +
+                    (1 - _fromOpacity) * _entrance.fade.transform(_clock.value);
+                scale =
+                    _fromScale +
+                    (1 - _fromScale) * _entrance.move.transform(_clock.value);
+                travel =
+                    _fromTravel * (1 - _entrance.move.transform(_clock.value));
               }
+              // Recorded in build: the painted pose is this formula's output,
+              // and _TipLayout reads _travel here in the same frame.
+              _opacity = opacity;
+              _scale = scale;
+              _travel = travel;
               return Opacity(
                 opacity: opacity,
                 child: Transform.scale(scale: scale, child: child),
@@ -378,7 +421,8 @@ class _RenderTooltipSemantics extends RenderCloudyMergedControl {
 
 /// Lays the tip against its trigger: the placement read once per open, the
 /// trigger's live position, and the move toward or away from the trigger the
-/// clock is at.
+/// clock is at (read off the state's [travel], which the motion builder keeps
+/// current each frame).
 class _TipLayout extends SingleChildLayoutDelegate {
   /// Constructs the layout; it lays out again on every tick of [clock].
   // ignore: unnecessary_type_name_in_constructor
@@ -386,19 +430,16 @@ class _TipLayout extends SingleChildLayoutDelegate {
     required this.trigger,
     required this.place,
     required this.clock,
-    required this.closing,
-    required this.reduce,
-    required this.move,
+    required this.travel,
   }) : super(relayout: clock);
 
   final Rect trigger;
   final _Placement Function(Rect trigger, Size overlay, Size tip) place;
   final Animation<double> clock;
-  final bool closing;
-  final bool reduce;
 
-  /// The entrance's move curve.
-  final Curve move;
+  /// The move toward or away from the trigger, 0 at rest, 4 at the full
+  /// travel.
+  final double Function() travel;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -410,25 +451,16 @@ class _TipLayout extends SingleChildLayoutDelegate {
     // The move runs toward the trigger: an above tip enters from 4px low and
     // leaves 4px low, a below tip the other way (`tooltip-in-top`,
     // `tooltip-in-below`, `tooltip-out-top`, `lift-out`).
-    final double travel;
-    if (reduce) {
-      travel = 0;
-    } else if (closing) {
-      travel = 4 * CloudyMotion.standard.transform(clock.value);
-    } else {
-      travel = 4 * (1 - move.transform(clock.value));
-    }
+    final t = travel();
     final top = placement.below
-        ? trigger.bottom + _CloudyTooltipState._gap - travel
-        : trigger.top - _CloudyTooltipState._gap - childSize.height + travel;
+        ? trigger.bottom + _CloudyTooltipState._gap - t
+        : trigger.top - _CloudyTooltipState._gap - childSize.height + t;
     return Offset(trigger.left + placement.dx, top);
   }
 
   @override
   bool shouldRelayout(_TipLayout oldDelegate) =>
       oldDelegate.trigger != trigger ||
-      oldDelegate.closing != closing ||
-      oldDelegate.reduce != reduce ||
-      oldDelegate.move != move ||
-      oldDelegate.clock != clock;
+      oldDelegate.clock != clock ||
+      oldDelegate.travel != travel;
 }

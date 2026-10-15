@@ -105,8 +105,10 @@ class CloudyPanelSurface extends StatelessWidget {
 /// The `.modal-backdrop` scrim: the flat --backdrop, faded on its colour as
 /// the web's `backdrop-in` / `backdrop-out` do, never on an opacity.
 /// [clock] runs 0 to 1 for whichever fade plays, on the standard curve; a
-/// [closing] scrim fades out. [onTap] makes it a tap target.
-class CloudyScrim extends StatelessWidget {
+/// [closing] scrim fades out. A swap of the direction carries on from the
+/// fade the scrim left on screen at the swap, whatever phase produced it.
+/// [onTap] makes it a tap target.
+class CloudyScrim extends StatefulWidget {
   /// Constructs a [CloudyScrim].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyScrim({
@@ -114,7 +116,6 @@ class CloudyScrim extends StatelessWidget {
     required this.closing,
     super.key,
     this.onTap,
-    this.from = 1,
   });
 
   /// The fade's clock, 0 to 1.
@@ -123,37 +124,51 @@ class CloudyScrim extends StatelessWidget {
   /// Whether the scrim is fading out.
   final bool closing;
 
-  /// The fade's clock value where the pop interrupted the entrance: a
-  /// closing scrim leaves from the fade the entrance had reached there.
-  final double from;
-
   /// Called on a tap; null leaves taps to whatever sits above.
   final VoidCallback? onTap;
+
+  @override
+  State<CloudyScrim> createState() => _CloudyScrimState();
+}
+
+class _CloudyScrimState extends State<CloudyScrim> {
+  // The share of the colour the current phase started from: captured on
+  // screen at a swap of the direction, none before the first fade in.
+  double _fromShare = 0;
+
+  // The share the last frame left on screen, read back at a swap.
+  double _share = 0;
+
+  @override
+  void didUpdateWidget(CloudyScrim oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.closing != widget.closing) _fromShare = _share;
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scrim = AnimatedBuilder(
-      animation: clock,
+      animation: widget.clock,
       builder: (context, _) {
-        final t = CloudyMotion.standard.transform(clock.value);
-        final share = closing
-            ? CloudyMotion.standard.transform(from) * (1 - t)
-            : t;
+        final t = CloudyMotion.standard.transform(widget.clock.value);
+        _share = widget.closing
+            ? _fromShare * (1 - t)
+            : _fromShare + (1 - _fromShare) * t;
         return ColoredBox(
           key: const ValueKey('cloudyScrim'),
           color: Color.lerp(
             p.backdrop.withValues(alpha: 0),
             p.backdrop,
-            share,
+            _share,
           )!,
         );
       },
     );
-    if (onTap == null) return scrim;
+    if (widget.onTap == null) return scrim;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: widget.onTap,
       child: scrim,
     );
   }
@@ -184,14 +199,11 @@ class CloudyRouteClock extends StatefulWidget {
   /// The share of the push the entrance plays over, from its start.
   final double span;
 
-  /// Builds the motion from the clock, its direction and the enter clock's
-  /// value where the pop interrupted the entrance (`from`): the exit's start
-  /// pose reads back through the entrance at that point.
+  /// Builds the motion from the clock and its direction.
   final Widget Function(
     BuildContext context,
     Animation<double> clock, {
     required bool closing,
-    required double from,
   })
   builder;
 
@@ -204,10 +216,9 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
   late Animation<double> _exit;
   late bool _closing;
 
-  // The raw route value where the pop interrupted the entrance (for the exit
-  // clock), and the enter clock's value there (for the exit's start pose).
+  // The raw route value where the pop interrupted the entrance, which drives
+  // the exit clock.
   double _exitRawFrom = 1;
-  double _exitFrom = 1;
 
   @override
   void initState() {
@@ -237,8 +248,9 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
         ? animation
         : animation.drive(CurveTween(curve: Interval(0, widget.span)));
     _closing = animation.status == AnimationStatus.reverse;
-    _exitRawFrom = _closing ? animation.value : 1;
-    _exitFrom = _closing ? _enter.value : 1;
+    // A rebind mid-exit (a span change) keeps the exit anchored where the pop
+    // left it; only a fresh entrance resets it.
+    if (!_closing) _exitRawFrom = 1;
     _exit = _exitClock();
   }
 
@@ -256,19 +268,14 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
     if (closing == _closing) return;
     if (closing) {
       _exitRawFrom = widget.animation.value;
-      _exitFrom = _enter.value;
       _exit = _exitClock();
     }
     setState(() => _closing = closing);
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(
-    context,
-    _closing ? _exit : _enter,
-    closing: _closing,
-    from: _exitFrom,
-  );
+  Widget build(BuildContext context) =>
+      widget.builder(context, _closing ? _exit : _enter, closing: _closing);
 }
 
 /// A route's entrance over --dur-far, read off the navigator it is pushed on:
@@ -294,8 +301,8 @@ Widget cloudyRouteBarrier(ModalRoute<Object?> route) => Stack(
     CloudyRouteClock(
       animation: route.animation!,
       span: cloudyNearShare(route.transitionDuration),
-      builder: (context, clock, {required closing, required from}) =>
-          CloudyScrim(clock: clock, closing: closing, from: from),
+      builder: (context, clock, {required closing}) =>
+          CloudyScrim(clock: clock, closing: closing),
     ),
     ModalBarrier(
       dismissible: route.barrierDismissible,

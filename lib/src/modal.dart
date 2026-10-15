@@ -197,6 +197,11 @@ class CloudyModalRoute<T> extends PopupRoute<T>
   @override
   Color? get barrierColor => null;
 
+  // Keeps the clock's State when a pushed route's delegated transition
+  // re-parents buildTransitions over a popping modal (an unkeyed clock would
+  // remount mid-exit).
+  final GlobalKey _clockKey = GlobalKey();
+
   /// The entrance, read once off the navigator the route is pushed on.
   late final CloudyMove _entrance = cloudyRouteEntrance(navigator!);
 
@@ -226,20 +231,19 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     final reduce = MediaQuery.disableAnimationsOf(context);
     // Reduced motion swaps `modal-in` for `fade-in` over --dur-near.
     return CloudyRouteClock(
+      key: _clockKey,
       animation: animation,
       span: reduce ? cloudyNearShare(transitionDuration) : 1,
-      builder: (context, clock, {required closing, required from}) =>
-          cloudyPanelMotion(
-            clock: clock,
-            closing: closing,
-            reduce: reduce,
-            entrance: _entrance,
-            enter: CloudyPanelMove.modalIn,
-            exit: CloudyPanelMove.modalOut,
-            origin: Alignment.center,
-            from: from,
-            child: child,
-          ),
+      builder: (context, clock, {required closing}) => cloudyPanelMotion(
+        clock: clock,
+        closing: closing,
+        reduce: reduce,
+        entrance: _entrance,
+        enter: CloudyPanelMove.modalIn,
+        exit: CloudyPanelMove.modalOut,
+        origin: Alignment.center,
+        child: child,
+      ),
     );
   }
 }

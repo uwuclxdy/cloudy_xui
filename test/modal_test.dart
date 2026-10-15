@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyModalPanel');
@@ -113,6 +114,34 @@ double _scale(WidgetTester tester) => tester
 
 Color _scrimColor(WidgetTester tester) =>
     tester.widget<ColoredBox>(find.byKey(_scrim)).color;
+
+/// A route whose delegated transition wraps the route under it, as
+/// `CupertinoSheetRoute` does; it passes the child through unchanged.
+class _DelegatingRoute extends PopupRoute<Object> {
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 300);
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      (context, animation, secondaryAnimation, allowSnapshotting, child) =>
+          Padding(padding: EdgeInsets.zero, child: child);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => const SizedBox.square(dimension: 10);
+}
 
 /// Puts a local history entry on the modal's route once mounted, as a drawer
 /// or an inline search inside the content would.
@@ -439,30 +468,120 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
-        final opacity = _opacity(tester).opacity;
-        final dy = _translate(tester).dy;
-        final scale = _scale(tester);
-        final scrim = _scrimColor(tester).a;
-        expect(opacity, inExclusiveRange(0, 1));
+        Map<String, double> pose() => {
+          'opacity': _opacity(tester).opacity,
+          'dy': _translate(tester).dy,
+          'scale': _scale(tester),
+          'scrim': _scrimColor(tester).a,
+        };
+        final shown = pose();
+        expect(shown['opacity'], inExclusiveRange(0, 1));
         tester.state<NavigatorState>(find.byType(Navigator)).pop();
         await tester.pump();
-        expect(_opacity(tester).opacity, closeTo(opacity, 0.01));
-        expect(_translate(tester).dy, closeTo(dy, 0.05));
-        expect(_scale(tester), closeTo(scale, 0.0005));
-        expect(_scrimColor(tester).a, closeTo(scrim, 0.01));
-        // Then it keeps leaving: fainter every frame, and gone in the end.
-        var last = opacity;
-        for (var i = 0; i < 3; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-          final now = _opacity(tester).opacity;
-          expect(now, lessThan(last));
-          last = now;
-        }
+        expectSamePose(pose(), shown, when: 'on the pop frame');
+        // modal-out over the full --dur-out-far: 6px down at 0.99, or the
+        // fade alone under reduced motion.
+        await expectPoseRun(
+          tester,
+          pose,
+          from: shown,
+          to: reduce
+              ? const {'opacity': 0, 'dy': 0, 'scale': 1, 'scrim': 0}
+              : const {'opacity': 0, 'dy': 6, 'scale': 0.99, 'scrim': 0},
+          share: exitShareOver(CloudyMotion.outFar),
+          phase: 'exit',
+          steps: const [16, 62, 77],
+        );
+        expect(find.byType(CloudyModal), findsOneWidget);
         await tester.pumpAndSettle();
         expect(find.byType(CloudyModal), findsNothing);
         expect(result.done, isTrue);
       });
     }
+
+    // Reduced motion changes the share of the pop the scrim's fade plays
+    // over, which rebinds the route's clock mid-exit.
+    for (final reduce in [false, true]) {
+      testWidgets('reduced motion turned ${reduce ? 'off' : 'on'} 40ms into a '
+          'pop keeps the fades where they are', (tester) async {
+        final result = _Result();
+        Widget app({required bool reduceMotion}) => _app(
+          result: result,
+          modal: _dialog,
+          platform: TargetPlatform.macOS,
+          reduceMotion: reduceMotion,
+        );
+        // The fades only: the flip itself drops or restores the transforms.
+        Map<String, double> fades() => {
+          'opacity': _opacity(tester).opacity,
+          'scrim': _scrimColor(tester).a,
+        };
+        await tester.pumpWidget(app(reduceMotion: reduce));
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        final atPop = fades();
+        await tester.pump(const Duration(milliseconds: 40));
+        final shown = fades();
+        expect(shown['opacity'], inExclusiveRange(0, 1));
+        await tester.pumpWidget(app(reduceMotion: !reduce));
+        expectSamePose(fades(), shown, when: 'on the flip frame');
+        // The exit keeps its clock: the pose the pop left from, run on to
+        // the end over the full --dur-out-far, timed from the pop.
+        await expectPoseRun(
+          tester,
+          fades,
+          from: atPop,
+          to: const {'opacity': 0, 'scrim': 0},
+          share: exitShareOver(CloudyMotion.outFar),
+          phase: 'exit',
+          steps: const [16, 32, 50],
+          since: const Duration(milliseconds: 40),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CloudyModal), findsNothing);
+        expect(result.done, isTrue);
+      });
+    }
+
+    // A route with a delegated transition pushed on top wraps the leaving
+    // modal's transitions in that transition, moving them to a new parent.
+    testWidgets('a route with a delegated transition pushed 40ms into a pop '
+        'leaves the exit where it is', (tester) async {
+      Map<String, double> pose() => {
+        'opacity': _opacity(tester).opacity,
+        'dy': _translate(tester).dy,
+        'scale': _scale(tester),
+        'scrim': _scrimColor(tester).a,
+      };
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, platform: TargetPlatform.macOS),
+      );
+      await _open(tester);
+      final rest = pose();
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator))
+        ..pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final shown = pose();
+      navigator.push(_DelegatingRoute());
+      await tester.pump();
+      expectSamePose(pose(), shown, when: 'on the push frame');
+      await expectPoseRun(
+        tester,
+        pose,
+        from: rest,
+        to: const {'opacity': 0, 'dy': 6, 'scale': 0.99, 'scrim': 0},
+        share: exitShareOver(CloudyMotion.outFar),
+        phase: 'exit',
+        steps: const [16, 32, 50],
+        since: const Duration(milliseconds: 40),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyModal), findsNothing);
+    });
 
     for (final platform in const [
       TargetPlatform.linux,

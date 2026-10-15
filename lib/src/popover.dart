@@ -114,10 +114,12 @@ class CloudyPanelMove {
 /// the whole panel, glass host included, so the glass fades and moves in the
 /// same frame as the Flutter content (the X4c spike's variant (a)). The
 /// entrance arrives from [enter], its move and fade on [entrance]'s curves;
-/// the exit runs to [exit] on the standard curve, starting from the pose the
-/// entrance left on screen at [from]; [reduce] keeps the fades, on the
-/// standard curve, and drops the moves. [clock] runs 0 to 1 for whichever of
-/// the two is playing, at the panel's own durations.
+/// the exit runs to [exit] on the standard curve; [reduce] keeps the fades,
+/// on the standard curve, and drops the moves. A swap of the direction (a
+/// close mid-entrance or a reopen mid-exit) carries on from the pose the
+/// panel left on screen at the swap, whatever phase produced it, each phase
+/// over its own full duration. [clock] runs 0 to 1 for whichever of the two
+/// is playing, at the panel's own durations.
 Widget cloudyPanelMotion({
   required Animation<double> clock,
   required bool closing,
@@ -127,51 +129,138 @@ Widget cloudyPanelMotion({
   required CloudyPanelMove exit,
   required AlignmentGeometry origin,
   required Widget child,
-  double from = 1,
 }) {
-  return AnimatedBuilder(
-    animation: clock,
+  return _CloudyPanelMotion(
+    clock: clock,
+    closing: closing,
+    reduce: reduce,
+    entrance: entrance,
+    enter: enter,
+    exit: exit,
+    origin: origin,
     child: child,
-    builder: (context, child) {
-      final double opacity;
-      final double dy;
-      final double scale;
-      if (closing) {
-        // The exit leaves from the pose the entrance had reached at [from],
-        // then runs to the exit's end over the full exit clock.
-        final start = (reduce ? CloudyMotion.standard : entrance.move)
-            .transform(from);
-        final startOpacity = reduce ? start : entrance.fade.transform(from);
-        final startDy = enter.dy * (1 - start);
-        final startScale = enter.scale + (1 - enter.scale) * start;
-        final e = CloudyMotion.standard.transform(clock.value);
-        opacity = startOpacity * (1 - e);
-        dy = startDy + (exit.dy - startDy) * e;
-        scale = startScale + (exit.scale - startScale) * e;
-      } else {
-        final e = (reduce ? CloudyMotion.standard : entrance.move).transform(
-          clock.value,
-        );
-        opacity = reduce ? e : entrance.fade.transform(clock.value);
-        dy = enter.dy * (1 - e);
-        scale = enter.scale + (1 - enter.scale) * e;
-      }
-      // One tree either way, so a reduced-motion flip mid-open keeps the
-      // glass host's state.
-      return Opacity(
-        key: const ValueKey('cloudyPanelOpacity'),
-        opacity: opacity.clamp(0, 1),
-        child: Transform.translate(
-          key: const ValueKey('cloudyPanelTranslate'),
-          offset: Offset(0, reduce ? 0 : dy),
-          child: Transform.scale(
-            key: const ValueKey('cloudyPanelScale'),
-            scale: reduce ? 1 : scale,
-            alignment: origin,
-            child: child,
-          ),
-        ),
-      );
-    },
   );
+}
+
+class _CloudyPanelMotion extends StatefulWidget {
+  /// Constructs the panel motion.
+  // ignore: unnecessary_type_name_in_constructor
+  const _CloudyPanelMotion({
+    required this.clock,
+    required this.closing,
+    required this.reduce,
+    required this.entrance,
+    required this.enter,
+    required this.exit,
+    required this.origin,
+    required this.child,
+  });
+
+  final Animation<double> clock;
+  final bool closing;
+  final bool reduce;
+  final CloudyMove entrance;
+  final CloudyPanelMove enter;
+  final CloudyPanelMove exit;
+  final AlignmentGeometry origin;
+  final Widget child;
+
+  @override
+  State<_CloudyPanelMotion> createState() => _CloudyPanelMotionState();
+}
+
+class _CloudyPanelMotionState extends State<_CloudyPanelMotion> {
+  // The pose the current phase started from: captured on screen at a swap of
+  // the direction, the entrance's own start pose before the first one.
+  double _fromOpacity = 0;
+  double _fromDy = 0;
+  double _fromScale = 1;
+
+  // Whether the current phase started from a pose captured at a swap (true
+  // from the first swap on; a fresh open rebuilds this state).
+  bool _swapped = false;
+
+  // The pose the last frame left on screen, read back at a swap.
+  double _opacity = 0;
+  double _dy = 0;
+  double _scale = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromDy = widget.enter.dy;
+    _fromScale = widget.enter.scale;
+    _dy = widget.reduce ? 0 : widget.enter.dy;
+    _scale = widget.reduce ? 1 : widget.enter.scale;
+  }
+
+  @override
+  void didUpdateWidget(_CloudyPanelMotion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.closing != widget.closing) {
+      _fromOpacity = _opacity;
+      _fromDy = _dy;
+      _fromScale = _scale;
+      _swapped = true;
+    } else if (!_swapped &&
+        !widget.closing &&
+        (oldWidget.enter.dy != widget.enter.dy ||
+            oldWidget.enter.scale != widget.enter.scale)) {
+      // The panel's natural entrance start moved (the menu's flip): follow
+      // it, before any swap has frozen the pose on screen.
+      _fromDy = widget.enter.dy;
+      _fromScale = widget.enter.scale;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    return AnimatedBuilder(
+      animation: w.clock,
+      child: w.child,
+      builder: (context, child) {
+        final double opacity;
+        final double dy;
+        final double scale;
+        if (w.closing) {
+          final e = CloudyMotion.standard.transform(w.clock.value);
+          opacity = _fromOpacity * (1 - e);
+          dy = _fromDy + (w.exit.dy - _fromDy) * e;
+          scale = _fromScale + (w.exit.scale - _fromScale) * e;
+        } else {
+          final m = (w.reduce ? CloudyMotion.standard : w.entrance.move)
+              .transform(w.clock.value);
+          final f = (w.reduce ? CloudyMotion.standard : w.entrance.fade)
+              .transform(w.clock.value);
+          opacity = _fromOpacity + (1 - _fromOpacity) * f;
+          dy = _fromDy * (1 - m);
+          scale = _fromScale + (1 - _fromScale) * m;
+        }
+        // The pose this frame leaves on screen, for a swap to read (the
+        // opacity as rendered, clamped; the move dropped under reduce).
+        // Recorded in build, not didUpdateWidget: the caller resets the clock
+        // before the rebuild, so the last build is the only record.
+        _opacity = opacity.clamp(0, 1);
+        _dy = w.reduce ? 0 : dy;
+        _scale = w.reduce ? 1 : scale;
+        // One tree either way, so a reduced-motion flip mid-open keeps the
+        // glass host's state.
+        return Opacity(
+          key: const ValueKey('cloudyPanelOpacity'),
+          opacity: _opacity,
+          child: Transform.translate(
+            key: const ValueKey('cloudyPanelTranslate'),
+            offset: Offset(0, _dy),
+            child: Transform.scale(
+              key: const ValueKey('cloudyPanelScale'),
+              scale: _scale,
+              alignment: w.origin,
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
