@@ -65,10 +65,30 @@ void main() {
           reason: '${spring.name} at ${ms}ms',
         );
       }
-      expect(spring.curve.transform(1), 1, reason: spring.name);
+      // Curve.transform returns 1 at t = 1 before the curve runs, so the end
+      // pin sits one microsecond short: there the curve has settled within
+      // the settle's own thousandth of its target.
+      expect(
+        spring.curve.transform(
+          (total.inMicroseconds - 1) / total.inMicroseconds,
+        ),
+        closeTo(1, 1e-3),
+        reason: '${spring.name} at the end',
+      );
     }
-    // Under-damped: the fast spring overshoots, about 9.5% (e^(-πζ/√(1-ζ²))).
-    final peak = springAt(m3Fast, const Duration(milliseconds: 139));
+  });
+
+  test('the fast spring peaks about 9.5% over, on its own curve', () {
+    // Under-damped: the peak lands at π/ω_d (139ms), e^(-πζ/√(1-ζ²)) over the
+    // target; the pin reads the package's own curve there against the oracle's
+    // closed form.
+    const fast = CloudySpring.fast;
+    const peakAt = Duration(milliseconds: 139);
+    final peak = fast.curve.transform(
+      peakAt.inMicroseconds / fast.settle.inMicroseconds,
+    );
+    expect(peak, closeTo(springAt(m3Fast, peakAt), 1e-9));
+    // By hand, ζ = 0.6: 1 + e^(-π · 0.6 / 0.8) = 1.0948.
     expect(peak, closeTo(1.0948, 0.001));
   });
 

@@ -945,6 +945,37 @@ void main() {
       expect(_rect(tester), rest);
     });
 
+    testWidgets('android: a page pushed over the sheet before the gesture '
+        'neither follows nor closes it; the commit pops the page', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.android),
+      );
+      await _open(tester);
+      final rest = _rect(tester);
+      // A transparent route keeps the sheet laid out but not current: the
+      // start guard must refuse the gesture, leaving the back to the page.
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            PageRouteBuilder<void>(
+              opaque: false,
+              pageBuilder: (_, _, _) => const Text('Pushed'),
+            ),
+          );
+      await tester.pumpAndSettle();
+      await _back(tester, 'startBackGesture');
+      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
+      expect(_rect(tester), rectMoreOrLessEquals(rest, epsilon: 1e-6));
+      await _back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('Pushed'), findsNothing);
+      expect(find.byKey(_pane), findsOneWidget);
+      expect(_rect(tester), rectMoreOrLessEquals(rest, epsilon: 1e-6));
+    });
+
     testWidgets('android: a sheet holding a local history entry neither '
         'follows nor stays shrunk; the back removes the entry', (tester) async {
       _phone(tester);
