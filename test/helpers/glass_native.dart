@@ -80,6 +80,18 @@ class GlassNative {
   /// Holds each native bar's reply to an `update` it heard until completed.
   Completer<void>? updateGate;
 
+  /// Native's reply to a `presentMenu`, once completed: the pick as
+  /// `{index, version}` (the row's index in the rows of that version: 0 at the
+  /// present, one more per `updateMenu`), or null when Apple's menu closed
+  /// with no pick. Unset, the menu closes with no pick at once.
+  Completer<Object?>? menuReply;
+
+  /// Thrown back at every `dismissMenu` when set.
+  PlatformException? dismissMenuError;
+
+  /// Thrown back at every `updateMenu` when set.
+  PlatformException? updateMenuError;
+
   /// The live Reduce Transparency stream, once a listener subscribed.
   MockStreamHandlerEventSink? transparency;
 
@@ -91,6 +103,12 @@ class GlassNative {
     _messenger.setMockMethodCallHandler(_support, (call) async {
       supportCalls.add(call);
       if (supportGate case final gate?) await gate.future;
+      if (call.method == 'dismissMenu') {
+        if (dismissMenuError case final error?) throw error;
+      }
+      if (call.method == 'updateMenu') {
+        if (updateMenuError case final error?) throw error;
+      }
       return switch (call.method) {
         'glassSupport' => {
           ...support,
@@ -100,6 +118,7 @@ class GlassNative {
               'segmented': cloudyMeasuredSegmentedMetrics,
             },
         },
+        'presentMenu' => await menuReply?.future,
         _ => null,
       };
     });

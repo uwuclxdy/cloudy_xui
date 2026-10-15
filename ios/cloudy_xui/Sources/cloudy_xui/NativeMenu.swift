@@ -1,0 +1,259 @@
+import Flutter
+import UIKit
+
+// CloudyMenu on iOS 26+ (cloudy's ruling, 2026-10-13): Apple's own UIMenu,
+// presented from the anchor's rect over the Flutter view. Dart sends the rows
+// as data under a present id (`presentMenu`); the call's reply is the pick as
+// `{index, version}` (the row's index in the rows of the version the user
+// saw: 0 at the present, Dart's number for each `updateMenu`), or nil when
+// the menu closed with no pick, once per present. `updateMenu` swaps the rows
+// of the menu that is up and `dismissMenu` closes it, each only for the
+// present it names. A divider splits the rows into Apple's inline groups, so
+// Apple draws the separator.
+
+/// One entry of a menu as Dart sends it: a row, or a divider.
+enum MenuEntry {
+  case row(label: String, destructive: Bool, enabled: Bool, icon: UIImage?)
+  case divider
+
+  init?(_ raw: Any) {
+    guard let map = raw as? [String: Any] else { return nil }
+    if map["divider"] as? Bool == true {
+      self = .divider
+      return
+    }
+    guard
+      let label = map["label"] as? String,
+      let destructive = map["destructive"] as? Bool,
+      let enabled = map["enabled"] as? Bool
+    else { return nil }
+    let icon = map["icon"]
+    if let icon, !(icon is NSNull), !(icon is FlutterStandardTypedData) { return nil }
+    self = .row(label: label, destructive: destructive, enabled: enabled, icon: barGlyph(icon))
+  }
+}
+
+/// The anchor's rect in the Flutter view's points, as Dart sends it.
+func menuAnchor(_ raw: Any?) -> CGRect? {
+  guard
+    let map = raw as? [String: Any],
+    let x = map["x"] as? Double, let y = map["y"] as? Double,
+    let width = map["width"] as? Double, let height = map["height"] as? Double,
+    [x, y, width, height].allSatisfy(\.isFinite), width >= 0, height >= 0
+  else { return nil }
+  return CGRect(x: x, y: y, width: width, height: height)
+}
+
+/// A menu's rows as parsed, or the error naming the first bad one.
+enum MenuRows {
+  case rows([MenuEntry])
+  case invalid(FlutterError)
+}
+
+/// Parses a menu's rows.
+func menuEntries(_ raw: Any?) -> MenuRows {
+  guard let raw = raw as? [Any] else {
+    return .invalid(
+      FlutterError(code: "bad-menu", message: "items must be a list", details: String(describing: raw)))
+  }
+  var entries: [MenuEntry] = []
+  for (index, item) in raw.enumerated() {
+    guard let entry = MenuEntry(item) else {
+      return .invalid(
+        FlutterError(
+          code: "bad-menu-item",
+          message:
+            "item \(index) is not {label, destructive, enabled, icon: bytes or null}"
+            + " or {divider: true}",
+          details: String(describing: item)))
+    }
+    entries.append(entry)
+  }
+  return .rows(entries)
+}
+
+/// Presents Apple's menu for Dart, one at a time: a new present closes the
+/// one still up with no pick. Each present carries Dart's id, so an update
+/// or a dismiss naming another present changes nothing.
+@available(iOS 26.0, *)
+final class MenuPresenter {
+  private let host: () -> UIView?
+  private weak var source: MenuSource?
+
+  init(host: @escaping () -> UIView?) {
+    self.host = host
+  }
+
+  func present(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard
+      let map = arguments as? [String: Any],
+      let id = map["id"] as? Int,
+      let anchor = menuAnchor(map["anchor"]),
+      let dark = map["dark"] as? Bool
+    else {
+      result(
+        FlutterError(
+          code: "bad-menu",
+          message:
+            "presentMenu wants {id: int, anchor: {finite x, y, width >= 0, height >= 0},"
+            + " items: list, dark: bool}",
+          details: String(describing: arguments)))
+      return
+    }
+    let entries: [MenuEntry]
+    switch menuEntries(map["items"]) {
+    case .rows(let parsed): entries = parsed
+    case .invalid(let error):
+      result(error)
+      return
+    }
+    guard let view = host() else {
+      result(FlutterError(code: "no-view", message: "no Flutter view to present over", details: nil))
+      return
+    }
+    close(id: nil)
+    let button = MenuSource(id: id, frame: anchor, reply: result)
+    button.menu = menu(entries, version: 0, for: button)
+    button.showsMenuAsPrimaryAction = true
+    // The app's theme, as every native view takes it.
+    button.overrideUserInterfaceStyle = dark ? .dark : .light
+    view.addSubview(button)
+    source = button
+    button.performPrimaryAction()
+    // A present UIKit declines never displays: it closes with no pick
+    // rather than leave the button over the anchor.
+    DispatchQueue.main.async { [weak button] in
+      guard let button, !button.displayed else { return }
+      button.abandon()
+    }
+  }
+
+  /// Shows the rows Dart sent for present `id` as `version`, if that
+  /// present is the one up.
+  func update(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard
+      let map = arguments as? [String: Any],
+      let id = map["id"] as? Int,
+      let version = map["version"] as? Int
+    else {
+      result(
+        FlutterError(
+          code: "bad-menu", message: "updateMenu wants {id: int, version: int, items: list}",
+          details: String(describing: arguments)))
+      return
+    }
+    let entries: [MenuEntry]
+    switch menuEntries(map["items"]) {
+    case .rows(let parsed): entries = parsed
+    case .invalid(let error):
+      result(error)
+      return
+    }
+    if let source, source.id == id {
+      let updated = menu(entries, version: version, for: source)
+      source.menu = updated
+      source.contextMenuInteraction?.updateVisibleMenu { _ in updated }
+    }
+    result(nil)
+  }
+
+  /// Closes the menu that is up, which replies nil; `id` nil closes any.
+  func close(id: Int?) {
+    guard let source, id == nil || source.id == id else { return }
+    if source.displayed {
+      source.contextMenuInteraction?.dismissMenu()
+      source.finish(nil)
+    } else {
+      source.abandon()
+    }
+  }
+
+  /// The rows in groups split at each divider, each an inline menu, so
+  /// Apple draws the separators; an empty group is dropped. A pick replies
+  /// its row's index and the rows' `version` through `source`.
+  private func menu(_ entries: [MenuEntry], version: Int, for source: MenuSource) -> UIMenu {
+    var groups: [[UIMenuElement]] = [[]]
+    for (index, entry) in entries.enumerated() {
+      switch entry {
+      case .divider:
+        groups.append([])
+      case .row(let label, let destructive, let enabled, let icon):
+        var attributes: UIMenuElement.Attributes = []
+        if destructive { attributes.insert(.destructive) }
+        if !enabled { attributes.insert(.disabled) }
+        groups[groups.count - 1].append(
+          UIAction(title: label, image: icon, attributes: attributes) { [weak source] _ in
+            source?.finish(["index": index, "version": version])
+          })
+      }
+    }
+    return UIMenu(
+      children: groups.filter { !$0.isEmpty }.map {
+        UIMenu(options: .displayInline, children: $0)
+      })
+  }
+}
+
+/// The empty button Apple's menu presents from, laid over the anchor, so the
+/// menu grows out of the anchor's rect. It takes no touch and no
+/// accessibility focus of its own. It replies once: the pick, else nil once
+/// the menu has gone, and leaves the view with it.
+@available(iOS 26.0, *)
+final class MenuSource: UIButton {
+  let id: Int
+  private(set) var displayed = false
+  private var reply: FlutterResult?
+
+  init(id: Int, frame: CGRect, reply: @escaping FlutterResult) {
+    self.id = id
+    self.reply = reply
+    super.init(frame: frame)
+    isAccessibilityElement = false
+    accessibilityElementsHidden = true
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+
+  func finish(_ value: Any?) {
+    guard let reply else { return }
+    self.reply = nil
+    reply(value)
+  }
+
+  /// Replies nil and leaves at once, for a menu that never displayed.
+  func abandon() {
+    finish(nil)
+    removeFromSuperview()
+  }
+
+  override func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    willDisplayMenuFor configuration: UIContextMenuConfiguration,
+    animator: (any UIContextMenuInteractionAnimating)?
+  ) {
+    super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+    displayed = true
+  }
+
+  override func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    willEndFor configuration: UIContextMenuConfiguration,
+    animator: (any UIContextMenuInteractionAnimating)?
+  ) {
+    super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+    // A pick's action runs while the menu ends; nil goes only once it has.
+    let end = { [weak self] in
+      DispatchQueue.main.async { self?.leave() }
+    }
+    if let animator { animator.addCompletion(end) } else { end() }
+  }
+
+  private func leave() {
+    finish(nil)
+    removeFromSuperview()
+  }
+}

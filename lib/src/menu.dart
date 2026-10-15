@@ -6,8 +6,8 @@
 // lane, --r-1 in every state, 8px / 10px padding, 44 tall on a coarse
 // pointer: --text-2 at rest, --text on --surface-2 under the pointer and on
 // the focused row (plus the inset accent ring under keyboard focus); a danger
-// row reads --danger and its hover and focus mix 10% of it onto the tint
-// ground (opaque on glass); a row with no action is inert in --text-disabled.
+// row reads --danger and its hover and focus mix 10% of it onto the panel's
+// tone; a row with no action is inert in --text-disabled.
 //
 // The keys are the WAI-ARIA menu-button pattern the web's controller runs:
 // the anchor is the one Tab stop and the rows take focus by script only.
@@ -19,20 +19,39 @@
 // closes and moves focus on from it. A press outside closes it. The open
 // state is the app's. The entrance is `popover-in` from the edge nearest the
 // anchor; a flipped menu rises in from below and sinks out to it.
+//
+// On iOS 26+ (Liquid Glass, Reduce Transparency or not) the menu is Apple's
+// own UIMenu (`ios/.../NativeMenu.swift`), so the panel above never shows
+// there. Each open sends the rows as data with the anchor's painted rect
+// (`presentMenu` on the plugin's channel); Apple groups the rows between
+// dividers, draws the destructive and disabled ones, and the reply is the
+// pick as `{index, version}`, or null when it closed with no pick. Rows the
+// app changes while it is up go to it as the next version (`updateMenu`); a
+// pick runs only from the version last sent, while the app's row still reads
+// as the one sent, and a pick from earlier rows closes it quietly. The app
+// closing it sends `dismissMenu`. A pick returns focus to the anchor; a close
+// with no pick leaves it where it is. A menu with no row never presents. The
+// rows keep Apple's font: UIKit takes none for a menu row.
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A menu hanging under its anchor.
+/// A menu hanging under its anchor; on iOS 26+, Apple's own menu growing
+/// out of it, with the same rows.
 ///
 /// ```dart
 /// CloudyMenu(
@@ -79,14 +98,23 @@ class CloudyMenu extends StatefulWidget {
   final Widget anchor;
 
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
-  final List<Widget> items;
+  final List<CloudyMenuEntry> items;
 
   @override
   State<CloudyMenu> createState() => _CloudyMenuState();
 }
 
+/// One entry of a [CloudyMenu]'s items: a [CloudyMenuItem] or a
+/// [CloudyMenuDivider], and nothing else, so every menu can go to Apple's
+/// own as data.
+sealed class CloudyMenuEntry extends StatelessWidget {
+  /// Constructs an entry.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenuEntry({super.key});
+}
+
 /// One row of a [CloudyMenu].
-class CloudyMenuItem extends StatelessWidget {
+class CloudyMenuItem extends CloudyMenuEntry {
   /// Constructs a row.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyMenuItem({
@@ -125,7 +153,7 @@ class CloudyMenuItem extends StatelessWidget {
 }
 
 /// The 1px --line-soft rule between two runs of rows.
-class CloudyMenuDivider extends StatelessWidget {
+class CloudyMenuDivider extends CloudyMenuEntry {
   /// Constructs a divider.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyMenuDivider({super.key});
@@ -158,6 +186,90 @@ class _RowScope extends InheritedWidget {
       oldWidget.menu != menu || oldWidget.node != node;
 }
 
+/// How many entries of earlier rows the open Apple's menu of [state] keeps
+/// for reading a late pick. Internal.
+@visibleForTesting
+int debugCloudyMenuHistory(State<CloudyMenu> state) =>
+    (state as _CloudyMenuState)._sent?.earlier.length ?? 0;
+
+/// The rows an open Apple's menu was sent: the last ones whole, under their
+/// version (0 at the present, one more per update), and for every version
+/// before only what a late pick from it is read against, its enabled rows,
+/// one entry per run of versions that share them, so a label ticking while
+/// the menu is up keeps one entry. The last rows native acknowledged stay
+/// whole too: an update that fails takes back every version after them, so
+/// the rows Apple's menu still shows are the last again, and a pick naming
+/// a version taken back reads as one never sent.
+final class _SentRows {
+  /// Starts at version 0 with the rows the present sent.
+  // ignore: unnecessary_type_name_in_constructor
+  _SentRows(this.rows) : _acked = (rows: rows, version: 0);
+
+  List<Map<String, Object?>> rows;
+  int version = 0;
+  final List<({int from, Set<int> enabled})> earlier = [];
+  // Versions are never reused, a withdrawn one included.
+  int _numbered = 0;
+  ({List<Map<String, Object?>> rows, int version}) _acked;
+  // The rows of each update native has not answered yet.
+  final Map<int, List<Map<String, Object?>>> _pending = {};
+  final Set<int> _withdrawn = {};
+
+  /// Makes [next] the last rows sent, under the next version.
+  void add(List<Map<String, Object?>> next) {
+    final enabled = _enabledOf(rows);
+    // A run of versions sharing the same enabled rows keeps one entry.
+    if (!setEquals(earlier.lastOrNull?.enabled, enabled)) {
+      earlier.add((from: version, enabled: enabled));
+    }
+    rows = next;
+    version = ++_numbered;
+    _pending[version] = next;
+  }
+
+  /// Native showed [shown], an update's version.
+  void ack(int shown) {
+    final acked = _pending.remove(shown);
+    if (acked != null && shown > _acked.version) {
+      _acked = (rows: acked, version: shown);
+    }
+  }
+
+  /// Takes back [failed], an update native never showed. Once no later
+  /// update is in flight, the rows native last acknowledged are the last
+  /// again and every version after them is taken back.
+  void withdraw(int failed) {
+    _pending.remove(failed);
+    _withdrawn.add(failed);
+    if (failed != version) return;
+    rows = _acked.rows;
+    version = _acked.version;
+    _withdrawn.addAll(_pending.keys);
+    _pending.clear();
+    earlier.removeWhere((run) => run.from >= version);
+  }
+
+  /// Whether [index] names an enabled row of [version], one these rows had.
+  bool enabled(int index, int version) {
+    if (version == this.version) {
+      return index >= 0 &&
+          index < rows.length &&
+          rows[index]['enabled'] == true;
+    }
+    if (version < 0 || version > this.version) return false;
+    if (_withdrawn.contains(version)) return false;
+    return earlier
+        .lastWhere((run) => run.from <= version)
+        .enabled
+        .contains(index);
+  }
+
+  static Set<int> _enabledOf(List<Map<String, Object?>> rows) => {
+    for (final (i, row) in rows.indexed)
+      if (row['enabled'] == true) i,
+  };
+}
+
 class _CloudyMenuState extends State<CloudyMenu>
     with SingleTickerProviderStateMixin {
   OverlayPortalController _portal = OverlayPortalController();
@@ -188,6 +300,18 @@ class _CloudyMenuState extends State<CloudyMenu>
   /// last.
   int? _pending;
 
+  // Apple's menu (iOS 26+): each open counts one present, numbered across
+  // every menu so native closes and updates only the one it names, and a
+  // reply landing after the app closed it, or after a newer open, runs
+  // nothing. [_live] is the open being presented, null while none is;
+  // [_sent] is the rows native was sent for it, once it has them.
+  static const MethodChannel _channel = MethodChannel('cloudy_xui');
+  static int _presents = 0;
+  int? _live;
+  _SentRows? _sent;
+  // Heard only while ours is drawn on iOS, where the probe may still answer.
+  CloudyGlassSupport? _support;
+
   List<CloudyMenuItem> get _items =>
       widget.items.whereType<CloudyMenuItem>().toList();
 
@@ -211,10 +335,12 @@ class _CloudyMenuState extends State<CloudyMenu>
   void didUpdateWidget(CloudyMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncRows();
+    if (widget.open && widget.open == oldWidget.open) _update();
     if (widget.open != oldWidget.open) {
       if (widget.open) {
         _show(focus: true);
       } else {
+        _dismiss();
         _hide();
       }
     }
@@ -222,6 +348,8 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   @override
   void dispose() {
+    _unlisten();
+    _dismiss();
     _clock.dispose();
     _wrapper.dispose();
     _natives.dispose();
@@ -229,6 +357,31 @@ class _CloudyMenuState extends State<CloudyMenu>
       node.dispose();
     }
     super.dispose();
+  }
+
+  // The probe answers after a menu drew ours (the app's first frame waits on
+  // it, up to its limit): the panel goes at once, closing or not, and an open
+  // one hands the open to Apple's menu.
+  void _onSupport() {
+    if (!_portal.isShowing || !cloudyNativeApple()) return;
+    _unlisten();
+    if (_focusInRows) _anchorNode?.requestFocus();
+    _clock.stop();
+    _portal.hide();
+    final open = widget.open && !_closing;
+    _closing = false;
+    if (open) _show(focus: false);
+  }
+
+  void _listen() {
+    final iOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    if (_support != null || !iOS) return;
+    _support = CloudyGlassSupport.instance..addListener(_onSupport);
+  }
+
+  void _unlisten() {
+    _support?.removeListener(_onSupport);
+    _support = null;
   }
 
   void _syncRows() {
@@ -259,7 +412,14 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   void _show({required bool focus}) {
     _asked = false;
+    if (cloudyNativeApple()) {
+      // Apple's menu moves its own focus.
+      _pending = null;
+      unawaited(_present());
+      return;
+    }
     _closing = false;
+    _listen();
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
     final reduce = MediaQuery.disableAnimationsOf(context);
     _entrance = cloudyMove(
@@ -294,8 +454,223 @@ class _CloudyMenuState extends State<CloudyMenu>
   void _onStatus(AnimationStatus status) {
     if (_closing && status == AnimationStatus.completed) {
       _portal.hide();
+      _unlisten();
       setState(() => _closing = false);
     }
+  }
+
+  /// Presents Apple's menu from the anchor's rect, the rows as data, and
+  /// runs the row native replies with.
+  Future<void> _present() async {
+    final present = _live = ++_presents;
+    _sent = null;
+    // A glyph that fails to render is reported there; its row shows none.
+    for (
+      var icons = _unrendered(widget.items);
+      icons.isNotEmpty;
+      icons = _unrendered(widget.items)
+    ) {
+      await cloudyBarGlyphs(icons);
+      if (!mounted || _live != present) return;
+    }
+    // The anchor has its rect once the frame is laid out: a menu mounted
+    // open presents after its first frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _live != present) return;
+    if (!widget.items.any((entry) => entry is CloudyMenuItem)) {
+      // Apple's menu with no row would show nothing to pick or to close.
+      _live = null;
+      _askClose();
+      return;
+    }
+    final box = context.findRenderObject()! as RenderBox;
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
+    final shown = _data(widget.items);
+    _sent = _SentRows(shown);
+    Object? reply;
+    try {
+      reply = await _channel.invokeMethod<Object?>('presentMenu', {
+        'id': present,
+        'anchor': {
+          'x': rect.left,
+          'y': rect.top,
+          'width': rect.width,
+          'height': rect.height,
+        },
+        'items': shown,
+        'dark': Theme.of(context).brightness == Brightness.dark,
+      });
+    } on Exception catch (error, stack) {
+      _report(error, stack, "while presenting Apple's menu; the menu closes");
+    }
+    if (!mounted || _live != present) return;
+    _onReply(reply);
+  }
+
+  // Native's reply names a row of one version of the rows it was sent. The
+  // row runs only from the version last sent, while the app's row still
+  // reads as the one sent; a pick from rows that changed under the user's
+  // finger closes quietly, native having been faithful.
+  void _onReply(Object? reply) {
+    final sent = _sent!;
+    _live = null;
+    _sent = null;
+    if (reply case {'index': final int index, 'version': final int version}
+        when sent.enabled(index, version)) {
+      final current = version == sent.version;
+      if (current ? _liveRow(index, sent.rows[index]) : null case final item?) {
+        _activate(item);
+      } else {
+        _askClose();
+      }
+      return;
+    }
+    if (reply != null) {
+      _report(
+        FormatException(
+          'presentMenu replied ${cloudyRepr(reply)}, not {index, version} '
+          'naming an enabled row of a version of the rows sent (0 to '
+          '${sent.version})',
+        ),
+        StackTrace.current,
+        "while reading the row picked in Apple's menu; no row runs and the "
+        'menu closes',
+      );
+    }
+    // A close with no pick (a press outside) leaves focus where it is, as a
+    // press outside ours does.
+    _askClose();
+  }
+
+  CloudyMenuItem? _liveRow(int index, Map<String, Object?> shown) {
+    final items = widget.items;
+    if (index >= items.length) return null;
+    final item = items[index];
+    return item is CloudyMenuItem && _sameEntry(_entryData(item), shown)
+        ? item
+        : null;
+  }
+
+  /// Sends Apple's menu the app's rows when they changed while it is up.
+  void _update() {
+    final present = _live;
+    final sent = _sent;
+    if (present == null || sent == null) return;
+    final shown = sent.rows;
+    final icons = _unrendered(widget.items);
+    if (icons.isNotEmpty) {
+      unawaited(
+        cloudyBarGlyphs(icons).then((_) {
+          if (mounted && _live == present) _update();
+        }),
+      );
+      return;
+    }
+    final rows = _data(widget.items);
+    if (rows.length == shown.length &&
+        rows.indexed.every((e) => _sameEntry(e.$2, shown[e.$1]))) {
+      return;
+    }
+    if (!widget.items.any((entry) => entry is CloudyMenuItem)) {
+      // No row left to pick: Apple's menu closes, and so does the app's.
+      _dismiss();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _askClose();
+      });
+      return;
+    }
+    sent.add(rows);
+    final version = sent.version;
+    unawaited(
+      _channel
+          .invokeMethod<void>('updateMenu', {
+            'id': present,
+            'version': version,
+            'items': rows,
+          })
+          .then(
+            (_) => sent.ack(version),
+            onError: (Object error, StackTrace stack) {
+              _report(
+                error,
+                stack,
+                "while updating Apple's menu's rows; it keeps the rows it "
+                'showed',
+              );
+              sent.withdraw(version);
+            },
+          ),
+    );
+  }
+
+  /// Closes Apple's menu, once native has it, for the app closing it; its
+  /// reply then runs nothing.
+  void _dismiss() {
+    final present = _live;
+    final sent = _sent != null;
+    _live = null;
+    _sent = null;
+    if (!sent) return;
+    unawaited(
+      _channel
+          .invokeMethod<void>('dismissMenu', {'id': present})
+          .catchError(
+            (Object error, StackTrace stack) =>
+                _report(error, stack, "while dismissing Apple's menu"),
+          ),
+    );
+  }
+
+  static Set<CloudyIcons> _unrendered(List<CloudyMenuEntry> items) => {
+    for (final entry in items)
+      if (entry case CloudyMenuItem(:final icon?)
+          when !cloudyBarGlyphSettled(icon))
+        icon,
+  };
+
+  static List<Map<String, Object?>> _data(List<CloudyMenuEntry> items) => [
+    for (final entry in items) _entryData(entry),
+  ];
+
+  // Two rows as native shows them: a glyph compares by its bytes.
+  static bool _sameEntry(Map<String, Object?> a, Map<String, Object?> b) =>
+      a.length == b.length &&
+      a.entries.every(
+        (e) => switch ((e.value, b[e.key])) {
+          (final Uint8List x, final Uint8List y) => listEquals(x, y),
+          (final x, final y) => x == y && b.containsKey(e.key),
+        },
+      );
+
+  static Map<String, Object?> _entryData(CloudyMenuEntry entry) =>
+      switch (entry) {
+        CloudyMenuItem(
+          :final label,
+          :final danger,
+          :final onPressed,
+          :final icon,
+        ) =>
+          {
+            'label': label,
+            'destructive': danger,
+            'enabled': onPressed != null,
+            'icon': icon == null ? null : cloudyBarGlyph(icon),
+          },
+        CloudyMenuDivider() => const {'divider': true},
+      };
+
+  static void _report(Object error, StackTrace stack, String context) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'cloudy_xui',
+        context: ErrorDescription(context),
+      ),
+    );
   }
 
   void _askOpen() {
@@ -313,7 +688,8 @@ class _CloudyMenuState extends State<CloudyMenu>
   /// the last.
   void _focusRow(int index) {
     final enabled = _enabled;
-    if (enabled.isEmpty) return;
+    // Apple's menu has no rows here to focus.
+    if (enabled.isEmpty || !_portal.isShowing) return;
     final at = (index % enabled.length + enabled.length) % enabled.length;
     _rows[enabled[at]].requestFocus();
   }

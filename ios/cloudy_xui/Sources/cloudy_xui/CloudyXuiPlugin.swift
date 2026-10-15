@@ -5,11 +5,16 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
   private static let transparency = ReduceTransparencyStream()
   private var channel: FlutterMethodChannel?
   private var sizeObserver: NSObjectProtocol?
+  // Apple's menu (iOS 26+): a MenuPresenter.
+  private var menus: AnyObject?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "cloudy_xui", binaryMessenger: registrar.messenger())
     let instance = CloudyXuiPlugin()
     instance.channel = channel
+    if #available(iOS 26.0, *) {
+      instance.menus = MenuPresenter { [weak registrar] in registrar?.viewController?.view }
+    }
     registrar.addMethodCallDelegate(instance, channel: channel)
     // The engine calls detachFromEngine(for:) only on what a plugin published.
     registrar.publish(instance)
@@ -55,6 +60,25 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
         watchTextSize()
       }
       result(reply)
+    case "presentMenu", "updateMenu", "dismissMenu":
+      guard #available(iOS 26.0, *), let menus = menus as? MenuPresenter else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "presentMenu": menus.present(call.arguments, result: result)
+      case "updateMenu": menus.update(call.arguments, result: result)
+      default:
+        guard let id = (call.arguments as? [String: Any])?["id"] as? Int else {
+          result(
+            FlutterError(
+              code: "bad-menu", message: "dismissMenu wants {id: int}",
+              details: String(describing: call.arguments)))
+          return
+        }
+        menus.close(id: id)
+        result(nil)
+      }
     default:
       result(FlutterMethodNotImplemented)
     }

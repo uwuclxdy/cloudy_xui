@@ -2,11 +2,15 @@
 // `.menu-item`, overlays.md §Popover / menu, ui.js `initPopovers`): placed 4px
 // under its anchor on the start edge, at least 180 wide, flipped up with no
 // room below; the WAI-ARIA menu-button keys with real focus in the rows; the
-// focused row's band and inset ring; the row states mixed opaque on glass;
-// motion, semantics, the touch floor and every text tier on the panel.
+// focused row's band and inset ring; motion, semantics, the touch floor and
+// every text tier on the panel. On iOS 26+ it is Apple's menu
+// (native_menu_test.dart), so the panel never wears glass.
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show debugCloudyMenuHistory;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
@@ -40,7 +44,7 @@ class _Harness extends StatefulWidget {
   final bool bottom;
 
   /// Replaces the sample rows.
-  final List<Widget>? items;
+  final List<CloudyMenuEntry>? items;
 
   @override
   State<_Harness> createState() => _HarnessState();
@@ -196,6 +200,125 @@ Future<void> _pump(WidgetTester tester, Widget app) async {
 
 /// A fresh log for a test that reads none of it.
 List<String> _sink() => <String>[];
+
+/// Stands in for the glyph renderer, which runs on the real clock, so
+/// Apple's menu can take the rows' icons.
+void _stubGlyphs() {
+  debugCloudyGlyphRenderer = (icon) async => Uint8List.fromList([icon.index]);
+  addTearDown(() {
+    debugCloudyGlyphRenderer = null;
+    debugCloudyGlyphsReset();
+  });
+}
+
+/// Every [method] call the plugin's channel heard.
+Iterable<MethodCall> _calls(GlassNative native, String method) =>
+    native.supportCalls.where((c) => c.method == method);
+
+/// The arguments of the one [method] call the plugin's channel heard.
+Map<Object?, Object?> _args(GlassNative native, String method) =>
+    _calls(native, method).single.arguments! as Map<Object?, Object?>;
+
+const ValueKey<String> _liveAnchor = ValueKey('liveAnchor');
+
+/// An app whose open state, Delete row and anchor scale it drives from
+/// outside.
+class _LiveHarness extends StatelessWidget {
+  const new({
+    required this.open,
+    required this.deleteEnabled,
+    required this.log,
+    this.scale = 1,
+    this.tick,
+  });
+
+  final ValueNotifier<bool> open;
+  final ValueNotifier<bool> deleteEnabled;
+  final List<String> log;
+  final double scale;
+
+  /// Counts into the Rename row's label, as a live value would.
+  final ValueNotifier<int>? tick;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([open, deleteEnabled, ?tick]),
+    builder: (context, _) => Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
+        child: Transform.scale(
+          scale: scale,
+          alignment: Alignment.topLeft,
+          child: CloudyMenu(
+            open: open.value,
+            onOpenChanged: (value) {
+              log.add('open:$value');
+              open.value = value;
+            },
+            anchor: CloudyButton(
+              key: _liveAnchor,
+              label: 'Actions',
+              onPressed: () => open.value = !open.value,
+            ),
+            items: [
+              CloudyMenuItem(
+                label: switch (tick) {
+                  final tick? => 'Rename ${tick.value}',
+                  null => 'Rename',
+                },
+                onPressed: () => log.add('run:rename'),
+              ),
+              const CloudyMenuDivider(),
+              CloudyMenuItem(
+                label: 'Delete',
+                danger: true,
+                onPressed: deleteEnabled.value
+                    ? () => log.add('run:delete')
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Mounts [_LiveHarness] on iOS 26+ with the fake native side.
+Future<
+  ({
+    GlassNative native,
+    ValueNotifier<bool> open,
+    ValueNotifier<bool> deleteEnabled,
+    List<String> log,
+  })
+>
+_mountLive(
+  WidgetTester tester, {
+  double scale = 1,
+  ValueNotifier<int>? tick,
+}) async {
+  final native = GlassNative(tester)..install();
+  final open = ValueNotifier(false);
+  final deleteEnabled = ValueNotifier(true);
+  addTearDown(open.dispose);
+  addTearDown(deleteEnabled.dispose);
+  final log = <String>[];
+  await tester.pumpWidget(
+    _app(
+      _LiveHarness(
+        open: open,
+        deleteEnabled: deleteEnabled,
+        log: log,
+        scale: scale,
+        tick: tick,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (native: native, open: open, deleteEnabled: deleteEnabled, log: log);
+}
 
 void main() {
   setUp(CloudyGlassSupport.debugReset);
@@ -553,23 +676,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(band(tester, 'Archive').color, isNull);
     });
-
-    testWidgets('on glass the danger tint mixes opaque onto the panel tone', (
-      tester,
-    ) async {
-      GlassNative(tester).install();
-      await _pump(tester, _app(_Harness(log: _sink())));
-      await _focusAnchor(tester);
-      await _key(tester, LogicalKeyboardKey.arrowUp);
-      expect(_focused(), 'Delete');
-      final fill = band(tester, 'Delete').color!;
-      expect(fill.a, 1.0);
-      expect(
-        fill,
-        Color.alphaBlend(p.glassDanger.withValues(alpha: 0.10), p.surface1),
-      );
-      expect(text(tester, 'Delete'), p.glassDangerText);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   group('surface', () {
@@ -789,28 +895,73 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('iOS glass: a CloudyPopover on its own view, swapped live', (
-      tester,
-    ) async {
-      final native = GlassNative(tester)..install();
-      await _pump(tester, _app(_Harness(log: _sink(), open: true)));
-      expect(
-        find.descendant(
-          of: find.byKey(_panel),
-          matching: find.byType(CloudyPopover),
-        ),
-        findsOneWidget,
-      );
-      expect(glassViews, findsOneWidget);
-      expect(find.byType(BackdropFilter), findsNothing);
-      native.transparency!.success(true);
-      await tester.pumpAndSettle();
-      expect(glassViews, findsNothing);
-      expect(find.byKey(_panel), findsOneWidget);
-      native.transparency!.success(false);
-      await tester.pumpAndSettle();
-      expect(glassViews, findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    testWidgets(
+      'iOS glass: a menu mounted open before the probe answers hands the open '
+      "to Apple's menu, the panel gone",
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        await _pump(tester, _app(_Harness(log: _sink(), open: true)));
+        expect(_calls(native, 'presentMenu'), hasLength(1));
+        expect(find.byKey(_panel), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      "iOS glass: the anchor's keys open and close Apple's menu, a pick from "
+      'an earlier open runs nothing, and a pick hands focus back to the anchor',
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        await _pump(tester, _app(_Harness(log: log)));
+        await _focusAnchor(tester);
+        final first = native.menuReply = Completer<Object?>();
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_calls(native, 'dismissMenu'), hasLength(1));
+        final second = native.menuReply = Completer<Object?>();
+        await _key(tester, LogicalKeyboardKey.space);
+        expect(_calls(native, 'presentMenu'), hasLength(2));
+        first.complete({'index': 1, 'version': 0});
+        await tester.pumpAndSettle();
+        expect(log, ['open:true', 'open:false', 'open:true']);
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+        second.complete({'index': 0, 'version': 0});
+        await tester.pumpAndSettle();
+        expect(log, [
+          'open:true',
+          'open:false',
+          'open:true',
+          'open:false',
+          'run:rename',
+        ]);
+        expect(_focused(), 'Actions');
+        expect(_calls(native, 'dismissMenu'), hasLength(1));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      "iOS glass: unmounting the menu dismisses Apple's, and its late pick "
+      'runs nothing',
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        final reply = native.menuReply = Completer<Object?>();
+        await _pump(tester, _app(_Harness(log: log, open: true)));
+        expect(_calls(native, 'presentMenu'), hasLength(1));
+        await tester.pumpWidget(_app(const SizedBox.shrink()));
+        expect(_calls(native, 'dismissMenu'), hasLength(1));
+        reply.complete({'index': 0, 'version': 0});
+        await tester.pumpAndSettle();
+        expect(log, isEmpty);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
   });
 
   group('motion', () {
@@ -983,42 +1134,359 @@ void main() {
           expect(find.byKey(_panel), findsOneWidget);
           check(paintedTexts(tester, find.byKey(_panel), p.surface1));
         });
-
-        testWidgets(
-          'glass ${brightness.name} over white and black, focus on $on',
-          (tester) async {
-            GlassNative(tester).install();
-            await _pump(
-              tester,
-              _app(
-                _Harness(log: _sink(), open: focus.isEmpty),
-                brightness: brightness,
-              ),
-            );
-            if (focus.isNotEmpty) {
-              await _focusAnchor(tester);
-              await _key(
-                tester,
-                focus == 'Delete'
-                    ? LogicalKeyboardKey.arrowUp
-                    : LogicalKeyboardKey.arrowDown,
-              );
-            }
-            expect(find.byKey(_panel), findsOneWidget);
-            for (final plate in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
-              check(
-                paintedTexts(
-                  tester,
-                  find.byKey(_panel),
-                  Color.alphaBlend(p.glassTint, plate),
-                  skip: {p.glassTint},
-                ),
-              );
-            }
-          },
-          variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-        );
       }
     }
+  });
+
+  group("Apple's menu (iOS 26+)", () {
+    final iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+    testWidgets(
+      "a row the app disables while Apple's menu is up never runs: Apple's "
+      'menu gets the live rows, and a pick of the rows before closes quietly',
+      (tester) async {
+        final (:native, :open, :deleteEnabled, :log) = await _mountLive(tester);
+        final reply = native.menuReply = Completer<Object?>();
+        open.value = true;
+        await tester.pumpAndSettle();
+        final id = _args(native, 'presentMenu')['id'];
+        deleteEnabled.value = false;
+        await tester.pumpAndSettle();
+        expect(_args(native, 'updateMenu'), {
+          'id': id,
+          'version': 1,
+          'items': [
+            {
+              'label': 'Rename',
+              'destructive': false,
+              'enabled': true,
+              'icon': null,
+            },
+            {'divider': true},
+            {
+              'label': 'Delete',
+              'destructive': true,
+              'enabled': false,
+              'icon': null,
+            },
+          ],
+        });
+        // The user tapped Delete while it still acted.
+        reply.complete({'index': 2, 'version': 0});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(log, ['open:false']);
+      },
+      variant: iOS,
+    );
+
+    Future<({GlassNative native, List<String> log})> tickWhileUp(
+      WidgetTester tester,
+      int ticks,
+    ) async {
+      final tick = ValueNotifier(0);
+      addTearDown(tick.dispose);
+      final (:native, :open, deleteEnabled: _, :log) = await _mountLive(
+        tester,
+        tick: tick,
+      );
+      native.menuReply = Completer<Object?>();
+      open.value = true;
+      await tester.pumpAndSettle();
+      for (var i = 1; i <= ticks; i++) {
+        tick.value = i;
+        await tester.pump();
+      }
+      expect(_calls(native, 'updateMenu'), hasLength(ticks));
+      return (native: native, log: log);
+    }
+
+    testWidgets(
+      "a label updating 100 times while Apple's menu is up keeps one entry of "
+      'earlier rows, and a pick from them closes quietly',
+      (tester) async {
+        final (:native, :log) = await tickWhileUp(tester, 100);
+        expect(
+          debugCloudyMenuHistory(tester.state(find.byType(CloudyMenu))),
+          1,
+        );
+        native.menuReply!.complete({'index': 2, 'version': 3});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(log, ['open:false']);
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      'a pick naming no enabled row of the earlier version it names still '
+      'reports one error',
+      (tester) async {
+        final (:native, :log) = await tickWhileUp(tester, 100);
+        native.menuReply!.complete({'index': 1, 'version': 3});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<FormatException>());
+        expect(tester.takeException(), isNull);
+        expect(log, ['open:false']);
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      "an updateMenu failing leaves the rows Apple's menu still shows as the "
+      'last ones: a pick of them runs its row',
+      (tester) async {
+        final tick = ValueNotifier(0);
+        addTearDown(tick.dispose);
+        final (:native, :open, deleteEnabled: _, :log) = await _mountLive(
+          tester,
+          tick: tick,
+        );
+        final reply = native.menuReply = Completer<Object?>();
+        open.value = true;
+        await tester.pumpAndSettle();
+        native.updateMenuError = PlatformException(code: 'gone');
+        tick.value = 1;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<PlatformException>());
+        // Delete, unchanged, in the rows Apple's menu still shows.
+        reply.complete({'index': 2, 'version': 0});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(log, unorderedEquals(['open:false', 'run:delete']));
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      'an update failing after one native showed leaves the shown rows the '
+      'last: a pick of them runs its row',
+      (tester) async {
+        final tick = ValueNotifier(0);
+        addTearDown(tick.dispose);
+        final (:native, :open, deleteEnabled: _, :log) = await _mountLive(
+          tester,
+          tick: tick,
+        );
+        final reply = native.menuReply = Completer<Object?>();
+        open.value = true;
+        await tester.pumpAndSettle();
+        tick.value = 1;
+        await tester.pumpAndSettle();
+        native.updateMenuError = PlatformException(code: 'gone');
+        tick.value = 2;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<PlatformException>());
+        reply.complete({'index': 2, 'version': 1});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(log, unorderedEquals(['open:false', 'run:delete']));
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      'a pick naming a version whose update failed reports one error, as a '
+      'version never sent',
+      (tester) async {
+        final tick = ValueNotifier(0);
+        addTearDown(tick.dispose);
+        final (:native, :open, deleteEnabled: _, :log) = await _mountLive(
+          tester,
+          tick: tick,
+        );
+        final reply = native.menuReply = Completer<Object?>();
+        open.value = true;
+        await tester.pumpAndSettle();
+        native.updateMenuError = PlatformException(code: 'gone');
+        tick.value = 1;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<PlatformException>());
+        native.updateMenuError = null;
+        tick.value = 2;
+        await tester.pumpAndSettle();
+        expect(_calls(native, 'updateMenu'), hasLength(2));
+        // Delete, enabled in every version, named under the failed one.
+        reply.complete({'index': 2, 'version': 1});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<FormatException>());
+        expect(tester.takeException(), isNull);
+        expect(log, ['open:false']);
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      'an updateMenu failing reports one error and keeps the menu open',
+      (tester) async {
+        final (:native, :open, :deleteEnabled, :log) = await _mountLive(tester);
+        native
+          ..menuReply = Completer<Object?>()
+          ..updateMenuError = PlatformException(code: 'gone');
+        open.value = true;
+        await tester.pumpAndSettle();
+        deleteEnabled.value = false;
+        await tester.pumpAndSettle();
+        expect(_calls(native, 'updateMenu'), hasLength(1));
+        expect(tester.takeException(), isA<PlatformException>());
+        expect(tester.takeException(), isNull);
+        expect(log, isEmpty);
+      },
+      variant: iOS,
+    );
+
+    for (final (name, items) in <(String, List<CloudyMenuEntry>)>[
+      ('no entry', const []),
+      ('dividers only', const [CloudyMenuDivider(), CloudyMenuDivider()]),
+    ]) {
+      testWidgets('a menu with $name never presents and asks to close', (
+        tester,
+      ) async {
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        await tester.pumpWidget(
+          _app(
+            CloudyMenu(
+              open: true,
+              onOpenChanged: (value) => log.add('open:$value'),
+              anchor: CloudyButton(label: 'Actions', onPressed: () {}),
+              items: items,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_calls(native, 'presentMenu'), isEmpty);
+        expect(log, ['open:false']);
+      }, variant: iOS);
+    }
+
+    testWidgets(
+      "the anchor rect sent is the anchor's painted rect under a scale",
+      (tester) async {
+        final (:native, :open, deleteEnabled: _, log: _) = await _mountLive(
+          tester,
+          scale: 0.5,
+        );
+        open.value = true;
+        await tester.pumpAndSettle();
+        final rect = tester.getRect(find.byKey(_liveAnchor));
+        expect(_args(native, 'presentMenu')['anchor'], {
+          'x': rect.left,
+          'y': rect.top,
+          'width': rect.width,
+          'height': rect.height,
+        });
+      },
+      variant: iOS,
+    );
+
+    testWidgets("the app's close dismisses the present it names", (
+      tester,
+    ) async {
+      final (:native, :open, deleteEnabled: _, log: _) = await _mountLive(
+        tester,
+      );
+      native.menuReply = Completer<Object?>();
+      open.value = true;
+      await tester.pumpAndSettle();
+      final id = _args(native, 'presentMenu')['id'];
+      expect(id, isA<int>());
+      open.value = false;
+      await tester.pumpAndSettle();
+      expect(_args(native, 'dismissMenu'), {'id': id});
+    }, variant: iOS);
+
+    testWidgets('a closed menu on iOS never starts the glass probe', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          CloudyMenu(
+            open: false,
+            onOpenChanged: (_) {},
+            anchor: const Text('Actions'),
+            items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }, variant: iOS);
+
+    testWidgets(
+      'a presentMenu failing reports one error, runs nothing and closes',
+      (tester) async {
+        final (:native, :open, deleteEnabled: _, :log) = await _mountLive(
+          tester,
+        );
+        final reply = native.menuReply = Completer<Object?>();
+        open.value = true;
+        await tester.pump();
+        reply.completeError(PlatformException(code: 'no-view'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isA<PlatformException>());
+        expect(tester.takeException(), isNull);
+        expect(log, ['open:false']);
+      },
+      variant: iOS,
+    );
+
+    testWidgets('a dismissMenu failing reports one error and runs nothing', (
+      tester,
+    ) async {
+      final (:native, :open, deleteEnabled: _, :log) = await _mountLive(tester);
+      native
+        ..menuReply = Completer<Object?>()
+        ..dismissMenuError = PlatformException(code: 'gone');
+      open.value = true;
+      await tester.pumpAndSettle();
+      open.value = false;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isA<PlatformException>());
+      expect(tester.takeException(), isNull);
+      expect(log, isEmpty);
+    }, variant: iOS);
+
+    testWidgets(
+      'the probe answering during the drawn exit takes the panel down at once',
+      (tester) async {
+        final native = GlassNative(tester);
+        final gate = native.supportGate = Completer<void>();
+        native.install();
+        _window(tester);
+        await tester.pumpWidget(_app(_Harness(log: _sink(), open: true)));
+        await tester.pump();
+        expect(find.byKey(_panel), findsOneWidget);
+        await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(find.byKey(_panel), findsOneWidget);
+        gate.complete();
+        await tester.pump();
+        expect(find.byKey(_panel), findsNothing);
+        await tester.pumpAndSettle();
+      },
+      variant: iOS,
+    );
+
+    testWidgets(
+      'a close with no pick leaves focus where it was; only a pick takes it '
+      'back to the anchor',
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        await _pump(tester, _app(_Harness(log: log)));
+        await _focusAnchor(tester);
+        final reply = native.menuReply = Completer<Object?>();
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+        reply.complete();
+        await tester.pumpAndSettle();
+        expect(log, ['open:true', 'open:false']);
+        expect(_focused(), isNull);
+      },
+      variant: iOS,
+    );
   });
 }
