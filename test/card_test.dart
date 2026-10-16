@@ -240,6 +240,84 @@ void main() {
     );
   });
 
+  // The web's outline moves with the hovered card's `translateY(-2px)`: the
+  // ring is part of the lifted box, so its rect is the card's, 2px up.
+  testWidgets('a hovered focused card carries its ring up with the lift', (
+    tester,
+  ) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _app(const CloudyCard(onTap: _noop, autofocus: true, child: _child)),
+    );
+    await tester.pumpAndSettle();
+    final ring = find
+        .ancestor(
+          of: find.byType(AnimatedContainer),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    final rest = tester.getRect(find.byType(AnimatedContainer));
+    expect(tester.getRect(ring), rest);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.byType(CloudyCard)));
+    await tester.pumpAndSettle();
+
+    final lifted = tester.getRect(find.byType(AnimatedContainer));
+    expect(lifted.top, rest.top - 2);
+    expect(tester.getRect(ring), lifted);
+  });
+
+  // `@media (prefers-reduced-motion: reduce) { .card-interactive:hover
+  // { transform: none } }`: the coats still swap, the card and its ring stay.
+  testWidgets('reduced motion: a hovered focused card stays put, its ring '
+      'with it', (tester) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: const CloudyCard(
+              onTap: _noop,
+              autofocus: true,
+              child: _child,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = find.byType(AnimatedContainer);
+    final ring = find
+        .ancestor(of: box, matching: find.byType(CustomPaint))
+        .first;
+    final rest = tester.getRect(box);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.byType(CloudyCard)));
+    await tester.pumpAndSettle();
+
+    final deco = tester.widget<AnimatedContainer>(box).decoration!;
+    expect((deco as BoxDecoration).boxShadow, cloudyMocha.elev2);
+    expect(tester.getRect(box), rest);
+    expect(tester.getRect(ring), rest);
+  });
+
   testWidgets('an interactive card is the size of a static one', (
     tester,
   ) async {

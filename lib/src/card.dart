@@ -2,7 +2,8 @@
 // surface-1 box with the drawn card line (--card-line), r2 corners and the
 // web's default 20px padding. A static card never moves; an interactive card
 // (onTap set) is the whole surface as a button: a fine pointer's hover lifts
-// it 2px (on Android on the fast spring) and swaps the line for the
+// it 2px (on Android on the fast spring; not under reduced motion), its
+// focus ring with it, and swaps the line for the
 // contact-2 coats (p.elev2), Enter or Space
 // activate it, and focus draws a 2px accent outline. No border, no lit edge,
 // no shadow at rest beyond the drawn line.
@@ -134,39 +135,44 @@ class _CloudyCardState extends State<CloudyCard> {
       CloudyMotion.tint,
       CloudyMotion.standard,
     );
+    final box = AnimatedContainer(
+      duration: reduce ? Duration.zero : CloudyMotion.tint,
+      curve: reduce ? Curves.linear : CloudyMotion.standard,
+      decoration: BoxDecoration(
+        color: p.surface1,
+        borderRadius: CloudyRadii.allR2,
+        boxShadow: _shadows(p, hovered),
+      ),
+      padding: widget.padding,
+      child: switch (widget.child) {
+        final child? => CloudyOpaqueGround(child: child),
+        null => null,
+      },
+    );
+    // The ring rides inside the lift: the web's outline moves with the
+    // card's `translateY(-2px)`.
     final card = TweenAnimationBuilder<double>(
-      tween: Tween(end: hovered ? -2 : 0),
+      // Reduced motion keeps the coats and drops the lift, as the web's
+      // `.card-interactive:hover { transform: none }` does.
+      tween: Tween(end: hovered && !reduce ? -2 : 0),
       duration: reduce ? Duration.zero : lift.duration,
       curve: reduce ? Curves.linear : lift.move,
       builder: (context, dy, child) =>
           Transform.translate(offset: Offset(0, dy), child: child),
-      child: AnimatedContainer(
-        duration: reduce ? Duration.zero : CloudyMotion.tint,
-        curve: reduce ? Curves.linear : CloudyMotion.standard,
-        decoration: BoxDecoration(
-          color: p.surface1,
-          borderRadius: CloudyRadii.allR2,
-          boxShadow: _shadows(p, hovered),
-        ),
-        padding: widget.padding,
-        child: switch (widget.child) {
-          final child? => CloudyOpaqueGround(child: child),
-          null => null,
-        },
-      ),
+      child: _interactive
+          // No keyline: `.card`'s own `box-shadow` (the drawn line, the
+          // hover's contact coats) outranks the base `:focus-visible` one,
+          // equal specificity with components.css after tokens.css.
+          ? cloudyFocusRing(
+              focused: focused,
+              accent: p.accent,
+              radius: CloudyRadii.r2,
+              child: box,
+            )
+          : box,
     );
 
     if (!_interactive) return card;
-
-    // No keyline: `.card`'s own `box-shadow` (the drawn line, the hover's
-    // contact coats) outranks the base `:focus-visible` one, equal
-    // specificity with components.css after tokens.css.
-    final ringed = cloudyFocusRing(
-      focused: focused,
-      accent: p.accent,
-      radius: CloudyRadii.r2,
-      child: card,
-    );
 
     return Focus(
       focusNode: _focusNode,
@@ -184,7 +190,7 @@ class _CloudyCardState extends State<CloudyCard> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
-            child: ringed,
+            child: card,
           ),
         ),
       ),
