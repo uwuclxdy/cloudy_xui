@@ -1,5 +1,4 @@
 import Flutter
-import UIKit
 import XCTest
 
 // If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,

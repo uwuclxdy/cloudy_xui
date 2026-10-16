@@ -230,6 +230,19 @@ String _reprEntry(MapEntry<Object?, Object?> e) =>
 /// Reduce Transparency off. Every other platform reads false without a channel
 /// call. A Reduce Transparency flip notifies, so every live host swaps between
 /// glass and tonal in place.
+///
+/// An app reads it through [instance]: [value] for whether the package draws
+/// glass now, [available] for whether this device can. Both read false until
+/// the platform's probe answers, which can land after the first frame; a
+/// glass answer and every flip notify, so listen to [instance], or hand it to
+/// a `ValueListenableBuilder`, rather than reading it once at launch:
+///
+/// ```dart
+/// ValueListenableBuilder<bool>(
+///   valueListenable: CloudyGlassSupport.instance,
+///   builder: (context, glass, _) => Text(glass ? 'Glass' : 'Tonal'),
+/// )
+/// ```
 final class CloudyGlassSupport extends ChangeNotifier
     implements ValueListenable<bool> {
   /// Probes the platform through [ask], iOS only: at app launch through
@@ -291,7 +304,8 @@ final class CloudyGlassSupport extends ChangeNotifier
 
   static CloudyGlassSupport? _instance;
 
-  /// The process-wide support state; the OS flag it mirrors is global.
+  /// The process-wide support state, the one an app reads and listens to;
+  /// the OS flag it mirrors is global.
   // A process-wide singleton, so a getter and not a constructor.
   // ignore: prefer_constructors_over_static_methods
   static CloudyGlassSupport get instance =>
@@ -382,6 +396,8 @@ final class CloudyGlassSupport extends ChangeNotifier
   // ignore: cancel_subscriptions
   StreamSubscription<Object?>? _subscription;
 
+  /// Whether the package draws glass now: [available], with Reduce
+  /// Transparency read as off.
   @override
   bool get value => available && !_reduceTransparency && !_flagPending;
 
