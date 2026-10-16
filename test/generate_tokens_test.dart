@@ -1,7 +1,8 @@
 // The generator refuses a cursor.css colour token it does not know, exactly as
 // it refuses one in tokens.css: a web change that adds one fails the re-port
 // (exit 66) until the generator lands or skips it. Every run here stops before
-// anything is written, and lib/src/tokens.dart is checked unchanged.
+// anything is written, and lib/src/tokens.dart is checked unchanged. The table
+// of declared channels the emitted mixes read is pinned on its own.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +86,52 @@ void main() {
     );
     expect(unknown, isNot(_cursorBlocks));
     expect(run(unknown), 66);
+  });
+
+  group('the declared-channel table', () {
+    test('keeps an out-of-gamut channel unclipped and unrounded', () {
+      // Light --accent, oklch(0.55 0.140 238): red -39.61, green 122.33,
+      // blue 184.71 of 255 in CSS Color 4's extended sRGB (an independent
+      // python of the same conversion); its painted hex is #007AB9.
+      final b = StringBuffer();
+      generator.DeclaredChannels()
+        ..add(
+          'text',
+          0xFF2B2D38,
+          generator.declaredSrgb(generator.Oklch(0.300, 0.020, 275)),
+        )
+        ..add(
+          'accent',
+          0xFF007AB9,
+          generator.declaredSrgb(generator.Oklch(0.55, 0.140, 238)),
+        )
+        ..emit(b);
+      expect(
+        b.toString(),
+        '  0xFF007AB9: (-0.155345, 0.479738, 0.724347),\n'
+        '  0xFF2B2D38: (0.167377, 0.177152, 0.219827),\n',
+      );
+    });
+
+    test('takes one hex twice only when both declare the same channels', () {
+      // Dark --accent-hover and --accent-text are one oklch, #77CFFF painted.
+      const declared = [0.467933, 0.811034, 1.027006];
+      final table = generator.DeclaredChannels()
+        ..add('accent-hover', 0xFF77CFFF, declared)
+        ..add('accent-text', 0xFF77CFFF, declared);
+      expect(
+        () => table.add('zz-probe', 0xFF77CFFF, [0.467933, 0.811034, 1.02]),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            '--zz-probe and --accent-hover both paint 0xFF77CFFF but declare '
+                '(0.467933, 0.811034, 1.02) and '
+                '(0.467933, 0.811034, 1.027006)',
+          ),
+        ),
+      );
+    });
   });
 }
 

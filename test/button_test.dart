@@ -465,13 +465,8 @@ void main() {
     );
     final text = tester.widget<Text>(find.text('Deploy'));
     expect(text.style!.color, isNot(cloudyLatte.accentText));
-    expect(
-      text.style!.color,
-      Color.alphaBlend(
-        cloudyLatte.accent.withValues(alpha: 0.5),
-        cloudyLatte.text,
-      ),
-    );
+    // Chrome paints the light 50/50 label 0xFF025478 (button_colors_test).
+    expect(Color(text.style!.color!.toARGB32()), const Color(0xFF025478));
   });
 
   testWidgets('android: every size takes a tap in its 48 ring under the '

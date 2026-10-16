@@ -691,8 +691,8 @@ void main() {
         expect(p.danger, m.glassDanger);
         expect(p.dangerText, m.glassDangerText);
         // The bar's ground is the page tone: the mixes from tokens_test.
-        expect(p.accentQuiet.toARGB32(), 0xFF2C3849);
-        expect(p.accentLine.toARGB32(), 0xFF3B5C77);
+        expect(p.accentQuiet.toARGB32(), 0xFF2C3749);
+        expect(p.accentLine.toARGB32(), 0xFF3C5C77);
         expect(p.iconDim, 0.9);
         expect(p.tintGround, m.bg);
         expect(p.glassGround, m.bg);
@@ -704,7 +704,7 @@ void main() {
         // text and icon tiers.
         expect(theme.colorScheme.onSurfaceVariant, m.glassDim);
         expect(theme.colorScheme.error, m.glassDanger);
-        expect(theme.colorScheme.primaryContainer.toARGB32(), 0xFF2C3849);
+        expect(theme.colorScheme.primaryContainer.toARGB32(), 0xFF2C3749);
         expect(theme.textTheme.bodySmall!.color, m.glassDim);
         expect(theme.iconTheme.color, m.glassDim);
         expect(theme.inputDecorationTheme.hintStyle!.color, m.glassDim);
@@ -785,12 +785,13 @@ void main() {
   }
 
   group('every converted tint site, on glass', () {
-    // Expected mixes by hand (python, `color-mix(in srgb, c p%, ground)` on
-    // the painted hexes), ground mocha bg #20222E, glass-danger #FFA3AD:
-    // 22% #513E4A, 14% #3F3440, 30% #634954; success #7CD591 22% #344944;
-    // accent-2 #E88761 14% #3C3035. Inside an opaque ground the tint ground
-    // is transparent, so the same tint lays translucent at its share as alpha
-    // (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
+    // Expected mixes: Chrome 155's paint of `color-mix(in srgb, var(--c) p%,
+    // var(--bg))` dark (screenshot pixels), glass-danger (red 281 of 255
+    // declared, #FFA3AD painted): 22% #573E4A, 14% #433440, 30% #6B4854;
+    // success 22% #354944; accent-2 14% #3C3035. A mix of the painted hexes
+    // lands up to 8 levels under on the red. Inside an opaque ground the tint
+    // ground is transparent, so the same tint lays translucent at its share as
+    // alpha (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
     Widget onGlass(Widget child) => MaterialApp(
       theme: buildCloudyTheme(),
       home: Align(
@@ -850,8 +851,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         for (final (variant, expected) in [
-          ('add', inCard ? 0x387CD591 : 0xFF344944),
-          ('remove', inCard ? 0x38FFA3AD : 0xFF513E4A),
+          ('add', inCard ? 0x387CD591 : 0xFF354944),
+          ('remove', inCard ? 0x38FFA3AD : 0xFF573E4A),
         ]) {
           expect(
             boxColor(
@@ -897,7 +898,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final tone = Theme.of(onTone).colorScheme;
-        expect(tone.errorContainer.toARGB32(), 0xFF3F3440);
+        expect(tone.errorContainer.toARGB32(), 0xFF433440);
         expect(tone.secondaryContainer.toARGB32(), 0xFF3C3035);
         expect(
           Theme.of(onCard).colorScheme.errorContainer.toARGB32(),
@@ -946,7 +947,7 @@ void main() {
         );
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF634954,
+          0xFF6B4854,
         );
         // The static costume's closed ring, on the same palette.
         expect(
@@ -958,7 +959,7 @@ void main() {
             invalid: true,
             disabled: false,
           ).halo!.toARGB32(),
-          0xFF634954,
+          0xFF6B4854,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -1157,11 +1158,11 @@ void main() {
           find.byKey(const ValueKey('cloudyInputBox')),
         );
         // The ring lands outside the field, on what surrounds it, so it mixes
-        // onto the glass ground the card does not reset: glass-danger
-        // #FFA3AD 30% on mocha bg #20222E, by hand -> #634954.
+        // onto the glass ground the card does not reset: glass-danger 30% on
+        // mocha bg, which Chrome 155 paints #6B4854.
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF634954,
+          0xFF6B4854,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),

@@ -44,14 +44,8 @@ enum CloudyIconTileVariant {
   };
   final dark = brightness == Brightness.dark;
   return (
-    fill: Color.alphaBlend(
-      tile.withValues(alpha: dark ? 0.16 : 0.12),
-      p.surface1,
-    ),
-    line: Color.alphaBlend(
-      tile.withValues(alpha: dark ? 0.38 : 0.34),
-      p.surface1,
-    ),
+    fill: CloudyMix.tint(tile, dark ? 0.16 : 0.12, p.surface1),
+    line: CloudyMix.tint(tile, dark ? 0.38 : 0.34, p.surface1),
     glyph: tile,
   );
 }

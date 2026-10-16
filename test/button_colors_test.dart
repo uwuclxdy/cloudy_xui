@@ -1,8 +1,8 @@
 // Colour pins for every variant x state x brightness: fill, border and label.
 // The expected values are written from the palette field and the css alpha
-// (color-mix semantics: `A p%` over transparent is `A.withValues(alpha: p/100)`,
-// `A 50% / B 50%` is `Color.alphaBlend(A@0.5, B)`), never by calling the code
-// under test, so a drift in `cloudyButtonColors` reds here.
+// (color-mix semantics: `A p%` over transparent is `A.withValues(alpha: p/100)`)
+// or Chrome's paint of the opaque `A 50% / B 50%` label, never by calling the
+// code under test, so a drift in `cloudyButtonColors` reds here.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/button.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,9 +13,12 @@ void main() {
     ('mocha', cloudyMocha, Brightness.dark),
     ('latte', cloudyLatte, Brightness.light),
   ]) {
+    // Light: Chrome 155's paint of `color-mix(in srgb, var(--accent) 50%,
+    // var(--text) 50%)` (a screenshot pixel), the out-of-gamut accent's red
+    // mixed before the clip.
     final primaryLabel = brightness == Brightness.dark
         ? p.accentText
-        : Color.alphaBlend(p.accent.withValues(alpha: 0.5), p.text);
+        : const Color(0xFF025478);
 
     final cases =
         <
@@ -305,7 +308,11 @@ void main() {
           disabled: c.disabled,
         );
         expect(actual.fill, c.expected.fill, reason: 'fill');
-        expect(actual.label, c.expected.label, reason: 'label');
+        expect(
+          Color(actual.label.toARGB32()),
+          Color(c.expected.label.toARGB32()),
+          reason: 'label, painted',
+        );
         expect(actual.border, c.expected.border, reason: 'border');
       });
     }

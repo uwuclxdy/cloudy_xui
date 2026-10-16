@@ -46,36 +46,21 @@ const _webLight = <CloudyTagVariant, (int, int)>{
   CloudyTagVariant.info: (0xFF006392, 0x240078B8),
 };
 
-/// The light text mixes that sit off Chrome's paint, per channel (R, G, B).
+/// Within [levels] sRGB levels per channel of [want], both composited over
+/// [ground] (a 1x1 canvas read rounds a translucent colour's channels).
 /// Chrome mixes `color-mix(in srgb, <status> 70%, text 30%)` on the status's
-/// UNCLAMPED channels: light accent is oklch(0.55 0.14 238), red -39.6 of 255
-/// before the clip, so the mix lands at 0. CloudyMix mixes the clipped token
-/// (red 0), so 30 percent of text's red (42.7) survives: +13. The gap is
-/// pinned so a fix of the mix reds here and drops the row.
-const _clippedMixGapLight = <CloudyTagVariant, (int, int, int)>{
-  CloudyTagVariant.accent: (13, 0, 0),
-  CloudyTagVariant.success: (13, 0, 0),
-  CloudyTagVariant.warning: (0, 0, 17),
-  CloudyTagVariant.info: (13, 0, 0),
-};
-
-/// Within [levels] sRGB levels per channel of [want] shifted by [gap], both
-/// composited over [ground] (a 1x1 canvas read rounds a translucent colour's
-/// channels).
-Matcher _paints(
-  int want,
-  Color ground, {
-  int levels = 2,
-  (int, int, int) gap = (0, 0, 0),
-}) => predicate<Color>((got) {
-  final a = Color.alphaBlend(got, ground);
-  final b = Color.alphaBlend(Color(want), ground);
-  int ch(double v) => (v * 255).round();
-  final (dr, dg, db) = gap;
-  return (ch(a.r) - ch(b.r) - dr).abs() <= levels &&
-      (ch(a.g) - ch(b.g) - dg).abs() <= levels &&
-      (ch(a.b) - ch(b.b) - db).abs() <= levels;
-}, 'paints 0x${want.toRadixString(16)} + $gap over $ground');
+/// UNCLAMPED channels (light accent is oklch(0.55 0.14 238), red -39.6 of 255
+/// before the clip), so the label must land on Chrome's pixel, not a clipped
+/// token's remix.
+Matcher _paints(int want, Color ground, {int levels = 2}) =>
+    predicate<Color>((got) {
+      final a = Color.alphaBlend(got, ground);
+      final b = Color.alphaBlend(Color(want), ground);
+      int ch(double v) => (v * 255).round();
+      return (ch(a.r) - ch(b.r)).abs() <= levels &&
+          (ch(a.g) - ch(b.g)).abs() <= levels &&
+          (ch(a.b) - ch(b.b)).abs() <= levels;
+    }, 'paints 0x${want.toRadixString(16)} over $ground');
 
 Color _labelColor(WidgetTester tester, String text) =>
     tester.widget<Text>(find.text(text)).style!.color!;
@@ -137,18 +122,7 @@ void main() {
           _app(CloudyTag('x', variant: variant), brightness: brightness),
         );
         final (text, fill) = web[variant]!;
-        final gap = brightness == Brightness.light
-            ? _clippedMixGapLight[variant]
-            : null;
-        expect(
-          _labelColor(tester, 'x'),
-          _paints(
-            text,
-            p.bg,
-            levels: gap == null ? 2 : 1,
-            gap: gap ?? (0, 0, 0),
-          ),
-        );
+        expect(_labelColor(tester, 'x'), _paints(text, p.bg, levels: 1));
         final box = _decoration(tester, _body);
         expect(box.color, _paints(fill, p.bg));
         expect(box.color, _paints(fill, p.surface1));

@@ -15,6 +15,19 @@ Widget _app(Widget child, {Brightness brightness = Brightness.dark}) =>
       home: Center(child: child),
     );
 
+/// The 8-bit colour a mix paints as, what a Chrome pixel read compares to.
+Color _painted(Color c) => Color(c.toARGB32());
+
+/// Within one sRGB level per channel of [want], the rounding a Chrome pixel
+/// and the package's 8-bit paint can split on a half level.
+Matcher _within1(int want) => predicate<Color>((got) {
+  final w = Color(want);
+  int ch(double v) => (v * 255).round();
+  return (ch(got.r) - ch(w.r)).abs() <= 1 &&
+      (ch(got.g) - ch(w.g)).abs() <= 1 &&
+      (ch(got.b) - ch(w.b)).abs() <= 1;
+}, 'within a level of 0x${want.toRadixString(16)}');
+
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
   final lb = b.computeLuminance();
@@ -47,9 +60,31 @@ void main() {
     expect(tester.getCenter(find.byType(CloudyIcon)), tester.getCenter(body));
   });
 
-  for (final (brightness, p, fill, line) in [
-    (Brightness.dark, cloudyMocha, 0.16, 0.38),
-    (Brightness.light, cloudyLatte, 0.12, 0.34),
+  // Chrome 155's paint of `--tile` mixed 16 / 38 percent into surface1 dark,
+  // 12 / 34 light (screenshot pixels), per level in enum order: (fill, line).
+  for (final (brightness, p, web) in [
+    (
+      Brightness.dark,
+      cloudyMocha,
+      const [
+        (0xFF354357, 0xFF42637F),
+        (0xFF493B40, 0xFF734F49),
+        (0xFF384848, 0xFF4A6D5B),
+        (0xFF494543, 0xFF726850),
+        (0xFF4A3946, 0xFF754B58),
+      ],
+    ),
+    (
+      Brightness.light,
+      cloudyLatte,
+      const [
+        (0xFFDAEEF7, 0xFF99D1E7),
+        (0xFFF3E7E2, 0xFFE1BEAD),
+        (0xFFDBEDE7, 0xFF9ED0B9),
+        (0xFFEEEADC, 0xFFD2C79B),
+        (0xFFF5E3E9, 0xFFE7B2C0),
+      ],
+    ),
   ]) {
     testWidgets('${brightness.name}: each level mixes opaque into surface1', (
       tester,
@@ -69,17 +104,14 @@ void main() {
                     )
                     .decoration!
                 as BoxDecoration;
-        final wantFill = Color.alphaBlend(
-          level.withValues(alpha: fill),
-          p.surface1,
-        );
-        final wantLine = Color.alphaBlend(
-          level.withValues(alpha: line),
-          p.surface1,
-        );
-        expect(deco.color, wantFill, reason: v.name);
+        final (fill, line) = web[v.index];
+        expect(_painted(deco.color!), _within1(fill), reason: v.name);
         expect(deco.color!.a, 1.0, reason: '${v.name} fill is opaque');
-        expect((deco.border! as Border).top.color, wantLine, reason: v.name);
+        expect(
+          _painted((deco.border! as Border).top.color),
+          _within1(line),
+          reason: v.name,
+        );
         expect(
           tester
               .widget<IconTheme>(
@@ -100,10 +132,10 @@ void main() {
   }
 
   test("the glyph's contrast on its fill matches the web's reading", () {
-    // icons.md: glyph on its own fill, read off Chrome's painted pixel. The
-    // package mixes its per-channel-clipped tokens, a level off Chrome's
-    // paint at most on the in-gamut levels; the widest gap measured is dark
-    // warning, 5.76 against 5.81.
+    // icons.md: glyph on its own fill, read off Chrome's painted pixel
+    // (Chrome 155 reads the same, 2026-10-16). A mix of the painted hexes
+    // instead of the declared channels lands a level off: dark accent 4.70,
+    // dark warning 5.75.
     const web = {
       Brightness.dark: [4.75, 4.07, 5.38, 5.81, 4.05],
       Brightness.light: [3.91, 4.87, 4.58, 4.96, 4.95],
@@ -114,10 +146,10 @@ void main() {
     ]) {
       for (final v in CloudyIconTileVariant.values) {
         final c = cloudyIconTileColors(p, v, brightness: brightness);
-        final ratio = _contrast(c.glyph, c.fill);
+        final ratio = _contrast(c.glyph, _painted(c.fill));
         expect(
           ratio,
-          closeTo(web[brightness]![v.index], 0.06),
+          closeTo(web[brightness]![v.index], 0.01),
           reason: '${brightness.name} ${v.name}',
         );
         expect(ratio, greaterThanOrEqualTo(3), reason: 'graphics floor');

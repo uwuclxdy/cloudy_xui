@@ -397,12 +397,32 @@ void main() {
       CloudyMix.tint(cloudyMocha.accent, 0.24, const Color(0x00000000)),
       cloudyMocha.accent.withValues(alpha: 0.24),
     );
-    // On the mocha bar's tone, by hand: 0.24 x (104, 187, 239) + 0.76 x
-    // (32, 34, 46) = (49.28, 70.72, 92.32) -> #31475C.
+    // On the mocha bar's tone: Chrome 155 paints `color-mix(in srgb,
+    // var(--accent) 24%, var(--bg))` #32465D, the declared channels mixed
+    // (the painted hexes would give #31475C).
     expect(
       CloudyMix.tint(cloudyMocha.accent, 0.24, cloudyMocha.bg).toARGB32(),
-      0xFF31475C,
+      0xFF32465D,
     );
+  });
+
+  test('a mix reads declared channels for a token, never for a near miss', () {
+    // Light --accent itself: Chrome paints the 70/30 remix into text 0xFF006392
+    // (tag_test). A colour a thousandth of a channel off it paints the same hex
+    // but is no token, so it mixes as painted, by hand: 0.7 x (0.255, 122, 185)
+    // + 0.3 x text's declared (42.68, 45.17, 56.06) = (12.98, 98.95, 146.32).
+    expect(
+      CloudyMix.tint(cloudyLatte.accent, 0.7, cloudyLatte.text).toARGB32(),
+      0xFF006392,
+    );
+    const near = Color.from(
+      alpha: 1,
+      red: 0.001,
+      green: 122 / 255,
+      blue: 185 / 255,
+    );
+    expect(near.toARGB32(), cloudyLatte.accent.toARGB32());
+    expect(CloudyMix.tint(near, 0.7, cloudyLatte.text).toARGB32(), 0xFF0D6392);
   });
 
   test('a glass surface dims icons at the glass block value', () {
@@ -411,18 +431,16 @@ void main() {
   });
 
   test('the glass quiet fill and accent line mix opaque onto the ground', () {
-    // Hand-computed off the painted hexes (an independent python of the
-    // web's color-mix(): oklab for the fill, sRGB for the line). Chrome 154's
-    // readback of the web expressions on the unclipped oklch values agrees
-    // on dark within a level (mocha quiet on the bar #2C3749, line on the bar
-    // #3C5C77) and sits up to 14 levels off on light, where the web mixes the
-    // out-of-gamut accent before clipping: latte quiet on the bar #D5E2EE,
+    // Chrome's readback of the web expressions on the unclipped oklch values
+    // (an independent source: oklab for the fill, sRGB for the line): mocha
+    // quiet on the bar #2C3749, line on the bar #3C5C77; latte, the
+    // out-of-gamut accent mixed before the clip: quiet on the bar #D5E2EE,
     // on the panel #E1EEF8, line on the bar #90C8E0, on the panel #99D1E7.
     final cases = <(String, Color, Color)>[
       (
         'mocha quiet bar',
         CloudyMix.glassQuiet(cloudyMocha, cloudyMocha.bg),
-        const Color(0xFF2C3849),
+        const Color(0xFF2C3749),
       ),
       (
         'mocha quiet panel',
@@ -432,7 +450,7 @@ void main() {
       (
         'mocha line bar',
         CloudyMix.glassLine(cloudyMocha, cloudyMocha.bg),
-        const Color(0xFF3B5C77),
+        const Color(0xFF3C5C77),
       ),
       (
         'mocha line panel',
@@ -442,22 +460,22 @@ void main() {
       (
         'latte quiet bar',
         CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.bg),
-        const Color(0xFFD7E2EE),
+        const Color(0xFFD5E2EE),
       ),
       (
         'latte quiet panel',
         CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.surface1),
-        const Color(0xFFE3EDF7),
+        const Color(0xFFE1EEF8),
       ),
       (
         'latte line bar',
         CloudyMix.glassLine(cloudyLatte, cloudyLatte.bg),
-        const Color(0xFF9EC8E0),
+        const Color(0xFF90C8E0),
       ),
       (
         'latte line panel',
         CloudyMix.glassLine(cloudyLatte, cloudyLatte.surface1),
-        const Color(0xFFA7D0E7),
+        const Color(0xFF99D1E7),
       ),
     ];
     for (final (name, actual, expected) in cases) {

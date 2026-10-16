@@ -238,12 +238,11 @@ void main() {
   });
 
   // Chrome's paint of `thead tr` and `tr.row-selected` (x3d-data probe
-  // `colours.py`), and the red the light tint sits off it: Chrome mixes the
-  // unclamped light accent (red -39.6 of 255), CloudyMix the clipped one
-  // (red 0), so 12 percent of nothing beats 12 percent of a negative by 4.7.
-  for (final (brightness, p, webHead, webSelected, redGap) in [
-    (Brightness.dark, cloudyMocha, 0xFF171923, 0xFF232F3F, 0.0),
-    (Brightness.light, cloudyLatte, 0xFFE8E9EF, 0xFFDAEEF7, 4.7),
+  // `colours.py`); light mixes the out-of-gamut accent (red -39.6 of 255)
+  // before the clip.
+  for (final (brightness, p, webHead, webSelected) in [
+    (Brightness.dark, cloudyMocha, 0xFF171923, 0xFF232F3F),
+    (Brightness.light, cloudyLatte, 0xFFE8E9EF, 0xFFDAEEF7),
   ]) {
     group(brightness.name, () {
       testWidgets('header caps on the well, a soft line under it', (
@@ -357,9 +356,9 @@ void main() {
         {
           final color = _rowColor(tester, 'billing-sync');
           expect(color, CloudyMix.rowSelected(p));
-          // within 1 level of Chrome's paint, past the pinned red gap
+          // within 1 level of Chrome's paint
           final web = Color(webSelected);
-          expect((color.r - web.r) * 255, closeTo(redGap, 1.01));
+          expect((color.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
           expect((color.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
           expect((color.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
         }

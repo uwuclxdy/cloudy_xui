@@ -432,8 +432,15 @@ class _CloudyRingLoadingState extends State<_CloudyRingLoading>
         final CloudyRingPainter painter;
         if (widget.reduce) {
           // ring-hold: 1 -> trough at 50% -> 1, eased per half. The trough is
-          // where the arc lands on the 3:1 floor over the track.
-          final dim = cloudyQuietShare(widget.fill, widget.track);
+          // where the arc lands on the 3:1 floor over the track: an opacity
+          // over the painted arc, never a color-mix of its declared channels.
+          final dim = cloudyQuietShare(
+            widget.track,
+            (share) => Color.alphaBlend(
+              widget.fill.withValues(alpha: share),
+              widget.track,
+            ),
+          );
           final t = _turn.value;
           final half = t < 0.5 ? t * 2 : (t - 0.5) * 2;
           final e = Curves.easeInOut.transform(half);

@@ -47,10 +47,7 @@ Color cloudyBannerStatus(CloudyPalette p, CloudyBannerVariant variant) =>
 
 /// The banner's ground: 6 percent of the status colour mixed into surface1.
 Color cloudyBannerTint(CloudyPalette p, CloudyBannerVariant variant) =>
-    Color.alphaBlend(
-      cloudyBannerStatus(p, variant).withValues(alpha: 0.06),
-      p.surface1,
-    );
+    CloudyMix.tint(cloudyBannerStatus(p, variant), 0.06, p.surface1);
 
 /// The dismiss control's (glyph, fill): `--text-3` bare at rest, the remove
 /// hover's `--danger` on `--well` when hovered.

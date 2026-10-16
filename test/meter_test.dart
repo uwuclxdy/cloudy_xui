@@ -250,16 +250,15 @@ void main() {
       expect(_scaleX(tester), 0.0);
     });
 
-    // The web's shares (components.css "---- Meter ----"), but light accent:
-    // 84 there, where the web's 83 mixes Chrome's unclipped accent and the
-    // package's clipped hex paints 2.996:1 at 83.
+    // The web's shares (components.css "---- Meter ----"), each the
+    // `color-mix(in srgb, <state> <share>, var(--well))` it writes.
     testWidgets('$name disabled: both lines text-disabled, the fill mixed '
         'into the well at the measured share', (tester) async {
       for (final (variant, state, share) in [
         (
           CloudyMeterVariant.normal,
           p.accent,
-          brightness == Brightness.dark ? 0.50 : 0.84,
+          brightness == Brightness.dark ? 0.50 : 0.83,
         ),
         (
           CloudyMeterVariant.warn,
@@ -281,7 +280,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           _fillColor(tester),
-          Color.alphaBlend(state.withValues(alpha: share), p.well),
+          CloudyMix.tint(state, share, p.well),
           reason: variant.name,
         );
         expect(_style(tester, _label).color, p.textDisabled);

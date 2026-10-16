@@ -30,22 +30,20 @@ enum CloudyMeterVariant {
 /// The resolved costume for one state: the fill, the reading and the label.
 typedef CloudyMeterColors = ({Color fill, Color value, Color label});
 
-/// The quietest whole-percent share of [state] over [track] whose painted
-/// (8-bit) composite still clears the 3:1 graphics floor against the track.
+/// The quietest whole-percent share whose painted (8-bit) [composite] over
+/// [track] still clears the 3:1 graphics floor against the track.
 ///
-/// The web picks its disabled meter fills (`.meter[aria-disabled="true"]`)
-/// and the ring's reduced-motion trough (`--ring-hold-dim`) by this rule and
+/// The web picks its disabled meter fills (`.meter[aria-disabled="true"]`, a
+/// `color-mix()` into the track) and the ring's reduced-motion trough
+/// (`--ring-hold-dim`, the painted arc at that opacity) by this rule and
 /// writes the result down per theme. Deriving it holds the rule on the
-/// package's own painted colours and under the dynamic accent: on the shipped
-/// palettes it lands on every web share but light accent, where the web's
-/// 83 mixes Chrome's unclipped accent and the clipped hex needs 84.
-double cloudyQuietShare(Color state, Color track) {
+/// package's own painted colours and under the dynamic accent; each caller
+/// passes the composite its web rule paints, and the shipped palettes land
+/// on every web share.
+double cloudyQuietShare(Color track, Color Function(double share) composite) {
   final lt = track.computeLuminance();
   for (var percent = 1; percent < 100; percent++) {
-    final mixed = Color.alphaBlend(
-      state.withValues(alpha: percent / 100),
-      track,
-    );
+    final mixed = composite(percent / 100);
     final lm = Color(mixed.toARGB32()).computeLuminance();
     final hi = lm > lt ? lm : lt;
     final lo = lm > lt ? lt : lm;
@@ -69,9 +67,9 @@ CloudyMeterColors cloudyMeterColors(
     _ => p.accent,
   };
   if (!enabled) {
-    final share = cloudyQuietShare(state, p.well);
+    Color mix(double share) => CloudyMix.tint(state, share, p.well);
     return (
-      fill: Color.alphaBlend(state.withValues(alpha: share), p.well),
+      fill: mix(cloudyQuietShare(p.well, mix)),
       value: p.textDisabled,
       label: p.textDisabled,
     );

@@ -4,11 +4,10 @@
 // filled CTA, secondary and danger are outlined, and a label-less form is the
 // .btn-icon (36 wide at the size's height; 44 x 44 coarse). Every colour,
 // radius, height and duration comes from the token table; a color-mix the web
-// writes is computed with the same alphaBlend / withValues route CloudyMix
-// uses, never a raw hex. On iOS 26+ the button is Apple's UIButton
-// (native_control.dart), each tier its own glass (cloudy's ruling,
-// 2026-10-13, "4 distinct"), at Apple's own size with no tap floor (her
-// ruling, 2026-10-14, "Apple's size, no floor").
+// writes is computed by CloudyMix, never a raw hex. On iOS 26+ the button is
+// Apple's UIButton (native_control.dart), each tier its own glass (cloudy's
+// ruling, 2026-10-13, "4 distinct"), at Apple's own size with no tap floor
+// (her ruling, 2026-10-14, "Apple's size, no floor").
 import 'dart:async';
 
 import 'package:cloudy_xui/src/bar_item.dart';
@@ -132,7 +131,7 @@ CloudyButtonColors _primary(
   // it. Dark keeps accentText.
   final label = brightness == Brightness.dark
       ? p.accentText
-      : Color.alphaBlend(p.accent.withValues(alpha: 0.5), p.text);
+      : CloudyMix.tint(p.accent, 0.5, p.text);
   if (pressed) {
     return (
       fill: CloudyMix.tint(p.accent, 0.27, p.tintGround),

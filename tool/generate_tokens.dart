@@ -9,6 +9,9 @@
 // way the browser paints them on an sRGB canvas: per-channel clip after the
 // OKLab -> linear sRGB matrices (the route tools/contrast.mjs also takes).
 // The test suite pins the results against a headless Chrome canvas readback.
+// A CSS color-mix() reads the declared value instead, before the round and
+// the clip, so every token's declared channels ride along in a table the
+// emitted mixes look up (see [DeclaredChannels]).
 //
 // ignore_for_file: cascade_invocations, lines_longer_than_80_chars, missing_whitespace_between_adjacent_strings, unnecessary_type_name_in_constructor, avoid_positional_boolean_parameters
 // A code emitter builds its output as a run of `writeln` calls and long
@@ -316,11 +319,56 @@ String _oklchToHex(Oklch o) {
 }
 
 /// Gamma-encodes one linear-light sRGB channel (0..1 -> 0..255, clipped).
-int _gammaLevel(double lin) {
-  final v = lin.clamp(0.0, 1.0);
+int _gammaLevel(double lin) =>
+    (_gammaEncode(lin.clamp(0.0, 1.0)) * 255).round();
+
+/// The sRGB transfer function, extended past 0..1 by its odd mirror the way
+/// CSS Color 4 converts an out-of-gamut colour: no clip.
+double _gammaEncode(double lin) {
+  final v = lin.abs();
   final e = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1 / 2.4) - 0.055;
-  return (e * 255).round();
+  return lin < 0 ? -e : e;
 }
+
+/// Every colour token's declared sRGB channels (gamma-encoded, unrounded,
+/// unclipped), keyed by the `0xAARRGGBB` its emitted `Color` paints. Chrome's
+/// `color-mix()` mixes these and clips once at paint; a mix of the painted
+/// hexes misses each channel's clipped part (light --accent's red is -39.6 of
+/// 255) and the rest's rounding.
+class DeclaredChannels {
+  final _byArgb = <int, (String, String)>{};
+
+  /// Records [name]'s channels under the [argb] it paints. Two tokens that
+  /// paint one hex but declare different channels fail the run: a mix could
+  /// not tell them apart.
+  void add(String name, int argb, List<double> rgb) {
+    final entry = '(${rgb.map(_dnum).join(', ')})';
+    final had = _byArgb[argb];
+    if (had == null) {
+      _byArgb[argb] = (name, entry);
+      return;
+    }
+    if (had.$2 != entry) {
+      throw FormatException(
+        '--$name and --${had.$1} both paint 0x${_argbHex(argb)} but declare '
+        '$entry and ${had.$2}',
+      );
+    }
+  }
+
+  /// Writes the table as a const map literal's entries, in key order.
+  void emit(StringBuffer b) {
+    for (final argb in _byArgb.keys.toList()..sort()) {
+      b.writeln('  0x${_argbHex(argb)}: ${_byArgb[argb]!.$2},');
+    }
+  }
+}
+
+String _argbHex(int argb) =>
+    argb.toRadixString(16).padLeft(8, '0').toUpperCase();
+
+/// The table [_colorExpr] fills; [emit] starts it empty and writes it last.
+var _declared = DeclaredChannels();
 
 List<double> _toLinearSrgb(double l, double c, double h) {
   final rad = h * math.pi / 180;
@@ -342,11 +390,18 @@ List<double> _toLinearSrgb(double l, double c, double h) {
 String _alphaHex(double a) =>
     (a * 255).round().toRadixString(16).padLeft(2, '0').toUpperCase();
 
-/// A colour with its (optional) alpha as a `Color(0xAARRGGBB)` expression.
+/// A colour with its (optional) alpha as a `Color(0xAARRGGBB)` expression,
+/// its declared channels recorded in [_declared].
 String _colorExpr(String name, String raw) {
   final o = _parseOklch(name, raw);
-  return 'Color(0x${_alphaHex(o.a)}${_oklchToHex(o)})';
+  final hex = '${_alphaHex(o.a)}${_oklchToHex(o)}';
+  _declared.add(name, int.parse(hex, radix: 16), declaredSrgb(o));
+  return 'Color(0x$hex)';
 }
+
+/// [o] in gamma-encoded sRGB as CSS declares it: unrounded and unclipped.
+List<double> declaredSrgb(Oklch o) =>
+    _toLinearSrgb(o.l, o.c, o.h).map(_gammaEncode).toList();
 
 /// [name]'s value in [theme], following a whole-value `var(--x)` alias inside
 /// the same theme. A token [theme] leaves out keeps its [root] value, as the
@@ -552,6 +607,7 @@ String emit(
   String dcolor(String name) => _colorExpr(name, _resolve(d, name, d));
   String lcolor(String name) => _colorExpr(name, _resolve(l, name, d));
 
+  _declared = DeclaredChannels();
   final b = StringBuffer();
   b.writeln('// GENERATED FILE. Do not edit by hand.');
   b.writeln(
@@ -578,7 +634,9 @@ String emit(
   );
   b.writeln("import 'dart:math' as math;");
   b.writeln();
-  b.writeln("import 'package:flutter/foundation.dart' show listEquals;");
+  b.writeln(
+    "import 'package:flutter/foundation.dart' show clampDouble, listEquals;",
+  );
   b.writeln("import 'package:flutter/widgets.dart';");
   b.writeln();
   b.writeln(
@@ -986,6 +1044,14 @@ String emit(
   _emitAccent(b, d, l);
   _emitCat(b, d, l);
   _emitCursor(b, cursorDark, cursorLight);
+  b.writeln(
+    '/// Every colour token above as the web declares it, keyed by the',
+  );
+  b.writeln('/// hex it paints: its oklch in sRGB before the round and the');
+  b.writeln('/// clip, which is what a CSS `color-mix()` mixes.');
+  b.writeln('const Map<int, (double, double, double)> _declared = {');
+  _declared.emit(b);
+  b.writeln('};');
   return b.toString();
 }
 
@@ -1037,9 +1103,7 @@ void _emitMix(StringBuffer b) {
   b.writeln('abstract final class CloudyMix {');
   b.writeln('  static Color tagText(Color status, CloudyPalette p) {');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
-  b.writeln(
-    '    return Color.alphaBlend(status.withValues(alpha: dark ? 0.8 : 0.7), p.text);',
-  );
+  b.writeln('    return _srgbMix(status, dark ? 0.8 : 0.7, p.text);');
   b.writeln('  }');
   b.writeln();
   b.writeln(
@@ -1062,10 +1126,9 @@ void _emitMix(StringBuffer b) {
   );
   b.writeln('  static Color rowSelected(CloudyPalette p) {');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
-  b.writeln('    return Color.alphaBlend(');
-  b.writeln('      p.accent.withValues(alpha: dark ? 0.14 : 0.12),');
-  b.writeln('      dark ? p.well : p.surface1,');
-  b.writeln('    );');
+  b.writeln(
+    '    return _srgbMix(p.accent, dark ? 0.14 : 0.12, dark ? p.well : p.surface1);',
+  );
   b.writeln('  }');
   b.writeln();
   b.writeln(
@@ -1082,9 +1145,7 @@ void _emitMix(StringBuffer b) {
   b.writeln('      _oklabMix(p.accent, ground, p.glassQuietShare);');
   b.writeln();
   b.writeln('  static Color glassLine(CloudyPalette p, Color ground) =>');
-  b.writeln(
-    '      Color.alphaBlend(p.accent.withValues(alpha: p.glassLineShare), ground);',
-  );
+  b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground);');
   b.writeln();
   b.writeln(
     "  // A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
@@ -1096,14 +1157,19 @@ void _emitMix(StringBuffer b) {
     '  // opaque ground inside glass) it is the colour at that alpha, laid over',
   );
   b.writeln(
-    "  // what sits beneath; on a glass surface's tone it is an opaque mix.",
+    "  // what sits beneath, as Chrome paints it; on a glass surface's tone, or",
   );
-  b.writeln('  static Color tint(Color colour, double share, Color ground) {');
-  b.writeln('    final laid = colour.withValues(alpha: colour.a * share);');
   b.writeln(
-    '    return ground.a == 0 ? laid : Color.alphaBlend(laid, ground);',
+    '  // any other ground, it is a mix of the declared channels of a colour that',
   );
-  b.writeln('  }');
+  b.writeln(
+    '  // is exactly a token (any other colour, a dynamic accent included, mixes',
+  );
+  b.writeln('  // as painted), clipped once.');
+  b.writeln('  static Color tint(Color colour, double share, Color ground) =>');
+  b.writeln('      ground.a == 0');
+  b.writeln('      ? colour.withValues(alpha: colour.a * share)');
+  b.writeln('      : _srgbMix(colour, share, ground);');
   b.writeln('}');
   b.writeln();
 }
@@ -1528,11 +1594,12 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('}');
   b.writeln();
   b.writeln(
-    '/// CSS `color-mix(in oklab, x share, y)` for two opaque colours.',
+    '/// CSS `color-mix(in oklab, x share, y)` for two opaque colours, each token',
   );
+  b.writeln('/// on its declared channels, clipped once at the end.');
   b.writeln('Color _oklabMix(Color x, Color y, double share) {');
-  b.writeln('  final (xl, xa, xb) = _colorToOklab(x);');
-  b.writeln('  final (yl, ya, yb) = _colorToOklab(y);');
+  b.writeln('  final (xl, xa, xb) = _colorToOklab(_declaredOf(x));');
+  b.writeln('  final (yl, ya, yb) = _colorToOklab(_declaredOf(y));');
   b.writeln('  return _oklabToColor(');
   b.writeln('    yl + (xl - yl) * share,');
   b.writeln('    ya + (xa - ya) * share,');
@@ -1540,10 +1607,53 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('  );');
   b.writeln('}');
   b.writeln();
-  b.writeln('double _linearize(double v) =>');
-  b.writeln('    v <= 0.04045');
-  b.writeln('    ? v / 12.92');
-  b.writeln('    : math.pow((v + 0.055) / 1.055, 2.4).toDouble();');
+  b.writeln(
+    '/// CSS `color-mix(in srgb, x share, y)` as Chrome paints it: each token on',
+  );
+  b.writeln(
+    '/// its declared channels ([_declaredOf]), the result clipped once at the end.',
+  );
+  b.writeln('Color _srgbMix(Color x, double share, Color y) {');
+  b.writeln('  final m = Color.alphaBlend(');
+  b.writeln('    _declaredOf(x).withValues(alpha: x.a * share),');
+  b.writeln('    _declaredOf(y),');
+  b.writeln('  );');
+  b.writeln('  return Color.from(');
+  b.writeln('    alpha: m.a,');
+  b.writeln('    red: clampDouble(m.r, 0, 1),');
+  b.writeln('    green: clampDouble(m.g, 0, 1),');
+  b.writeln('    blue: clampDouble(m.b, 0, 1),');
+  b.writeln('  );');
+  b.writeln('}');
+  b.writeln();
+  b.writeln(
+    "/// [c] on its declared channels when it is exactly a token's hex, else [c].",
+  );
+  b.writeln(
+    '/// A declared channel can sit outside 0..1: only a mix holds one, and clips.',
+  );
+  b.writeln('Color _declaredOf(Color c) {');
+  b.writeln('  final argb = c.toARGB32();');
+  b.writeln('  final d = _declared[argb];');
+  b.writeln('  if (d == null || c != Color(argb)) return c;');
+  b.writeln(
+    r'  return Color.from(alpha: c.a, red: d.$1, green: d.$2, blue: d.$3);',
+  );
+  b.writeln('}');
+  b.writeln();
+  b.writeln(
+    '/// The sRGB transfer function inverted, extended past 0..1 by its odd',
+  );
+  b.writeln(
+    '/// mirror as CSS Color 4 does for a declared out-of-gamut channel.',
+  );
+  b.writeln('double _linearize(double v) {');
+  b.writeln('  final a = v.abs();');
+  b.writeln('  final l = a <= 0.04045');
+  b.writeln('      ? a / 12.92');
+  b.writeln('      : math.pow((a + 0.055) / 1.055, 2.4).toDouble();');
+  b.writeln('  return v < 0 ? -l : l;');
+  b.writeln('}');
   b.writeln();
   b.writeln(
     "/// The accent role's oklch lightness and chroma per tier, per brightness,",

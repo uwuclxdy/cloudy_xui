@@ -36,6 +36,9 @@ Widget _app(
   ),
 );
 
+/// The 8-bit colour a mix paints as, what a Chrome pixel read compares to.
+Color _painted(Color c) => Color(c.toARGB32());
+
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
   final lb = b.computeLuminance();
@@ -75,22 +78,40 @@ void main() {
   testWidgets('each variant tints surface1 6 percent and draws its glyph', (
     tester,
   ) async {
-    for (final (variant, status, glyph) in [
-      (CloudyBannerVariant.info, cloudyMocha.accent, CloudyIcons.info),
-      (CloudyBannerVariant.success, cloudyMocha.success, CloudyIcons.success),
-      (CloudyBannerVariant.warning, cloudyMocha.warning, CloudyIcons.warning),
-      (CloudyBannerVariant.danger, cloudyMocha.danger, CloudyIcons.error),
+    // web: Chrome 155's paint of `.banner-<variant>`'s `color-mix(in srgb,
+    // var(--<status>) 6%, var(--surface-1))`, dark (a screenshot pixel).
+    for (final (variant, status, glyph, web) in [
+      (
+        CloudyBannerVariant.info,
+        cloudyMocha.accent,
+        CloudyIcons.info,
+        0xFF2F3545,
+      ),
+      (
+        CloudyBannerVariant.success,
+        cloudyMocha.success,
+        CloudyIcons.success,
+        0xFF30373F,
+      ),
+      (
+        CloudyBannerVariant.warning,
+        cloudyMocha.warning,
+        CloudyIcons.warning,
+        0xFF36363D,
+      ),
+      (
+        CloudyBannerVariant.danger,
+        cloudyMocha.danger,
+        CloudyIcons.error,
+        0xFF37313F,
+      ),
     ]) {
       await tester.pumpWidget(
         _app(CloudyBanner(text: _text, variant: variant)),
       );
       final box = tester.widget<Container>(_body);
       final deco = box.decoration! as BoxDecoration;
-      expect(
-        deco.color,
-        Color.alphaBlend(status.withValues(alpha: 0.06), cloudyMocha.surface1),
-        reason: variant.name,
-      );
+      expect(Color(deco.color!.toARGB32()), Color(web), reason: variant.name);
       expect(deco.borderRadius, CloudyRadii.allR2);
       expect(deco.border, cloudyMocha.litEdge);
       expect(
@@ -140,24 +161,48 @@ void main() {
   });
 
   test('every text level and the glyph clear their floors on every tint', () {
-    // components.css "---- Banner ----", worst pair over the four tints,
-    // and the remove hover beside `.close:hover`.
-    for (final (p, title, body, icon, close, hover) in [
-      (cloudyMocha, 8.86, 6.39, 4.74, 4.81, 6.62),
-      (cloudyLatte, 12.23, 7.59, 4.24, 5.38, 4.89),
+    // Worst pair over the four tints and the remove hover beside
+    // `.close:hover`, read off Chrome 155's painted pixels of the web rules
+    // (components.css "---- Banner ----", 2026-10-16). The ratios its comment
+    // writes measure the declared colours, up to 0.033 off the paint. The
+    // tints themselves, info / success / warning / danger, are Chrome's too.
+    for (final (p, tints, title, body, icon, close, hover) in [
+      (
+        cloudyMocha,
+        const [0xFF2F3545, 0xFF30373F, 0xFF36363D, 0xFF37313F],
+        8.848,
+        6.380,
+        4.756,
+        4.809,
+        6.634,
+      ),
+      (
+        cloudyLatte,
+        const [0xFFEBF5FB, 0xFFECF5F3, 0xFFF5F4EE, 0xFFF9F0F4],
+        12.245,
+        7.623,
+        4.234,
+        5.360,
+        4.887,
+      ),
     ]) {
+      for (final v in CloudyBannerVariant.values) {
+        expect(
+          _painted(cloudyBannerTint(p, v)),
+          Color(tints[v.index]),
+          reason: v.name,
+        );
+      }
       double worst(Color Function(CloudyBannerVariant) fg) =>
           CloudyBannerVariant.values
-              .map((v) => _contrast(fg(v), cloudyBannerTint(p, v)))
+              .map((v) => _contrast(fg(v), _painted(cloudyBannerTint(p, v))))
               .reduce((a, b) => a < b ? a : b);
-      // The package mixes its clipped tokens, a level off Chrome's paint at
-      // most; the widest gap measured is the dark title, 8.81 against 8.86.
-      expect(worst((_) => p.text), closeTo(title, 0.06));
-      expect(worst((_) => p.text2), closeTo(body, 0.06));
-      expect(worst((v) => cloudyBannerStatus(p, v)), closeTo(icon, 0.06));
-      expect(worst((_) => p.text3), closeTo(close, 0.06));
+      expect(worst((_) => p.text), closeTo(title, 0.01));
+      expect(worst((_) => p.text2), closeTo(body, 0.01));
+      expect(worst((v) => cloudyBannerStatus(p, v)), closeTo(icon, 0.01));
+      expect(worst((_) => p.text3), closeTo(close, 0.01));
       final h = cloudyBannerCloseColors(p, hovered: true);
-      expect(_contrast(h.glyph, h.fill), closeTo(hover, 0.06));
+      expect(_contrast(h.glyph, h.fill), closeTo(hover, 0.01));
       expect(worst((_) => p.text2), greaterThanOrEqualTo(4.5));
       expect(worst((_) => p.text3), greaterThanOrEqualTo(4.5));
       expect(worst((v) => cloudyBannerStatus(p, v)), greaterThanOrEqualTo(3));

@@ -191,12 +191,11 @@ void main() {
         expect((box.border! as Border).top.color, p.accentLine);
         final label = _label(tester, _page(2));
         // Chrome paints the current label 0xFF77CFFF dark, 0xFF006392 light
-        // (x3d-data probe `colours.py`); light is the 70/30 remix, which
-        // CloudyMix mixes from the clipped accent: red +13 (see tag_test).
-        final (web, redGap) = brightness == Brightness.dark
-            ? (const Color(0xFF77CFFF), 0)
-            : (const Color(0xFF006392), 13);
-        expect((label.r - web.r) * 255, closeTo(redGap, 1.01));
+        // (x3d-data probe `colours.py`); light is the 70/30 remix.
+        final web = brightness == Brightness.dark
+            ? const Color(0xFF77CFFF)
+            : const Color(0xFF006392);
+        expect((label.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
         expect((label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
         expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
       });

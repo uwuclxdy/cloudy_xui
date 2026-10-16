@@ -28,8 +28,8 @@ void main() {
   });
 
   // `[data-theme="light"] .avatar` takes the shared accent-label remix, which
-  // Chrome paints 0xFF006392; CloudyMix mixes the clipped accent, so red sits
-  // +13 (see tag_test). --accent-text alone reads 4.35:1 on the quiet fill.
+  // Chrome paints 0xFF006392. --accent-text alone reads 4.35:1 on the quiet
+  // fill.
   testWidgets('light initials take the accent-label remix', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -39,7 +39,7 @@ void main() {
     );
     final color = tester.widget<Text>(find.text('RO')).style!.color!;
     const web = Color(0xFF006392);
-    expect((color.r - web.r) * 255, closeTo(13, 1.01));
+    expect((color.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
     expect((color.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
     expect((color.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
   });

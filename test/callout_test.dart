@@ -20,13 +20,15 @@ void main() {
   testWidgets('each variant tints surface1 with its 6 percent colour', (
     tester,
   ) async {
-    final variants = <(CloudyCalloutVariant, Color)>[
-      (CloudyCalloutVariant.info, cloudyMocha.accent),
-      (CloudyCalloutVariant.success, cloudyMocha.success),
-      (CloudyCalloutVariant.warning, cloudyMocha.warning),
-      (CloudyCalloutVariant.danger, cloudyMocha.danger),
+    // Chrome 155's paint of `.callout-<variant>`'s `color-mix(in srgb,
+    // var(--<status>) 6%, var(--surface-1))`, dark (a screenshot pixel).
+    final variants = <(CloudyCalloutVariant, int)>[
+      (CloudyCalloutVariant.info, 0xFF2F3545),
+      (CloudyCalloutVariant.success, 0xFF30373F),
+      (CloudyCalloutVariant.warning, 0xFF36363D),
+      (CloudyCalloutVariant.danger, 0xFF37313F),
     ];
-    for (final (variant, status) in variants) {
+    for (final (variant, web) in variants) {
       await tester.pumpWidget(
         _app(
           CloudyCallout(
@@ -40,11 +42,7 @@ void main() {
         find.byKey(const ValueKey('cloudyCalloutBody')),
       );
       final deco = container.decoration! as BoxDecoration;
-      expect(
-        deco.color,
-        Color.alphaBlend(status.withValues(alpha: 0.06), cloudyMocha.surface1),
-        reason: variant.name,
-      );
+      expect(Color(deco.color!.toARGB32()), Color(web), reason: variant.name);
       expect(deco.borderRadius, CloudyRadii.allR2);
       expect(
         container.padding,

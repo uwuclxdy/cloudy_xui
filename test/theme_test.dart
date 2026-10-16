@@ -172,14 +172,13 @@ void main() {
   // The light accent label on the quiet fill is the web's shared remix,
   // `color-mix(in srgb, var(--accent) 70%, var(--text) 30%)`, which Chrome
   // paints 0xFF006392 (x3d-data probe `colours.py`); --accent-text alone reads
-  // 4.35:1 there. CloudyMix mixes the clipped accent, so red sits +13 (see
-  // tag_test).
+  // 4.35:1 there.
   test('light onPrimaryContainer paints the web accent-label remix', () {
     final label = buildCloudyTheme(brightness: Brightness.light)
         .colorScheme
         .onPrimaryContainer;
     const web = Color(0xFF006392);
-    expect((label.r - web.r) * 255, closeTo(13, 1.01));
+    expect((label.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
     expect((label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
     expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
   });

@@ -68,7 +68,7 @@ class CloudyCallout extends StatelessWidget {
         vertical: 12,
       ),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(status.withValues(alpha: 0.06), p.surface1),
+        color: CloudyMix.tint(status, 0.06, p.surface1),
         borderRadius: CloudyRadii.allR2,
         border: p.litEdge,
       ),

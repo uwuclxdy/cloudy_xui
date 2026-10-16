@@ -56,7 +56,13 @@ void main() {
     test(
       '$name reduced-motion trough sits on the 3:1 floor over the track',
       () {
-        final trough = cloudyQuietShare(p.accent, p.well);
+        // An opacity over the painted arc, so the clipped light accent: 0.84,
+        // where the meter's color-mix of the declared accent lands on 0.83.
+        final trough = cloudyQuietShare(
+          p.well,
+          (share) =>
+              Color.alphaBlend(p.accent.withValues(alpha: share), p.well),
+        );
         expect(trough, dark ? 0.50 : 0.84);
         final at = Color.alphaBlend(p.accent.withValues(alpha: trough), p.well);
         expect(contrast(_painted(at), p.well), greaterThanOrEqualTo(3));

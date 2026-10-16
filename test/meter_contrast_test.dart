@@ -110,32 +110,48 @@ void main() {
 
     test('$name disabled fills take the web share and clear 3:1 painted, '
         'one point less does not', () {
-      // The web's shares (components.css "---- Meter ----"), but light accent:
-      // 84 there, where the web's 83 mixes Chrome's unclipped accent.
-      for (final (variant, state, share) in [
-        (CloudyMeterVariant.normal, p.accent, dark ? 0.50 : 0.84),
-        (CloudyMeterVariant.warn, p.warning, dark ? 0.44 : 0.74),
-        (CloudyMeterVariant.over, p.danger, dark ? 0.58 : 0.66),
+      // The web's shares (components.css "---- Meter ----") and Chrome 155's
+      // paint of each `color-mix(in srgb, <state> <share>, var(--well))` and
+      // of one point less (screenshot pixels; light accent mixes its
+      // out-of-gamut red, -39.6 of 255, before the clip).
+      for (final (variant, state, share, web, webUnder) in [
+        (
+          CloudyMeterVariant.normal,
+          p.accent,
+          dark ? 0.50 : 0.83,
+          dark ? 0xFF406A89 : 0xFF068DC1,
+          dark ? 0xFF3F6887 : 0xFF098EC2,
+        ),
+        (
+          CloudyMeterVariant.warn,
+          p.warning,
+          dark ? 0.44 : 0.74,
+          dark ? 0xFF726646 : 0xFF9A811F,
+          dark ? 0xFF706445 : 0xFF9B8222,
+        ),
+        (
+          CloudyMeterVariant.over,
+          p.danger,
+          dark ? 0.58 : 0.66,
+          dark ? 0xFF94535D : 0xFFCA637D,
+          dark ? 0xFF92525C : 0xFFCB657F,
+        ),
       ]) {
+        Color mix(double share) => CloudyMix.tint(state, share, p.well);
         expect(
-          cloudyQuietShare(state, p.well),
+          cloudyQuietShare(p.well, mix),
           share,
           reason: '$name ${variant.name} share',
         );
         final c = cloudyMeterColors(p, variant: variant, enabled: false);
-        expect(
-          c.fill,
-          Color.alphaBlend(state.withValues(alpha: share), p.well),
-        );
+        expect(_painted(c.fill), Color(web), reason: '$name ${variant.name}');
         expect(
           contrast(_painted(c.fill), p.well),
           greaterThanOrEqualTo(3),
           reason: '$name disabled ${variant.name}',
         );
-        final under = Color.alphaBlend(
-          state.withValues(alpha: share - 0.01),
-          p.well,
-        );
+        final under = mix(share - 0.01);
+        expect(_painted(under), Color(webUnder), reason: '$name under');
         expect(
           contrast(_painted(under), p.well),
           lessThan(3),
