@@ -197,20 +197,16 @@ class _NativeTopBarState extends State<_NativeTopBar> {
       ? '-'
       : '${item.label}|${item.icon?.name}|${item.onPressed != null}';
 
-  bool _onEvent(String method, Object? arguments) {
+  VoidCallback? _onEvent(String method, Object? arguments) {
     final bar = widget.bar;
-    switch ((method, arguments)) {
-      case ('back', _):
-        bar.onBack?.call();
-      case ('cta', _):
-        bar.cta?.onPressed?.call();
-      case ('action', {'index': final int index})
-          when index >= 0 && index < bar.actions.length:
-        bar.actions[index].onPressed?.call();
-      default:
-        return false;
-    }
-    return true;
+    return switch ((method, arguments)) {
+      ('back', _) => () => bar.onBack?.call(),
+      ('cta', _) => () => bar.cta?.onPressed?.call(),
+      ('action', {'index': final int index})
+          when index >= 0 && index < bar.actions.length =>
+        () => bar.actions[index].onPressed?.call(),
+      _ => null,
+    };
   }
 
   void _onExtent(double extent) {

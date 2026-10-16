@@ -562,7 +562,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       channel
           .invokeMethod<void>('update', _wanted)
           .catchError(
-            (Object error, StackTrace stack) => _report(
+            (Object error, StackTrace stack) => cloudyReport(
               error,
               stack,
               'while updating the native ${widget.kind.name}',
@@ -618,16 +618,16 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
         final value = widget.kind.read(raw) as T;
         if (_inFlight > 0) _crossed = true;
         _shown = {..._shown, 'value': value};
-        widget.onChanged?.call(value);
-        // The app rebuilds with the change, or keeps its value and the
-        // control snaps back to it after the frame.
+        _runApp(call, () => widget.onChanged?.call(value));
+        // The app rebuilds with the change, or keeps its value (or throws)
+        // and the control snaps back to it after the frame.
         SchedulerBinding.instance
           ..addPostFrameCallback((_) {
             if (mounted) _sync();
           }, debugLabel: 'CloudyNativeControl.sync')
           ..ensureVisualUpdate();
       case ('pressed', null) when widget.kind.presses:
-        widget.onPressed?.call();
+        _runApp(call, () => widget.onPressed?.call());
       case ('size', final Object? raw) when cloudyControlSize(raw) != null:
         final size = cloudyControlSize(raw)!;
         widget.kind.remember(size);
@@ -648,7 +648,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
         );
         // Native sends its reports without a reply handler, so the error
         // reply alone would vanish.
-        _report(
+        cloudyReport(
           error,
           StackTrace.current,
           "while reading the native ${widget.kind.name}'s ${call.method} "
@@ -661,16 +661,10 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
     return null;
   }
 
-  static void _report(Object error, StackTrace stack, String context) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'cloudy_xui',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
+  void _runApp(MethodCall call, VoidCallback callback) => cloudyRunAppCallback(
+    "while handling the native ${widget.kind.name}'s ${call.method} event",
+    callback,
+  );
 
   @override
   Widget build(BuildContext context) {

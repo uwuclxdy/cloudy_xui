@@ -945,6 +945,49 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
+    // A row's own throw is the app's error: it arrives on the present's
+    // reply, outside any gesture, so the menu reports it once, as a gesture
+    // recognizer reports a throwing onTap, and still closes.
+    testWidgets(
+      "iOS glass: a row picked in Apple's menu whose onPressed throws is "
+      'reported once, naming the pick, and the menu closes',
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        final error = StateError('rename failed');
+        final reply = native.menuReply = Completer<Object?>();
+        await _pump(
+          tester,
+          _app(
+            _Harness(
+              log: log,
+              open: true,
+              items: [
+                CloudyMenuItem(label: 'Rename', onPressed: () => throw error),
+              ],
+            ),
+          ),
+        );
+        expect(_calls(native, 'presentMenu'), hasLength(1));
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        reply.complete({'index': 0, 'version': 0});
+        await tester.pumpAndSettle();
+        FlutterError.onError = previous;
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, same(error));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(
+          reported.single.context.toString(),
+          "while running the row picked in Apple's menu",
+        );
+        expect(log, ['open:false']);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
     testWidgets(
       "iOS glass: unmounting the menu dismisses Apple's, and its late pick "
       'runs nothing',
@@ -1549,6 +1592,117 @@ void main() {
         await tester.pumpAndSettle();
         expect(log, ['open:true', 'open:false']);
         expect(_focused(), isNull);
+      },
+      variant: iOS,
+    );
+
+    // The app's onOpenChanged runs off the present's reply, or after the
+    // frame Apple's menu would have presented on, outside any gesture: its
+    // throw is reported once, naming the close.
+    for (final (moment, rows, stale, context) in [
+      (
+        'closes with no pick',
+        true,
+        false,
+        "while closing the menu with no row of Apple's menu run",
+      ),
+      (
+        'replies with a pick of rows that changed since',
+        true,
+        true,
+        "while closing the menu with no row of Apple's menu run",
+      ),
+      (
+        'has no row to show',
+        false,
+        false,
+        "while closing a menu with no row for Apple's menu to show",
+      ),
+    ]) {
+      testWidgets("an onOpenChanged that throws as Apple's menu $moment is "
+          'reported once, naming the close', (tester) async {
+        final native = GlassNative(tester)..install();
+        final label = ValueNotifier('Rename');
+        addTearDown(label.dispose);
+        final error = StateError('close failed');
+        final reply = native.menuReply = Completer<Object?>();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        await tester.pumpWidget(
+          _app(
+            ListenableBuilder(
+              listenable: label,
+              builder: (context, _) => CloudyMenu(
+                open: true,
+                onOpenChanged: (_) => throw error,
+                anchor: CloudyButton(label: 'Actions', onPressed: () {}),
+                items: [
+                  if (rows)
+                    CloudyMenuItem(label: label.value, onPressed: () {}),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final presents = _calls(native, 'presentMenu').length;
+        var updates = 0;
+        if (rows) {
+          if (stale) {
+            label.value = 'Rename 1';
+            await tester.pumpAndSettle();
+            updates = _calls(native, 'updateMenu').length;
+          }
+          reply.complete(stale ? {'index': 0, 'version': 0} : null);
+          await tester.pumpAndSettle();
+        }
+        FlutterError.onError = previous;
+        expect(presents, rows ? 1 : 0);
+        expect(updates, stale ? 1 : 0);
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, same(error));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(reported.single.context.toString(), context);
+      }, variant: iOS);
+    }
+
+    testWidgets(
+      "a row picked in Apple's menu that throws still hands focus back to the "
+      'anchor',
+      (tester) async {
+        _stubGlyphs();
+        final native = GlassNative(tester)..install();
+        final log = <String>[];
+        final error = StateError('rename failed');
+        await _pump(
+          tester,
+          _app(
+            _Harness(
+              log: log,
+              items: [
+                CloudyMenuItem(label: 'Rename', onPressed: () => throw error),
+              ],
+            ),
+          ),
+        );
+        await _focusAnchor(tester);
+        final reply = native.menuReply = Completer<Object?>();
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        // Focus elsewhere, so only the pick's own focus return lands it.
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+        expect(_focused(), isNull);
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        reply.complete({'index': 0, 'version': 0});
+        await tester.pumpAndSettle();
+        FlutterError.onError = previous;
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, same(error));
+        expect(log, ['open:true', 'open:false']);
+        expect(_focused(), 'Actions');
       },
       variant: iOS,
     );

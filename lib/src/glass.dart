@@ -226,6 +226,32 @@ String cloudyRepr(Object? value) => switch (value) {
 String _reprEntry(MapEntry<Object?, Object?> e) =>
     '${cloudyRepr(e.key)}: ${cloudyRepr(e.value)}';
 
+/// Reports [error] as the package's, [context] naming what it was doing.
+/// Internal.
+void cloudyReport(Object error, StackTrace stack, String context) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'cloudy_xui',
+      context: ErrorDescription(context),
+    ),
+  );
+}
+
+/// Runs [callback], which calls the app's own code outside any gesture or
+/// frame callback that would report its throw, and reports whatever it
+/// throws under [context], as a gesture recognizer reports a throwing
+/// `onTap`. Internal.
+@pragma('vm:notify-debugger-on-exception')
+void cloudyRunAppCallback(String context, VoidCallback callback) {
+  try {
+    callback();
+  } on Object catch (error, stack) {
+    cloudyReport(error, stack, context);
+  }
+}
+
 /// Whether native glass is on: an iOS that ships Liquid Glass (26+) with
 /// Reduce Transparency off. Every other platform reads false without a channel
 /// call. A Reduce Transparency flip notifies, so every live host swaps between
@@ -418,7 +444,7 @@ final class CloudyGlassSupport extends ChangeNotifier
       reply = await ask();
     } on Exception catch (error, stack) {
       if (!_current) return;
-      _report(
+      cloudyReport(
         error,
         stack,
         'while probing native glass support; the glass surfaces stay tonal',
@@ -440,7 +466,7 @@ final class CloudyGlassSupport extends ChangeNotifier
           _seedControlMetrics(reply['metrics'], 'glassSupport sent metrics');
         }
       default:
-        _report(
+        cloudyReport(
           FormatException(
             'glassSupport replied ${reply.runtimeType}: ${cloudyRepr(reply)}',
           ),
@@ -505,7 +531,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   // them, and a held first frame goes; after it, the last flag stays.
   void _flagFailed(Object error, StackTrace stack, String reading) {
     final pending = _flagPending;
-    _report(
+    cloudyReport(
       error,
       stack,
       '$reading; '
@@ -537,7 +563,7 @@ final class CloudyGlassSupport extends ChangeNotifier
             kind: size,
     };
     if (raw is! Map<Object?, Object?> || sizes.length != raw.length) {
-      _report(
+      cloudyReport(
         FormatException('glassSupport sent controls ${cloudyRepr(raw)}'),
         StackTrace.current,
         "while reading the native controls' sizes; each control lays out at "
@@ -555,7 +581,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   // kind's malformed metrics leave the other's.
   void _seedControlMetrics(Object? raw, String sent) {
     if (raw is! Map<Object?, Object?>) {
-      _report(
+      cloudyReport(
         FormatException('$sent ${cloudyRepr(raw)}'),
         StackTrace.current,
         "while reading the native controls' metrics; "
@@ -570,7 +596,7 @@ final class CloudyGlassSupport extends ChangeNotifier
         _controlMetrics[kind] = node;
         continue;
       }
-      _report(
+      cloudyReport(
         FormatException('$sent $kind ${cloudyRepr(node)}'),
         StackTrace.current,
         "while reading the native $name's metrics; ${_fallback([kind])}",
@@ -608,17 +634,6 @@ final class CloudyGlassSupport extends ChangeNotifier
     }
     _seedControlMetrics(call.arguments, 'metrics sent');
     return null;
-  }
-
-  static void _report(Object error, StackTrace stack, String context) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'cloudy_xui',
-        context: ErrorDescription(context),
-      ),
-    );
   }
 }
 
@@ -1155,7 +1170,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           })
           .then(_onResolved)
           .catchError(
-            (Object error, StackTrace stack) => CloudyGlassSupport._report(
+            (Object error, StackTrace stack) => cloudyReport(
               error,
               stack,
               'while sending the glass panes to their native view',

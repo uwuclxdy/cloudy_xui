@@ -480,7 +480,10 @@ class _CloudyMenuState extends State<CloudyMenu>
     if (!widget.items.any((entry) => entry is CloudyMenuItem)) {
       // Apple's menu with no row would show nothing to pick or to close.
       _live = null;
-      _askClose();
+      cloudyRunAppCallback(
+        "while closing a menu with no row for Apple's menu to show",
+        _askClose,
+      );
       return;
     }
     final box = context.findRenderObject()! as RenderBox;
@@ -504,7 +507,11 @@ class _CloudyMenuState extends State<CloudyMenu>
         'dark': Theme.of(context).brightness == Brightness.dark,
       });
     } on Exception catch (error, stack) {
-      _report(error, stack, "while presenting Apple's menu; the menu closes");
+      cloudyReport(
+        error,
+        stack,
+        "while presenting Apple's menu; the menu closes",
+      );
     }
     if (!mounted || _live != present) return;
     _onReply(reply);
@@ -513,7 +520,8 @@ class _CloudyMenuState extends State<CloudyMenu>
   // Native's reply names a row of one version of the rows it was sent. The
   // row runs only from the version last sent, while the app's row still
   // reads as the one sent; a pick from rows that changed under the user's
-  // finger closes quietly, native having been faithful.
+  // finger closes quietly, native having been faithful. The app's callbacks
+  // run off the reply, outside any gesture, so the menu reports their throws.
   void _onReply(Object? reply) {
     final sent = _sent!;
     _live = null;
@@ -522,14 +530,17 @@ class _CloudyMenuState extends State<CloudyMenu>
         when sent.enabled(index, version)) {
       final current = version == sent.version;
       if (current ? _liveRow(index, sent.rows[index]) : null case final item?) {
-        _activate(item);
+        cloudyRunAppCallback(
+          "while running the row picked in Apple's menu",
+          () => _activate(item),
+        );
       } else {
-        _askClose();
+        _closeUnpicked();
       }
       return;
     }
     if (reply != null) {
-      _report(
+      cloudyReport(
         FormatException(
           'presentMenu replied ${cloudyRepr(reply)}, not {index, version} '
           'naming an enabled row of a version of the rows sent (0 to '
@@ -542,8 +553,13 @@ class _CloudyMenuState extends State<CloudyMenu>
     }
     // A close with no pick (a press outside) leaves focus where it is, as a
     // press outside ours does.
-    _askClose();
+    _closeUnpicked();
   }
+
+  void _closeUnpicked() => cloudyRunAppCallback(
+    "while closing the menu with no row of Apple's menu run",
+    _askClose,
+  );
 
   CloudyMenuItem? _liveRow(int index, Map<String, Object?> shown) {
     final items = widget.items;
@@ -594,7 +610,7 @@ class _CloudyMenuState extends State<CloudyMenu>
           .then(
             (_) => sent.ack(version),
             onError: (Object error, StackTrace stack) {
-              _report(
+              cloudyReport(
                 error,
                 stack,
                 "while updating Apple's menu's rows; it keeps the rows it "
@@ -619,7 +635,7 @@ class _CloudyMenuState extends State<CloudyMenu>
           .invokeMethod<void>('dismissMenu', {'id': present})
           .catchError(
             (Object error, StackTrace stack) =>
-                _report(error, stack, "while dismissing Apple's menu"),
+                cloudyReport(error, stack, "while dismissing Apple's menu"),
           ),
     );
   }
@@ -661,17 +677,6 @@ class _CloudyMenuState extends State<CloudyMenu>
           },
         CloudyMenuDivider() => const {'divider': true},
       };
-
-  static void _report(Object error, StackTrace stack, String context) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'cloudy_xui',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   void _askOpen() {
     if (widget.open && !_closing) return;

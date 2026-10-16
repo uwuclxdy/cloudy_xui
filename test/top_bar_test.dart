@@ -18,8 +18,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
-import 'package:flutter/services.dart'
-    show PlatformException, StandardMethodCodec;
+import 'package:flutter/services.dart' show StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -515,8 +514,9 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     // An app callback that throws is the app's error, never a malformed
-    // report: it reaches the channel's error reply unreported. The
-    // ArgumentError family is the malformed reports' own error type.
+    // report: native reads no reply, so it is reported once, as a gesture
+    // recognizer reports a throwing onTap, and native gets a success reply.
+    // The ArgumentError family is the malformed reports' own error type.
     for (final (method, arguments, error, message) in [
       ('back', null, StateError('back failed'), 'Bad state: back failed'),
       ('cta', null, StateError('cta failed'), 'Bad state: cta failed'),
@@ -539,8 +539,8 @@ void main() {
         'RangeError: Index out of range: no indices are valid: 3',
       ),
     ]) {
-      testWidgets('the $method event whose callback throws "$message" replies '
-          'with it and reports nothing', (tester) async {
+      testWidgets('the $method event whose callback throws "$message" reports '
+          'it once, naming the event, and replies success', (tester) async {
         sizeWindow(tester);
         final native = GlassNative(tester)..install();
         await _glyphs(tester);
@@ -571,15 +571,15 @@ void main() {
         final reply = await native.barEvent(_navbar, method, arguments);
         await tester.pump();
         FlutterError.onError = previous;
-        expect(reported, isEmpty);
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, same(error));
+        expect(reported.single.exception.toString(), message);
+        expect(reported.single.library, 'cloudy_xui');
         expect(
-          () => const StandardMethodCodec().decodeEnvelope(reply!),
-          throwsA(
-            isA<PlatformException>()
-                .having((e) => e.code, 'code', 'error')
-                .having((e) => e.message, 'message', message),
-          ),
+          reported.single.context.toString(),
+          "while handling the native top bar's $method event",
         );
+        expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
 

@@ -259,6 +259,69 @@ void main() {
       expect(native.bar(_control), containsPair('value', true));
     }, variant: _iOS);
 
+    // An app callback that throws is the app's error, never a malformed
+    // report: native reads no reply, so it is reported once, as a gesture
+    // recognizer reports a throwing onTap, native gets a success reply, and
+    // the control still snaps back to the value the app holds.
+    testWidgets('a flip whose onChanged throws is reported once, naming the '
+        'event, and the native switch snaps back', (tester) async {
+      final native = GlassNative(tester)..install();
+      final error = StateError('flip failed');
+      await tester.pumpWidget(
+        _app(
+          CloudyToggle(
+            value: true,
+            onChanged: (_) => throw error,
+            label: 'Wi-Fi',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      final reply = await native.barEvent(_control, 'changed', {
+        'value': false,
+      });
+      await tester.pumpAndSettle();
+      FlutterError.onError = previous;
+      expect(reported, hasLength(1));
+      expect(reported.single.exception, same(error));
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        "while handling the native switch's changed event",
+      );
+      expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
+      expect(native.bar(_control), containsPair('value', true));
+    }, variant: _iOS);
+
+    testWidgets('a press whose onPressed throws is reported once, naming the '
+        'event', (tester) async {
+      final native = GlassNative(tester)..install();
+      final error = StateError('press failed');
+      await tester.pumpWidget(
+        _app(CloudyButton(label: 'Save', onPressed: () => throw error)),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      final reply = await native.barEvent(_control, 'pressed');
+      await tester.pump();
+      FlutterError.onError = previous;
+      expect(reported, hasLength(1));
+      expect(reported.single.exception, same(error));
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        "while handling the native button's pressed event",
+      );
+      expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
+    }, variant: _iOS);
+
     testWidgets('an app keeping the flip sends native nothing back', (
       tester,
     ) async {

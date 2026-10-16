@@ -113,7 +113,8 @@ class CloudyBarFade extends StatelessWidget {
 /// One native bar: the platform view built from [payload], an `update` sent
 /// whenever [signature] changes, every native event but the extent handed
 /// to [onEvent], the extent to [onExtent]. A report it cannot read goes to
-/// [FlutterError.reportError] and changes nothing.
+/// [FlutterError.reportError] and changes nothing; an exception the app's
+/// callback for an event throws goes there too.
 class CloudyNativeBar extends StatefulWidget {
   /// Constructs a [CloudyNativeBar].
   // ignore: unnecessary_type_name_in_constructor
@@ -140,10 +141,11 @@ class CloudyNativeBar extends StatefulWidget {
   /// changes.
   final String signature;
 
-  /// A native event: its method and arguments. Returns false for a method
-  /// the bar does not know or a payload it cannot read, having called
+  /// A native event: its method and arguments. Returns the app's callback
+  /// the event runs, once the bar's own response to it ran, or null for a
+  /// method the bar does not know or a payload it cannot read, having done
   /// nothing.
-  final bool Function(String method, Object? arguments) onEvent;
+  final VoidCallback? Function(String method, Object? arguments) onEvent;
 
   /// The bar's reported extent: finite and above 0.
   final ValueChanged<double> onExtent;
@@ -187,7 +189,7 @@ class CloudyNativeBarState extends State<CloudyNativeBar> {
       channel
           .invokeMethod<void>('update', widget.payload)
           .catchError(
-            (Object error, StackTrace stack) => _report(
+            (Object error, StackTrace stack) => cloudyReport(
               error,
               stack,
               'while updating the native ${widget.name}',
@@ -213,9 +215,13 @@ class CloudyNativeBarState extends State<CloudyNativeBar> {
       case ('extent', _):
         _malformed(call, 'expected {extent: finite double > 0}');
       case (final String method, final Object? arguments):
-        if (!widget.onEvent(method, arguments)) {
-          _malformed(call, 'not a ${widget.name} event');
-        }
+        final callback =
+            widget.onEvent(method, arguments) ??
+            _malformed(call, 'not a ${widget.name} event');
+        cloudyRunAppCallback(
+          "while handling the native ${widget.name}'s $method event",
+          callback,
+        );
     }
     return null;
   }
@@ -224,24 +230,13 @@ class CloudyNativeBarState extends State<CloudyNativeBar> {
     final error = ArgumentError.value(call.arguments, call.method, expected);
     // Native sends its reports without a reply handler, so the error reply
     // alone would vanish.
-    _report(
+    cloudyReport(
       error,
       StackTrace.current,
       "while reading the native ${widget.name}'s ${call.method} report "
       '${cloudyRepr(call.arguments)}',
     );
     throw error;
-  }
-
-  static void _report(Object error, StackTrace stack, String context) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'cloudy_xui',
-        context: ErrorDescription(context),
-      ),
-    );
   }
 
   @override

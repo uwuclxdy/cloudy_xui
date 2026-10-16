@@ -321,18 +321,17 @@ class _NativeTabBarState extends State<_NativeTabBar> {
     );
   }
 
-  bool _onEvent(String method, Object? arguments) {
+  VoidCallback? _onEvent(String method, Object? arguments) {
     switch ((method, arguments)) {
       case ('selected', {'index': final int index})
           when index >= 0 && index < widget.bar.items.length:
         setState(() => _resync++);
         // A new tab ticks; the selected one picked again does not.
         if (index != widget.bar.selectedIndex) cloudySelectionTick(context);
-        widget.bar.onSelected(index);
+        return () => widget.bar.onSelected(index);
       default:
-        return false;
+        return null;
     }
-    return true;
   }
 
   void _onExtent(double extent) {
