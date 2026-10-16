@@ -5,7 +5,8 @@
 // controller's contract (arrows +-1, page +-10, home/end the bounds). The
 // focus indication is the web's 2px accent outline at a 4px offset. On iOS
 // 26+ the slider is Apple's UISlider (native_control.dart), stepped by the
-// same keys.
+// same keys, and rings at the native hosts' shared 3px offset; the web's 4px
+// is the drawn slider's own.
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';

@@ -732,9 +732,9 @@ abstract final class CloudyMix {
   /// by its colour's share of that alpha. On a transparent ground (off glass,
   /// or on an opaque ground inside glass) that is the colour at
   /// `colour.a * share`, laid over what sits beneath, as Chrome paints it; on
-  /// any other ground (a glass surface's tone) a colour that is exactly a
-  /// token mixes on its declared channels (any other colour, a dynamic accent
-  /// included, mixes as painted), clipped once.
+  /// any other ground (an opaque surface or a glass tone) a colour that is
+  /// exactly a token mixes on its declared channels (any other colour, a
+  /// dynamic accent included, mixes as painted), clipped once.
   static Color tint(Color colour, double share, Color ground) => ground.a == 0
       ? colour.withValues(alpha: colour.a * share)
       : _srgbMix(colour, share, ground);

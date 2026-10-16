@@ -1164,12 +1164,12 @@ void _emitMix(StringBuffer b) {
     '  /// `colour.a * share`, laid over what sits beneath, as Chrome paints it; on',
   );
   b.writeln(
-    "  /// any other ground (a glass surface's tone) a colour that is exactly a",
+    '  /// any other ground (an opaque surface or a glass tone) a colour that is',
   );
   b.writeln(
-    '  /// token mixes on its declared channels (any other colour, a dynamic accent',
+    '  /// exactly a token mixes on its declared channels (any other colour, a',
   );
-  b.writeln('  /// included, mixes as painted), clipped once.');
+  b.writeln('  /// dynamic accent included, mixes as painted), clipped once.');
   b.writeln('  static Color tint(Color colour, double share, Color ground) =>');
   b.writeln('      ground.a == 0');
   b.writeln('      ? colour.withValues(alpha: colour.a * share)');
