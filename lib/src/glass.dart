@@ -344,15 +344,22 @@ final class CloudyGlassSupport extends ChangeNotifier
   /// Drops the probed or overridden state, so the next [instance] probes
   /// afresh.
   ///
-  /// Completes once the flag's stream subscription has cancelled, so a test
-  /// awaiting it can remove the channel's fake afterwards.
+  /// The flag's stream subscription is cancelled, and native has been sent
+  /// its `cancel`, before this returns, so a test can remove the channel's
+  /// fake right after it. Call it from a test body, `setUp` or `tearDown`,
+  /// awaited or not.
   @visibleForTesting
   static Future<void> debugReset() async {
     _instance?._hold?.release();
     _channel.setMethodCallHandler(null);
     final subscription = _instance?._subscription;
     _instance = null;
-    await subscription?.cancel();
+    // A broadcast subscription's cancel returns Dart's one shared future,
+    // completed in the root zone, never native's reply: awaiting it queues
+    // a widget test's body on the root microtask queue, past fake async's
+    // last drain, so the next pump's completion waits on a fake microtask
+    // nothing flushes.
+    unawaited(subscription?.cancel());
   }
 
   static const MethodChannel _channel = MethodChannel('cloudy_xui');

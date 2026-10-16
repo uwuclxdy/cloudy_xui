@@ -312,6 +312,36 @@ void main() {
         cloudyMocha.glassDim,
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets(
+      'an awaited debugReset in a test body, the flag stream live, returns',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(_app(_Probe()));
+        await tester.pumpAndSettle();
+        expect(native.transparency, isNotNull);
+
+        await CloudyGlassSupport.debugReset();
+        await tester.pump();
+        expect(native.transparency, isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    testWidgets(
+      'an unawaited debugReset has cancelled the flag stream when it returns',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(_app(_Probe()));
+        await tester.pumpAndSettle();
+        expect(native.transparency, isNotNull);
+
+        unawaited(CloudyGlassSupport.debugReset());
+        expect(native.transparency, isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
   });
 
   group('the first frame', () {
