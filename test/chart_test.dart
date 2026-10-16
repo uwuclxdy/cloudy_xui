@@ -1756,6 +1756,34 @@ void main() {
     expect(inside, cloudyArgb(cloudyMocha.surface1));
     expect(rim, cloudyArgb(cloudyMocha.bg));
   });
+
+  testWidgets('a focused legend toggle keeps the bg keyline on its 1px rim', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        cloudyProbeGround(
+          ground: cloudyMocha.surface1,
+          child: chartLineSample(),
+        ),
+        platform: TargetPlatform.macOS,
+      ),
+    );
+    await tester.pump(_far);
+    final legend = find.byKey(const ValueKey('cloudyChartLegend.errors'));
+    // `.legend-toggle` sets no box-shadow of its own (only its off swatch
+    // does), so the base `:focus-visible` keyline holds.
+    cloudyProbeFocus(
+      tester,
+      find.descendant(of: legend, matching: find.text('errors')),
+    );
+    await tester.pump();
+    final box = tester.getRect(legend);
+    final [rim] = await cloudyProbePixels(tester, [
+      Offset(box.center.dx, box.top - 0.5),
+    ]);
+    expect(rim, cloudyArgb(cloudyMocha.bg));
+  });
 }
 
 /// The entrance opacity over the first series' marks.

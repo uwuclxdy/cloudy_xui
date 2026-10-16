@@ -229,7 +229,10 @@ class _CloudySegmentedState extends State<CloudySegmented>
                       autofocus: widget.autofocus && i == widget.selectedIndex,
                       onPressed: () => _select(i),
                       accent: p.accent,
-                      keyline: p.bg,
+                      // As on the drawn selection: Apple's thumb keeps its
+                      // own edge, as `.tabs-boxed-wrap.has-ink
+                      // .tab-box.active { box-shadow: none }` leaves the ink.
+                      keyline: i == widget.selectedIndex ? null : p.bg,
                     ),
                   ),
               ],
@@ -353,7 +356,7 @@ class _AppleSegmentKeys extends StatefulWidget {
   final bool autofocus;
   final VoidCallback onPressed;
   final Color accent;
-  final Color keyline;
+  final Color? keyline;
 
   @override
   State<_AppleSegmentKeys> createState() => _AppleSegmentKeysState();

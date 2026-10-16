@@ -458,17 +458,18 @@ void main() {
         .first;
     final box = tester.getSize(body);
     final ring = find.ancestor(of: body, matching: find.byType(CustomPaint));
-    // The segment's corners are the track's 14px less its 3px padding: 11.
+    // The segment's corners are the track's 14px less its 3px padding: 11,
+    // and the outline's edges round at 11 + 3 and 11 + 5.
     expect(
       tester.renderObject(ring.first),
       paints..drrect(
         outer: RRect.fromRectAndRadius(
           (Offset.zero & box).inflate(5),
-          const Radius.circular(15),
+          const Radius.circular(16),
         ),
         inner: RRect.fromRectAndRadius(
           (Offset.zero & box).inflate(3),
-          const Radius.circular(13),
+          const Radius.circular(14),
         ),
         color: cloudyMocha.accent,
       ),

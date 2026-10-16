@@ -131,7 +131,9 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
                   focused: focused,
                   accent: p.accent,
                   radius: CloudyRadii.r1,
-                  inset: true,
+                  // `.disclosure summary:focus-visible { outline-offset:
+                  // -2px; box-shadow: none }`: inside the row, no keyline.
+                  offset: -2,
                   child: Container(
                     key: const ValueKey('cloudyDisclosureSummary'),
                     constraints: BoxConstraints(

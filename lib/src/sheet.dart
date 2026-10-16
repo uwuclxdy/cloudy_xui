@@ -881,6 +881,9 @@ class _Grabber extends StatelessWidget {
                         focused: focused,
                         accent: p.accent,
                         radius: size.height / 2,
+                        // The web has no grabber, so nothing outranks the
+                        // base `:focus-visible` keyline.
+                        keyline: p.bg,
                         child: DecoratedBox(
                           key: const ValueKey('cloudySheetGrabberPill'),
                           decoration: BoxDecoration(

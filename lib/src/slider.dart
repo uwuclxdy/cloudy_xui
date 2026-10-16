@@ -236,9 +236,14 @@ class _CloudySliderState extends State<CloudySlider> {
                   height: height,
                   width: double.infinity,
                   child: Align(
-                    child: _focusOverlay(
-                      p,
+                    // `.slider:focus-visible` moves the shared outline to a
+                    // 4px offset; the square box keeps square corners.
+                    child: cloudyFocusRing(
                       focused: _focused,
+                      accent: p.accent,
+                      radius: 0,
+                      offset: 4,
+                      keyline: p.bg,
                       child: SizedBox(
                         height: _visualHeight,
                         width: double.infinity,
@@ -318,45 +323,6 @@ class _CloudySliderState extends State<CloudySlider> {
     return Container(
       key: const ValueKey('cloudySliderThumb'),
       decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-    );
-  }
-
-  // The focus indication: the web's `.slider:focus-visible` 2px accent outline
-  // at a 4px offset, plus the shared `:focus-visible` 1px bg keyline. It
-  // overlays (an outline reserves no space on the web).
-  Widget _focusOverlay(
-    CloudyPalette p, {
-    required bool focused,
-    required Widget child,
-  }) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // The keyline alone: the outline below sits at the slider's own 4px
-        // offset with square corners.
-        cloudyFocusRing(
-          focused: focused,
-          accent: null,
-          radius: 0,
-          keyline: p.bg,
-          child: child,
-        ),
-        if (focused)
-          Positioned(
-            left: -6,
-            top: -6,
-            right: -6,
-            bottom: -6,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: const ValueKey('cloudySliderFocusRing'),
-                decoration: BoxDecoration(
-                  border: Border.all(color: p.accent, width: 2),
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

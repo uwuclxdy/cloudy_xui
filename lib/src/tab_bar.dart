@@ -472,7 +472,9 @@ class _Item extends StatelessWidget {
       focused: focused,
       accent: p.accent,
       radius: CloudyRadii.pill,
-      // `.tab-box.active { box-shadow: none }` drops the keyline.
+      // The selection drops the keyline: `.tab-box.active` sets its own
+      // box-shadow and `.tabs-boxed-wrap.has-ink .tab-box.active` sets none,
+      // either outranking the base `:focus-visible` one.
       keyline: selected ? null : p.bg,
       child: AnimatedContainer(
         key: const ValueKey('cloudyTabBarItemBody'),

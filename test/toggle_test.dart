@@ -396,11 +396,11 @@ void main() {
         ..drrect(
           outer: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(5),
-            const Radius.circular(CloudyRadii.pill + 4),
+            const Radius.circular(CloudyRadii.pill + 5),
           ),
           inner: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(3),
-            const Radius.circular(CloudyRadii.pill + 2),
+            const Radius.circular(CloudyRadii.pill + 3),
           ),
           color: cloudyMocha.accent,
         ),

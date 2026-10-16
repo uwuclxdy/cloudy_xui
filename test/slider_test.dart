@@ -237,7 +237,8 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the focus ring is 2px at a 4px offset', (tester) async {
+  testWidgets('the focus ring is 2px at a 4px offset, square, over the '
+      'keyline', (tester) async {
     FocusManager.instance.highlightStrategy =
         FocusHighlightStrategy.alwaysTraditional;
     addTearDown(
@@ -246,23 +247,38 @@ void main() {
     );
     await tester.pumpWidget(_app(_sample(autofocus: true)));
     await tester.pumpAndSettle();
-    final positioned = tester.widget<Positioned>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('cloudySliderFocusRing')),
-            matching: find.byType(Positioned),
-          )
-          .first,
+    final ring = find
+        .ancestor(
+          of: find.byKey(const ValueKey('cloudySliderTrack')),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    final box = tester.getSize(ring);
+    // `.slider:focus-visible`: outline 2px at a 4px offset on the square
+    // box (Chrome paints square corners there), over the base 1px bg keyline.
+    expect(
+      tester.renderObject(ring),
+      paints
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            Radius.zero,
+          ),
+          inner: RRect.fromRectAndRadius(Offset.zero & box, Radius.zero),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(6),
+            Radius.zero,
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(4),
+            Radius.zero,
+          ),
+          color: cloudyMocha.accent,
+        ),
     );
-    expect(positioned.left, -6);
-    expect(positioned.right, -6);
-    expect(positioned.top, -6);
-    expect(positioned.bottom, -6);
-    final ring = tester.widget<DecoratedBox>(
-      find.byKey(const ValueKey('cloudySliderFocusRing')),
-    );
-    final border = (ring.decoration as BoxDecoration).border! as Border;
-    expect(border.top.width, 2);
   });
 
   testWidgets('the track, fill and thumb paint the web numbers', (

@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/bar_samples.dart';
+import 'helpers/focus_probe.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/haptics.dart';
 
@@ -82,6 +83,59 @@ void main() {
     expect(tester.getRect(_item(0)).left, capsule.left + 3);
     expect(tester.getRect(_item(1)).left, tester.getRect(_item(0)).right + 2);
     expect(tester.getRect(_item(3)).right, capsule.right - 3);
+  });
+
+  testWidgets('focus rings an item over the bg keyline; the selected one '
+      'drops it', (tester) async {
+    sizeWindow(tester);
+    await tester.pumpWidget(
+      barApp(
+        CloudyScaffold(
+          tabBar: CloudyTabBar(
+            items: tabItems,
+            selectedIndex: 0,
+            onSelected: (_) {},
+          ),
+          body: const SizedBox.expand(),
+        ),
+      ),
+    );
+    Finder body(int i) => find.descendant(
+      of: _item(i),
+      matching: find.byKey(const ValueKey('cloudyTabBarItemBody')),
+    );
+    // `.tab-box.active`'s own box-shadow (none under `.has-ink`) outranks
+    // the base keyline on the selection alone; the ring is the shared 2px at
+    // a 3px offset.
+    for (final (i, keyline) in [(0, false), (1, true)]) {
+      cloudyProbeFocus(tester, body(i));
+      await tester.pumpAndSettle();
+      final p = CloudyTokens.of(tester.element(body(i))).palette;
+      final box = tester.getSize(body(i));
+      final ring = find
+          .ancestor(of: body(i), matching: find.byType(CustomPaint))
+          .first;
+      final accent = RRect.fromRectAndRadius(
+        (Offset.zero & box).inflate(5),
+        const Radius.circular(CloudyRadii.pill + 5),
+      );
+      final pattern = keyline
+          ? (paints
+              ..drrect(
+                outer: RRect.fromRectAndRadius(
+                  (Offset.zero & box).inflate(1),
+                  const Radius.circular(CloudyRadii.pill + 1),
+                ),
+                inner: RRect.fromRectAndRadius(
+                  Offset.zero & box,
+                  const Radius.circular(CloudyRadii.pill),
+                ),
+                color: p.bg,
+              )
+              ..drrect(outer: accent, color: p.accent))
+          : (paints..drrect(outer: accent, color: p.accent));
+      expect(tester.renderObject(ring), pattern, reason: 'item $i');
+    }
   });
 
   testWidgets('a top bar and a tab bar: both paddings, the body still full', (

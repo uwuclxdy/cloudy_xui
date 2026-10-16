@@ -229,11 +229,11 @@ void main() {
       paints..drrect(
         outer: RRect.fromRectAndRadius(
           (Offset.zero & bounds).inflate(5),
-          const Radius.circular(CloudyRadii.r2 + 4),
+          const Radius.circular(CloudyRadii.r2 + 5),
         ),
         inner: RRect.fromRectAndRadius(
           (Offset.zero & bounds).inflate(3),
-          const Radius.circular(CloudyRadii.r2 + 2),
+          const Radius.circular(CloudyRadii.r2 + 3),
         ),
         color: cloudyMocha.accent,
       ),

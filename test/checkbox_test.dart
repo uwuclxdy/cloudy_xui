@@ -477,11 +477,11 @@ void main() {
         ..drrect(
           outer: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(5),
-            const Radius.circular(CloudyRadii.r1 / 2 + 4),
+            const Radius.circular(CloudyRadii.r1 / 2 + 5),
           ),
           inner: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(3),
-            const Radius.circular(CloudyRadii.r1 / 2 + 2),
+            const Radius.circular(CloudyRadii.r1 / 2 + 3),
           ),
           color: cloudyMocha.accent,
         ),

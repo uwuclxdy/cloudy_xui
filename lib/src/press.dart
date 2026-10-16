@@ -307,8 +307,8 @@ class _CloudyPressState extends State<CloudyPress> {
   }
 }
 
-/// The focus ring every focusable control shares: a 2px [accent] outline at a
-/// 3px offset over a 1px [keyline] (the web's `:focus-visible`, whose
+/// The focus ring every focusable control shares: a 2px [accent] outline at
+/// an [offset] of 3px over a 1px [keyline] (the web's `:focus-visible`, whose
 /// `box-shadow: 0 0 0 1px var(--bg)` keeps the ring readable on an accent
 /// fill). Like the web's `outline` it takes no layout: it paints outside
 /// [child]'s box, so an ancestor that clips (the web's `overflow: hidden`)
@@ -317,31 +317,33 @@ class _CloudyPressState extends State<CloudyPress> {
 /// box, so a clear or translucent box would show bg through itself, where the
 /// web's box-shadow paints only outside the border box.
 ///
-/// A null [accent] paints the keyline alone, for a control that draws its own
-/// outline (the slider's, at the web's 4px offset). [inset] paints the ring
-/// 2px inside the box on its own corners instead, over the box's own fill:
-/// the web's `outline-offset: -2px` for a row whose outside belongs to its
-/// neighbours (the disclosure summary, a menu row); such a row keeps no
-/// keyline.
+/// The ring's corners follow the box's [radius] as the web's outline does:
+/// each of its edges rounds at the radius plus that edge's distance from the
+/// box (the inner edge at r + 3, the outer at r + 5 at the 3px offset), and a
+/// square box keeps square corners. The slider passes the web's 4px [offset].
+/// An [offset] of -2 lays the ring inside the box, painted over its own fill:
+/// the web's inset ring for a row whose outside belongs to its neighbours
+/// (the disclosure summary, a menu row), and such a row keeps no keyline.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
-  required Color? accent,
+  required Color accent,
   required double radius,
-  bool inset = false,
+  double offset = 3,
   Color? keyline,
 }) {
   final painter = _FocusRingPainter(
     color: focused ? accent : null,
     radius: radius,
-    inset: inset,
+    offset: offset,
     keyline: focused ? keyline : null,
   );
-  // An inset ring lies over the box's own fill, as the web's outline paints
-  // over its background; an outside one never meets the box.
+  // A ring inside the box lies over the box's own fill, as the web's outline
+  // paints over its background; an outside one never meets the box.
+  final inside = offset < 0;
   return CustomPaint(
-    painter: inset ? null : painter,
-    foregroundPainter: inset ? painter : null,
+    painter: inside ? null : painter,
+    foregroundPainter: inside ? painter : null,
     child: child,
   );
 }
@@ -352,46 +354,44 @@ class _FocusRingPainter extends CustomPainter {
   const _FocusRingPainter({
     required this.color,
     required this.radius,
-    required this.inset,
+    required this.offset,
     required this.keyline,
   });
 
   /// The ring colour; null paints no ring.
   final Color? color;
 
-  /// The box's own corner radius; the ring's outer edge rounds at radius + 4,
-  /// or at radius itself when [inset].
+  /// The box's own corner radius.
   final double radius;
 
-  /// Whether the ring lies inside the box.
-  final bool inset;
+  /// The ring's inner edge's distance outside the box; negative lies inside.
+  final double offset;
 
   /// The 1px keyline just outside the box; null paints none.
   final Color? keyline;
+
+  /// The box's rounded rect grown by [by], its corners rounding at the radius
+  /// plus [by] and a square corner staying square: a CSS outline's edges and
+  /// a 1px spread shadow's (measured on Chrome 155, the outline at -2, 3 and
+  /// 4px offsets).
+  RRect _grown(Size size, double by) => RRect.fromRectAndRadius(
+    (Offset.zero & size).inflate(by),
+    Radius.circular(radius == 0 ? 0 : radius + by),
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
     final line = keyline;
     if (line != null) {
-      final box = RRect.fromRectAndRadius(
-        Offset.zero & size,
-        Radius.circular(radius),
+      canvas.drawDRRect(
+        _grown(size, 1),
+        _grown(size, 0),
+        Paint()..color = line,
       );
-      // A spread shadow keeps a square corner square.
-      final spread = RRect.fromRectAndRadius(
-        (Offset.zero & size).inflate(1),
-        Radius.circular(radius == 0 ? 0 : radius + 1),
-      );
-      canvas.drawDRRect(spread, box, Paint()..color = line);
     }
     final ring = color;
     if (ring == null) return;
-    final outer = inset
-        ? RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius))
-        : RRect.fromRectAndRadius(
-            (Offset.zero & size).inflate(5),
-            Radius.circular(radius + 4),
-          );
+    final outer = _grown(size, offset + 2);
     canvas.drawDRRect(outer, outer.deflate(2), Paint()..color = ring);
   }
 
@@ -403,6 +403,6 @@ class _FocusRingPainter extends CustomPainter {
   bool shouldRepaint(_FocusRingPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.radius != radius ||
-      oldDelegate.inset != inset ||
+      oldDelegate.offset != offset ||
       oldDelegate.keyline != keyline;
 }

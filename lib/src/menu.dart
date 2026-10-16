@@ -1070,7 +1070,9 @@ class _Row extends StatelessWidget {
               focused: focused,
               accent: p.accent,
               radius: CloudyRadii.r1,
-              inset: true,
+              // `.popover-menu .menu-item:focus-visible { outline-offset:
+              // -2px; box-shadow: none }`: inside the row, no keyline.
+              offset: -2,
               child: AnimatedContainer(
                 duration: reduce ? Duration.zero : CloudyMotion.tint,
                 curve: CloudyMotion.standard,

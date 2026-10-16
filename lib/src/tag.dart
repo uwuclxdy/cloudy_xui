@@ -129,7 +129,6 @@ class CloudyTag extends StatelessWidget {
       side: coarse ? 22 : 16,
       radius: CloudyRadii.pill,
       glyphSize: 8,
-      keyline: true,
       // The coarse chip is the target: the row carries the floor, so the
       // press wraps the whole pill and the glyph box keeps its 22px.
       frame: coarse

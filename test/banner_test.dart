@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
 Widget _app(
@@ -360,6 +361,44 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(calls, 1);
+  });
+
+  testWidgets('the focused close rings over the bg keyline', (tester) async {
+    await tester.pumpWidget(_app(_full(onDismiss: () {})));
+    cloudyProbeFocus(tester, _close);
+    await tester.pumpAndSettle();
+    final box = tester.getSize(_close);
+    final ring = find
+        .ancestor(of: _close, matching: find.byType(CustomPaint))
+        .first;
+    // No `.close` rule sets a box-shadow, so `.banner .close:focus-visible`
+    // keeps the base `0 0 0 1px var(--bg)`.
+    expect(
+      tester.renderObject(ring),
+      paints
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(1),
+            const Radius.circular(CloudyRadii.r1 + 1),
+          ),
+          inner: RRect.fromRectAndRadius(
+            Offset.zero & box,
+            const Radius.circular(CloudyRadii.r1),
+          ),
+          color: cloudyMocha.bg,
+        )
+        ..drrect(
+          outer: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(5),
+            const Radius.circular(CloudyRadii.r1 + 5),
+          ),
+          inner: RRect.fromRectAndRadius(
+            (Offset.zero & box).inflate(3),
+            const Radius.circular(CloudyRadii.r1 + 3),
+          ),
+          color: cloudyMocha.accent,
+        ),
+    );
   });
 
   testWidgets('a live region; the close is a named button, the glyph silent', (

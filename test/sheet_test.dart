@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/contrast.dart';
+import 'helpers/focus_probe.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/haptics.dart';
 import 'helpers/spring_oracle.dart';
@@ -322,6 +323,49 @@ void main() {
       await tester.tap(find.byKey(_grabber));
       await tester.pumpAndSettle();
       expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
+    });
+
+    testWidgets('the focused grabber rings its pill over the bg keyline', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(result: _Result()));
+      await _open(tester);
+      cloudyProbeFocus(tester, find.byKey(_pill));
+      await tester.pumpAndSettle();
+      final box = tester.getSize(find.byKey(_pill));
+      final r = box.height / 2;
+      final ring = find
+          .ancestor(of: find.byKey(_pill), matching: find.byType(CustomPaint))
+          .first;
+      // The web has no grabber, so the base `:focus-visible` holds whole:
+      // the 1px bg keyline under the 2px ring at a 3px offset.
+      expect(
+        tester.renderObject(ring),
+        paints
+          ..drrect(
+            outer: RRect.fromRectAndRadius(
+              (Offset.zero & box).inflate(1),
+              Radius.circular(r + 1),
+            ),
+            inner: RRect.fromRectAndRadius(
+              Offset.zero & box,
+              Radius.circular(r),
+            ),
+            color: cloudyMocha.bg,
+          )
+          ..drrect(
+            outer: RRect.fromRectAndRadius(
+              (Offset.zero & box).inflate(5),
+              Radius.circular(r + 5),
+            ),
+            inner: RRect.fromRectAndRadius(
+              (Offset.zero & box).inflate(3),
+              Radius.circular(r + 3),
+            ),
+            color: cloudyMocha.accent,
+          ),
+      );
     });
 
     testWidgets('a keyboard lifts the floor the sheet stands on', (

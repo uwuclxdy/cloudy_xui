@@ -54,34 +54,41 @@ void main() {
     'Space picks it',
     (tester) async {
       GlassNative(tester).install();
-      final heard = <int>[];
-      await tester.pumpWidget(_app(0, heard.add));
-      await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsOneWidget);
-      final p = CloudyTokens.of(tester.element(find.byType(CloudySegmented)))
-          .palette;
-      for (var i = 0; i < _segments.length; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        final rings = _rings(tester);
-        expect(rings, hasLength(_segments.length));
-        for (var j = 0; j < rings.length; j++) {
-          expect(
-            rings[j],
-            j == i
-                ? (paints
-                    ..drrect(color: p.bg)
-                    ..drrect(color: p.accent))
-                : paintsNothing,
-            reason: 'Tab $i: segment $j',
+      // The app holds the selection where it starts, so each pass has one
+      // selected segment: it drops the bg keyline as the drawn selection does.
+      for (final selected in [0, 1]) {
+        await tester.pumpWidget(const SizedBox());
+        final heard = <int>[];
+        await tester.pumpWidget(_app(selected, heard.add));
+        await tester.pumpAndSettle();
+        expect(find.byType(UiKitView), findsOneWidget);
+        final p = CloudyTokens.of(tester.element(find.byType(CloudySegmented)))
+            .palette;
+        for (var i = 0; i < _segments.length; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          final rings = _rings(tester);
+          expect(rings, hasLength(_segments.length));
+          for (var j = 0; j < rings.length; j++) {
+            expect(
+              rings[j],
+              j != i
+                  ? paintsNothing
+                  : j == selected
+                  ? (paints..drrect(color: p.accent))
+                  : (paints
+                      ..drrect(color: p.bg)
+                      ..drrect(color: p.accent)),
+              reason: 'selected $selected, Tab $i: segment $j',
+            );
+          }
+          await tester.sendKeyEvent(
+            i.isEven ? LogicalKeyboardKey.enter : LogicalKeyboardKey.space,
           );
+          await tester.pump();
         }
-        await tester.sendKeyEvent(
-          i.isEven ? LogicalKeyboardKey.enter : LogicalKeyboardKey.space,
-        );
-        await tester.pump();
+        expect(heard, [0, 1, 2], reason: 'selected $selected');
       }
-      expect(heard, [0, 1, 2]);
     },
     variant: _iOS,
   );

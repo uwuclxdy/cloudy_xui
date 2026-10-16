@@ -415,14 +415,15 @@ void main() {
           inner: RRect.fromRectAndRadius(Offset.zero & box, Radius.zero),
           color: cloudyMocha.bg,
         )
+        // A square tab keeps a square outline, as Chrome paints it.
         ..drrect(
           outer: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(5),
-            const Radius.circular(4),
+            Radius.zero,
           ),
           inner: RRect.fromRectAndRadius(
             (Offset.zero & box).inflate(3),
-            const Radius.circular(2),
+            Radius.zero,
           ),
           color: cloudyMocha.accent,
         ),

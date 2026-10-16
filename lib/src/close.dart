@@ -33,7 +33,6 @@ class CloudyClose extends StatefulWidget {
     this.side,
     this.radius = CloudyRadii.r1,
     this.glyphSize,
-    this.keyline = false,
     this.frame,
     this.boxKey,
   });
@@ -57,9 +56,6 @@ class CloudyClose extends StatefulWidget {
 
   /// The glyph's box edge. Null takes `.close svg`'s 14px.
   final double? glyphSize;
-
-  /// Whether focus paints the 1px bg keyline just outside the box.
-  final bool keyline;
 
   /// Wraps the drawn close in the host's own content inside the press
   /// target: the coarse filter chip, whose whole pill removes while the ×
@@ -102,7 +98,9 @@ class _CloudyCloseState extends State<CloudyClose> {
               focused: focused,
               accent: p.accent,
               radius: math.min(widget.radius, side / 2),
-              keyline: widget.keyline ? p.bg : null,
+              // No `.close` rule sets a box-shadow, so the base
+              // `:focus-visible` keyline holds on every host.
+              keyline: p.bg,
               // The box is the platform's; only the colours ride the
               // tint clock.
               child: SizedBox.square(

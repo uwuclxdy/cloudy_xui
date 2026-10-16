@@ -1469,6 +1469,7 @@ class _LegendToggleState extends State<_LegendToggle> {
                       focused: true,
                       accent: p.accent,
                       radius: 0,
+                      keyline: p.bg,
                       child: const SizedBox.expand(),
                     ),
                   ),
