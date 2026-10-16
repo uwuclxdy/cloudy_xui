@@ -15,6 +15,8 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart'
+    show PlatformException, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -340,6 +342,161 @@ void main() {
       expect(probe.data!.viewPadding.bottom, 34);
       expect(tester.getRect(find.byType(CloudyTabBar)).top, 844 - 90.5);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    // Native sends its reports without a reply handler, so an error reply
+    // alone would vanish: each malformed report is one reported error.
+    for (final (method, arguments, quoted) in const [
+      ('extent', {'extent': double.nan}, '{"extent": NaN}'),
+      ('extent', {'extent': '90'}, '{"extent": "90"}'),
+      ('selected', {'index': 9}, '{"index": 9}'),
+      ('selected', {'index': -1}, '{"index": -1}'),
+    ]) {
+      testWidgets('a malformed $method report $quoted reports one error and '
+          'moves nothing', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        final probe = BodyProbe();
+        final picked = <int>[];
+        await glyphs(tester);
+        await tester.pumpWidget(
+          barApp(
+            CloudyScaffold(
+              tabBar: CloudyTabBar(
+                items: tabItems,
+                selectedIndex: 0,
+                onSelected: picked.add,
+              ),
+              body: probeBody(probe),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await native.barEvent(tabbar, 'extent', {'extent': 90.5});
+        await tester.pump();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        await native.barEvent(tabbar, method, arguments);
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(picked, isEmpty);
+        expect(reported, hasLength(1));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(
+          reported.single.context.toString(),
+          "while reading the native tab bar's $method report $quoted",
+        );
+        expect(
+          reported.single.exception,
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', method)
+              .having(
+                (e) => e.message,
+                'message',
+                method == 'extent'
+                    ? 'expected {extent: finite double > 0}'
+                    : 'not a tab bar event',
+              ),
+        );
+        expect(probe.data!.padding.bottom, 90.5);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
+    // The index guard's boundary: one past the last item.
+    testWidgets('a malformed selected report {"index": ${tabItems.length}} '
+        'reports one error and moves nothing', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      final probe = BodyProbe();
+      final picked = <int>[];
+      await glyphs(tester);
+      await tester.pumpWidget(
+        barApp(
+          CloudyScaffold(
+            tabBar: CloudyTabBar(
+              items: tabItems,
+              selectedIndex: 0,
+              onSelected: picked.add,
+            ),
+            body: probeBody(probe),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      await native.barEvent(tabbar, 'selected', {'index': tabItems.length});
+      await tester.pump();
+      FlutterError.onError = previous;
+      expect(picked, isEmpty);
+      expect(reported, hasLength(1));
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        "while reading the native tab bar's selected report "
+        '{"index": ${tabItems.length}}',
+      );
+      expect(
+        reported.single.exception,
+        isA<ArgumentError>()
+            .having((e) => e.name, 'name', 'selected')
+            .having((e) => e.message, 'message', 'not a tab bar event'),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    // An app's onSelected that throws is the app's error, never a malformed
+    // report: it reaches the channel's error reply unreported. The
+    // ArgumentError family is the malformed reports' own error type.
+    for (final (error, message) in [
+      (
+        (int i) => StateError('selected $i failed'),
+        'Bad state: selected 2 failed',
+      ),
+      (
+        (int i) => ArgumentError('selected $i failed'),
+        'Invalid argument(s): selected 2 failed',
+      ),
+      (
+        (int i) => RangeError.index(i, const <Object>[]),
+        'RangeError: Index out of range: no indices are valid: 2',
+      ),
+    ]) {
+      testWidgets('a selected event whose onSelected throws "$message" '
+          'replies with it and reports nothing', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        await glyphs(tester);
+        await tester.pumpWidget(
+          barApp(
+            CloudyScaffold(
+              tabBar: CloudyTabBar(
+                items: tabItems,
+                selectedIndex: 0,
+                onSelected: (i) => throw error(i),
+              ),
+              body: probeBody(BodyProbe()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        final reply = await native.barEvent(tabbar, 'selected', {'index': 2});
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(reported, isEmpty);
+        expect(
+          () => const StandardMethodCodec().decodeEnvelope(reply!),
+          throwsA(
+            isA<PlatformException>()
+                .having((e) => e.code, 'code', 'error')
+                .having((e) => e.message, 'message', message),
+          ),
+        );
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
   });
 
   group("the page-colour fade under the bar (the top bar's 1a, mirrored)", () {

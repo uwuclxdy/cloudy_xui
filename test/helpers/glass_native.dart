@@ -212,18 +212,17 @@ class GlassNative {
   Map<Object?, Object?> bar(String viewType) =>
       barUpdates[viewType]?.last ?? barCreated[viewType]!.last;
 
-  /// The native bar of [viewType] sending [method] with [arguments] to Dart.
-  Future<void> barEvent(
+  /// The native bar of [viewType] sending [method] with [arguments] to Dart;
+  /// completes with Dart's reply envelope, which real native never reads.
+  Future<ByteData?> barEvent(
     String viewType,
     String method, [
     Object? arguments,
-  ]) async {
-    await _messenger.handlePlatformMessage(
-      '$viewType/${_barIds[viewType]}',
-      _codec.encodeMethodCall(MethodCall(method, arguments)),
-      (_) {},
-    );
-  }
+  ]) => _messenger.handlePlatformMessage(
+    '$viewType/${_barIds[viewType]}',
+    _codec.encodeMethodCall(MethodCall(method, arguments)),
+    null,
+  );
 
   /// Native reporting one [phase] of [touch] on pane [id] at host-local
   /// [x], [y].

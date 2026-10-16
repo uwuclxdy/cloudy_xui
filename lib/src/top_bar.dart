@@ -197,7 +197,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
       ? '-'
       : '${item.label}|${item.icon?.name}|${item.onPressed != null}';
 
-  void _onEvent(String method, Object? arguments) {
+  bool _onEvent(String method, Object? arguments) {
     final bar = widget.bar;
     switch ((method, arguments)) {
       case ('back', _):
@@ -208,8 +208,9 @@ class _NativeTopBarState extends State<_NativeTopBar> {
           when index >= 0 && index < bar.actions.length:
         bar.actions[index].onPressed?.call();
       default:
-        throw ArgumentError.value(arguments, method, 'not a top bar event');
+        return false;
     }
+    return true;
   }
 
   void _onExtent(double extent) {
@@ -233,6 +234,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
           _fade(p.bg, inset: inset, extent: extent),
           if (_glyphsReady)
             CloudyNativeBar(
+              name: 'top bar',
               viewType: 'cloudy_xui/navbar',
               payload: {
                 'title': bar.title,

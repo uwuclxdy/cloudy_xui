@@ -70,7 +70,8 @@ class CloudyBarExtentsScope extends InheritedWidget {
 /// The fade a floating bar sits on (the 1a treatment): the page colour
 /// [color], solid from the bar's screen edge through the OS [inset] (the
 /// status bar, the home indicator), clear at the bar's far edge, [extent]
-/// from the screen edge. A press on it reaches the page.
+/// from the screen edge; solid throughout when [extent] does not pass
+/// [inset]. A press on it reaches the page.
 class CloudyBarFade extends StatelessWidget {
   /// Constructs a [CloudyBarFade].
   // ignore: unnecessary_type_name_in_constructor
@@ -101,7 +102,7 @@ class CloudyBarFade extends StatelessWidget {
         gradient: LinearGradient(
           begin: bottom ? Alignment.bottomCenter : Alignment.topCenter,
           end: bottom ? Alignment.topCenter : Alignment.bottomCenter,
-          stops: [0, inset / extent, 1],
+          stops: [0, if (extent > inset) inset / extent else 1, 1],
           colors: [color, color, color.withValues(alpha: 0)],
         ),
       ),
@@ -111,11 +112,13 @@ class CloudyBarFade extends StatelessWidget {
 
 /// One native bar: the platform view built from [payload], an `update` sent
 /// whenever [signature] changes, every native event but the extent handed
-/// to [onEvent], the extent to [onExtent].
+/// to [onEvent], the extent to [onExtent]. A report it cannot read goes to
+/// [FlutterError.reportError] and changes nothing.
 class CloudyNativeBar extends StatefulWidget {
   /// Constructs a [CloudyNativeBar].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyNativeBar({
+    required this.name,
     required this.viewType,
     required this.payload,
     required this.signature,
@@ -123,6 +126,9 @@ class CloudyNativeBar extends StatefulWidget {
     required this.onExtent,
     super.key,
   });
+
+  /// The bar as error text names it: `top bar`, `tab bar`.
+  final String name;
 
   /// The plugin's view type.
   final String viewType;
@@ -134,10 +140,12 @@ class CloudyNativeBar extends StatefulWidget {
   /// changes.
   final String signature;
 
-  /// A native event: its method and arguments.
-  final void Function(String method, Object? arguments) onEvent;
+  /// A native event: its method and arguments. Returns false for a method
+  /// the bar does not know or a payload it cannot read, having called
+  /// nothing.
+  final bool Function(String method, Object? arguments) onEvent;
 
-  /// The bar's reported extent.
+  /// The bar's reported extent: finite and above 0.
   final ValueChanged<double> onExtent;
 
   @override
@@ -179,13 +187,10 @@ class CloudyNativeBarState extends State<CloudyNativeBar> {
       channel
           .invokeMethod<void>('update', widget.payload)
           .catchError(
-            (Object error, StackTrace stack) => FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'cloudy_xui',
-                context: ErrorDescription('while updating a native bar'),
-              ),
+            (Object error, StackTrace stack) => _report(
+              error,
+              stack,
+              'while updating the native ${widget.name}',
             ),
           ),
     );
@@ -200,21 +205,43 @@ class CloudyNativeBarState extends State<CloudyNativeBar> {
   }
 
   Future<Object?> _onNative(MethodCall call) async {
-    if (call.method == 'extent') {
-      switch (call.arguments) {
-        case {'extent': final double extent}:
-          widget.onExtent(extent);
-        default:
-          throw ArgumentError.value(
-            call.arguments,
-            'extent',
-            'expected {extent: double}',
-          );
-      }
-      return null;
+    switch ((call.method, call.arguments)) {
+      // Native reports only a laid-out bar.
+      case ('extent', {'extent': final double extent})
+          when extent > 0 && extent.isFinite:
+        widget.onExtent(extent);
+      case ('extent', _):
+        _malformed(call, 'expected {extent: finite double > 0}');
+      case (final String method, final Object? arguments):
+        if (!widget.onEvent(method, arguments)) {
+          _malformed(call, 'not a ${widget.name} event');
+        }
     }
-    widget.onEvent(call.method, call.arguments);
     return null;
+  }
+
+  Never _malformed(MethodCall call, String expected) {
+    final error = ArgumentError.value(call.arguments, call.method, expected);
+    // Native sends its reports without a reply handler, so the error reply
+    // alone would vanish.
+    _report(
+      error,
+      StackTrace.current,
+      "while reading the native ${widget.name}'s ${call.method} report "
+      '${cloudyRepr(call.arguments)}',
+    );
+    throw error;
+  }
+
+  static void _report(Object error, StackTrace stack, String context) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'cloudy_xui',
+        context: ErrorDescription(context),
+      ),
+    );
   }
 
   @override

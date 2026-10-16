@@ -321,7 +321,7 @@ class _NativeTabBarState extends State<_NativeTabBar> {
     );
   }
 
-  void _onEvent(String method, Object? arguments) {
+  bool _onEvent(String method, Object? arguments) {
     switch ((method, arguments)) {
       case ('selected', {'index': final int index})
           when index >= 0 && index < widget.bar.items.length:
@@ -330,8 +330,9 @@ class _NativeTabBarState extends State<_NativeTabBar> {
         if (index != widget.bar.selectedIndex) cloudySelectionTick(context);
         widget.bar.onSelected(index);
       default:
-        throw ArgumentError.value(arguments, method, 'not a tab bar event');
+        return false;
     }
+    return true;
   }
 
   void _onExtent(double extent) {
@@ -355,6 +356,7 @@ class _NativeTabBarState extends State<_NativeTabBar> {
           _fade(p.bg, inset: inset, extent: extent),
           if (_glyphsReady)
             CloudyNativeBar(
+              name: 'tab bar',
               viewType: 'cloudy_xui/tabbar',
               payload: {
                 'items': [

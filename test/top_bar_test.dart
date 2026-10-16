@@ -18,6 +18,8 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:flutter/services.dart'
+    show PlatformException, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -394,6 +396,193 @@ void main() {
       expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+    // Native sends its reports without a reply handler, so an error reply
+    // alone would vanish: each malformed report is one reported error.
+    for (final (arguments, quoted) in const [
+      ({'extent': '130'}, '{"extent": "130"}'),
+      ({'extent': double.nan}, '{"extent": NaN}'),
+      ({'extent': double.infinity}, '{"extent": Infinity}'),
+      ({'extent': -1.0}, '{"extent": -1.0}'),
+      (<String, Object?>{}, '{}'),
+    ]) {
+      testWidgets('a malformed extent report $quoted reports one error and '
+          'moves no padding', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        final probe = BodyProbe();
+        await _glyphs(tester);
+        await tester.pumpWidget(barApp(_page(fullTopBar(), probe)));
+        await tester.pumpAndSettle();
+        await native.barEvent(_navbar, 'extent', {'extent': 120.5});
+        await tester.pump();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        await native.barEvent(_navbar, 'extent', arguments);
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(reported, hasLength(1));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(
+          reported.single.context.toString(),
+          "while reading the native top bar's extent report $quoted",
+        );
+        expect(
+          reported.single.exception,
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'extent')
+              .having(
+                (e) => e.message,
+                'message',
+                'expected {extent: finite double > 0}',
+              ),
+        );
+        expect(probe.data!.padding.top, 120.5);
+        expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
+    for (final (method, arguments, quoted) in const [
+      ('action', {'index': 9}, '{"index": 9}'),
+      ('action', {'index': '0'}, '{"index": "0"}'),
+      ('swipe', null, 'null'),
+    ]) {
+      testWidgets('a malformed $method event $quoted reports one error and '
+          'calls nothing', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        final taps = BarTaps();
+        await _glyphs(tester);
+        await tester.pumpWidget(barApp(_page(fullTopBar(taps: taps))));
+        await tester.pumpAndSettle();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        await native.barEvent(_navbar, method, arguments);
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(taps.taps, isEmpty);
+        expect(reported, hasLength(1));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(
+          reported.single.context.toString(),
+          "while reading the native top bar's $method report $quoted",
+        );
+        expect(
+          reported.single.exception,
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', method)
+              .having((e) => e.message, 'message', 'not a top bar event'),
+        );
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
+    // Native reports only a laid-out bar, never 0.
+    testWidgets('a malformed extent report {"extent": 0.0} reports one error '
+        'and moves no padding', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      final probe = BodyProbe();
+      await _glyphs(tester);
+      await tester.pumpWidget(barApp(_page(fullTopBar(), probe)));
+      await tester.pumpAndSettle();
+      await native.barEvent(_navbar, 'extent', {'extent': 120.5});
+      await tester.pump();
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      await native.barEvent(_navbar, 'extent', {'extent': 0.0});
+      await tester.pump();
+      FlutterError.onError = previous;
+      expect(reported, hasLength(1));
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        "while reading the native top bar's extent report {\"extent\": 0.0}",
+      );
+      expect(
+        reported.single.exception,
+        isA<ArgumentError>()
+            .having((e) => e.name, 'name', 'extent')
+            .having(
+              (e) => e.message,
+              'message',
+              'expected {extent: finite double > 0}',
+            ),
+      );
+      expect(probe.data!.padding.top, 120.5);
+      expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    // An app callback that throws is the app's error, never a malformed
+    // report: it reaches the channel's error reply unreported. The
+    // ArgumentError family is the malformed reports' own error type.
+    for (final (method, arguments, error, message) in [
+      ('back', null, StateError('back failed'), 'Bad state: back failed'),
+      ('cta', null, StateError('cta failed'), 'Bad state: cta failed'),
+      (
+        'action',
+        {'index': 0},
+        StateError('action failed'),
+        'Bad state: action failed',
+      ),
+      (
+        'back',
+        null,
+        ArgumentError('back failed'),
+        'Invalid argument(s): back failed',
+      ),
+      (
+        'action',
+        {'index': 0},
+        RangeError.index(3, const <Object>[]),
+        'RangeError: Index out of range: no indices are valid: 3',
+      ),
+    ]) {
+      testWidgets('the $method event whose callback throws "$message" replies '
+          'with it and reports nothing', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        await _glyphs(tester);
+        VoidCallback fail(String name) =>
+            () => throw name == method ? error : StateError('$name ran');
+        await tester.pumpWidget(
+          barApp(
+            _page(
+              CloudyTopBar(
+                title: 'Library',
+                onBack: fail('back'),
+                actions: [
+                  CloudyBarItem(
+                    icon: CloudyIcons.search,
+                    label: 'Search',
+                    onPressed: fail('action'),
+                  ),
+                ],
+                cta: CloudyBarItem(label: 'Save', onPressed: fail('cta')),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        final reply = await native.barEvent(_navbar, method, arguments);
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(reported, isEmpty);
+        expect(
+          () => const StandardMethodCodec().decodeEnvelope(reply!),
+          throwsA(
+            isA<PlatformException>()
+                .having((e) => e.code, 'code', 'error')
+                .having((e) => e.message, 'message', message),
+          ),
+        );
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
     testWidgets("Reduce Transparency on: still Apple's bar, which handles it", (
       tester,
     ) async {
@@ -455,6 +644,29 @@ void main() {
       await native.barEvent(_navbar, 'extent', {'extent': 120.5});
       await tester.pump();
       expectFade(tester, const Rect.fromLTRB(0, 0, 390, 120.5));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    // 47 / 20 would be a stop past the clear end.
+    testWidgets("Apple's bar reporting 20pt under a 47pt inset: solid "
+        'throughout, its stops finite and ascending', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      await _glyphs(tester);
+      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpAndSettle();
+      await native.barEvent(_navbar, 'extent', {'extent': 20.0});
+      await tester.pump();
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: fade,
+                      matching: find.byType(DecoratedBox),
+                    ),
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect((decoration.gradient! as LinearGradient).stops, [0, 1, 1]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('none off glass: the slab is the ground', (tester) async {
