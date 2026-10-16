@@ -726,13 +726,15 @@ abstract final class CloudyMix {
   static Color glassLine(CloudyPalette p, Color ground) =>
       _srgbMix(p.accent, p.glassLineShare, ground);
 
-  // A tint: `color-mix(in srgb, colour share, ground)`, the web's every
-  // translucent fill and edge. On a transparent ground (off glass, or on an
-  // opaque ground inside glass) it is the colour at that alpha, laid over
-  // what sits beneath, as Chrome paints it; on a glass surface's tone, or
-  // any other ground, it is a mix of the declared channels of a colour that
-  // is exactly a token (any other colour, a dynamic accent included, mixes
-  // as painted), clipped once.
+  /// A tint: `color-mix(in srgb, colour share, ground)`, the web's every
+  /// translucent fill and edge, interpolated premultiplied as CSS does:
+  /// alpha `colour.a * share + ground.a * (1 - share)`, each channel weighted
+  /// by its colour's share of that alpha. On a transparent ground (off glass,
+  /// or on an opaque ground inside glass) that is the colour at
+  /// `colour.a * share`, laid over what sits beneath, as Chrome paints it; on
+  /// any other ground (a glass surface's tone) a colour that is exactly a
+  /// token mixes on its declared channels (any other colour, a dynamic accent
+  /// included, mixes as painted), clipped once.
   static Color tint(Color colour, double share, Color ground) => ground.a == 0
       ? colour.withValues(alpha: colour.a * share)
       : _srgbMix(colour, share, ground);
@@ -1167,16 +1169,22 @@ Color _oklabMix(Color x, Color y, double share) {
 
 /// CSS `color-mix(in srgb, x share, y)` as Chrome paints it: each token on
 /// its declared channels ([_declaredOf]), the result clipped once at the end.
+/// Premultiplied, as CSS interpolates: alpha `ax*s + ay*(1-s)`, each channel
+/// `(cx*ax*s + cy*ay*(1-s)) / alpha`; at a zero alpha clampDouble takes the
+/// 0 / 0 channels to 1, so the mix is transparent, never NaN.
 Color _srgbMix(Color x, double share, Color y) {
-  final m = Color.alphaBlend(
-    _declaredOf(x).withValues(alpha: x.a * share),
-    _declaredOf(y),
-  );
+  final dx = _declaredOf(x);
+  final dy = _declaredOf(y);
+  final wx = x.a * share;
+  final wy = y.a * (1 - share);
+  final alpha = wx + wy;
+  double ch(double cx, double cy) =>
+      clampDouble((cx * wx + cy * wy) / alpha, 0, 1);
   return Color.from(
-    alpha: m.a,
-    red: clampDouble(m.r, 0, 1),
-    green: clampDouble(m.g, 0, 1),
-    blue: clampDouble(m.b, 0, 1),
+    alpha: alpha,
+    red: ch(dx.r, dy.r),
+    green: ch(dx.g, dy.g),
+    blue: ch(dx.b, dy.b),
   );
 }
 

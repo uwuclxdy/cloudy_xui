@@ -487,6 +487,89 @@ void main() {
     }
   });
 
+  test(
+    'a tint of a translucent colour is the web color-mix, premultiplied',
+    () {
+      // `color-mix(in srgb, X share, G)` interpolates premultiplied: alpha is
+      // a*s + ag*(1-s) and each colour channel is (c*a*s + cg*ag*(1-s)) over
+      // that alpha. Hand-computed, never through the code under test:
+      //   X red at alpha 0.5, share 0.5 over opaque white: alpha 0.75, red
+      //   (0.25 + 0.5) / 0.75 = 1, green and blue 0.5 / 0.75 = 0.6667.
+      //   the same X over white at alpha 0.5: alpha 0.5, red (0.25 + 0.25) /
+      //   0.5 = 1, green and blue 0.25 / 0.5 = 0.5.
+      //   an opaque X over an opaque ground (the callers today) is the plain
+      //   50/50 mix; any X over a transparent ground is the colour at
+      //   share * alpha, which the fold already gave.
+      final cases = <(String, Color, double, Color, (int, int, int, int))>[
+        (
+          'translucent over opaque',
+          const Color(0x80FF0000),
+          0.5,
+          const Color(0xFFFFFFFF),
+          (0xBF, 0xFF, 0xAA, 0xAA),
+        ),
+        (
+          'translucent over translucent',
+          const Color(0x80FF0000),
+          0.5,
+          const Color(0x80FFFFFF),
+          (0x80, 0xFF, 0x80, 0x80),
+        ),
+        (
+          'opaque over opaque',
+          const Color(0xFFFF0000),
+          0.5,
+          const Color(0xFF0000FF),
+          (0xFF, 0x80, 0x00, 0x80),
+        ),
+        (
+          'translucent over transparent',
+          const Color(0x80FF0000),
+          0.5,
+          const Color(0x00000000),
+          (0x40, 0xFF, 0x00, 0x00),
+        ),
+      ];
+      int level(double v) => (v * 255).round();
+      for (final (name, colour, share, ground, want) in cases) {
+        final got = CloudyMix.tint(colour, share, ground);
+        final (a, r, g, b) = want;
+        expect(
+          (level(got.a) - a).abs(),
+          lessThanOrEqualTo(1),
+          reason: '$name a',
+        );
+        expect(
+          (level(got.r) - r).abs(),
+          lessThanOrEqualTo(1),
+          reason: '$name r',
+        );
+        expect(
+          (level(got.g) - g).abs(),
+          lessThanOrEqualTo(1),
+          reason: '$name g',
+        );
+        expect(
+          (level(got.b) - b).abs(),
+          lessThanOrEqualTo(1),
+          reason: '$name b',
+        );
+      }
+    },
+  );
+
+  test('a tint whose weights are both zero is transparent, never NaN', () {
+    // A transparent colour at its whole share: alpha 0 x 1 + 1 x 0 = 0, so
+    // the premultiplied channels are 0 / 0.
+    final got = CloudyMix.tint(
+      const Color(0x00FF0000),
+      1,
+      const Color(0xFFFFFFFF),
+    );
+    expect(got.a, 0);
+    expect([got.r, got.g, got.b].any((c) => c.isNaN), isFalse);
+  });
+
   test('the page column is the web --page-w', () {
     // tokens.css `--page-w: 1200px`.
     expect(CloudyLayout.pageW, 1200);

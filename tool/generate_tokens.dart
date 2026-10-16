@@ -1148,24 +1148,28 @@ void _emitMix(StringBuffer b) {
   b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground);');
   b.writeln();
   b.writeln(
-    "  // A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
+    "  /// A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
   );
   b.writeln(
-    '  // translucent fill and edge. On a transparent ground (off glass, or on an',
+    '  /// translucent fill and edge, interpolated premultiplied as CSS does:',
   );
   b.writeln(
-    '  // opaque ground inside glass) it is the colour at that alpha, laid over',
+    '  /// alpha `colour.a * share + ground.a * (1 - share)`, each channel weighted',
   );
   b.writeln(
-    "  // what sits beneath, as Chrome paints it; on a glass surface's tone, or",
+    "  /// by its colour's share of that alpha. On a transparent ground (off glass,",
+  );
+  b.writeln('  /// or on an opaque ground inside glass) that is the colour at');
+  b.writeln(
+    '  /// `colour.a * share`, laid over what sits beneath, as Chrome paints it; on',
   );
   b.writeln(
-    '  // any other ground, it is a mix of the declared channels of a colour that',
+    "  /// any other ground (a glass surface's tone) a colour that is exactly a",
   );
   b.writeln(
-    '  // is exactly a token (any other colour, a dynamic accent included, mixes',
+    '  /// token mixes on its declared channels (any other colour, a dynamic accent',
   );
-  b.writeln('  // as painted), clipped once.');
+  b.writeln('  /// included, mixes as painted), clipped once.');
   b.writeln('  static Color tint(Color colour, double share, Color ground) =>');
   b.writeln('      ground.a == 0');
   b.writeln('      ? colour.withValues(alpha: colour.a * share)');
@@ -1613,16 +1617,27 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     '/// its declared channels ([_declaredOf]), the result clipped once at the end.',
   );
+  b.writeln(
+    '/// Premultiplied, as CSS interpolates: alpha `ax*s + ay*(1-s)`, each channel',
+  );
+  b.writeln(
+    '/// `(cx*ax*s + cy*ay*(1-s)) / alpha`; at a zero alpha clampDouble takes the',
+  );
+  b.writeln('/// 0 / 0 channels to 1, so the mix is transparent, never NaN.');
   b.writeln('Color _srgbMix(Color x, double share, Color y) {');
-  b.writeln('  final m = Color.alphaBlend(');
-  b.writeln('    _declaredOf(x).withValues(alpha: x.a * share),');
-  b.writeln('    _declaredOf(y),');
-  b.writeln('  );');
+  b.writeln('  final dx = _declaredOf(x);');
+  b.writeln('  final dy = _declaredOf(y);');
+  b.writeln('  final wx = x.a * share;');
+  b.writeln('  final wy = y.a * (1 - share);');
+  b.writeln('  final alpha = wx + wy;');
+  b.writeln(
+    '  double ch(double cx, double cy) => clampDouble((cx * wx + cy * wy) / alpha, 0, 1);',
+  );
   b.writeln('  return Color.from(');
-  b.writeln('    alpha: m.a,');
-  b.writeln('    red: clampDouble(m.r, 0, 1),');
-  b.writeln('    green: clampDouble(m.g, 0, 1),');
-  b.writeln('    blue: clampDouble(m.b, 0, 1),');
+  b.writeln('    alpha: alpha,');
+  b.writeln('    red: ch(dx.r, dy.r),');
+  b.writeln('    green: ch(dx.g, dy.g),');
+  b.writeln('    blue: ch(dx.b, dy.b),');
   b.writeln('  );');
   b.writeln('}');
   b.writeln();
