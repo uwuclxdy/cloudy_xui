@@ -1202,7 +1202,8 @@ double _em(String name, String raw) {
 /// style takes, never a typed px.
 void emitType(StringBuffer b, Map<String, String> d) {
   // Flutter translation of the web type ladder. Size comes from --t-*; height,
-  // weight and tracking port the web rule named beside each tracked step.
+  // weight and tracking port the web rule named beside each tracked step,
+  // base ports tokens.css body; xs, sm and md set no single web rule.
   final steps = <(String, String, String, String, (double, String)?)>[
     ('xs', 't-1', '1.4', 'w500', null),
     ('sm', 't-2', '1.5', 'w400', null),
@@ -1218,13 +1219,16 @@ void emitType(StringBuffer b, Map<String, String> d) {
       (-0.025, 'components.css .page-state-title'),
     ),
     ('x3l', 't-8', '1.1', 'w600', (-0.03, 'tokens.css h1')),
-    ('x4l', 't-9', '1.1', 'w600', (-0.045, 'components.css .page-title')),
+    ('x4l', 't-9', '1', 'w600', (-0.045, 'components.css .page-title')),
   ];
   b.writeln(
-    '/// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,',
+    '/// Type scale. Sizes port the CSS --t-* scale (logical px); line-heights',
   );
   b.writeln(
-    '/// unitless height multiplier). letterSpacing is precomputed em x px at 1.0x;',
+    '/// (unitless multipliers) and weights port the web rule each step names, and',
+  );
+  b.writeln(
+    '/// xs, sm and md set no single one. letterSpacing is precomputed em x px at 1.0x;',
   );
   b.writeln(
     '/// [CloudyType.scaled] re-resolves it under a text scale. Styles',
@@ -1296,7 +1300,12 @@ void emitType(StringBuffer b, Map<String, String> d) {
     'components.css .stat-value',
   );
   b.writeln();
-  b.writeln('  // Table numeric cell.');
+  b.writeln(
+    '  // Mono numeric text, 400 --t-2/1.4 (components.css .daterange-range,',
+  );
+  b.writeln(
+    "  // .status-legend-count). A web table's numeric cell inherits body's 1.55.",
+  );
   b.writeln(
     '  static const TextStyle data = TextStyle('
     'fontFamily: monoFamily, fontSize: 12, height: 1.4, fontWeight: w400, fontFeatures: tnum);',

@@ -374,6 +374,9 @@ void main() {
     expect(CloudyType.x4l.fontSize, 64);
     // -0.045em from the web components.css .page-title rule.
     expect(CloudyType.x4l.letterSpacing, -2.88);
+    // `.page-title { font: 600 var(--t-9)/1 }`: a unit line height, so the
+    // 64px step's line box is 64px, not 70.4.
+    expect(CloudyType.x4l.height, 1);
   });
 
   test('statValue is the t-7 readout with -0.03em tracking', () {

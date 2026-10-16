@@ -127,6 +127,47 @@ void main() {
     });
   });
 
+  test('every CloudyType height and weight is its web rule', () {
+    // (height, weight) off each web rule's `font` (or longhands), by hand:
+    // tokens.css body 400 --t-3/1.55, h3 500 --t-5/1.2, h2 600 --t-6/1.15,
+    // h1 600 --t-8/1.1, .label 500 11px/1.4; components.css .page-state-title
+    // 600 --t-7/1.15, .page-title 600 --t-9/1, .field-label 500 --t-2/1.2,
+    // .stat-value 600 /1, .daterange-range and .status-legend-count mono 400
+    // --t-2/1.4, code 400 --t-2/1, kbd 500 --t-1/1. xs, sm and md set no
+    // single web rule, so they are not pinned here.
+    final d = {
+      for (var i = 1; i <= 9; i++) 't-$i': '${10 * i}px',
+      'caps': '0.1em',
+    };
+    final b = StringBuffer();
+    generator.emitType(b, d);
+    final type = {
+      for (final m in RegExp(
+        r'static const TextStyle (\w+) = TextStyle\(([^;]*)\);',
+      ).allMatches(b.toString()))
+        m.group(1)!: (
+          RegExp(r'height: ([\d.]+)').firstMatch(m.group(2)!)!.group(1),
+          RegExp(r'fontWeight: (w\d+)').firstMatch(m.group(2)!)!.group(1),
+        ),
+    };
+    for (final MapEntry(key: name, value: want) in {
+      'base': ('1.55', 'w400'),
+      'lg': ('1.2', 'w500'),
+      'xl': ('1.15', 'w600'),
+      'x2l': ('1.15', 'w600'),
+      'x3l': ('1.1', 'w600'),
+      'x4l': ('1', 'w600'),
+      'label': ('1.4', 'w500'),
+      'fieldLabel': ('1.2', 'w500'),
+      'statValue': ('1', 'w600'),
+      'data': ('1.4', 'w400'),
+      'code': ('1', 'w400'),
+      'kbd': ('1', 'w500'),
+    }.entries) {
+      expect(type[name], want, reason: name);
+    }
+  });
+
   test('a --caps that is no em length fails the run', () {
     final d = {
       for (var i = 1; i <= 9; i++) 't-$i': '${10 * i}px',

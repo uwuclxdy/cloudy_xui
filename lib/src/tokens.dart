@@ -740,8 +740,9 @@ abstract final class CloudyMix {
       : _srgbMix(colour, share, ground);
 }
 
-/// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,
-/// unitless height multiplier). letterSpacing is precomputed em x px at 1.0x;
+/// Type scale. Sizes port the CSS --t-* scale (logical px); line-heights
+/// (unitless multipliers) and weights port the web rule each step names, and
+/// xs, sm and md set no single one. letterSpacing is precomputed em x px at 1.0x;
 /// [CloudyType.scaled] re-resolves it under a text scale. Styles
 /// carry no colour; theme.dart applies the tier colour via TextTheme.
 abstract final class CloudyType {
@@ -816,7 +817,7 @@ abstract final class CloudyType {
   static const TextStyle x4l = TextStyle(
     fontFamily: sansFamily,
     fontSize: 64,
-    height: 1.1,
+    height: 1,
     fontWeight: w600,
     letterSpacing: -2.88,
   );
@@ -851,7 +852,8 @@ abstract final class CloudyType {
     letterSpacing: -1.02,
   );
 
-  // Table numeric cell.
+  // Mono numeric text, 400 --t-2/1.4 (components.css .daterange-range,
+  // .status-legend-count). A web table's numeric cell inherits body's 1.55.
   static const TextStyle data = TextStyle(
     fontFamily: monoFamily,
     fontSize: 12,
