@@ -583,6 +583,128 @@ void main() {
       expect(find.byType(CloudyModal), findsNothing);
     });
 
+    // An opaque route pushed over a leaving modal unmounts its barrier, whose
+    // overlay entry keeps no state; the barrier remounts on the uncover frame
+    // and carries on with the exit the pop started.
+    for (final (name, entrance) in const [
+      ('at rest', null),
+      ('100ms into modal-in', Duration(milliseconds: 100)),
+    ]) {
+      testWidgets('popped $name, an opaque route pushed and removed 20ms into '
+          'the pop leaves the scrim and panel on the exit', (tester) async {
+        Map<String, double> pose() => {
+          'opacity': _opacity(tester).opacity,
+          'dy': _translate(tester).dy,
+          'scale': _scale(tester),
+          'scrim': _scrimColor(tester).a,
+        };
+        await tester.pumpWidget(
+          _app(
+            result: _Result(),
+            modal: _dialog,
+            platform: TargetPlatform.macOS,
+          ),
+        );
+        if (entrance == null) {
+          await _open(tester);
+        } else {
+          await tester.tap(find.text('Open'));
+          await tester.pump();
+          await tester.pump(entrance);
+        }
+        final shown = pose();
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator))
+          ..pop();
+        await tester.pump();
+        expectSamePose(pose(), shown, when: 'on the pop frame');
+        await tester.pump(const Duration(milliseconds: 20));
+        final cover = PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
+        );
+        navigator.push(cover);
+        await tester.pump();
+        expect(
+          find.byKey(_scrim, skipOffstage: false),
+          findsNothing,
+          reason: 'the barrier unmounts under an opaque route',
+        );
+        navigator.removeRoute(cover);
+        await tester.pump();
+        const to = <String, double>{
+          'opacity': 0,
+          'dy': 6,
+          'scale': 0.99,
+          'scrim': 0,
+        };
+        final share = exitShareOver(CloudyMotion.outFar);
+        expectSamePose(
+          pose(),
+          lerpPose(
+            shown,
+            to,
+            (key) => share(key, const Duration(milliseconds: 20)),
+          ),
+          when: 'on the uncover frame',
+        );
+        await expectPoseRun(
+          tester,
+          pose,
+          from: shown,
+          to: to,
+          share: share,
+          phase: 'exit',
+          steps: const [16, 32, 50],
+          since: const Duration(milliseconds: 20),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CloudyModal), findsNothing);
+      });
+    }
+
+    // The barrier remounted mid-entrance carries on with the entrance, never
+    // with an exit the route has not started.
+    testWidgets('an opaque route pushed and removed 40ms into modal-in leaves '
+        'the scrim on the entrance', (tester) async {
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, platform: TargetPlatform.macOS),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final cover = PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
+      );
+      navigator.push(cover);
+      await tester.pump();
+      expect(
+        find.byKey(_scrim, skipOffstage: false),
+        findsNothing,
+        reason: 'the barrier unmounts under an opaque route',
+      );
+      navigator.removeRoute(cover);
+      var elapsed = const Duration(milliseconds: 40);
+      for (final step in const [0, 30, 60]) {
+        final d = Duration(milliseconds: step);
+        await tester.pump(d);
+        elapsed += d;
+        final ms = elapsed.inMilliseconds;
+        expect(
+          _scrimColor(tester).a,
+          closeTo(
+            cloudyMocha.backdrop.a *
+                webStandard.transform(math.min(1, ms / 180)),
+            1e-6,
+          ),
+          reason: 'scrim at ${ms}ms',
+        );
+      }
+    });
+
     for (final platform in const [
       TargetPlatform.linux,
       TargetPlatform.android,

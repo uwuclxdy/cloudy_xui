@@ -448,6 +448,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
             child: CloudyScrim(
               clock: _scrimClock,
               closing: _closing,
+              entered: 0,
               onTap: _ask,
             ),
           ),

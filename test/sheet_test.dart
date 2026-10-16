@@ -1437,6 +1437,67 @@ void main() {
       });
     }
 
+    // An opaque route pushed over a leaving sheet unmounts its barrier, whose
+    // overlay entry keeps no state; the remounted scrim carries on with the
+    // exit the pop started: the pop's scrim faded on the standard curve over
+    // the full --dur-out-far.
+    for (final (name, entrance) in const [
+      ('at rest', null),
+      ('100ms into its entrance', Duration(milliseconds: 100)),
+    ]) {
+      testWidgets('popped $name, an opaque route pushed and removed 20ms into '
+          'the pop leaves the scrim on the exit', (tester) async {
+        _phone(tester);
+        await tester.pumpWidget(
+          _app(result: _Result(), platform: TargetPlatform.linux),
+        );
+        double scrim() => tester
+            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
+            .color
+            .a;
+        if (entrance == null) {
+          await _open(tester);
+        } else {
+          await tester.tap(find.text('Open'));
+          await tester.pump();
+          await tester.pump(entrance);
+        }
+        final ground = scrim();
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator))
+          ..pop();
+        await tester.pump();
+        expect(scrim(), closeTo(ground, 1e-6), reason: 'on the pop frame');
+        await tester.pump(const Duration(milliseconds: 20));
+        final cover = PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
+        );
+        navigator.push(cover);
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('cloudyScrim'), skipOffstage: false),
+          findsNothing,
+          reason: 'the barrier unmounts under an opaque route',
+        );
+        navigator.removeRoute(cover);
+        var elapsed = const Duration(milliseconds: 20);
+        for (final step in const [0, 16, 32, 50]) {
+          final d = Duration(milliseconds: step);
+          await tester.pump(d);
+          elapsed += d;
+          final t = elapsed.inMicroseconds / CloudyMotion.outFar.inMicroseconds;
+          expect(
+            scrim(),
+            closeTo(ground * (1 - webStandard.transform(math.min(1, t))), 1e-6),
+            reason: 'scrim ${elapsed.inMilliseconds}ms into the exit',
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(find.byKey(_pane), findsNothing);
+      });
+    }
+
     testWidgets("under the OS's disable-animations flag the exit is as quick "
         'as the entrance', (tester) async {
       _phone(tester);

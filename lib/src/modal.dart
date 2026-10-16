@@ -234,16 +234,17 @@ class CloudyModalRoute<T> extends PopupRoute<T>
       key: _clockKey,
       animation: animation,
       span: reduce ? cloudyNearShare(transitionDuration) : 1,
-      builder: (context, clock, {required closing}) => cloudyPanelMotion(
-        clock: clock,
-        closing: closing,
-        reduce: reduce,
-        entrance: _entrance,
-        enter: CloudyPanelMove.modalIn,
-        exit: CloudyPanelMove.modalOut,
-        origin: Alignment.center,
-        child: child,
-      ),
+      builder: (context, clock, {required closing, required entered}) =>
+          cloudyPanelMotion(
+            clock: clock,
+            closing: closing,
+            reduce: reduce,
+            entrance: _entrance,
+            enter: CloudyPanelMove.modalIn,
+            exit: CloudyPanelMove.modalOut,
+            origin: Alignment.center,
+            child: child,
+          ),
     );
   }
 }
