@@ -322,6 +322,42 @@ void main() {
       expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
     }, variant: _iOS);
 
+    testWidgets('an update native refuses is reported once, naming the '
+        'control', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(
+        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+      );
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      final refusal = PlatformException(
+        code: 'refused',
+        message: 'no such view',
+      );
+      native.updateError = refusal;
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      // The app refuses the flip, so the host sends native its value back.
+      await native.barEvent(_control, 'changed', {'value': false});
+      await tester.pumpAndSettle();
+      FlutterError.onError = previous;
+      expect(native.barUpdates[_control], hasLength(1));
+      expect(reported, hasLength(1));
+      // The refusal crosses the codec, so Dart reads an equal copy.
+      expect(
+        reported.single.exception,
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', refusal.code)
+            .having((e) => e.message, 'message', refusal.message),
+      );
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        'while updating the native switch',
+      );
+    }, variant: _iOS);
+
     testWidgets('an app keeping the flip sends native nothing back', (
       tester,
     ) async {

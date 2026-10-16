@@ -15,7 +15,8 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart' show StandardMethodCodec;
+import 'package:flutter/services.dart'
+    show PlatformException, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -501,6 +502,52 @@ void main() {
         expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
+
+    testWidgets('an update native refuses is reported once, naming the bar', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      await glyphs(tester);
+      Widget bar(int selected) => barApp(
+        CloudyScaffold(
+          tabBar: CloudyTabBar(
+            items: tabItems,
+            selectedIndex: selected,
+            onSelected: (_) {},
+          ),
+          body: probeBody(BodyProbe()),
+        ),
+      );
+      await tester.pumpWidget(bar(0));
+      await tester.pumpAndSettle();
+      expect(native.barUpdates[tabbar], isNull);
+      final refusal = PlatformException(
+        code: 'refused',
+        message: 'no such view',
+      );
+      native.updateError = refusal;
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      await tester.pumpWidget(bar(1));
+      await tester.pumpAndSettle();
+      FlutterError.onError = previous;
+      expect(native.barUpdates[tabbar], hasLength(1));
+      expect(reported, hasLength(1));
+      // The refusal crosses the codec, so Dart reads an equal copy.
+      expect(
+        reported.single.exception,
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', refusal.code)
+            .having((e) => e.message, 'message', refusal.message),
+      );
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        'while updating the native tab bar',
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('a selected event whose onSelected throws still pushes the '
         "app's selection back to native", (tester) async {

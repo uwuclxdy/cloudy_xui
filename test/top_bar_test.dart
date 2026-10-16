@@ -18,7 +18,8 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/press.dart';
-import 'package:flutter/services.dart' show StandardMethodCodec;
+import 'package:flutter/services.dart'
+    show PlatformException, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -582,6 +583,46 @@ void main() {
         expect(const StandardMethodCodec().decodeEnvelope(reply!), isNull);
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
+
+    testWidgets('an update native refuses is reported once, naming the bar', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      await _glyphs(tester);
+      await tester.pumpWidget(
+        barApp(_page(const CloudyTopBar(title: 'Library'))),
+      );
+      await tester.pumpAndSettle();
+      expect(native.barUpdates[_navbar], isNull);
+      final refusal = PlatformException(
+        code: 'refused',
+        message: 'no such view',
+      );
+      native.updateError = refusal;
+      final reported = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      await tester.pumpWidget(
+        barApp(_page(const CloudyTopBar(title: 'Settings'))),
+      );
+      await tester.pumpAndSettle();
+      FlutterError.onError = previous;
+      expect(native.barUpdates[_navbar], hasLength(1));
+      expect(reported, hasLength(1));
+      // The refusal crosses the codec, so Dart reads an equal copy.
+      expect(
+        reported.single.exception,
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', refusal.code)
+            .having((e) => e.message, 'message', refusal.message),
+      );
+      expect(reported.single.library, 'cloudy_xui');
+      expect(
+        reported.single.context.toString(),
+        'while updating the native top bar',
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets("Reduce Transparency on: still Apple's bar, which handles it", (
       tester,

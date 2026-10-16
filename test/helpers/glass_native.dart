@@ -80,6 +80,9 @@ class GlassNative {
   /// Holds each native bar's reply to an `update` it heard until completed.
   Completer<void>? updateGate;
 
+  /// Thrown back at every `update` a native bar or control hears, when set.
+  PlatformException? updateError;
+
   /// Native's reply to a `presentMenu`, once completed: the pick as
   /// `{index, version}` (the row's index in the rows of that version: 0 at the
   /// present, one more per `updateMenu`), or null when Apple's menu closed
@@ -202,6 +205,7 @@ class GlassNative {
           call.arguments as Map<Object?, Object?>,
         );
         if (updateGate case final gate?) await gate.future;
+        if (updateError case final error?) throw error;
       }
       return null;
     });
