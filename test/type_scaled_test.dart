@@ -30,9 +30,7 @@ void main() {
   final cases = [
     ('lg', CloudyType.lg, -0.01, 20.0), // h3, --t-5
     ('xl', CloudyType.xl, -0.02, 26.0), // h2, --t-6
-    // No web rule tracks --t-7 at the generator's -0.02em; .page-state-title,
-    // the 600 --t-7/1.15 rule, tracks -0.025em.
-    ('x2l', CloudyType.x2l, -0.02, 34.0),
+    ('x2l', CloudyType.x2l, -0.025, 34.0), // .page-state-title, --t-7
     ('x3l', CloudyType.x3l, -0.03, 46.0), // h1, --t-8
     ('x4l', CloudyType.x4l, -0.045, 64.0), // .page-title, --t-9
     ('label', CloudyType.label, 0.09, 11.0), // .label, --caps

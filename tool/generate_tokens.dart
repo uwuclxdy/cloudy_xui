@@ -1034,7 +1034,7 @@ String emit(
   b.writeln();
 
   _emitMix(b);
-  _emitType(b, d, l);
+  emitType(b, d);
   _emitSpace(b, d);
   _emitRadii(b, d);
   _emitControls(b, d);
@@ -1178,21 +1178,47 @@ void _emitMix(StringBuffer b) {
   b.writeln();
 }
 
-void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
+/// Writes a tracked style: a comment naming the web [rule] and its [em], then
+/// [style] with `letterSpacing` at em x [size] px, the logical px Flutter takes.
+void _tracked(
+  StringBuffer b,
+  String style,
+  double em,
+  double size,
+  String rule,
+) {
+  b.writeln('  // ${_dnum(em)}em x ${_dnum(size)}px, $rule.');
+  b.writeln('$style, letterSpacing: ${_dnum(em * size)});');
+}
+
+/// An em length, e.g. `0.09em` -> `0.09`.
+double _em(String name, String raw) {
+  final m = RegExp(r'^(-?\d*\.?\d+)em$').firstMatch(raw.trim());
+  if (m == null) throw FormatException('--$name is not an em length: $raw');
+  return double.parse(m.group(1)!);
+}
+
+/// Emits `CloudyType`. Each tracking is its web rule's em times the size the
+/// style takes, never a typed px.
+void emitType(StringBuffer b, Map<String, String> d) {
   // Flutter translation of the web type ladder. Size comes from --t-*; height,
-  // weight and tracking port the CSS heading rules (h1..h4) and the draft.
-  // --t-9 (64px) is the display step; its tracking is .page-title's -0.045em
-  // from the web components.css (-0.045 x 64 = -2.88).
-  final steps = [
+  // weight and tracking port the web rule named beside each tracked step.
+  final steps = <(String, String, String, String, (double, String)?)>[
     ('xs', 't-1', '1.4', 'w500', null),
     ('sm', 't-2', '1.5', 'w400', null),
     ('base', 't-3', '1.55', 'w400', null),
     ('md', 't-4', '1.55', 'w400', null),
-    ('lg', 't-5', '1.2', 'w500', '-0.20'),
-    ('xl', 't-6', '1.15', 'w600', '-0.52'),
-    ('x2l', 't-7', '1.15', 'w600', '-0.68'),
-    ('x3l', 't-8', '1.1', 'w600', '-1.38'),
-    ('x4l', 't-9', '1.1', 'w600', '-2.88'),
+    ('lg', 't-5', '1.2', 'w500', (-0.01, 'tokens.css h3')),
+    ('xl', 't-6', '1.15', 'w600', (-0.02, 'tokens.css h2')),
+    (
+      'x2l',
+      't-7',
+      '1.15',
+      'w600',
+      (-0.025, 'components.css .page-state-title'),
+    ),
+    ('x3l', 't-8', '1.1', 'w600', (-0.03, 'tokens.css h1')),
+    ('x4l', 't-9', '1.1', 'w600', (-0.045, 'components.css .page-title')),
   ];
   b.writeln(
     '/// Type scale. Sizes and line-heights port 1:1 from the CSS scale (logical px,',
@@ -1224,24 +1250,29 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '  static const List<FontFeature> tnum = [FontFeature.tabularFigures()];',
   );
   b.writeln();
-  for (final s in steps) {
-    final size = _px(d[s.$2]!);
-    final tracking = s.$5 == null ? '' : ', letterSpacing: ${s.$5}';
-    b.writeln(
-      '  static const TextStyle ${s.$1} = TextStyle('
-      'fontFamily: sansFamily, fontSize: $size, height: ${s.$3}, fontWeight: ${s.$4}$tracking);',
-    );
+  for (final (name, token, height, weight, track) in steps) {
+    final size = _px(d[token]!);
+    final head =
+        '  static const TextStyle $name = TextStyle('
+        'fontFamily: sansFamily, fontSize: $size, height: $height, fontWeight: $weight';
+    if (track == null) {
+      b.writeln('$head);');
+    } else {
+      _tracked(b, head, track.$1, double.parse(size), track.$2);
+    }
   }
   b.writeln();
   b.writeln(
     '  // Signature: the 11px tracked caps. Paint it through CloudyLabel, which',
   );
-  b.writeln(
-    '  // uppercases for the caller. One tracking value, 0.09em: 0.99 at 11px.',
-  );
-  b.writeln(
+  b.writeln('  // uppercases for the caller. One tracking value, --caps.');
+  _tracked(
+    b,
     '  static const TextStyle label = TextStyle('
-    'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500, letterSpacing: 0.99);',
+        'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500',
+    _em('caps', d['caps']!),
+    11,
+    'tokens.css .label',
   );
   b.writeln();
   b.writeln('  // Field labels are sentence case, not caps.');
@@ -1253,15 +1284,16 @@ void _emitType(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     '  // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).',
   );
-  // The web reads --t-7 with -0.03em tracking; the tile steps to --t-6 under
-  // 768px (components.css `.stat-value`), so the token holds the desktop size
-  // and its precomputed -0.03 x size logical-px tracking.
+  // The tile steps to --t-6 under 768px, so the token holds the desktop size.
   final statSize = _px(d['t-7']!);
-  final statTracking = (-0.03 * double.parse(statSize)).toStringAsFixed(2);
-  b.writeln(
+  _tracked(
+    b,
     '  static const TextStyle statValue = TextStyle('
-    'fontFamily: monoFamily, fontSize: $statSize, height: 1, fontWeight: w600, '
-    'fontFeatures: tnum, letterSpacing: $statTracking);',
+        'fontFamily: monoFamily, fontSize: $statSize, height: 1, fontWeight: w600, '
+        'fontFeatures: tnum',
+    -0.03,
+    double.parse(statSize),
+    'components.css .stat-value',
   );
   b.writeln();
   b.writeln('  // Table numeric cell.');

@@ -780,13 +780,15 @@ abstract final class CloudyType {
     height: 1.55,
     fontWeight: w400,
   );
+  // -0.01em x 20px, tokens.css h3.
   static const TextStyle lg = TextStyle(
     fontFamily: sansFamily,
     fontSize: 20,
     height: 1.2,
     fontWeight: w500,
-    letterSpacing: -0.20,
+    letterSpacing: -0.2,
   );
+  // -0.02em x 26px, tokens.css h2.
   static const TextStyle xl = TextStyle(
     fontFamily: sansFamily,
     fontSize: 26,
@@ -794,13 +796,15 @@ abstract final class CloudyType {
     fontWeight: w600,
     letterSpacing: -0.52,
   );
+  // -0.025em x 34px, components.css .page-state-title.
   static const TextStyle x2l = TextStyle(
     fontFamily: sansFamily,
     fontSize: 34,
     height: 1.15,
     fontWeight: w600,
-    letterSpacing: -0.68,
+    letterSpacing: -0.85,
   );
+  // -0.03em x 46px, tokens.css h1.
   static const TextStyle x3l = TextStyle(
     fontFamily: sansFamily,
     fontSize: 46,
@@ -808,6 +812,7 @@ abstract final class CloudyType {
     fontWeight: w600,
     letterSpacing: -1.38,
   );
+  // -0.045em x 64px, components.css .page-title.
   static const TextStyle x4l = TextStyle(
     fontFamily: sansFamily,
     fontSize: 64,
@@ -817,7 +822,8 @@ abstract final class CloudyType {
   );
 
   // Signature: the 11px tracked caps. Paint it through CloudyLabel, which
-  // uppercases for the caller. One tracking value, 0.09em: 0.99 at 11px.
+  // uppercases for the caller. One tracking value, --caps.
+  // 0.09em x 11px, tokens.css .label.
   static const TextStyle label = TextStyle(
     fontFamily: sansFamily,
     fontSize: 11,
@@ -835,6 +841,7 @@ abstract final class CloudyType {
   );
 
   // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).
+  // -0.03em x 34px, components.css .stat-value.
   static const TextStyle statValue = TextStyle(
     fontFamily: monoFamily,
     fontSize: 34,
