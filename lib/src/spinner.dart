@@ -6,11 +6,16 @@
 // Both are a 2px border with its top side transparent, turning once per the
 // web's `spin 0.6s linear infinite`. Under reduced motion both rest at the
 // unturned frame (the web's `animation: none`): a loading indicator is the one
-// sanctioned loop, and its resting ring still reads as busy.
+// sanctioned loop, and its resting ring still reads as busy. On iOS 26+ the
+// standalone spinner is Apple's medium UIActivityIndicatorView
+// (native_control.dart), tinted the accent in dark and the deeper sapphire in
+// light (a host's colour in both), turning as Apple's does under Reduce
+// Motion too; the busy button's ring stays drawn.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/theme.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Which web ring this is.
 enum CloudySpinnerVariant {
@@ -28,7 +33,7 @@ enum CloudySpinnerVariant {
 /// ```dart
 /// CloudySpinner(semanticLabel: 'Loading results')
 /// ```
-class CloudySpinner extends StatefulWidget {
+class CloudySpinner extends StatelessWidget {
   /// Constructs a [CloudySpinner].
   // ignore: unnecessary_type_name_in_constructor
   const CloudySpinner({
@@ -51,15 +56,52 @@ class CloudySpinner extends StatefulWidget {
   final String? semanticLabel;
 
   @override
-  State<CloudySpinner> createState() => _CloudySpinnerState();
+  Widget build(BuildContext context) {
+    final ring = _Ring(spinner: this);
+    if (variant == CloudySpinnerVariant.button) return ring;
+    return CloudyNativeSwitchover(
+      // Apple's spinner is its own screen-reader element, read by its label.
+      builder: (context, {required native}) => native
+          ? CloudyNativeControl<Never>(
+              kind: CloudyNativeSpinner(
+                label: semanticLabel,
+                tint: color ?? _appleTint(context),
+              ),
+              onChanged: null,
+            )
+          : ring,
+    );
+  }
+
+  // Apple's spinner fades its spokes as it turns, so on the light page its
+  // lead spoke dips under the 3:1 floor between frames at the accent: light
+  // takes the palette's deeper sapphire, dark the accent (cloudy's ruling,
+  // 2026-10-18).
+  static Color _appleTint(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return Theme.of(context).brightness == Brightness.light
+        ? p.accentHover
+        : p.accent;
+  }
 }
 
 /// The web's `spin 0.6s linear infinite`. The web writes this as a keyframe
 /// literal, not a token, so it has no `CloudyMotion` entry.
 const Duration _spinPeriod = Duration(milliseconds: 600);
 
-class _CloudySpinnerState extends State<CloudySpinner>
-    with SingleTickerProviderStateMixin {
+/// The drawn ring, turning on its own clock.
+class _Ring extends StatefulWidget {
+  /// Constructs the ring [spinner] draws.
+  // ignore: unnecessary_type_name_in_constructor
+  const _Ring({required this.spinner});
+
+  final CloudySpinner spinner;
+
+  @override
+  State<_Ring> createState() => _RingState();
+}
+
+class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
   @override
@@ -88,7 +130,8 @@ class _CloudySpinnerState extends State<CloudySpinner>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final (side, rest) = switch (widget.variant) {
+    final spinner = widget.spinner;
+    final (side, rest) = switch (spinner.variant) {
       CloudySpinnerVariant.standalone => (14.0, p.accent),
       CloudySpinnerVariant.button => (12.0, p.accentText),
     };
@@ -100,10 +143,10 @@ class _CloudySpinnerState extends State<CloudySpinner>
       ),
       child: CustomPaint(
         size: Size.square(side),
-        painter: CloudyRingPainter(widget.color ?? rest),
+        painter: CloudyRingPainter(spinner.color ?? rest),
       ),
     );
-    final label = widget.semanticLabel;
+    final label = spinner.semanticLabel;
     if (label == null) return ring;
     return Semantics(liveRegion: true, label: label, child: ring);
   }

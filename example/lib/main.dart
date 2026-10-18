@@ -54,8 +54,10 @@ void main() {
         dark: config['CONTROL_THEME'] != 'light',
         on: config['CONTROL_ON'] == '1',
         selectsFirst: config['CONTROL_SELECTS'] == 'top',
+        busyFirst: config['CONTROL_BUSY'] == 'top',
         reorderAfter: _seconds(config['CONTROL_REORDER']),
         resetAfter: _seconds(config['CONTROL_RESET']),
+        progressEvery: _seconds(config['CONTROL_PROGRESS']),
       ),
     );
     return;

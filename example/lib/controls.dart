@@ -1,23 +1,33 @@
 // The controls' screen: six CloudySelects (one taking each pick, one refusing
 // every pick, one invalid, one disabled and invalid, two in setting rows),
-// CloudyButton in every tier, state, size and form, a pager, a CloudySegmented
-// of three segments, then CloudyToggle, CloudySlider and a settings card's
-// switch rows in a scrolling list, the surface every control with an Apple twin
-// is checked on (Apple's own on iOS 26+, the package's elsewhere). Shown when
-// the launch config (see bars.dart: the environment plus `bars.env` in the
-// app's temp directory) sets CONTROLS=1. It picks the theme (CONTROL_THEME,
-// dark or light), whether every control starts on (CONTROL_ON=1), so a device
-// run can capture both states, whether the selects lead the list
-// (CONTROL_SELECTS=top) instead of ending it, so a capture finds them on the
-// first screen, and after how many seconds the first select's options turn
-// round (CONTROL_REORDER) or the app sets it to Staging itself (CONTROL_RESET).
-// Each change the app hears and each scroll's resting offset show as the
-// receipt at the top and land in the log (on iOS also `controls.log` in the
-// app's temp directory), for the iOS UI test and the host to read.
+// CloudyButton in every tier, state, size and form, a pager, a
+// CloudySegmented of three segments, then CloudyToggle, CloudySlider and a
+// settings card's switch rows, and last a CloudySpinner and a CloudyProgress
+// on the page and on a card, in a scrolling list: the surface every control
+// with an Apple twin is checked on (Apple's own on iOS 26+, the package's
+// elsewhere). Shown when the launch config (see bars.dart: the environment
+// plus `bars.env` in the app's temp directory) sets CONTROLS=1. It picks the
+// theme (CONTROL_THEME, dark or light), whether every control starts on
+// (CONTROL_ON=1), so a device run can capture both states, whether the
+// selects lead the list (CONTROL_SELECTS=top) and whether the spinners and
+// bars do (CONTROL_BUSY=top; before the selects when both are set) instead of
+// ending it, so a capture finds them on the first screen, after how many
+// seconds the first select's options turn round (CONTROL_REORDER) or the app
+// sets it to Staging itself (CONTROL_RESET), and every how many seconds the
+// progress bars step on by a fifth (CONTROL_PROGRESS). Each change the app
+// hears and each scroll's resting offset show as the receipt at the top and
+// land in the log (on iOS also `controls.log` in the app's temp directory),
+// for the iOS UI test and the host to read; the log also gets the control
+// sizes the glass probe answered with, each progress value the app sets, and
+// how many of Apple's controls of each kind the built list holds once it
+// settled.
 import 'dart:async';
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+// The probe's control sizes are internal; the device run logs them.
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Whether this launch shows the controls' screen.
@@ -46,8 +56,10 @@ class ControlsApp extends StatelessWidget {
     this.dark = true,
     this.on = false,
     this.selectsFirst = false,
+    this.busyFirst = false,
     this.reorderAfter,
     this.resetAfter,
+    this.progressEvery,
   });
 
   /// Whether the app runs dark.
@@ -59,11 +71,18 @@ class ControlsApp extends StatelessWidget {
   /// Whether the selects lead the list.
   final bool selectsFirst;
 
+  /// Whether the spinners and bars lead the list, before the selects when
+  /// both do.
+  final bool busyFirst;
+
   /// When the first select's options turn round, if ever.
   final Duration? reorderAfter;
 
   /// When the app sets the first select to Staging itself, if ever.
   final Duration? resetAfter;
+
+  /// How often the progress bars step on, if ever.
+  final Duration? progressEvery;
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +94,23 @@ class ControlsApp extends StatelessWidget {
       home: ControlsPage(
         on: on,
         selectsFirst: selectsFirst,
+        busyFirst: busyFirst,
         reorderAfter: reorderAfter,
         resetAfter: resetAfter,
+        progressEvery: progressEvery,
       ),
     );
   }
+}
+
+/// The progress bars' first value.
+const double firstProgress = 0.4;
+
+/// The value the bars step to from [value]: a fifth on, from full back to a
+/// fifth.
+double nextProgress(double value) {
+  final next = ((value * 5).round() + 1) / 5;
+  return next > 1 ? 0.2 : next;
 }
 
 /// The page: the receipt over the list of control sets.
@@ -89,8 +120,10 @@ class ControlsPage extends StatefulWidget {
     super.key,
     this.on = false,
     this.selectsFirst = false,
+    this.busyFirst = false,
     this.reorderAfter,
     this.resetAfter,
+    this.progressEvery,
   });
 
   /// Whether every control starts on.
@@ -99,6 +132,10 @@ class ControlsPage extends StatefulWidget {
   /// Whether the selects lead the list.
   final bool selectsFirst;
 
+  /// Whether the spinners and bars lead the list, before the selects when
+  /// both do.
+  final bool busyFirst;
+
   /// When the first select's options turn round, if ever, so a device run
   /// can change them under Apple's open menu.
   final Duration? reorderAfter;
@@ -106,6 +143,10 @@ class ControlsPage extends StatefulWidget {
   /// When the app sets the first select to Staging itself, if ever: a form
   /// reset, which lays the select out before native reports.
   final Duration? resetAfter;
+
+  /// How often the progress bars step on, if ever, so a device run sees
+  /// native follow each value the app sets.
+  final Duration? progressEvery;
 
   @override
   State<ControlsPage> createState() => _ControlsPageState();
@@ -124,6 +165,7 @@ class _ControlsPageState extends State<ControlsPage> {
   String _rowEnvironment = 'production';
   String _receipt = 'none';
   int _page = 1;
+  double _progress = firstProgress;
 
   // The simulator run reads it off the app's container; buffered, so a drag's
   // stream of changes never writes on the UI thread.
@@ -153,6 +195,52 @@ class _ControlsPageState extends State<ControlsPage> {
         }),
       );
     }
+    if (widget.progressEvery case final every?) {
+      _record('progress ${_progress.toStringAsFixed(2)}');
+      _timers.add(
+        Timer.periodic(every, (_) {
+          setState(() => _progress = nextProgress(_progress));
+          _record('progress ${_progress.toStringAsFixed(2)}');
+        }),
+      );
+    }
+    unawaited(_logProbe());
+  }
+
+  // What the probe measured, before any view reports its own size, and,
+  // once the screen settled, how many of Apple's controls of each kind it
+  // holds.
+  Future<void> _logProbe() async {
+    await cloudyGlassProbed();
+    if (!mounted) return;
+    final sizes = [
+      for (final MapEntry(:key, :value) in cloudyControlSizes.entries)
+        '$key=${value.width}x${value.height}',
+    ];
+    _record(
+      'probe available=${CloudyGlassSupport.instance.available} '
+      'sizes ${sizes.join(' ')}',
+    );
+    _timers.add(Timer(const Duration(seconds: 3), _logViews));
+  }
+
+  void _logViews() {
+    final kinds = <String, int>{};
+    void visit(Element element) {
+      if (element.widget case UiKitView(
+        viewType: 'cloudy_xui/control',
+        creationParams: {'kind': final String kind},
+      )) {
+        kinds[kind] = (kinds[kind] ?? 0) + 1;
+      }
+      element.visitChildElements(visit);
+    }
+
+    context.visitChildElements(visit);
+    final counts = [
+      for (final MapEntry(:key, :value) in kinds.entries) '$key=$value',
+    ];
+    _record('native views ${counts.isEmpty ? 'none' : counts.join(' ')}');
   }
 
   @override
@@ -201,6 +289,9 @@ class _ControlsPageState extends State<ControlsPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(CloudySpace.s5),
                   children: [
+                    // The busy row before the selects when both lead, so a
+                    // first-screen capture holds both kinds of control.
+                    if (widget.busyFirst) _busy(),
                     if (widget.selectsFirst) _selects(),
                     _buttons(),
                     Padding(
@@ -219,6 +310,9 @@ class _ControlsPageState extends State<ControlsPage> {
                     ),
                     for (var i = 0; i < controlSets; i++) _set(i),
                     if (!widget.selectsFirst) _selects(),
+                    // Last by default, so every other control keeps the
+                    // place device runs read it at.
+                    if (!widget.busyFirst) _busy(),
                   ],
                 ),
               ),
@@ -315,6 +409,34 @@ class _ControlsPageState extends State<ControlsPage> {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  /// A spinner and a progress bar on the page, then on a card.
+  Widget _busy() {
+    Widget pair(String where) => Row(
+      spacing: CloudySpace.s5,
+      children: [
+        CloudySpinner(semanticLabel: 'Loading $where'),
+        Expanded(
+          child: CloudyProgress(
+            value: _progress,
+            semanticLabel: 'Uploading $where',
+          ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: CloudySpace.s5,
+        children: [
+          pair('page'),
+          CloudyCard(child: pair('card')),
         ],
       ),
     );

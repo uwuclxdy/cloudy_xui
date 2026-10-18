@@ -75,10 +75,11 @@ CloudyControlSize? cloudyControlSize(Object? raw) => switch (raw) {
 
 bool _extent(double v) => v >= 0 && v.isFinite;
 
-/// The size each kind of native control (`switch`, `slider`) takes: measured
-/// by native at launch and replaced by each view's own report, so a view of
-/// any kind lays out at it from its first frame. Kept with the probe state,
-/// so [CloudyGlassSupport.debugReset] drops it. Internal.
+/// The size each kind of native control (`switch`, `slider`, `spinner`,
+/// `progress`) takes: measured by native at launch and replaced by each
+/// view's own report, so a view of any kind lays out at it from its first
+/// frame. Kept with the probe state, so [CloudyGlassSupport.debugReset] drops
+/// it. Internal.
 Map<String, CloudyControlSize> get cloudyControlSizes =>
     CloudyGlassSupport.instance._controlSizes;
 
@@ -332,6 +333,8 @@ final class CloudyGlassSupport extends ChangeNotifier
   static const Map<String, CloudyControlSize> _answeredControlSizes = {
     'switch': (width: 63, height: 28),
     'slider': (width: null, height: 34),
+    'spinner': (width: 20, height: 20),
+    'progress': (width: null, height: 4),
   };
 
   static const Map<String, Object?> _answeredControlMetrics = {

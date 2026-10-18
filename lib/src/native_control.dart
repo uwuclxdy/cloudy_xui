@@ -523,6 +523,64 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
   void remember(CloudyControlSize size) {}
 }
 
+/// Apple's `UIProgressView` in its default style: the tint fills Apple's own
+/// track, and UIKit animates each new value in. It reports no value and takes
+/// no touch; VoiceOver reads its label and UIKit's own percent.
+final class CloudyNativeProgress extends CloudyNativeKind<Never> {
+  /// Constructs the progress view's data.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyNativeProgress({required this.value, this.label});
+
+  /// The fraction complete, 0..1.
+  final double value;
+
+  /// The name VoiceOver reads; null leaves the key out.
+  final String? label;
+
+  @override
+  String get name => 'progress';
+
+  @override
+  Map<String, Object?> get fields => {'value': value, 'label': ?label};
+
+  @override
+  Never? read(Object? value) => null;
+
+  // A drag starting on the bar scrolls whatever it sits in, and a tap goes
+  // to whatever holds it.
+  @override
+  Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
+}
+
+/// Apple's medium `UIActivityIndicatorView`, turning from creation, Reduce
+/// Motion or not, as Apple's own does. It reports no value and takes no
+/// touch.
+final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
+  /// Constructs the spinner's data.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyNativeSpinner({this.label, this.tint});
+
+  /// The name VoiceOver reads; null leaves the key out.
+  final String? label;
+
+  @override
+  final Color? tint;
+
+  @override
+  String get name => 'spinner';
+
+  @override
+  Map<String, Object?> get fields => {'label': ?label};
+
+  @override
+  Never? read(Object? value) => null;
+
+  // A drag starting on the spinner scrolls whatever it sits in, and a tap
+  // goes to whatever holds it.
+  @override
+  Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
+}
+
 /// Lets the family holding a native control ask the control's view to run
 /// its own primary action (a select opening Apple's menu off its button).
 /// Internal.

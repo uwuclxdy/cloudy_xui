@@ -2,12 +2,13 @@ import Flutter
 import UIKit
 
 // The iOS 26+ controls (cloudy's ruling, 2026-10-13): Apple's own UISwitch,
-// UISlider, UIButton, UISegmentedControl and pop-up menu button (the select),
-// one per platform view, in Apple's colours, shape and motion, the sapphire
-// Dart sends where cloudy picked it (the switch's on-track, the filled
-// button's glass) and where Apple shows its tint (the slider's filled track),
-// the danger Dart sends on an invalid select's title and chevrons, Onest on
-// the titles. Dart sends the
+// UISlider, UIButton, UISegmentedControl, pop-up menu button (the select),
+// UIProgressView and medium UIActivityIndicatorView (the spinner), one per
+// platform view, in Apple's colours, shape and motion, the sapphire Dart
+// sends where cloudy picked it (the switch's on-track, the filled button's
+// glass, the spinner, 2026-10-18) and where Apple shows its tint (the
+// slider's filled track, the progress view's fill), the danger Dart sends on
+// an invalid select's title and chevrons, Onest on the titles. Dart sends the
 // control as data at creation and in each `update`, and asks a select to
 // open its menu (`primaryAction`); native reports each user change
 // (`changed`) or press (`pressed`) and the control's own size (`size`),
@@ -132,9 +133,13 @@ struct ControlSpec {
     case button(ButtonSpec)
     case segmented(titles: [String], selected: Int)
     case select(SelectSpec, invalid: Bool)
+    case progress(value: Double)
+    case spinner
   }
 
   let kind: Kind
+  /// Whether the user can use the control; true for a kind that takes no
+  /// touch (the progress view, the spinner), for which Dart sends none.
   let enabled: Bool
   let label: String?
   /// A tooltip's message around the control, read after its label.
@@ -147,7 +152,6 @@ struct ControlSpec {
   init?(_ raw: Any?) {
     guard
       let map = raw as? [String: Any],
-      let enabled = map["enabled"] as? Bool,
       let tint = barColor(map, "tint"),
       let dark = map["dark"] as? Bool
     else { return nil }
@@ -173,8 +177,20 @@ struct ControlSpec {
     case "select":
       guard let select = SelectSpec(map), let invalid = map["invalid"] as? Bool else { return nil }
       kind = .select(select, invalid: invalid)
+    case "progress":
+      guard let value = map["value"] as? Double, (0...1).contains(value) else { return nil }
+      kind = .progress(value: value)
+    case "spinner":
+      kind = .spinner
     default:
       return nil
+    }
+    switch kind {
+    case .progress, .spinner:
+      enabled = true
+    default:
+      guard let enabled = map["enabled"] as? Bool else { return nil }
+      self.enabled = enabled
     }
     if let label = map["label"] {
       guard let label = label as? String else { return nil }
@@ -192,7 +208,6 @@ struct ControlSpec {
     case let expanded as Bool: self.expanded = expanded
     default: return nil
     }
-    self.enabled = enabled
     self.tint = tint
     self.dark = dark
   }
@@ -201,7 +216,7 @@ struct ControlSpec {
 /// The size UIKit draws a control at. Its intrinsic size is its alignment
 /// rect, which the drawing can overhang (a switch's track), so the view Dart
 /// sizes and the focus ring around it grow by the alignment insets.
-private func ownSize(_ control: UIControl) -> CGSize {
+private func ownSize(_ control: UIView) -> CGSize {
   let intrinsic = control.intrinsicContentSize
   let drawn = control.frame(forAlignmentRect: CGRect(origin: .zero, size: intrinsic)).size
   return CGSize(
@@ -210,8 +225,8 @@ private func ownSize(_ control: UIControl) -> CGSize {
       ? control.sizeThatFits(.zero).height : drawn.height)
 }
 
-/// A size as Dart reads it: a control with no width of its own (the slider)
-/// reports none and fills what Dart gives it.
+/// A size as Dart reads it: a control with no width of its own (the slider,
+/// the progress view) reports none and fills what Dart gives it.
 private func sizeReport(_ size: CGSize) -> [String: Any] {
   let width: Any = size.width == UIView.noIntrinsicMetric ? NSNull() : Double(size.width)
   return ["width": width, "height": Double(size.height)]
@@ -221,7 +236,23 @@ private func sizeReport(_ size: CGSize) -> [String: Any] {
 /// out at it, on whatever frame that view mounts. A button and a segmented
 /// control size by their content instead (`controlMetrics`).
 func controlSizes() -> [String: Any] {
-  ["switch": sizeReport(ownSize(UISwitch())), "slider": sizeReport(ownSize(UISlider()))]
+  [
+    "switch": sizeReport(ownSize(UISwitch())), "slider": sizeReport(ownSize(UISlider())),
+    "spinner": sizeReport(ownSize(spinnerView())), "progress": sizeReport(ownSize(progressView())),
+  ]
+}
+
+/// Apple's medium activity indicator, turning from the start: Apple's own
+/// keeps turning under Reduce Motion (measured on the iOS 27.0 simulator).
+func spinnerView() -> UIActivityIndicatorView {
+  let spinner = UIActivityIndicatorView(style: .medium)
+  spinner.startAnimating()
+  return spinner
+}
+
+/// Apple's progress view in its default style: its own track under the fill.
+func progressView() -> UIProgressView {
+  UIProgressView(progressViewStyle: .default)
 }
 
 /// The title font: Onest at the web's `.btn` label size for Apple's button
@@ -464,14 +495,17 @@ private let controlShape =
   + " title: string?, icon: PNG bytes?, loading: bool, selected: bool"
   + " | kind: segmented, segments: [string], value: an index into them"
   + " | kind: select, options: [string], optionsEnabled: [bool] as many,"
-  + " value: an index into them, invalid: bool}"
-  + " with {enabled: bool, tint: ARGB int, dark: bool, label: string?, hint: string?,"
-  + " expanded: bool?}"
+  + " value: an index into them, invalid: bool"
+  + " | kind: progress, value: 0...1 | kind: spinner}"
+  + " with {enabled: bool (none for progress and spinner), tint: ARGB int, dark: bool,"
+  + " label: string?, hint: string?, expanded: bool?}"
 
 /// One Apple control in a platform view.
 final class ControlHost: NSObject, FlutterPlatformView {
   private let container = ReportingView()
-  private let control: UIControl
+  /// A UIControl, or a view that takes no touch (the progress view, the
+  /// spinner).
+  private let control: UIView
   private let channel: FlutterMethodChannel
   private var reported: CGSize?
 
@@ -490,6 +524,8 @@ final class ControlHost: NSObject, FlutterPlatformView {
     // (flutter/flutter#194389).
     case .segmented: control = segmentedControl()
     case .select: control = SelectButton(type: .system)
+    case .progress: control = progressView()
+    case .spinner: control = spinnerView()
     }
     channel = FlutterMethodChannel(name: "cloudy_xui/control/\(viewId)", binaryMessenger: messenger)
     super.init()
@@ -497,14 +533,19 @@ final class ControlHost: NSObject, FlutterPlatformView {
     control.frame = container.bounds
     control.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     container.addSubview(control)
-    if control is SelectButton {
+    switch control {
+    case is SelectButton:
       // A pick reports from its menu row.
-    } else if control is UIButton {
-      control.addTarget(self, action: #selector(pressed), for: .primaryActionTriggered)
-    } else {
+      break
+    case let button as UIButton:
+      button.addTarget(self, action: #selector(pressed), for: .primaryActionTriggered)
+    case let control as UIControl:
       control.addTarget(self, action: #selector(changed), for: .valueChanged)
+    default:
+      // The progress view and the spinner report nothing.
+      break
     }
-    apply(spec)
+    apply(spec, animated: false)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
         result(FlutterMethodNotImplemented)
@@ -526,7 +567,7 @@ final class ControlHost: NSObject, FlutterPlatformView {
             details: String(describing: call.arguments)))
         return
       }
-      self.apply(spec)
+      self.apply(spec, animated: true)
       result(nil)
       // Dart lays new content out at what it derives from the launch
       // metrics, so the size UIKit draws goes back even when unchanged.
@@ -573,6 +614,8 @@ final class ControlHost: NSObject, FlutterPlatformView {
     case .button: return control is ControlButton
     case .segmented: return control is UISegmentedControl
     case .select: return control is SelectButton
+    case .progress: return control is UIProgressView
+    case .spinner: return control is UIActivityIndicatorView
     }
   }
 
@@ -594,11 +637,13 @@ final class ControlHost: NSObject, FlutterPlatformView {
     result(nil)
   }
 
-  private func apply(_ spec: ControlSpec) {
+  /// Shows `spec`; a progress view animates a new value in when `animated`
+  /// (an update), never its first one.
+  private func apply(_ spec: ControlSpec, animated: Bool) {
     // Apple's colours follow the app's theme, which Dart sends, not the OS
     // appearance.
     container.overrideUserInterfaceStyle = spec.dark ? .dark : .light
-    control.isEnabled = spec.enabled
+    (control as? UIControl)?.isEnabled = spec.enabled
     control.accessibilityLabel = spec.label
     control.accessibilityHint = spec.hint
     if #available(iOS 18.0, *) {
@@ -641,6 +686,13 @@ final class ControlHost: NSObject, FlutterPlatformView {
     case (.segmented(let titles, let selected), let segmented as UISegmentedControl):
       setTitles(segmented, titles)
       if segmented.selectedSegmentIndex != selected { segmented.selectedSegmentIndex = selected }
+    case (.progress(let value), let bar as UIProgressView):
+      // The fill takes the tint; the track stays Apple's (cloudy's pick,
+      // 2026-10-18).
+      bar.progressTintColor = spec.tint
+      if bar.progress != Float(value) { bar.setProgress(Float(value), animated: animated) }
+    case (.spinner, let spinner as UIActivityIndicatorView):
+      spinner.color = spec.tint
     default:
       break
     }

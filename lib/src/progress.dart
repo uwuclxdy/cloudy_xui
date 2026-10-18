@@ -1,8 +1,11 @@
 // CloudyProgress: the determinate progress bar (components.css
 // "---- Progress ----"). A 3px surface2 track with an accent pill fill whose
-// width animates over --dur-far (on Android on the default spring).
+// width animates over --dur-far (on Android on the default spring). On iOS
+// 26+ the bar is Apple's UIProgressView (native_control.dart): Apple's 4pt
+// track, the accent fill and UIKit's own fill animation.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -23,6 +26,20 @@ class CloudyProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final clamped = value.clamp(0.0, 1.0);
+    return CloudyNativeSwitchover(
+      // Apple's bar is its own screen-reader element: its label, and UIKit's
+      // own percent as its value.
+      builder: (context, {required native}) => native
+          ? CloudyNativeControl<Never>(
+              kind: CloudyNativeProgress(value: clamped, label: semanticLabel),
+              onChanged: null,
+            )
+          : _drawn(context, clamped),
+    );
+  }
+
+  Widget _drawn(BuildContext context, double clamped) {
     final p = CloudyTokens.of(context).palette;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final travel = cloudyMove(
@@ -30,7 +47,6 @@ class CloudyProgress extends StatelessWidget {
       CloudyMotion.far,
       CloudyMotion.standard,
     );
-    final clamped = value.clamp(0.0, 1.0);
     return Semantics(
       label: semanticLabel,
       value: '${(clamped * 100).round()}%',
