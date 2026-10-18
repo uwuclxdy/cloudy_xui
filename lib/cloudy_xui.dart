@@ -1,3 +1,5 @@
+export 'src/alert.dart'
+    show CloudyAlertAction, CloudyAlertRole, showCloudyAlert;
 export 'src/annot.dart' show CloudyAnnot, CloudyAnnotVariant;
 export 'src/avatar.dart'
     show

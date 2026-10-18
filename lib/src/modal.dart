@@ -20,7 +20,7 @@ import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Apple's alert corner on iOS 26+, its own setting read in-app on the iOS
@@ -77,7 +77,31 @@ class CloudyModal extends StatelessWidget {
     super.key,
     this.head,
     this.actions = const [],
-  });
+  }) : _alert = false,
+       _bodyless = false,
+       _cancelLeads = false;
+
+  @internal
+  /// The alert's form (`showCloudyAlert`): with no [body] the head's hairline
+  /// is the one between the title and the actions; three or more actions,
+  /// or two that do not fit one row, stack, each at the full width; with
+  /// `cancelLeads` the first
+  /// action is the cancel one, leftmost in a row and last in a stack.
+  /// Internal.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyModal.alert({
+    required Widget this.head,
+    required this.actions,
+    required this._cancelLeads,
+    Widget? body,
+    super.key,
+  }) : body = body ?? const SizedBox.shrink(),
+       _alert = true,
+       _bodyless = body == null;
+
+  final bool _alert;
+  final bool _bodyless;
+  final bool _cancelLeads;
 
   /// The head row, set in `.modal-title` (600, 16px, line height 1.3, the
   /// text tier), announced as a header; on iOS and macOS it names the
@@ -99,14 +123,11 @@ class CloudyModal extends StatelessWidget {
       MediaQuery.textScalerOf(context),
     ).copyWith(fontWeight: CloudyType.w600, height: 1.3, color: p.text);
     final head = this.head;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (head != null)
-          // The hairline takes layout below the padding, as the web's
-          // border does.
-          Container(
+    final headRow = head == null
+        ? null
+        // The hairline takes layout below the padding, as the web's border
+        // does.
+        : Container(
             key: const ValueKey('cloudyModalHead'),
             decoration: BoxDecoration(border: Border(bottom: rule)),
             padding: _rowPadding,
@@ -118,30 +139,371 @@ class CloudyModal extends StatelessWidget {
               namesRoute: cloudyApple ? true : null,
               child: DefaultTextStyle.merge(style: title, child: head),
             ),
+          );
+    final actionRow = actions.isEmpty
+        ? null
+        : Container(
+            key: const ValueKey('cloudyModalActions'),
+            decoration: _bodyless && head != null
+                ? null
+                : BoxDecoration(border: Border(top: rule)),
+            padding: _rowPadding,
+            child: _alert
+                ? _AlertActions(cancelLeads: _cancelLeads, children: actions)
+                : OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: CloudySpace.s2,
+                    overflowSpacing: CloudySpace.s2,
+                    children: actions,
+                  ),
+          );
+    const bodyPadding = EdgeInsets.all(CloudySpace.s5);
+    if (_alert) {
+      // Apple's alert's two regions: the title over the message, and the
+      // actions, each scrolling inside the share the height cap leaves it,
+      // so focus scrolls a stacked action into view.
+      return _AlertSplit(
+        children: [
+          SingleChildScrollView(
+            key: const ValueKey('cloudyModalText'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?headRow,
+                if (!_bodyless)
+                  Padding(
+                    key: const ValueKey('cloudyModalBody'),
+                    padding: bodyPadding,
+                    child: body,
+                  ),
+              ],
+            ),
           ),
+          if (actionRow != null)
+            SingleChildScrollView(
+              key: const ValueKey('cloudyModalActionsScroll'),
+              // The text alone keeps the route's primary controller, which
+              // PageDown scrolls with focus outside both regions: a second
+              // position on it fails a ScrollAction invoked from outside both
+              // regions.
+              primary: false,
+              child: actionRow,
+            ),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?headRow,
         Flexible(
           child: SingleChildScrollView(
             key: const ValueKey('cloudyModalBody'),
-            padding: const EdgeInsets.all(CloudySpace.s5),
+            padding: bodyPadding,
             child: body,
           ),
         ),
-        if (actions.isNotEmpty)
-          Container(
-            key: const ValueKey('cloudyModalActions'),
-            decoration: BoxDecoration(border: Border(top: rule)),
-            padding: _rowPadding,
-            child: OverflowBar(
-              alignment: MainAxisAlignment.end,
-              overflowAlignment: OverflowBarAlignment.end,
-              spacing: CloudySpace.s2,
-              overflowSpacing: CloudySpace.s2,
-              children: actions,
-            ),
-          ),
+        ?actionRow,
       ],
     );
   }
+}
+
+/// The alert's two regions, the text over the actions: each at its own height
+/// while both fit the height cap; past it the actions keep their height while
+/// the text takes the rest and scrolls, and when the title and the actions
+/// alone outgrow the cap, the actions take what the text leaves them, at
+/// least half, and scroll too.
+class _AlertSplit extends MultiChildRenderObjectWidget {
+  /// Constructs the regions.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AlertSplit({required super.children});
+
+  @override
+  _RenderAlertSplit createRenderObject(BuildContext context) =>
+      _RenderAlertSplit();
+}
+
+class _AlertSplitParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderAlertSplit extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _AlertSplitParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _AlertSplitParentData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _AlertSplitParentData) {
+      child.parentData = _AlertSplitParentData();
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => getChildrenAsList().fold(
+    0,
+    (widest, c) => math.max(widest, c.getMinIntrinsicWidth(height)),
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => getChildrenAsList().fold(
+    0,
+    (widest, c) => math.max(widest, c.getMaxIntrinsicWidth(height)),
+  );
+
+  @override
+  double computeMinIntrinsicHeight(double width) => getChildrenAsList().fold(
+    0,
+    (sum, c) => sum + c.getMinIntrinsicHeight(width),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => getChildrenAsList().fold(
+    0,
+    (sum, c) => sum + c.getMaxIntrinsicHeight(width),
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layout(constraints, (child, c) => child.getDryLayout(c));
+
+  @override
+  void performLayout() {
+    size = _layout(constraints, (child, c) {
+      child.layout(c, parentUsesSize: true);
+      return child.size;
+    }, place: true);
+  }
+
+  Size _layout(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) measure, {
+    bool place = false,
+  }) {
+    final children = getChildrenAsList();
+    if (children.isEmpty) return constraints.smallest;
+    final width = constraints.maxWidth;
+    final cap = constraints.maxHeight;
+    final free = width.isFinite
+        ? BoxConstraints.tightFor(width: width)
+        : const BoxConstraints();
+    final sizes = [for (final c in children) measure(c, free)];
+    final natural = [for (final size in sizes) size.height];
+    var heights = natural;
+    final total = natural.fold<double>(0, (sum, h) => sum + h);
+    if (total > cap && children.length == 2) {
+      final actions = math.min(natural[1], math.max(cap - natural[0], cap / 2));
+      heights = [math.min(natural[0], cap - actions), actions];
+      for (final (i, child) in children.indexed) {
+        measure(
+          child,
+          free.copyWith(minHeight: heights[i], maxHeight: heights[i]),
+        );
+      }
+    } else if (total > cap) {
+      heights = [cap];
+      measure(children.first, free.copyWith(minHeight: cap, maxHeight: cap));
+    }
+    var y = 0.0;
+    for (final (i, child) in children.indexed) {
+      if (place) {
+        (child.parentData! as _AlertSplitParentData).offset = Offset(0, y);
+      }
+      y += heights[i];
+    }
+    final widest = sizes.fold<double>(0, (w, size) => math.max(w, size.width));
+    return constraints.constrain(Size(width.isFinite ? width : widest, y));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+}
+
+/// The alert's actions: one or two in an end-aligned row, 8px apart, when they
+/// fit; else, and always from three, a stack, 8px apart, each at the full
+/// width, as Apple's alert. With
+/// [cancelLeads] the first child is the cancel action: it leads the row and
+/// ends the stack.
+class _AlertActions extends MultiChildRenderObjectWidget {
+  /// Constructs the actions.
+  // ignore: unnecessary_type_name_in_constructor
+  const _AlertActions({required this.cancelLeads, required super.children});
+
+  final bool cancelLeads;
+
+  @override
+  _RenderAlertActions createRenderObject(BuildContext context) =>
+      _RenderAlertActions(
+        cancelLeads: cancelLeads,
+        textDirection: Directionality.of(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlertActions renderObject,
+  ) {
+    renderObject
+      ..cancelLeads = cancelLeads
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+class _AlertActionsParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderAlertActions extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _AlertActionsParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _AlertActionsParentData> {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderAlertActions({
+    required this._cancelLeads,
+    required this._textDirection,
+  });
+
+  static const double _gap = CloudySpace.s2;
+
+  bool _cancelLeads;
+  bool get cancelLeads => _cancelLeads;
+  set cancelLeads(bool value) {
+    if (value == _cancelLeads) return;
+    _cancelLeads = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _AlertActionsParentData) {
+      child.parentData = _AlertActionsParentData();
+    }
+  }
+
+  List<RenderBox> get _children => getChildrenAsList();
+
+  /// The children top to bottom when stacked: the cancel one last.
+  List<RenderBox> get _stacked {
+    final children = _children;
+    return _cancelLeads && children.length > 1
+        ? [...children.skip(1), children.first]
+        : children;
+  }
+
+  /// The row's width: every child at its widest, the gaps between.
+  double get _rowWidth =>
+      _children.fold<double>(
+        0,
+        (sum, c) => sum + c.getMaxIntrinsicWidth(double.infinity),
+      ) +
+      _gap * (childCount - 1);
+
+  /// Whether the children sit in one row at [width]: from three they stack.
+  bool _inRow(double width) => childCount < 3 && _rowWidth <= width;
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _children.fold(
+    0,
+    (widest, c) => math.max(widest, c.getMinIntrinsicWidth(double.infinity)),
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => childCount < 3
+      ? (childCount == 0 ? 0 : _rowWidth)
+      : _children.fold(
+          0,
+          (widest, c) =>
+              math.max(widest, c.getMaxIntrinsicWidth(double.infinity)),
+        );
+
+  double _height(double width, double Function(RenderBox) of) {
+    if (childCount == 0) return 0;
+    final heights = _children.map(of);
+    return _inRow(width)
+        ? heights.reduce(math.max)
+        : heights.reduce((a, b) => a + b) + _gap * (childCount - 1);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height(width, (c) => c.getMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height(width, (c) => c.getMaxIntrinsicHeight(width));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layout(constraints, (child, c) => child.getDryLayout(c));
+
+  @override
+  void performLayout() {
+    size = _layout(constraints, (child, c) {
+      child.layout(c, parentUsesSize: true);
+      return child.size;
+    }, place: true);
+  }
+
+  Size _layout(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) measure, {
+    bool place = false,
+  }) {
+    if (childCount == 0) return constraints.smallest;
+    final width = constraints.maxWidth;
+    if (_inRow(width)) {
+      final loose = BoxConstraints(maxWidth: width);
+      final sizes = [for (final c in _children) measure(c, loose)];
+      final height = sizes.map((s) => s.height).reduce(math.max);
+      final row =
+          sizes.fold<double>(0, (sum, s) => sum + s.width) +
+          _gap * (childCount - 1);
+      if (place) {
+        final rtl = _textDirection == TextDirection.rtl;
+        final end = width.isFinite ? width : row;
+        var x = rtl ? row : end - row;
+        for (final (i, child) in _children.indexed) {
+          if (rtl) x -= sizes[i].width;
+          _parentData(child).offset = Offset(x, (height - sizes[i].height) / 2);
+          x += rtl ? -_gap : sizes[i].width + _gap;
+        }
+      }
+      // An unbounded width (intrinsic sizing) takes the row's own.
+      return constraints.constrain(Size(width.isFinite ? width : row, height));
+    }
+    final full = BoxConstraints.tightFor(width: width);
+    var y = 0.0;
+    for (final child in _stacked) {
+      final size = measure(child, full);
+      if (place) _parentData(child).offset = Offset(0, y);
+      y += size.height + _gap;
+    }
+    return constraints.constrain(Size(width, y - _gap));
+  }
+
+  static _AlertActionsParentData _parentData(RenderBox child) =>
+      child.parentData! as _AlertActionsParentData;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// Shows the dialog [builder] returns (a [CloudyModal], as a rule) centred

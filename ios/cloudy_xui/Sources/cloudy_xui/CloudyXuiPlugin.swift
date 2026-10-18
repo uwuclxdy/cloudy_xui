@@ -7,11 +7,14 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
   private var sizeObserver: NSObjectProtocol?
   // Apple's menu (iOS 26+): a MenuPresenter.
   private var menus: AnyObject?
+  // The view controller Apple's alert presents over, the engine's own.
+  private var alertHost: () -> UIViewController? = { nil }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "cloudy_xui", binaryMessenger: registrar.messenger())
     let instance = CloudyXuiPlugin()
     instance.channel = channel
+    instance.alertHost = { [weak registrar] in registrar?.viewController }
     if #available(iOS 26.0, *) {
       instance.menus = MenuPresenter { [weak registrar] in registrar?.viewController?.view }
     }
@@ -79,6 +82,12 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
         menus.close(id: id)
         result(nil)
       }
+    case "presentAlert":
+      guard #available(iOS 26.0, *) else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      presentAlert(call.arguments, over: alertHost(), result: result)
     default:
       result(FlutterMethodNotImplemented)
     }

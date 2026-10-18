@@ -156,6 +156,19 @@ void cloudyStartGlassProbe() {
   );
 }
 
+/// Completes once the live glass probe answered or failed, starting it if
+/// nothing has: at once off iOS and under [CloudyGlassSupport.debugOverride],
+/// so a path picked after it reads the probe's answer. A probe replaced while
+/// it waits ([CloudyGlassSupport.debugReset]) is waited out for its
+/// successor. Internal.
+Future<void> cloudyGlassProbed() async {
+  while (true) {
+    final support = CloudyGlassSupport.instance;
+    await support._answer;
+    if (support._current) return;
+  }
+}
+
 /// Stands in for whether a services binding exists, in a test: the suite
 /// always has one, so the probe's leg before `main` is reached only through
 /// this. Internal.
@@ -277,12 +290,10 @@ final class CloudyGlassSupport extends ChangeNotifier
   CloudyGlassSupport._(Future<Object?> Function() ask) {
     if (!_iOS) return;
     _pending = true;
-    unawaited(
-      _probe(ask).whenComplete(() {
-        _pending = false;
-        _releaseHold();
-      }),
-    );
+    _answer = _probe(ask).whenComplete(() {
+      _pending = false;
+      _releaseHold();
+    });
   }
 
   // The answer a test gave in place of the probe: no channel call, no hold.
@@ -317,6 +328,9 @@ final class CloudyGlassSupport extends ChangeNotifier
   bool _pending = false;
   CloudyFirstFrameHold? _hold;
 
+  // Completes once the probe answered or failed: at once where none runs.
+  Future<void> _answer = Future<void>.value();
+
   void _holdFirstFrame({required bool glass}) {
     if (!(_pending || (glass && _flagPending)) || _hold != null) return;
     if (WidgetsBinding.instance.firstFrameRasterized) return;
@@ -338,7 +352,8 @@ final class CloudyGlassSupport extends ChangeNotifier
       _instance ??= CloudyGlassSupport._(_askChannel);
 
   // Whether this is still the process's state: a probe answering after a
-  // test replaced it ([debugOverride], [debugReset]) lands nowhere.
+  // test replaced it ([debugOverride], [debugReset]) lands nowhere, but an
+  // Error, which goes to the zone that started the probe.
   bool get _current => identical(_instance, this);
 
   /// Answers [instance] with [available] and [reduceTransparency] in place
@@ -438,17 +453,21 @@ final class CloudyGlassSupport extends ChangeNotifier
   /// Transparency says: Apple's own bars stay native and handle it themselves.
   bool get available => _available && _iOS;
 
+  static const String _probeFailed =
+      'while probing native glass support; the glass surfaces stay tonal';
+
   Future<void> _probe(Future<Object?> Function() ask) async {
     final Object? reply;
+    // An Error too: every alert awaits this probe, so a throw left in it
+    // would fail each one for the process's life.
     try {
       reply = await ask();
     } on Exception catch (error, stack) {
       if (!_current) return;
-      cloudyReport(
-        error,
-        stack,
-        'while probing native glass support; the glass surfaces stay tonal',
-      );
+      cloudyReport(error, stack, _probeFailed);
+      return;
+    } on Object catch (error, stack) {
+      _probeErred(error, stack);
       return;
     }
     if (!_current) return;
@@ -481,6 +500,24 @@ final class CloudyGlassSupport extends ChangeNotifier
     _flagPending = !_bindingExists();
     notifyListeners();
     _wire();
+  }
+
+  // A probe's Error, a bug, rethrown inside a catch the pragma marks, so a
+  // debugger stops on it as uncaught (the pragma reaches only the function
+  // holding the catch, and the routine Exception arm stays unmarked). A
+  // replaced probe's goes to the zone that started it: the process-wide
+  // report would fail whichever test runs when the reply lands.
+  @pragma('vm:notify-debugger-on-exception')
+  void _probeErred(Object error, StackTrace stack) {
+    try {
+      Error.throwWithStackTrace(error, stack);
+    } on Object catch (error, stack) {
+      if (_current) {
+        cloudyReport(error, stack, _probeFailed);
+      } else {
+        Zone.current.handleUncaughtError(error, stack);
+      }
+    }
   }
 
   // Set once the probe answered with glass, until [_wire] ran: native's

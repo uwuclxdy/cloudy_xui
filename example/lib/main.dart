@@ -1,6 +1,7 @@
 // The glass native check: a two-capsule glass host over scrolling content;
 // asked for the bars (bars.dart), the overlays (overlays.dart), the floating
-// panels (panels.dart) or the controls (controls.dart), that screen instead.
+// panels (panels.dart), the controls (controls.dart) or the alert
+// (alert.dart), that screen instead.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
 // takes the touch itself). Every count, the probe's answer and every pointer
@@ -10,6 +11,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
 import 'package:cloudy_xui_example/controls.dart';
 import 'package:cloudy_xui_example/overlays.dart';
@@ -24,6 +26,17 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   final config = barLaunchConfig();
+  if (alertWanted(config)) {
+    logAlertChannels();
+    runApp(
+      AlertApp(
+        dark: config['ALERT_THEME'] != 'light',
+        openAtLaunch: config['ALERT_OPEN'] == '1',
+        reverse: config['ALERT_REVERSE'] == '1',
+      ),
+    );
+    return;
+  }
   if (overlaysWanted(config)) {
     runApp(
       OverlaysApp(

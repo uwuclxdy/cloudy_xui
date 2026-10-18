@@ -18,6 +18,8 @@ import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -208,7 +210,8 @@ CloudyButtonColors _icon(CloudyPalette p, bool hovered) {
 
 /// The button box every `.btn` paints: the fill, the 1px edge, the r1
 /// corners, and on focus the page keyline under the ring (the web's
-/// `:focus-visible`, painted outside the box with no layout). Internal: the
+/// `:focus-visible`, painted outside the box with no layout). With [grows]
+/// the box is at least [height] and taller when its child is. Internal: the
 /// pager's page buttons wear it too.
 Widget cloudyButtonFrame({
   required CloudyPalette p,
@@ -218,6 +221,7 @@ Widget cloudyButtonFrame({
   required Widget child,
   double? width,
   EdgeInsetsGeometry? padding,
+  bool grows = false,
 }) {
   return cloudyFocusRing(
     focused: focused,
@@ -228,7 +232,8 @@ Widget cloudyButtonFrame({
     keyline: p.bg,
     child: Container(
       key: const ValueKey('cloudyButtonBody'),
-      height: height,
+      height: grows ? null : height,
+      constraints: grows ? BoxConstraints(minHeight: height) : null,
       width: width,
       padding: padding,
       decoration: BoxDecoration(
@@ -271,7 +276,28 @@ class CloudyButton extends StatefulWidget {
   }) : assert(
          label != null || (icon != null && semanticLabel != null),
          'CloudyButton: an icon-only button needs both icon and semanticLabel',
-       );
+       ),
+       _wraps = false;
+
+  @internal
+  /// A button whose [label] wraps to the lines it needs, the button growing
+  /// taller, as Apple's alert wraps a long action title; every other button
+  /// keeps one line. Internal: the drawn alert builds it.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyButton.wrapping({
+    required String this.label,
+    required this.onPressed,
+    super.key,
+    this.variant = CloudyButtonVariant.primary,
+  }) : size = CloudyButtonSize.md,
+       icon = null,
+       semanticLabel = null,
+       loading = false,
+       focusNode = null,
+       autofocus = false,
+       _wraps = true;
+
+  final bool _wraps;
 
   /// The visible label, sentence case. Null selects the icon-only form.
   final String? label;
@@ -334,6 +360,8 @@ class _CloudyButtonState extends State<CloudyButton> {
   late FocusNode _focusNode;
 
   bool get _isIconOnly => widget.label == null;
+
+  bool get _wraps => widget._wraps;
 
   // The web's coarse-pointer block: on iOS and Android every size lands on the
   // 44px floor. Reads the theme's platform (not the ambient default), so a
@@ -452,6 +480,7 @@ class _CloudyButtonState extends State<CloudyButton> {
               padding: _isIconOnly
                   ? null
                   : EdgeInsets.symmetric(horizontal: _horizontalPadding),
+              grows: _wraps,
               child: _isIconOnly
                   ? Center(
                       child: _iconOnlyContent(p, colors.label, widget.loading),
@@ -475,12 +504,25 @@ class _CloudyButtonState extends State<CloudyButton> {
                 _icon(label, 14),
                 const SizedBox(width: CloudySpace.s2),
               ],
-              Text(
-                widget.label!,
-                maxLines: 1,
-                softWrap: false,
-                style: _labelStyle.copyWith(color: label),
-              ),
+              if (_wraps)
+                Flexible(
+                  child: _WrapLabel(
+                    line: MediaQuery.textScalerOf(context)
+                        .scale(_labelStyle.fontSize! * _labelStyle.height!),
+                    child: Text(
+                      widget.label!,
+                      textAlign: TextAlign.center,
+                      style: _labelStyle.copyWith(color: label),
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  widget.label!,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: _labelStyle.copyWith(color: label),
+                ),
             ],
           ),
         ),
@@ -517,6 +559,98 @@ class _CloudyButtonState extends State<CloudyButton> {
         height: size,
         child: CloudyIcon(widget.icon!),
       ),
+    );
+  }
+}
+
+/// A wrapping label: one line sits as the single-line label does; past one
+/// line it keeps 8px off the box's top and bottom edges.
+class _WrapLabel extends SingleChildRenderObjectWidget {
+  /// Constructs the label.
+  // ignore: unnecessary_type_name_in_constructor
+  const _WrapLabel({required this.line, required super.child});
+
+  /// One line's height, scaled.
+  final double line;
+
+  @override
+  _RenderWrapLabel createRenderObject(BuildContext context) =>
+      _RenderWrapLabel(line);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWrapLabel renderObject) {
+    renderObject.line = line;
+  }
+}
+
+class _RenderWrapLabel extends RenderShiftedBox {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderWrapLabel(this._line) : super(null);
+
+  static const double _pad = CloudySpace.s2;
+
+  double _line;
+  double get line => _line;
+  set line(double value) {
+    if (value == _line) return;
+    _line = value;
+    markNeedsLayout();
+  }
+
+  // Half a line over one is a second line, whatever the rounding.
+  double _padFor(double height) => height > _line * 1.5 ? _pad : 0;
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      child?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      child?.getMaxIntrinsicWidth(height) ?? 0;
+
+  double _height(double inner) => inner + 2 * _padFor(inner);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height(child?.getMinIntrinsicHeight(width) ?? 0);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height(child?.getMaxIntrinsicHeight(width) ?? 0);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final inner = child?.getDryLayout(constraints.loosen()) ?? Size.zero;
+    return constraints.constrain(Size(inner.width, _height(inner.height)));
+  }
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final child = this.child;
+    if (child == null) return null;
+    final inner = constraints.loosen();
+    final base = child.getDryBaseline(inner, baseline);
+    return base == null
+        ? null
+        : base + _padFor(child.getDryLayout(inner).height);
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints.loosen(), parentUsesSize: true);
+    final pad = _padFor(child.size.height);
+    (child.parentData! as BoxParentData).offset = Offset(0, pad);
+    size = constraints.constrain(
+      Size(child.size.width, child.size.height + 2 * pad),
     );
   }
 }

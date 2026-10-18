@@ -89,6 +89,11 @@ class GlassNative {
   /// with no pick. Unset, the menu closes with no pick at once.
   Completer<Object?>? menuReply;
 
+  /// Native's reply to a `presentAlert`, once completed: the picked
+  /// action's index, or null when the alert closed with no pick. Unset, the
+  /// alert closes with no pick at once.
+  Completer<Object?>? alertReply;
+
   /// Thrown back at every `dismissMenu` when set.
   PlatformException? dismissMenuError;
 
@@ -122,6 +127,7 @@ class GlassNative {
             },
         },
         'presentMenu' => await menuReply?.future,
+        'presentAlert' => await alertReply?.future,
         _ => null,
       };
     });
