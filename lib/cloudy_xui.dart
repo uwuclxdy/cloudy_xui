@@ -61,7 +61,7 @@ export 'src/progress.dart' show CloudyProgress;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/scaffold.dart' show CloudyScaffold;
 export 'src/segmented.dart' show CloudySegmented;
-export 'src/select.dart' show CloudySelectTrigger;
+export 'src/select.dart' show CloudySelect, CloudySelectOption;
 export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;
 export 'src/sheet.dart' show showCloudySheet;
 export 'src/skeleton.dart' show CloudySkeleton;

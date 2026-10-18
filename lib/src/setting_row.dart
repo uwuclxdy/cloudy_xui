@@ -185,8 +185,11 @@ class CloudySettingRow extends StatefulWidget {
   final ValueChanged<bool>? onChanged;
 
   /// The control of a non-switch row: a `CloudyInput` takes the web's 160px
-  /// floor, a `CloudySelectTrigger` 200px, wrapped or not; any other control
-  /// keeps its own size. Under 768px an input or a select fills the row.
+  /// floor, a `CloudySelect` 200px (more for a longer option), wrapped or
+  /// not; any other control keeps its own size. Under 768px an input or a
+  /// drawn select fills the row. On iOS 26+ the select is Apple's button at
+  /// its own width: at the 200px slot's trailing end beside the text, under
+  /// the label at its start stacked.
   final Widget? control;
 
   /// Whether a [control] row's control can act. Off drops the hover and steps

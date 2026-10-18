@@ -918,6 +918,10 @@ void main() {
         GlassNative(tester).install();
         final node = FocusNode();
         addTearDown(node.dispose);
+        final press = FocusNode(skipTraversal: true);
+        addTearDown(press.dispose);
+        final fold = AnimationController(vsync: const TestVSync(), value: 1);
+        addTearDown(fold.dispose);
         late CloudyPalette inCard;
         await tester.pumpWidget(
           onGlass(
@@ -927,11 +931,16 @@ void main() {
                 child: Builder(
                   builder: (context) {
                     inCard = CloudyTokens.of(context).palette;
+                    // The drawn trigger itself: a CloudySelect is Apple's
+                    // wherever glass is on.
                     return CloudySelectTrigger(
                       value: 'Region',
                       onPressed: () {},
                       invalid: true,
+                      fold: fold,
+                      pressNode: press,
                       focusNode: node,
+                      onKeyEvent: (_, _) => KeyEventResult.ignored,
                     );
                   },
                 ),

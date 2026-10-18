@@ -1,6 +1,7 @@
-// The select trigger focus state (keyboard focus): the shut trigger's 1px
-// accent border plus 3px accent halo, and the invalid focus with its danger
-// halo. Focus is single-primary, so each golden holds one focused trigger.
+// The CloudySelect trigger's focus state (keyboard focus): the shut
+// trigger's 1px accent border plus 3px accent halo, and the invalid focus
+// with its danger halo. Focus is single-primary, so each golden holds one
+// focused trigger.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -10,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
 
-void _noop() {}
+void _noPick(String value) {}
 
 class _FocusedTrigger extends StatefulWidget {
   /// Constructs the auto-focused sample.
@@ -41,9 +42,12 @@ class _FocusedTriggerState extends State<_FocusedTrigger> {
 
   @override
   Widget build(BuildContext context) {
-    return CloudySelectTrigger(
+    return CloudySelect<String>(
       value: 'Production',
-      onPressed: _noop,
+      options: const [
+        CloudySelectOption(value: 'Production', label: 'Production'),
+      ],
+      onChanged: _noPick,
       invalid: widget.invalid,
       focusNode: _node,
       autofocus: true,

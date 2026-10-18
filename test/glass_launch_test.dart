@@ -215,6 +215,7 @@ void main() {
       'metrics': {
         'button': cloudyMeasuredButtonMetrics,
         'segmented': cloudyMeasuredSegmentedMetrics,
+        'select': cloudyMeasuredSelectMetrics,
       },
     });
 

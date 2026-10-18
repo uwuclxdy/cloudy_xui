@@ -1,7 +1,8 @@
-// The select trigger rest, disabled, invalid and open states, both
+// The CloudySelect trigger's rest, disabled and invalid states, both
 // brightnesses, both text scales, on the page and card grounds, under a fine
 // pointer (macOS) so the 36px ladder shows; one coarse row (iOS) renders the
-// 44px floor.
+// 44px floor. One select is open at a time, so the open state is its own
+// golden per corner, with its panel (select_panel_golden_test.dart).
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -11,13 +12,26 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
 
-void _noop() {}
+void _noPick(String value) {}
 
-Widget _bounded(Widget child) => SizedBox(width: 220, child: child);
+const List<CloudySelectOption<String>> _options = [
+  CloudySelectOption(value: 'Production', label: 'Production'),
+  CloudySelectOption(value: 'Staging', label: 'Staging'),
+];
+
+Widget _bounded({bool enabled = true, bool invalid = false}) => SizedBox(
+  width: 220,
+  child: CloudySelect<String>(
+    value: 'Production',
+    options: _options,
+    onChanged: enabled ? _noPick : null,
+    invalid: invalid,
+  ),
+);
 
 void main() {
   goldenTest(
-    'select trigger rest, disabled, invalid and open',
+    'select trigger rest, disabled and invalid',
     fileName: 'select_trigger_static',
     builder: () => GoldenTestGroup(
       columns: 6,
@@ -25,47 +39,24 @@ void main() {
         ...cloudyCorners(
           namePrefix: 'rest',
           platform: TargetPlatform.macOS,
-          childBuilder: () => _bounded(
-            const CloudySelectTrigger(value: 'Production', onPressed: _noop),
-          ),
+          childBuilder: _bounded,
         ),
         ...cloudyCorners(
           namePrefix: 'disabled',
           platform: TargetPlatform.macOS,
-          childBuilder: () => _bounded(
-            const CloudySelectTrigger(value: 'Production', onPressed: null),
-          ),
+          childBuilder: () => _bounded(enabled: false),
         ),
         ...cloudyCorners(
           namePrefix: 'invalid',
           platform: TargetPlatform.macOS,
-          childBuilder: () => _bounded(
-            const CloudySelectTrigger(
-              value: 'Production',
-              onPressed: _noop,
-              invalid: true,
-            ),
-          ),
-        ),
-        ...cloudyCorners(
-          namePrefix: 'open',
-          platform: TargetPlatform.macOS,
-          childBuilder: () => _bounded(
-            const CloudySelectTrigger(
-              value: 'Production',
-              onPressed: _noop,
-              expanded: true,
-            ),
-          ),
+          childBuilder: () => _bounded(invalid: true),
         ),
         cloudyScenario(
           name: 'coarse dark 1.0x',
           brightness: Brightness.dark,
           textScaler: TextScaler.noScaling,
           platform: TargetPlatform.iOS,
-          childBuilder: () => _bounded(
-            const CloudySelectTrigger(value: 'Production', onPressed: _noop),
-          ),
+          childBuilder: _bounded,
         ),
       ],
     ),

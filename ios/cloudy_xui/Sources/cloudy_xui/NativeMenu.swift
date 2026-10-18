@@ -72,6 +72,21 @@ func menuEntries(_ raw: Any?) -> MenuRows {
   return .rows(entries)
 }
 
+/// One row of Apple's menu: Apple draws a destructive row red, a disabled
+/// one grey with no action, and a checked one with its checkmark. Both the
+/// menu and the select build their rows here.
+func menuRow(
+  _ label: String, image: UIImage? = nil, destructive: Bool = false, enabled: Bool,
+  checked: Bool = false, pick: @escaping () -> Void
+) -> UIAction {
+  var attributes: UIMenuElement.Attributes = []
+  if destructive { attributes.insert(.destructive) }
+  if !enabled { attributes.insert(.disabled) }
+  return UIAction(title: label, image: image, attributes: attributes, state: checked ? .on : .off) {
+    _ in pick()
+  }
+}
+
 /// Presents Apple's menu for Dart, one at a time: a new present closes the
 /// one still up with no pick. Each present carries Dart's id, so an update
 /// or a dismiss naming another present changes nothing.
@@ -178,11 +193,9 @@ final class MenuPresenter {
       case .divider:
         groups.append([])
       case .row(let label, let destructive, let enabled, let icon):
-        var attributes: UIMenuElement.Attributes = []
-        if destructive { attributes.insert(.destructive) }
-        if !enabled { attributes.insert(.disabled) }
         groups[groups.count - 1].append(
-          UIAction(title: label, image: icon, attributes: attributes) { [weak source] _ in
+          menuRow(label, image: icon, destructive: destructive, enabled: enabled) {
+            [weak source] in
             source?.finish(["index": index, "version": version])
           })
       }

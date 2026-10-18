@@ -8,7 +8,8 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredButtonMetrics;
+import 'package:cloudy_xui/src/glass.dart'
+    show cloudyMeasuredButtonMetrics, cloudyMeasuredSelectMetrics;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -206,6 +207,7 @@ void main() {
           'metrics': {
             'button': cloudyMeasuredButtonMetrics,
             'segmented': {'font': 'thirteen'},
+            'select': cloudyMeasuredSelectMetrics,
           },
         }
         ..install();

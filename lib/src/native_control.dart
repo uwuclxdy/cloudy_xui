@@ -2,10 +2,12 @@
 // with Liquid Glass every control with an Apple twin is Apple's own UIKit
 // control, one per platform view of the plugin
 // (`ios/.../NativeControls.swift`). Dart sends the control as data (its kind,
-// value, range or segments, enabled state and label, its tint, the theme's
-// accent unless the kind names its own, the brightness, and what a family
-// around it adds: a tooltip's message as its hint, a menu anchor's open state)
-// at creation and in each `update`; native measures each kind's size, or for
+// value, range, segments or options, enabled state and label, its tint, the
+// theme's accent unless the kind names its own, the brightness, and what a
+// family around it adds: a tooltip's message as its hint, a menu anchor's
+// open state) at creation and in each `update`, and asks for the control's
+// own primary action (`primaryAction`: a select opening Apple's menu off its
+// button) for a key; native measures each kind's size, or for
 // a kind sized by its content the metrics that give it, at launch (the glass
 // probe's reply), and reports each user change (`changed`) or press
 // (`pressed`) and the control's own size (`size`). Each family builds its
@@ -52,8 +54,9 @@ sealed class CloudyNativeKind<T> {
   /// yet. Apple draws every control of a fixed-size kind alike, so this
   /// is the kind's size, which each view's report keeps current
   /// ([remember]); a kind whose size follows its content derives it from
-  /// [cloudyControlMetrics] instead.
-  CloudyControlSize? get measuredSize => cloudyControlSizes[name];
+  /// [cloudyControlMetrics] instead, its width rounded up to the pixel grid
+  /// of [scale], the device pixel ratio of the view the control is on.
+  CloudyControlSize? measuredSize(double scale) => cloudyControlSizes[name];
 
   /// Keeps [size], one view's own report, for the views that mount after it.
   void remember(CloudyControlSize size) => cloudyControlSizes[name] = size;
@@ -279,7 +282,7 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
   /// that font goes back in. One tier stands for all four, which UIKit
   /// draws alike.
   @override
-  CloudyControlSize? get measuredSize {
+  CloudyControlSize? measuredSize(double scale) {
     final metrics = _at(cloudyControlMetrics['button'], [size]);
     final shape = cloudyControlSize(_at(metrics, [_shape]));
     final title = this.title;
@@ -288,7 +291,10 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     final width = shape.width;
     if (font is! double || width == null) return null;
     return (
-      width: width + _titleWidth(title, font, CloudyType.w500),
+      width: _onPixelGrid(
+        width + _titleWidth(title, font, CloudyType.w500),
+        scale,
+      ),
       height: shape.height,
     );
   }
@@ -306,6 +312,12 @@ Object? _at(Object? node, List<String> keys) {
   }
   return at;
 }
+
+// [width] rounded up to the 1/[scale] pixel grid, as UIKit rounds the
+// control it draws: a box any narrower wraps the title. Within a millionth
+// of a pixel counts as on the grid.
+double _onPixelGrid(double width, double scale) =>
+    (width * scale - 1e-6).ceilToDouble() / scale;
 
 // Onest at the point size native sets the title in, at [weight]; that size
 // already carries the user's text size.
@@ -374,7 +386,7 @@ final class CloudyNativeSegmented extends CloudyNativeKind<int> {
   /// whole point, plus the padding native measured, at the height native
   /// measured.
   @override
-  CloudyControlSize? get measuredSize {
+  CloudyControlSize? measuredSize(double scale) {
     final metrics = cloudyControlMetrics['segmented'];
     final segment = cloudyControlSize(_at(metrics, ['segment']));
     final font = _at(metrics, ['font']);
@@ -393,6 +405,133 @@ final class CloudyNativeSegmented extends CloudyNativeKind<int> {
   // Each control's size follows its own titles, never a kind-wide size.
   @override
   void remember(CloudyControlSize size) {}
+}
+
+/// Apple's pop-up menu button: a `UIButton` showing the picked option's
+/// title, its menu of the options hanging off it with the picked one
+/// checked. A user's pick reports the option's index.
+final class CloudyNativeSelect extends CloudyNativeKind<int> {
+  /// Constructs the select's data.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyNativeSelect({
+    required this.options,
+    required this.optionsEnabled,
+    required this.value,
+    required this.enabled,
+    this.invalid = false,
+    this.label,
+    this.tint,
+  });
+
+  /// The options' titles, top to bottom.
+  final List<String> options;
+
+  /// Whether each option, by index, takes a pick.
+  final List<bool> optionsEnabled;
+
+  /// The index of the picked option.
+  final int value;
+
+  /// Whether the user can open the menu.
+  final bool enabled;
+
+  /// Whether the title and chevrons take [tint], the danger colour; a valid
+  /// select keeps Apple's own label colour on its glass.
+  final bool invalid;
+
+  /// The field's name VoiceOver reads, the picked title then its value;
+  /// null leaves the key out, so VoiceOver reads the title once, as the
+  /// button's own label.
+  final String? label;
+
+  @override
+  final Color? tint;
+
+  @override
+  String get name => 'select';
+
+  @override
+  Map<String, Object?> get fields => {
+    'options': options,
+    'optionsEnabled': optionsEnabled,
+    'value': value,
+    'enabled': enabled,
+    'invalid': invalid,
+    'label': ?label,
+  };
+
+  /// Only the index of an option that takes a pick: Apple greys a disabled
+  /// row, so native naming one is a bad report.
+  @override
+  int? read(Object? value) =>
+      value is int &&
+          value >= 0 &&
+          value < options.length &&
+          value < optionsEnabled.length &&
+          optionsEnabled[value]
+      ? value
+      : null;
+
+  /// Each option's title with whether it takes a pick, compared item by
+  /// item.
+  @override
+  Object? get valueDomain => [
+    for (final (i, title) in options.indexed)
+      (title, i < optionsEnabled.length && optionsEnabled[i]),
+  ];
+
+  @override
+  bool get valuesFollowDomain => true;
+
+  @override
+  bool get sizedByContent => true;
+
+  // Apple's pop-up button is as wide as the picked title.
+  @override
+  Object? get sizeKey =>
+      value >= 0 && value < options.length ? options[value] : null;
+
+  // A tap reaches the button once nothing else wants it; a drag starting on
+  // it scrolls whatever it sits in.
+  @override
+  Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
+
+  /// Native measured a pop-up button with its title's own width taken out,
+  /// and the title's font: the picked title's width in that font goes back
+  /// in.
+  @override
+  CloudyControlSize? measuredSize(double scale) {
+    final metrics = cloudyControlMetrics['select'];
+    final shape = cloudyControlSize(_at(metrics, ['title']));
+    final font = _at(metrics, ['font']);
+    final width = shape?.width;
+    final title = sizeKey;
+    if (shape == null || width == null || font is! double || title is! String) {
+      return null;
+    }
+    return (
+      width: _onPixelGrid(
+        width + _titleWidth(title, font, CloudyType.w400),
+        scale,
+      ),
+      height: shape.height,
+    );
+  }
+
+  // Each select's size follows its own picked title, never a kind-wide size.
+  @override
+  void remember(CloudyControlSize size) {}
+}
+
+/// Lets the family holding a native control ask the control's view to run
+/// its own primary action (a select opening Apple's menu off its button).
+/// Internal.
+final class CloudyNativePrimaryAction {
+  bool Function()? _run;
+
+  /// Runs the control's primary action; false, running nothing, while no
+  /// view is live.
+  bool run() => _run?.call() ?? false;
 }
 
 /// Builds a family's native path where Apple's controls render
@@ -449,6 +588,7 @@ class CloudyNativeControl<T> extends StatefulWidget {
     super.key,
     this.onPressed,
     this.focused = false,
+    this.primaryAction,
   });
 
   /// What the control shows.
@@ -463,6 +603,10 @@ class CloudyNativeControl<T> extends StatefulWidget {
   /// Whether the family holding the control has keyboard focus.
   final bool focused;
 
+  /// The family's hold on the control's primary action, bound while the
+  /// control is mounted.
+  final CloudyNativePrimaryAction? primaryAction;
+
   @override
   State<CloudyNativeControl<T>> createState() => _CloudyNativeControlState<T>();
 }
@@ -475,6 +619,10 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   Map<String, Object?> _wanted = const {};
   Map<String, Object?> _shown = const {};
   CloudyControlSize? _size;
+  // Whether [_size] is Dart's estimate rather than native's report, and the
+  // device pixel ratio of the view it was derived for.
+  bool _derived = false;
+  double _scale = 1;
   // Holds the app's first frame until this view reports its size, when
   // native measured none for its kind at launch, so the first frame never
   // lays the control out at 0x0.
@@ -493,41 +641,97 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   List<CloudyNativeChildren> _counted = const [];
 
   @override
+  void initState() {
+    super.initState();
+    widget.primaryAction?._run = _runPrimaryAction;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _additions = CloudyMergedAdditions.of(context);
     _counted = cloudyRecount(context, _counted);
+    // The view's own screen (MediaQuery follows the view's metrics; View.of
+    // notifies only when the view itself changes).
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final moved = scale != _scale;
+    _scale = scale;
     if (_createdWith == null) {
-      _size = widget.kind.measuredSize;
+      _derive();
       if (_size == null &&
           !widget.kind.sizedByContent &&
           !WidgetsBinding.instance.firstFrameRasterized) {
         _hold = CloudyFirstFrameHold();
       }
+    } else if (moved && _derived) {
+      // An estimate for the old screen's grid; native's own report stays.
+      _derive();
     }
     _want();
+  }
+
+  // Lays the view out at what its content measures to, until native
+  // reports; with nothing measured it keeps what it had.
+  void _derive() {
+    final measured = widget.kind.measuredSize(_scale);
+    if (measured == null) return;
+    _size = measured;
+    _derived = true;
   }
 
   @override
   void didUpdateWidget(CloudyNativeControl<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.primaryAction != widget.primaryAction) {
+      _unbind(oldWidget.primaryAction);
+      widget.primaryAction?._run = _runPrimaryAction;
+    }
     // New content lays out at what it measures to on this frame; native's
     // report after the update then lands on what UIKit drew. A change that
-    // cannot move the size keeps native's own.
-    if (!_equal(oldWidget.kind.sizeKey, widget.kind.sizeKey)) {
-      _size = widget.kind.measuredSize ?? _size;
+    // cannot move the size keeps native's own, as does content native
+    // already shows (a pick on Apple's select retitles it): no update goes,
+    // so its report, sent or on its way, is the last.
+    if (!_equal(oldWidget.kind.sizeKey, widget.kind.sizeKey) &&
+        !_nativeShows(widget.kind.fields)) {
+      _derive();
     }
     _want();
   }
 
+  bool _nativeShows(Map<String, Object?> fields) => fields.entries.every(
+    (e) => _shown.containsKey(e.key) && _equal(e.value, _shown[e.key]),
+  );
+
   @override
   void dispose() {
+    _unbind(widget.primaryAction);
     _hold?.release();
     for (final family in _counted) {
       family.remove();
     }
     _channel?.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _unbind(CloudyNativePrimaryAction? action) {
+    if (action != null && action._run == _runPrimaryAction) action._run = null;
+  }
+
+  bool _runPrimaryAction() {
+    final channel = _channel;
+    if (channel == null) return false;
+    unawaited(
+      channel
+          .invokeMethod<void>('primaryAction')
+          .catchError(
+            (Object error, StackTrace stack) => cloudyReport(
+              error,
+              stack,
+              "while running the native ${widget.kind.name}'s primary action",
+            ),
+          ),
+    );
+    return true;
   }
 
   void _want() {
@@ -633,8 +837,16 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
         widget.kind.remember(size);
         _hold?.release();
         _hold = null;
+        _derived = false;
         if (_size != size && mounted) setState(() => _size = size);
       case ('changed' || 'size' || 'pressed', _):
+        // Native already shows the change it reported (Apple's select
+        // retitled itself), so a refused one sends it back to what the app
+        // holds.
+        if (call.method == 'changed') {
+          _shown = const {};
+          _sync();
+        }
         final error = ArgumentError.value(
           call.arguments,
           call.method,

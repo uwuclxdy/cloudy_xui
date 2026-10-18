@@ -22,7 +22,19 @@ const _semantics = '$_label\n$_desc';
 
 void _noop(bool value) {}
 
-void _noTap() {}
+void _noPick(String value) {}
+
+/// A select of [sampleRegions] picking [value], as a row's control.
+CloudySelect<String> _select({
+  String value = 'eu-west-2',
+  ValueChanged<String>? onChanged = _noPick,
+}) => CloudySelect<String>(
+  value: value,
+  options: sampleRegions,
+  onChanged: onChanged,
+);
+
+final Finder _selectBox = find.byType(CloudySelect<String>);
 
 class _WrappedInput extends StatelessWidget {
   /// Constructs an app widget that wraps the input.
@@ -194,13 +206,7 @@ void main() {
           rows: [
             _toggleRow(),
             _toggleRow(onChanged: null),
-            const CloudySettingRow(
-              label: 'Region',
-              control: CloudySelectTrigger(
-                value: 'eu-west-2',
-                onPressed: _noTap,
-              ),
-            ),
+            CloudySettingRow(label: 'Region', control: _select()),
           ],
         ),
       ),
@@ -235,11 +241,11 @@ void main() {
         CloudySettingsCard(
           rows: [
             _toggleRow(onChanged: null),
-            const CloudySettingRow(
+            CloudySettingRow(
               label: 'Limit',
               description: 'Hard cap.',
               enabled: false,
-              control: CloudySelectTrigger(value: '12', onPressed: null),
+              control: _select(onChanged: null),
             ),
           ],
         ),
@@ -288,7 +294,7 @@ void main() {
 
   testWidgets('a control row is no target: a tap on its text does nothing and '
       'the control takes its own', (tester) async {
-    var taps = 0;
+    const panel = ValueKey<String>('cloudySelectMenu');
     await tester.pumpWidget(
       _app(
         CloudySettingsCard(
@@ -296,10 +302,7 @@ void main() {
             CloudySettingRow(
               label: 'Region',
               description: 'Where new services deploy.',
-              control: CloudySelectTrigger(
-                value: 'eu-west-2',
-                onPressed: () => taps++,
-              ),
+              control: _select(),
             ),
           ],
         ),
@@ -307,9 +310,11 @@ void main() {
     );
     await tester.tap(find.text('Region'));
     await tester.tap(find.text('Where new services deploy.'));
-    expect(taps, 0);
-    await tester.tap(find.byType(CloudySelectTrigger));
-    expect(taps, 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(panel), findsNothing);
+    await tester.tap(_selectBox);
+    await tester.pumpAndSettle();
+    expect(find.byKey(panel), findsOneWidget);
   });
 
   testWidgets('Space and Enter flip a focused toggle row', (tester) async {
@@ -343,19 +348,13 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         _app(
-          const CloudySettingsCard(
+          CloudySettingsCard(
             rows: [
-              CloudySettingRow(
+              const CloudySettingRow(
                 label: 'Limit',
                 control: CloudyInput(semanticLabel: 'Limit'),
               ),
-              CloudySettingRow(
-                label: 'Region',
-                control: CloudySelectTrigger(
-                  value: 'eu-west-2',
-                  onPressed: _noTap,
-                ),
-              ),
+              CloudySettingRow(label: 'Region', control: _select()),
             ],
           ),
         ),
@@ -380,20 +379,42 @@ void main() {
     expect(tester.getSize(find.byType(CloudyInput)).width, 160);
   });
 
-  testWidgets('outside a setting row an input and a select keep their parent '
-      'width', (tester) async {
+  testWidgets('outside a setting row an input keeps its parent width, and a '
+      'select the width its parent hands it', (tester) async {
     await tester.pumpWidget(
       _app(
-        const Column(
+        Column(
           children: [
-            CloudyInput(semanticLabel: 'Limit'),
-            CloudySelectTrigger(value: 'eu-west-2', onPressed: _noTap),
+            const CloudyInput(semanticLabel: 'Limit'),
+            _select(),
+            SizedBox(width: 480, child: _select()),
+            // Each label in the trigger's value face, under the same default
+            // text style, as the oracle for the floor.
+            for (final option in sampleRegions)
+              Text(
+                option.label,
+                key: ValueKey(('oracle', option.label)),
+                style: CloudyType.base.copyWith(height: 1.4),
+              ),
           ],
         ),
       ),
     );
     expect(tester.getSize(find.byType(CloudyInput)).width, 480);
-    expect(tester.getSize(find.byType(CloudySelectTrigger)).width, 480);
+    // Loose, the select takes its own floor: its widest option, rounded up
+    // to a whole pixel, plus the trigger's 12px text inset, 8px gap, 14px
+    // caret and 10px right inset.
+    var widest = 0.0;
+    for (final option in sampleRegions) {
+      final oracle = find.byKey(ValueKey(('oracle', option.label)));
+      final width = tester.getSize(oracle).width;
+      if (width > widest) widest = width;
+    }
+    expect(
+      tester.getSize(_selectBox.at(0)).width,
+      widest.ceilToDouble() + 12 + 8 + 14 + 10,
+    );
+    expect(tester.getSize(_selectBox.at(1)).width, 480);
   });
 
   testWidgets('under 768px the row stacks label, description and control 12px '
@@ -413,13 +434,7 @@ void main() {
               control: CloudyInput(semanticLabel: 'Limit'),
             ),
             _toggleRow(),
-            const CloudySettingRow(
-              label: 'Region',
-              control: CloudySelectTrigger(
-                value: 'eu-west-2',
-                onPressed: _noTap,
-              ),
-            ),
+            CloudySettingRow(label: 'Region', control: _select()),
           ],
         ),
       ),
@@ -434,10 +449,7 @@ void main() {
     expect(slot.left - row.left, 20);
     expect(slot.width, row.width - 40);
     expect(tester.getSize(find.byType(CloudyInput)).width, row.width - 40);
-    expect(
-      tester.getSize(find.byType(CloudySelectTrigger)).width,
-      row.width - 40,
-    );
+    expect(tester.getSize(_selectBox).width, row.width - 40);
 
     final toggleRow = tester.getRect(_row.at(1));
     final toggleSlot = tester.getRect(_slot.at(1));
@@ -544,11 +556,7 @@ void main() {
         44,
         reason: reason,
       );
-      expect(
-        tester.getSize(find.byType(CloudySelectTrigger)).height,
-        44,
-        reason: reason,
-      );
+      expect(tester.getSize(_selectBox).height, 44, reason: reason);
       await expectLater(
         tester,
         meetsGuideline(androidTapTargetGuideline),

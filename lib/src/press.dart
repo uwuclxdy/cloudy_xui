@@ -45,6 +45,7 @@ class CloudyPress extends StatefulWidget {
     required this.semanticLabel,
     required this.builder,
     super.key,
+    this.semanticValue,
     this.autofocus = false,
     this.squash = true,
     this.button = true,
@@ -77,6 +78,10 @@ class CloudyPress extends StatefulWidget {
 
   /// The label the semantics node announces.
   final String semanticLabel;
+
+  /// The value the semantics node announces after its label (a select's
+  /// picked option); null announces none.
+  final String? semanticValue;
 
   /// Builds the visual from the current pointer/focus state.
   final CloudyPressBuilder builder;
@@ -256,6 +261,7 @@ class _CloudyPressState extends State<CloudyPress> {
           inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
           enabled: _enabled,
           label: widget.semanticLabel,
+          value: widget.semanticValue,
           // The tap action: screen readers activate the control through it, and
           // the tap-target guideline only measures nodes that expose one.
           onTap: _enabled ? () => widget.onPressed?.call() : null,

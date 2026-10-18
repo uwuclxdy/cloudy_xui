@@ -1,0 +1,382 @@
+// CloudySelect (cloudy's rulings 2026-10-15): one whole select taking typed
+// options. On iOS with Liquid Glass it is Apple's menu button, a `select` kind
+// in a `cloudy_xui/control` platform view fed the options as data; everywhere
+// else it is the package's trigger over the ported web `.select-menu` panel.
+// The value is always one of the options; `onChanged: null` disables it.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/glass_native.dart';
+
+enum _Env { production, staging, development, local }
+
+const List<CloudySelectOption<_Env>> _options = [
+  CloudySelectOption(value: _Env.production, label: 'Production'),
+  CloudySelectOption(value: _Env.staging, label: 'Staging'),
+  CloudySelectOption(
+    value: _Env.development,
+    label: 'Development',
+    enabled: false,
+  ),
+  CloudySelectOption(value: _Env.local, label: 'Local'),
+];
+
+const _control = 'cloudy_xui/control';
+const _panel = ValueKey<String>('cloudySelectMenu');
+
+final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
+const _drawn = TargetPlatformVariant({
+  TargetPlatform.android,
+  TargetPlatform.macOS,
+});
+
+Widget _select({
+  required ValueChanged<_Env>? onChanged,
+  _Env value = _Env.production,
+  List<CloudySelectOption<_Env>> options = _options,
+  bool invalid = false,
+  FocusNode? focusNode,
+  bool autofocus = false,
+  Brightness brightness = Brightness.dark,
+}) => MaterialApp(
+  theme: buildCloudyTheme(brightness: brightness),
+  home: Scaffold(
+    body: Center(
+      child: CloudySelect<_Env>(
+        value: value,
+        options: options,
+        onChanged: onChanged,
+        invalid: invalid,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        semanticLabel: 'Environment',
+      ),
+    ),
+  ),
+);
+
+Finder _row(String label) =>
+    find.descendant(of: find.byKey(_panel), matching: find.text(label));
+
+/// Every `cloudy_xui/control` view Dart asked the platform to create.
+int _created(GlassNative native) => native.viewCalls
+    .where(
+      (c) =>
+          c.method == 'create' &&
+          (c.arguments as Map<Object?, Object?>)['viewType'] == _control,
+    )
+    .length;
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(CloudyGlassSupport.debugReset);
+  tearDown(CloudyGlassSupport.debugReset);
+
+  group('drawn', () {
+    testWidgets(
+      'the trigger shows the picked label and no panel until opened',
+      (tester) async {
+        await tester.pumpWidget(_select(onChanged: (_) {}));
+        await tester.pumpAndSettle();
+        expect(find.text('Production'), findsOneWidget);
+        expect(find.text('Staging'), findsNothing);
+        expect(find.byKey(_panel), findsNothing);
+        expect(find.byType(UiKitView), findsNothing);
+      },
+      variant: _drawn,
+    );
+
+    testWidgets('a tap opens every option, the picked one selected', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Production'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_panel), findsOneWidget);
+      for (final option in _options) {
+        expect(_row(option.label), findsOneWidget);
+      }
+      expect(
+        tester.getSemantics(_row('Production')),
+        isSemantics(isSelected: true),
+      );
+      expect(
+        tester.getSemantics(_row('Staging')),
+        isSemantics(isSelected: false),
+      );
+      semantics.dispose();
+    }, variant: _drawn);
+
+    testWidgets('a tap on an option hears its value once and closes', (
+      tester,
+    ) async {
+      final heard = <_Env>[];
+      await tester.pumpWidget(_select(onChanged: heard.add));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Production'));
+      await tester.pumpAndSettle();
+      await tester.tap(_row('Staging'));
+      await tester.pumpAndSettle();
+      expect(heard, [_Env.staging]);
+      expect(find.byKey(_panel), findsNothing);
+    }, variant: _drawn);
+
+    testWidgets('a disabled option takes no pick', (tester) async {
+      final heard = <_Env>[];
+      await tester.pumpWidget(_select(onChanged: heard.add));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Production'));
+      await tester.pumpAndSettle();
+      await tester.tap(_row('Development'));
+      await tester.pumpAndSettle();
+      expect(heard, isEmpty);
+    }, variant: _drawn);
+
+    testWidgets('onChanged null disables the select', (tester) async {
+      await tester.pumpWidget(_select(onChanged: null));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Production'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(_panel), findsNothing);
+    }, variant: _drawn);
+
+    testWidgets(
+      'ArrowDown opens on the picked row, arrows skip a disabled row, Enter '
+      'picks and focus stays on the trigger',
+      (tester) async {
+        final focus = FocusNode();
+        addTearDown(focus.dispose);
+        final heard = <_Env>[];
+        await tester.pumpWidget(
+          _select(onChanged: heard.add, focusNode: focus, autofocus: true),
+        );
+        await tester.pumpAndSettle();
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(find.byKey(_panel), findsOneWidget);
+        expect(heard, isEmpty);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, LogicalKeyboardKey.enter);
+        expect(heard, [_Env.local]);
+        expect(find.byKey(_panel), findsNothing);
+        expect(focus.hasPrimaryFocus, isTrue);
+      },
+      variant: _drawn,
+    );
+
+    testWidgets('arrows wrap, Home and End jump', (tester) async {
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final heard = <_Env>[];
+      await tester.pumpWidget(
+        _select(onChanged: heard.add, focusNode: focus, autofocus: true),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.enter);
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(heard, [_Env.local]);
+      await _key(tester, LogicalKeyboardKey.space);
+      await _key(tester, LogicalKeyboardKey.end);
+      await _key(tester, LogicalKeyboardKey.home);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.space);
+      expect(heard, [_Env.local, _Env.staging]);
+    }, variant: _drawn);
+
+    testWidgets('Escape closes with no pick and focus stays on the trigger', (
+      tester,
+    ) async {
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final heard = <_Env>[];
+      await tester.pumpWidget(
+        _select(onChanged: heard.add, focusNode: focus, autofocus: true),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.space);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(heard, isEmpty);
+      expect(find.byKey(_panel), findsNothing);
+      expect(focus.hasPrimaryFocus, isTrue);
+    }, variant: _drawn);
+
+    testWidgets('the select is as wide as its longest option, whatever is '
+        'picked', (tester) async {
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      final long = tester.getSize(find.byType(CloudySelect<_Env>)).width;
+      await tester.pumpWidget(_select(onChanged: (_) {}, value: _Env.local));
+      await tester.pumpAndSettle();
+      final short = tester.getSize(find.byType(CloudySelect<_Env>)).width;
+      expect(short, long);
+      expect(long, lessThan(800));
+    }, variant: _drawn);
+  });
+
+  group('native', () {
+    testWidgets("iOS with Liquid Glass: Apple's menu button, fed the options", (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+      final params = native.bar(_control);
+      expect(params, containsPair('kind', 'select'));
+      expect(
+        params,
+        containsPair('options', [
+          'Production',
+          'Staging',
+          'Development',
+          'Local',
+        ]),
+      );
+      expect(params, containsPair('optionsEnabled', [true, true, false, true]));
+      expect(params, containsPair('value', 0));
+      expect(params, containsPair('enabled', true));
+      expect(params, containsPair('label', 'Environment'));
+      expect(find.text('Production'), findsNothing);
+      expect(find.byKey(_panel), findsNothing);
+    }, variant: _iOS);
+
+    testWidgets(
+      'the native select lays out at a real size on its first frame',
+      (tester) async {
+        GlassNative(tester).install();
+        await tester.pumpWidget(_select(onChanged: (_) {}));
+        await tester.pumpAndSettle();
+        final size = tester.getSize(find.byType(UiKitView));
+        expect(size.width, greaterThan(0));
+        expect(size.height, greaterThan(0));
+      },
+      variant: _iOS,
+    );
+
+    testWidgets("a pick on Apple's menu hears its value once", (tester) async {
+      final native = GlassNative(tester)..install();
+      final heard = <_Env>[];
+      await tester.pumpWidget(_select(onChanged: heard.add));
+      await tester.pumpAndSettle();
+      await native.barEvent(_control, 'changed', {'value': 3});
+      await tester.pump();
+      expect(heard, [_Env.local]);
+    }, variant: _iOS);
+
+    testWidgets(
+      'a pick naming a disabled or missing option is reported, never heard',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        final heard = <_Env>[];
+        await tester.pumpWidget(_select(onChanged: heard.add));
+        await tester.pumpAndSettle();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        for (final bad in <Object>[2, 4, -1, '1', 1.0]) {
+          await native.barEvent(_control, 'changed', {'value': bad});
+        }
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(heard, isEmpty);
+        expect(reported, hasLength(5));
+        expect(reported.first.library, 'cloudy_xui');
+      },
+      variant: _iOS,
+    );
+
+    // Apple's glass capsule is a glass surface: danger text re-floors there,
+    // as the web's glass block does (dangerText measured 4.04:1 on the dark
+    // capsule over a card, iOS 27.0 sim, 2026-10-18).
+    testWidgets("invalid tints Apple's button the glass danger text", (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      final valid = native.bar(_control)['tint'];
+      await tester.pumpWidget(_select(onChanged: (_) {}, invalid: true));
+      await tester.pumpAndSettle();
+      final invalid = native.bar(_control)['tint'];
+      expect(invalid, isNot(valid));
+      expect(invalid, cloudyMocha.glassDangerText.toARGB32());
+      expect(_created(native), 1);
+    }, variant: _iOS);
+
+    testWidgets('onChanged null sends a disabled select', (tester) async {
+      final native = GlassNative(tester)..install();
+      await tester.pumpWidget(_select(onChanged: null));
+      await tester.pumpAndSettle();
+      expect(native.bar(_control), containsPair('enabled', false));
+    }, variant: _iOS);
+
+    testWidgets(
+      'a new value, new options and a theme switch reach the live view, never '
+      'a new one',
+      (tester) async {
+        final native = GlassNative(tester)..install();
+        await tester.pumpWidget(_select(onChanged: (_) {}));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(_select(onChanged: (_) {}, value: _Env.local));
+        await tester.pumpAndSettle();
+        expect(native.bar(_control), containsPair('value', 3));
+        await tester.pumpWidget(
+          _select(
+            onChanged: (_) {},
+            value: _Env.staging,
+            options: const [
+              CloudySelectOption(value: _Env.staging, label: 'Staging'),
+              CloudySelectOption(value: _Env.local, label: 'Local'),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          native.bar(_control),
+          containsPair('options', ['Staging', 'Local']),
+        );
+        expect(native.bar(_control), containsPair('value', 0));
+        await tester.pumpWidget(
+          _select(onChanged: (_) {}, brightness: Brightness.light),
+        );
+        await tester.pumpAndSettle();
+        expect(native.bar(_control), containsPair('dark', false));
+        expect(_created(native), 1);
+      },
+      variant: _iOS,
+    );
+
+    testWidgets('iOS without Liquid Glass keeps the drawn select', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)
+        ..support = {'available': false, 'reduceTransparency': false}
+        ..install();
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      expect(_created(native), 0);
+      expect(find.text('Production'), findsOneWidget);
+    }, variant: _iOS);
+
+    testWidgets('Reduce Transparency on keeps the native select', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)
+        ..support = {'available': true, 'reduceTransparency': true}
+        ..install();
+      await tester.pumpWidget(_select(onChanged: (_) {}));
+      await tester.pumpAndSettle();
+      expect(_created(native), 1);
+    }, variant: _iOS);
+  });
+}

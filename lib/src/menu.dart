@@ -1035,13 +1035,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final scaler = MediaQuery.textScalerOf(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final platform = Theme.of(context).platform;
-    final coarse =
-        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final enabled = item.onPressed != null;
-    final icon = item.icon;
     return CloudyPress(
       key: ValueKey('cloudyMenuRow:${item.label}'),
       onPressed: enabled ? () => scope.menu._activate(item) : null,
@@ -1073,45 +1067,89 @@ class _Row extends StatelessWidget {
               // `.popover-menu .menu-item:focus-visible { outline-offset:
               // -2px; box-shadow: none }`: inside the row, no keyline.
               offset: -2,
-              child: AnimatedContainer(
-                duration: reduce ? Duration.zero : CloudyMotion.tint,
-                curve: CloudyMotion.standard,
-                constraints: BoxConstraints(
-                  minHeight: coarse ? CloudyControls.minTarget : 0,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 8,
-                  horizontal: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: CloudyRadii.all,
-                ),
-                child: Row(
-                  spacing: CloudySpace.s3,
-                  children: [
-                    if (icon != null)
-                      IconTheme(
-                        data: IconThemeData(color: label),
-                        child: CloudyIcon(icon, size: CloudyIconSize.sm),
-                      ),
-                    Flexible(
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: CloudyType.scaled(
-                          CloudyType.base,
-                          scaler,
-                        ).copyWith(color: label),
-                      ),
-                    ),
-                  ],
-                ),
+              child: CloudyMenuRowFace(
+                label: item.label,
+                icon: item.icon,
+                fill: fill,
+                color: label,
               ),
             );
           },
+    );
+  }
+}
+
+/// A `.menu-item`'s face, the menu's rows and the select's options alike:
+/// the --r-1 band in [fill] (none when null) under the 14px [label] and its
+/// optional 14px [icon] in [color], 8px of padding above and below and
+/// [inline] beside, 44 tall on a coarse pointer, its colours easing on the
+/// tint clock. Internal.
+class CloudyMenuRowFace extends StatelessWidget {
+  /// Constructs a row's face.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenuRowFace({
+    required this.label,
+    required this.fill,
+    required this.color,
+    super.key,
+    this.icon,
+    this.inline = 10,
+  });
+
+  /// The row's label.
+  final String label;
+
+  /// The band behind the row; null paints none.
+  final Color? fill;
+
+  /// The label's and the glyph's colour.
+  final Color color;
+
+  /// The leading glyph.
+  final CloudyIcons? icon;
+
+  /// The padding beside the label: the menu's 10, a select's 7 (beside the
+  /// panel's 1px edge and 4px gutter).
+  final double inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final platform = Theme.of(context).platform;
+    final coarse =
+        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    final icon = this.icon;
+    return AnimatedContainer(
+      duration: reduce ? Duration.zero : CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      constraints: BoxConstraints(
+        minHeight: coarse ? CloudyControls.minTarget : 0,
+      ),
+      padding: EdgeInsets.symmetric(vertical: 8, horizontal: inline),
+      decoration: BoxDecoration(color: fill, borderRadius: CloudyRadii.all),
+      child: Row(
+        spacing: CloudySpace.s3,
+        children: [
+          if (icon != null)
+            IconTheme(
+              data: IconThemeData(color: color),
+              child: CloudyIcon(icon, size: CloudyIconSize.sm),
+            ),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: CloudyType.scaled(
+                CloudyType.base,
+                scaler,
+              ).copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -8,7 +8,14 @@ import 'input_samples.dart';
 
 void _noop(bool value) {}
 
-void _noTap() {}
+void _noPick(String value) {}
+
+/// The regions a sample select offers.
+const List<CloudySelectOption<String>> sampleRegions = [
+  CloudySelectOption(value: 'eu-west-2', label: 'eu-west-2'),
+  CloudySelectOption(value: 'us-east-1', label: 'us-east-1'),
+  CloudySelectOption(value: 'ap-south-1', label: 'ap-south-1'),
+];
 
 /// The four-row settings card.
 Widget settingRowsSample({FocusNode? focusNode, bool autofocus = false}) {
@@ -32,7 +39,11 @@ Widget settingRowsSample({FocusNode? focusNode, bool autofocus = false}) {
         const CloudySettingRow(
           label: 'Default region',
           description: 'Where new services deploy.',
-          control: CloudySelectTrigger(value: 'eu-west-2', onPressed: _noTap),
+          control: CloudySelect<String>(
+            value: 'eu-west-2',
+            options: sampleRegions,
+            onChanged: _noPick,
+          ),
         ),
         const CloudySettingRow(
           label: 'Telemetry',

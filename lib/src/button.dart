@@ -791,7 +791,7 @@ class _AppleButtonState extends State<_AppleButton> {
     final Widget child;
     if (kind.icon != null && kind.glyph == null) {
       // The glyph renders first; the box already holds the button's size.
-      final size = kind.measuredSize;
+      final size = kind.measuredSize(MediaQuery.devicePixelRatioOf(context));
       child = SizedBox(width: size?.width ?? 0, height: size?.height ?? 0);
     } else {
       _live = true;

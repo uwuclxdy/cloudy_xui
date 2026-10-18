@@ -1,6 +1,6 @@
-// The select trigger hover state (fine pointer). A mouse is single-pointer, so
-// each golden holds one hovered trigger; the corner (brightness x text scale)
-// is part of the file name.
+// The CloudySelect trigger's hover state (fine pointer). A mouse is
+// single-pointer, so each golden holds one hovered trigger; the corner
+// (brightness x text scale) is part of the file name.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/button_samples.dart' show hoverAll;
 import 'helpers/golden_harness.dart';
 
-void _noop() {}
+void _noPick(String value) {}
 
 // The caret's colour fades on the tint clock: capture it settled, never on
 // the frame the fade starts.
@@ -28,7 +28,7 @@ void main() {
       goldenTest(
         'select trigger hover ${brightness.name} $scaleLabel',
         fileName: 'select_trigger_hover_${brightness.name}_$scaleLabel',
-        whilePerforming: _hoverSettled(find.byType(CloudySelectTrigger)),
+        whilePerforming: _hoverSettled(find.byType(CloudySelect<String>)),
         builder: () => GoldenTestGroup(
           children: [
             cloudyScenario(
@@ -39,9 +39,15 @@ void main() {
               singleGround: true,
               childBuilder: () => const SizedBox(
                 width: 220,
-                child: CloudySelectTrigger(
+                child: CloudySelect<String>(
                   value: 'Production',
-                  onPressed: _noop,
+                  options: [
+                    CloudySelectOption(
+                      value: 'Production',
+                      label: 'Production',
+                    ),
+                  ],
+                  onChanged: _noPick,
                 ),
               ),
             ),

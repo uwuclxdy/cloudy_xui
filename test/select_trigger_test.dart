@@ -1,6 +1,7 @@
-// CloudySelectTrigger behaviour pins: the closed/open costumes, the five
-// states, the caret turn and geometry, the fold windows, the height ladder and
-// the semantics. Exact colours live in select_trigger_colors_test.dart.
+// The CloudySelect trigger's behaviour pins: the closed/open costumes, the
+// five states, the caret turn and geometry, the fold windows, the height
+// ladder and the semantics. Exact colours live in
+// select_trigger_colors_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/select.dart';
@@ -27,6 +28,42 @@ Widget _appPlatform(TargetPlatform platform, Widget child) {
 
 Finder _box() => find.byKey(const ValueKey('cloudySelectTriggerBox'));
 
+final Finder _select = find.byType(CloudySelect<String>);
+
+const _panel = ValueKey<String>('cloudySelectMenu');
+
+const List<CloudySelectOption<String>> _options = [
+  CloudySelectOption(value: 'Production', label: 'Production'),
+  CloudySelectOption(value: 'Staging', label: 'Staging'),
+  CloudySelectOption(value: 'A', label: 'A'),
+];
+
+void _noPick(String value) {}
+
+/// A select over [_options] picking [value].
+CloudySelect<String> _sel({
+  String value = 'Production',
+  ValueChanged<String>? onChanged = _noPick,
+  bool invalid = false,
+  FocusNode? focusNode,
+  bool autofocus = false,
+  String? semanticLabel,
+}) => CloudySelect<String>(
+  value: value,
+  options: _options,
+  onChanged: onChanged,
+  invalid: invalid,
+  focusNode: focusNode,
+  autofocus: autofocus,
+  semanticLabel: semanticLabel,
+);
+
+/// Opens the select with a tap and settles the fold.
+Future<void> _open(WidgetTester tester) async {
+  await tester.tap(_box());
+  await tester.pumpAndSettle();
+}
+
 CloudySelectBorderPainter _painter(WidgetTester tester) =>
     tester
             .widget<CustomPaint>(
@@ -43,17 +80,13 @@ Color _fill(WidgetTester tester) => _decoration(tester).color!;
 
 Border _border(WidgetTester tester) => _painter(tester).sides;
 
-void _noop() {}
-
 void main() {
   testWidgets("the caret is the sprite's chevron-down in a 14px box", (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(const CloudySelectTrigger(value: 'Production', onPressed: _noop)),
-    );
+    await tester.pumpWidget(_app(_sel()));
     final caret = find.descendant(
-      of: find.byType(CloudySelectTrigger),
+      of: _select,
       matching: find.byType(CloudyIcon),
     );
     expect(tester.widget<CloudyIcon>(caret).icon, CloudyIcons.chevronDown);
@@ -78,13 +111,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        const SizedBox(
-          width: 220,
-          child: CloudySelectTrigger(value: 'Production', onPressed: _noop),
-        ),
-      ),
+      _appPlatform(TargetPlatform.macOS, SizedBox(width: 220, child: _sel())),
     );
     // The outline is stroked on the same rounded rect the box fills, so the
     // corners carry the line (a per-side border clipped to a radius drops
@@ -100,9 +127,7 @@ void main() {
   });
 
   testWidgets('the value renders 14px 400 at 1.4, truncated', (tester) async {
-    await tester.pumpWidget(
-      _app(const CloudySelectTrigger(value: 'Production', onPressed: _noop)),
-    );
+    await tester.pumpWidget(_app(_sel()));
     final text = tester.widget<Text>(find.text('Production'));
     expect(text.style!.fontSize, 14);
     expect(text.style!.fontWeight, CloudyType.w400);
@@ -115,9 +140,7 @@ void main() {
   testWidgets('rest is well, one rounded line border, no halo, a text4 caret', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(const CloudySelectTrigger(value: 'Production', onPressed: _noop)),
-    );
+    await tester.pumpWidget(_app(_sel()));
     expect(_fill(tester), cloudyMocha.well);
     final border = _border(tester);
     expect(border.top.color, cloudyMocha.line);
@@ -125,10 +148,7 @@ void main() {
     expect(_decoration(tester).borderRadius, CloudyRadii.all);
     expect(_decoration(tester).boxShadow, isNull);
     final caret = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudySelectTrigger),
-        matching: find.byType(IconTheme),
-      ),
+      find.descendant(of: _select, matching: find.byType(IconTheme)),
     );
     expect(caret.data.color, cloudyMocha.text4);
   });
@@ -136,21 +156,16 @@ void main() {
   testWidgets('hover steps the edge to surface3 and the caret to text3', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(const CloudySelectTrigger(value: 'Production', onPressed: _noop)),
-    );
+    await tester.pumpWidget(_app(_sel()));
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
-    await gesture.moveTo(tester.getCenter(find.byType(CloudySelectTrigger)));
+    await gesture.moveTo(tester.getCenter(_select));
     await tester.pump();
     expect(_border(tester).top.color, cloudyMocha.surface3);
     // The caret fades on the tint clock; read it settled.
     await tester.pump(CloudyMotion.tint);
     final caret = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudySelectTrigger),
-        matching: find.byType(IconTheme),
-      ),
+      find.descendant(of: _select, matching: find.byType(IconTheme)),
     );
     expect(caret.data.color, cloudyMocha.text3);
     await gesture.removePointer();
@@ -162,15 +177,7 @@ void main() {
   ) async {
     final node = FocusNode();
     addTearDown(node.dispose);
-    await tester.pumpWidget(
-      _app(
-        CloudySelectTrigger(
-          value: 'Production',
-          onPressed: _noop,
-          focusNode: node,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel(focusNode: node)));
     node.requestFocus();
     await tester.pump();
     expect(_border(tester).top.color, cloudyMocha.accent);
@@ -184,16 +191,7 @@ void main() {
   ) async {
     final node = FocusNode();
     addTearDown(node.dispose);
-    await tester.pumpWidget(
-      _app(
-        CloudySelectTrigger(
-          value: 'Production',
-          onPressed: _noop,
-          invalid: true,
-          focusNode: node,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel(invalid: true, focusNode: node)));
     expect(_border(tester).top.color, cloudyMocha.danger);
     node.requestFocus();
     await tester.pump();
@@ -207,16 +205,11 @@ void main() {
   testWidgets('disabled dims the value and caret, keeps well and line', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(const CloudySelectTrigger(value: 'Production', onPressed: null)),
-    );
+    await tester.pumpWidget(_app(_sel(onChanged: null)));
     final text = tester.widget<Text>(find.text('Production'));
     expect(text.style!.color, cloudyMocha.textDisabled);
     final caret = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudySelectTrigger),
-        matching: find.byType(IconTheme),
-      ),
+      find.descendant(of: _select, matching: find.byType(IconTheme)),
     );
     expect(caret.data.color, cloudyMocha.textDisabled);
     expect(_fill(tester), cloudyMocha.well);
@@ -227,15 +220,9 @@ void main() {
   testWidgets('open lifts the fill and outlines three sides over a line seam', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudySelectTrigger(
-          value: 'Production',
-          onPressed: _noop,
-          expanded: true,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel()));
+    await _open(tester);
+    expect(find.byKey(_panel), findsOneWidget);
     expect(_fill(tester), cloudyMocha.surface1);
     final border = _border(tester);
     expect(border.top.color, cloudyMocha.accent);
@@ -253,32 +240,16 @@ void main() {
   });
 
   testWidgets('open invalid outlines in danger', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudySelectTrigger(
-          value: 'Production',
-          onPressed: _noop,
-          expanded: true,
-          invalid: true,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel(invalid: true)));
+    await _open(tester);
     expect(_border(tester).top.color, cloudyMocha.danger);
   });
 
   testWidgets('the trigger carries button and expanded semantics, squash off', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudySelectTrigger(
-          value: 'Production',
-          onPressed: _noop,
-          expanded: true,
-          semanticLabel: 'Environment',
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel(semanticLabel: 'Environment')));
+    await _open(tester);
     final press = tester.widget<CloudyPress>(find.byType(CloudyPress));
     expect(press.squash, isFalse);
     expect(press.button, isTrue);
@@ -287,26 +258,19 @@ void main() {
   });
 
   testWidgets('Enter and Space activate the trigger', (tester) async {
-    var calls = 0;
     final node = FocusNode();
     addTearDown(node.dispose);
-    await tester.pumpWidget(
-      _app(
-        CloudySelectTrigger(
-          value: 'Production',
-          onPressed: () => calls++,
-          focusNode: node,
-          autofocus: true,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(_sel(focusNode: node, autofocus: true)));
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(calls, 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_panel), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_panel), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pump();
-    expect(calls, 2);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_panel), findsOneWidget);
   });
 
   testWidgets('reduced motion snaps the caret turn', (tester) async {
@@ -315,15 +279,12 @@ void main() {
         Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: const CloudySelectTrigger(
-              value: 'Production',
-              onPressed: _noop,
-              expanded: true,
-            ),
+            child: _sel(),
           ),
         ),
       ),
     );
+    await _open(tester);
     final rotation = tester.widget<AnimatedRotation>(
       find.byType(AnimatedRotation),
     );
@@ -333,15 +294,11 @@ void main() {
   testWidgets('reduced motion runs the fold linear with no seal window', (
     tester,
   ) async {
-    Widget trigger({required bool expanded}) => _app(
+    final select = _app(
       Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: CloudySelectTrigger(
-            value: 'Production',
-            onPressed: _noop,
-            expanded: expanded,
-          ),
+          child: _sel(),
         ),
       ),
     );
@@ -353,8 +310,8 @@ void main() {
     // and lift track it with no window (`--seal: var(--fold)`,
     // `--lift: calc(1 - var(--fold))`). Halfway through either, the bottom
     // corners sit at half the radius and the fill halfway to surface1.
-    await tester.pumpWidget(trigger(expanded: false));
-    await tester.pumpWidget(trigger(expanded: true));
+    await tester.pumpWidget(select);
+    await tester.tap(_box());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
     expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
@@ -365,7 +322,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bottomRadius(), 0);
 
-    await tester.pumpWidget(trigger(expanded: false));
+    await tester.tap(_box());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 36));
     expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
@@ -374,12 +331,7 @@ void main() {
   });
 
   testWidgets('the caret colour fades on the tint clock', (tester) async {
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        const CloudySelectTrigger(value: 'Production', onPressed: _noop),
-      ),
-    );
+    await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sel()));
     Color caret() => tester
         .widget<IconTheme>(
           find.descendant(
@@ -407,21 +359,11 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        const CloudySelectTrigger(value: 'Production', onPressed: _noop),
-      ),
-    );
+    await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sel()));
     await tester.pumpAndSettle();
     expect(tester.getSize(_box()).height, 36.0);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(
-        _appPlatform(
-          platform,
-          const CloudySelectTrigger(value: 'A', onPressed: _noop),
-        ),
-      );
+      await tester.pumpWidget(_appPlatform(platform, _sel(value: 'A')));
       await tester.pumpAndSettle();
       expect(tester.getSize(_box()).height, 44.0, reason: platform.name);
       expect(
@@ -440,20 +382,14 @@ void main() {
 
   testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
       'the box', (tester) async {
-    var taps = 0;
     await expectAndroidRing(
       tester,
-      build: () => SizedBox(
-        width: 240,
-        child: CloudySelectTrigger(
-          value: 'Production',
-          onPressed: () => taps++,
-        ),
-      ),
-      box: find.byType(CloudySelectTrigger),
+      build: () => SizedBox(width: 240, child: _sel()),
+      box: _select,
       width: 240,
       height: 44,
-      count: () => taps,
+      // A tap that lands opens the panel.
+      count: () => find.byKey(_panel).evaluate().length,
     );
   });
 }

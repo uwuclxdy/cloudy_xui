@@ -53,6 +53,9 @@ void main() {
       ControlsApp(
         dark: config['CONTROL_THEME'] != 'light',
         on: config['CONTROL_ON'] == '1',
+        selectsFirst: config['CONTROL_SELECTS'] == 'top',
+        reorderAfter: _seconds(config['CONTROL_REORDER']),
+        resetAfter: _seconds(config['CONTROL_RESET']),
       ),
     );
     return;
@@ -79,6 +82,12 @@ void main() {
     ),
   );
 }
+
+// A config value of whole seconds, or null when unset or not a number.
+Duration? _seconds(String? value) => switch (int.tryParse(value ?? '')) {
+  final seconds? => Duration(seconds: seconds),
+  null => null,
+};
 
 /// The check app.
 class CheckApp extends StatelessWidget {

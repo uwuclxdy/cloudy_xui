@@ -2,13 +2,16 @@ import Flutter
 import UIKit
 
 // The iOS 26+ controls (cloudy's ruling, 2026-10-13): Apple's own UISwitch,
-// UISlider, UIButton and UISegmentedControl, one per platform view, in
-// Apple's colours, shape and motion, the sapphire Dart sends where cloudy
-// picked it (the switch's on-track, the filled button's glass) and where
-// Apple shows its tint (the slider's filled track), Onest on the titles. Dart
-// sends the control as data at creation and in each `update`; native reports
-// each user change (`changed`) or press (`pressed`) and the control's own
-// size (`size`), which Dart lays the view out at.
+// UISlider, UIButton, UISegmentedControl and pop-up menu button (the select),
+// one per platform view, in Apple's colours, shape and motion, the sapphire
+// Dart sends where cloudy picked it (the switch's on-track, the filled
+// button's glass) and where Apple shows its tint (the slider's filled track),
+// the danger Dart sends on an invalid select's title and chevrons, Onest on
+// the titles. Dart sends the
+// control as data at creation and in each `update`, and asks a select to
+// open its menu (`primaryAction`); native reports each user change
+// (`changed`) or press (`pressed`) and the control's own size (`size`),
+// which Dart lays the view out at.
 
 /// A button as Dart sends it: its tier, Apple's size, and its content.
 struct ButtonSpec: Equatable {
@@ -89,6 +92,38 @@ final class ControlButton: UIButton {
   }
 }
 
+/// A select as Dart sends it: the options' titles, which take a pick, and
+/// the picked one's index.
+struct SelectSpec: Equatable {
+  let titles: [String]
+  let enabled: [Bool]
+  let selected: Int
+
+  init(titles: [String], enabled: [Bool], selected: Int) {
+    self.titles = titles
+    self.enabled = enabled
+    self.selected = selected
+  }
+
+  init?(_ map: [String: Any]) {
+    guard
+      let titles = map["options"] as? [String], let enabled = map["optionsEnabled"] as? [Bool],
+      titles.count == enabled.count, let selected = map["value"] as? Int,
+      titles.indices.contains(selected)
+    else { return nil }
+    self.init(titles: titles, enabled: enabled, selected: selected)
+  }
+}
+
+/// Apple's pop-up menu button: the menu hangs off the button itself, so
+/// UIKit opens it from the real button and VoiceOver focus returns to it.
+/// It keeps the options it shows, the pick the user made included.
+final class SelectButton: UIButton {
+  var shown: SelectSpec?
+  /// Whether Dart named the field, so the title reads as the value.
+  var labelled = false
+}
+
 /// A control as Dart sends it.
 struct ControlSpec {
   enum Kind: Equatable {
@@ -96,6 +131,7 @@ struct ControlSpec {
     case slider(value: Double, min: Double, max: Double)
     case button(ButtonSpec)
     case segmented(titles: [String], selected: Int)
+    case select(SelectSpec, invalid: Bool)
   }
 
   let kind: Kind
@@ -134,6 +170,9 @@ struct ControlSpec {
         titles.indices.contains(selected)
       else { return nil }
       kind = .segmented(titles: titles, selected: selected)
+    case "select":
+      guard let select = SelectSpec(map), let invalid = map["invalid"] as? Bool else { return nil }
+      kind = .select(select, invalid: invalid)
     default:
       return nil
     }
@@ -190,10 +229,15 @@ func controlSizes() -> [String: Any] {
 /// items set it), grown with the user's text size as Apple's own title font
 /// for that size grows.
 private func buttonFont(_ apple: UIFont?, _ size: UIButton.Configuration.Size) -> UIFont {
-  let points: CGFloat = size == .small ? 12 : size == .large ? 16 : 14
+  scaledOnest(apple, size == .small ? 12 : size == .large ? 16 : 14, weight: 500)
+}
+
+/// Onest at `points` and `weight`, grown with the user's text size as
+/// `apple`, the title font UIKit picked, grows.
+private func scaledOnest(_ apple: UIFont?, _ points: CGFloat, weight: CGFloat) -> UIFont {
   let style = (apple?.fontDescriptor.object(forKey: .textStyle) as? String)
     .map(UIFont.TextStyle.init(rawValue:)) ?? .body
-  return UIFontMetrics(forTextStyle: style).scaledFont(for: BarFonts.onest(points, weight: 500))
+  return UIFontMetrics(forTextStyle: style).scaledFont(for: BarFonts.onest(points, weight: weight))
 }
 
 /// Dresses `button` as `spec`: fill is prominent glass tinted `tint`, primary
@@ -318,11 +362,99 @@ func segmentedMetrics() -> [String: Any] {
   ]
 }
 
+/// Dresses `button` as Apple's pop-up menu button on glass (cloudy's pick,
+/// 2026-10-18) showing `spec`: its title the picked option's in Onest at the
+/// web select's 14 / 400 (grown with the user's text size), set on every
+/// call, Apple's chevrons beside it, both in Apple's label colour, or in
+/// `danger` when Dart sends one (an invalid select), and the options as a
+/// single-selection menu with the picked row checked and the disabled ones
+/// greyed. With a field label (`labelled`) VoiceOver reads it, then the
+/// title as the value; without one the title is the button's own label, read
+/// once. A pick calls `pick` with the option's index. The menu is rebuilt
+/// only when the options or the pick it shows change, so an update of
+/// anything else leaves an open menu up.
+@available(iOS 26.0, *)
+func configureSelect(
+  _ button: SelectButton, _ spec: SelectSpec, danger: UIColor?, labelled: Bool,
+  pick: @escaping (Int) -> Void
+) {
+  var config = button.configuration ?? .glass()
+  config.indicator = .popup
+  // The glass title ignores the button's tint (measured on the iOS 27.0
+  // simulator); its foreground carries the danger.
+  config.baseForegroundColor = danger
+  config.title = spec.titles[spec.selected]
+  config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+    var outgoing = incoming
+    outgoing.font = scaledOnest(incoming.font, 14, weight: 400)
+    return outgoing
+  }
+  button.configuration = config
+  button.showsMenuAsPrimaryAction = true
+  button.changesSelectionAsPrimaryAction = true
+  button.labelled = labelled
+  button.accessibilityValue = labelled ? spec.titles[spec.selected] : nil
+  guard button.shown != spec else { return }
+  button.shown = spec
+  let menu = UIMenu(
+    options: .singleSelection,
+    children: spec.titles.enumerated().map { index, title in
+      menuRow(title, enabled: spec.enabled[index], checked: index == spec.selected) {
+        [weak button] in
+        guard let button, let shown = button.shown else { return }
+        // A row of rows the options have since replaced, which UIKit may run
+        // after the re-render below: its index names another option now, so
+        // it picks nothing and the button goes back to what it shows.
+        let current = shown.titles == spec.titles && shown.enabled == spec.enabled
+        let picked = current ? index : shown.selected
+        // What the button shows now, so an update keeping the app's own
+        // pick tells it apart and snaps it back.
+        button.shown = SelectSpec(titles: shown.titles, enabled: shown.enabled, selected: picked)
+        button.configuration?.title = shown.titles[picked]
+        button.accessibilityValue = button.labelled ? shown.titles[picked] : nil
+        // UIKit retitles the button from its own menu's checked row once
+        // this returns, and a menu re-rendered while open picks in a copy
+        // (the title went back to the old row on the iOS 27.0 simulator):
+        // the button's menu takes the pick too.
+        for (row, element) in (button.menu?.children ?? []).enumerated() {
+          (element as? UIAction)?.state = row == picked ? .on : .off
+        }
+        if current { pick(index) }
+      }
+    })
+  button.menu = menu
+  // An open menu keeps the rows it was built with: re-render it in place, so
+  // a pick on the old rows lands before this update's reply, where Dart's
+  // in-flight guard drops it.
+  button.contextMenuInteraction?.updateVisibleMenu { _ in menu }
+}
+
+/// What UIKit draws a select at, for the launch probe: Dart lays every
+/// select out at it, on whatever frame that select mounts. Its width leaves
+/// the title out, which Dart measures in the title font native reports
+/// (`font`), as Apple's pop-up button is as wide as the picked title.
+@available(iOS 26.0, *)
+func selectMetrics() -> [String: Any] {
+  let reference = "Measure"
+  let select = SelectButton(type: .system)
+  configureSelect(
+    select, SelectSpec(titles: [reference], enabled: [true], selected: 0), danger: nil,
+    labelled: false, pick: { _ in })
+  select.layoutIfNeeded()
+  let font = select.titleLabel?.font ?? scaledOnest(nil, 14, weight: 400)
+  let titleWidth = (reference as NSString).size(withAttributes: [.font: font]).width
+  let own = ownSize(select)
+  return [
+    "font": Double(font.pointSize),
+    "title": ["width": Double(own.width - titleWidth), "height": Double(own.height)],
+  ]
+}
+
 /// Every content-sized kind's metrics, for the launch probe and again after
 /// each change of the user's text size.
 @available(iOS 26.0, *)
 func controlMetrics() -> [String: Any] {
-  ["button": buttonMetrics(), "segmented": segmentedMetrics()]
+  ["button": buttonMetrics(), "segmented": segmentedMetrics(), "select": selectMetrics()]
 }
 
 /// The wire shape every `update` must take, for the error naming a bad one.
@@ -330,7 +462,9 @@ private let controlShape =
   "{kind: switch, value: bool | kind: slider, finite value, min < max"
   + " | kind: button, style: fill|primary|secondary|danger, size: small|medium|large,"
   + " title: string?, icon: PNG bytes?, loading: bool, selected: bool"
-  + " | kind: segmented, segments: [string], value: an index into them}"
+  + " | kind: segmented, segments: [string], value: an index into them"
+  + " | kind: select, options: [string], optionsEnabled: [bool] as many,"
+  + " value: an index into them, invalid: bool}"
   + " with {enabled: bool, tint: ARGB int, dark: bool, label: string?, hint: string?,"
   + " expanded: bool?}"
 
@@ -355,6 +489,7 @@ final class ControlHost: NSObject, FlutterPlatformView {
     // the list, never a segment, so VoiceOver touch cannot pick one there
     // (flutter/flutter#194389).
     case .segmented: control = segmentedControl()
+    case .select: control = SelectButton(type: .system)
     }
     channel = FlutterMethodChannel(name: "cloudy_xui/control/\(viewId)", binaryMessenger: messenger)
     super.init()
@@ -362,14 +497,24 @@ final class ControlHost: NSObject, FlutterPlatformView {
     control.frame = container.bounds
     control.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     container.addSubview(control)
-    if control is UIButton {
+    if control is SelectButton {
+      // A pick reports from its menu row.
+    } else if control is UIButton {
       control.addTarget(self, action: #selector(pressed), for: .primaryActionTriggered)
     } else {
       control.addTarget(self, action: #selector(changed), for: .valueChanged)
     }
     apply(spec)
     channel.setMethodCallHandler { [weak self] call, result in
-      guard let self, call.method == "update" else {
+      guard let self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if call.method == "primaryAction" {
+        self.runPrimaryAction(result)
+        return
+      }
+      guard call.method == "update" else {
         result(FlutterMethodNotImplemented)
         return
       }
@@ -389,14 +534,19 @@ final class ControlHost: NSObject, FlutterPlatformView {
       self.reportSize()
     }
     container.onLayout = { [weak self] in self?.reportSize() }
-    // A new text size regrows a button's title without a new frame. The
-    // handler runs before UIKit re-applies the button's configuration (a
-    // report from inside it read the old size on the iOS 27.0 simulator), so
-    // the button re-applies it and reports on the next turn of the main loop.
+    // A new text size regrows a button's title without a new frame, and a
+    // new display scale (the window moving to another screen) moves the pixel
+    // grid UIKit rounds the control to, which Flutter, keeping the view's
+    // point size, may never relay out. The handler runs before UIKit
+    // re-applies the button's configuration (a report from inside it read the
+    // old size on the iOS 27.0 simulator), so the button re-applies it and
+    // reports on the next turn of the main loop.
     if #available(iOS 17.0, *) {
       // The factory builds every view on the main thread.
       MainActor.assumeIsolated {
-        _ = container.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+        _ = container.registerForTraitChanges([
+          UITraitPreferredContentSizeCategory.self, UITraitDisplayScale.self,
+        ]) {
           [weak self] (_: ReportingView, _) in
           DispatchQueue.main.async {
             guard let self else { return }
@@ -420,9 +570,28 @@ final class ControlHost: NSObject, FlutterPlatformView {
     switch kind {
     case .toggle: return control is UISwitch
     case .slider: return control is UISlider
-    case .button: return control is UIButton
+    case .button: return control is ControlButton
     case .segmented: return control is UISegmentedControl
+    case .select: return control is SelectButton
     }
+  }
+
+  /// Opens a select's menu off its own button, for a key on the Flutter
+  /// side; the menu then runs as a tap's would.
+  private func runPrimaryAction(_ result: FlutterResult) {
+    guard let select = control as? SelectButton else {
+      result(
+        FlutterError(
+          code: "bad-control", message: "primaryAction runs only on a select",
+          details: String(describing: type(of: control))))
+      return
+    }
+    guard #available(iOS 17.4, *) else {
+      result(FlutterError(code: "unsupported", message: "performPrimaryAction needs iOS 17.4", details: nil))
+      return
+    }
+    select.performPrimaryAction()
+    result(nil)
   }
 
   private func apply(_ spec: ControlSpec) {
@@ -456,6 +625,19 @@ final class ControlHost: NSObject, FlutterPlatformView {
       button.isUserInteractionEnabled = !content.loading
       (button as? ControlButton)?.accessibilitySelected = content.selected
       (button as? ControlButton)?.accessibilityBusy = content.loading
+    case (.select(let select, let invalid), let button as SelectButton):
+      if #available(iOS 26.0, *) {
+        configureSelect(
+          button, select, danger: invalid ? spec.tint : nil, labelled: spec.label != nil
+        ) { [weak self] index in
+          self?.channel.invokeMethod("changed", arguments: ["value": index])
+          // The pick retitled the button, which relays out no view on glass
+          // (its frame kept the old title's width on the iOS 27.0
+          // simulator), and an app taking the pick sends no update: the new
+          // size goes from here, once UIKit applied the new title.
+          DispatchQueue.main.async { self?.reportSize() }
+        }
+      }
     case (.segmented(let titles, let selected), let segmented as UISegmentedControl):
       setTitles(segmented, titles)
       if segmented.selectedSegmentIndex != selected { segmented.selectedSegmentIndex = selected }

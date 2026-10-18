@@ -124,6 +124,7 @@ class GlassNative {
             'metrics': {
               'button': metrics,
               'segmented': cloudyMeasuredSegmentedMetrics,
+              'select': cloudyMeasuredSelectMetrics,
             },
         },
         'presentMenu' => await menuReply?.future,

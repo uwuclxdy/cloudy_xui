@@ -121,12 +121,24 @@ const Map<String, Object?> cloudyMeasuredSegmentedMetrics = {
   'segment': {'width': 18.0, 'height': 32.0},
 };
 
+/// The select's metrics as native's probe measured them on the iOS 27.0
+/// simulator (iPhone 18 Pro, 2026-10-18, the default text size), to the
+/// thousandth of a point: the title's font, and Apple's pop-up button's
+/// extent on glass with its title taken out. An answered probe
+/// ([CloudyGlassSupport.debugOverride]) and the tests' fake native seed it.
+/// Internal.
+const Map<String, Object?> cloudyMeasuredSelectMetrics = {
+  'font': 14.0,
+  'title': {'width': 40.597, 'height': 32.0},
+};
+
 /// What native measured at launch, inside the probe's reply, and again after
 /// each change of the user's text size, for each kind of control whose size
-/// follows its content (`button`, `segmented`): a tree of named extents in
-/// points, which that kind reads to derive each view's size before the view
-/// reports its own, on whatever frame the view mounts. Kept with the probe
-/// state, so [CloudyGlassSupport.debugReset] drops it. Internal.
+/// follows its content (`button`, `segmented`, `select`): a tree of named
+/// extents in points, which that kind reads to derive each view's size
+/// before the view reports its own, on whatever frame the view mounts. Kept
+/// with the probe state, so [CloudyGlassSupport.debugReset] drops it.
+/// Internal.
 Map<String, Object?> get cloudyControlMetrics =>
     CloudyGlassSupport.instance._controlMetrics;
 
@@ -217,6 +229,12 @@ bool _segmentedMetrics(Object? node) =>
     node is Map<Object?, Object?> &&
     node['font'] is double &&
     cloudyControlSize(node['segment'])?.width != null;
+
+// The select's metrics: the title font and the button's extent less it.
+bool _selectMetrics(Object? node) =>
+    node is Map<Object?, Object?> &&
+    node['font'] is double &&
+    cloudyControlSize(node['title'])?.width != null;
 
 // A metrics tree: string keys down to finite, non-negative extents.
 bool _metricsTree(Object? node) => switch (node) {
@@ -319,6 +337,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   static const Map<String, Object?> _answeredControlMetrics = {
     'button': cloudyMeasuredButtonMetrics,
     'segmented': cloudyMeasuredSegmentedMetrics,
+    'select': cloudyMeasuredSelectMetrics,
   };
 
   // Whether the probe is still out, and the hold the first family with a
@@ -611,11 +630,11 @@ final class CloudyGlassSupport extends ChangeNotifier
     _controlSizes.addAll(sizes);
   }
 
-  // Native measures the button and the segmented control inside the probe,
-  // so one mounting on any later frame lays out at its own content's size;
-  // native's iOS 26+ reply always carries them, and native sends them again
-  // when the user's text size changes. Each kind stands on its own: one
-  // kind's malformed metrics leave the other's.
+  // Native measures the button, the segmented control and the select inside
+  // the probe, so one mounting on any later frame lays out at its own
+  // content's size; native's iOS 26+ reply always carries them, and native
+  // sends them again when the user's text size changes. Each kind stands on
+  // its own: one kind's malformed metrics leave the others'.
   void _seedControlMetrics(Object? raw, String sent) {
     if (raw is! Map<Object?, Object?>) {
       cloudyReport(
@@ -661,6 +680,7 @@ final class CloudyGlassSupport extends ChangeNotifier
   _metricsKinds = {
     'button': (name: 'button', valid: _buttonMetrics),
     'segmented': (name: 'segmented control', valid: _segmentedMetrics),
+    'select': (name: 'select', valid: _selectMetrics),
   };
 
   // What native sends unasked: the metrics again after a text size change,

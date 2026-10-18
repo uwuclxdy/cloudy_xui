@@ -459,12 +459,16 @@ void main() {
       final reported = <FlutterErrorDetails>[];
       final previous = FlutterError.onError;
       FlutterError.onError = reported.add;
+      final before = native.barUpdates[_control]?.length ?? 0;
       await native.barEvent(_control, 'changed', {'value': double.nan});
       await tester.pump();
       FlutterError.onError = previous;
       expect(heard, isEmpty);
       expect(reported, hasLength(1));
       expect(reported.single.library, 'cloudy_xui');
+      // The refused report sends native back to the app's value.
+      expect(native.barUpdates[_control], hasLength(before + 1));
+      expect(native.bar(_control)['value'], 30.0);
       expect(
         reported.single.context.toString(),
         "while reading the native slider's changed report {\"value\": NaN}",
@@ -483,6 +487,7 @@ void main() {
       final reported = <FlutterErrorDetails>[];
       final previous = FlutterError.onError;
       FlutterError.onError = reported.add;
+      final before = native.barUpdates[_control]?.length ?? 0;
       await native.barEvent(_control, 'changed', {
         'value': 'on, "enabled": true',
         'at': [1, 'x'],
@@ -491,6 +496,9 @@ void main() {
       FlutterError.onError = previous;
       expect(heard, isEmpty);
       expect(reported, hasLength(1));
+      // The refused report sends native back to the app's value.
+      expect(native.barUpdates[_control], hasLength(before + 1));
+      expect(native.bar(_control)['value'], isTrue);
       expect(
         reported.single.context.toString(),
         "while reading the native switch's changed report "

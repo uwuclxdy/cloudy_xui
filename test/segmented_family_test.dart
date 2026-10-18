@@ -4,7 +4,8 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredButtonMetrics;
+import 'package:cloudy_xui/src/glass.dart'
+    show cloudyMeasuredButtonMetrics, cloudyMeasuredSelectMetrics;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -132,6 +133,7 @@ void main() {
           'font': 13.0,
           'segment': {'width': 30.0, 'height': 40.0},
         },
+        'select': cloudyMeasuredSelectMetrics,
       });
       await tester.pumpWidget(
         _app(_segmented(_short, key: const ValueKey('s'))),
@@ -157,6 +159,7 @@ void main() {
       await _nativeSends(tester, 'metrics', {
         'button': cloudyMeasuredButtonMetrics,
         'segmented': {'font': 17.0},
+        'select': cloudyMeasuredSelectMetrics,
       });
       FlutterError.onError = previous;
       await tester.pumpWidget(
@@ -216,6 +219,7 @@ void main() {
       'metrics': {
         'button': cloudyMeasuredButtonMetrics,
         'segmented': {'font': 13.0},
+        'select': cloudyMeasuredSelectMetrics,
       },
     }
     ..install();
@@ -260,9 +264,9 @@ void main() {
       expect(errors, hasLength(1));
       expect(
         errors.single.context.toString(),
-        "while reading the native controls' metrics; each button keeps the "
-        'metrics native sent before; each segmented control lays out at its '
-        'own report',
+        "while reading the native controls' metrics; each button and select "
+        'keeps the metrics native sent before; each segmented control lays '
+        'out at its own report',
       );
     },
     variant: _iOS,

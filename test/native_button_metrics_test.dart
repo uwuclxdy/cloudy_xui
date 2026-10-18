@@ -4,12 +4,16 @@
 // native sends again after a text size change.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart'
-    show cloudyMeasuredButtonMetrics, cloudyMeasuredSegmentedMetrics;
+    show
+        cloudyMeasuredButtonMetrics,
+        cloudyMeasuredSegmentedMetrics,
+        cloudyMeasuredSelectMetrics;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/pixel_grid.dart';
 
 const _control = 'cloudy_xui/control';
 
@@ -89,7 +93,10 @@ void main() {
       ..install();
     await tester.pumpWidget(_screen('Deploy now', 17));
     await tester.pumpAndSettle();
-    expect(_button(tester), Size(30 + _oracleWidth(tester, 'Deploy now'), 38));
+    expect(
+      _button(tester),
+      Size(onPixelGrid(30 + _oracleWidth(tester, 'Deploy now')), 38),
+    );
   }, variant: _iOS);
 
   for (final (missing, metrics) in [
@@ -154,12 +161,13 @@ void main() {
       await _nativeSends(tester, 'metrics', {
         'button': _large,
         'segmented': cloudyMeasuredSegmentedMetrics,
+        'select': cloudyMeasuredSelectMetrics,
       });
       await tester.pumpWidget(_screen('Deploy now', 17));
       await tester.pumpAndSettle();
       expect(
         _button(tester),
-        Size(30 + _oracleWidth(tester, 'Deploy now'), 38),
+        Size(onPixelGrid(30 + _oracleWidth(tester, 'Deploy now')), 38),
       );
     },
     variant: _iOS,
@@ -180,6 +188,7 @@ void main() {
           'medium': {'font': 17.0},
         },
         'segmented': cloudyMeasuredSegmentedMetrics,
+        'select': cloudyMeasuredSelectMetrics,
       });
       await tester.pumpWidget(_screen('Save', 14));
       await tester.pumpAndSettle();
@@ -191,7 +200,9 @@ void main() {
       expect(
         _button(tester),
         Size(
-          (title['width']! as double) + _oracleWidth(tester, 'Save'),
+          onPixelGrid(
+            (title['width']! as double) + _oracleWidth(tester, 'Save'),
+          ),
           title['height']! as double,
         ),
       );

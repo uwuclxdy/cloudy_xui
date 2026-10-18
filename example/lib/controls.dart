@@ -1,14 +1,19 @@
-// The controls' screen: CloudyButton in every tier, state, size and form, a
-// pager, a CloudySegmented of three segments, then CloudyToggle, CloudySlider
-// and a settings card's switch rows in a scrolling list, the surface every
-// control with an Apple twin is checked on (Apple's own on iOS 26+, the
-// package's elsewhere). Shown when the launch config (see bars.dart: the
-// environment plus `bars.env` in the app's temp directory) sets CONTROLS=1.
-// It picks the theme (CONTROL_THEME dark | light) and whether every control
-// starts on (CONTROL_ON=1), so a device run can capture both states. Each
-// change the app hears and each scroll's resting offset show as the receipt
-// at the top and land in the log (on iOS also `controls.log` in the app's
-// temp directory), for the iOS UI test and the host to read.
+// The controls' screen: six CloudySelects (one taking each pick, one refusing
+// every pick, one invalid, one disabled and invalid, two in setting rows),
+// CloudyButton in every tier, state, size and form, a pager, a CloudySegmented
+// of three segments, then CloudyToggle, CloudySlider and a settings card's
+// switch rows in a scrolling list, the surface every control with an Apple twin
+// is checked on (Apple's own on iOS 26+, the package's elsewhere). Shown when
+// the launch config (see bars.dart: the environment plus `bars.env` in the
+// app's temp directory) sets CONTROLS=1. It picks the theme (CONTROL_THEME,
+// dark or light), whether every control starts on (CONTROL_ON=1), so a device
+// run can capture both states, whether the selects lead the list
+// (CONTROL_SELECTS=top) instead of ending it, so a capture finds them on the
+// first screen, and after how many seconds the first select's options turn
+// round (CONTROL_REORDER) or the app sets it to Staging itself (CONTROL_RESET).
+// Each change the app hears and each scroll's resting offset show as the
+// receipt at the top and land in the log (on iOS also `controls.log` in the
+// app's temp directory), for the iOS UI test and the host to read.
 import 'dart:async';
 import 'dart:io';
 
@@ -21,16 +26,44 @@ bool controlsWanted(Map<String, String> config) => config['CONTROLS'] == '1';
 /// How many sets of controls the list holds, so it scrolls on any phone.
 const int controlSets = 4;
 
+/// The environments the selects offer; Development takes no pick.
+const List<CloudySelectOption<String>> environments = [
+  CloudySelectOption(value: 'production', label: 'Production'),
+  CloudySelectOption(value: 'staging', label: 'Staging'),
+  CloudySelectOption(
+    value: 'development',
+    label: 'Development',
+    enabled: false,
+  ),
+  CloudySelectOption(value: 'local', label: 'Local'),
+];
+
 /// The controls' app.
 class ControlsApp extends StatelessWidget {
   /// Constructs the app.
-  const ControlsApp({super.key, this.dark = true, this.on = false});
+  const ControlsApp({
+    super.key,
+    this.dark = true,
+    this.on = false,
+    this.selectsFirst = false,
+    this.reorderAfter,
+    this.resetAfter,
+  });
 
   /// Whether the app runs dark.
   final bool dark;
 
   /// Whether every control starts on.
   final bool on;
+
+  /// Whether the selects lead the list.
+  final bool selectsFirst;
+
+  /// When the first select's options turn round, if ever.
+  final Duration? reorderAfter;
+
+  /// When the app sets the first select to Staging itself, if ever.
+  final Duration? resetAfter;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +72,12 @@ class ControlsApp extends StatelessWidget {
       theme: buildCloudyTheme(
         brightness: dark ? Brightness.dark : Brightness.light,
       ),
-      home: ControlsPage(on: on),
+      home: ControlsPage(
+        on: on,
+        selectsFirst: selectsFirst,
+        reorderAfter: reorderAfter,
+        resetAfter: resetAfter,
+      ),
     );
   }
 }
@@ -47,10 +85,27 @@ class ControlsApp extends StatelessWidget {
 /// The page: the receipt over the list of control sets.
 class ControlsPage extends StatefulWidget {
   /// Constructs the page.
-  const ControlsPage({super.key, this.on = false});
+  const ControlsPage({
+    super.key,
+    this.on = false,
+    this.selectsFirst = false,
+    this.reorderAfter,
+    this.resetAfter,
+  });
 
   /// Whether every control starts on.
   final bool on;
+
+  /// Whether the selects lead the list.
+  final bool selectsFirst;
+
+  /// When the first select's options turn round, if ever, so a device run
+  /// can change them under Apple's open menu.
+  final Duration? reorderAfter;
+
+  /// When the app sets the first select to Staging itself, if ever: a form
+  /// reset, which lays the select out before native reports.
+  final Duration? resetAfter;
 
   @override
   State<ControlsPage> createState() => _ControlsPageState();
@@ -64,12 +119,16 @@ class _ControlsPageState extends State<ControlsPage> {
   );
   late final List<bool> _rows = List.filled(controlSets, widget.on);
   int _segment = 0;
+  String _environment = 'production';
+  bool _reordered = false;
+  String _rowEnvironment = 'production';
   String _receipt = 'none';
   int _page = 1;
 
   // The simulator run reads it off the app's container; buffered, so a drag's
   // stream of changes never writes on the UI thread.
   IOSink? _log;
+  final List<Timer> _timers = [];
 
   @override
   void initState() {
@@ -78,16 +137,40 @@ class _ControlsPageState extends State<ControlsPage> {
       _log = File('${Directory.systemTemp.path}/controls.log')
           .openWrite(mode: FileMode.append);
     }
+    if (widget.reorderAfter case final after?) {
+      _timers.add(
+        Timer(after, () {
+          setState(() => _reordered = true);
+          _record('select environment reordered');
+        }),
+      );
+    }
+    if (widget.resetAfter case final after?) {
+      _timers.add(
+        Timer(after, () {
+          setState(() => _environment = 'staging');
+          _record('select environment reset staging');
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
+    for (final timer in _timers) {
+      timer.cancel();
+    }
     unawaited(_log?.close());
     super.dispose();
   }
 
   void _hear(String what) {
     setState(() => _receipt = what);
+    _record(what);
+  }
+
+  // Logs [what] without moving the receipt.
+  void _record(String what) {
     final line = 'XUI control $what';
     debugPrint(line);
     _log?.writeln(line);
@@ -118,6 +201,7 @@ class _ControlsPageState extends State<ControlsPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(CloudySpace.s5),
                   children: [
+                    if (widget.selectsFirst) _selects(),
                     _buttons(),
                     Padding(
                       padding: const EdgeInsets.only(bottom: CloudySpace.s8),
@@ -134,12 +218,104 @@ class _ControlsPageState extends State<ControlsPage> {
                       ),
                     ),
                     for (var i = 0; i < controlSets; i++) _set(i),
+                    if (!widget.selectsFirst) _selects(),
                   ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// A select taking each pick, one refusing every pick (the app keeps its
+  /// value, so the select snaps back), an invalid one, a disabled invalid
+  /// one and two in setting rows (one invalid); the first three and the
+  /// first row's log their own
+  /// laid-out size whenever it changes, for a text-size run, without moving
+  /// the receipt.
+  Widget _selects() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: CloudySpace.s3,
+        children: [
+          _SizeLog(
+            name: 'environment',
+            onSize: _record,
+            child: CloudySelect<String>(
+              value: _environment,
+              options: _reordered
+                  ? environments.reversed.toList()
+                  : environments,
+              semanticLabel: 'Environment',
+              onChanged: (value) {
+                _environment = value;
+                _hear('select environment $value');
+              },
+            ),
+          ),
+          _SizeLog(
+            name: 'locked',
+            onSize: _record,
+            child: CloudySelect<String>(
+              value: 'staging',
+              options: environments,
+              semanticLabel: 'Locked environment',
+              onChanged: (value) => _hear('select locked refused $value'),
+            ),
+          ),
+          _SizeLog(
+            name: 'invalid',
+            onSize: _record,
+            child: CloudySelect<String>(
+              value: 'local',
+              options: environments,
+              semanticLabel: 'Invalid environment',
+              invalid: true,
+              onChanged: (value) => _hear('select invalid $value'),
+            ),
+          ),
+          const CloudySelect<String>(
+            value: 'local',
+            options: environments,
+            semanticLabel: 'Disabled invalid environment',
+            invalid: true,
+            onChanged: null,
+          ),
+          CloudySettingsCard(
+            rows: [
+              CloudySettingRow(
+                label: 'Row environment',
+                control: _SizeLog(
+                  name: 'row',
+                  onSize: _record,
+                  child: CloudySelect<String>(
+                    value: _rowEnvironment,
+                    options: environments,
+                    semanticLabel: 'Row environment',
+                    onChanged: (value) {
+                      _rowEnvironment = value;
+                      _hear('select row $value');
+                    },
+                  ),
+                ),
+              ),
+              CloudySettingRow(
+                label: 'Invalid row environment',
+                control: CloudySelect<String>(
+                  value: 'local',
+                  options: environments,
+                  semanticLabel: 'Invalid row environment',
+                  invalid: true,
+                  onChanged: (value) => _hear('select invalid row $value'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -262,6 +438,51 @@ class _ControlsPageState extends State<ControlsPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Reports [child]'s laid-out size as `select <name> size WxH` whenever it
+/// changes, so a device run reads a text-size flip off the log.
+class _SizeLog extends StatefulWidget {
+  const _SizeLog({
+    required this.name,
+    required this.onSize,
+    required this.child,
+  });
+
+  final String name;
+  final ValueChanged<String> onSize;
+  final Widget child;
+
+  @override
+  State<_SizeLog> createState() => _SizeLogState();
+}
+
+class _SizeLogState extends State<_SizeLog> {
+  Size? _logged;
+
+  void _report(Duration _) {
+    final size = mounted ? context.size : null;
+    if (size == null || size == _logged) return;
+    _logged = size;
+    widget.onSize(
+      'select ${widget.name} size '
+      '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback(_report);
+    return NotificationListener<SizeChangedLayoutNotification>(
+      // The change lands mid-layout, where a rebuild waits for a frame no one
+      // schedules when it was the last one (a select's own size report).
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback(_report);
+        return true;
+      },
+      child: SizeChangedLayoutNotifier(child: widget.child),
     );
   }
 }

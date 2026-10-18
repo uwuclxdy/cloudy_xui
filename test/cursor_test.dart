@@ -190,14 +190,22 @@ void main() {
     ),
     (
       'select trigger',
-      CloudySelectTrigger(value: 'Weekly', onPressed: () {}),
-      find.byType(CloudySelectTrigger),
+      CloudySelect<String>(
+        value: 'Weekly',
+        options: const [CloudySelectOption(value: 'Weekly', label: 'Weekly')],
+        onChanged: (_) {},
+      ),
+      find.byType(CloudySelect<String>),
       click,
     ),
     (
       'select trigger disabled',
-      const CloudySelectTrigger(value: 'Weekly', onPressed: null),
-      find.byType(CloudySelectTrigger),
+      const CloudySelect<String>(
+        value: 'Weekly',
+        options: [CloudySelectOption(value: 'Weekly', label: 'Weekly')],
+        onChanged: null,
+      ),
+      find.byType(CloudySelect<String>),
       _beneath,
     ),
     (

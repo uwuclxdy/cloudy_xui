@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/pixel_grid.dart';
 
 const _control = 'cloudy_xui/control';
 
@@ -90,7 +91,7 @@ void main() {
       );
       expect(
         _button(tester, 'save'),
-        Size(24 + _oracleWidth(tester, 'Save'), 32),
+        Size(onPixelGrid(24 + _oracleWidth(tester, 'Save')), 32),
       );
     },
     variant: _iOS,
@@ -124,7 +125,7 @@ void main() {
       await tester.pumpWidget(_app(buttons(second: true)));
       expect(
         _button(tester, 'b'),
-        Size(24 + _oracleWidth(tester, 'Deploy now'), 32),
+        Size(onPixelGrid(24 + _oracleWidth(tester, 'Deploy now')), 32),
       );
     },
     variant: _iOS,
@@ -150,7 +151,7 @@ void main() {
     await tester.pumpWidget(_app(button('Saved changes')));
     expect(
       _button(tester, 'b'),
-      Size(24 + _oracleWidth(tester, 'Saved changes'), 32),
+      Size(onPixelGrid(24 + _oracleWidth(tester, 'Saved changes')), 32),
     );
   }, variant: _iOS);
 
@@ -192,8 +193,8 @@ void main() {
       );
       final title = _oracleWidth(tester, 'Copy');
       expect(_button(tester, 'icon'), const Size(44, 44));
-      expect(_button(tester, 'both'), Size(44 + title, 34));
-      expect(_button(tester, 'busy'), Size(45 + title, 35));
+      expect(_button(tester, 'both'), Size(onPixelGrid(44 + title), 34));
+      expect(_button(tester, 'busy'), Size(onPixelGrid(45 + title), 35));
     },
     variant: _iOS,
   );
@@ -310,8 +311,8 @@ void main() {
       );
       final title = _oracleWidth(tester, '1');
       expect(4 + title, lessThan(32));
-      expect(_button(tester, 'plain'), Size(4 + title, 32));
-      expect(_button(tester, 'page'), Size(4 + title, 32));
+      expect(_button(tester, 'plain'), Size(onPixelGrid(4 + title), 32));
+      expect(_button(tester, 'page'), Size(onPixelGrid(4 + title), 32));
       expect(
         native.barCreated[_control]!.where((p) => p.containsKey('square')),
         isEmpty,
@@ -375,7 +376,7 @@ void main() {
         );
         expect(
           _button(tester, 'b'),
-          Size(24 + _oracleWidth(tester, 'Save'), 32),
+          Size(onPixelGrid(24 + _oracleWidth(tester, 'Save')), 32),
         );
         await tester.pumpAndSettle();
         expect(native.supportCalls.map((c) => c.method), ['glassSupport']);
@@ -441,7 +442,7 @@ void main() {
         expect(tester.binding.sendFramesToEngine, isTrue);
         expect(
           _button(tester, 'a'),
-          Size(24 + _oracleWidth(tester, 'Save'), 32),
+          Size(onPixelGrid(24 + _oracleWidth(tester, 'Save')), 32),
         );
         expect(native.supportCalls.map((c) => c.method), ['glassSupport']);
       },

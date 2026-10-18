@@ -88,6 +88,7 @@ void main() {
     final reported = <FlutterErrorDetails>[];
     final previous = FlutterError.onError;
     FlutterError.onError = reported.add;
+    final before = native.barUpdates[_control]?.length ?? 0;
     await native.barEvent(_control, 'changed', {'value': 3});
     await native.barEvent(_control, 'changed', {'value': -1});
     await tester.pump();
@@ -95,6 +96,9 @@ void main() {
     expect(heard, isEmpty);
     expect(reported, hasLength(2));
     expect(reported.first.library, 'cloudy_xui');
+    // Each refused report sends native back to the app's segment.
+    expect(native.barUpdates[_control], hasLength(before + 2));
+    expect(native.bar(_control)['value'], 1);
   }, variant: _iOS);
 
   testWidgets(
