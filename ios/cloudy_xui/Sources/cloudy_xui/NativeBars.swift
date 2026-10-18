@@ -267,7 +267,13 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
   /// the accessibility extra-extra-large settings): the title `.subheadline`
   /// 15 -> 19, the subtitle `.caption1` 12 -> 16, the items `.body` 17 -> 21.
   private func scaled(_ size: CGFloat, weight: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
-    let category = min(UIApplication.shared.preferredContentSizeCategory, .extraExtraLarge)
+    // The sizes up to the cap, smallest first: `UIContentSizeCategory` is
+    // `Comparable` only from iOS 17, under the package's iOS 15 floor.
+    let uncapped: [UIContentSizeCategory] = [
+      .unspecified, .extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge,
+    ]
+    let preferred = UIApplication.shared.preferredContentSizeCategory
+    let category = uncapped.contains(preferred) ? preferred : .extraExtraLarge
     return UIFontMetrics(forTextStyle: style).scaledFont(
       for: BarFonts.onest(size, weight: weight),
       compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
