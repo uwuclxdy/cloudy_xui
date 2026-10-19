@@ -1,6 +1,7 @@
 // CloudyTooltip pins, from the web: `.tooltip` / `.tooltip-wrap` in
 // components.css, `initTooltip` in ui.js, overlays.md §Tooltip. The tip is
-// opaque surface1 plus the float shadow (the locked override: never glass), r2,
+// opaque surface1 plus the float shadow and its --lit-2 edge (the locked
+// override: never glass), r2,
 // 5px / 10px padding, 400 12/1.4 in text2, max-content capped at 240px. Hover
 // opens it after 300ms of intent, keyboard focus at once, the first touch at
 // once; a press outside, blur or Escape closes it. Centred on the trigger,
