@@ -1054,7 +1054,9 @@ class _Row extends StatelessWidget {
               fill = null;
               label = p.textDisabled;
             } else if (item.danger) {
-              fill = lit ? CloudyMix.tint(p.danger, 0.10, p.tintGround) : null;
+              fill = lit
+                  ? CloudyMix.tint(p.danger, 0.10, p.tintGround, p)
+                  : null;
               label = lit ? p.dangerText : p.danger;
             } else {
               fill = lit ? p.surface2 : null;

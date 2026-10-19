@@ -219,7 +219,7 @@ void main() {
       expect(p.glassGround, m.surface1);
       expect(p, cloudyGlassPalette(m, m.surface1));
       // A danger hover inside it mixes onto the panel tone: opaque.
-      expect(CloudyMix.tint(p.danger, 0.10, p.tintGround).a, 1.0);
+      expect(CloudyMix.tint(p.danger, 0.10, p.tintGround, p).a, 1.0);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
@@ -234,7 +234,7 @@ void main() {
       final p = CloudyTokens.of(seen.context!).palette;
       expect(p, cloudyMocha);
       expect(
-        CloudyMix.tint(p.danger, 0.10, p.tintGround).a,
+        CloudyMix.tint(p.danger, 0.10, p.tintGround, p).a,
         closeTo(0.1, 1e-9),
       );
       expect(find.byType(CloudyGlassPane), findsOneWidget);

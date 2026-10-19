@@ -40,7 +40,7 @@ typedef CloudyTagColors = ({Color fill, Color text, Color border});
 /// label, the web's 70/30 remix in light.
 CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) {
   CloudyTagColors status(Color c) => (
-    fill: CloudyMix.tint(c, 0.14, p.tintGround),
+    fill: CloudyMix.tint(c, 0.14, p.tintGround, p),
     text: CloudyMix.tagText(c, p),
     border: Colors.transparent,
   );

@@ -397,14 +397,24 @@ void main() {
     // Off glass: the colour at that alpha, exactly as the families painted it
     // before the tint ground existed.
     expect(
-      CloudyMix.tint(cloudyMocha.accent, 0.24, const Color(0x00000000)),
+      CloudyMix.tint(
+        cloudyMocha.accent,
+        0.24,
+        const Color(0x00000000),
+        cloudyMocha,
+      ),
       cloudyMocha.accent.withValues(alpha: 0.24),
     );
     // On the mocha bar's tone: Chrome 155 paints `color-mix(in srgb,
     // var(--accent) 24%, var(--bg))` #32465D, the declared channels mixed
     // (the painted hexes would give #31475C).
     expect(
-      CloudyMix.tint(cloudyMocha.accent, 0.24, cloudyMocha.bg).toARGB32(),
+      CloudyMix.tint(
+        cloudyMocha.accent,
+        0.24,
+        cloudyMocha.bg,
+        cloudyMocha,
+      ).toARGB32(),
       0xFF32465D,
     );
   });
@@ -415,7 +425,12 @@ void main() {
     // but is no token, so it mixes as painted, by hand: 0.7 x (0.255, 122, 185)
     // + 0.3 x text's declared (42.68, 45.17, 56.06) = (12.98, 98.95, 146.32).
     expect(
-      CloudyMix.tint(cloudyLatte.accent, 0.7, cloudyLatte.text).toARGB32(),
+      CloudyMix.tint(
+        cloudyLatte.accent,
+        0.7,
+        cloudyLatte.text,
+        cloudyLatte,
+      ).toARGB32(),
       0xFF006392,
     );
     const near = Color.from(
@@ -425,7 +440,10 @@ void main() {
       blue: 185 / 255,
     );
     expect(near.toARGB32(), cloudyLatte.accent.toARGB32());
-    expect(CloudyMix.tint(near, 0.7, cloudyLatte.text).toARGB32(), 0xFF0D6392);
+    expect(
+      CloudyMix.tint(near, 0.7, cloudyLatte.text, cloudyLatte).toARGB32(),
+      0xFF0D6392,
+    );
   });
 
   test('a glass surface dims icons at the glass block value', () {
@@ -535,7 +553,7 @@ void main() {
       ];
       int level(double v) => (v * 255).round();
       for (final (name, colour, share, ground, want) in cases) {
-        final got = CloudyMix.tint(colour, share, ground);
+        final got = CloudyMix.tint(colour, share, ground, cloudyMocha);
         final (a, r, g, b) = want;
         expect(
           (level(got.a) - a).abs(),
@@ -568,6 +586,7 @@ void main() {
       const Color(0x00FF0000),
       1,
       const Color(0xFFFFFFFF),
+      cloudyMocha,
     );
     expect(got.a, 0);
     expect([got.r, got.g, got.b].any((c) => c.isNaN), isFalse);

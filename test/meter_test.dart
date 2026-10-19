@@ -280,7 +280,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           _fillColor(tester),
-          CloudyMix.tint(state, share, p.well),
+          CloudyMix.tint(state, share, p.well, p),
           reason: variant.name,
         );
         expect(_style(tester, _label).color, p.textDisabled);

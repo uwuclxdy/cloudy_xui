@@ -195,7 +195,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     final emphasized = _copyHovered || copyFocused;
     final color = emphasized ? p.text : p.text3;
     final fill = emphasized
-        ? CloudyMix.tint(p.surface2, 0.8, p.tintGround)
+        ? CloudyMix.tint(p.surface2, 0.8, p.tintGround, p)
         : const Color(0x00000000);
     final size = _coarse(context) ? 44.0 : 24.0;
     final reduce = MediaQuery.disableAnimationsOf(context);

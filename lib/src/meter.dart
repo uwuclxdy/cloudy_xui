@@ -67,7 +67,7 @@ CloudyMeterColors cloudyMeterColors(
     _ => p.accent,
   };
   if (!enabled) {
-    Color mix(double share) => CloudyMix.tint(state, share, p.well);
+    Color mix(double share) => CloudyMix.tint(state, share, p.well, p);
     return (
       fill: mix(cloudyQuietShare(p.well, mix)),
       value: p.textDisabled,

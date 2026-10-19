@@ -133,19 +133,19 @@ CloudyButtonColors _primary(
   // it. Dark keeps accentText.
   final label = brightness == Brightness.dark
       ? p.accentText
-      : CloudyMix.tint(p.accent, 0.5, p.text);
+      : CloudyMix.tint(p.accent, 0.5, p.text, p);
   if (pressed) {
     return (
-      fill: CloudyMix.tint(p.accent, 0.27, p.tintGround),
+      fill: CloudyMix.tint(p.accent, 0.27, p.tintGround, p),
       label: label,
-      border: CloudyMix.tint(p.accent, 0.60, p.tintGround),
+      border: CloudyMix.tint(p.accent, 0.60, p.tintGround, p),
     );
   }
   if (hovered) {
     return (
-      fill: CloudyMix.tint(p.accent, 0.24, p.tintGround),
+      fill: CloudyMix.tint(p.accent, 0.24, p.tintGround, p),
       label: label,
-      border: CloudyMix.tint(p.accent, 0.60, p.tintGround),
+      border: CloudyMix.tint(p.accent, 0.60, p.tintGround, p),
     );
   }
   return (fill: p.accentQuiet, label: label, border: p.accentLine);
@@ -178,20 +178,20 @@ CloudyButtonColors _secondary(CloudyPalette p, bool hovered, bool pressed) {
 
 CloudyButtonColors _danger(CloudyPalette p, bool hovered, bool pressed) {
   final border = hovered
-      ? CloudyMix.tint(p.danger, 0.60, p.tintGround)
-      : CloudyMix.tint(p.danger, 0.40, p.tintGround);
+      ? CloudyMix.tint(p.danger, 0.60, p.tintGround, p)
+      : CloudyMix.tint(p.danger, 0.40, p.tintGround, p);
   // Label and tint share one hue, so the tinted states step the label to
   // dangerText; the plain danger label falls under 4.5:1 there.
   if (pressed) {
     return (
-      fill: CloudyMix.tint(p.danger, 0.24, p.tintGround),
+      fill: CloudyMix.tint(p.danger, 0.24, p.tintGround, p),
       label: p.dangerText,
       border: border,
     );
   }
   if (hovered) {
     return (
-      fill: CloudyMix.tint(p.danger, 0.16, p.tintGround),
+      fill: CloudyMix.tint(p.danger, 0.16, p.tintGround, p),
       label: p.dangerText,
       border: border,
     );

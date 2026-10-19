@@ -834,7 +834,7 @@ class CloudySelectTrigger extends StatelessWidget {
             );
             final openEdge = invalid ? p.danger : p.accent;
             final ringColor = invalid
-                ? CloudyMix.tint(p.danger, 0.30, p.glassGround)
+                ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
                 : p.accentLine;
             // Disabled vetoes focus as an ancestor, so the select's node
             // keeps the `canRequestFocus` the app gave it, read live.
@@ -1044,7 +1044,7 @@ CloudySelectTriggerColors cloudySelectTriggerColors(
     seam: closed.edge,
     halo: focused
         ? (invalid
-              ? CloudyMix.tint(p.danger, 0.30, p.glassGround)
+              ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
               : p.accentLine)
         : null,
     value: closed.value,

@@ -2,7 +2,7 @@
 // it refuses one in tokens.css: a web change that adds one fails the re-port
 // (exit 66) until the generator lands or skips it. Every run here stops before
 // anything is written, and lib/src/tokens.dart is checked unchanged. The table
-// of declared channels the emitted mixes read is pinned on its own.
+// of declared channels both palettes carry as `declared` is pinned on its own.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -205,8 +205,8 @@ void main() {
         ..emit(b);
       expect(
         b.toString(),
-        '  0xFF007AB9: (-0.155345, 0.479738, 0.724347),\n'
-        '  0xFF2B2D38: (0.167377, 0.177152, 0.219827),\n',
+        '  0xFF007AB9: CloudyChannels(-0.155345, 0.479738, 0.724347),\n'
+        '  0xFF2B2D38: CloudyChannels(0.167377, 0.177152, 0.219827),\n',
       );
     });
 

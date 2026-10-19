@@ -226,7 +226,9 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
 /// lightness and steps away from its surfaces (darker in light, lighter in
 /// dark) in 0.005 steps, only as far as needed, until it clears its floor, so
 /// every wallpaper hue keeps the sapphire ladder's contrast. `onAccent` stays
-/// the const neutral: it is the on-colour, not the wallpaper hue.
+/// the const neutral: it is the on-colour, not the wallpaper hue. Each opaque
+/// tier joins the palette's declared channels at its own oklch, so a mix
+/// reads it as the web's `color-mix()` would, never as painted.
 CloudyPalette _accentFromHue(
   CloudyPalette base,
   double hue,
@@ -234,22 +236,33 @@ CloudyPalette _accentFromHue(
 ) {
   final dark = brightness == Brightness.dark;
   final t = dark ? cloudyAccentDark : cloudyAccentLight;
+  final declared = {...base.declared};
+  Color tier(double l, double c) {
+    final colour = cloudyOklchToColor(l, c, hue);
+    declared[colour.toARGB32()] = CloudyChannels.oklch(l, c, hue);
+    return colour;
+  }
+
   final accentL = _tierL(t.accentL, t.accentC, hue, base, dark, isText: false);
   final hoverL = _tierL(t.hoverL, t.hoverC, hue, base, dark, isText: false);
   final pressL = _tierL(t.pressL, t.pressC, hue, base, dark, isText: false);
   final textL = _tierL(t.textL, t.textC, hue, base, dark, isText: true);
-  final accent = cloudyOklchToColor(accentL, t.accentC, hue);
+  final accent = tier(accentL, t.accentC);
+  final accentHover = tier(hoverL, t.hoverC);
+  final accentPress = tier(pressL, t.pressC);
+  final accentText = tier(textL, t.textC);
   return base.copyWith(
     accent: accent,
-    accentHover: cloudyOklchToColor(hoverL, t.hoverC, hue),
-    accentPress: cloudyOklchToColor(pressL, t.pressC, hue),
-    accentText: cloudyOklchToColor(textL, t.textC, hue),
+    accentHover: accentHover,
+    accentPress: accentPress,
+    accentText: accentText,
     accentQuiet: accent.withValues(alpha: dark ? 0.16 : 0.12),
     accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
     accentGlow: BoxShadow(
       color: accent.withValues(alpha: dark ? 0.55 : 0.30),
       blurRadius: 10,
     ),
+    declared: declared,
   );
 }
 
@@ -311,13 +324,13 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   onSecondary: p.onAccent,
   // A container's label sits on a tint of its own hue, so it takes the web
   // tag's mix toward the text; the bare hue reads under 4.5:1 there.
-  secondaryContainer: CloudyMix.tint(p.accent2, 0.14, p.tintGround),
+  secondaryContainer: CloudyMix.tint(p.accent2, 0.14, p.tintGround, p),
   onSecondaryContainer: CloudyMix.tagText(p.accent2, p),
   tertiary: p.accent, // info folds into the accent
   onTertiary: p.onAccent,
   error: p.danger,
   onError: p.onDanger,
-  errorContainer: CloudyMix.tint(p.danger, 0.14, p.tintGround),
+  errorContainer: CloudyMix.tint(p.danger, 0.14, p.tintGround, p),
   onErrorContainer: CloudyMix.tagText(p.danger, p),
   surface: p.bg,
   onSurface: p.text,

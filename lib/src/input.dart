@@ -54,7 +54,9 @@ CloudyInputColors cloudyInputColors(
     );
   }
   final halo = focused
-      ? (invalid ? CloudyMix.tint(p.danger, 0.30, p.glassGround) : p.accentLine)
+      ? (invalid
+            ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
+            : p.accentLine)
       : null;
   final Color border;
   if (focused) {

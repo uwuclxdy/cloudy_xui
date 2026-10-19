@@ -10,8 +10,9 @@
 // OKLab -> linear sRGB matrices (the route tools/contrast.mjs also takes).
 // The test suite pins the results against a headless Chrome canvas readback.
 // A CSS color-mix() reads the declared value instead, before the round and
-// the clip, so every token's declared channels ride along in a table the
-// emitted mixes look up (see [DeclaredChannels]).
+// the clip, so every token's declared channels ride along in a table both
+// const palettes carry as `declared`, which the emitted mixes read (see
+// [DeclaredChannels]).
 //
 // ignore_for_file: cascade_invocations, lines_longer_than_80_chars, missing_whitespace_between_adjacent_strings, unnecessary_type_name_in_constructor, avoid_positional_boolean_parameters
 // A code emitter builds its output as a run of `writeln` calls and long
@@ -356,10 +357,11 @@ class DeclaredChannels {
     }
   }
 
-  /// Writes the table as a const map literal's entries, in key order.
+  /// Writes the table as a const `Map<int, CloudyChannels>` literal's
+  /// entries, in key order.
   void emit(StringBuffer b) {
     for (final argb in _byArgb.keys.toList()..sort()) {
-      b.writeln('  0x${_argbHex(argb)}: ${_byArgb[argb]!.$2},');
+      b.writeln('  0x${_argbHex(argb)}: CloudyChannels${_byArgb[argb]!.$2},');
     }
   }
 }
@@ -635,10 +637,11 @@ String emit(
   b.writeln("import 'dart:math' as math;");
   b.writeln();
   b.writeln(
-    "import 'package:flutter/foundation.dart' show clampDouble, listEquals;",
+    "import 'package:flutter/foundation.dart' show clampDouble, listEquals, mapEquals;",
   );
   b.writeln("import 'package:flutter/widgets.dart';");
   b.writeln();
+  _emitChannels(b);
   b.writeln(
     '/// Colour set for one brightness. Two const instances live at the bottom.',
   );
@@ -698,9 +701,14 @@ String emit(
     'tintGround',
     'glassGround',
     'iconDim',
+    'declared',
   ];
   for (final f in fields) {
-    b.writeln('    required this.$f,');
+    b.writeln(
+      f == 'declared'
+          ? '    this.declared = const {},'
+          : '    required this.$f,',
+    );
   }
   b.writeln('  });');
   b.writeln();
@@ -828,6 +836,28 @@ String emit(
   decl('Color', 'glassGround');
   b.writeln("  // A dimmed icon's opacity on the surface it sits on.");
   decl('double', 'iconDim');
+  b.writeln(
+    "  /// Each colour token's declared channels, keyed by the ARGB it paints",
+  );
+  b.writeln(
+    '  /// (`Color.toARGB32()`). Every [CloudyMix] mix reads a colour that is',
+  );
+  b.writeln(
+    "  /// exactly the 8-bit colour of a key here on that key's channels, and any",
+  );
+  b.writeln(
+    '  /// other colour as painted. A later entry for one ARGB replaces an earlier',
+  );
+  b.writeln(
+    "  /// one, so a hue tier painting a token's hex replaces that token's",
+  );
+  b.writeln(
+    "  /// channels. The two const palettes carry the web's tokens, both themes;",
+  );
+  b.writeln(
+    "  /// `buildCloudyTheme(hue:)` adds the wallpaper accent's tiers.",
+  );
+  decl('Map<int, CloudyChannels>', 'declared');
   b.writeln();
   _emitPaletteEquality(b, fields, types);
   b.writeln(
@@ -882,6 +912,8 @@ String emit(
       b.writeln(
         '      cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,',
       );
+    } else if (f == 'declared') {
+      b.writeln('      declared: {...a.declared, ...b.declared},');
     } else if (types[f] == 'double') {
       b.writeln('      $f: d(a.$f, b.$f),');
     } else {
@@ -968,6 +1000,7 @@ String emit(
       );
     }
     b.writeln('  iconDim: CloudyIconDim.$iconDim,');
+    b.writeln('  declared: _webDeclared,');
   }
 
   glass(d, 'dimDark');
@@ -1045,11 +1078,12 @@ String emit(
   _emitCat(b, d, l);
   _emitCursor(b, cursorDark, cursorLight);
   b.writeln(
-    '/// Every colour token above as the web declares it, keyed by the',
+    '/// Every colour token above, both themes, as the web declares it, keyed',
   );
-  b.writeln('/// hex it paints: its oklch in sRGB before the round and the');
-  b.writeln('/// clip, which is what a CSS `color-mix()` mixes.');
-  b.writeln('const Map<int, (double, double, double)> _declared = {');
+  b.writeln(
+    "/// by the ARGB it paints: [cloudyMocha]'s and [cloudyLatte]'s `declared`.",
+  );
+  b.writeln('const Map<int, CloudyChannels> _webDeclared = {');
   _declared.emit(b);
   b.writeln('};');
   return b.toString();
@@ -1057,7 +1091,8 @@ String emit(
 
 /// Emits value equality for `CloudyPalette`: a theme built twice from the same
 /// values must compare equal, or `AnimatedTheme` lerps between the two and
-/// restarts every palette-keyed tween. A list field compares element-wise.
+/// restarts every palette-keyed tween. A list field compares element-wise, a
+/// map field entry-wise in any order.
 void _emitPaletteEquality(
   StringBuffer b,
   List<String> fields,
@@ -1072,13 +1107,19 @@ void _emitPaletteEquality(
     );
   }
   bool isList(String f) => types[f]!.startsWith('List<');
+  bool isMap(String f) => types[f]!.startsWith('Map<');
   b.writeln('  @override');
   b.writeln('  bool operator ==(Object other) {');
   b.writeln('    if (identical(this, other)) return true;');
   b.writeln('    return other is CloudyPalette &&');
   final terms = [
     for (final f in fields)
-      if (isList(f)) 'listEquals(other.$f, $f)' else 'other.$f == $f',
+      if (isList(f))
+        'listEquals(other.$f, $f)'
+      else if (isMap(f))
+        'mapEquals(other.$f, $f)'
+      else
+        'other.$f == $f',
   ];
   b.writeln('        ${terms.join(' &&\n        ')};');
   b.writeln('  }');
@@ -1086,7 +1127,15 @@ void _emitPaletteEquality(
   b.writeln('  @override');
   b.writeln('  int get hashCode => Object.hashAll([');
   for (final f in fields) {
-    b.writeln(isList(f) ? '    Object.hashAll($f),' : '    $f,');
+    if (isList(f)) {
+      b.writeln('    Object.hashAll($f),');
+    } else if (isMap(f)) {
+      b.writeln(
+        '    Object.hashAllUnordered([for (final e in $f.entries) Object.hash(e.key, e.value)]),',
+      );
+    } else {
+      b.writeln('    $f,');
+    }
   }
   b.writeln('  ]);');
   b.writeln();
@@ -1103,7 +1152,7 @@ void _emitMix(StringBuffer b) {
   b.writeln('abstract final class CloudyMix {');
   b.writeln('  static Color tagText(Color status, CloudyPalette p) {');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
-  b.writeln('    return _srgbMix(status, dark ? 0.8 : 0.7, p.text);');
+  b.writeln('    return _srgbMix(status, dark ? 0.8 : 0.7, p.text, p);');
   b.writeln('  }');
   b.writeln();
   b.writeln(
@@ -1127,7 +1176,7 @@ void _emitMix(StringBuffer b) {
   b.writeln('  static Color rowSelected(CloudyPalette p) {');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
   b.writeln(
-    '    return _srgbMix(p.accent, dark ? 0.14 : 0.12, dark ? p.well : p.surface1);',
+    '    return _srgbMix(p.accent, dark ? 0.14 : 0.12, dark ? p.well : p.surface1, p);',
   );
   b.writeln('  }');
   b.writeln();
@@ -1142,10 +1191,10 @@ void _emitMix(StringBuffer b) {
   );
   b.writeln('  // and drifts with whatever passes behind it.');
   b.writeln('  static Color glassQuiet(CloudyPalette p, Color ground) =>');
-  b.writeln('      _oklabMix(p.accent, ground, p.glassQuietShare);');
+  b.writeln('      _oklabMix(p.accent, ground, p.glassQuietShare, p);');
   b.writeln();
   b.writeln('  static Color glassLine(CloudyPalette p, Color ground) =>');
-  b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground);');
+  b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground, p);');
   b.writeln();
   b.writeln(
     "  /// A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
@@ -1164,16 +1213,21 @@ void _emitMix(StringBuffer b) {
     '  /// `colour.a * share`, laid over what sits beneath, as Chrome paints it; on',
   );
   b.writeln(
-    '  /// any other ground (an opaque surface or a glass tone) a colour that is',
+    '  /// any other ground (an opaque surface or a glass tone) the colour and the',
   );
   b.writeln(
-    '  /// exactly a token mixes on its declared channels (any other colour, a',
+    '  /// ground each mix on their declared channels in [p] when exactly the',
   );
-  b.writeln('  /// dynamic accent included, mixes as painted), clipped once.');
-  b.writeln('  static Color tint(Color colour, double share, Color ground) =>');
+  b.writeln(
+    '  /// 8-bit colour of a [CloudyPalette.declared] key, else as painted, and',
+  );
+  b.writeln('  /// the result clips once.');
+  b.writeln(
+    '  static Color tint(Color colour, double share, Color ground, CloudyPalette p) =>',
+  );
   b.writeln('      ground.a == 0');
   b.writeln('      ? colour.withValues(alpha: colour.a * share)');
-  b.writeln('      : _srgbMix(colour, share, ground);');
+  b.writeln('      : _srgbMix(colour, share, ground, p);');
   b.writeln('}');
   b.writeln();
 }
@@ -1573,32 +1627,43 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('}');
   b.writeln();
   b.writeln('Color _oklabToColor(double l, double a, double bb) {');
+  b.writeln('  final (r, g, b) = _oklabToLinear(l, a, bb);');
+  b.writeln(
+    '  return Color.fromARGB(255, _srgbLevel(r), _srgbLevel(g), _srgbLevel(b));',
+  );
+  b.writeln('}');
+  b.writeln();
+  b.writeln('/// OKLab -> linear-light sRGB, unclipped.');
+  b.writeln(
+    '(double, double, double) _oklabToLinear(double l, double a, double bb) {',
+  );
   b.writeln('  final lp = l + 0.3963377774 * a + 0.2158037573 * bb;');
   b.writeln('  final mp = l - 0.1055613458 * a - 0.0638541728 * bb;');
   b.writeln('  final sp = l - 0.0894841775 * a - 1.2914855480 * bb;');
   b.writeln('  final lm = lp * lp * lp;');
   b.writeln('  final mm = mp * mp * mp;');
   b.writeln('  final sm = sp * sp * sp;');
-  b.writeln('  return Color.fromARGB(');
-  b.writeln('    255,');
-  b.writeln(
-    '    _srgbLevel(4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm),',
-  );
-  b.writeln(
-    '    _srgbLevel(-1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm),',
-  );
-  b.writeln(
-    '    _srgbLevel(-0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm),',
-  );
+  b.writeln('  return (');
+  b.writeln('    4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm,');
+  b.writeln('    -1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm,');
+  b.writeln('    -0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm,');
   b.writeln('  );');
   b.writeln('}');
   b.writeln();
-  b.writeln('int _srgbLevel(double lin) {');
-  b.writeln('  final v = lin.clamp(0.0, 1.0);');
-  b.writeln('  final e = v <= 0.0031308');
-  b.writeln('      ? 12.92 * v');
-  b.writeln('      : 1.055 * math.pow(v, 1 / 2.4) - 0.055;');
-  b.writeln('  return (e * 255).round();');
+  b.writeln(
+    'int _srgbLevel(double lin) => (_srgbEncode(lin.clamp(0.0, 1.0)) * 255).round();',
+  );
+  b.writeln();
+  b.writeln(
+    '/// The sRGB transfer function, extended past 0..1 by its odd mirror as CSS',
+  );
+  b.writeln('/// Color 4 does for a declared out-of-gamut channel.');
+  b.writeln('double _srgbEncode(double lin) {');
+  b.writeln('  final v = lin.abs();');
+  b.writeln(
+    '  final e = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1 / 2.4) - 0.055;',
+  );
+  b.writeln('  return lin < 0 ? -e : e;');
   b.writeln('}');
   b.writeln();
   b.writeln(
@@ -1641,10 +1706,12 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     '/// CSS `color-mix(in oklab, x share, y)` for two opaque colours, each token',
   );
-  b.writeln('/// on its declared channels, clipped once at the end.');
-  b.writeln('Color _oklabMix(Color x, Color y, double share) {');
-  b.writeln('  final (xl, xa, xb) = _colorToOklab(_declaredOf(x));');
-  b.writeln('  final (yl, ya, yb) = _colorToOklab(_declaredOf(y));');
+  b.writeln('/// on its declared channels in [p], clipped once at the end.');
+  b.writeln(
+    'Color _oklabMix(Color x, Color y, double share, CloudyPalette p) {',
+  );
+  b.writeln('  final (xl, xa, xb) = _colorToOklab(_declaredIn(x, p));');
+  b.writeln('  final (yl, ya, yb) = _colorToOklab(_declaredIn(y, p));');
   b.writeln('  return _oklabToColor(');
   b.writeln('    yl + (xl - yl) * share,');
   b.writeln('    ya + (xa - ya) * share,');
@@ -1656,8 +1723,9 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// CSS `color-mix(in srgb, x share, y)` as Chrome paints it: each token on',
   );
   b.writeln(
-    '/// its declared channels ([_declaredOf]), the result clipped once at the end.',
+    '/// its declared channels in [p] ([_declaredIn]), the result clipped once',
   );
+  b.writeln('/// at the end.');
   b.writeln(
     '/// Premultiplied, as CSS interpolates: alpha `ax*s + ay*(1-s)`, each channel',
   );
@@ -1665,9 +1733,11 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// `(cx*ax*s + cy*ay*(1-s)) / alpha`; at a zero alpha clampDouble takes the',
   );
   b.writeln('/// 0 / 0 channels to 1, so the mix is transparent, never NaN.');
-  b.writeln('Color _srgbMix(Color x, double share, Color y) {');
-  b.writeln('  final dx = _declaredOf(x);');
-  b.writeln('  final dy = _declaredOf(y);');
+  b.writeln(
+    'Color _srgbMix(Color x, double share, Color y, CloudyPalette p) {',
+  );
+  b.writeln('  final dx = _declaredIn(x, p);');
+  b.writeln('  final dy = _declaredIn(y, p);');
   b.writeln('  final wx = x.a * share;');
   b.writeln('  final wy = y.a * (1 - share);');
   b.writeln('  final alpha = wx + wy;');
@@ -1683,17 +1753,18 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('}');
   b.writeln();
   b.writeln(
-    "/// [c] on its declared channels when it is exactly a token's hex, else [c].",
+    '/// [c] on its declared channels when [p] declares its ARGB and [c] is',
   );
   b.writeln(
-    '/// A declared channel can sit outside 0..1: only a mix holds one, and clips.',
+    '/// exactly that 8-bit colour, else [c]. A declared channel can sit outside',
   );
-  b.writeln('Color _declaredOf(Color c) {');
+  b.writeln('/// 0..1: only a mix holds one, and clips.');
+  b.writeln('Color _declaredIn(Color c, CloudyPalette p) {');
   b.writeln('  final argb = c.toARGB32();');
-  b.writeln('  final d = _declared[argb];');
+  b.writeln('  final d = p.declared[argb];');
   b.writeln('  if (d == null || c != Color(argb)) return c;');
   b.writeln(
-    r'  return Color.from(alpha: c.a, red: d.$1, green: d.$2, blue: d.$3);',
+    '  return Color.from(alpha: c.a, red: d.r, green: d.g, blue: d.b);',
   );
   b.writeln('}');
   b.writeln();
@@ -1893,4 +1964,48 @@ void _emitCursor(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln();
   instance('cloudyCursorDark', '/// Dark (Mocha) pointer trail.', d);
   instance('cloudyCursorLight', '/// Light (Latte) pointer trail.', l);
+}
+
+void _emitChannels(StringBuffer b) {
+  b.writeln(
+    '/// A colour as the web declares it: its oklch in sRGB before the 8-bit',
+  );
+  b.writeln(
+    '/// round and the gamut clip, so a channel can sit outside 0..1. A CSS',
+  );
+  b.writeln('/// `color-mix()` mixes these channels, never the painted hex.');
+  b.writeln('@immutable');
+  b.writeln('class CloudyChannels {');
+  b.writeln('  const CloudyChannels(this.r, this.g, this.b);');
+  b.writeln();
+  b.writeln(
+    '  /// The declared channels of oklch(l c h); [cloudyOklchToColor] paints them.',
+  );
+  b.writeln('  factory CloudyChannels.oklch(double l, double c, double h) {');
+  b.writeln('    final rad = h * math.pi / 180;');
+  b.writeln(
+    '    final (r, g, b) = _oklabToLinear(l, c * math.cos(rad), c * math.sin(rad));',
+  );
+  b.writeln(
+    '    return CloudyChannels(_srgbEncode(r), _srgbEncode(g), _srgbEncode(b));',
+  );
+  b.writeln('  }');
+  b.writeln();
+  b.writeln('  final double r;');
+  b.writeln('  final double g;');
+  b.writeln('  final double b;');
+  b.writeln();
+  b.writeln('  @override');
+  b.writeln('  bool operator ==(Object other) =>');
+  b.writeln(
+    '      other is CloudyChannels && other.r == r && other.g == g && other.b == b;',
+  );
+  b.writeln();
+  b.writeln('  @override');
+  b.writeln('  int get hashCode => Object.hash(r, g, b);');
+  b.writeln();
+  b.writeln('  @override');
+  b.writeln(r"  String toString() => 'CloudyChannels($r, $g, $b)';");
+  b.writeln('}');
+  b.writeln();
 }

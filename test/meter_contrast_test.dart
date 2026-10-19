@@ -137,7 +137,7 @@ void main() {
           dark ? 0xFF92525C : 0xFFCB657F,
         ),
       ]) {
-        Color mix(double share) => CloudyMix.tint(state, share, p.well);
+        Color mix(double share) => CloudyMix.tint(state, share, p.well, p);
         expect(
           cloudyQuietShare(p.well, mix),
           share,

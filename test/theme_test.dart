@@ -641,4 +641,5 @@ CloudyPalette _withLists(
   tintGround: p.tintGround,
   glassGround: p.glassGround,
   iconDim: p.iconDim,
+  declared: p.declared,
 );

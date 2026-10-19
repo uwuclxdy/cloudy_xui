@@ -85,6 +85,7 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   tintGround: cloudyLatte.tintGround,
   glassGround: cloudyLatte.glassGround,
   iconDim: cloudyLatte.iconDim,
+  declared: cloudyLatte.declared,
 );
 
 Matrix4 _transform(WidgetTester tester) {
