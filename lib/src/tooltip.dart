@@ -1,6 +1,7 @@
 // CloudyTooltip: the description a trigger carries (components.css
 // "---- Tooltip ----", overlays.md §Tooltip, ui.js `initTooltip`). The popover
-// shell, opaque on every platform (surface1 plus the float shadow, r2), at
+// shell, opaque on every platform (surface1 plus the float shadow and its
+// --lit-2 edge, r2), at
 // 5px / 10px padding, 400 12/1.4 in text2, sized to its text and capped at
 // 240px. Hover opens it after 300ms of intent, keyboard focus opens it at once,
 // a touch opens it on first contact; a press anywhere outside it and its
@@ -256,9 +257,10 @@ class _CloudyTooltipState extends State<CloudyTooltip>
       key: const ValueKey('cloudyTooltip'),
       constraints: const BoxConstraints(maxWidth: 240),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
+      decoration: _LitEdgeDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,
+        border: p.litEdge2,
         boxShadow: p.elevFloat,
       ),
       child: Text(
@@ -463,4 +465,22 @@ class _TipLayout extends SingleChildLayoutDelegate {
       oldDelegate.trigger != trigger ||
       oldDelegate.clock != clock ||
       oldDelegate.travel != travel;
+}
+
+/// The tip's decoration: `.popover`'s --lit-2 edge is an inset box-shadow,
+/// which takes no layout, while a `Container` adds its decoration's padding
+/// to its own. This one reports none, so the edge paints over the 5px
+/// padding and the text keeps its place.
+class _LitEdgeDecoration extends BoxDecoration {
+  /// Constructs the decoration.
+  // ignore: unnecessary_type_name_in_constructor
+  const _LitEdgeDecoration({
+    super.color,
+    super.border,
+    super.borderRadius,
+    super.boxShadow,
+  });
+
+  @override
+  EdgeInsetsGeometry get padding => EdgeInsets.zero;
 }

@@ -109,12 +109,23 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  testWidgets('the tip is opaque surface1, r2, 5 / 10, text2 at 12/1.4', (
-    tester,
-  ) async {
-    for (final (brightness, p) in [
-      (Brightness.dark, cloudyMocha),
-      (Brightness.light, cloudyLatte),
+  testWidgets('the tip is opaque surface1, r2, the lit-2 edge, 5 / 10, text2 '
+      'at 12/1.4', (tester) async {
+    for (final (brightness, p, lit) in [
+      // `.popover`'s `--elev-float` opens on `--lit-2`, by hand from
+      // tokens.css: dark `inset 0 1px 0 0 oklch(1 0 0 / 0.100)`, a top edge;
+      // light `inset 0 -1px 0 0 oklch(0.55 0.03 275 / 0.145)` = rgb(108 113
+      // 132) at 37/255, a bottom edge.
+      (
+        Brightness.dark,
+        cloudyMocha,
+        const Border(top: BorderSide(color: Color(0x1AFFFFFF))),
+      ),
+      (
+        Brightness.light,
+        cloudyLatte,
+        const Border(bottom: BorderSide(color: Color(0x256C7184))),
+      ),
     ]) {
       final node = await _pump(tester, brightness: brightness);
       await _keyboardFocus(tester, node);
@@ -124,7 +135,20 @@ void main() {
       expect(deco.color, p.surface1);
       expect(deco.borderRadius, CloudyRadii.allR2);
       expect(deco.boxShadow, p.elevFloat);
-      expect(deco.border, isNull);
+      expect(deco.border, lit, reason: brightness.name);
+      // An inset shadow takes no layout: the text sits 5px in and the tip is
+      // 10px taller than it, edge or not.
+      final text = find.text(_short);
+      expect(
+        tester.getTopLeft(text).dy - tester.getTopLeft(_tip).dy,
+        5,
+        reason: brightness.name,
+      );
+      expect(
+        tester.getSize(_tip).height - tester.getSize(text).height,
+        10,
+        reason: brightness.name,
+      );
       expect(find.byType(BackdropFilter), findsNothing);
       expect(
         box.padding,
