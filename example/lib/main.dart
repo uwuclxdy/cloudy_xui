@@ -58,6 +58,8 @@ void main() {
         reorderAfter: _seconds(config['CONTROL_REORDER']),
         resetAfter: _seconds(config['CONTROL_RESET']),
         progressEvery: _seconds(config['CONTROL_PROGRESS']),
+        focusLog: config['CONTROL_FOCUS'] == '1',
+        fields: config['CONTROL_FIELD'] == '1',
       ),
     );
     return;

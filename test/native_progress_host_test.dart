@@ -1,5 +1,5 @@
 // The iOS 26+ native progress bar and spinner beyond what Dart sends them: one
-// screen-reader element each, no drag of their own in either direction, the
+// screen-reader node each, no drag of their own in either direction, the
 // size each view reports, a report neither kind sends, and the test
 // override's sizes.
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -58,27 +58,27 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  group('one screen-reader element each', () {
+  group('one screen-reader node each', () {
     for (final (name, widget, label) in [
       ('bar', _bar(), 'Uploading'),
       ('spinner', _spinner, 'Loading results'),
     ]) {
-      testWidgets("the $name's node is Apple's view, never a Flutter twin", (
-        tester,
-      ) async {
+      testWidgets("the $name's node is its own Flutter one, UIKit's element "
+          'hidden', (tester) async {
         final handle = tester.ensureSemantics();
-        _native(tester);
+        final native = _native(tester);
         await _mount(tester, widget);
         expect(_views, findsOneWidget);
         expect(
           find.semantics.byPredicate((node) => node.platformViewId != null),
-          findsOne,
-          reason: "Apple's view, bridged in through its platform view",
-        );
-        expect(
-          find.bySemanticsLabel(label),
           findsNothing,
-          reason: 'UIKit reads the label (and the bar its own percent)',
+          reason: "the view gives no node: UIKit's element is hidden",
+        );
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+        expect(
+          native.barCreated[_control]!.single,
+          containsPair('accessibilityHidden', true),
+          reason: "UIKit's own element is no second stop",
         );
         handle.dispose();
       }, variant: _iOS);

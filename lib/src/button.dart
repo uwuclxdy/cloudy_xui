@@ -337,9 +337,9 @@ class CloudyButton extends StatefulWidget {
 }
 
 /// A [CloudyButton] that is one of a group, which knows whether it is the
-/// group's selected one (a pager's current page): on iOS 26+ Apple's button
-/// carries VoiceOver's selected trait. Internal: a family builds it, so an
-/// app's own button never reaches native as selected.
+/// group's selected one (a pager's current page): on iOS 26+ Apple's
+/// button's node reads selected. Internal: a family builds it, so an app's
+/// own button never reads as selected.
 class CloudySelectableButton extends CloudyButton {
   /// Constructs a selectable button.
   // ignore: unnecessary_type_name_in_constructor
@@ -655,9 +655,9 @@ class _RenderWrapLabel extends RenderShiftedBox {
   }
 }
 
-/// The button on iOS 26+: Apple's UIButton takes its own touches and is its
-/// own screen-reader element; the button keeps its place in the focus order
-/// and the keys the drawn one answers, the ring drawn around what UIKit
+/// The button on iOS 26+: Apple's UIButton takes its own touches, and its own
+/// Flutter node reads and presses it; the button keeps its place in the focus
+/// order and the keys the drawn one answers, the ring drawn around what UIKit
 /// draws.
 class _AppleButton extends StatefulWidget {
   /// Constructs the native button.

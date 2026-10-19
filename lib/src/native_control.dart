@@ -2,17 +2,19 @@
 // with Liquid Glass every control with an Apple twin is Apple's own UIKit
 // control, one per platform view of the plugin
 // (`ios/.../NativeControls.swift`). Dart sends the control as data (its kind,
-// value, range, segments or options, enabled state and label, its tint, the
-// theme's accent unless the kind names its own, the brightness, and what a
-// family around it adds: a tooltip's message as its hint, a menu anchor's
-// open state) at creation and in each `update`, and asks for the control's
-// own primary action (`primaryAction`: a select opening Apple's menu off its
-// button) for a key; native measures each kind's size, or for
-// a kind sized by its content the metrics that give it, at launch (the glass
-// probe's reply), and reports each user change (`changed`) or press
-// (`pressed`) and the control's own size (`size`). Each family builds its
-// native path on [CloudyNativeControl] and keeps its own path everywhere
-// else. Internal.
+// value, range, segments or options, enabled state, its tint, the theme's
+// accent unless the kind names its own, the brightness, and that UIKit's own
+// accessibility element stays hidden) at creation and in each `update`, and
+// asks for the control's own primary action (`primaryAction`: a select
+// opening Apple's menu off its button) for a key or a screen reader's tap;
+// native measures each kind's size, or for a kind sized by its content the
+// metrics that give it, at launch (the glass probe's reply), and reports each
+// user change (`changed`) or press (`pressed`) and the control's own size
+// (`size`). The screen reader reaches each control through a Flutter node of
+// its own on the control's rect (cloudy's pick, 2026-10-18): inside a
+// scrolling list the engine's accessibility hit test never asks a platform
+// view's native subtree. Each family builds its native path on
+// [CloudyNativeControl] and keeps its own path everywhere else. Internal.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -25,6 +27,7 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +97,25 @@ sealed class CloudyNativeKind<T> {
   /// Whether native reports a `pressed` when the user activates the control.
   bool get presses => false;
 
+  /// The control's own screen-reader node: what UIKit's hidden element
+  /// read, and the actions a touch on the control takes, each running the
+  /// Dart path the control's own event runs ([onChanged], [onPressed], or
+  /// [open] for its primary action). [hint] and
+  /// [expanded] are what a family around it adds (a tooltip's message, a
+  /// menu anchor's open state). Null for a kind with no node of its own: its
+  /// family's nodes speak for it, or it is decorative.
+  SemanticsProperties? semantics({
+    required ValueChanged<T>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) => null;
+
+  /// The least height of the control's node, around the control's own box:
+  /// the touch target UIKit's element had where it outgrew what UIKit draws.
+  double get nodeHeight => 0;
+
   /// The gestures the control claims from the Flutter arena. A horizontal
   /// drag is the control's from the slop on (a slider's thumb, a switch's
   /// knob); a vertical one scrolls the list it sits in, and a tap reaches
@@ -126,14 +148,26 @@ final class CloudyNativeSwitch extends CloudyNativeKind<bool> {
   String get name => 'switch';
 
   @override
-  Map<String, Object?> get fields => {
-    'value': value,
-    'enabled': enabled,
-    'label': label,
-  };
+  Map<String, Object?> get fields => {'value': value, 'enabled': enabled};
 
   @override
   bool? read(Object? value) => value is bool ? value : null;
+
+  @override
+  SemanticsProperties semantics({
+    required ValueChanged<bool>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) => SemanticsProperties(
+    label: label,
+    hint: hint,
+    expanded: expanded,
+    toggled: value,
+    enabled: enabled,
+    onTap: enabled && onChanged != null ? () => onChanged(!value) : null,
+  );
 }
 
 /// Apple's `UISlider`.
@@ -185,6 +219,52 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
 
   @override
   Object? get valueDomain => (min, max);
+
+  /// Apple's announcement, kept on the native slider (cloudy's ruling,
+  /// 2026-10-13): the value as a whole percent of the range.
+  String _percent(double at) => _uikitPercent(at, min: min, max: max);
+
+  // A tenth of the range per step, clamped to it, as UIKit's own
+  // `accessibilityIncrement` / `accessibilityDecrement` step a `UISlider`
+  // (30 to 40 and 20 of 0..100, 3 to 3.5 of 0..5, 99.5 to 100, on the iOS
+  // 27.0 simulator). Only bounds whose difference overflows a double take
+  // the tenth of each bound instead, which can drift in the last bit on an
+  // ordinary range (1..8 would step to 1.7000000000000002). Null at the
+  // bound it would step past, and with no tenth to step (an infinite bound,
+  // which would hand the app an infinite value, or a subnormal range whose
+  // tenth is 0), so the node never sends a change that changes nothing.
+  double? _stepped(int direction) {
+    final span = max - min;
+    final step = span.isFinite ? span / 10 : max / 10 - min / 10;
+    if (!step.isFinite || step <= 0) return null;
+    final next = (value + direction * step).clamp(min, max);
+    return next == value ? null : next;
+  }
+
+  /// Each step and the value it announces are a pair: both, or neither.
+  @override
+  SemanticsProperties semantics({
+    required ValueChanged<double>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) {
+    final live = enabled && onChanged != null;
+    final up = live ? _stepped(1) : null;
+    final down = live ? _stepped(-1) : null;
+    return SemanticsProperties(
+      slider: true,
+      hint: hint,
+      expanded: expanded,
+      enabled: enabled,
+      value: _percent(value),
+      increasedValue: up == null ? null : _percent(up),
+      decreasedValue: down == null ? null : _percent(down),
+      onIncrease: up == null ? null : () => onChanged!(up),
+      onDecrease: down == null ? null : () => onChanged!(down),
+    );
+  }
 }
 
 /// Apple's `UIButton` in one of its glass configurations. It reports no
@@ -245,11 +325,9 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     'style': style,
     'size': size,
     'title': title,
-    'label': label,
     'icon': glyph,
     'enabled': enabled,
     'loading': loading,
-    'selected': selected,
   };
 
   @override
@@ -257,6 +335,28 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
 
   @override
   bool get presses => true;
+
+  /// A loading button reads not enabled and takes no press, as the drawn one
+  /// does.
+  @override
+  SemanticsProperties semantics({
+    required ValueChanged<Never>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) {
+    final live = enabled && !loading;
+    return SemanticsProperties(
+      button: true,
+      label: label,
+      hint: hint,
+      expanded: expanded,
+      enabled: live,
+      selected: selected ? true : null,
+      onTap: live ? onPressed : null,
+    );
+  }
 
   @override
   bool get sizedByContent => true;
@@ -303,6 +403,43 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
   @override
   void remember(CloudyControlSize size) {}
 }
+
+/// [value] in [min]..[max] as the whole percent UIKit reads a slider or a
+/// progress view at: UIKit holds the value in float32 and scales it there,
+/// then rounds half to even (a slider at 12.5 of 0..100 reads 12%, 13.5
+/// 14%, 29.5 29%; a bar at 0.015 2%, 0.295 29%, 0.565 56%, on the iOS 27.0
+/// simulator).
+String _uikitPercent(double value, {double min = 0, double max = 1}) {
+  final range = _float32(_float32(max) - _float32(min));
+  final scaled = _float32(_float32(value) - _float32(min)) / range;
+  // Bounds float32 cannot tell apart (a zero range) or cannot hold (an
+  // infinite one) leave no float32 fraction: the double fraction stands in,
+  // as [CloudyNativeSlider.read] keeps a double bound float32 cannot hold.
+  final fraction = range != 0 && range.isFinite && scaled.isFinite
+      ? _float32(scaled)
+      : _doubleFraction(value, min, max);
+  // Infinite bounds give no fraction at all.
+  if (!fraction.isFinite) return '0%';
+  final percent = _float32(fraction * 100);
+  final whole = percent.floorToDouble();
+  final rounded = percent - whole == 0.5
+      ? (whole.toInt().isEven ? whole : whole + 1)
+      : percent.roundToDouble();
+  return '${rounded.toInt()}%';
+}
+
+// [value]'s place in [min]..[max] in doubles; halved when the range
+// overflows a double (bounds as far apart as doubles go), and not finite only
+// for an infinite bound.
+double _doubleFraction(double value, double min, double max) {
+  final span = max - min;
+  final plain = (value - min) / span;
+  if (span.isFinite && plain.isFinite) return plain;
+  return (value / 2 - min / 2) / (max / 2 - min / 2);
+}
+
+// [x] rounded to the nearest float32, as UIKit holds it.
+double _float32(double x) => (Float32List(1)..[0] = x)[0];
 
 Object? _at(Object? node, List<String> keys) {
   var at = node;
@@ -440,8 +577,7 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
   final bool invalid;
 
   /// The field's name VoiceOver reads, the picked title then its value;
-  /// null leaves the key out, so VoiceOver reads the title once, as the
-  /// button's own label.
+  /// null reads the title once, as the button's own label.
   final String? label;
 
   @override
@@ -457,8 +593,28 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
     'value': value,
     'enabled': enabled,
     'invalid': invalid,
-    'label': ?label,
   };
+
+  /// A tap opens Apple's menu off its button, as a touch on it does.
+  @override
+  SemanticsProperties semantics({
+    required ValueChanged<int>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) {
+    final title = _title;
+    return SemanticsProperties(
+      button: true,
+      label: label ?? title,
+      value: label == null ? null : title,
+      hint: hint,
+      expanded: expanded,
+      enabled: enabled,
+      onTap: enabled ? open : null,
+    );
+  }
 
   /// Only the index of an option that takes a pick: Apple greys a disabled
   /// row, so native naming one is a bad report.
@@ -486,10 +642,13 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
   @override
   bool get sizedByContent => true;
 
+  // The picked option's title; null for an index outside the options.
+  String? get _title =>
+      value >= 0 && value < options.length ? options[value] : null;
+
   // Apple's pop-up button is as wide as the picked title.
   @override
-  Object? get sizeKey =>
-      value >= 0 && value < options.length ? options[value] : null;
+  Object? get sizeKey => _title;
 
   // A tap reaches the button once nothing else wants it; a drag starting on
   // it scrolls whatever it sits in.
@@ -525,7 +684,7 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
 
 /// Apple's `UIProgressView` in its default style: the tint fills Apple's own
 /// track, and UIKit animates each new value in. It reports no value and takes
-/// no touch; VoiceOver reads its label and UIKit's own percent.
+/// no touch; VoiceOver reads its label and the percent UIKit reads.
 final class CloudyNativeProgress extends CloudyNativeKind<Never> {
   /// Constructs the progress view's data.
   // ignore: unnecessary_type_name_in_constructor
@@ -534,17 +693,35 @@ final class CloudyNativeProgress extends CloudyNativeKind<Never> {
   /// The fraction complete, 0..1.
   final double value;
 
-  /// The name VoiceOver reads; null leaves the key out.
+  /// The name VoiceOver reads before the percent.
   final String? label;
 
   @override
   String get name => 'progress';
 
   @override
-  Map<String, Object?> get fields => {'value': value, 'label': ?label};
+  Map<String, Object?> get fields => {'value': value};
 
   @override
   Never? read(Object? value) => null;
+
+  @override
+  SemanticsProperties semantics({
+    required ValueChanged<Never>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) => SemanticsProperties(
+    label: label,
+    value: _uikitPercent(value),
+    hint: hint,
+  );
+
+  /// UIKit's element is 24pt tall around its 4pt bar (iOS 27.0 simulator),
+  /// kept as the node's touch target (cloudy's pick, 2026-10-19).
+  @override
+  double get nodeHeight => 24;
 
   // A drag starting on the bar scrolls whatever it sits in, and a tap goes
   // to whatever holds it.
@@ -560,7 +737,8 @@ final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
   // ignore: unnecessary_type_name_in_constructor
   const CloudyNativeSpinner({this.label, this.tint});
 
-  /// The name VoiceOver reads; null leaves the key out.
+  /// What VoiceOver announces, politely, as the drawn ring does; null
+  /// leaves the spinner decorative, with no node.
   final String? label;
 
   @override
@@ -570,10 +748,26 @@ final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
   String get name => 'spinner';
 
   @override
-  Map<String, Object?> get fields => {'label': ?label};
+  Map<String, Object?> get fields => const {};
 
   @override
   Never? read(Object? value) => null;
+
+  @override
+  SemanticsProperties? semantics({
+    required ValueChanged<Never>? onChanged,
+    required VoidCallback? onPressed,
+    required VoidCallback open,
+    required String? hint,
+    required bool? expanded,
+  }) => switch (label) {
+    final String label => SemanticsProperties(
+      liveRegion: true,
+      label: label,
+      hint: hint,
+    ),
+    null => null,
+  };
 
   // A drag starting on the spinner scrolls whatever it sits in, and a tap
   // goes to whatever holds it.
@@ -634,9 +828,11 @@ class _CloudyNativeSwitchoverState extends State<CloudyNativeSwitchover> {
 /// to what native reports; [onChanged] hears each change the user makes on
 /// it, and the control then shows whatever [kind] the app rebuilds with
 /// (an app refusing the change snaps it back); [onPressed] hears each press
-/// of a kind that [CloudyNativeKind.presses]. The view's semantics node is
-/// the control's own accessibility element; [focused] draws the package's
-/// focus ring around it for the family that owns its focus.
+/// of a kind that [CloudyNativeKind.presses]. The control's screen-reader
+/// node is a Flutter one of its own on the view's rect
+/// ([CloudyNativeKind.semantics]), and UIKit's element stays hidden; [focused]
+/// draws the package's focus ring around it for the family that owns its
+/// focus.
 class CloudyNativeControl<T> extends StatefulWidget {
   /// Constructs a [CloudyNativeControl].
   // ignore: unnecessary_type_name_in_constructor
@@ -800,8 +996,9 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       'tint': (widget.kind.tint ?? CloudyTokens.of(context).palette.accent)
           .toARGB32(),
       'dark': theme.brightness == Brightness.dark,
-      'hint': _additions?.hint,
-      'expanded': _additions?.expanded,
+      // The Flutter node speaks for the control (or its family's, or none
+      // for a decorative one), so UIKit's element is never a second stop.
+      'accessibilityHidden': true,
     };
     if (_createdWith == null) {
       _createdWith = _wanted;
@@ -936,10 +1133,51 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
     callback,
   );
 
+  // A screen reader's action on the control's node, run as a native event's
+  // callback is: a throw is reported, naming the control.
+  void _runNode(VoidCallback callback) => cloudyRunAppCallback(
+    "while handling a screen reader's action on the native "
+    '${widget.kind.name}',
+    callback,
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final size = _size;
+    // The view's own focus node would be a second Tab stop inside the
+    // family's (every other Tab landed on it on the iOS 27 simulator); the
+    // family's node is the control's one stop.
+    // UIKit's element is hidden (`accessibilityHidden`), so the view gives
+    // no node either: under a merging ancestor (a field) a platform view's
+    // node lends the merged node its id, and the engine then builds that
+    // node as the view, handing VoiceOver the hidden control.
+    final Widget view = ExcludeSemantics(
+      child: ExcludeFocus(
+        child: UiKitView(
+          viewType: _viewType,
+          creationParams: _createdWith,
+          creationParamsCodec: const StandardMessageCodec(),
+          gestureRecognizers: widget.kind.gestures,
+          onPlatformViewCreated: _onCreated,
+        ),
+      ),
+    );
+    final onChanged = widget.onChanged;
+    final onPressed = widget.onPressed;
+    final node = widget.kind.semantics(
+      onChanged: onChanged == null
+          ? null
+          : (value) => _runNode(() => onChanged(value)),
+      onPressed: onPressed == null ? null : () => _runNode(onPressed),
+      // Present from the first frame, though it opens nothing until the view
+      // exists (as the keys): an action gained with no rebuild above a
+      // tooltip or menu anchor never reaches its one-control count, and the
+      // select's tap, waiting on the view, would be one.
+      open: _runPrimaryAction,
+      hint: _additions?.hint,
+      expanded: _additions?.expanded,
+    );
     return cloudyFocusRing(
       focused: widget.focused,
       accent: p.accent,
@@ -949,19 +1187,68 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       child: SizedBox(
         width: size == null ? 0 : size.width ?? double.infinity,
         height: size?.height ?? 0,
-        // The view's own focus node would be a second Tab stop inside the
-        // family's (every other Tab landed on it on the iOS 27 simulator);
-        // the family's node is the control's one stop.
-        child: ExcludeFocus(
-          child: UiKitView(
-            viewType: _viewType,
-            creationParams: _createdWith,
-            creationParamsCodec: const StandardMessageCodec(),
-            gestureRecognizers: widget.kind.gestures,
-            onPlatformViewCreated: _onCreated,
-          ),
-        ),
+        // A node of its own, never merged into a list child a Text labels:
+        // the engine's hit test then returns it, on the control's rect.
+        child: node == null
+            ? view
+            : _NativeNode(
+                height: widget.kind.nodeHeight,
+                child: Semantics.fromProperties(properties: node, child: view),
+              ),
       ),
     );
+  }
+}
+
+/// The control's own screen-reader node, on the control's box grown to at
+/// least [height] around its centre ([CloudyNativeKind.nodeHeight]); what
+/// the node carries comes from the semantics under it.
+class _NativeNode extends SingleChildRenderObjectWidget {
+  /// Constructs the node.
+  // ignore: unnecessary_type_name_in_constructor
+  const _NativeNode({required this.height, required super.child});
+
+  final double height;
+
+  @override
+  _RenderNativeNode createRenderObject(BuildContext context) =>
+      _RenderNativeNode(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderNativeNode renderObject,
+  ) {
+    renderObject.height = height;
+  }
+}
+
+class _RenderNativeNode extends RenderProxyBox {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderNativeNode(this._height);
+
+  double _height;
+  double get height => _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  // Grown past the box, the node takes VoiceOver touch area from a control
+  // within 10pt above it (cloudy's pick, 2026-10-19); a clip hugging the box
+  // cuts it back.
+  @override
+  Rect get semanticBounds => Rect.fromCenter(
+    center: size.center(Offset.zero),
+    width: size.width,
+    height: math.max(size.height, _height),
+  );
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config.isSemanticBoundary = true;
   }
 }

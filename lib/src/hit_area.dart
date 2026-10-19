@@ -12,9 +12,16 @@
 // and hands what it adds to an iOS 26+ native control under it instead
 // ([CloudyMergedAdditions]).
 import 'dart:math' as math;
+import 'dart:ui' show CheckedState, SemanticsFlags, Tristate;
 
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, DiagnosticsNode, FlutterError, clampDouble, listEquals;
+    show
+        ChangeNotifier,
+        DiagnosticsNode,
+        FlutterError,
+        FlutterErrorDetails,
+        clampDouble,
+        listEquals;
 import 'package:flutter/gestures.dart' show HitTestTarget;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -133,14 +140,12 @@ class RenderCloudyHitArea extends RenderProxyBox {
 /// [describeSemanticsConfiguration] and names the misuse in
 /// [describeExtraControls].
 ///
-/// A native control under it (iOS 26+, a platform view) is the native view's
-/// own accessibility element: a node with no label or text direction, which
-/// a merge would leave holding the family's state alone (a tooltip with no
-/// text direction asserts). A [CloudyControlFamily] under it keeps a node per
-/// target, which a merge would fold into one. While [natives] counts either,
-/// this node merges and adds nothing ([mergesControl] false), a plain
-/// container, and a native control carries what the family adds
-/// ([CloudyMergedAdditions]) to UIKit.
+/// A native control under it (iOS 26+) keeps its own node on the control's
+/// rect, and a [CloudyControlFamily] under it a node per target, which a
+/// merge would fold into one. While [natives] counts either, this node
+/// merges and adds nothing ([mergesControl] false), a plain container, and
+/// the native control's node or each target's carries what the family adds
+/// ([CloudyMergedAdditions]).
 abstract class RenderCloudyMergedControl extends RenderProxyBox {
   CloudyNativeChildren? _natives;
   // Whether the one-control check refused the controls now under this node,
@@ -189,8 +194,7 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
   List<DiagnosticsNode> describeExtraControls(int controls);
 
   // The merge runs here, at semantics time, so this is where a second
-  // control shows: its node arrives among the children, a native one as its
-  // platform view.
+  // control shows: its node arrives among the children.
   @override
   void assembleSemanticsNode(
     SemanticsNode node,
@@ -202,9 +206,18 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
       if (controls <= 1) {
         _refused = false;
       } else if (!_refused) {
-        // The node is assembled again after a throw: refuse once.
+        // Refused once until the controls drop to one, and reported rather
+        // than thrown: a throw here leaves the tree half built, and the next
+        // flush (a native view's node arriving under a control's) fails the
+        // framework's own build check.
         _refused = true;
-        throw FlutterError.fromParts(describeExtraControls(controls));
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: FlutterError.fromParts(describeExtraControls(controls)),
+            stack: StackTrace.current,
+            library: 'cloudy_xui',
+          ),
+        );
       }
       return true;
     }(), 'checks the one control in debug builds only');
@@ -238,12 +251,27 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
     // of the nodes under it: it is a control of its own only when none of
     // them is.
     if (n.mergeAllDescendantsIntoThisNode && inner > 0) return inner;
-    // A native control's node is its platform view, which carries no action
-    // of its own.
+    // A control is one by what it is, not by what it can do now: a disabled
+    // or loading one keeps its role and its enabled state but no action, and
+    // may gain the action through its own state, which re-runs no count
+    // above it. Drawn and native alike; a native view gives no node. An
+    // enabled state with no control's role (a disabled meter) is no control.
     final data = n.getSemanticsData();
-    final control = _actions.any(data.hasAction) || data.platformViewId != null;
+    final control =
+        _actions.any(data.hasAction) ||
+        (data.flagsCollection.isEnabled != Tristate.none &&
+            _hasControlRole(data.flagsCollection));
     return inner + (control ? 1 : 0);
   }
+
+  /// Whether [flags] name one of a control's roles.
+  static bool _hasControlRole(SemanticsFlags flags) =>
+      flags.isButton ||
+      flags.isLink ||
+      flags.isTextField ||
+      flags.isSlider ||
+      flags.isToggled != Tristate.none ||
+      flags.isChecked != CheckedState.none;
 
   /// The actions that make a node a control a user acts on.
   static const List<SemanticsAction> _actions = [
@@ -488,8 +516,8 @@ final class _CloudyFamilyTag extends SemanticsTag {
 
 /// What a family adds to the one control it wraps (a tooltip's message as
 /// its hint, a menu anchor's open state), for a native control under it to
-/// carry to UIKit, and the family's [natives] it counts itself into. Nested
-/// families combine, the nearer one's value winning. Internal.
+/// carry on its own node, and the family's [natives] it counts itself into.
+/// Nested families combine, the nearer one's value winning. Internal.
 class CloudyMergedAdditions extends StatelessWidget {
   /// Adds [hint] or [expanded] to the control in [child].
   // ignore: unnecessary_type_name_in_constructor

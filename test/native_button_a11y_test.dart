@@ -1,10 +1,11 @@
 // The iOS 26+ native controls keep what the drawn ones give VoiceOver and the
 // app (the spec: a control goes native only once VoiceOver reaches it as it
-// reaches ours): a tooltip's message, a menu anchor's open state, the live
-// view across an icon change, and native's own size across a change that
-// cannot move it.
+// reaches ours): a tooltip's message and a menu anchor's open state on the
+// control's own Flutter node, the live view across an icon change, and
+// native's own size across a change that cannot move it.
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
@@ -97,9 +98,20 @@ void main() {
   );
 
   testWidgets(
-    "a tooltip's message reaches Apple's button and switch as their hint",
+    "a tooltip's message is the hint of Apple's button's and switch's own "
+    'nodes, never sent to UIKit',
     (tester) async {
-      final native = GlassNative(tester)..install();
+      // The switch's size as UIKit measured it: a zero-size view's node is no
+      // screen-reader element.
+      final native = GlassNative(tester)
+        ..support = {
+          'available': true,
+          'reduceTransparency': false,
+          'controls': {
+            'switch': {'width': 63.0, 'height': 28.0},
+          },
+        }
+        ..install();
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
@@ -128,16 +140,14 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       final hints = {
-        for (final p in [
-          ...native.barCreated[_control]!,
-          ...?native.barUpdates[_control],
-        ])
-          p['kind']: p['hint'],
+        for (final label in ['Copy', 'Wi-Fi'])
+          label: find.semantics.byLabel(label).evaluate().single.hint,
       };
-      expect(hints, {
-        'button': 'Copy api key',
-        'switch': 'Join nearby networks',
-      });
+      expect(hints, {'Copy': 'Copy api key', 'Wi-Fi': 'Join nearby networks'});
+      expect([
+        ...native.barCreated[_control]!,
+        ...?native.barUpdates[_control],
+      ], everyElement(isNot(contains('hint'))));
       semantics.dispose();
     },
     variant: _iOS,
@@ -165,10 +175,11 @@ void main() {
   );
 
   testWidgets(
-    "a menu anchor's open state reaches Apple's button; a plain button sends "
-    'none',
+    "a menu anchor's open state is Apple's button's node's expanded state; a "
+    "plain button's node has none",
     (tester) async {
       final native = GlassNative(tester)..install();
+      final semantics = tester.ensureSemantics();
       Widget app({required bool open}) => _app(
         Column(
           mainAxisSize: MainAxisSize.min,
@@ -183,19 +194,27 @@ void main() {
           ],
         ),
       );
-      Map<Object?, Object?> expanded() => {
-        for (final p in [
-          ...native.barCreated[_control]!,
-          ...?native.barUpdates[_control],
-        ])
-          p['label']: p['expanded'],
+      Map<String, Tristate> expanded() => {
+        for (final label in ['Actions', 'Save'])
+          label: find.semantics
+              .byLabel(label)
+              .evaluate()
+              .single
+              .getSemanticsData()
+              .flagsCollection
+              .isExpanded,
       };
       await tester.pumpWidget(app(open: false));
       await tester.pumpAndSettle();
-      expect(expanded(), {'Actions': false, 'Save': null});
+      expect(expanded(), {'Actions': Tristate.isFalse, 'Save': Tristate.none});
       await tester.pumpWidget(app(open: true));
       await tester.pumpAndSettle();
-      expect(expanded(), {'Actions': true, 'Save': null});
+      expect(expanded(), {'Actions': Tristate.isTrue, 'Save': Tristate.none});
+      expect([
+        ...native.barCreated[_control]!,
+        ...?native.barUpdates[_control],
+      ], everyElement(isNot(contains('expanded'))));
+      semantics.dispose();
     },
     variant: _iOS,
   );

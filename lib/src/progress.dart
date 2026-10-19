@@ -28,8 +28,8 @@ class CloudyProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final clamped = value.clamp(0.0, 1.0);
     return CloudyNativeSwitchover(
-      // Apple's bar is its own screen-reader element: its label, and UIKit's
-      // own percent as its value.
+      // Apple's bar's own Flutter node reads its label, and the percent
+      // UIKit reads as its value.
       builder: (context, {required native}) => native
           ? CloudyNativeControl<Never>(
               kind: CloudyNativeProgress(value: clamped, label: semanticLabel),

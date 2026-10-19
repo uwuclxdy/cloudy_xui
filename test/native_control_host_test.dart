@@ -556,9 +556,8 @@ void main() {
   });
 
   group('one screen-reader element per control', () {
-    testWidgets("the toggle's node is Apple's switch, never a Flutter one", (
-      tester,
-    ) async {
+    testWidgets("the toggle's node is its own Flutter one over Apple's switch, "
+        "UIKit's element hidden", (tester) async {
       final handle = tester.ensureSemantics();
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
@@ -571,24 +570,32 @@ void main() {
       await native.barEvent(_control, 'size', {'width': 51.0, 'height': 31.0});
       await tester.pump();
       final nodes = _walk(tester);
+      final toggles = nodes.where(
+        (n) =>
+            n.label.contains('Wi-Fi') ||
+            n.getSemanticsData().flagsCollection.isToggled != Tristate.none,
+      );
+      expect(toggles, hasLength(1), reason: 'one node reads the switch');
+      expect(toggles.single.label, 'Wi-Fi');
       expect(
-        nodes.where((n) => n.platformViewId != null),
-        hasLength(1),
-        reason: "Apple's switch, bridged in through its platform view",
+        toggles.single.getSemanticsData().flagsCollection.isToggled,
+        Tristate.isTrue,
       );
       expect(
-        nodes.where(
-          (n) =>
-              n.label.contains('Wi-Fi') ||
-              n.getSemanticsData().flagsCollection.isToggled != Tristate.none,
-        ),
+        nodes.where((n) => n.platformViewId != null),
         isEmpty,
-        reason: 'the label and state are native; Flutter adds no twin',
+        reason: "the view gives no node: UIKit's element is hidden",
+      );
+      expect(
+        native.barCreated[_control]!.single,
+        containsPair('accessibilityHidden', true),
+        reason: "UIKit's own element is no second stop",
       );
       handle.dispose();
     }, variant: _iOS);
 
-    testWidgets('the slider is one native element', (tester) async {
+    testWidgets("the slider is one Flutter node over Apple's, UIKit's element "
+        'hidden', (tester) async {
       final handle = tester.ensureSemantics();
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
@@ -604,10 +611,14 @@ void main() {
       await native.barEvent(_control, 'size', {'width': null, 'height': 34.0});
       await tester.pump();
       final nodes = _walk(tester);
-      expect(nodes.where((n) => n.platformViewId != null), hasLength(1));
+      expect(nodes.where((n) => n.platformViewId != null), isEmpty);
       expect(
         nodes.where((n) => n.getSemanticsData().flagsCollection.isSlider),
-        isEmpty,
+        hasLength(1),
+      );
+      expect(
+        native.barCreated[_control]!.single,
+        containsPair('accessibilityHidden', true),
       );
       handle.dispose();
     }, variant: _iOS);

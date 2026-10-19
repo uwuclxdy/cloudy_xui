@@ -224,9 +224,9 @@ void main() {
   });
 
   group('native', () {
-    testWidgets("iOS with Liquid Glass: Apple's menu button, fed the options", (
-      tester,
-    ) async {
+    testWidgets("iOS with Liquid Glass: Apple's menu button, fed the options, "
+        "the field's name on the view's own node", (tester) async {
+      final semantics = tester.ensureSemantics();
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(_select(onChanged: (_) {}));
       await tester.pumpAndSettle();
@@ -245,9 +245,10 @@ void main() {
       expect(params, containsPair('optionsEnabled', [true, true, false, true]));
       expect(params, containsPair('value', 0));
       expect(params, containsPair('enabled', true));
-      expect(params, containsPair('label', 'Environment'));
+      expect(find.semantics.byLabel('Environment'), findsOne);
       expect(find.text('Production'), findsNothing);
       expect(find.byKey(_panel), findsNothing);
+      semantics.dispose();
     }, variant: _iOS);
 
     testWidgets(

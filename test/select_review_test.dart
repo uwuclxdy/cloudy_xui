@@ -168,9 +168,10 @@ void main() {
     semantics.dispose();
   }, variant: _drawn);
 
-  testWidgets('with no semanticLabel the native select sends no label, so '
-      'VoiceOver reads the title once', (tester) async {
-    final native = GlassNative(tester)..install();
+  testWidgets("with no semanticLabel the native select's node reads the "
+      'title once, as its label', (tester) async {
+    final semantics = tester.ensureSemantics();
+    GlassNative(tester).install();
     await tester.pumpWidget(
       _app(
         Center(
@@ -183,7 +184,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(native.bar(_control)['label'], isNull);
+    final node = find.semantics.byLabel('Staging').evaluate().single;
+    expect(node.value, isEmpty);
+    semantics.dispose();
   }, variant: _iOS);
 
   testWidgets("in a setting row Apple's button keeps its own width", (

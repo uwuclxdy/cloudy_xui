@@ -70,9 +70,10 @@ void main() {
     );
 
     testWidgets(
-      "iOS with Liquid Glass: Apple's progress view, fed the value, the "
-      'label and the accent fill',
+      "iOS with Liquid Glass: Apple's progress view, fed the value and the "
+      "accent fill, the label on the view's own node",
       (tester) async {
+        final semantics = tester.ensureSemantics();
         final native = _native(tester);
         await tester.pumpWidget(bar(0.4));
         await tester.pumpAndSettle();
@@ -80,9 +81,10 @@ void main() {
         final params = native.bar(_control);
         expect(params, containsPair('kind', 'progress'));
         expect(params, containsPair('value', 0.4));
-        expect(params, containsPair('label', 'Uploading'));
+        expect(find.semantics.byLabel('Uploading'), findsOne);
         expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
         expect(_track, findsNothing);
+        semantics.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
@@ -186,16 +188,19 @@ void main() {
     }
 
     testWidgets(
-      "iOS with Liquid Glass: Apple's medium spinner, tinted the accent",
+      "iOS with Liquid Glass: Apple's medium spinner, tinted the accent, the "
+      "label on the view's own node",
       (tester) async {
+        final semantics = tester.ensureSemantics();
         final native = _native(tester);
         await mount(tester, spinner());
         expect(_created(native), 1);
         final params = native.bar(_control);
         expect(params, containsPair('kind', 'spinner'));
-        expect(params, containsPair('label', 'Loading results'));
+        expect(find.semantics.byLabel('Loading results'), findsOne);
         expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
         expect(_ring, findsNothing);
+        semantics.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );

@@ -174,8 +174,9 @@ class _CloudySliderState extends State<CloudySlider> {
         native ? _apple() : _drawn(context),
   );
 
-  // Apple's slider takes its own drag and is its own screen-reader element;
-  // the slider keeps its place in the focus order and its keys, and a touch
+  // Apple's slider takes its own drag, and its own Flutter node reads and
+  // steps it as UIKit's element did; the slider keeps its place in the focus
+  // order and its keys, and a touch
   // focuses it as on the drawn one (the listener joins no gesture, so the
   // drag stays Apple's).
   Widget _apple() => Focus(

@@ -36,8 +36,10 @@ void main() {
 
   group('CloudyToggle', () {
     testWidgets(
-      "iOS with Liquid Glass: Apple's switch, fed the toggle as data",
+      "iOS with Liquid Glass: Apple's switch, fed the toggle as data, the "
+      "label on the view's own node",
       (tester) async {
+        final semantics = tester.ensureSemantics();
         final native = GlassNative(tester)..install();
         await tester.pumpWidget(
           _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
@@ -48,10 +50,18 @@ void main() {
         expect(params, containsPair('kind', 'switch'));
         expect(params, containsPair('value', true));
         expect(params, containsPair('enabled', true));
-        expect(params, containsPair('label', 'Wi-Fi'));
+        // A zero-size view's node is no screen-reader element: the switch's
+        // report sizes it.
+        await native.barEvent(_control, 'size', {
+          'width': 63.0,
+          'height': 28.0,
+        });
+        await tester.pump();
+        expect(find.semantics.byLabel('Wi-Fi'), findsOne);
         // Her pick: the on-track takes the accent, not Apple's green.
         expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
         expect(_track, findsNothing);
+        semantics.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );

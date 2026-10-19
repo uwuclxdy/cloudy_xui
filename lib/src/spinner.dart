@@ -48,11 +48,14 @@ class CloudySpinner extends StatelessWidget {
 
   /// The ring colour where the host sets `currentColor` (a filled button's
   /// on-colour, a step mark's glyph colour). Null takes the variant's own.
+  /// On iOS 26+ with Liquid Glass it tints Apple's spinner; null there takes
+  /// the accent in dark and the light palette's `accentHover` in light.
   final Color? color;
 
   /// What the spinner announces, politely, as the web's `role="status"`
-  /// wrapper does. Null leaves it decorative (inside a button that already
-  /// carries the label).
+  /// wrapper does; on iOS 26+ with Liquid Glass Apple's spinner's own
+  /// Flutter node announces it. Null leaves it decorative on every platform
+  /// (inside a button that already carries the label).
   final String? semanticLabel;
 
   @override
@@ -60,7 +63,8 @@ class CloudySpinner extends StatelessWidget {
     final ring = _Ring(spinner: this);
     if (variant == CloudySpinnerVariant.button) return ring;
     return CloudyNativeSwitchover(
-      // Apple's spinner is its own screen-reader element, read by its label.
+      // Apple's spinner's own Flutter node announces its label; none without
+      // one.
       builder: (context, {required native}) => native
           ? CloudyNativeControl<Never>(
               kind: CloudyNativeSpinner(

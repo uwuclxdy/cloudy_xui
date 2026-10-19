@@ -34,9 +34,9 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets("iOS with Liquid Glass: Apple's button, fed the button as data", (
-    tester,
-  ) async {
+  testWidgets("iOS with Liquid Glass: Apple's button, fed the button as data, "
+      "the label on the view's own node", (tester) async {
+    final semantics = tester.ensureSemantics();
     final native = GlassNative(tester)..install();
     await tester.pumpWidget(
       _app(
@@ -54,11 +54,12 @@ void main() {
     expect(params, containsPair('style', 'fill'));
     expect(params, containsPair('size', 'medium'));
     expect(params, containsPair('title', 'Save'));
-    expect(params, containsPair('label', 'Save'));
+    expect(find.semantics.byLabel('Save'), findsOne);
     expect(params, containsPair('enabled', true));
     expect(params, containsPair('loading', false));
     expect(params, containsPair('tint', cloudyLatte.accentHover.toARGB32()));
     expect(params, containsPair('dark', true));
+    semantics.dispose();
   }, variant: _iOS);
 
   testWidgets(

@@ -27,8 +27,6 @@ struct ButtonSpec: Equatable {
   let title: String?
   let image: UIImage?
   let loading: Bool
-  /// Whether it is its group's selected one (a pager's current page).
-  let selected: Bool
 
   /// Apple's three sizes, as Dart names them.
   static let sizes: [(String, UIButton.Configuration.Size)] = [
@@ -36,23 +34,20 @@ struct ButtonSpec: Equatable {
   ]
 
   init(
-    style: Style, size: UIButton.Configuration.Size, title: String?, image: UIImage?, loading: Bool,
-    selected: Bool = false
+    style: Style, size: UIButton.Configuration.Size, title: String?, image: UIImage?, loading: Bool
   ) {
     self.style = style
     self.size = size
     self.title = title
     self.image = image
     self.loading = loading
-    self.selected = selected
   }
 
   init?(_ map: [String: Any]) {
     guard
       let style = (map["style"] as? String).flatMap(Style.init(rawValue:)),
       let size = ButtonSpec.sizes.first(where: { $0.0 == map["size"] as? String })?.1,
-      let loading = map["loading"] as? Bool,
-      let selected = map["selected"] as? Bool
+      let loading = map["loading"] as? Bool
     else { return nil }
     switch map["title"] {
     case nil, is NSNull: title = nil
@@ -69,29 +64,11 @@ struct ButtonSpec: Equatable {
     self.style = style
     self.size = size
     self.loading = loading
-    self.selected = selected
   }
 }
 
-/// Apple's button with VoiceOver's selected trait following Dart's
-/// `selected`, and a loading button reading not enabled as the drawn one
-/// does, on top of the traits UIKit gives it (button, not enabled). A
-/// loading button keeps `isEnabled`, so Apple's glass and indicator keep
-/// their enabled look.
-final class ControlButton: UIButton {
-  var accessibilitySelected = false
-  var accessibilityBusy = false
-
-  override var accessibilityTraits: UIAccessibilityTraits {
-    get {
-      var traits = super.accessibilityTraits
-      if accessibilitySelected { traits.insert(.selected) } else { traits.remove(.selected) }
-      if accessibilityBusy { traits.insert(.notEnabled) }
-      return traits
-    }
-    set { super.accessibilityTraits = newValue }
-  }
-}
+/// Apple's button, a kind of its own beside the select's pop-up button.
+final class ControlButton: UIButton {}
 
 /// A select as Dart sends it: the options' titles, which take a pick, and
 /// the picked one's index.
@@ -117,12 +94,10 @@ struct SelectSpec: Equatable {
 }
 
 /// Apple's pop-up menu button: the menu hangs off the button itself, so
-/// UIKit opens it from the real button and VoiceOver focus returns to it.
-/// It keeps the options it shows, the pick the user made included.
+/// UIKit opens it from the real button. It keeps the options it shows, the
+/// pick the user made included.
 final class SelectButton: UIButton {
   var shown: SelectSpec?
-  /// Whether Dart named the field, so the title reads as the value.
-  var labelled = false
 }
 
 /// A control as Dart sends it.
@@ -141,11 +116,9 @@ struct ControlSpec {
   /// Whether the user can use the control; true for a kind that takes no
   /// touch (the progress view, the spinner), for which Dart sends none.
   let enabled: Bool
-  let label: String?
-  /// A tooltip's message around the control, read after its label.
-  let hint: String?
-  /// A menu anchor's open state; nil when the control anchors no menu.
-  let expanded: Bool?
+  /// Whether the control's accessibility elements stay hidden: a Flutter node
+  /// of the control's own speaks for it, or it is decorative.
+  let accessibilityHidden: Bool
   let tint: UIColor
   let dark: Bool
 
@@ -153,7 +126,8 @@ struct ControlSpec {
     guard
       let map = raw as? [String: Any],
       let tint = barColor(map, "tint"),
-      let dark = map["dark"] as? Bool
+      let dark = map["dark"] as? Bool,
+      let accessibilityHidden = map["accessibilityHidden"] as? Bool
     else { return nil }
     switch map["kind"] as? String {
     case "switch":
@@ -192,22 +166,7 @@ struct ControlSpec {
       guard let enabled = map["enabled"] as? Bool else { return nil }
       self.enabled = enabled
     }
-    if let label = map["label"] {
-      guard let label = label as? String else { return nil }
-      self.label = label
-    } else {
-      label = nil
-    }
-    switch map["hint"] {
-    case nil, is NSNull: hint = nil
-    case let hint as String: self.hint = hint
-    default: return nil
-    }
-    switch map["expanded"] {
-    case nil, is NSNull: expanded = nil
-    case let expanded as Bool: self.expanded = expanded
-    default: return nil
-    }
+    self.accessibilityHidden = accessibilityHidden
     self.tint = tint
     self.dark = dark
   }
@@ -399,15 +358,12 @@ func segmentedMetrics() -> [String: Any] {
 /// call, Apple's chevrons beside it, both in Apple's label colour, or in
 /// `danger` when Dart sends one (an invalid select), and the options as a
 /// single-selection menu with the picked row checked and the disabled ones
-/// greyed. With a field label (`labelled`) VoiceOver reads it, then the
-/// title as the value; without one the title is the button's own label, read
-/// once. A pick calls `pick` with the option's index. The menu is rebuilt
+/// greyed. A pick calls `pick` with the option's index. The menu is rebuilt
 /// only when the options or the pick it shows change, so an update of
 /// anything else leaves an open menu up.
 @available(iOS 26.0, *)
 func configureSelect(
-  _ button: SelectButton, _ spec: SelectSpec, danger: UIColor?, labelled: Bool,
-  pick: @escaping (Int) -> Void
+  _ button: SelectButton, _ spec: SelectSpec, danger: UIColor?, pick: @escaping (Int) -> Void
 ) {
   var config = button.configuration ?? .glass()
   config.indicator = .popup
@@ -423,8 +379,6 @@ func configureSelect(
   button.configuration = config
   button.showsMenuAsPrimaryAction = true
   button.changesSelectionAsPrimaryAction = true
-  button.labelled = labelled
-  button.accessibilityValue = labelled ? spec.titles[spec.selected] : nil
   guard button.shown != spec else { return }
   button.shown = spec
   let menu = UIMenu(
@@ -442,7 +396,6 @@ func configureSelect(
         // pick tells it apart and snaps it back.
         button.shown = SelectSpec(titles: shown.titles, enabled: shown.enabled, selected: picked)
         button.configuration?.title = shown.titles[picked]
-        button.accessibilityValue = button.labelled ? shown.titles[picked] : nil
         // UIKit retitles the button from its own menu's checked row once
         // this returns, and a menu re-rendered while open picks in a copy
         // (the title went back to the old row on the iOS 27.0 simulator):
@@ -470,7 +423,7 @@ func selectMetrics() -> [String: Any] {
   let select = SelectButton(type: .system)
   configureSelect(
     select, SelectSpec(titles: [reference], enabled: [true], selected: 0), danger: nil,
-    labelled: false, pick: { _ in })
+    pick: { _ in })
   select.layoutIfNeeded()
   let font = select.titleLabel?.font ?? scaledOnest(nil, 14, weight: 400)
   let titleWidth = (reference as NSString).size(withAttributes: [.font: font]).width
@@ -492,13 +445,13 @@ func controlMetrics() -> [String: Any] {
 private let controlShape =
   "{kind: switch, value: bool | kind: slider, finite value, min < max"
   + " | kind: button, style: fill|primary|secondary|danger, size: small|medium|large,"
-  + " title: string?, icon: PNG bytes?, loading: bool, selected: bool"
+  + " title: string?, icon: PNG bytes?, loading: bool"
   + " | kind: segmented, segments: [string], value: an index into them"
   + " | kind: select, options: [string], optionsEnabled: [bool] as many,"
   + " value: an index into them, invalid: bool"
   + " | kind: progress, value: 0...1 | kind: spinner}"
   + " with {enabled: bool (none for progress and spinner), tint: ARGB int, dark: bool,"
-  + " label: string?, hint: string?, expanded: bool?}"
+  + " accessibilityHidden: bool}"
 
 /// One Apple control in a platform view.
 final class ControlHost: NSObject, FlutterPlatformView {
@@ -519,9 +472,6 @@ final class ControlHost: NSObject, FlutterPlatformView {
     case .toggle: control = UISwitch()
     case .slider: control = UISlider()
     case .button: control = ControlButton(type: .system)
-    // Inside a Flutter scrollable the engine's accessibility hit test returns
-    // the list, never a segment, so VoiceOver touch cannot pick one there
-    // (flutter/flutter#194389).
     case .segmented: control = segmentedControl()
     case .select: control = SelectButton(type: .system)
     case .progress: control = progressView()
@@ -643,17 +593,16 @@ final class ControlHost: NSObject, FlutterPlatformView {
     // Apple's colours follow the app's theme, which Dart sends, not the OS
     // appearance.
     container.overrideUserInterfaceStyle = spec.dark ? .dark : .light
+    // Inside a Flutter scrollable the engine's accessibility hit test never
+    // asks a platform view's native subtree (flutter/flutter#194389), so the
+    // control's own Flutter node speaks for it, and UIKit's element would be
+    // a second stop. A view scrolled into the list's cache extent leaves the
+    // window, and there the hidden flag alone still let a slider's and a
+    // segmented control's elements through (XCUITest, iOS 27.0 simulator):
+    // the container lists none of its own.
+    container.accessibilityElementsHidden = spec.accessibilityHidden
+    container.accessibilityElements = spec.accessibilityHidden ? [] : nil
     (control as? UIControl)?.isEnabled = spec.enabled
-    control.accessibilityLabel = spec.label
-    control.accessibilityHint = spec.hint
-    if #available(iOS 18.0, *) {
-      control.accessibilityExpandedStatus =
-        switch spec.expanded {
-        case true?: .expanded
-        case false?: .collapsed
-        case nil: .unsupported
-        }
-    }
     switch (spec.kind, control) {
     case (.toggle(let isOn), let toggle as UISwitch):
       toggle.onTintColor = spec.tint
@@ -668,13 +617,9 @@ final class ControlHost: NSObject, FlutterPlatformView {
       // A loading button swallows presses, as the drawn one does; Apple's
       // indicator shows it busy.
       button.isUserInteractionEnabled = !content.loading
-      (button as? ControlButton)?.accessibilitySelected = content.selected
-      (button as? ControlButton)?.accessibilityBusy = content.loading
     case (.select(let select, let invalid), let button as SelectButton):
       if #available(iOS 26.0, *) {
-        configureSelect(
-          button, select, danger: invalid ? spec.tint : nil, labelled: spec.label != nil
-        ) { [weak self] index in
+        configureSelect(button, select, danger: invalid ? spec.tint : nil) { [weak self] index in
           self?.channel.invokeMethod("changed", arguments: ["value": index])
           // The pick retitled the button, which relays out no view on glass
           // (its frame kept the old title's width on the iOS 27.0

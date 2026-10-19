@@ -37,9 +37,10 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
-    "iOS with Liquid Glass: the icon-only form sends the glyph's image and "
-    'its name',
+    "iOS with Liquid Glass: the icon-only form sends the glyph's image, its "
+    "name on the view's own node",
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final native = GlassNative(tester)..install();
       await tester.runAsync(() => cloudyBarGlyphs([CloudyIcons.chevronLeft]));
       await tester.pumpWidget(
@@ -55,11 +56,12 @@ void main() {
       final params = native.bar(_control);
       expect(params, containsPair('kind', 'button'));
       expect(params, containsPair('title', null));
-      expect(params, containsPair('label', 'Previous page'));
+      expect(find.semantics.byLabel('Previous page'), findsOne);
       final image = params['icon'];
       expect(image, isA<Uint8List>());
       // A PNG, as UIImage(data:) reads it.
       expect((image! as Uint8List).sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      semantics.dispose();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );

@@ -153,10 +153,10 @@ class _CloudyToggleState extends State<CloudyToggle> {
   }
 }
 
-/// The toggle on iOS 26+: Apple's switch takes its own touches and is its
-/// own screen-reader element, label and state; the toggle keeps its place in
-/// the focus order, the keys the drawn one answers, and its label inside the
-/// drawn row's coarse 44px floor as the rest of the target.
+/// The toggle on iOS 26+: Apple's switch takes its own touches, and its own
+/// Flutter node reads its label and state and flips it; the toggle keeps its
+/// place in the focus order, the keys the drawn one answers, and its label
+/// inside the drawn row's coarse 44px floor as the rest of the target.
 class _AppleToggle extends StatefulWidget {
   /// Constructs the native toggle.
   // ignore: unnecessary_type_name_in_constructor

@@ -13,8 +13,12 @@
 // bars do (CONTROL_BUSY=top; before the selects when both are set) instead of
 // ending it, so a capture finds them on the first screen, after how many
 // seconds the first select's options turn round (CONTROL_REORDER) or the app
-// sets it to Staging itself (CONTROL_RESET), and every how many seconds the
-// progress bars step on by a fifth (CONTROL_PROGRESS). Each change the app
+// sets it to Staging itself (CONTROL_RESET), every how many seconds the
+// progress bars step on by a fifth (CONTROL_PROGRESS), and whether each move
+// of keyboard focus logs the focused node's window rect (CONTROL_FOCUS=1), so
+// a device run compares the Tab order across builds, and whether a select, a
+// slider and a button inside a CloudyField lead the list (CONTROL_FIELD=1), so
+// a device run reaches a control under a merging field. Each change the app
 // hears and each scroll's resting offset show as the receipt at the top and
 // land in the log (on iOS also `controls.log` in the app's temp directory),
 // for the iOS UI test and the host to read; the log also gets the control
@@ -60,6 +64,8 @@ class ControlsApp extends StatelessWidget {
     this.reorderAfter,
     this.resetAfter,
     this.progressEvery,
+    this.focusLog = false,
+    this.fields = false,
   });
 
   /// Whether the app runs dark.
@@ -84,6 +90,12 @@ class ControlsApp extends StatelessWidget {
   /// How often the progress bars step on, if ever.
   final Duration? progressEvery;
 
+  /// Whether each focus move logs the focused node's rect.
+  final bool focusLog;
+
+  /// Whether field-wrapped controls lead the list.
+  final bool fields;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -98,6 +110,8 @@ class ControlsApp extends StatelessWidget {
         reorderAfter: reorderAfter,
         resetAfter: resetAfter,
         progressEvery: progressEvery,
+        focusLog: focusLog,
+        fields: fields,
       ),
     );
   }
@@ -124,6 +138,8 @@ class ControlsPage extends StatefulWidget {
     this.reorderAfter,
     this.resetAfter,
     this.progressEvery,
+    this.focusLog = false,
+    this.fields = false,
   });
 
   /// Whether every control starts on.
@@ -148,6 +164,13 @@ class ControlsPage extends StatefulWidget {
   /// native follow each value the app sets.
   final Duration? progressEvery;
 
+  /// Whether each focus move logs the focused node's window rect.
+  final bool focusLog;
+
+  /// Whether a select, a slider and a button inside a CloudyField lead the
+  /// list.
+  final bool fields;
+
   @override
   State<ControlsPage> createState() => _ControlsPageState();
 }
@@ -163,6 +186,8 @@ class _ControlsPageState extends State<ControlsPage> {
   String _environment = 'production';
   bool _reordered = false;
   String _rowEnvironment = 'production';
+  String _fieldEnvironment = 'production';
+  double _fieldSlider = 30;
   String _receipt = 'none';
   int _page = 1;
   double _progress = firstProgress;
@@ -205,6 +230,19 @@ class _ControlsPageState extends State<ControlsPage> {
       );
     }
     unawaited(_logProbe());
+    if (widget.focusLog) FocusManager.instance.addListener(_logFocus);
+  }
+
+  // Where keyboard focus sits, as the window rect of the focused node's
+  // widget, so two builds' Tab orders compare by geometry.
+  void _logFocus() {
+    final box = FocusManager.instance.primaryFocus?.context?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    String n(double v) => v.toStringAsFixed(1);
+    _record(
+      'focus ${n(rect.left)},${n(rect.top)} ${n(rect.width)}x${n(rect.height)}',
+    );
   }
 
   // What the probe measured, before any view reports its own size, and,
@@ -245,6 +283,7 @@ class _ControlsPageState extends State<ControlsPage> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_logFocus);
     for (final timer in _timers) {
       timer.cancel();
     }
@@ -289,6 +328,7 @@ class _ControlsPageState extends State<ControlsPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(CloudySpace.s5),
                   children: [
+                    if (widget.fields) _fields(),
                     // The busy row before the selects when both lead, so a
                     // first-screen capture holds both kinds of control.
                     if (widget.busyFirst) _busy(),
@@ -408,6 +448,57 @@ class _ControlsPageState extends State<ControlsPage> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A select, a slider and a button, each inside a CloudyField, which
+  /// merges its label, the control and its hint into one node.
+  Widget _fields() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: CloudySpace.s5,
+        children: [
+          CloudyField(
+            label: 'Field select',
+            hint: 'Where it deploys.',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: CloudySelect<String>(
+                value: _fieldEnvironment,
+                options: environments,
+                onChanged: (value) {
+                  setState(() => _fieldEnvironment = value);
+                  _hear('select field $value');
+                },
+              ),
+            ),
+          ),
+          CloudyField(
+            label: 'Field slider',
+            hint: 'How many workers.',
+            child: CloudySlider(
+              value: _fieldSlider,
+              onChanged: (value) {
+                setState(() => _fieldSlider = value);
+                _hear('slider field ${value.toStringAsFixed(1)}');
+              },
+            ),
+          ),
+          CloudyField(
+            label: 'Field button',
+            hint: 'Ships the build.',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: CloudyButton(
+                label: 'Deploy',
+                onPressed: () => _hear('button field'),
+              ),
+            ),
           ),
         ],
       ),

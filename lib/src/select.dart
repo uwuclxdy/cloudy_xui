@@ -643,9 +643,9 @@ class _TouchOutside {
 
 /// The select on iOS 26+: Apple's pop-up menu button in its own platform
 /// view, the options as data. Apple's button takes its own touches, draws
-/// its menu off itself, checks the picked row and is its own screen-reader
-/// element; the select keeps its one place in the focus order, and Enter,
-/// Space or ArrowDown on it open Apple's menu.
+/// its menu off itself and checks the picked row, and its own Flutter node
+/// reads it and opens the menu; the select keeps its one place in the focus
+/// order, and Enter, Space or ArrowDown on it open Apple's menu.
 class _AppleSelect<T> extends StatefulWidget {
   /// Constructs the native select.
   // ignore: unnecessary_type_name_in_constructor
