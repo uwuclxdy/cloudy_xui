@@ -847,40 +847,57 @@ class CloudySelectTrigger extends StatelessWidget {
                 onKeyEvent: onKeyEvent,
                 child: AnimatedBuilder(
                   animation: fold,
-                  builder: (context, child) {
-                    final reduce = MediaQuery.disableAnimationsOf(context);
-                    final seal = reduce
-                        ? fold.value
-                        : cloudyFoldSeal(fold.value);
-                    final lift = reduce
-                        ? 1 - fold.value
-                        : cloudyFoldLift(fold.value);
-                    final seamCorner = Radius.circular(CloudyRadii.r1 * seal);
-                    const corner = Radius.circular(CloudyRadii.r1);
-                    return _body(
-                      context,
-                      fill: Color.lerp(p.well, p.surface1, lift)!,
-                      edge: Color.lerp(openEdge, closed.edge, seal)!,
-                      seam: Color.lerp(p.line, closed.edge, seal)!,
-                      value: closed.value,
-                      caret: closed.caret,
-                      radius: up
-                          ? BorderRadius.vertical(
-                              top: seamCorner,
-                              bottom: corner,
-                            )
-                          : BorderRadius.vertical(
-                              top: corner,
-                              bottom: seamCorner,
-                            ),
-                      // The web's `0 0 0 calc(var(--seal) * var(--ring))`: none
-                      // once the seal has opened.
-                      halo: pressNode.hasFocus && seal > 0
-                          ? BoxShadow(color: ringColor, spreadRadius: 3 * seal)
-                          : null,
-                      height: height,
-                    );
-                  },
+                  builder: (context, child) => _ClosedTint(
+                    target: (
+                      edge: closed.edge,
+                      ring: pressNode.hasFocus ? 3 : 0,
+                      ringColor: ringColor,
+                    ),
+                    // `.select:is(.open, .closing) > .select-trigger` sets
+                    // `transition: none`: off the shut rest the fold is the
+                    // one clock and the target lands on its frame.
+                    duration: fold.value == 1 && !expanded
+                        ? CloudyMotion.tint
+                        : Duration.zero,
+                    builder: (context, tint) {
+                      final reduce = MediaQuery.disableAnimationsOf(context);
+                      final seal = reduce
+                          ? fold.value
+                          : cloudyFoldSeal(fold.value);
+                      final lift = reduce
+                          ? 1 - fold.value
+                          : cloudyFoldLift(fold.value);
+                      final seamCorner = Radius.circular(CloudyRadii.r1 * seal);
+                      const corner = Radius.circular(CloudyRadii.r1);
+                      // The web's `0 0 0 calc(var(--seal) * var(--ring))`:
+                      // none once the seal has opened or the ring is down.
+                      final spread = tint.ring * seal;
+                      return _body(
+                        context,
+                        fill: Color.lerp(p.well, p.surface1, lift)!,
+                        edge: Color.lerp(openEdge, tint.edge, seal)!,
+                        seam: Color.lerp(p.line, tint.edge, seal)!,
+                        value: closed.value,
+                        caret: closed.caret,
+                        radius: up
+                            ? BorderRadius.vertical(
+                                top: seamCorner,
+                                bottom: corner,
+                              )
+                            : BorderRadius.vertical(
+                                top: corner,
+                                bottom: seamCorner,
+                              ),
+                        halo: spread > 0
+                            ? BoxShadow(
+                                color: tint.ringColor,
+                                spreadRadius: spread,
+                              )
+                            : null,
+                        height: height,
+                      );
+                    },
+                  ),
                 ),
               ),
             );
@@ -955,6 +972,86 @@ class CloudySelectTrigger extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The shut costume's tinted parts: the edge, and the halo as the web's
+/// `--ring` spread at its `--ring-color`.
+typedef _Tint = ({Color edge, double ring, Color ringColor});
+
+/// Tints the shut costume toward [target] on the web `.input`'s
+/// `border-color` and `box-shadow` transition, one clock for all three.
+class _ClosedTint extends ImplicitlyAnimatedWidget {
+  /// Constructs the tint.
+  // ignore: unnecessary_type_name_in_constructor
+  const _ClosedTint({
+    required this.target,
+    required this.builder,
+    required super.duration,
+  }) : super(curve: CloudyMotion.standard);
+
+  final _Tint target;
+
+  final Widget Function(BuildContext context, _Tint tint) builder;
+
+  @override
+  AnimatedWidgetBaseState<_ClosedTint> createState() => _ClosedTintState();
+}
+
+class _ClosedTintState extends AnimatedWidgetBaseState<_ClosedTint> {
+  // The web reduces no `.input` transition, so the OS disable-animations flag
+  // must not cut the tint to the 5% a normal controller runs under it.
+  late final AnimationController _clock = AnimationController(
+    duration: widget.duration,
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  AnimationController get controller => _clock;
+
+  ColorTween? _edge;
+  Tween<double>? _ring;
+  ColorTween? _ringColor;
+
+  @override
+  void forEachTween(TweenVisitor<dynamic> visitor) {
+    _edge = visitor(
+      _edge,
+      widget.target.edge,
+      (dynamic v) => ColorTween(begin: v as Color),
+    ) as ColorTween?;
+    _ring = visitor(
+      _ring,
+      widget.target.ring,
+      (dynamic v) => Tween<double>(begin: v as double),
+    ) as Tween<double>?;
+    _ringColor = visitor(
+      _ringColor,
+      widget.target.ringColor,
+      (dynamic v) => ColorTween(begin: v as Color),
+    ) as ColorTween?;
+  }
+
+  @override
+  void didUpdateWidget(_ClosedTint oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A zero duration lands a new target on its own; a tint still in flight
+    // toward an unchanged one would keep playing under the fold, so it lands
+    // too. The fold's first resting frame applies what arrived during the
+    // close, under `.closing`'s `transition: none`, so that lands as well.
+    if ((widget.duration == Duration.zero ||
+            oldWidget.duration == Duration.zero) &&
+        controller.isAnimating) {
+      controller.value = 1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, (
+    edge: _edge!.evaluate(animation)!,
+    ring: _ring!.evaluate(animation),
+    ringColor: _ringColor!.evaluate(animation)!,
+  ));
 }
 
 // The value's face: 14px 400 at 1.4.

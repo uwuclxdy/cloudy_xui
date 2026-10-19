@@ -161,9 +161,9 @@ void main() {
     await gesture.addPointer(location: Offset.zero);
     await gesture.moveTo(tester.getCenter(_select));
     await tester.pump();
-    expect(_border(tester).top.color, cloudyMocha.surface3);
-    // The caret fades on the tint clock; read it settled.
+    // The edge and the caret fade on the tint clock; read them settled.
     await tester.pump(CloudyMotion.tint);
+    expect(_border(tester).top.color, cloudyMocha.surface3);
     final caret = tester.widget<IconTheme>(
       find.descendant(of: _select, matching: find.byType(IconTheme)),
     );
@@ -179,7 +179,7 @@ void main() {
     addTearDown(node.dispose);
     await tester.pumpWidget(_app(_sel(focusNode: node)));
     node.requestFocus();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(_border(tester).top.color, cloudyMocha.accent);
     final shadow = _decoration(tester).boxShadow!.single;
     expect(shadow.color, cloudyMocha.accentLine);
@@ -194,7 +194,7 @@ void main() {
     await tester.pumpWidget(_app(_sel(invalid: true, focusNode: node)));
     expect(_border(tester).top.color, cloudyMocha.danger);
     node.requestFocus();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(_border(tester).top.color, cloudyMocha.danger);
     expect(
       _decoration(tester).boxShadow!.single.color,
