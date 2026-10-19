@@ -3,8 +3,8 @@
 // Navigator.pop. The panel sits centred in the `.modal-backdrop`'s 16px
 // gutter at every width, inside the safe area (the phone's viewport),
 // min(560, safe width - 32) wide and at most 92% of the safe height: a head
-// under a --line-soft hairline, a scrolling body, the
-// actions end-aligned over a --line-soft hairline. On iOS 26+ it is one
+// under a --line-soft hairline, a scrolling body under the scroll-edge fade,
+// the actions end-aligned over a --line-soft hairline. On iOS 26+ it is one
 // static glass pane in Apple's alert corner; everywhere else, and under
 // Reduce Transparency, the opaque surface-1 on --r-3 with --elev-float. The
 // flat --backdrop scrim fades on its colour.
@@ -15,6 +15,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -200,10 +201,15 @@ class CloudyModal extends StatelessWidget {
       children: [
         ?headRow,
         Flexible(
-          child: SingleChildScrollView(
-            key: const ValueKey('cloudyModalBody'),
-            padding: bodyPadding,
-            child: body,
+          // `.modal-body` wears the scroll-edge fade; the head and the
+          // actions stay outside the mask.
+          child: CloudyScrollFade(
+            axis: Axis.vertical,
+            child: SingleChildScrollView(
+              key: const ValueKey('cloudyModalBody'),
+              padding: bodyPadding,
+              child: body,
+            ),
           ),
         ),
         ?actionRow,

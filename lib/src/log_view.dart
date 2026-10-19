@@ -6,6 +6,7 @@
 // optional CloudyCodeHead sits flush on top (".code-head + pre"), and the box
 // squares its top corners under it.
 import 'package:cloudy_xui/src/code_head.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,24 +51,6 @@ class _CloudyLogViewState extends State<CloudyLogView> {
 
   final GlobalKey _logKey = GlobalKey();
 
-  bool _moreStart = false;
-  bool _moreEnd = false;
-
-  // ui.js `initScrollFade`'s sync: more above past 1px of scroll, more below
-  // while over 1px is still hidden. Off at rest: both start false and only a
-  // measured scroll extent turns either on.
-  bool _sync(ScrollMetrics m) {
-    final start = m.pixels > 1;
-    final end = m.extentAfter > 1;
-    if (start != _moreStart || end != _moreEnd) {
-      setState(() {
-        _moreStart = start;
-        _moreEnd = end;
-      });
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -100,57 +83,30 @@ class _CloudyLogViewState extends State<CloudyLogView> {
               )
             : CloudyRadii.all,
       ),
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => _sync(n.metrics),
-        child: NotificationListener<ScrollUpdateNotification>(
-          onNotification: (n) => _sync(n.metrics),
-          child: SingleChildScrollView(
-            key: const ValueKey('cloudyLogScroll'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: CloudySpace.s4,
-              vertical: CloudySpace.s3,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: SelectionArea(
-                child: Text(
-                  widget.text,
-                  key: const ValueKey('cloudyLogText'),
-                  style: CloudyType.code.copyWith(height: 1.5, color: p.text2),
-                ),
-              ),
+      child: SingleChildScrollView(
+        key: const ValueKey('cloudyLogScroll'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: CloudySpace.s4,
+          vertical: CloudySpace.s3,
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: SelectionArea(
+            child: Text(
+              widget.text,
+              key: const ValueKey('cloudyLogText'),
+              style: CloudyType.code.copyWith(height: 1.5, color: p.text2),
             ),
           ),
         ),
       ),
     );
     if (!widget.scrollFade) return box;
-    // A mask, not a painted ramp: it carries no colour, so it is right on the
-    // page, a card and a panel alike. Each window is --space-6 deep and runs
-    // from transparent at the box's own edge, border included. The mask stays
-    // in the tree at rest, fully opaque, so turning a window on never
-    // rebuilds the scroller under it.
-    // A closed window is a zero-length ramp: the web's `--fade-start: 0px`.
-    final start = _moreStart ? CloudySpace.s6 : 0.0;
-    final end = _moreEnd ? CloudySpace.s6 : 0.0;
-    return ShaderMask(
+    // Each window runs from transparent at the box's own edge, border
+    // included.
+    return CloudyScrollFade(
       key: const ValueKey('cloudyLogFade'),
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) {
-        final h = bounds.height;
-        return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          // The two ends of the mask's alpha ramp, not a colour choice.
-          colors: const [
-            Color(0x00000000),
-            Color(0xFF000000),
-            Color(0xFF000000),
-            Color(0x00000000),
-          ],
-          stops: [0, start / h, 1 - end / h, 1],
-        ).createShader(bounds);
-      },
+      axis: Axis.vertical,
       child: box,
     );
   }

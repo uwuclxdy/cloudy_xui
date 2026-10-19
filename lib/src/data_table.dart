@@ -8,7 +8,7 @@
 // the `.row-selected` tint and its 2px accent edge, and the row as one
 // target. The app owns sort and selection (her ruling, option A); the table
 // runs the web's cycle and its select-all state machine and reports the next
-// value.
+// value. The wrap wears the scroll-edge fade.
 //
 // Heights: the web lays a 1px line between rows under border-collapse and
 // counts half of it in the row on either side (a sortable header 36.5, a
@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -310,20 +311,25 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
           )
         : table;
 
-    return Container(
-      key: const ValueKey('cloudyTableWrap'),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: p.surface1,
-        borderRadius: CloudyRadii.allR2,
-        boxShadow: p.elev1,
-      ),
-      // `.table-wrap { overflow-x: auto }`: a too-wide table scrolls in its
-      // own box, never the page.
-      child: Scrollable(
-        axisDirection: AxisDirection.right,
-        viewportBuilder: (context, position) =>
-            _TableViewport(offset: position, child: content),
+    // The scroll-edge fade masks the whole wrap, its surface included, so the
+    // edge with more behind it fades to what lies under the table.
+    return CloudyScrollFade(
+      axis: Axis.horizontal,
+      child: Container(
+        key: const ValueKey('cloudyTableWrap'),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: p.surface1,
+          borderRadius: CloudyRadii.allR2,
+          boxShadow: p.elev1,
+        ),
+        // `.table-wrap { overflow-x: auto }`: a too-wide table scrolls in its
+        // own box, never the page.
+        child: Scrollable(
+          axisDirection: AxisDirection.right,
+          viewportBuilder: (context, position) =>
+              _TableViewport(offset: position, child: content),
+        ),
       ),
     );
   }
@@ -542,6 +548,9 @@ class _TableViewport extends SingleChildRenderObjectWidget {
   final ViewportOffset offset;
 
   @override
+  SingleChildRenderObjectElement createElement() => _TableViewportElement(this);
+
+  @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderTableViewport(offset);
 
@@ -552,6 +561,16 @@ class _TableViewport extends SingleChildRenderObjectWidget {
   ) {
     renderObject.offset = offset;
   }
+}
+
+/// Counts as a viewport in a scroll notification's depth, as Flutter's own
+/// viewports do, so a scroller inside a cell reaches the wrap's fade as a
+/// nested one and never drives it.
+class _TableViewportElement extends SingleChildRenderObjectElement
+    with NotifiableElementMixin, ViewportElementMixin {
+  /// Constructs the element.
+  // ignore: unnecessary_type_name_in_constructor
+  _TableViewportElement(_TableViewport super.widget);
 }
 
 class _RenderTableViewport extends RenderBox
