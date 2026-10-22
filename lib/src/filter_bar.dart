@@ -198,8 +198,13 @@ class _AnimatedChip extends StatefulWidget {
 class _AnimatedChipState extends State<_AnimatedChip>
     with TickerProviderStateMixin {
   // The fade and the scale run apart: on Android the scale springs, past 1
-  // and back, while the fade keeps the web's curve and clock.
-  late final AnimationController _fade = AnimationController(vsync: this);
+  // and back, while the fade keeps the web's curve and clock. The web keeps
+  // `.filter-chip`'s fades under reduced motion, so the OS disable-animations
+  // flag must not cut the fade to the 5% a normal controller runs under it.
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late final AnimationController _scale = AnimationController.unbounded(
     vsync: this,
   );

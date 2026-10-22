@@ -15,6 +15,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
 Widget _app(
@@ -287,16 +288,18 @@ void main() {
       expect(_costume(tester, 'pending'), (1.0, 1.0));
     });
 
-    testWidgets('reduced motion keeps the fade and drops the scale', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(_bar(const []), reduceMotion: true));
-      await tester.pumpWidget(_app(_bar(const [_live]), reduceMotion: true));
-      expect(_costume(tester, 'live'), (0.0, 1.0));
-      await tester.pump(CloudyMotion.near ~/ 2);
-      final (opacity, scale) = _costume(tester, 'live');
-      expect(opacity, inExclusiveRange(0, 1));
-      expect(scale, 1);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion keeps the fade and drops the scale'
+          '${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(_app(_bar(const []), reduceMotion: true));
+        await tester.pumpWidget(_app(_bar(const [_live]), reduceMotion: true));
+        expect(_costume(tester, 'live'), (0.0, 1.0));
+        await tester.pump(CloudyMotion.near ~/ 2);
+        final (opacity, scale) = _costume(tester, 'live');
+        expect(opacity, inExclusiveRange(0, 1));
+        expect(scale, 1);
+      });
+    }
   });
 }

@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -1125,18 +1126,20 @@ void main() {
       expect(find.byKey(_panel), findsNothing);
     });
 
-    testWidgets('reduced motion keeps the fade and drops the move', (
-      tester,
-    ) async {
-      await _pump(tester, _app(_Harness(log: _sink()), reduce: true));
-      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-      await tester.pump();
-      await tester.pump(CloudyMotion.near ~/ 2);
-      expect(opacity(tester), greaterThan(0.05));
-      expect(opacity(tester), lessThan(0.95));
-      expect(translate(tester).transform.getTranslation().y, 0);
-      expect(scale(tester).transform.storage[0], 1);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion keeps the fade and drops the move'
+          '${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await _pump(tester, _app(_Harness(log: _sink()), reduce: true));
+        await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+        await tester.pump();
+        await tester.pump(CloudyMotion.near ~/ 2);
+        expect(opacity(tester), greaterThan(0.05));
+        expect(opacity(tester), lessThan(0.95));
+        expect(translate(tester).transform.getTranslation().y, 0);
+        expect(scale(tester).transform.storage[0], 1);
+      });
+    }
 
     Map<String, double> pose(WidgetTester tester) => {
       'opacity': opacity(tester),

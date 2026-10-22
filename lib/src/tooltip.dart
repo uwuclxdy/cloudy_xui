@@ -96,9 +96,13 @@ class _CloudyTooltipState extends State<CloudyTooltip>
   final OverlayPortalController _portal = OverlayPortalController();
   // A native trigger (iOS 26+) takes the message as its own hint.
   final CloudyNativeChildren _natives = CloudyNativeChildren();
+  // The web keeps `.popover.tooltip`'s fades under reduced motion, so the OS
+  // disable-animations flag must not cut them to the 5% a normal controller
+  // runs under it.
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onStatus);
 
   bool _hovering = false;

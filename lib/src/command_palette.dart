@@ -147,9 +147,13 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   static const double _inset = CloudySpace.s4;
 
   OverlayPortalController _portal = OverlayPortalController();
+  // The web keeps the palette's fades and its scrim under reduced motion, so
+  // the OS disable-animations flag must not cut them to the 5% a normal
+  // controller runs under it.
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onStatus);
   late final TextEditingController _text = TextEditingController.fromValue(
     TextEditingValue(

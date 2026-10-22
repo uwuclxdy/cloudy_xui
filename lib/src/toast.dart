@@ -149,9 +149,13 @@ class _CloudyToastState extends State<CloudyToast>
   static const double _startDy = 8;
 
   // One clock per phase: 0 to 1 over the entrance, then again over the exit.
+  // The web keeps `.toast`'s fades under reduced motion, so the OS
+  // disable-animations flag must not cut them to the 5% a normal controller
+  // runs under it.
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
+    animationBehavior: AnimationBehavior.preserve,
   );
   bool _closing = false;
   bool _started = false;

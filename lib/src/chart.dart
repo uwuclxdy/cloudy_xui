@@ -275,11 +275,18 @@ String _quote(String name) =>
 
 class _CloudyChartState extends State<CloudyChart>
     with TickerProviderStateMixin {
-  late final AnimationController _entrance = AnimationController(vsync: this);
+  // The web keeps `.chart-series`'s fade and the plate's popover fades under
+  // reduced motion, so the OS disable-animations flag must not cut them to
+  // the 5% a normal controller runs under it.
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late final AnimationController _plate = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
     reverseDuration: CloudyMotion.outNear,
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onPlateStatus);
   final FocusNode _plotFocus = FocusNode(debugLabel: 'cloudyChartPlot');
   // Series switched off at the legend, by name: the name is the legend's key,

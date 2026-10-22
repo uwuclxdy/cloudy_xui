@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -819,18 +820,20 @@ void main() {
       expect(find.byType(CloudyPopover), findsNothing);
     });
 
-    testWidgets('reduced motion keeps the fade and drops the move', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(_Harness(log: _sink()), reduce: true));
-      await tester.tap(find.byType(CloudyButton));
-      await tester.pump();
-      await tester.pump(CloudyMotion.near ~/ 2);
-      expect(opacity(tester), greaterThan(0.05));
-      expect(opacity(tester), lessThan(0.95));
-      expect(translate(tester).transform.getTranslation().y, 0);
-      expect(scale(tester).transform.storage[0], 1);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion keeps the fade and drops the move'
+          '${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(_app(_Harness(log: _sink()), reduce: true));
+        await tester.tap(find.byType(CloudyButton));
+        await tester.pump();
+        await tester.pump(CloudyMotion.near ~/ 2);
+        expect(opacity(tester), greaterThan(0.05));
+        expect(opacity(tester), lessThan(0.95));
+        expect(translate(tester).transform.getTranslation().y, 0);
+        expect(scale(tester).transform.storage[0], 1);
+      });
+    }
 
     Map<String, double> pose(WidgetTester tester) => {
       'opacity': opacity(tester),
@@ -937,27 +940,30 @@ void main() {
       expectSamePose(pose(tester), rest, when: 'at rest');
     });
 
-    testWidgets('reduced motion: a close mid-fade leaves from the fade on '
-        'screen', (tester) async {
-      await tester.pumpWidget(_app(_Harness(log: _sink()), reduce: true));
-      await tester.tap(find.byType(CloudyButton));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      final shown = pose(tester);
-      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      expectSamePose(pose(tester), shown, when: 'on the close frame');
-      // The fade alone: no move, no scale.
-      await expectPoseRun(
-        tester,
-        () => pose(tester),
-        from: shown,
-        to: const {'opacity': 0, 'dy': 0, 'scale': 1, 'scrim': 0},
-        share: exitShare,
-        phase: 'exit',
-      );
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion: a close mid-fade leaves from the fade on '
+          'screen${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(_app(_Harness(log: _sink()), reduce: true));
+        await tester.tap(find.byType(CloudyButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final shown = pose(tester);
+        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expectSamePose(pose(tester), shown, when: 'on the close frame');
+        // The fade alone: no move, no scale.
+        await expectPoseRun(
+          tester,
+          () => pose(tester),
+          from: shown,
+          to: const {'opacity': 0, 'dy': 0, 'scale': 1, 'scrim': 0},
+          share: exitShare,
+          phase: 'exit',
+        );
+      });
+    }
   });
 
   group('every text tier on the panel clears 4.5:1', () {

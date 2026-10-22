@@ -273,9 +273,13 @@ final class _SentRows {
 class _CloudyMenuState extends State<CloudyMenu>
     with SingleTickerProviderStateMixin {
   OverlayPortalController _portal = OverlayPortalController();
+  // The web keeps `.popover`'s fade under reduced motion, so the OS
+  // disable-animations flag must not cut it to the 5% a normal controller
+  // runs under it.
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onStatus);
   final FocusNode _wrapper = FocusNode(
     canRequestFocus: false,

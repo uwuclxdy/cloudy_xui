@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
 // The web's two easings, written from tokens.css.
@@ -502,29 +503,31 @@ void main() {
     );
   });
 
-  testWidgets('labels crossfade on their own clock: out at 108ms, in at '
-      '180ms; reduced motion snaps the width and keeps the fade', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(const _Live(), reduce: true));
-    _live(tester).fold();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(tester.getSize(_rail).width, 66);
-    await tester.pump(const Duration(milliseconds: 53));
-    final mid = _opacity(tester, find.text('Typography'));
-    expect(mid, greaterThan(0.05));
-    expect(mid, lessThan(0.95));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(_opacity(tester, find.text('Typography')), 0);
+  for (final os in [false, true]) {
+    testWidgets('labels crossfade on their own clock: out at 108ms, in at '
+        '180ms; reduced motion snaps the width and keeps the fade'
+        '${os ? ' (the OS flag)' : ''}', (tester) async {
+      if (os) osRemoveAnimations(tester);
+      await tester.pumpWidget(_app(const _Live(), reduce: true));
+      _live(tester).fold();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(tester.getSize(_rail).width, 66);
+      await tester.pump(const Duration(milliseconds: 53));
+      final mid = _opacity(tester, find.text('Typography'));
+      expect(mid, greaterThan(0.05));
+      expect(mid, lessThan(0.95));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(_opacity(tester, find.text('Typography')), 0);
 
-    _live(tester).fold();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(_opacity(tester, find.text('Typography')), lessThan(1));
-    await tester.pump(const Duration(milliseconds: 70));
-    expect(_opacity(tester, find.text('Typography')), 1);
-  });
+      _live(tester).fold();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(_opacity(tester, find.text('Typography')), lessThan(1));
+      await tester.pump(const Duration(milliseconds: 70));
+      expect(_opacity(tester, find.text('Typography')), 1);
+    });
+  }
 
   testWidgets('the column answers intrinsic sizing, as a table cell or an '
       'IntrinsicWidth asks it to', (tester) async {

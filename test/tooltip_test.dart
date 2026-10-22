@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -442,24 +443,26 @@ void main() {
     );
   });
 
-  testWidgets('reduced motion keeps the fades and drops the moves', (
-    tester,
-  ) async {
-    final node = await _pump(tester, reduceMotion: true);
-    await _keyboardFocus(tester, node);
-    final first = tester.getRect(_tip);
-    expect(_opacity(tester), 0);
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-    expect(tester.getRect(_tip), first);
-    await tester.pumpAndSettle();
-    expect(tester.getRect(_tip), first);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 54));
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-    expect(tester.getRect(_tip), first);
-  });
+  for (final os in [false, true]) {
+    testWidgets('reduced motion keeps the fades and drops the moves'
+        '${os ? ' (the OS flag)' : ''}', (tester) async {
+      if (os) osRemoveAnimations(tester);
+      final node = await _pump(tester, reduceMotion: true);
+      await _keyboardFocus(tester, node);
+      final first = tester.getRect(_tip);
+      expect(_opacity(tester), 0);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+      expect(tester.getRect(_tip), first);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_tip), first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 54));
+      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+      expect(tester.getRect(_tip), first);
+    });
+  }
 
   // The tip against its settled rect: the travel off its rest (the tip sits
   // above the trigger, so down is toward it) and the scale about its centre.

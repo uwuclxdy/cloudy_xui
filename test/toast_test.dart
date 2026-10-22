@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -356,23 +357,25 @@ void main() {
     expect(dismissed, 1);
   });
 
-  testWidgets('reduced motion keeps the fades and drops the moves', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(home: _static(), reduceMotion: true));
-    final first = tester.getTopLeft(_body);
-    expect(_opacity(tester), 0);
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(tester.getTopLeft(_body), first);
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(_body), first);
-    await tester.tap(_close);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 54));
-    expect(tester.getTopLeft(_body), first);
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-  });
+  for (final os in [false, true]) {
+    testWidgets('reduced motion keeps the fades and drops the moves'
+        '${os ? ' (the OS flag)' : ''}', (tester) async {
+      if (os) osRemoveAnimations(tester);
+      await tester.pumpWidget(_app(home: _static(), reduceMotion: true));
+      final first = tester.getTopLeft(_body);
+      expect(_opacity(tester), 0);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.getTopLeft(_body), first);
+      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(_body), first);
+      await tester.tap(_close);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 54));
+      expect(tester.getTopLeft(_body), first);
+      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+    });
+  }
 
   for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('a dismiss 60ms into the entrance leaves from the pose on '

@@ -15,6 +15,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/os_flags.dart';
+
 const ValueKey<String> _probe = ValueKey('probe');
 
 Widget _app({
@@ -157,11 +159,7 @@ void main() {
     });
 
     testWidgets('reduced motion paints nothing', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
+      osRemoveAnimations(tester);
       await tester.pumpWidget(_app(home: const Scaffold()));
       final gesture = await _mouse(tester, const Offset(10, 10));
       await _stroke(tester, gesture, from, to);

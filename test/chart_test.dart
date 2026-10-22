@@ -33,6 +33,7 @@ import 'helpers/chart_samples.dart';
 import 'helpers/content_inset.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
 // The web's motion, read off tokens.css rather than the generated table.
@@ -529,25 +530,27 @@ void main() {
       expect(_painters(tester).first.barScales, everyElement(1));
     });
 
-    testWidgets('reduced motion snaps the geometry and keeps the fade', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(chartLineSample(), reduceMotion: true));
-      expect(_painters(tester).first.scale, 1);
-      Finder fade() =>
-          find.byKey(const ValueKey('cloudyChartEntrance.requests'));
-      expect(tester.widget<Opacity>(fade()).opacity, 0);
-      // the frame that composites it on screen starts the entrance after it;
-      // the next is the entrance's first tick
-      await tester.pump();
-      await tester.pump(_far ~/ 2);
-      expect(
-        tester.widget<Opacity>(fade()).opacity,
-        closeTo(_ease.transform(0.5), 1e-9),
-      );
-      await tester.pump(_far ~/ 2);
-      expect(tester.widget<Opacity>(fade()).opacity, 1);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion snaps the geometry and keeps the fade'
+          '${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(_app(chartLineSample(), reduceMotion: true));
+        expect(_painters(tester).first.scale, 1);
+        Finder fade() =>
+            find.byKey(const ValueKey('cloudyChartEntrance.requests'));
+        expect(tester.widget<Opacity>(fade()).opacity, 0);
+        // the frame that composites it on screen starts the entrance after it;
+        // the next is the entrance's first tick
+        await tester.pump();
+        await tester.pump(_far ~/ 2);
+        expect(
+          tester.widget<Opacity>(fade()).opacity,
+          closeTo(_ease.transform(0.5), 1e-9),
+        );
+        await tester.pump(_far ~/ 2);
+        expect(tester.widget<Opacity>(fade()).opacity, 1);
+      });
+    }
   });
 
   group('the legend toggle', () {
@@ -937,6 +940,37 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
     });
+
+    for (final os in [false, true]) {
+      testWidgets('reduced motion: the plate fades in over --dur-near on '
+          'ease-out and out over --dur-out-near on ease'
+          '${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(
+          _app(
+            chartLineSample(),
+            platform: TargetPlatform.macOS,
+            reduceMotion: true,
+          ),
+        );
+        await tester.pump(_far);
+        final mouse = await _hover(tester, 0.5);
+        final plate = find.byKey(const ValueKey('cloudyChartPlate'));
+        double opacity() => tester
+            .widget<Opacity>(
+              find.ancestor(of: plate, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(opacity(), closeTo(_easeOut.transform(0.5), 1e-9));
+        await tester.pumpAndSettle();
+        expect(opacity(), 1);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 54));
+        expect(opacity(), closeTo(1 - _ease.transform(0.5), 1e-9));
+      });
+    }
   });
 
   group('off-states', () {
