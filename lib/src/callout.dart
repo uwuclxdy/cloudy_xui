@@ -4,6 +4,7 @@
 // body (cloudy's 2026-09-02 call), so a two-line body keeps its icon on the
 // panel's centre.
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/widgets.dart';
@@ -67,7 +68,7 @@ class CloudyCallout extends StatelessWidget {
         horizontal: CloudySpace.s4,
         vertical: 12,
       ),
-      decoration: BoxDecoration(
+      decoration: CloudyLitEdgeDecoration(
         color: CloudyMix.tint(status, 0.06, p.surface1, p),
         borderRadius: CloudyRadii.allR2,
         border: p.litEdge,

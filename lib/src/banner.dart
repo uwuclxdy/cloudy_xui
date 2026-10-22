@@ -14,6 +14,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -213,15 +214,13 @@ class _CloudyBannerState extends State<CloudyBanner> {
         horizontal: widget.bleed ? gutter : CloudySpace.s4,
         vertical: CloudySpace.s3,
       ),
-      decoration: BoxDecoration(
+      decoration: CloudyLitEdgeDecoration(
         color: cloudyBannerTint(p, widget.variant),
         borderRadius: widget.bleed ? null : CloudyRadii.allR2,
-        border: widget.bleed
-            ? Border(
-                top: p.litEdge.top,
-                bottom: BorderSide(color: p.lineSoft),
-              )
-            : p.litEdge,
+        border: p.litEdge,
+        layoutBorder: widget.bleed
+            ? Border(bottom: BorderSide(color: p.lineSoft))
+            : null,
       ),
       child: widget.bleed
           // `.banner-inner`: the page column minus the page's own gutter,

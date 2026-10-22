@@ -6,6 +6,8 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/content_inset.dart';
+
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
   home: Center(child: child),
@@ -60,6 +62,30 @@ void main() {
     );
     final deco = container.decoration! as BoxDecoration;
     expect(deco.border, cloudyMocha.litEdge);
+  });
+
+  testWidgets('the lit edge takes no layout: the content sits 12px in', (
+    tester,
+  ) async {
+    // `.callout { padding: 12px var(--space-4) }` under `--lit-1`, an inset
+    // box-shadow: a top edge dark, a bottom edge light, neither moving the
+    // content.
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(brightness: brightness),
+          home: const Center(
+            child: CloudyCallout(title: 'Heads up', body: 'Body'),
+          ),
+        ),
+      );
+      final insets = contentInsets(
+        tester,
+        find.byKey(const ValueKey('cloudyCalloutBody')),
+      );
+      expect(insets.top, 12, reason: brightness.name);
+      expect(insets.bottom, 12, reason: brightness.name);
+    }
   });
 
   testWidgets('the title is 14px 500 text and the body 12px text2', (

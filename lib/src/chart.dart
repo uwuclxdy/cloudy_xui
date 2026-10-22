@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
@@ -1227,7 +1228,7 @@ class _ChartPlate extends StatelessWidget {
     return Container(
       key: const ValueKey('cloudyChartPlate'),
       padding: _platePad,
-      decoration: BoxDecoration(
+      decoration: CloudyLitEdgeDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,
         border: p.litEdge2,

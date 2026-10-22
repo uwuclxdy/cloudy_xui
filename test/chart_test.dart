@@ -30,6 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/chart_samples.dart';
+import 'helpers/content_inset.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 import 'helpers/spring_oracle.dart';
@@ -720,6 +721,34 @@ void main() {
       expect(value.fontFamily, 'packages/cloudy_xui/JetBrainsMono');
       expect(value.fontFeatures, const [ui.FontFeature.tabularFigures()]);
       expect(value.color, cloudyMocha.text);
+    });
+
+    testWidgets("the plate's lit edge takes no layout: 5px in, both themes", (
+      tester,
+    ) async {
+      // `.tooltip { padding: 5px 10px }` under `--elev-float`, whose `--lit-2`
+      // is an inset box-shadow: a top edge dark, a bottom edge light.
+      // One mouse for both passes: a second pointer added while the first is
+      // still down trips the mouse tracker.
+      TestGesture? mouse;
+      for (final brightness in Brightness.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(brightness: brightness)
+                .copyWith(platform: TargetPlatform.macOS),
+            home: Center(child: SizedBox(width: 560, child: chartLineSample())),
+          ),
+        );
+        await tester.pump(_far);
+        mouse = await _hover(tester, 0.5, mouse: mouse);
+        await tester.pump(const Duration(milliseconds: 180));
+        final insets = contentInsets(
+          tester,
+          find.byKey(const ValueKey('cloudyChartPlate')),
+        );
+        expect(insets.top, 5, reason: brightness.name);
+        expect(insets.bottom, 5, reason: brightness.name);
+      }
     });
 
     testWidgets('the plate never hangs past the plot', (tester) async {

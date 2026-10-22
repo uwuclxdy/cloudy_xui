@@ -17,6 +17,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/spring.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -257,7 +258,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
       key: const ValueKey('cloudyTooltip'),
       constraints: const BoxConstraints(maxWidth: 240),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: _LitEdgeDecoration(
+      decoration: CloudyLitEdgeDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,
         border: p.litEdge2,
@@ -465,22 +466,4 @@ class _TipLayout extends SingleChildLayoutDelegate {
       oldDelegate.trigger != trigger ||
       oldDelegate.clock != clock ||
       oldDelegate.travel != travel;
-}
-
-/// The tip's decoration: `.popover`'s --lit-2 edge is an inset box-shadow,
-/// which takes no layout, while a `Container` adds its decoration's padding
-/// to its own. This one reports none, so the edge paints over the 5px
-/// padding and the text keeps its place.
-class _LitEdgeDecoration extends BoxDecoration {
-  /// Constructs the decoration.
-  // ignore: unnecessary_type_name_in_constructor
-  const _LitEdgeDecoration({
-    super.color,
-    super.border,
-    super.borderRadius,
-    super.boxShadow,
-  });
-
-  @override
-  EdgeInsetsGeometry get padding => EdgeInsets.zero;
 }

@@ -1,6 +1,6 @@
-// The floating-panel costume and the scrim the overlay families share.
-// Internal: the popover, the command palette, the modal and the sheet export
-// their own widgets built on these.
+// The floating-panel costume and the scrim the overlay families share, and the
+// lit-edge decoration the opaque raised surfaces share. Internal: the
+// families export their own widgets built on these.
 //
 // The panel is the web's `.popover` / `.modal` surface: on iOS 26+ one
 // static glass pane in the panel material, Apple's rim standing in for
@@ -13,7 +13,97 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart'
+    show DiagnosticPropertiesBuilder, DiagnosticsProperty;
 import 'package:material_ui/material_ui.dart';
+
+/// The decoration of a surface wearing a --lit-* edge, which on the web is an
+/// inset box-shadow: it paints inside the padding box and takes no layout,
+/// while a `Container` adds a decoration's padding to its own. [border] is
+/// that lit edge, so it moves no content. [layoutBorder] is a real CSS
+/// border (`.banner-bleed`'s line-soft bottom): it paints at the outer edge,
+/// takes its width in layout, and the lit edge paints inside it.
+class CloudyLitEdgeDecoration extends BoxDecoration {
+  /// Constructs the decoration.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyLitEdgeDecoration({
+    super.color,
+    super.border,
+    super.borderRadius,
+    super.boxShadow,
+    this.layoutBorder,
+  }) : assert(
+         layoutBorder == null || borderRadius == null,
+         'CloudyLitEdgeDecoration: a layout border takes a square box',
+       );
+
+  /// The real border, outside the lit edge; null for none.
+  final Border? layoutBorder;
+
+  @override
+  EdgeInsetsGeometry get padding => layoutBorder?.dimensions ?? EdgeInsets.zero;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => layoutBorder == null
+      ? super.createBoxPainter(onChanged)
+      : _LitEdgePainter(this, onChanged);
+
+  @override
+  bool operator ==(Object other) =>
+      other is CloudyLitEdgeDecoration &&
+      super == other &&
+      other.layoutBorder == layoutBorder;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, layoutBorder);
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(
+      DiagnosticsProperty<Border>(
+        'layoutBorder',
+        layoutBorder,
+        defaultValue: null,
+      ),
+    );
+  }
+}
+
+/// Paints the ground and the layout border at the outer edge, then the lit
+/// edge on the padding box inside it.
+class _LitEdgePainter extends BoxPainter {
+  /// Constructs the painter.
+  // ignore: unnecessary_type_name_in_constructor
+  _LitEdgePainter(this._decoration, super.onChanged)
+    : _ground = BoxDecoration(
+        color: _decoration.color,
+        border: _decoration.layoutBorder,
+        boxShadow: _decoration.boxShadow,
+      ).createBoxPainter(onChanged);
+
+  final CloudyLitEdgeDecoration _decoration;
+  final BoxPainter _ground;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    _ground.paint(canvas, offset, configuration);
+    final padding = _decoration.layoutBorder!.dimensions
+        .resolve(configuration.textDirection)
+        .deflateRect(offset & configuration.size!);
+    _decoration.border?.paint(
+      canvas,
+      padding,
+      textDirection: configuration.textDirection,
+    );
+  }
+
+  @override
+  void dispose() {
+    _ground.dispose();
+    super.dispose();
+  }
+}
 
 /// The panel pane: the panel material in [shape] on glass, surface-1 on
 /// [tonalRadius] with --elev-float and the --lit-2 edge off it, the content

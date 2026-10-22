@@ -8,12 +8,14 @@
 // rule, an independent source for the mixes.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/banner.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/content_inset.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
 
@@ -35,6 +37,49 @@ Widget _app(
     ),
   ),
 );
+
+/// The colours the `boundary` repaint boundary paints at column [x], one per
+/// row in [ys], at 1x.
+Future<List<Color>> _rows(
+  WidgetTester tester, {
+  required int x,
+  required List<int> ys,
+}) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('boundary')),
+  );
+  final (bytes, width) = (await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData();
+    final width = image.width;
+    image.dispose();
+    return (data!, width);
+  }))!;
+  return [
+    for (final y in ys)
+      Color.fromARGB(
+        bytes.getUint8((y * width + x) * 4 + 3),
+        bytes.getUint8((y * width + x) * 4),
+        bytes.getUint8((y * width + x) * 4 + 1),
+        bytes.getUint8((y * width + x) * 4 + 2),
+      ),
+  ];
+}
+
+/// A painted pixel against an expected colour, within one 8-bit level per
+/// channel.
+void _expectPixel(Color actual, Color expected, String reason) {
+  int ch(Color c, int shift) => (c.toARGB32() >> shift) & 0xFF;
+  for (final shift in [16, 8, 0]) {
+    expect(
+      (ch(actual, shift) - ch(expected, shift)).abs(),
+      lessThanOrEqualTo(1),
+      reason:
+          '$reason: ${actual.toARGB32().toRadixString(16)} vs '
+          '${expected.toARGB32().toRadixString(16)}',
+    );
+  }
+}
 
 /// The 8-bit colour a mix paints as, what a Chrome pixel read compares to.
 Color _painted(Color c) => Color(c.toARGB32());
@@ -75,6 +120,21 @@ final Finder _close = find.byKey(const ValueKey('cloudyBannerClose'));
 final Finder _action = find.byKey(const ValueKey('action'));
 
 void main() {
+  testWidgets('the lit edge takes no layout: the content sits 12px in', (
+    tester,
+  ) async {
+    // `.banner { padding: var(--space-3) var(--space-4) }` under `--lit-1`,
+    // an inset box-shadow: a top edge dark, a bottom edge light.
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        _app(const CloudyBanner(text: _text), brightness: brightness),
+      );
+      final insets = contentInsets(tester, _body);
+      expect(insets.top, 12, reason: brightness.name);
+      expect(insets.bottom, 12, reason: brightness.name);
+    }
+  });
+
   testWidgets('each variant tints surface1 6 percent and draws its glyph', (
     tester,
   ) async {
@@ -535,16 +595,73 @@ void main() {
       tester,
     ) async {
       await pumpAt(tester, 1440);
-      final deco = tester.widget<Container>(_body).decoration! as BoxDecoration;
+      final deco =
+          tester.widget<Container>(_body).decoration!
+              as CloudyLitEdgeDecoration;
       expect(deco.borderRadius, isNull);
+      expect(deco.border, cloudyMocha.litEdge);
       expect(
-        deco.border,
-        Border(
-          top: cloudyMocha.litEdge.top,
-          bottom: BorderSide(color: cloudyMocha.lineSoft),
-        ),
+        deco.layoutBorder,
+        Border(bottom: BorderSide(color: cloudyMocha.lineSoft)),
       );
       expect(tester.getSize(_body).width, 1440);
+    });
+
+    testWidgets('the lit edge paints in both themes and takes no layout; the '
+        'line-soft bottom takes 1px', (tester) async {
+      // `.banner { box-shadow: var(--lit-1) }` is an inset shadow: it paints
+      // inside the padding box and moves nothing, a top edge dark and a
+      // bottom edge light; `.banner-bleed { border-bottom: 1px solid
+      // var(--line-soft) }` is a real border under it. So the content sits
+      // 12px under the top and 13px over the bottom, the last row is
+      // line-soft and the lit edge sits on the row its theme names.
+      for (final (brightness, p) in [
+        (Brightness.dark, cloudyMocha),
+        (Brightness.light, cloudyLatte),
+      ]) {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1440, 900);
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          _app(
+            RepaintBoundary(
+              key: const ValueKey('boundary'),
+              child: CloudyBanner(
+                bleed: true,
+                text: _text,
+                onDismiss: () {},
+                dismissLabel: 'Dismiss',
+              ),
+            ),
+            brightness: brightness,
+            width: 1440,
+          ),
+        );
+        // The theme swap animates: read the pixels once it lands.
+        await tester.pumpAndSettle();
+        final height = tester.getSize(_body).height.round();
+        final rows = await _rows(
+          tester,
+          x: 4,
+          ys: [0, 1, height - 2, height - 1],
+        );
+        final tint = cloudyBannerTint(p, CloudyBannerVariant.info);
+        final lit = brightness == Brightness.dark
+            ? p.litEdge.top.color
+            : p.litEdge.bottom.color;
+        final litRow = Color.alphaBlend(lit, tint);
+        final line = Color.alphaBlend(p.lineSoft, tint);
+        final expected = brightness == Brightness.dark
+            ? [litRow, tint, tint, line]
+            : [tint, tint, litRow, line];
+        for (var i = 0; i < rows.length; i++) {
+          _expectPixel(rows[i], expected[i], '${brightness.name} row $i');
+        }
+        final insets = contentInsets(tester, _body);
+        expect(insets.top, 12, reason: brightness.name);
+        expect(insets.bottom, 13, reason: brightness.name);
+      }
     });
 
     testWidgets('1440: the row holds to the column, on the first word', (
