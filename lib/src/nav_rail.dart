@@ -8,7 +8,7 @@
 // --dur-tint. The active row's own dot is the marker: it grows 6x6 to 6x16 and
 // takes the accent and its glow while the leaving row's dot shrinks back on
 // the same frame, over --dur-near (on Android the fast spring); there is no
-// sliding bar.
+// sliding bar. The list wears the scroll-edge fade inside the column.
 //
 // `collapsed` folds the column to the 66px rail. The move runs on one number,
 // the web's `--rail` (1 the 252px column, 0 the rail): the width, the list's
@@ -25,6 +25,7 @@
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -249,40 +250,45 @@ class _CloudyNavRailState extends State<CloudyNavRail>
               // inside it; unbounded, it is the list's own height.
               child: Align(
                 alignment: Alignment.topLeft,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(horizontal: _navPad * rail),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final group in widget.groups)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: _groupGap),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: _rowGap,
-                            children: [
-                              if (group.label case final label?)
-                                _groupLabel(
-                                  p,
-                                  label,
-                                  groupIndex++,
-                                  fade: fade,
-                                  hidden: hidden,
-                                ),
-                              for (final item in group.items)
-                                _row(
-                                  p,
-                                  item,
-                                  index++,
-                                  rail: rail,
-                                  fade: fade,
-                                  height: rowHeight,
-                                  dim: dim,
-                                ),
-                            ],
+                // `.sidebar-nav` wears the scroll-edge fade; the rail's
+                // surface and border stay outside the mask.
+                child: CloudyScrollFade(
+                  axis: Axis.vertical,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(horizontal: _navPad * rail),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final group in widget.groups)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: _groupGap),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: _rowGap,
+                              children: [
+                                if (group.label case final label?)
+                                  _groupLabel(
+                                    p,
+                                    label,
+                                    groupIndex++,
+                                    fade: fade,
+                                    hidden: hidden,
+                                  ),
+                                for (final item in group.items)
+                                  _row(
+                                    p,
+                                    item,
+                                    index++,
+                                    rail: rail,
+                                    fade: fade,
+                                    height: rowHeight,
+                                    dim: dim,
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

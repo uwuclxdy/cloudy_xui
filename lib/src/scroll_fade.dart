@@ -1,6 +1,7 @@
 // The scroll-edge fade (components.css "---- Scroll-edge fade ----", ui.js
 // `initScrollFade`): the cue that a scrolling box holds more than it shows,
-// worn by the log view, the modal body and the table wrap. Internal.
+// worn by the log view, the modal body, the table wrap, the code block's pre,
+// the pagination strip and the nav rail's list. Internal.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/tokens.dart';
@@ -27,19 +28,28 @@ class CloudyScrollFade extends StatefulWidget {
 }
 
 class _CloudyScrollFadeState extends State<CloudyScrollFade> {
-  bool _moreStart = false;
-  bool _moreEnd = false;
+  // Which painted edge has more behind it: the top or left one, and the
+  // bottom or right one.
+  bool _moreTopLeft = false;
+  bool _moreBottomRight = false;
 
-  // ui.js `initScrollFade`'s sync: more above or left past 1px of scroll,
-  // more below or right while over 1px is still hidden.
+  // ui.js `initScrollFade`'s sync: more behind the scroller's own start edge
+  // past 1px of scroll, more behind its end edge while over 1px is still
+  // hidden. A reversed scroller (an RTL row, `reverse: true`) starts at the
+  // bottom or right edge, so its two reads swap painted edges, departing from
+  // ui.js on purpose: the web fades the right edge under RTL whatever the
+  // scroll.
   bool _sync(int depth, ScrollMetrics m) {
     if (depth != 0 || m.axis != widget.axis) return false;
-    final start = m.pixels > 1;
-    final end = m.extentAfter > 1;
-    if (start != _moreStart || end != _moreEnd) {
+    final behindStart = m.pixels > 1;
+    final behindEnd = m.extentAfter > 1;
+    final reversed = axisDirectionIsReversed(m.axisDirection);
+    final topLeft = reversed ? behindEnd : behindStart;
+    final bottomRight = reversed ? behindStart : behindEnd;
+    if (topLeft != _moreTopLeft || bottomRight != _moreBottomRight) {
       setState(() {
-        _moreStart = start;
-        _moreEnd = end;
+        _moreTopLeft = topLeft;
+        _moreBottomRight = bottomRight;
       });
     }
     return false;
@@ -49,8 +59,8 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
   Widget build(BuildContext context) {
     final vertical = widget.axis == Axis.vertical;
     // A closed window is a zero-length ramp: the web's `--fade-start: 0px`.
-    final start = _moreStart ? CloudySpace.s6 : 0.0;
-    final end = _moreEnd ? CloudySpace.s6 : 0.0;
+    final topLeft = _moreTopLeft ? CloudySpace.s6 : 0.0;
+    final bottomRight = _moreBottomRight ? CloudySpace.s6 : 0.0;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _sync(n.depth, n.metrics),
       child: NotificationListener<ScrollUpdateNotification>(
@@ -69,7 +79,7 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
             // later stop never sits before an earlier one.
             double share(double px) =>
                 length > 0 ? math.min(px / length, 1) : 0;
-            final opened = share(start);
+            final opened = share(topLeft);
             return LinearGradient(
               begin: vertical ? Alignment.topCenter : Alignment.centerLeft,
               end: vertical ? Alignment.bottomCenter : Alignment.centerRight,
@@ -80,7 +90,7 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
                 Color(0xFF000000),
                 Color(0x00000000),
               ],
-              stops: [0, opened, math.max(opened, 1 - share(end)), 1],
+              stops: [0, opened, math.max(opened, 1 - share(bottomRight)), 1],
             ).createShader(bounds);
           },
           child: widget.child,

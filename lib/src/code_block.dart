@@ -1,15 +1,16 @@
 // CloudyCodeBlock: the code block (components.css "---- Code / kbd ----" and
 // the copy affordance). A label strip (file name, language pinned right) over
 // a pre on the well, with a bare 24px copy button floating at the code's
-// top-right corner. The button is hidden until the block is hovered or focused
-// (always visible on touch), copies through the onCopy callback, swaps the
-// sprite's copy glyph for its check, which pops in and holds 1200ms, and is
-// keyboard-operable.
+// top-right corner. The pre wears the scroll-edge fade. The button is hidden
+// until the block is hovered or focused (always visible on touch), copies
+// through the onCopy callback, swaps the sprite's copy glyph for its check,
+// which pops in and holds 1200ms, and is keyboard-operable.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -142,30 +143,37 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
             ),
           Stack(
             children: [
-              Container(
-                key: const ValueKey('cloudyCodePre'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: CloudySpace.s4,
-                  vertical: CloudySpace.s3,
-                ),
-                decoration: BoxDecoration(
-                  color: p.well,
-                  border: Border.all(color: p.lineSoft),
-                  borderRadius: _hasHead
-                      ? const BorderRadius.vertical(
-                          bottom: Radius.circular(CloudyRadii.r1),
-                        )
-                      : BorderRadius.circular(CloudyRadii.r1),
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SelectionArea(
-                    child: Text(
-                      widget.code,
-                      style: CloudyType.data.copyWith(
-                        height: 1.5,
-                        color: p.text2,
+              // `pre` wears the scroll-edge fade; the head and the copy button
+              // stay outside the mask.
+              CloudyScrollFade(
+                axis: Axis.horizontal,
+                child: Container(
+                  key: const ValueKey('cloudyCodePre'),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: p.well,
+                    border: Border.all(color: p.lineSoft),
+                    borderRadius: _hasHead
+                        ? const BorderRadius.vertical(
+                            bottom: Radius.circular(CloudyRadii.r1),
+                          )
+                        : BorderRadius.circular(CloudyRadii.r1),
+                  ),
+                  // `pre` is its own scroller: the padding scrolls with the
+                  // code, so the text runs up to the border and fades there.
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: CloudySpace.s4,
+                      vertical: CloudySpace.s3,
+                    ),
+                    child: SelectionArea(
+                      child: Text(
+                        widget.code,
+                        style: CloudyType.data.copyWith(
+                          height: 1.5,
+                          color: p.text2,
+                        ),
                       ),
                     ),
                   ),

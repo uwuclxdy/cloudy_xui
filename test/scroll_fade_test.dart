@@ -1,10 +1,13 @@
 // The scroll-edge fade beyond the log view (components.css "---- Scroll-edge
-// fade ----", ui.js `initScrollFade`, whose selector names `.modal-body` and
-// `.table-wrap`): the modal body fades its block edges, the table wrap its
-// inline edges, each only on the edge with more behind it, off at rest, and
-// the table's own shadow kept. Read off painted pixels, as the log view's
-// pins are.
+// fade ----", ui.js `initScrollFade`, whose selector names `.modal-body`,
+// `.table-wrap`, `pre`, `.pagination-pages` and `.sidebar-nav`): the modal
+// body fades its block edges, the table wrap its inline edges, each only on
+// the edge with more behind it, off at rest, and the table's own shadow kept,
+// read off painted pixels as the log view's pins are. The code block, the
+// pagination strip and the nav rail's list are read off the mask's own alpha
+// ramp, which no button or row colour can hide.
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/rendering.dart';
@@ -62,6 +65,98 @@ double _outerMax(WidgetTester tester, Finder box) => tester
     )
     .position
     .maxScrollExtent;
+
+/// Scrolls the first scroller at or under [box] to its end, or back to its
+/// start.
+Future<void> _scrollTo(
+  WidgetTester tester,
+  Finder box, {
+  required bool end,
+}) async {
+  final position = tester
+      .state<ScrollableState>(
+        find.descendant(of: box, matching: find.byType(Scrollable)).first,
+      )
+      .position;
+  position.jumpTo(end ? position.maxScrollExtent : position.minScrollExtent);
+  await tester.pump();
+}
+
+/// The scroll-edge mask's alpha over [box] at each of [at], in logical px
+/// along [axis] from the box's start (a negative value counts back from its
+/// end), read across the box's middle: 255 shows the content, 0 fades it out.
+/// The mask is the nearest `ShaderMask` above [box] and covers it exactly,
+/// as the web's sits on the scroller's own border box.
+Future<List<int>> _maskAlpha(
+  WidgetTester tester,
+  Finder box,
+  Axis axis,
+  List<double> at,
+) async {
+  final mask = find.ancestor(of: box, matching: find.byType(ShaderMask));
+  expect(mask, findsWidgets, reason: 'a scroll-edge mask sits above the box');
+  expect(
+    tester.getRect(mask.first),
+    tester.getRect(box),
+    reason: 'the mask covers the box and nothing else',
+  );
+  final render = tester.renderObject<RenderShaderMask>(mask.first);
+  final size = render.size;
+  final w = size.width.ceil();
+  final h = size.height.ceil();
+  final bytes = await tester.runAsync(() async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Offset.zero & size,
+      Paint()..shader = render.shaderCallback(Offset.zero & size),
+    );
+    final image = await recorder.endRecording().toImage(w, h);
+    final data = await image.toByteData();
+    image.dispose();
+    return data!;
+  });
+  final length = axis == Axis.vertical ? h : w;
+  return [
+    for (final a in at)
+      bytes!.getUint8(
+        (axis == Axis.vertical
+                    ? (a < 0 ? length + a : a).floor() * w + w ~/ 2
+                    : (h ~/ 2) * w + (a < 0 ? length + a : a).floor()) *
+                4 +
+            3,
+      ),
+  ];
+}
+
+/// The four readings every scroller below pins: 1px in from each edge, and
+/// 30px in, past the 24px window.
+const List<double> _edges = [0, 30, -31, -1];
+
+/// [alpha] read at [_edges]: each edge `true` when its window is open (the
+/// 1px reading near 0, 30px in shown), `false` when shut (both shown).
+/// `start` is the painted left or top edge, whatever the text direction.
+void _expectWindows(
+  List<int> alpha, {
+  required bool start,
+  required bool end,
+  required String when,
+}) {
+  void edge(int near, int inside, {required bool open, required String side}) {
+    expect(
+      inside,
+      greaterThanOrEqualTo(250),
+      reason: '$when: 30px in from the $side, the content shows',
+    );
+    expect(
+      near,
+      open ? lessThan(40) : greaterThanOrEqualTo(250),
+      reason: '$when: the $side edge is ${open ? 'faded' : 'not faded'}',
+    );
+  }
+
+  edge(alpha[0], alpha[1], open: start, side: 'start');
+  edge(alpha[3], alpha[2], open: end, side: 'end');
+}
 
 void main() {
   group('modal body', () {
@@ -408,6 +503,207 @@ void main() {
           reason: 'x $x',
         );
       }
+    });
+  });
+
+  // Each below: a drawn platform, so the pagination strip is ours.
+  Widget page(Widget child, {TextDirection direction = TextDirection.ltr}) =>
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+        home: Directionality(
+          textDirection: direction,
+          child: Align(alignment: Alignment.topLeft, child: child),
+        ),
+      );
+
+  // A horizontal scroller reads from its start edge, the right one under
+  // RTL: there, the content hidden at rest sits past the left edge.
+  const directions = [TextDirection.ltr, TextDirection.rtl];
+  String side(TextDirection d, {required bool more}) =>
+      (d == TextDirection.ltr) == more ? 'right' : 'left';
+
+  group('code block', () {
+    // `pre` is the scroller and its own box: the mask takes its border and
+    // well, never the head above it or the copy button over it.
+    final pre = find.byKey(const ValueKey('cloudyCodePre'));
+
+    Widget block(String code, {TextDirection? direction}) => page(
+      direction: direction ?? TextDirection.ltr,
+      SizedBox(
+        width: 300,
+        child: CloudyCodeBlock(
+          code: code,
+          fileName: 'deploy.sh',
+          onCopy: () {},
+        ),
+      ),
+    );
+
+    for (final d in directions) {
+      final rtl = d == TextDirection.rtl;
+      testWidgets('${d.name}: a line wider than the box fades its '
+          '${side(d, more: true)} edge and not its ${side(d, more: false)}; '
+          'at the end, the other way round', (tester) async {
+        await tester.pumpWidget(
+          block('kubectl rollout restart ${'x' * 200}', direction: d),
+        );
+        await tester.pump();
+        _expectWindows(
+          await _maskAlpha(tester, pre, Axis.horizontal, _edges),
+          start: rtl,
+          end: !rtl,
+          when: 'rest',
+        );
+        await _scrollTo(tester, pre, end: true);
+        _expectWindows(
+          await _maskAlpha(tester, pre, Axis.horizontal, _edges),
+          start: !rtl,
+          end: rtl,
+          when: 'end',
+        );
+      });
+    }
+
+    testWidgets('the code scrolls through the padding to the border, so the '
+        'text itself fades; the copy button stays unmasked', (tester) async {
+      await tester.pumpWidget(block('kubectl rollout restart ${'x' * 200}'));
+      await tester.pump();
+      // `pre` is its own scroller: its padding scrolls with the text, and
+      // only the 1px border sits outside the scrolling area.
+      final scroller = find
+          .descendant(of: pre, matching: find.byType(Scrollable))
+          .first;
+      expect(tester.getRect(scroller), tester.getRect(pre).deflate(1));
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('cloudyCodeCopy')),
+          matching: find.byType(ShaderMask),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('code that fits fades neither edge', (tester) async {
+      await tester.pumpWidget(block('ls'));
+      await tester.pump();
+      expect(_outerMax(tester, pre), 0);
+      _expectWindows(
+        await _maskAlpha(tester, pre, Axis.horizontal, _edges),
+        start: false,
+        end: false,
+        when: 'fits',
+      );
+    });
+  });
+
+  group('pagination strip', () {
+    // `.pagination-pages` is the strip alone: prev, the pages, next; the
+    // count beside it stays out of the mask.
+    final strip = find.byKey(const ValueKey('cloudyPaginationStrip'));
+
+    Widget pager(int total, double width, {TextDirection? direction}) => page(
+      direction: direction ?? TextDirection.ltr,
+      SizedBox(
+        width: width,
+        child: CloudyPagination(
+          page: 1,
+          pageSize: 10,
+          total: total,
+          noun: 'services',
+          onPageChanged: (_) {},
+        ),
+      ),
+    );
+
+    for (final d in directions) {
+      final rtl = d == TextDirection.rtl;
+      testWidgets('${d.name}: a strip wider than its slot fades its '
+          '${side(d, more: true)} edge and not its ${side(d, more: false)}; '
+          'at the end, the other way round', (tester) async {
+        await tester.pumpWidget(pager(400, 360, direction: d));
+        await tester.pump();
+        _expectWindows(
+          await _maskAlpha(tester, strip, Axis.horizontal, _edges),
+          start: rtl,
+          end: !rtl,
+          when: 'rest',
+        );
+        await _scrollTo(tester, strip, end: true);
+        _expectWindows(
+          await _maskAlpha(tester, strip, Axis.horizontal, _edges),
+          start: !rtl,
+          end: rtl,
+          when: 'end',
+        );
+      });
+    }
+
+    testWidgets('a strip that fits fades neither edge', (tester) async {
+      await tester.pumpWidget(pager(30, 760));
+      await tester.pump();
+      expect(_outerMax(tester, strip), 0);
+      _expectWindows(
+        await _maskAlpha(tester, strip, Axis.horizontal, _edges),
+        start: false,
+        end: false,
+        when: 'fits',
+      );
+    });
+  });
+
+  group('nav rail', () {
+    // `.sidebar-nav` is the scrolling list inside the rail's own padding: the
+    // rail's surface and border stay out of the mask.
+    final nav = find.descendant(
+      of: find.byKey(const ValueKey('cloudyNavRail')),
+      matching: find.byType(SingleChildScrollView),
+    );
+
+    Widget rail(int rows) => page(
+      SizedBox(
+        height: 320,
+        child: CloudyNavRail(
+          groups: [
+            CloudyNavGroup(
+              label: 'platform',
+              items: [for (var i = 0; i < rows; i++) CloudyNavItem('Row $i')],
+            ),
+          ],
+          selectedIndex: 0,
+          onSelected: (_) {},
+        ),
+      ),
+    );
+
+    testWidgets('a list taller than the rail fades its bottom edge and not its '
+        'top; at the end, the top and not the bottom', (tester) async {
+      await tester.pumpWidget(rail(40));
+      await tester.pump();
+      _expectWindows(
+        await _maskAlpha(tester, nav, Axis.vertical, _edges),
+        start: false,
+        end: true,
+        when: 'rest',
+      );
+      await _scrollTo(tester, nav, end: true);
+      _expectWindows(
+        await _maskAlpha(tester, nav, Axis.vertical, _edges),
+        start: true,
+        end: false,
+        when: 'end',
+      );
+    });
+
+    testWidgets('a list that fits fades neither edge', (tester) async {
+      await tester.pumpWidget(rail(3));
+      await tester.pump();
+      expect(_outerMax(tester, nav), 0);
+      _expectWindows(
+        await _maskAlpha(tester, nav, Axis.vertical, _edges),
+        start: false,
+        end: false,
+        when: 'fits',
+      );
     });
   });
 }
