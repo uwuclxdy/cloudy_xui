@@ -99,6 +99,23 @@ void main() {
     handle.dispose();
   });
 
+  test('a tappable swatch needs a name; a static one does not', () {
+    // A button with no name reads as "button" alone: the web's swatch
+    // `<button>` always carries its `aria-label` (cloudy, 2026-10-22).
+    void pick() {}
+    const color = Color(0xFF68BBEF);
+    expect(() => CloudySwatch(color: color, onTap: pick), throwsAssertionError);
+    expect(
+      () => CloudySwatch(color: color, onTap: pick, label: '--accent'),
+      throwsAssertionError,
+    );
+    expect(
+      () => CloudySwatch(color: color, onTap: pick, semanticLabel: 'pick'),
+      returnsNormally,
+    );
+    expect(() => const CloudySwatch(color: color), returnsNormally);
+  });
+
   testWidgets('the optional label is 10px mono text3', (tester) async {
     await tester.pumpWidget(
       _app(const CloudySwatch(color: Color(0xFF68BBEF), label: '--accent')),
@@ -120,6 +137,7 @@ void main() {
           color: const Color(0xFF123456),
           label: '--accent-2-long-name',
           onTap: () => taps++,
+          semanticLabel: 'pick --accent-2',
         ),
       ),
     );

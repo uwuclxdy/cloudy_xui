@@ -300,7 +300,11 @@ void main() {
     ),
     (
       'swatch',
-      CloudySwatch(color: const Color(0xFF3A88C9), onTap: () {}),
+      CloudySwatch(
+        color: const Color(0xFF3A88C9),
+        onTap: () {},
+        semanticLabel: 'pick',
+      ),
       find.byKey(const ValueKey('cloudySwatchBody')),
       click,
     ),

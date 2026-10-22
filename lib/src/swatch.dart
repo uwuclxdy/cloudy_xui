@@ -26,7 +26,10 @@ class CloudySwatch extends StatefulWidget {
     this.onTap,
     this.semanticLabel,
     this.label,
-  });
+  }) : assert(
+         onTap == null || semanticLabel != null,
+         'CloudySwatch: a tappable swatch needs a semanticLabel',
+       );
 
   /// The chip's colour.
   final Color color;
@@ -35,7 +38,8 @@ class CloudySwatch extends StatefulWidget {
   /// hover still applies.
   final VoidCallback? onTap;
 
-  /// The accessible name.
+  /// The accessible name; required when [onTap] is set (the web's swatch
+  /// `<button>` needs its `aria-label`). [label] never stands in for it.
   final String? semanticLabel;
 
   /// The optional mono name under the chip.
