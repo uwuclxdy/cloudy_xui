@@ -153,13 +153,21 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     skipTraversal: true,
     debugLabel: 'CloudySelect trigger',
   );
+  // The web keeps the `--fold` and `.select-menu` opacity transitions under
+  // reduced motion, so the OS disable-animations flag must not cut either
+  // clock to the 5% a normal controller runs under it; cutting one alone
+  // desyncs the fold from the fade.
   late final AnimationController _fold = AnimationController(
     vsync: this,
     value: 1,
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onFold);
   // The panel's reduced-motion fade, on its own clock so a reversal starts
   // from the opacity on screen, as the web's opacity transition does.
-  late final AnimationController _fade = AnimationController(vsync: this);
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   OverlayPortalController _portal = OverlayPortalController();
   final ScrollController _scroll = ScrollController();
   final GlobalKey _viewport = GlobalKey();

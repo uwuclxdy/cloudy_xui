@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 
 Widget _app(Widget child) {
   return MaterialApp(
@@ -291,44 +292,65 @@ void main() {
     expect(rotation.duration, Duration.zero);
   });
 
-  testWidgets('reduced motion runs the fold linear with no seal window', (
-    tester,
-  ) async {
-    final select = _app(
-      Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: _sel(),
+  for (final os in [false, true]) {
+    testWidgets('reduced motion runs the fold linear with no seal window'
+        '${os ? ' (the OS flag)' : ''}', (tester) async {
+      if (os) osRemoveAnimations(tester);
+      final select = _app(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: _sel(),
+          ),
         ),
-      ),
-    );
-    double bottomRadius() =>
-        (_decoration(tester).borderRadius! as BorderRadius).bottomLeft.x;
+      );
+      double bottomRadius() =>
+          (_decoration(tester).borderRadius! as BorderRadius).bottomLeft.x;
+      // The panel fades in place on its own clock, in step with the fold.
+      double panelOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byKey(_panel),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
 
-    // The web's reduced-motion `.select` rule: the fold runs linear,
-    // `--dur-near` (180ms) open and `--dur-out` (72ms) close, and the seal
-    // and lift track it with no window (`--seal: var(--fold)`,
-    // `--lift: calc(1 - var(--fold))`). Halfway through either, the bottom
-    // corners sit at half the radius and the fill halfway to surface1.
-    await tester.pumpWidget(select);
-    await tester.tap(_box());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
-    expect(
-      _fill(tester),
-      Color.lerp(cloudyMocha.well, cloudyMocha.surface1, 0.5),
-    );
-    await tester.pumpAndSettle();
-    expect(bottomRadius(), 0);
+      // The web's reduced-motion `.select` rule: the fold runs linear,
+      // `--dur-near` (180ms) open and `--dur-out` (72ms) close, and the seal
+      // and lift track it with no window (`--seal: var(--fold)`,
+      // `--lift: calc(1 - var(--fold))`). Halfway through either, the bottom
+      // corners sit at half the radius and the fill halfway to surface1.
+      await tester.pumpWidget(select);
+      await tester.tap(_box());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
+      expect(
+        _fill(tester),
+        Color.lerp(cloudyMocha.well, cloudyMocha.surface1, 0.5),
+      );
+      expect(
+        panelOpacity(),
+        closeTo(CloudyMotion.standard.transform(0.5), 1e-9),
+      );
+      await tester.pumpAndSettle();
+      expect(bottomRadius(), 0);
 
-    await tester.tap(_box());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 36));
-    expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
-    await tester.pump(const Duration(milliseconds: 40));
-    expect(bottomRadius(), CloudyRadii.r1);
-  });
+      await tester.tap(_box());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 36));
+      expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
+      expect(
+        panelOpacity(),
+        closeTo(1 - CloudyMotion.standard.transform(0.5), 1e-9),
+      );
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(bottomRadius(), CloudyRadii.r1);
+    });
+  }
 
   testWidgets('the caret colour fades on the tint clock', (tester) async {
     await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sel()));

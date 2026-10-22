@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/os_flags.dart';
+
 // The web's `--ease`, typed from tokens.css, not read off the package.
 const Cubic _ease = Cubic(0.2, 0, 0, 1);
 
@@ -246,9 +248,7 @@ void main() {
   ) async {
     // The flag reaches the trigger through MediaQuery and, separately, scales
     // every `AnimationBehavior.normal` controller by 0.05.
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    osRemoveAnimations(tester);
     await tester.pumpWidget(
       MaterialApp(
         theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
