@@ -1,7 +1,10 @@
 // CloudySwatch pins: the 48px r1 chip with the 2px transparent border, the
-// hover edge + 2px lift, the button role + label, and the optional mono label.
+// hover edge + 2px lift, the button role + label, the optional mono label, and
+// the chip as the one tap target and screen-reader button (the web's `.swatch`
+// `<button>`; its `.swatch-label` is a sibling text).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -104,6 +107,65 @@ void main() {
     expect(text.style!.fontSize, 10);
     expect(text.style!.fontFamily, CloudyType.monoFamily);
     expect(text.style!.color, cloudyMocha.text3);
+  });
+
+  testWidgets('only the chip takes the tap: the label and the strip beside '
+      'the chip do not', (tester) async {
+    // The web's `.swatch` is the `<button>`; `.swatch-label` is a sibling
+    // span, neither a tap target nor a click hand (reference/index.html).
+    var taps = 0;
+    await tester.pumpWidget(
+      _app(
+        CloudySwatch(
+          color: const Color(0xFF123456),
+          label: '--accent-2-long-name',
+          onTap: () => taps++,
+        ),
+      ),
+    );
+    final chip = tester.getRect(find.byKey(const ValueKey('cloudySwatchBody')));
+    final label = tester.getRect(find.text('--accent-2-long-name'));
+    // The label is wider than the chip, so the column has a strip beside it.
+    expect(label.width, greaterThan(chip.width + 8));
+    await tester.tapAt(label.center);
+    await tester.tapAt(Offset(chip.left - 4, chip.center.dy));
+    // The 4px gap between the chip and its label.
+    await tester.tapAt(Offset(chip.center.dx, chip.bottom + 2));
+    await tester.pump();
+    expect(taps, 0);
+    await tester.tapAt(chip.center);
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets('a screen reader meets the chip as one named button, then the '
+      'label as text', (tester) async {
+    // The web: `<button class="swatch" aria-label="pick --accent">` then the
+    // sibling `<span class="swatch-label">--accent</span>`.
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        const CloudySwatch(
+          color: Color(0xFF68BBEF),
+          onTap: _noop,
+          semanticLabel: 'pick --accent',
+          label: '--accent',
+        ),
+      ),
+    );
+    final nodes = tester.semantics.simulatedAccessibilityTraversal().toList();
+    expect(nodes.map((n) => n.label).toList(), ['pick --accent', '--accent']);
+    final button = nodes.first.getSemanticsData();
+    expect(button.flagsCollection.isButton, isTrue);
+    expect(button.hasAction(SemanticsAction.tap), isTrue);
+    final label = nodes.last.getSemanticsData();
+    expect(label.flagsCollection.isButton, isFalse);
+    expect(label.hasAction(SemanticsAction.tap), isFalse);
+    expect(
+      nodes.first.rect.size,
+      tester.getSize(find.byKey(const ValueKey('cloudySwatchBody'))),
+    );
+    handle.dispose();
   });
 
   testWidgets('hovering the label does not hover the chip', (tester) async {

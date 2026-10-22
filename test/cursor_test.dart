@@ -3,7 +3,10 @@
 //   clickable: `cursor: pointer` on .btn, .close, .toggle, .checkbox-label /
 //   .radio-label, .tab-box, .tab, .breadcrumb-item, .setting-row with an
 //   enabled toggle, .select-trigger, .legend-toggle, .nav-item,
-//   .disclosure summary, .th-sort, .code-copy, .slider;
+//   .disclosure summary, .th-sort, .code-copy, .slider, .swatch,
+//   .card-interactive, a table row holding an enabled select box (the port
+//   keys the swatch, the card and the row off their tap callback: a static
+//   one defers);
 //   `cursor: default` on `.pagination .btn[aria-current="page"]` and
 //   `.breadcrumb-item.current`;
 //   disabled: `cursor: not-allowed; pointer-events: none` on .btn:disabled,
@@ -20,6 +23,18 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/chart_samples.dart';
 
 const MouseCursor _beneath = SystemMouseCursors.help;
+
+Widget _table({ValueChanged<Set<Object>>? onSelectionChanged}) =>
+    CloudyDataTable(
+      columns: const [
+        CloudyTableColumn(label: 'Service'),
+        CloudyTableColumn(label: 'Region'),
+      ],
+      rows: const [
+        CloudyTableRow(key: 'api', cells: [Text('api'), Text('us-east-1')]),
+      ],
+      onSelectionChanged: onSelectionChanged,
+    );
 
 Future<MouseCursor?> _cursorOver(
   WidgetTester tester,
@@ -283,6 +298,43 @@ void main() {
       find.byType(CloudySlider),
       click,
     ),
+    (
+      'swatch',
+      CloudySwatch(color: const Color(0xFF3A88C9), onTap: () {}),
+      find.byKey(const ValueKey('cloudySwatchBody')),
+      click,
+    ),
+    (
+      'swatch with no tap',
+      const CloudySwatch(color: Color(0xFF3A88C9)),
+      find.byKey(const ValueKey('cloudySwatchBody')),
+      _beneath,
+    ),
+    (
+      'interactive card',
+      CloudyCard(onTap: () {}, child: const Text('Deployment')),
+      find.text('Deployment'),
+      click,
+    ),
+    (
+      'static card',
+      const CloudyCard(child: Text('Deployment')),
+      find.text('Deployment'),
+      _beneath,
+    ),
+    (
+      'selectable table row',
+      _table(onSelectionChanged: (_) {}),
+      find.text('us-east-1'),
+      click,
+    ),
+    (
+      'selectable table row, on its select box',
+      _table(onSelectionChanged: (_) {}),
+      find.byType(CloudyCheckbox),
+      click,
+    ),
+    ('table row with no selection', _table(), find.text('us-east-1'), _beneath),
   ];
 
   for (final (name, sample, target, expected) in cases) {

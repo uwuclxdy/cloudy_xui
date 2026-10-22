@@ -1,9 +1,9 @@
 // CloudyCard: the card family (components.css "---- Card ----"). One opaque
 // surface-1 box with the drawn card line (--card-line), r2 corners and the
 // web's default 20px padding. A static card never moves; an interactive card
-// (onTap set) is the whole surface as a button: a fine pointer's hover lifts
-// it 2px (on Android on the fast spring; not under reduced motion), its
-// focus ring with it, and swaps the line for the
+// (onTap set) is the whole surface as a button: a mouse shows the click hand,
+// a fine pointer's hover lifts it 2px (on Android on the fast spring; not under
+// reduced motion), its focus ring with it, and swaps the line for the
 // contact-2 coats (p.elev2), Enter or Space
 // activate it, and focus draws a 2px accent outline. No border, no lit edge,
 // no shadow at rest beyond the drawn line.
@@ -185,6 +185,7 @@ class _CloudyCardState extends State<CloudyCard> {
         label: widget.semanticLabel,
         onTap: widget.onTap,
         child: MouseRegion(
+          cursor: SystemMouseCursors.click,
           onEnter: (_) => _setHovered(true),
           onExit: (_) => _setHovered(false),
           child: GestureDetector(

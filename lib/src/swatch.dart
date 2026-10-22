@@ -31,7 +31,8 @@ class CloudySwatch extends StatefulWidget {
   /// The chip's colour.
   final Color color;
 
-  /// Invoked on tap. Null removes the button role; the hover still applies.
+  /// Invoked on tap. Null removes the button role and the click cursor; the
+  /// hover still applies.
   final VoidCallback? onTap;
 
   /// The accessible name.
@@ -82,12 +83,26 @@ class _CloudySwatchState extends State<CloudySwatch> {
         ),
       ),
     );
-    final hoverChip = MouseRegion(
-      onEnter: (_) => _setHovered(true),
-      onExit: (_) => _setHovered(false),
-      child: chip,
+    final hoverChip = Semantics(
+      container: true,
+      button: widget.onTap != null,
+      label: widget.semanticLabel,
+      onTap: widget.onTap,
+      child: MouseRegion(
+        cursor: widget.onTap == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
+        onEnter: (_) => _setHovered(true),
+        onExit: (_) => _setHovered(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: widget.onTap,
+          child: chip,
+        ),
+      ),
     );
-    final column = widget.label == null
+    return widget.label == null
         ? hoverChip
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -107,15 +122,5 @@ class _CloudySwatchState extends State<CloudySwatch> {
               ),
             ],
           );
-    return Semantics(
-      button: widget.onTap != null,
-      label: widget.semanticLabel,
-      onTap: widget.onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: column,
-      ),
-    );
   }
 }
