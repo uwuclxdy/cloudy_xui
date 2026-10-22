@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/pose.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -731,38 +732,42 @@ void main() {
       });
     }
 
-    testWidgets('reduced motion: an ordinary pop fades the panel out from its '
-        'first exit frame', (tester) async {
-      await tester.pumpWidget(
-        _app(result: _Result(), modal: _dialog, reduceMotion: true),
-      );
-      await _open(tester);
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await tester.pump();
-      var last = _opacity(tester).opacity;
-      for (var i = 0; i < 3; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        final now = _opacity(tester).opacity;
-        expect(now, lessThan(last), reason: 'opacity at frame $i');
-        last = now;
-      }
-    });
-
-    testWidgets("under the OS's disable-animations flag the exit is as quick "
-        'as the entrance', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
+    testWidgets('an app that forces motion on under the OS flag gets the '
+        'whole exit move', (tester) async {
+      osRemoveAnimations(tester);
       await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
       await _open(tester);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(CloudyModal), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(find.byType(CloudyModal), findsNothing);
     });
+
+    for (final os in [false, true]) {
+      testWidgets(
+        'reduced motion: an ordinary pop fades the panel out from its '
+        'first exit frame${os ? ' (the OS flag)' : ''}',
+        (tester) async {
+          if (os) osRemoveAnimations(tester);
+          await tester.pumpWidget(
+            _app(result: _Result(), modal: _dialog, reduceMotion: true),
+          );
+          await _open(tester);
+          tester.state<NavigatorState>(find.byType(Navigator)).pop();
+          await tester.pump();
+          var last = _opacity(tester).opacity;
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            final now = _opacity(tester).opacity;
+            expect(now, lessThan(last), reason: 'opacity at frame $i');
+            last = now;
+          }
+        },
+      );
+    }
 
     testWidgets('android: modal-in moves on the default spring, the panel '
         'fades over --dur-far and the scrim over --dur-near', (tester) async {
@@ -804,22 +809,25 @@ void main() {
       expect(_scale(tester), 1);
     });
 
-    testWidgets('reduced motion keeps the fade over --dur-near and drops the '
-        'move', (tester) async {
-      await tester.pumpWidget(
-        _app(result: _Result(), modal: _dialog, reduceMotion: true),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 90));
-      expect(_translate(tester), Offset.zero);
-      expect(_scale(tester), 1);
-      expect(_opacity(tester).opacity, greaterThan(0));
-      expect(_opacity(tester).opacity, lessThan(1));
-      // `fade-in` over --dur-near: whole at 180ms, before the push ends.
-      await tester.pump(const Duration(milliseconds: 90));
-      expect(_opacity(tester).opacity, 1);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion keeps the fade over --dur-near and drops the '
+          'move${os ? ' (the OS flag)' : ''}', (tester) async {
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(
+          _app(result: _Result(), modal: _dialog, reduceMotion: true),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(_translate(tester), Offset.zero);
+        expect(_scale(tester), 1);
+        expect(_opacity(tester).opacity, greaterThan(0));
+        expect(_opacity(tester).opacity, lessThan(1));
+        // `fade-in` over --dur-near: whole at 180ms, before the push ends.
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(_opacity(tester).opacity, 1);
+      });
+    }
 
     testWidgets('the scrim fades in on its colour over --dur-near, under no '
         'opacity, across the window', (tester) async {

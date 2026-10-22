@@ -465,14 +465,34 @@ class _ExitShareAnimatable extends Animatable<double> {
 /// The back disposition and exit timing the sheet and modal routes share:
 /// back closes them only when the barrier dismisses (a local history entry
 /// still comes first), and a pop runs the exit over the full reverse duration
-/// whatever the entrance's remaining fraction (the controller's own OS
-/// disable-animations scale still applies).
+/// whatever the entrance's remaining fraction, under the OS
+/// disable-animations flag too.
 mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
   @override
   RoutePopDisposition get popDisposition =>
       !barrierDismissible && !willHandlePopInternally
       ? RoutePopDisposition.doNotPop
       : super.popDisposition;
+
+  // The web keeps the modal's fades and the scrim under reduced motion, and
+  // the sheet's reduced form is that fade, so the OS disable-animations flag
+  // must not cut the route clock to the 5% a normal controller runs under it.
+  // The rest is `TransitionRoute.createAnimationController`'s own controller,
+  // rebuilt because a controller's behaviour is final.
+  @override
+  AnimationController createAnimationController() {
+    assert(
+      !debugTransitionCompleted(),
+      'Cannot reuse a $runtimeType after disposing it.',
+    );
+    return AnimationController(
+      duration: transitionDuration,
+      reverseDuration: reverseTransitionDuration,
+      debugLabel: debugLabel,
+      vsync: navigator!,
+      animationBehavior: AnimationBehavior.preserve,
+    );
+  }
 
   // The route value where the pop interrupted the entrance, read by a
   // barrier remounted mid-exit.
@@ -484,7 +504,7 @@ mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
     if (value > 0) {
       // reverse() shrinks its duration by the fraction of the range the
       // entrance still had left; undo that so the exit runs the full reverse
-      // duration, and reverse()'s own OS disable-animations scale holds.
+      // duration.
       controller!.reverseDuration = reverseTransitionDuration * (1.0 / value);
     }
     final popped = super.didPop(result);

@@ -19,6 +19,7 @@ import 'helpers/contrast.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/haptics.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _pane = ValueKey('cloudySheetPane');
@@ -1371,31 +1372,36 @@ void main() {
       expect(find.byKey(_pane), findsNothing);
     });
 
-    testWidgets('reduced motion fades it in place over --dur-near and '
-        'settles without moving', (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(_app(result: _Result(), reduceMotion: true));
-      await tester.tap(find.text('Open'));
-      await tester.pump();
-      expect(_rect(tester).top, closeTo(414.8528, 1e-6));
-      await tester.pump(const Duration(milliseconds: 90));
-      final opacity = tester.widget<Opacity>(
-        find.byKey(const ValueKey('cloudySheetOpacity')),
-      );
-      expect(opacity.opacity, greaterThan(0));
-      expect(opacity.opacity, lessThan(1));
-      await tester.pump(const Duration(milliseconds: 90));
-      expect(
-        tester
-            .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
-            .opacity,
-        1,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(_grabber));
-      await tester.pump();
-      expect(_rect(tester).top, 62);
-    });
+    for (final os in [false, true]) {
+      testWidgets('reduced motion fades it in place over --dur-near and '
+          'settles without moving${os ? ' (the OS flag)' : ''}', (
+        tester,
+      ) async {
+        if (os) osRemoveAnimations(tester);
+        _phone(tester);
+        await tester.pumpWidget(_app(result: _Result(), reduceMotion: true));
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        expect(_rect(tester).top, closeTo(414.8528, 1e-6));
+        await tester.pump(const Duration(milliseconds: 90));
+        final opacity = tester.widget<Opacity>(
+          find.byKey(const ValueKey('cloudySheetOpacity')),
+        );
+        expect(opacity.opacity, greaterThan(0));
+        expect(opacity.opacity, lessThan(1));
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(
+          tester
+              .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
+              .opacity,
+          1,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(_grabber));
+        await tester.pump();
+        expect(_rect(tester).top, 62);
+      });
+    }
 
     for (final (name, platform, reduce) in const [
       ('linux', TargetPlatform.linux, false),
@@ -1542,20 +1548,42 @@ void main() {
       });
     }
 
-    testWidgets("under the OS's disable-animations flag the exit is as quick "
-        'as the entrance', (tester) async {
+    for (final os in [false, true]) {
+      testWidgets('reduced motion: the exit fades over its whole length, as '
+          'the entrance does${os ? ' (the OS flag)' : ''}', (tester) async {
+        _phone(tester);
+        if (os) osRemoveAnimations(tester);
+        await tester.pumpWidget(_app(result: _Result(), reduceMotion: true));
+        await _open(tester);
+        final exit = ModalRoute.of(tester.element(find.byKey(_pane)))!
+            .reverseTransitionDuration;
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        await tester.pump(exit ~/ 2);
+        // `fade-out` across the whole exit, on ease.
+        expect(
+          tester
+              .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
+              .opacity,
+          closeTo(1 - CloudyMotion.standard.transform(0.5), 1e-6),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(_pane), findsNothing);
+      });
+    }
+
+    testWidgets('an app that forces motion on under the OS flag gets the '
+        'whole exit move', (tester) async {
       _phone(tester);
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
+      osRemoveAnimations(tester);
       await tester.pumpWidget(_app(result: _Result()));
       await _open(tester);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byKey(_pane), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(find.byKey(_pane), findsNothing);
     });
   });
