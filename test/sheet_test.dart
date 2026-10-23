@@ -1580,9 +1580,25 @@ void main() {
       await _open(tester);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(find.byKey(_pane), findsOneWidget);
+      await tester.pump(CloudyMotion.outFar ~/ 2);
+      // Mid-exit the sheet slides down unfaded: the move, not the reduced
+      // fade.
+      expect(
+        tester
+            .widget<Transform>(
+              find.byKey(const ValueKey('cloudySheetTranslate')),
+            )
+            .transform
+            .getTranslation()
+            .y,
+        greaterThan(0),
+      );
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
+            .opacity,
+        1,
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(_pane), findsNothing);
     });

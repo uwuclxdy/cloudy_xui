@@ -739,9 +739,10 @@ void main() {
       await _open(tester);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(find.byType(CloudyModal), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 78));
+      // Mid-exit the panel moves and shrinks: the move, not the reduced fade.
+      expect(_translate(tester).dy, greaterThan(0));
+      expect(_scale(tester), lessThan(1));
       await tester.pumpAndSettle();
       expect(find.byType(CloudyModal), findsNothing);
     });
