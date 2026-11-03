@@ -2,6 +2,7 @@
 // "---- Image zoom on hover ----"). A clipped box whose image leans in 2
 // percent on a fine pointer's hover over --dur-far (on Android on the
 // default spring), the clip holding the overflow.
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,7 +40,7 @@ class _CloudyZoomImageState extends State<CloudyZoomImage> {
       child: MouseRegion(
         onEnter: (_) => _setHovered(true),
         onExit: (_) => _setHovered(false),
-        child: TweenAnimationBuilder<double>(
+        child: TweenAnimationBuilderPreserved<double>(
           tween: Tween<double>(end: _hovered ? 1.02 : 1.0),
           duration: reduce ? Duration.zero : lean.duration,
           curve: reduce ? Curves.linear : lean.move,

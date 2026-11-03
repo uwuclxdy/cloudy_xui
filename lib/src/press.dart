@@ -14,6 +14,7 @@
 // disabled one (`cursor: not-allowed; pointer-events: none` on the web)
 // takes whatever cursor sits beneath it.
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -282,7 +283,7 @@ class _CloudyPressState extends State<CloudyPress> {
                   onPointerMove: _onPointerMove,
                   onPointerUp: _onPointerEnd,
                   onPointerCancel: _onPointerEnd,
-                  child: TweenAnimationBuilder<Matrix4>(
+                  child: TweenAnimationBuilderPreserved<Matrix4>(
                     tween: Matrix4Tween(
                       begin: Matrix4.identity(),
                       end: _target,

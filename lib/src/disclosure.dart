@@ -11,6 +11,7 @@
 // own corners with no keyline (`.disclosure summary:focus-visible`); the
 // coarse block floors the row at 44. Reduced motion snaps the turn.
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -152,7 +153,7 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
                             color: colors.label,
                             size: _glyph,
                           ),
-                          child: AnimatedRotation(
+                          child: AnimatedRotationPreserved(
                             turns: _open ? 0.25 : 0,
                             duration: reduce
                                 ? Duration.zero

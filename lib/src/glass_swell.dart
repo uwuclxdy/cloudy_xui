@@ -13,6 +13,7 @@
 // video, the rise overshoots and settles in about 0.25 s, the release
 // undershoots and settles in about 0.54 s.
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +78,7 @@ class _CloudyGlassSwellState extends State<CloudyGlassSwell> {
       onPointerDown: _onDown,
       onPointerUp: _onEnd,
       onPointerCancel: _onEnd,
-      child: TweenAnimationBuilder<double>(
+      child: TweenAnimationBuilderPreserved<double>(
         tween: Tween(end: pressed && !reduce ? _scale : 1),
         duration: pressed ? _rise : _settle,
         curve: pressed ? Curves.easeOutBack : cloudyPressCurve,

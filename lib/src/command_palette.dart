@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keycap.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
@@ -733,7 +734,7 @@ class _Row extends StatelessWidget {
               required hovered,
               required pressed,
               required focused,
-            }) => AnimatedContainer(
+            }) => AnimatedContainerPreserved(
               duration: reduce ? Duration.zero : CloudyMotion.tint,
               curve: CloudyMotion.standard,
               constraints: BoxConstraints(

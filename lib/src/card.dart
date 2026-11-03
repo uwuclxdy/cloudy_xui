@@ -7,6 +7,7 @@
 // contact-2 coats (p.elev2), Enter or Space
 // activate it, and focus draws a 2px accent outline. No border, no lit edge,
 // no shadow at rest beyond the drawn line.
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -135,7 +136,7 @@ class _CloudyCardState extends State<CloudyCard> {
       CloudyMotion.tint,
       CloudyMotion.standard,
     );
-    final box = AnimatedContainer(
+    final box = AnimatedContainerPreserved(
       duration: reduce ? Duration.zero : CloudyMotion.tint,
       curve: reduce ? Curves.linear : CloudyMotion.standard,
       decoration: BoxDecoration(
@@ -151,7 +152,7 @@ class _CloudyCardState extends State<CloudyCard> {
     );
     // The ring rides inside the lift: the web's outline moves with the
     // card's `translateY(-2px)`.
-    final card = TweenAnimationBuilder<double>(
+    final card = TweenAnimationBuilderPreserved<double>(
       // Reduced motion keeps the coats and drops the lift, as the web's
       // `.card-interactive:hover { transform: none }` does.
       tween: Tween(end: hovered && !reduce ? -2 : 0),

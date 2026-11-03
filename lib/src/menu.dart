@@ -41,6 +41,7 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -1126,7 +1127,7 @@ class CloudyMenuRowFace extends StatelessWidget {
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final icon = this.icon;
-    return AnimatedContainer(
+    return AnimatedContainerPreserved(
       duration: reduce ? Duration.zero : CloudyMotion.tint,
       curve: CloudyMotion.standard,
       constraints: BoxConstraints(

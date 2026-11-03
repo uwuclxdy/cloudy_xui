@@ -8,6 +8,7 @@
 // the edge rows' corners.
 import 'package:cloudy_xui/src/card.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart';
@@ -368,7 +369,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     const r = Radius.circular(CloudyRadii.r2);
     final top = slot?.top ?? false ? r : Radius.zero;
     final bottom = slot?.bottom ?? false ? r : Radius.zero;
-    final surface = AnimatedContainer(
+    final surface = AnimatedContainerPreserved(
       key: const ValueKey('cloudySettingSurface'),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
