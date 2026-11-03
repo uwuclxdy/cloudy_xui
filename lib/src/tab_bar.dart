@@ -30,6 +30,7 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -476,7 +477,7 @@ class _Item extends StatelessWidget {
       // box-shadow and `.tabs-boxed-wrap.has-ink .tab-box.active` sets none,
       // either outranking the base `:focus-visible` one.
       keyline: selected ? null : p.bg,
-      child: AnimatedContainer(
+      child: AnimatedContainerPreserved(
         key: const ValueKey('cloudyTabBarItemBody'),
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,

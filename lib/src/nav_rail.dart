@@ -24,6 +24,7 @@
 // fade. The coarse block floors the rows at 44.
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/label.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
@@ -367,7 +368,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
                 // The bg keyline as a ring: the band is translucent or clear,
                 // and a shadow would fill it with bg.
                 keyline: p.bg,
-                child: TweenAnimationBuilder<Color?>(
+                child: TweenAnimationBuilderPreserved<Color?>(
                   tween: ColorTween(end: colors.band),
                   duration: CloudyMotion.tint,
                   curve: CloudyMotion.standard,
@@ -426,7 +427,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
       CloudyMotion.near,
       CloudyMotion.standard,
     );
-    return TweenAnimationBuilder<Color?>(
+    return TweenAnimationBuilderPreserved<Color?>(
       tween: ColorTween(end: label),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
@@ -436,13 +437,13 @@ class _CloudyNavRailState extends State<CloudyNavRail>
         children: [
           // The dot: its length on --dur-near, its colour and glow on
           // --dur-tint; in the rail every dot keeps its 6px box.
-          AnimatedContainer(
+          AnimatedContainerPreserved(
             key: ValueKey('cloudyNavDot$i'),
             width: _dot,
             height: active && !widget.collapsed ? _dotGrown : _dot,
             duration: reduce ? Duration.zero : grow.duration,
             curve: grow.move,
-            child: TweenAnimationBuilder<Decoration>(
+            child: TweenAnimationBuilderPreserved<Decoration>(
               tween: DecorationTween(
                 end: BoxDecoration(
                   color: cloudyNavDotColor(p, active: active, hovered: hovered),
@@ -461,7 +462,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
           if (icon != null)
             Opacity(
               opacity: fade,
-              child: TweenAnimationBuilder<double>(
+              child: TweenAnimationBuilderPreserved<double>(
                 // `.sidebar .nav-item > svg { transition: opacity
                 // var(--dur-near) var(--ease-out) }`.
                 tween: Tween(end: active ? 1 : dim),
