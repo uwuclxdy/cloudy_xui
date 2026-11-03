@@ -19,6 +19,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -267,7 +268,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
     final rest = _rest(p);
     // Every row's ground rides one tween, so a hover or a selection lands
     // over the tint clock as the web's `tr` transition does.
-    final table = TweenAnimationBuilder<_Grounds>(
+    final table = TweenAnimationBuilderPreserved<_Grounds>(
       tween: _GroundsTween(
         rest: rest,
         end: _Grounds({
@@ -851,7 +852,7 @@ class _SortButtonState extends State<_SortButton> {
       builder:
           (context, {required hovered, required pressed, required focused}) {
             final children = [
-              TweenAnimationBuilder<Color?>(
+              TweenAnimationBuilderPreserved<Color?>(
                 tween: ColorTween(end: hovered ? p.text : p.text3),
                 duration: CloudyMotion.tint,
                 curve: CloudyMotion.standard,
@@ -918,7 +919,7 @@ class _SortIcon extends StatelessWidget {
     return SizedBox.square(
       key: ValueKey(('cloudyTableSortIcon', column)),
       dimension: 14,
-      child: TweenAnimationBuilder<Color?>(
+      child: TweenAnimationBuilderPreserved<Color?>(
         tween: ColorTween(end: color),
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,
@@ -1125,7 +1126,7 @@ class _BodyCell extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: 2,
-            child: TweenAnimationBuilder<Color?>(
+            child: TweenAnimationBuilderPreserved<Color?>(
               tween: ColorTween(
                 end: selected ? p.accent : p.accent.withValues(alpha: 0),
               ),

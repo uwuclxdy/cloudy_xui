@@ -6,6 +6,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -59,26 +60,29 @@ class CloudyProgress extends StatelessWidget {
           child: ColoredBox(
             color: p.surface2,
             child: LayoutBuilder(
-              builder: (context, constraints) => TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: clamped),
-                duration: reduce ? Duration.zero : travel.duration,
-                curve: reduce ? Curves.linear : travel.move,
-                builder: (context, v, _) => Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(
-                    key: const ValueKey('cloudyProgressFill'),
-                    // A spring dips under an empty bar; a width cannot.
-                    width: math.max(0, constraints.maxWidth * v),
-                    height: 3,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        borderRadius: BorderRadius.circular(CloudyRadii.pill),
+              builder: (context, constraints) =>
+                  TweenAnimationBuilderPreserved<double>(
+                    tween: Tween<double>(end: clamped),
+                    duration: reduce ? Duration.zero : travel.duration,
+                    curve: reduce ? Curves.linear : travel.move,
+                    builder: (context, v, _) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        key: const ValueKey('cloudyProgressFill'),
+                        // A spring dips under an empty bar; a width cannot.
+                        width: math.max(0, constraints.maxWidth * v),
+                        height: 3,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: p.accent,
+                            borderRadius: BorderRadius.circular(
+                              CloudyRadii.pill,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
         ),

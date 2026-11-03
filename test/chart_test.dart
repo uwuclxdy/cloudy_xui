@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/chart.dart'
         cloudyChartXTickIndices,
         cloudyChartYTickCount,
         debugChartEntranceProbeChecks;
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -614,7 +615,7 @@ void main() {
           .widget<AnimatedDefaultTextStyle>(
             find.descendant(
               of: key,
-              matching: find.byType(AnimatedDefaultTextStyle),
+              matching: find.byType(AnimatedDefaultTextStylePreserved),
             ),
           )
           .style
@@ -1877,7 +1878,7 @@ List<double> _layerOpacities(WidgetTester tester) => [
           find
               .ancestor(
                 of: find.byWidget(paint.widget),
-                matching: find.byType(AnimatedOpacity),
+                matching: find.byType(AnimatedOpacityPreserved),
               )
               .first,
         )

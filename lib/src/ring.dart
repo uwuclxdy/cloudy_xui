@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:cloudy_xui/src/meter.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -336,11 +337,11 @@ class _CloudyRingDeterminate extends StatelessWidget {
       CloudyMotion.far,
       CloudyMotion.standard,
     );
-    return TweenAnimationBuilder<Color?>(
+    return TweenAnimationBuilderPreserved<Color?>(
       tween: ColorTween(end: fill),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
-      builder: (context, color, _) => TweenAnimationBuilder<double>(
+      builder: (context, color, _) => TweenAnimationBuilderPreserved<double>(
         tween: Tween<double>(end: value),
         duration: reduce ? Duration.zero : travel.duration,
         curve: travel.move,

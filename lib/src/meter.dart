@@ -2,6 +2,7 @@
 // against a capacity. A head of label and reading on one baseline, a sunken
 // pill track whose fill rides scaleX from the left, an optional limit tick
 // standing ABOVE the track, and an optional hint naming what the limit means.
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -314,22 +315,23 @@ class _MeterBody extends StatelessWidget {
         height: CloudySpace.s2,
         child: ColoredBox(
           color: p.well,
-          child: TweenAnimationBuilder<Color?>(
+          child: TweenAnimationBuilderPreserved<Color?>(
             tween: ColorTween(end: fill),
             duration: CloudyMotion.tint,
             curve: CloudyMotion.standard,
-            builder: (context, color, _) => TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: level),
-              duration: reduce ? Duration.zero : travel.duration,
-              curve: travel.move,
-              builder: (context, v, _) => Transform.scale(
-                key: const ValueKey('cloudyMeterFill'),
-                scaleX: v,
-                scaleY: 1,
-                alignment: Alignment.centerLeft,
-                child: SizedBox.expand(child: ColoredBox(color: color!)),
-              ),
-            ),
+            builder: (context, color, _) =>
+                TweenAnimationBuilderPreserved<double>(
+                  tween: Tween<double>(end: level),
+                  duration: reduce ? Duration.zero : travel.duration,
+                  curve: travel.move,
+                  builder: (context, v, _) => Transform.scale(
+                    key: const ValueKey('cloudyMeterFill'),
+                    scaleX: v,
+                    scaleY: 1,
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox.expand(child: ColoredBox(color: color!)),
+                  ),
+                ),
           ),
         ),
       ),

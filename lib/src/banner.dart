@@ -14,6 +14,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -248,7 +249,7 @@ class _CloudyBannerState extends State<CloudyBanner> {
       child: Semantics(
         container: true,
         liveRegion: true,
-        child: TweenAnimationBuilder<double>(
+        child: TweenAnimationBuilderPreserved<double>(
           tween: Tween<double>(begin: 0, end: _closing ? 1 : 0),
           duration: CloudyMotion.outNear,
           curve: CloudyMotion.standard,

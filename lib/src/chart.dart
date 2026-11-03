@@ -13,6 +13,7 @@ import 'dart:ui' as ui show FlutterView, SceneBuilder;
 
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/empty_state.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/spring.dart';
@@ -1062,7 +1063,7 @@ class _CloudyChartState extends State<CloudyChart>
     // Off fades over --dur-out on --ease; back on rides the series' own
     // transition, --dur-far on --ease-out (--ease under reduced motion).
     return IgnorePointer(
-      child: AnimatedOpacity(
+      child: AnimatedOpacityPreserved(
         key: ValueKey('cloudyChartSeries.${widget.series[index].name}'),
         opacity: off ? 0 : 1,
         duration: off ? CloudyMotion.outTint : CloudyMotion.far,
@@ -1355,7 +1356,7 @@ class _LegendItem extends StatelessWidget {
       children: [
         _LegendMark(color: color, line: line, on: on),
         const SizedBox(width: CloudySpace.s2),
-        AnimatedDefaultTextStyle(
+        AnimatedDefaultTextStylePreserved(
           duration: CloudyMotion.tint,
           curve: CloudyMotion.standard,
           style: _legendStyle.copyWith(color: textColor),

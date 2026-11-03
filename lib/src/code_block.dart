@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -247,7 +248,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                   child: IconTheme(
                     data: IconThemeData(color: color, size: 14),
                     child: _copied
-                        ? TweenAnimationBuilder<double>(
+                        ? TweenAnimationBuilderPreserved<double>(
                             tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
                             duration: reduce
                                 ? Duration.zero
@@ -257,7 +258,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                                 : CloudyMotion.easeOut,
                             builder: (context, t, child) =>
                                 Opacity(opacity: t, child: child),
-                            child: TweenAnimationBuilder<double>(
+                            child: TweenAnimationBuilderPreserved<double>(
                               tween: Tween<double>(
                                 begin: reduce ? 1 : 0,
                                 end: 1,
