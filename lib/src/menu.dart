@@ -43,6 +43,7 @@ import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -426,7 +427,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     _closing = false;
     _listen();
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     _entrance = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.near,
@@ -812,7 +813,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   }
 
   Widget _overlay(BuildContext context, OverlayChildLayoutInfo info) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final trigger = MatrixUtils.transformRect(
       info.childPaintTransform,
       Offset.zero & info.childSize,
@@ -1122,7 +1123,7 @@ class CloudyMenuRowFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final platform = Theme.of(context).platform;
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;

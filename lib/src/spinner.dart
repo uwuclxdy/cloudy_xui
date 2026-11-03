@@ -14,6 +14,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,7 +124,7 @@ class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (cloudyReduceMotion(context)) {
       // `animation: none` drops the transform: the ring rests unturned.
       _controller.reset();
     } else if (!_controller.isAnimating) {

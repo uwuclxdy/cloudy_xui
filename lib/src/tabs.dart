@@ -12,6 +12,7 @@
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -122,9 +123,10 @@ class _CloudyTabsState extends State<CloudyTabs>
   void initState() {
     super.initState();
     _focusNodes = List.generate(widget.tabs.length, (_) => FocusNode());
-    // The slide follows `MediaQuery`, which an app can force on, so the OS
-    // disable-animations flag must not cut it to the 5% a normal controller
-    // runs under it.
+    // The slide runs whenever the package's reduced-motion reading is off,
+    // which an app can force through `MediaQuery` (Reduce Motion overrides it),
+    // so the OS disable-animations flag must not cut it to the 5% a normal
+    // controller runs under it.
     _slideController = AnimationController(
       vsync: this,
       duration: CloudyMotion.slide,
@@ -147,7 +149,7 @@ class _CloudyTabsState extends State<CloudyTabs>
       _focusNodes = List.generate(widget.tabs.length, (_) => FocusNode());
       _slideController.value = 1; // a new tab list lands, never slides
     } else if (oldWidget.selectedIndex != widget.selectedIndex) {
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (cloudyReduceMotion(context)) {
         _slideController.value = 1;
       } else {
         final slide = cloudyMove(

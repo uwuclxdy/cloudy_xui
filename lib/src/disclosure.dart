@@ -13,6 +13,7 @@
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,7 +104,7 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarse(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

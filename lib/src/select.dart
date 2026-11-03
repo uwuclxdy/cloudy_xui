@@ -33,6 +33,7 @@ import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -267,7 +268,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     // Reduced motion: the panel fades instead of folding, so the fold runs
     // linear over the fade's own clock (`--dur-near` open, `--dur-out`
     // close) and the costume tracks it with no window.
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (cloudyReduceMotion(context)) {
       final duration = _open ? CloudyMotion.near : CloudyMotion.outTint;
       _fold.animateTo(target, duration: duration);
       _fade.animateTo(
@@ -869,7 +870,7 @@ class CloudySelectTrigger extends StatelessWidget {
                         ? CloudyMotion.tint
                         : Duration.zero,
                     builder: (context, tint) {
-                      final reduce = MediaQuery.disableAnimationsOf(context);
+                      final reduce = cloudyReduceMotion(context);
                       final seal = reduce
                           ? fold.value
                           : cloudyFoldSeal(fold.value);
@@ -925,7 +926,7 @@ class CloudySelectTrigger extends StatelessWidget {
     required BoxShadow? halo,
     required double height,
   }) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final caretDuration = reduce
         ? Duration.zero
         : (expanded ? CloudyMotion.near : CloudyMotion.outNear);
@@ -1357,7 +1358,7 @@ class _Panel extends StatelessWidget {
       child: panel,
       builder: (context, child) {
         final f = fold.value;
-        if (MediaQuery.disableAnimationsOf(context)) {
+        if (cloudyReduceMotion(context)) {
           return Opacity(opacity: fade.value.clamp(0, 1), child: child);
         }
         final shown = 1 - cloudyFoldSeal(f);

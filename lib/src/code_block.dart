@@ -11,6 +11,7 @@ import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -207,7 +208,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
         ? CloudyMix.tint(p.surface2, 0.8, p.tintGround, p)
         : const Color(0x00000000);
     final size = _coarse(context) ? 44.0 : 24.0;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final pop = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.near,

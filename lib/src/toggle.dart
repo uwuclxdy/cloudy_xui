@@ -5,6 +5,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -318,7 +319,7 @@ class CloudyToggleTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = cloudyToggleCoarse(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final colors = cloudyToggleColors(p, on: value, disabled: !enabled);
     final trackW = coarse ? 44.0 : 38.0;
     final trackH = coarse ? 26.0 : 22.0;

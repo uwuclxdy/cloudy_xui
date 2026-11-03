@@ -15,6 +15,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -150,7 +151,7 @@ class _CloudyBannerState extends State<CloudyBanner> {
   Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final status = cloudyBannerStatus(p, widget.variant);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final title = widget.title;
     final body = Column(
       key: const ValueKey('cloudyBannerText'),

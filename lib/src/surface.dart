@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -411,7 +412,7 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
 /// the web's curve; reduced motion keeps the web's clock.
 CloudyMove cloudyRouteEntrance(NavigatorState navigator) {
   final context = navigator.context;
-  final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  final reduce = cloudyMaybeReduceMotion(context);
   return cloudyMove(
     Theme.of(context).platform,
     CloudyMotion.far,

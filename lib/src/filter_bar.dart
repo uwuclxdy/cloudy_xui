@@ -13,6 +13,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -268,7 +269,7 @@ class _AnimatedChipState extends State<_AnimatedChip>
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     return AnimatedBuilder(
       animation: Listenable.merge([_fade, _scale]),
       builder: (context, child) {

@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
@@ -164,7 +165,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
       Theme.of(context).platform,
       CloudyMotion.near,
       CloudyMotion.easeOut,
-      reduce: MediaQuery.disableAnimationsOf(context),
+      reduce: cloudyReduceMotion(context),
     );
     _clock
       ..duration = _entrance.duration
@@ -253,7 +254,7 @@ class _CloudyTooltipState extends State<CloudyTooltip>
 
   Widget _tip(BuildContext context, OverlayChildLayoutInfo info) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final trigger = MatrixUtils.transformRect(
       info.childPaintTransform,
       Offset.zero & info.childSize,

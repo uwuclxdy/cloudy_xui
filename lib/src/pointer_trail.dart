@@ -12,6 +12,7 @@
 // pointer.
 import 'dart:ui' as ui;
 
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -73,8 +74,9 @@ class _CloudyPointerTrailState extends State<CloudyPointerTrail>
   final _TrailModel _model = _TrailModel();
   late final Ticker _comet = createTicker(_tick);
   Duration _lastTick = Duration.zero;
-  // The trail follows `MediaQuery`, which an app can force on, so the OS
-  // disable-animations flag must not cut the halo to the 5% a normal
+  // The trail runs whenever the package's reduced-motion reading is off, which
+  // an app can force through `MediaQuery` (Reduce Motion overrides it), so the
+  // OS disable-animations flag must not cut the halo to the 5% a normal
   // controller runs under it.
   late final AnimationController _halo = AnimationController(
     vsync: this,
@@ -99,7 +101,7 @@ class _CloudyPointerTrailState extends State<CloudyPointerTrail>
     super.didChangeDependencies();
     _viewId = View.of(context).viewId;
     final nested = context.getInheritedWidgetOfExactType<_TrailScope>() != null;
-    final active = !nested && !MediaQuery.disableAnimationsOf(context);
+    final active = !nested && !cloudyReduceMotion(context);
     if (active == _active) return;
     _active = active;
     if (!active) _clear();

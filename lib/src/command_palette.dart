@@ -22,6 +22,7 @@ import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -266,7 +267,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
     _active = 0;
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     _entrance = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.near,
@@ -442,7 +443,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   );
 
   Widget _overlay(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final window = MediaQuery.sizeOf(context);
     final noMatch = _noMatch();
     if (!_closing) _announce(_cue(noMatch));
@@ -710,7 +711,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scaler = MediaQuery.textScalerOf(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final platform = Theme.of(context).platform;
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;

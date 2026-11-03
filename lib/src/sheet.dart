@@ -28,6 +28,7 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/modal.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -368,8 +369,9 @@ class _CloudySheetState extends State<CloudySheet>
     with TickerProviderStateMixin, WidgetsBindingObserver
     implements _SheetDrive {
   // The sheet's height as a share of the full stop's.
-  // The settle follows `MediaQuery`, which an app can force on, so the OS
-  // disable-animations flag must not cut its `animateTo` to the 5% a normal
+  // The settle runs whenever the package's reduced-motion reading is off, which
+  // an app can force through `MediaQuery` (Reduce Motion overrides it), so the
+  // OS disable-animations flag must not cut its `animateTo` to the 5% a normal
   // controller runs under it (Android's spring, an `animateWith`, it never
   // touches).
   late final AnimationController _extent = AnimationController(
@@ -490,7 +492,7 @@ class _CloudySheetState extends State<CloudySheet>
     // Elsewhere, and under reduced motion (the shrink is a transform), the
     // route pops on the commit as it always has.
     if (Theme.of(context).platform != TargetPlatform.android ||
-        MediaQuery.disableAnimationsOf(context)) {
+        cloudyReduceMotion(context)) {
       return false;
     }
     if (_dragging) {
@@ -627,7 +629,7 @@ class _CloudySheetState extends State<CloudySheet>
     _settleTo = stop;
     final travel = (_rise(stop) - _rise(_extent.value)).abs();
     if (travel == 0) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (cloudyReduceMotion(context)) {
       _extent.value = stop;
       return;
     }
@@ -658,6 +660,7 @@ class _CloudySheetState extends State<CloudySheet>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final reduce = cloudyReduceMotion(context);
     final content = MediaQuery(
       data: media
           .removePadding(removeTop: true)
@@ -677,7 +680,7 @@ class _CloudySheetState extends State<CloudySheet>
             context,
             size: size,
             floor: floor,
-            reduce: media.disableAnimations,
+            reduce: reduce,
             content: content!,
           ),
         );

@@ -15,6 +15,7 @@
 // takes whatever cursor sits beneath it.
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -141,7 +142,7 @@ class _CloudyPressState extends State<CloudyPress> {
 
   bool get _enabled => widget.onPressed != null;
 
-  bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+  bool get _reduceMotion => cloudyReduceMotion(context);
 
   @override
   void initState() {

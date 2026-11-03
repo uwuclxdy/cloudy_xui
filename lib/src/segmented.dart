@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -118,9 +119,10 @@ class _CloudySegmentedState extends State<CloudySegmented>
     super.initState();
     _segments = List.unmodifiable(widget.segments);
     _focusNodes = List.generate(_segments.length, (_) => FocusNode());
-    // The slide follows `MediaQuery`, which an app can force on, so the OS
-    // disable-animations flag must not cut it to the 5% a normal controller
-    // runs under it.
+    // The slide runs whenever the package's reduced-motion reading is off,
+    // which an app can force through `MediaQuery` (Reduce Motion overrides it),
+    // so the OS disable-animations flag must not cut it to the 5% a normal
+    // controller runs under it.
     _slideController = AnimationController(
       vsync: this,
       duration: CloudyMotion.slide,
@@ -147,7 +149,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
       // A new segment list snaps the pill, never slides it.
       _slideController.value = 1.0;
     } else if (oldWidget.selectedIndex != widget.selectedIndex) {
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (cloudyReduceMotion(context)) {
         _slideController.value = 1.0;
       } else {
         final slide = cloudyMove(

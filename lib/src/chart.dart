@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/empty_state.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
@@ -430,7 +431,7 @@ class _CloudyChartState extends State<CloudyChart>
       Theme.of(context).platform,
       CloudyMotion.near,
       CloudyMotion.easeOut,
-      reduce: MediaQuery.disableAnimationsOf(context),
+      reduce: cloudyReduceMotion(context),
     );
     _plate
       ..duration = _plateMove.duration
@@ -539,7 +540,7 @@ class _CloudyChartState extends State<CloudyChart>
   @override
   Widget build(BuildContext context) {
     _validate();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _reduceMotion = cloudyReduceMotion(context);
     final p = CloudyTokens.of(context).palette;
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
@@ -892,7 +893,7 @@ class _CloudyChartState extends State<CloudyChart>
     double contentW,
     double contentH,
   ) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final focused =
         _plotFocus.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;

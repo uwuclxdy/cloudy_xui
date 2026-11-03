@@ -1,10 +1,10 @@
 // The package's implicit clocks. The framework runs a normal controller's
-// `forward`, `reverse`, `animateTo` and `animateBack` at 5% of its length
-// while the OS remove-animations flag is on, and the SDK's implicit widgets
-// offer no other behaviour. The package reads reduced motion from
-// `MediaQuery` instead, which an app can force either way, so every implicit
-// clock here keeps its whole length: each widget below is the SDK widget of
-// its name with a `preserve` clock, painting as the SDK's state does.
+// `forward`, `reverse`, `animateTo` and `animateBack` at 5% of its length while
+// the OS remove-animations flag is on, and the SDK's implicit widgets offer no
+// other behaviour. The package reads reduced motion from `MediaQuery`, which an
+// app can force either way, and Reduce Motion, which it cannot, so every
+// implicit clock here keeps its whole length: each widget below is the SDK
+// widget of its name with a `preserve` clock, painting as the SDK's state does.
 // Internal.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

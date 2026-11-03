@@ -15,6 +15,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/popover.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
@@ -596,7 +597,7 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     // Reduced motion swaps `modal-in` for `fade-in` over --dur-near.
     return CloudyRouteClock(
       key: _clockKey,

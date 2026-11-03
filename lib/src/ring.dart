@@ -10,6 +10,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:cloudy_xui/src/meter.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -138,7 +139,7 @@ class CloudyRing extends StatelessWidget {
         scaler.scale(valueSize) /
         valueSize;
     final loading = variant == CloudyRingVariant.loading;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final clamped = variant == CloudyRingVariant.unknown
         ? 0.0
         : value.clamp(0.0, 1.0);

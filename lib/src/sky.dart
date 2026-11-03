@@ -8,6 +8,7 @@
 // otherwise the sky stays `position: absolute` and scrolls with the page.
 import 'dart:ui' as ui;
 
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -52,7 +53,7 @@ class CloudySky extends StatelessWidget {
           peak: p.skyPeak,
           mid: p.skyMid,
           ground: p.bg,
-          drift: !MediaQuery.disableAnimationsOf(context),
+          drift: !cloudyReduceMotion(context),
         ),
         child: RepaintBoundary(child: child),
       ),

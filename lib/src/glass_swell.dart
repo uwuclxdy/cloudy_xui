@@ -15,6 +15,7 @@
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -72,7 +73,7 @@ class _CloudyGlassSwellState extends State<CloudyGlassSwell> {
   @override
   Widget build(BuildContext context) {
     final pressed = _live && _down.isNotEmpty;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onDown,

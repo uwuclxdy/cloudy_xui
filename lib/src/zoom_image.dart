@@ -3,6 +3,7 @@
 // percent on a fine pointer's hover over --dur-far (on Android on the
 // default spring), the clip holding the overflow.
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +31,7 @@ class _CloudyZoomImageState extends State<CloudyZoomImage> {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final lean = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.far,

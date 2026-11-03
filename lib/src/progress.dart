@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -42,7 +43,7 @@ class CloudyProgress extends StatelessWidget {
 
   Widget _drawn(BuildContext context, double clamped) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final travel = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.far,

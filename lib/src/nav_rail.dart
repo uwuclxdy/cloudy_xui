@@ -26,6 +26,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -163,9 +164,10 @@ class _CloudyNavRailState extends State<CloudyNavRail>
   void initState() {
     super.initState();
     final open = widget.collapsed ? 0.0 : 1.0;
-    // The fold follows `MediaQuery`, which an app can force on, so the OS
-    // disable-animations flag must not cut it to the 5% a normal controller
-    // runs under it.
+    // The fold runs whenever the package's reduced-motion reading is off, which
+    // an app can force through `MediaQuery` (Reduce Motion overrides it), so
+    // the OS disable-animations flag must not cut it to the 5% a normal
+    // controller runs under it.
     _fold = AnimationController(
       vsync: this,
       value: open,
@@ -194,7 +196,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     if (oldWidget.collapsed == widget.collapsed) return;
     final folding = widget.collapsed;
     final target = folding ? 0.0 : 1.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (cloudyReduceMotion(context)) {
       _fold.value = target;
     } else if (folding) {
       _fold.animateTo(
@@ -350,7 +352,7 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     required double dim,
   }) {
     final active = i == widget.selectedIndex;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final folded = 1 - rail;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: _pillMargin * folded),

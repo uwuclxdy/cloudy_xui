@@ -9,6 +9,7 @@
 // no shadow at rest beyond the drawn line.
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -124,7 +125,7 @@ class _CloudyCardState extends State<CloudyCard> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final hovered = _interactive && _hovered;
     final focused =
         _interactive &&

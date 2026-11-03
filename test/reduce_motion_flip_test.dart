@@ -1,0 +1,50 @@
+// A Reduce Motion flip reaches a widget nothing else rebuilds: the spinner
+// reads reduced motion in `didChangeDependencies`, so it stops and restarts
+// only if the flip runs that, as a `MediaQuery` change would.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The spinner ring's rotation, as the sine its transform holds.
+double _turn(WidgetTester tester) => tester
+    .widget<Transform>(
+      find.descendant(
+        of: find.byType(CloudySpinner),
+        matching: find.byType(Transform),
+      ),
+    )
+    .transform
+    .storage[1];
+
+void main() {
+  setUp(() => CloudyGlassSupport.debugOverride(available: false));
+  tearDown(CloudyGlassSupport.debugReset);
+
+  testWidgets('an idle spinner stops and restarts on a Reduce Motion flip', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.iOS),
+        home: const Scaffold(body: Center(child: CloudySpinner())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_turn(tester), isNot(0), reason: 'spins before the flip');
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_turn(tester), 0, reason: 'rests unturned once Reduce Motion is on');
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_turn(tester), isNot(0), reason: 'spins once it is off again');
+    await tester.pumpWidget(const SizedBox());
+  });
+}

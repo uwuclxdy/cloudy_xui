@@ -3,6 +3,7 @@
 // pill track whose fill rides scaleX from the left, an optional limit tick
 // standing ABOVE the track, and an optional hint naming what the limit means.
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -142,7 +143,7 @@ class CloudyMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final colors = cloudyMeterColors(p, variant: variant, enabled: enabled);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final empty =
         variant == CloudyMeterVariant.loading ||
         variant == CloudyMeterVariant.unknown;

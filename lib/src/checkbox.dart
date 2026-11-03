@@ -4,6 +4,7 @@
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -150,7 +151,7 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarse(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     return CloudyPress(
       onPressed: _enabled ? _press : null,
       focusNode: _focusNode,

@@ -3,6 +3,7 @@
 // hover lifts it 2px (on Android on the fast spring) and takes the text-3
 // edge, the swatch's own 3:1 floor against a same-tone ground.
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -60,7 +61,7 @@ class _CloudySwatchState extends State<CloudySwatch> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = cloudyReduceMotion(context);
     final lift = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.tint,
