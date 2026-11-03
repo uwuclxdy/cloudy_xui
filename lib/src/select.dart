@@ -31,6 +31,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -1005,18 +1006,10 @@ class _ClosedTint extends ImplicitlyAnimatedWidget {
   AnimatedWidgetBaseState<_ClosedTint> createState() => _ClosedTintState();
 }
 
-class _ClosedTintState extends AnimatedWidgetBaseState<_ClosedTint> {
-  // The web reduces no `.input` transition, so the OS disable-animations flag
-  // must not cut the tint to the 5% a normal controller runs under it.
-  late final AnimationController _clock = AnimationController(
-    duration: widget.duration,
-    vsync: this,
-    animationBehavior: AnimationBehavior.preserve,
-  );
-
-  @override
-  AnimationController get controller => _clock;
-
+// The web reduces no `.input` transition, so the OS disable-animations flag
+// must not cut the tint to the 5% a normal controller runs under it.
+class _ClosedTintState extends AnimatedWidgetBaseState<_ClosedTint>
+    with PreservedClock<_ClosedTint> {
   ColorTween? _edge;
   Tween<double>? _ring;
   ColorTween? _ringColor;
