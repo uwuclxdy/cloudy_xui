@@ -5,6 +5,7 @@
 // hover, and between each pair the family draws the `›` glyph on text-4, out
 // of the semantics tree (the web's `.breadcrumb-sep::before { content: '\203A'
 // / '' }`). The coarse block floors every item at 44 and centres its label.
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -154,7 +155,7 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
       key: ValueKey('cloudyBreadcrumbItem$i'),
       height: height,
       alignment: Alignment.center,
-      child: AnimatedDefaultTextStyle(
+      child: AnimatedDefaultTextStylePreserved(
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,
         style: _style.copyWith(color: color),

@@ -4,6 +4,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -454,7 +455,10 @@ void main() {
     await tester.pumpWidget(_app(_sample(autofocus: true)));
     await tester.pumpAndSettle();
     final body = find
-        .ancestor(of: find.text('7d'), matching: find.byType(AnimatedContainer))
+        .ancestor(
+          of: find.text('7d'),
+          matching: find.byType(AnimatedContainerPreserved),
+        )
         .first;
     final box = tester.getSize(body);
     final ring = find.ancestor(of: body, matching: find.byType(CustomPaint));
@@ -553,7 +557,7 @@ void main() {
       find
           .ancestor(
             of: find.text(label),
-            matching: find.byType(AnimatedContainer),
+            matching: find.byType(AnimatedContainerPreserved),
           )
           .first,
     );

@@ -960,11 +960,11 @@ class CloudySelectTrigger extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: CloudySpace.s2),
-              AnimatedRotation(
+              AnimatedRotationPreserved(
                 turns: expanded ? 0.5 : 0,
                 duration: caretDuration,
                 curve: CloudyMotion.standard,
-                child: TweenAnimationBuilder<Color?>(
+                child: TweenAnimationBuilderPreserved<Color?>(
                   tween: ColorTween(end: caret),
                   duration: CloudyMotion.tint,
                   curve: CloudyMotion.standard,

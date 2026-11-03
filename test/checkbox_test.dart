@@ -5,6 +5,7 @@
 import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -203,9 +204,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final scale = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+      final scale = tester.widget<AnimatedScale>(
+        find.byType(AnimatedScalePreserved),
+      );
       final opacity = tester.widget<AnimatedOpacity>(
-        find.byType(AnimatedOpacity),
+        find.byType(AnimatedOpacityPreserved),
       );
       final box = tester.widget<AnimatedContainer>(_box);
       expect(scale.duration, CloudyMotion.near);
@@ -222,13 +225,13 @@ void main() {
       CloudyCheckbox(value: value, onChanged: _noop, label: 'Auto-deploy'),
     );
     final markScale = find.descendant(
-      of: find.byType(AnimatedScale),
+      of: find.byType(AnimatedScalePreserved),
       matching: find.byType(ScaleTransition),
     );
     await tester.pumpWidget(box(value: false));
     await tester.pumpAndSettle();
     final opacity = tester.widget<AnimatedOpacity>(
-      find.byType(AnimatedOpacity),
+      find.byType(AnimatedOpacityPreserved),
     );
     expect(opacity.duration, CloudyMotion.near);
     expect(opacity.curve, CloudyMotion.easeOut);
@@ -267,9 +270,11 @@ void main() {
         ),
       ),
     );
-    final scale = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+    final scale = tester.widget<AnimatedScale>(
+      find.byType(AnimatedScalePreserved),
+    );
     final opacity = tester.widget<AnimatedOpacity>(
-      find.byType(AnimatedOpacity),
+      find.byType(AnimatedOpacityPreserved),
     );
     expect(scale.duration, Duration.zero);
     expect(opacity.duration, CloudyMotion.near);

@@ -6,6 +6,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -105,7 +106,7 @@ class _CloudyCloseState extends State<CloudyClose> {
               // tint clock.
               child: SizedBox.square(
                 dimension: side,
-                child: AnimatedContainer(
+                child: AnimatedContainerPreserved(
                   key: widget.boxKey,
                   duration: CloudyMotion.tint,
                   curve: CloudyMotion.standard,
@@ -114,7 +115,7 @@ class _CloudyCloseState extends State<CloudyClose> {
                     color: colors.fill,
                     borderRadius: BorderRadius.circular(widget.radius),
                   ),
-                  child: TweenAnimationBuilder<Color?>(
+                  child: TweenAnimationBuilderPreserved<Color?>(
                     tween: ColorTween(end: colors.glyph),
                     duration: CloudyMotion.tint,
                     curve: CloudyMotion.standard,

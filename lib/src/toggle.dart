@@ -3,6 +3,7 @@
 // one target. On iOS 26+ the track is Apple's UISwitch (native_control.dart).
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -327,7 +328,7 @@ class CloudyToggleTrack extends StatelessWidget {
       CloudyMotion.near,
       CloudyMotion.standard,
     );
-    final box = AnimatedContainer(
+    final box = AnimatedContainerPreserved(
       key: const ValueKey('cloudyToggleTrack'),
       width: trackW,
       height: trackH,
@@ -337,7 +338,7 @@ class CloudyToggleTrack extends StatelessWidget {
         color: colors.track,
         borderRadius: CloudyRadii.pillAll,
       ),
-      child: AnimatedAlign(
+      child: AnimatedAlignPreserved(
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
         duration: reduce ? Duration.zero : slide.duration,
         curve: slide.move,

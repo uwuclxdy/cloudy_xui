@@ -3,6 +3,7 @@
 // ladder and the semantics. Exact colours live in
 // select_trigger_colors_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/select.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -235,7 +236,9 @@ void main() {
     expect(radius.topLeft.x, CloudyRadii.r1);
     expect(radius.bottomLeft.x, 0);
     expect(
-      tester.widget<AnimatedRotation>(find.byType(AnimatedRotation)).turns,
+      tester
+          .widget<AnimatedRotation>(find.byType(AnimatedRotationPreserved))
+          .turns,
       0.5,
     );
   });
@@ -287,7 +290,7 @@ void main() {
     );
     await _open(tester);
     final rotation = tester.widget<AnimatedRotation>(
-      find.byType(AnimatedRotation),
+      find.byType(AnimatedRotationPreserved),
     );
     expect(rotation.duration, Duration.zero);
   });
@@ -357,7 +360,7 @@ void main() {
     Color caret() => tester
         .widget<IconTheme>(
           find.descendant(
-            of: find.byType(AnimatedRotation),
+            of: find.byType(AnimatedRotationPreserved),
             matching: find.byType(IconTheme),
           ),
         )

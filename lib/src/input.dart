@@ -6,6 +6,7 @@
 // token table; the invalid halo is the web's `color-mix(in srgb, danger 30%,
 // transparent)` read as `danger` at 30 percent.
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -290,7 +291,7 @@ class _CloudyInputState extends State<CloudyInput> {
         ? BoxConstraints(minHeight: height)
         : BoxConstraints.tightFor(height: height);
 
-    Widget box = AnimatedContainer(
+    Widget box = AnimatedContainerPreserved(
       key: const ValueKey('cloudyInputBox'),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
@@ -306,7 +307,7 @@ class _CloudyInputState extends State<CloudyInput> {
             ? null
             : [BoxShadow(color: colors.halo!, spreadRadius: 3)],
       ),
-      child: AnimatedContainer(
+      child: AnimatedContainerPreserved(
         key: const ValueKey('cloudyInputBorder'),
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,

@@ -12,6 +12,7 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -322,7 +323,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
       // `.tabs-boxed-wrap.has-ink .tab-box.active { box-shadow: none }`
       // outranks it, so the ink pill keeps its own edge and shadow.
       keyline: selected ? null : p.bg,
-      child: AnimatedContainer(
+      child: AnimatedContainerPreserved(
         duration: CloudyMotion.tint,
         curve: CloudyMotion.standard,
         height: height,
@@ -332,7 +333,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
           color: colors.fill,
           borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
         ),
-        child: AnimatedDefaultTextStyle(
+        child: AnimatedDefaultTextStylePreserved(
           duration: CloudyMotion.tint,
           curve: CloudyMotion.standard,
           style: _labelStyle.copyWith(color: colors.label),

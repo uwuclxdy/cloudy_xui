@@ -2,6 +2,7 @@
 // "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
 // 16px box and a label.
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -210,7 +211,7 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
       CloudyMotion.near,
       CloudyMotion.easeOut,
     );
-    final box = AnimatedContainer(
+    final box = AnimatedContainerPreserved(
       key: const ValueKey('cloudyCheckboxBox'),
       width: size,
       height: size,
@@ -229,11 +230,11 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          AnimatedOpacity(
+          AnimatedOpacityPreserved(
             opacity: _filled ? 1 : 0,
             duration: CloudyMotion.near,
             curve: CloudyMotion.easeOut,
-            child: AnimatedScale(
+            child: AnimatedScalePreserved(
               scale: _filled ? 1 : 0.4,
               duration: reduce ? Duration.zero : pop.duration,
               curve: pop.move,

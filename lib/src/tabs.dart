@@ -10,6 +10,7 @@
 // 12px and floors the tab at 44. The family reports the selection; switching a
 // panel is the app's.
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -264,7 +265,7 @@ class _CloudyTabsState extends State<CloudyTabs>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedDefaultTextStyle(
+          AnimatedDefaultTextStylePreserved(
             duration: CloudyMotion.tint,
             curve: CloudyMotion.standard,
             style: _labelStyle.copyWith(

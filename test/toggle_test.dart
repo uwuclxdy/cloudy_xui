@@ -4,6 +4,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
@@ -171,7 +172,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(_knobDx(tester), 3);
-      final align = tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
+      final align = tester.widget<AnimatedAlign>(
+        find.byType(AnimatedAlignPreserved),
+      );
       final track = tester.widget<AnimatedContainer>(_track);
       expect(align.duration, CloudyMotion.near);
       expect(track.duration, CloudyMotion.tint);
@@ -239,7 +242,9 @@ void main() {
         ),
       ),
     );
-    final align = tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
+    final align = tester.widget<AnimatedAlign>(
+      find.byType(AnimatedAlignPreserved),
+    );
     final track = tester.widget<AnimatedContainer>(_track);
     expect(align.duration, Duration.zero);
     expect(track.duration, CloudyMotion.tint);
