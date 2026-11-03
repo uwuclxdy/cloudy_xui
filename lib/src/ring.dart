@@ -385,14 +385,18 @@ class _CloudyRingLoading extends StatefulWidget {
 class _CloudyRingLoadingState extends State<_CloudyRingLoading>
     with TickerProviderStateMixin {
   // The web's own keyframe clocks (`spin 1.4s linear`, `ring-tail-breathe
-  // 1.5s ease-in-out alternate`, `ring-hold 1.4s ease-in-out`).
+  // 1.5s ease-in-out alternate`, `ring-hold 1.4s ease-in-out`). Preserve, as
+  // every package clock is: `repeat` runs whole under the OS
+  // disable-animations flag either way.
   late final AnimationController _turn = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
+    animationBehavior: AnimationBehavior.preserve,
   );
   late final AnimationController _breath = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   @override

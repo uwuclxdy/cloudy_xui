@@ -521,6 +521,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       expect(_rect(tester).top, 62);
     });
+
+    // At 5% of --dur-far the settle is over before the first sample.
+    testWidgets('an app that forces motion on under the OS flag gets the '
+        'whole settle', (tester) async {
+      _phone(tester);
+      osRemoveAnimations(tester);
+      await tester.pumpWidget(
+        _app(result: _Result(), platform: TargetPlatform.linux),
+      );
+      await _open(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_grabber)),
+      );
+      for (var i = 0; i < 33; i++) {
+        await gesture.moveBy(const Offset(0, -9.1));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pump();
+      final from = _rect(tester).top;
+      expect(from, lessThan(150));
+      expect(from, greaterThan(62));
+      await tester.pump(const Duration(milliseconds: 65));
+      final covered = (from - _rect(tester).top) / (from - 62);
+      expect(covered, greaterThan(0.5));
+      expect(covered, lessThan(1));
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(_rect(tester).top, greaterThan(62));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(_rect(tester).top, 62);
+    });
   });
 
   // The release rule through the inner list: a drag that starts on a row at

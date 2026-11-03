@@ -118,9 +118,13 @@ class _CloudySegmentedState extends State<CloudySegmented>
     super.initState();
     _segments = List.unmodifiable(widget.segments);
     _focusNodes = List.generate(_segments.length, (_) => FocusNode());
+    // The slide follows `MediaQuery`, which an app can force on, so the OS
+    // disable-animations flag must not cut it to the 5% a normal controller
+    // runs under it.
     _slideController = AnimationController(
       vsync: this,
       duration: CloudyMotion.slide,
+      animationBehavior: AnimationBehavior.preserve,
     )..value = 1.0; // rest: the pill sits on the selected segment
     _slideCurve = CurvedAnimation(
       parent: _slideController,

@@ -24,12 +24,19 @@ Widget _app({
   Brightness brightness = Brightness.dark,
   bool trail = true,
   bool router = false,
+  bool forceMotion = false,
   TargetPlatform platform = TargetPlatform.macOS,
 }) {
   Widget build(BuildContext context, ThemeData theme) => MaterialApp(
     theme: theme.copyWith(platform: platform),
     builder: trail
-        ? (context, child) => CloudyPointerTrail(child: child!)
+        ? (context, child) => forceMotion
+              ? MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(disableAnimations: false),
+                  child: CloudyPointerTrail(child: child!),
+                )
+              : CloudyPointerTrail(child: child!)
         : null,
     home: home,
   );
@@ -444,6 +451,53 @@ void main() {
       );
       await tester.pump(CloudyMotion.outNear - CloudyMotion.outNear ~/ 2);
       expect((await _snap(tester)).at(right, y), _rgb(cloudyLatte.bg));
+    });
+
+    // An app forcing motion on over the OS remove-animations flag keeps the
+    // trail, and the halo's show and leave run their whole length: at 5%
+    // both are over before the samples.
+    testWidgets('a forced-motion app keeps the whole show and leave under the '
+        'OS flag', (tester) async {
+      osRemoveAnimations(tester);
+      await tester.pumpWidget(
+        _app(
+          brightness: Brightness.light,
+          forceMotion: true,
+          home: const Scaffold(
+            body: Center(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: SizedBox(
+                  key: ValueKey('target'),
+                  width: 200,
+                  height: 200,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final c = tester.getCenter(find.byKey(const ValueKey('target')));
+      final x = c.dx.floor();
+      final y = c.dy.floor() - 15;
+      // As above: the red channel under darken at opacity o.
+      int red(double opacity) => (239 + opacity * (176 - 239)).round();
+      final gesture = await _mouse(tester, const Offset(5, 5));
+      await gesture.moveTo(Offset(x + 0.5, c.dy.floor() + 0.5));
+      await _haloAfter(tester, CloudyMotion.near ~/ 4);
+      expect(
+        (await _snap(tester)).at(x, y)[0],
+        closeTo(red(0.40 * CloudyMotion.easeOut.transform(0.25)), 1),
+      );
+      await tester.pump(CloudyMotion.near - CloudyMotion.near ~/ 4);
+      await gesture.moveTo(Offset(x + 120.5, c.dy.floor() + 0.5));
+      final right = x + 120;
+      await _haloAfter(tester, CloudyMotion.outNear ~/ 2);
+      expect(
+        (await _snap(tester)).at(right, y)[0],
+        closeTo(red(0.40 * (1 - CloudyMotion.standard.transform(0.5))), 1),
+      );
+      await tester.pump(CloudyMotion.outNear);
     });
 
     testWidgets('follows what moves under a still pointer', (tester) async {

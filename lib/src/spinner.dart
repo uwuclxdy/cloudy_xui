@@ -111,7 +111,13 @@ class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _spinPeriod);
+    // Preserve, as every package clock is: `repeat` runs whole under the OS
+    // disable-animations flag either way.
+    _controller = AnimationController(
+      vsync: this,
+      duration: _spinPeriod,
+      animationBehavior: AnimationBehavior.preserve,
+    );
   }
 
   @override

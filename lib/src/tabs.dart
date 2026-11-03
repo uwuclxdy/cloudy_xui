@@ -122,10 +122,14 @@ class _CloudyTabsState extends State<CloudyTabs>
   void initState() {
     super.initState();
     _focusNodes = List.generate(widget.tabs.length, (_) => FocusNode());
+    // The slide follows `MediaQuery`, which an app can force on, so the OS
+    // disable-animations flag must not cut it to the 5% a normal controller
+    // runs under it.
     _slideController = AnimationController(
       vsync: this,
       duration: CloudyMotion.slide,
       value: 1, // rest: the ink sits under the selected tab
+      animationBehavior: AnimationBehavior.preserve,
     );
     _slide = CurvedAnimation(
       parent: _slideController,

@@ -368,9 +368,14 @@ class _CloudySheetState extends State<CloudySheet>
     with TickerProviderStateMixin, WidgetsBindingObserver
     implements _SheetDrive {
   // The sheet's height as a share of the full stop's.
+  // The settle follows `MediaQuery`, which an app can force on, so the OS
+  // disable-animations flag must not cut its `animateTo` to the 5% a normal
+  // controller runs under it (Android's spring, an `animateWith`, it never
+  // touches).
   late final AnimationController _extent = AnimationController(
     vsync: this,
     value: _half,
+    animationBehavior: AnimationBehavior.preserve,
   );
   late final _SheetScrollController _scroll = _SheetScrollController(this);
   final FocusNode _grabberFocus = FocusNode(debugLabel: 'CloudySheet grabber');
@@ -391,7 +396,12 @@ class _CloudySheetState extends State<CloudySheet>
 
   // The back gesture's eased progress, 0 at rest: the sheet's frame reads it
   // on top of its stop, apart from the route's entrance and exit clock.
-  late final AnimationController _back = AnimationController(vsync: this);
+  // Preserve, as every package clock is: its spring back runs through
+  // `animateWith`, which the OS disable-animations flag never scales.
+  late final AnimationController _back = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   _BackGesture _gesture = _BackGesture.none;
 
   // Whether a drag holds the sheet, from its first move to its release.

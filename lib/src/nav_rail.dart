@@ -163,7 +163,14 @@ class _CloudyNavRailState extends State<CloudyNavRail>
   void initState() {
     super.initState();
     final open = widget.collapsed ? 0.0 : 1.0;
-    _fold = AnimationController(vsync: this, value: open);
+    // The fold follows `MediaQuery`, which an app can force on, so the OS
+    // disable-animations flag must not cut it to the 5% a normal controller
+    // runs under it.
+    _fold = AnimationController(
+      vsync: this,
+      value: open,
+      animationBehavior: AnimationBehavior.preserve,
+    );
     // The web keeps the rail's opacity transitions under reduced motion, so
     // the OS disable-animations flag must not cut the fade to the 5% a normal
     // controller runs under it.

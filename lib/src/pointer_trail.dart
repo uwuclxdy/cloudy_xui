@@ -73,10 +73,14 @@ class _CloudyPointerTrailState extends State<CloudyPointerTrail>
   final _TrailModel _model = _TrailModel();
   late final Ticker _comet = createTicker(_tick);
   Duration _lastTick = Duration.zero;
+  // The trail follows `MediaQuery`, which an app can force on, so the OS
+  // disable-animations flag must not cut the halo to the 5% a normal
+  // controller runs under it.
   late final AnimationController _halo = AnimationController(
     vsync: this,
     duration: CloudyMotion.near,
     reverseDuration: CloudyMotion.outNear,
+    animationBehavior: AnimationBehavior.preserve,
   );
   bool _active = false;
   bool _showing = false;
