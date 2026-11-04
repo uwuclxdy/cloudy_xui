@@ -458,11 +458,11 @@ private let controlShape =
 /// the launch screen it lays over the first frame and fades out once that
 /// frame is drawn (engine 5f77625673, `FlutterPlatformViewsController.mm`
 /// `bringLayersIntoView`, `SplashScreenManager.swift`), so a control on the
-/// first frame showed on the bare launch screen for 10 to 14 frames (iOS 27.0
-/// simulator, with and without this package). The first cover on a screen
-/// that has not shown Flutter's UI (`shows`) takes its launch screen
-/// (`launchScreen`); from then on a view is hidden while that launch screen is
-/// in the window, until the screen first shows Flutter's UI, which latches.
+/// first frame showed on the bare launch screen for 8 to 9 frames with this
+/// package and 12 to 14 in a package-free app (iOS 27.0 simulator). The first
+/// cover on a screen that has not shown Flutter's UI (`shows`) takes its
+/// launch screen (`launchScreen`); from then on a view is hidden while that
+/// launch screen is in the window, until the screen first shows Flutter's UI, which latches.
 /// With no launch screen taken (none configured, a pushed or presented screen,
 /// a first cover after the launch screen left), a view shows at once. A
 /// covered view in the window as the fade starts fades in inside the fade's
