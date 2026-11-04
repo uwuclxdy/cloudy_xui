@@ -40,6 +40,9 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 ///
 /// The trigger keeps its own accessible name; [message] is its description.
+/// A `CloudySegmented` or `CloudyTabs` child keeps a node per segment or tab,
+/// so [message] is visual only for screen readers there; on iOS 26+ Apple's
+/// segmented control reads it as each segment's hint.
 class CloudyTooltip extends StatefulWidget {
   /// Constructs a [CloudyTooltip].
   // ignore: unnecessary_type_name_in_constructor
@@ -384,7 +387,8 @@ class _TooltipSemantics extends SingleChildRenderObjectWidget {
 
   @override
   _RenderTooltipSemantics createRenderObject(BuildContext context) =>
-      _RenderTooltipSemantics(tooltip)..natives = natives;
+      _RenderTooltipSemantics(tooltip, Directionality.maybeOf(context))
+        ..natives = natives;
 
   @override
   void updateRenderObject(
@@ -393,6 +397,7 @@ class _TooltipSemantics extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..tooltip = tooltip
+      ..textDirection = Directionality.maybeOf(context)
       ..natives = natives;
   }
 }
@@ -400,7 +405,7 @@ class _TooltipSemantics extends SingleChildRenderObjectWidget {
 class _RenderTooltipSemantics extends RenderCloudyMergedControl {
   /// Constructs the render box.
   // ignore: unnecessary_type_name_in_constructor
-  _RenderTooltipSemantics(this._tooltip);
+  _RenderTooltipSemantics(this._tooltip, this._textDirection);
 
   String _tooltip;
   String get tooltip => _tooltip;
@@ -410,10 +415,25 @@ class _RenderTooltipSemantics extends RenderCloudyMergedControl {
     markNeedsSemanticsUpdate();
   }
 
+  // The message's direction, the ambient one, as the `Semantics` widget gives
+  // a tooltip: a control with no text of its own (an unlabelled checkbox)
+  // merges no direction in.
+  TextDirection? _textDirection;
+  TextDirection? get textDirection => _textDirection;
+  set textDirection(TextDirection? value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsSemanticsUpdate();
+  }
+
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    if (mergesControl) config.tooltip = _tooltip;
+    if (mergesControl) {
+      config
+        ..tooltip = _tooltip
+        ..textDirection = _textDirection;
+    }
   }
 
   @override

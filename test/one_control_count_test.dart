@@ -71,6 +71,16 @@ void main() {
       ),
       const CloudyButton(label: 'Go', onPressed: null),
     ]),
+    'two tabs controls': () => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final tabs in const [
+          [CloudyTab('Day'), CloudyTab('Week')],
+          [CloudyTab('Open'), CloudyTab('Closed')],
+        ])
+          CloudyTabs(tabs: tabs, selectedIndex: 0, onSelected: (_) {}),
+      ],
+    ),
   };
   for (final MapEntry(key: name, value: build) in refused.entries) {
     testWidgets('a tooltip around $name is refused', (tester) async {
@@ -126,6 +136,22 @@ void main() {
       selectedIndex: 0,
       onSelected: (_) {},
     ),
+    'one tabs control alone': () => CloudyTabs(
+      tabs: const [CloudyTab('Day'), CloudyTab('Week')],
+      selectedIndex: 0,
+      onSelected: (_) {},
+    ),
+    'an unlabelled Material checkbox': () =>
+        Checkbox(value: false, onChanged: (_) {}),
+    'an unlabelled Material switch': () =>
+        Switch(value: false, onChanged: (_) {}),
+    'an unlabelled Material radio': () => RadioGroup<int>(
+      groupValue: 0,
+      onChanged: (_) {},
+      child: const Radio<int>(value: 0),
+    ),
+    'an unlabelled Material icon button': () =>
+        IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
   };
   for (final MapEntry(key: name, value: build) in kept.entries) {
     testWidgets('a tooltip around $name is not refused', (tester) async {

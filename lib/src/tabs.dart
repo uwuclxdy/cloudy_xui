@@ -10,6 +10,7 @@
 // 12px and floors the tab at 44. The family reports the selection; switching a
 // panel is the app's.
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -199,23 +200,26 @@ class _CloudyTabsState extends State<CloudyTabs>
     final badgeHeight =
         scaler.scale(_badgeStyle.fontSize!) * _badgeStyle.height! +
         2 * _badgePadY;
-    return _TabsLayout(
-      selectedIndex: widget.selectedIndex,
-      slide: _slide,
-      hairline: p.lineSoft,
-      children: [
-        IgnorePointer(
-          child: DecoratedBox(
-            key: const ValueKey('cloudyTabsInk'),
-            decoration: BoxDecoration(
-              color: p.accent,
-              borderRadius: CloudyRadii.pillAll,
+    // The tabs are one control to a tooltip or a menu anchor around them.
+    return CloudyControlFamily(
+      child: _TabsLayout(
+        selectedIndex: widget.selectedIndex,
+        slide: _slide,
+        hairline: p.lineSoft,
+        children: [
+          IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('cloudyTabsInk'),
+              decoration: BoxDecoration(
+                color: p.accent,
+                borderRadius: CloudyRadii.pillAll,
+              ),
             ),
           ),
-        ),
-        for (var i = 0; i < widget.tabs.length; i++)
-          _tab(p, i, height: height, badgeHeight: badgeHeight),
-      ],
+          for (var i = 0; i < widget.tabs.length; i++)
+            _tab(p, i, height: height, badgeHeight: badgeHeight),
+        ],
+      ),
     );
   }
 

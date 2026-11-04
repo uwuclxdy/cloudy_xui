@@ -143,9 +143,10 @@ class RenderCloudyHitArea extends RenderProxyBox {
 /// A native control under it (iOS 26+) keeps its own node on the control's
 /// rect, and a [CloudyControlFamily] under it a node per target, which a
 /// merge would fold into one. While [natives] counts either, this node
-/// merges and adds nothing ([mergesControl] false), a plain container, and
-/// the native control's node or each target's carries what the family adds
-/// ([CloudyMergedAdditions]).
+/// merges and adds nothing ([mergesControl] false), a plain container: a
+/// native control's node carries what the family adds
+/// ([CloudyMergedAdditions]), a native segment's node the message only, and a
+/// drawn family's targets neither.
 abstract class RenderCloudyMergedControl extends RenderProxyBox {
   CloudyNativeChildren? _natives;
   // Whether the one-control check refused the controls now under this node,
@@ -469,9 +470,9 @@ List<CloudyNativeChildren> cloudyRecount(
 }
 
 /// A family of tap targets that is one control (a segmented control's
-/// segments): a [RenderCloudyMergedControl] around it counts the family as
-/// one control and leaves each target its own node, as it does a native
-/// control's. Internal.
+/// segments, the tabs): a [RenderCloudyMergedControl] around it counts the
+/// family as one control and leaves each target its own node, as it does a
+/// native control's. Internal.
 class CloudyControlFamily extends StatefulWidget {
   /// Constructs a [CloudyControlFamily].
   // ignore: unnecessary_type_name_in_constructor
