@@ -593,7 +593,7 @@ void main() {
   testWidgets('a toast is a status over a live region', (tester) async {
     // ui.js `showToast` sets `role="status"` on every toast. The framework
     // forbids a role and a live region on one node, so the role node wraps
-    // the live one, the banner's construction.
+    // the live one, the callout's construction.
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_app(home: _static()));
     await tester.pumpAndSettle();

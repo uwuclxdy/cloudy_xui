@@ -147,7 +147,10 @@ class _CloudyCardState extends State<CloudyCard> {
       ),
       padding: widget.padding,
       child: switch (widget.child) {
-        final child? => CloudyOpaqueGround(child: child),
+        final child? => CloudyOpaqueGround(
+          kind: CloudyGroundKind.card,
+          child: child,
+        ),
         null => null,
       },
     );

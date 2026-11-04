@@ -1,5 +1,5 @@
 // CloudyClose: the one remove control (components.css "The one remove
-// control"): a bare square carrying the `i-x` glyph, the banner's and the
+// control"): a bare square carrying the `i-x` glyph, the callout's and the
 // toast's dismiss and the filter chip's × alike. Internal: each host passes
 // its own rest and hover colours, since the hover fill depends on the ground
 // the control sits on.

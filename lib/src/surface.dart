@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart';
 /// inset box-shadow: it paints inside the padding box and takes no layout,
 /// while a `Container` adds a decoration's padding to its own. [border] is
 /// that lit edge, so it moves no content. [layoutBorder] is a real CSS
-/// border (`.banner-bleed`'s line-soft bottom): it paints at the outer edge,
+/// border (`.callout-bleed`'s line-soft bottom): it paints at the outer edge,
 /// takes its width in layout, and the lit edge paints inside it.
 class CloudyLitEdgeDecoration extends BoxDecoration {
   /// Constructs the decoration.
@@ -34,7 +34,9 @@ class CloudyLitEdgeDecoration extends BoxDecoration {
     super.boxShadow,
     this.layoutBorder,
   }) : assert(
-         layoutBorder == null || borderRadius == null,
+         layoutBorder == null ||
+             borderRadius == null ||
+             borderRadius == BorderRadius.zero,
          'CloudyLitEdgeDecoration: a layout border takes a square box',
        );
 
@@ -178,9 +180,11 @@ class CloudyPanelSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The panel resets --tint-ground on its opaque surface; on glass the pane
-    // mixes every tint onto surface-1 instead.
+    // The panel resets --tint-ground on its opaque surface, and as a new
+    // surface it is off any card it opened over; on glass the pane mixes
+    // every tint onto surface-1 instead.
     return CloudyOpaqueGround(
+      kind: CloudyGroundKind.surface,
       child: CloudyGlassHost(
         tonal: tonal,
         child: CloudyPanelPane(

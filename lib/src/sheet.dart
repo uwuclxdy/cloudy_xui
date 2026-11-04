@@ -836,6 +836,7 @@ class _CloudySheetState extends State<CloudySheet>
                 : MaterialLocalizations.of(context).dialogLabel,
             explicitChildNodes: true,
             child: CloudyOpaqueGround(
+              kind: CloudyGroundKind.surface,
               child: CloudyGlassHost(child: Stack(children: [panel])),
             ),
           ),

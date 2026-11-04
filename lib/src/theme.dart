@@ -137,14 +137,23 @@ ThemeData cloudyThemeWithPalette(ThemeData ambient, CloudyPalette p) =>
 /// `--tint-ground: transparent` on every rule that paints an opaque
 /// background). Off glass the tint ground is already transparent and nothing
 /// changes; the Theme stays in the tree either way, so a Reduce Transparency
-/// flip keeps the subtree's state.
+/// flip keeps the subtree's state. The ground also says what [kind] it is,
+/// which decides whether its content is inside a card ([CloudyCardGround]).
 class CloudyOpaqueGround extends StatelessWidget {
   /// Constructs a [CloudyOpaqueGround].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyOpaqueGround({required this.child, super.key});
+  const CloudyOpaqueGround({
+    required this.child,
+    super.key,
+    this.kind = CloudyGroundKind.inline,
+  });
 
   /// The content painted on the opaque ground.
   final Widget child;
+
+  /// What the ground is: an inline ground inside its container, a card's, or
+  /// a new surface.
+  final CloudyGroundKind kind;
 
   @override
   Widget build(BuildContext context) {
@@ -158,9 +167,60 @@ class CloudyOpaqueGround extends StatelessWidget {
               p.copyWith(tintGround: const Color(0x00000000)),
             ),
       // A Theme re-provides its own icon theme; keep the ambient one.
-      child: IconTheme(data: IconTheme.of(context), child: child),
+      child: IconTheme(
+        data: IconTheme.of(context),
+        child: switch (kind) {
+          CloudyGroundKind.inline => child,
+          CloudyGroundKind.card => CloudyCardGround._(
+            inside: true,
+            child: child,
+          ),
+          CloudyGroundKind.surface => CloudyCardGround._(
+            inside: false,
+            child: child,
+          ),
+        },
+      ),
     );
   }
+}
+
+/// What a [CloudyOpaqueGround] is, for the web's in-card rule: a descendant
+/// of `:is(.card, .tier, .page-state-card, .accordion)`, however many inline
+/// grounds lie between, until a new surface starts.
+enum CloudyGroundKind {
+  /// A ground inside its container (an input, a code block, a table and its
+  /// cells, a callout, the sky): its content stays wherever the container is.
+  inline,
+
+  /// A card's ground: its content is inside the card.
+  card,
+
+  /// A new surface (a panel, a sheet, a page): its content is off any card
+  /// it opened over or sits in.
+  surface,
+}
+
+/// Whether the content sits inside a card: set by a card's
+/// [CloudyOpaqueGround], cleared by a new surface's, passed through by every
+/// inline ground and by content that paints no ground of its own (a bare page
+/// on a navigator inside the card, an overlay child with no surface).
+class CloudyCardGround extends InheritedWidget {
+  /// Constructs the marker; only [CloudyOpaqueGround] places one.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyCardGround._({required this.inside, required super.child});
+
+  /// Whether the subtree sits inside a card.
+  final bool inside;
+
+  /// Whether [context] sits inside a card; false with no card above.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyCardGround>()?.inside ??
+      false;
+
+  @override
+  bool updateShouldNotify(CloudyCardGround oldWidget) =>
+      inside != oldWidget.inside;
 }
 
 TextSelectionThemeData _selection(CloudyPalette p) => TextSelectionThemeData(

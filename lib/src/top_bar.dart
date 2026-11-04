@@ -3,7 +3,7 @@
 // off iOS follows the window as the web's bars do: `.mobile-topbar` at 768px
 // and under (`--topbar-h` 52, 16px padding), `.navbar` over it (`--navbar-h`
 // 56, `--space-8` padding), read through the web's inclusive
-// `max-width: 768px` the way the banner and the setting row read it.
+// `max-width: 768px` the way the callout and the setting row read it.
 //
 // On iOS with Liquid Glass (26+) it is a UINavigationBar in a platform view
 // (native_bar.dart): Apple's glass and adaptive item colours, Onest, the

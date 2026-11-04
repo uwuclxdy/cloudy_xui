@@ -3,7 +3,7 @@
 // tool/generate_icons.dart ports from the web icons.svg into icons.dart, on
 // the web's size ladder. The colour is the ambient IconTheme's, the Flutter
 // form of the web's `currentColor`: every holder in this package (the button,
-// the input, the callout, the banner) already states its glyph colour and box
+// the input, the callout) already states its glyph colour and box
 // through an IconTheme, the way the web holder sets `color`, and Material's
 // own holders do the same. The stroke scales with the box, as the web's does.
 //

@@ -1023,7 +1023,11 @@ void main() {
                     CloudySettingRow(label: 'Row', control: probe('settings')),
                   ],
                 ),
-                CloudyBanner(text: 'Saved', actions: [probe('banner')]),
+                CloudyCallout(
+                  title: 'Saved',
+                  body: 'Changes are live.',
+                  actions: [probe('callout')],
+                ),
                 CloudyDataTable(
                   columns: const [CloudyTableColumn(label: 'Cell')],
                   rows: [
@@ -1045,7 +1049,7 @@ void main() {
       for (final where in [
         'card',
         'settings',
-        'banner',
+        'callout',
         'table',
         'sky',
         'input',

@@ -26,6 +26,7 @@ import 'package:cloudy_xui/src/stat_card.dart' show cloudyLineMarks;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show SemanticsNode, SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +50,9 @@ const Cubic _ease = Cubic(0.2, 0, 0, 1);
 final ThemeData _cubicTheme = buildCloudyTheme().copyWith(
   platform: TargetPlatform.macOS,
 );
+
+/// A bounded loose host: the card at the top left of the 800x600 view.
+Widget _loose(Widget card) => Align(alignment: Alignment.topLeft, child: card);
 
 Widget _app(
   Widget child, {
@@ -1046,6 +1050,382 @@ void main() {
         plot.contains(tester.getCenter(find.byType(CloudyCallout))),
         isTrue,
       );
+    });
+
+    group('an overlay taller than the plot', () {
+      // The off-states golden's error cell: a 360 column on the card ground,
+      // its 20px padding leaving the chart 320 wide, text at 1.3x.
+      const error = CloudyChart(
+        semanticLabel: 'Requests served',
+        xLabels: [],
+        yAxis: chartAxis,
+        error: (
+          title: 'This range is missing data',
+          body: 'Pick a range that ends before today, or reload to try again.',
+        ),
+      );
+      const empty = CloudyChart(
+        semanticLabel: 'Requests served',
+        xLabels: [],
+        yAxis: chartAxis,
+        // An empty panel with an icon, a lede and an action: taller than the
+        // narrow plot at 1.3x.
+        emptyState: CloudyEmptyState(
+          key: ValueKey('tall'),
+          icon: CloudyIcons.folder,
+          title: 'No requests yet',
+          lede: 'Requests show here once the first deploy serves traffic.',
+          action: CloudyButton(label: 'Deploy now', onPressed: null),
+        ),
+      );
+      const data = CloudyChart(
+        semanticLabel: 'Requests served',
+        xLabels: chartDays,
+        yAxis: chartAxis,
+        series: chartLines,
+      );
+
+      Future<void> pumpIn(
+        WidgetTester tester,
+        Widget chart, {
+        Widget Function(Widget card) host = _loose,
+        double scale = 1.3,
+        double width = 360,
+      }) => tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(800, 600),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: host(
+              SizedBox(
+                width: width,
+                child: CloudyCard(key: const ValueKey('card'), child: chart),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      Rect rectOf(WidgetTester tester, String key) =>
+          tester.getRect(find.byKey(ValueKey(key)));
+
+      void expectHeld(WidgetTester tester, Rect content) {
+        final plot = tester.getRect(_plot);
+        final card = rectOf(tester, 'card');
+        // The axis lines are the plot's left and bottom 1px borders.
+        expect(content.left, greaterThanOrEqualTo(plot.left + 1));
+        expect(content.right, lessThanOrEqualTo(plot.right));
+        expect(content.top, greaterThanOrEqualTo(plot.top));
+        expect(content.bottom, lessThanOrEqualTo(plot.bottom - 1));
+        // Grown to the content, never to the parent's spare height.
+        expect(plot.height, closeTo(content.height + 1, 0.01));
+        expect(card.contains(content.topLeft), isTrue);
+        expect(card.contains(content.bottomRight), isTrue);
+        // A callout squeezed shorter than its text paints the text past its
+        // own box: the text's own rect holds too.
+        final text = find.byKey(const ValueKey('cloudyCalloutBodyText'));
+        if (text.evaluate().isNotEmpty) {
+          expect(
+            tester.getRect(text).bottom,
+            lessThanOrEqualTo(content.bottom),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+
+      testWidgets('error at 1.3x in a narrow card: the callout stays inside '
+          'the axis and the card', (tester) async {
+        await pumpIn(tester, error);
+        expectHeld(tester, rectOf(tester, 'cloudyCalloutBody'));
+      });
+
+      testWidgets('empty: a tall empty state stays inside the axis and the '
+          'card', (tester) async {
+        await pumpIn(tester, empty);
+        final content = rectOf(tester, 'tall');
+        expectHeld(tester, content);
+        // Its last row, the action, lands inside its own box.
+        expect(
+          tester.getRect(find.text('Deploy now')).bottom,
+          lessThanOrEqualTo(content.bottom),
+        );
+      });
+
+      testWidgets('under IntrinsicHeight the error callout stays inside', (
+        tester,
+      ) async {
+        // A dashboard row of equal-height cards.
+        await pumpIn(
+          tester,
+          error,
+          host: (card) => Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [Expanded(child: card)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expectHeld(tester, rectOf(tester, 'cloudyCalloutBody'));
+      });
+
+      testWidgets('a bounded parent leaves an error plot at the data '
+          "plot's height when the callout fits", (tester) async {
+        Future<double> plotIn(Widget chart) async {
+          // 560 wide: the short callout keeps one row inside the aspect plot.
+          await pumpIn(
+            tester,
+            chart,
+            scale: 1,
+            width: 560,
+            host: (card) => Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 500),
+                child: card,
+              ),
+            ),
+          );
+          return tester.getSize(_plot).height;
+        }
+
+        final dataH = await plotIn(data);
+        final errorH = await plotIn(
+          const CloudyChart(
+            semanticLabel: 'Requests served',
+            xLabels: [],
+            yAxis: chartAxis,
+            error: (title: 'Missing', body: 'Reload.'),
+          ),
+        );
+        final emptyH = await plotIn(
+          const CloudyChart(
+            semanticLabel: 'Requests served',
+            xLabels: [],
+            yAxis: chartAxis,
+            emptyMessage: 'no requests in this range',
+          ),
+        );
+        expect(errorH, dataH);
+        expect(emptyH, dataH);
+      });
+
+      CloudyChart withTitle(CloudyChart c) => CloudyChart(
+        semanticLabel: c.semanticLabel,
+        xLabels: c.xLabels,
+        yAxis: c.yAxis,
+        series: c.series,
+        error: c.error,
+        emptyState: c.emptyState,
+        xTitle: 'Day of the week',
+      );
+
+      testWidgets('the x title sits under a grown plot where the data shell '
+          'puts it', (tester) async {
+        double titleGap(WidgetTester tester) =>
+            tester.getTopLeft(find.text('Day of the week')).dy -
+            tester.getRect(_plot).bottom;
+        await pumpIn(tester, withTitle(data));
+        final want = titleGap(tester);
+        // The x tick row and the 4px gutter under the plot.
+        expect(want, greaterThan(CloudySpace.s1));
+        for (final chart in [error, empty]) {
+          await pumpIn(tester, withTitle(chart));
+          expect(titleGap(tester), want, reason: '${chart.error}');
+          expect(
+            tester.getSize(find.text('Day of the week')).width,
+            tester.getSize(_plot).width,
+            reason: 'the title centres on the plot width',
+          );
+        }
+      });
+
+      testWidgets('dry layout answers the grown height', (tester) async {
+        for (final chart in [error, empty, withTitle(error)]) {
+          await pumpIn(tester, chart);
+          final shell = tester.renderObject<RenderBox>(
+            find.byKey(const ValueKey('cloudyChartShell')),
+          );
+          expect(
+            shell.getDryLayout(BoxConstraints(maxWidth: shell.size.width)),
+            shell.size,
+            reason: '${chart.error}',
+          );
+        }
+      });
+
+      for (final baseline in TextBaseline.values) {
+        for (final xTitle in [null, 'Day of the week']) {
+          testWidgets(
+            'an ${baseline.name} baseline row keeps the chart in place across '
+            'data, loading, error and empty${xTitle == null ? '' : ', with an '
+                      'x title'}',
+            (tester) async {
+              Future<double> topIn(CloudyChart chart) async {
+                await pumpIn(
+                  tester,
+                  chart,
+                  scale: 1,
+                  width: 560,
+                  host: (card) => Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 700,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: baseline,
+                        children: [
+                          const Text('Requests'),
+                          Expanded(child: card),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+                // The chart answers its dry baseline as it lays out.
+                final box = tester.renderObject<RenderBox>(
+                  find.byType(CloudyChart),
+                );
+                // The row placed both on their laid-out baselines; the dry
+                // ones must land on the same line.
+                final label = tester.renderObject<RenderBox>(
+                  find.text('Requests'),
+                );
+                final top = tester.getTopLeft(find.byType(CloudyChart)).dy;
+                expect(
+                  top +
+                      box.getDryBaseline(
+                        BoxConstraints(maxWidth: box.size.width),
+                        baseline,
+                      )!,
+                  closeTo(
+                    tester.getTopLeft(find.text('Requests')).dy +
+                        label.getDryBaseline(const BoxConstraints(), baseline)!,
+                    0.01,
+                  ),
+                  reason: 'dry baseline, ${chart.loading ?? chart.error}',
+                );
+                return top;
+              }
+
+              CloudyChart chart({
+                List<CloudyChartSeries> series = const [],
+                List<String> xLabels = const [],
+                String? loading,
+                ({String title, String body})? error,
+                String? emptyMessage,
+              }) => CloudyChart(
+                semanticLabel: 'Requests served',
+                xLabels: xLabels,
+                yAxis: chartAxis,
+                series: series,
+                loading: loading,
+                error: error,
+                emptyMessage: emptyMessage,
+                xTitle: xTitle,
+              );
+
+              final dataTop = await topIn(
+                chart(series: chartLines, xLabels: chartDays),
+              );
+              // The label sits on the top y tick's baseline, below the top.
+              expect(dataTop, isNot(0));
+              for (final other in [
+                chart(loading: 'Loading requests'),
+                chart(error: (title: 'Missing', body: 'Reload.')),
+                chart(emptyMessage: 'no requests in this range'),
+              ]) {
+                expect(
+                  await topIn(other),
+                  dataTop,
+                  reason: '${other.loading ?? other.error ?? 'empty'}',
+                );
+              }
+            },
+          );
+        }
+      }
+
+      testWidgets('the error callout is only as wide as it needs in a wide '
+          'plot', (tester) async {
+        await pumpIn(
+          tester,
+          const CloudyChart(
+            semanticLabel: 'Requests served',
+            xLabels: [],
+            yAxis: chartAxis,
+            error: (title: 'Missing', body: 'Reload.'),
+          ),
+          scale: 1,
+          width: 760,
+        );
+        final callout = tester.getSize(
+          find.byKey(const ValueKey('cloudyCalloutBody')),
+        );
+        // Its row fills any width it is offered, so the cap is what keeps it
+        // narrower than the plot inside the axis line.
+        expect(callout.width, lessThan(tester.getSize(_plot).width - 1 - 100));
+      });
+
+      testWidgets('an empty-state action holding a LayoutBuilder lays out', (
+        tester,
+      ) async {
+        await pumpIn(
+          tester,
+          CloudyChart(
+            semanticLabel: 'Requests served',
+            xLabels: const [],
+            yAxis: chartAxis,
+            emptyState: CloudyEmptyState(
+              title: 'No requests yet',
+              action: LayoutBuilder(
+                builder: (_, box) => const SizedBox(
+                  key: ValueKey('action'),
+                  width: 80,
+                  height: 30,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('action')), findsOneWidget);
+      });
+    });
+
+    testWidgets('the error callout is no alert and no live region', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          const CloudyChart(
+            semanticLabel: 'Requests served',
+            xLabels: chartDays,
+            yAxis: chartAxis,
+            series: chartLines,
+            error: (title: 'This range is missing data', body: 'Reload.'),
+          ),
+        ),
+      );
+      final node = tester.getSemantics(
+        find.byKey(const ValueKey('cloudyCalloutBody')),
+      );
+      for (SemanticsNode? n = node; n != null; n = n.parent) {
+        expect(n.getSemanticsData().role, isNot(SemanticsRole.alert));
+        expect(n.flagsCollection.isLiveRegion, isFalse);
+      }
+      handle.dispose();
     });
   });
 

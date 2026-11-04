@@ -26,12 +26,16 @@ import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart'
     show
+        BoxHitTestResult,
         ClipPathLayer,
         ClipRRectLayer,
         ClipRSuperellipseLayer,
         ClipRectLayer,
+        ContainerBoxParentData,
         ContainerLayer,
+        ContainerRenderObjectMixin,
         Layer,
+        RenderBoxContainerDefaultsMixin,
         RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -262,7 +266,11 @@ class CloudyChart extends StatefulWidget {
   /// The one line an empty chart shows.
   final String? emptyMessage;
 
-  /// An empty state with a way out, in place of [emptyMessage].
+  /// An empty state with a way out, in place of [emptyMessage]. The plot grows
+  /// to its height, so under a parent that sizes by intrinsic height
+  /// (`IntrinsicHeight`, an equal-height card row) the chart asks it for one:
+  /// there its action must not hold a `LayoutBuilder`, which cannot answer
+  /// intrinsic dimensions. Ordinary layout never asks.
   final CloudyEmptyState? emptyState;
 
   @override
@@ -548,18 +556,23 @@ class _CloudyChartState extends State<CloudyChart>
         _geometry(p, width, scaler, direction);
     // The shell's height is a function of its width, so it answers a parent's
     // intrinsic and dry-layout questions without running the LayoutBuilder.
-    final chart = _HeightForWidth(
-      heightFor: (width) => geometry(width).height,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          assert(
-            constraints.maxWidth.isFinite,
-            'CloudyChart stretches to its column: bound its width',
-          );
-          return _shell(context, p, geometry(constraints.maxWidth));
-        },
+    final chart = switch (_status) {
+      _Status.error || _Status.empty => _overlayShell(context, p, geometry),
+      _Status.data || _Status.loading => _HeightForWidth(
+        heightFor: (width) => geometry(width).height,
+        baselineFor: (width, baseline) => geometry(width).baselineOf(baseline),
+        ownBaseline: _status == _Status.loading,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            assert(
+              constraints.maxWidth.isFinite,
+              'CloudyChart stretches to its column: bound its width',
+            );
+            return _shell(context, p, geometry(constraints.maxWidth));
+          },
+        ),
       ),
-    );
+    };
     return _EntranceProbe(
       // A muted ticker could not run the entrance, so a muted chart waits; an
       // offstage one waits because it never composites.
@@ -662,6 +675,16 @@ class _CloudyChartState extends State<CloudyChart>
     }
     final plotH = plotW / widget.aspectRatio;
     final tickH = measure('0', tick).height;
+    final tickPainter = TextPainter(
+      text: TextSpan(text: '0', style: tick),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final tickBaseline = tickPainter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    tickPainter.dispose();
     final xTitle = widget.xTitle;
     return (
       width: width,
@@ -671,6 +694,9 @@ class _CloudyChartState extends State<CloudyChart>
       plotW: plotW,
       plotH: plotH,
       tickH: tickH,
+      // The top y tick sits centred on the plot's top edge, so its baseline
+      // is the shell's highest one.
+      topTickBaseline: tickBaseline - tickH / 2,
       xRowH: CloudySpace.s2 + tickH,
       xTitleH: xTitle == null
           ? 0.0
@@ -702,6 +728,7 @@ class _CloudyChartState extends State<CloudyChart>
       :plotW,
       :plotH,
       :tickH,
+      topTickBaseline: _,
       :xRowH,
       xTitleH: _,
     ) = g;
@@ -716,12 +743,7 @@ class _CloudyChartState extends State<CloudyChart>
           top: 0,
           width: yTitleW - CloudySpace.s1,
           height: plotH,
-          child: Center(
-            child: RotatedBox(
-              quarterTurns: 3,
-              child: Text(yTitle, textAlign: TextAlign.center, style: title),
-            ),
-          ),
+          child: _yTitle(yTitle, title),
         ),
       );
     }
@@ -783,13 +805,7 @@ class _CloudyChartState extends State<CloudyChart>
           left: plotLeft,
           top: plotH + xRowH + CloudySpace.s1,
           width: plotW,
-          child: Text(
-            xTitle,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: title,
-          ),
+          child: _xTitle(xTitle, title),
         ),
       );
     }
@@ -800,6 +816,90 @@ class _CloudyChartState extends State<CloudyChart>
       child: Stack(clipBehavior: Clip.none, children: children),
     );
   }
+
+  Widget _yTitle(String text, TextStyle style) => Center(
+    child: RotatedBox(
+      quarterTurns: 3,
+      child: Text(text, textAlign: TextAlign.center, style: style),
+    ),
+  );
+
+  Widget _xTitle(String text, TextStyle style) => Text(
+    text,
+    textAlign: TextAlign.center,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
+
+  // The error and empty states: the plot holds its overlay and no marks, so
+  // the shell lays out from the overlay's own height ([_OverlayShell]).
+  Widget _overlayShell(
+    BuildContext context,
+    CloudyPalette p,
+    _ShellGeometry Function(double width) geometry,
+  ) {
+    final title = _titleStyle(p);
+    final yTitle = widget.yAxis.title;
+    final xTitle = widget.xTitle;
+    return _OverlayShell(
+      key: const ValueKey('cloudyChartShell'),
+      geometry: geometry,
+      hasYTitle: yTitle != null,
+      children: [
+        Semantics(
+          container: true,
+          child: _axes(p, _overlay(_overlayContent(p))),
+        ),
+        if (yTitle != null) _yTitle(yTitle, title),
+        if (xTitle != null) _xTitle(xTitle, title),
+      ],
+    );
+  }
+
+  Widget _overlayContent(CloudyPalette p) {
+    if (_status == _Status.error) {
+      // As wide as it needs up to the plot's: the callout's row fills any
+      // width it is offered. The empty content (a column, a line of text)
+      // already sizes to itself, so its app widgets are never asked for an
+      // intrinsic width they may not answer.
+      return IntrinsicWidth(
+        child: CloudyCallout(
+          title: widget.error!.title,
+          body: widget.error!.body,
+          variant: CloudyCalloutVariant.danger,
+        ),
+      );
+    }
+    return widget.emptyState ??
+        (widget.emptyMessage == null
+            ? const SizedBox.shrink()
+            : Text(
+                widget.emptyMessage!,
+                textAlign: TextAlign.center,
+                // `.chart-empty`: --t-2 at the body's 1.55, --text-4.
+                style: CloudyType.base.copyWith(
+                  fontSize: CloudyType.sm.fontSize,
+                  color: p.text4,
+                ),
+              ));
+  }
+
+  // The axis lines are the plot's own left and bottom borders; the marks sit
+  // in the box inside them.
+  Widget _axes(CloudyPalette p, Widget child) => DecoratedBox(
+    key: const ValueKey('cloudyChartPlot'),
+    decoration: BoxDecoration(
+      border: Border(
+        left: BorderSide(color: p.text4),
+        bottom: BorderSide(color: p.text4),
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.only(left: _axis, bottom: _axis),
+      child: child,
+    ),
+  );
 
   // `.chart-tick`: 400 --t-1/1 mono, tabular, --text-4.
   TextStyle _tickStyle(CloudyPalette p) => CloudyType.data.copyWith(
@@ -916,55 +1016,13 @@ class _CloudyChartState extends State<CloudyChart>
         if (_plateIndex != null) _plateLayer(p, reduce, contentW),
       ],
       if (status == _Status.loading) _loading(),
-      if (status == _Status.error)
-        _overlay(
-          CloudyCallout(
-            title: widget.error!.title,
-            body: widget.error!.body,
-            variant: CloudyCalloutVariant.danger,
-          ),
-        ),
-      if (status == _Status.empty)
-        _overlay(
-          widget.emptyState ??
-              (widget.emptyMessage == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      widget.emptyMessage!,
-                      textAlign: TextAlign.center,
-                      // `.chart-empty`: --t-2 at the body's 1.55, --text-4.
-                      style: CloudyType.base.copyWith(
-                        fontSize: CloudyType.sm.fontSize,
-                        color: p.text4,
-                      ),
-                    )),
-        ),
     ];
-    // The axis lines are the plot's own left and bottom borders; the marks
-    // sit in the box inside them.
-    Widget plot = DecoratedBox(
-      key: const ValueKey('cloudyChartPlot'),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: p.text4),
-          bottom: BorderSide(color: p.text4),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(left: _axis, bottom: _axis),
-        child: Stack(
-          clipBehavior: Clip.none,
-          fit: StackFit.expand,
-          children: layers,
-        ),
-      ),
+    var plot = _axes(
+      p,
+      Stack(clipBehavior: Clip.none, fit: StackFit.expand, children: layers),
     );
     if (status != _Status.data) {
-      return Semantics(
-        container: true,
-        label: status == _Status.loading ? widget.loading : null,
-        child: plot,
-      );
+      return Semantics(container: true, label: widget.loading, child: plot);
     }
     plot = MouseRegion(
       onHover: (e) => _show(_indexAt(e.localPosition.dx - _axis, contentW)),
@@ -1025,16 +1083,11 @@ class _CloudyChartState extends State<CloudyChart>
     );
   }
 
-  // `.chart-empty`: centred on the plot, its content as wide as it needs up
-  // to the plot's, overflowing a short plot rather than clipping.
+  // `.chart-empty`: centred on the plot. [_OverlayShell] lays the plot out
+  // with no height cap, so it is as tall as this content, floored at its
+  // aspect height.
   Widget _overlay(Widget child) {
-    return OverflowBox(
-      key: const ValueKey('cloudyChartEmpty'),
-      minWidth: 0,
-      minHeight: 0,
-      maxHeight: double.infinity,
-      child: IntrinsicWidth(child: child),
-    );
+    return Center(key: const ValueKey('cloudyChartEmpty'), child: child);
   }
 
   // `.chart-skeleton`: columns on the floor, --space-2 apart, no shimmer.
@@ -1707,41 +1760,233 @@ typedef _ShellGeometry = ({
   double plotW,
   double plotH,
   double tickH,
+  double topTickBaseline,
   double xRowH,
   double xTitleH,
 });
 
 extension on _ShellGeometry {
   double get height => plotH + xRowH + xTitleH;
+
+  /// The data shell's highest baseline, its top y tick's, for either
+  /// [baseline]: a `Text` answers its alphabetic one for both (the SDK's
+  /// `RenderParagraph`, flutter/flutter#22625), so the data shell does too.
+  double baselineOf(TextBaseline baseline) => topTickBaseline;
 }
 
-/// Sizes its child to the full width it is offered and answers intrinsic and
-/// dry-layout height from [heightFor], so a chart sits inside a table or an
-/// intrinsic parent without its LayoutBuilder running speculatively.
-class _HeightForWidth extends SingleChildRenderObjectWidget {
-  /// Constructs the height-for-width box.
+/// The error and empty states' shell: the plot (the first child) at the
+/// geometry's place and width, at least its aspect height and as tall as its
+/// overlay needs, then the y title (when [hasYTitle]) beside it and the x
+/// title under it. The plot's own height sets the shell's, for layout, dry
+/// layout and the intrinsic answers alike, so a parent's spare height never
+/// stretches it and an intrinsic parent sees the overlay's height.
+class _OverlayShell extends MultiChildRenderObjectWidget {
+  /// Constructs the shell.
   // ignore: unnecessary_type_name_in_constructor
-  const _HeightForWidth({required this.heightFor, super.child});
+  const _OverlayShell({
+    required this.geometry,
+    required this.hasYTitle,
+    required super.children,
+    super.key,
+  });
 
-  final double Function(double width) heightFor;
+  final _ShellGeometry Function(double width) geometry;
+  final bool hasYTitle;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeightForWidth(heightFor);
+      _RenderOverlayShell(geometry, hasYTitle: hasYTitle);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderOverlayShell renderObject,
+  ) {
+    renderObject
+      ..geometry = geometry
+      ..hasYTitle = hasYTitle;
+  }
+}
+
+class _OverlayShellParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderOverlayShell extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _OverlayShellParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _OverlayShellParentData> {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderOverlayShell(this._geometry, {required this._hasYTitle});
+
+  _ShellGeometry Function(double width) _geometry;
+  _ShellGeometry Function(double width) get geometry => _geometry;
+  set geometry(_ShellGeometry Function(double width) value) {
+    _geometry = value;
+    markNeedsLayout();
+  }
+
+  bool _hasYTitle;
+  bool get hasYTitle => _hasYTitle;
+  set hasYTitle(bool value) {
+    if (value == _hasYTitle) return;
+    _hasYTitle = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _OverlayShellParentData) {
+      child.parentData = _OverlayShellParentData();
+    }
+  }
+
+  RenderBox? _after(RenderBox child) =>
+      (child.parentData! as _OverlayShellParentData).nextSibling;
+
+  ({RenderBox plot, RenderBox? yTitle, RenderBox? xTitle}) get _parts {
+    final plot = firstChild!;
+    final second = _after(plot);
+    return _hasYTitle
+        ? (
+            plot: plot,
+            yTitle: second,
+            xTitle: second == null ? null : _after(second),
+          )
+        : (plot: plot, yTitle: null, xTitle: second);
+  }
+
+  BoxConstraints _plotConstraints(_ShellGeometry g) =>
+      BoxConstraints(minWidth: g.plotW, maxWidth: g.plotW, minHeight: g.plotH);
+
+  // The plot's height plus the x tick row and the x title under it.
+  double _height(_ShellGeometry g, double plotH) => plotH + g.height - g.plotH;
+
+  double _intrinsicHeight(double width) {
+    if (!width.isFinite) return 0;
+    final g = _geometry(width);
+    final content = _parts.plot.getMaxIntrinsicHeight(g.plotW);
+    return _height(g, math.max(g.plotH, content));
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _intrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _intrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    if (!width.isFinite) return constraints.smallest;
+    final g = _geometry(width);
+    final plot = _parts.plot.getDryLayout(_plotConstraints(g));
+    return constraints.constrain(Size(width, _height(g, plot.height)));
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    assert(
+      width.isFinite,
+      'CloudyChart stretches to its column: bound its width',
+    );
+    final g = _geometry(width);
+    final (:plot, :yTitle, :xTitle) = _parts;
+    plot.layout(_plotConstraints(g), parentUsesSize: true);
+    final plotH = plot.size.height;
+    (plot.parentData! as _OverlayShellParentData).offset = Offset(
+      g.plotLeft,
+      0,
+    );
+    if (yTitle != null) {
+      yTitle.layout(
+        BoxConstraints.tight(Size(g.yTitleW - CloudySpace.s1, plotH)),
+      );
+      (yTitle.parentData! as _OverlayShellParentData).offset = Offset.zero;
+    }
+    if (xTitle != null) {
+      xTitle.layout(BoxConstraints.tightFor(width: g.plotW));
+      (xTitle.parentData! as _OverlayShellParentData).offset = Offset(
+        g.plotLeft,
+        plotH + g.xRowH + CloudySpace.s1,
+      );
+    }
+    size = constraints.constrain(Size(width, _height(g, plotH)));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  // The data shell's baseline, so a baseline-aligned row keeps the chart in
+  // place when it goes into error or empty.
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      _geometry(size.width).baselineOf(baseline);
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => constraints.maxWidth.isFinite
+      ? _geometry(constraints.maxWidth).baselineOf(baseline)
+      : null;
+}
+
+/// Sizes its child to the full width it is offered and answers intrinsic and
+/// dry-layout height from [heightFor], and the dry baseline from
+/// [baselineFor], so a chart sits inside a table, an intrinsic parent or a
+/// baseline row without its LayoutBuilder running speculatively. With
+/// [ownBaseline] (the loading shell, which paints no ticks) the laid-out
+/// baseline is [baselineFor]'s too, so the chart holds the data shell's.
+class _HeightForWidth extends SingleChildRenderObjectWidget {
+  /// Constructs the height-for-width box.
+  // ignore: unnecessary_type_name_in_constructor
+  const _HeightForWidth({
+    required this.heightFor,
+    required this.baselineFor,
+    required this.ownBaseline,
+    super.child,
+  });
+
+  final double Function(double width) heightFor;
+  final double Function(double width, TextBaseline baseline) baselineFor;
+  final bool ownBaseline;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeightForWidth(heightFor, baselineFor, ownBaseline: ownBaseline);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderHeightForWidth renderObject,
   ) {
-    renderObject.heightFor = heightFor;
+    renderObject
+      ..heightFor = heightFor
+      ..baselineFor = baselineFor
+      ..ownBaseline = ownBaseline;
   }
 }
 
 class _RenderHeightForWidth extends RenderProxyBox {
   /// Constructs the render box.
   // ignore: unnecessary_type_name_in_constructor
-  _RenderHeightForWidth(this._heightFor);
+  _RenderHeightForWidth(
+    this._heightFor,
+    this._baselineFor, {
+    required this._ownBaseline,
+  });
 
   double Function(double width) _heightFor;
 
@@ -1751,6 +1996,39 @@ class _RenderHeightForWidth extends RenderProxyBox {
     _heightFor = value;
     markNeedsLayout();
   }
+
+  double Function(double width, TextBaseline baseline) _baselineFor;
+
+  double Function(double width, TextBaseline baseline) get baselineFor =>
+      _baselineFor;
+
+  set baselineFor(double Function(double width, TextBaseline baseline) value) {
+    _baselineFor = value;
+    markNeedsLayout();
+  }
+
+  bool _ownBaseline;
+
+  bool get ownBaseline => _ownBaseline;
+
+  set ownBaseline(bool value) {
+    if (value == _ownBaseline) return;
+    _ownBaseline = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) => _ownBaseline
+      ? _baselineFor(size.width, baseline)
+      : super.computeDistanceToActualBaseline(baseline);
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => constraints.maxWidth.isFinite
+      ? _baselineFor(constraints.maxWidth, baseline)
+      : null;
 
   // The chart takes its column's width; it asks for none of its own.
   @override

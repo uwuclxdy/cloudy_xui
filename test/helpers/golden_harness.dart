@@ -5,6 +5,8 @@
 // variant/state scenarios; this owns the theme + scale + ground corners.
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart'
+    show CloudyGroundKind, CloudyOpaqueGround;
 import 'package:material_ui/material_ui.dart';
 
 /// The two text scales every golden family exercises.
@@ -136,7 +138,13 @@ class _CloudyScaffold extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.all(CloudySpace.s3),
-            child: childBuilder(),
+            // The card ground is a card's, as `CloudyCard`'s own ground says.
+            child: label == 'card'
+                ? CloudyOpaqueGround(
+                    kind: CloudyGroundKind.card,
+                    child: childBuilder(),
+                  )
+                : childBuilder(),
           ),
         ),
       ],

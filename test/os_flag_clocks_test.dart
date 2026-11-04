@@ -175,8 +175,9 @@ Map<String, Widget> _gallery() => {
   ),
   'disclosure': const CloudyDisclosure(title: 'More', child: Text('Body')),
   'chart': SizedBox(width: 480, child: chartLineSample()),
-  'banner': CloudyBanner(
-    text: 'Runs keep going until 7 september.',
+  'callout': CloudyCallout(
+    title: 'Card expires',
+    body: 'Runs keep going until 7 september.',
     onDismiss: () {},
     dismissLabel: 'Dismiss the notice',
   ),
@@ -571,23 +572,24 @@ void main() {
       testWidgets(c.name, (tester) => _expectRunning(tester, c));
     }
 
-    testWidgets('banner exit fade', (tester) async {
+    testWidgets('callout exit fade', (tester) async {
       osRemoveAnimations(tester);
       await _pumpEntry(
         tester,
-        'banner',
-        CloudyBanner(
-          text: 'Runs keep going until 7 september.',
+        'callout',
+        CloudyCallout(
+          title: 'Card expires',
+          body: 'Runs keep going until 7 september.',
           onDismiss: () {},
           dismissLabel: 'Dismiss the notice',
         ),
       );
       await tester.pumpAndSettle();
-      final before = _snapshot(tester, 'banner');
+      final before = _snapshot(tester, 'callout');
       await tester.tap(find.bySemanticsLabel('Dismiss the notice'));
       await tester.pump();
       await tester.pump(_probe);
-      _expectWhole(tester, 'banner', before, allWhole: false);
+      _expectWhole(tester, 'callout', before, allWhole: false);
       await tester.pumpAndSettle();
     });
   });

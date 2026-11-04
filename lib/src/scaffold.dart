@@ -10,6 +10,8 @@
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/tab_bar.dart';
+import 'package:cloudy_xui/src/theme.dart'
+    show CloudyGroundKind, CloudyOpaqueGround;
 import 'package:cloudy_xui/src/top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -142,29 +144,39 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
               drawer: widget.drawer,
               endDrawer: widget.endDrawer,
               bottomSheet: widget.bottomSheet,
-              body: Builder(
-                builder: (context) {
-                  final media = MediaQuery.of(context);
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: MediaQuery(
-                          data: media.copyWith(
-                            padding: media.padding.copyWith(
-                              top: top,
-                              bottom: bottom,
+              // The page is a new surface on its own ground: its content is
+              // off any card the page sits in.
+              body: CloudyOpaqueGround(
+                kind: CloudyGroundKind.surface,
+                child: Builder(
+                  builder: (context) {
+                    final media = MediaQuery.of(context);
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: MediaQuery(
+                            data: media.copyWith(
+                              padding: media.padding.copyWith(
+                                top: top,
+                                bottom: bottom,
+                              ),
                             ),
+                            child: widget.body,
                           ),
-                          child: widget.body,
                         ),
-                      ),
-                      if (topBar != null)
-                        Positioned(top: 0, left: 0, right: 0, child: topBar),
-                      if (tabBar != null)
-                        Positioned(left: 0, right: 0, bottom: 0, child: tabBar),
-                    ],
-                  );
-                },
+                        if (topBar != null)
+                          Positioned(top: 0, left: 0, right: 0, child: topBar),
+                        if (tabBar != null)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: tabBar,
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ),
             );
           },
