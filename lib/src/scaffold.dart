@@ -1,7 +1,7 @@
-// CloudyScaffold: the page frame the bars mount through (cloudy's API,
-// docs/decisions.md 2026-10-09 and 2026-10-11). It wraps Material's Scaffold
-// and hands its other slots through. The body fills the whole screen, behind
-// the bars, so content scrolls under their glass; the bars' heights reach it
+// CloudyScaffold: the page frame the bars mount through. It wraps Material's
+// Scaffold and hands its other slots through. The body fills the whole
+// screen, behind the bars, so content scrolls under their glass; the bars'
+// heights reach it
 // as MediaQuery.padding (the OS inset plus the bar), for the app's scroll
 // view to take as content padding. The scaffold never pads the body itself,
 // and viewPadding stays the OS's own. On iOS 26+ the bars are Apple's own
@@ -19,7 +19,7 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// ```dart
 /// CloudyScaffold(
-///   topBar: CloudyTopBar(title: const Text('Library')),
+///   topBar: const CloudyTopBar(title: 'Library'),
 ///   body: Builder(
 ///     builder: (context) => ListView(
 ///       padding: MediaQuery.paddingOf(context),
