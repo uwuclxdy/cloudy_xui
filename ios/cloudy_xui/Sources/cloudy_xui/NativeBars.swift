@@ -102,13 +102,20 @@ struct BarItemSpec {
   }
 }
 
-/// Calls back after every layout, so its bar's extent stays current.
+/// Calls back after every layout, so its bar's extent stays current, and
+/// after every move into or out of a window.
 final class ReportingView: UIView {
   var onLayout: (() -> Void)?
+  var onWindow: (() -> Void)?
 
   override func layoutSubviews() {
     super.layoutSubviews()
     onLayout?()
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    onWindow?()
   }
 }
 

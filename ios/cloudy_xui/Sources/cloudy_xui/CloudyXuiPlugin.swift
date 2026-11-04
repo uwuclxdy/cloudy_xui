@@ -34,9 +34,12 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
       ChannelViewFactory(messenger: registrar.messenger()) { id, args, messenger in
         TabBarHost(viewId: id, args: args, messenger: messenger)
       }, withId: "cloudy_xui/tabbar")
+    let cover = LaunchCover<FlutterViewController>.controlCover(for: registrar)
     registrar.register(
       ChannelViewFactory(messenger: registrar.messenger()) { id, args, messenger in
-        if let host = ControlHost(viewId: id, args: args, messenger: messenger) { return host }
+        if let host = ControlHost(viewId: id, args: args, messenger: messenger, cover: cover) {
+          return host
+        }
         return EmptyHost(frame: .zero)
       }, withId: "cloudy_xui/control")
   }

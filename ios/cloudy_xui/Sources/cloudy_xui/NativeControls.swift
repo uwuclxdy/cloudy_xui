@@ -453,6 +453,135 @@ private let controlShape =
   + " with {enabled: bool (none for progress and spinner), tint: ARGB int, dark: bool,"
   + " accessibilityHidden: bool}"
 
+/// Keeps each view it covers transparent while the launch screen lies over
+/// Flutter's UI. The engine adds every platform view to the FlutterView above
+/// the launch screen it lays over the first frame and fades out once that
+/// frame is drawn (engine 5f77625673, `FlutterPlatformViewsController.mm`
+/// `bringLayersIntoView`, `SplashScreenManager.swift`), so a control on the
+/// first frame showed on the bare launch screen for 10 to 14 frames (iOS 27.0
+/// simulator, with and without this package). The first cover on a screen
+/// that has not shown Flutter's UI (`shows`) takes its launch screen
+/// (`launchScreen`); from then on a view is hidden while that launch screen is
+/// in the window, until the screen first shows Flutter's UI, which latches.
+/// With no launch screen taken (none configured, a pushed or presented screen,
+/// a first cover after the launch screen left), a view shows at once. A
+/// covered view in the window as the fade starts fades in inside the fade's
+/// own animation, as the page under it does; one joining the window during
+/// the fade takes the rest of it; any other shows once `shows` turns true,
+/// which the engine sets as the launch screen leaves the view, in the same
+/// main-loop turn, and only while the screen's view is in a window. A screen
+/// first covered after Flutter's first frame, while the launch screen still
+/// fades, shows its controls over that fade: the engine hands the launch
+/// screen over (`splashScreenView`) only until the fade starts. The watch
+/// moves with `screen`: a new screen's watch replaces the old one's, and
+/// whatever waited on the old one shows.
+final class LaunchCover<Screen: NSObject> {
+  private let screen: () -> Screen?
+  private let shows: KeyPath<Screen, Bool>
+  private let launchScreen: (Screen) -> UIView?
+  /// The screen the cover last watched.
+  private(set) weak var watched: Screen?
+  /// The watched screen's launch screen, until that screen shows Flutter's UI,
+  /// the watch moves, or the launch screen is deallocated.
+  private weak var launch: UIView?
+  private var watches: [NSKeyValueObservation] = []
+  private let covered = NSHashTable<UIView>.weakObjects()
+
+  init(
+    screen: @escaping () -> Screen?, shows: KeyPath<Screen, Bool>,
+    launchScreen: @escaping (Screen) -> UIView?
+  ) {
+    self.screen = screen
+    self.shows = shows
+    self.launchScreen = launchScreen
+  }
+
+  func cover(_ view: ReportingView) {
+    guard let current = screen() else { return }
+    watch(current)
+    guard let launch, launch.window != nil else { return }
+    view.alpha = 0
+    covered.add(view)
+    view.onWindow = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.joined(view)
+    }
+  }
+
+  private func watch(_ current: Screen) {
+    guard current !== watched else { return }
+    release()
+    watched = current
+    guard !current[keyPath: shows], let launch = launchScreen(current) else { return }
+    self.launch = launch
+    watches.append(
+      current.observe(shows) { [weak self] screen, _ in
+        guard let self, screen[keyPath: self.shows] else { return }
+        self.release()
+      })
+    // The fade sets the launch screen's alpha inside its animation block,
+    // where this runs.
+    watches.append(
+      launch.observe(\.alpha) { [weak self] launch, _ in
+        guard let self, launch.alpha < 1 else { return }
+        // A view outside the window kept no animation set here: it showed
+        // whole over the fading launch screen once the engine added it (iOS
+        // 27.0 simulator), so it waits to join.
+        for view in self.covered.allObjects where view.window != nil {
+          view.alpha = 1
+          self.covered.remove(view)
+        }
+      })
+  }
+
+  /// A covered view joining the window mid-fade runs the fade's own timing,
+  /// from transparent.
+  private func joined(_ view: UIView) {
+    guard covered.contains(view), view.window != nil, let launch, launch.window != nil,
+      let fade = launch.layer.animation(forKey: "opacity")?.copy() as? CABasicAnimation
+    else { return }
+    // The copy is this view's alone; UIKit's delegate stays with the launch
+    // screen's fade.
+    fade.delegate = nil
+    fade.isAdditive = false
+    fade.fromValue = 0
+    fade.toValue = 1
+    fade.beginTime = view.layer.convertTime(fade.beginTime, from: launch.layer)
+    UIView.performWithoutAnimation { view.alpha = 1 }
+    view.layer.add(fade, forKey: "opacity")
+    covered.remove(view)
+  }
+
+  /// Stops watching, and shows whatever waited.
+  private func release() {
+    for watch in watches { watch.invalidate() }
+    watches = []
+    launch = nil
+    for view in covered.allObjects { view.alpha = 1 }
+    covered.removeAllObjects()
+  }
+}
+
+extension LaunchCover where Screen == FlutterViewController {
+  /// What tells a FlutterViewController shows Flutter's UI.
+  static var displaying: KeyPath<FlutterViewController, Bool> { \.isDisplayingFlutterUI }
+
+  /// A FlutterViewController's launch screen, until its fade starts.
+  static func launchScreen(of controller: FlutterViewController) -> UIView? {
+    controller.splashScreenView
+  }
+
+  /// The cover the controls of `registrar`'s engine share, over the launch
+  /// screen of whichever FlutterViewController the engine shows.
+  static func controlCover(for registrar: FlutterPluginRegistrar)
+    -> LaunchCover<FlutterViewController>
+  {
+    LaunchCover(
+      screen: { [weak registrar] in registrar?.viewController as? FlutterViewController },
+      shows: displaying, launchScreen: launchScreen(of:))
+  }
+}
+
 /// One Apple control in a platform view.
 final class ControlHost: NSObject, FlutterPlatformView {
   private let container = ReportingView()
@@ -463,7 +592,10 @@ final class ControlHost: NSObject, FlutterPlatformView {
   private var reported: CGSize?
 
   /// Nil, logged, for creation params naming no control this host builds.
-  init?(viewId: Int64, args: Any?, messenger: FlutterBinaryMessenger) {
+  init?(
+    viewId: Int64, args: Any?, messenger: FlutterBinaryMessenger,
+    cover: LaunchCover<FlutterViewController>
+  ) {
     guard let spec = ControlSpec(args) else {
       NSLog("cloudy_xui: no native control for %@; wanted %@", String(describing: args), controlShape)
       return nil
@@ -480,6 +612,7 @@ final class ControlHost: NSObject, FlutterPlatformView {
     channel = FlutterMethodChannel(name: "cloudy_xui/control/\(viewId)", binaryMessenger: messenger)
     super.init()
     container.backgroundColor = .clear
+    cover.cover(container)
     control.frame = container.bounds
     control.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     container.addSubview(control)

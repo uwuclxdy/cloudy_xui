@@ -41,4 +41,183 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(spacingError.code, "bad-panes")
   }
 
+  func testLaunchCoverFadesViewsInWithTheLaunchScreenFade() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let screen = FakeScreen()
+    let launch = UIView()
+    window.addSubview(launch)
+    screen.launch = launch
+    let cover = makeCover(screen)
+    let first = ReportingView()
+    let second = ReportingView()
+    let late = ReportingView()
+    for view in [first, second, late] { cover.cover(view) }
+    window.addSubview(first)
+    window.addSubview(second)
+    for view in [first, second, late] {
+      XCTAssertEqual(view.alpha, 0, "a view created under the launch screen stays transparent")
+    }
+    UIView.animate(withDuration: 0.2) { launch.alpha = 0 }
+    for view in [first, second] {
+      XCTAssertEqual(view.alpha, 1, "the launch screen's fade fades every covered view in")
+      XCTAssertEqual(
+        view.layer.animation(forKey: "opacity")?.duration, 0.2,
+        "the covered view fades in inside the launch screen's own fade")
+    }
+    XCTAssertEqual(late.alpha, 0, "a covered view outside the window waits for it")
+    // The fade as committed: a start time of its own, and an additive form the
+    // join must not inherit.
+    let begin = launch.layer.convertTime(CACurrentMediaTime(), from: nil) - 0.05
+    if let committed = launch.layer.animation(forKey: "opacity")?.copy() as? CABasicAnimation {
+      committed.beginTime = begin
+      committed.isAdditive = true
+      launch.layer.add(committed, forKey: "opacity")
+    }
+    // A host on another clock, so the start time has to be converted.
+    let host = UIView()
+    host.layer.timeOffset = 5
+    window.addSubview(host)
+    host.addSubview(late)
+    XCTAssertEqual(late.alpha, 1, "a covered view joining the window mid-fade fades in")
+    let joinedFade = late.layer.animation(forKey: "opacity") as? CABasicAnimation
+    XCTAssertEqual(
+      joinedFade?.beginTime ?? -1, begin + 5, accuracy: 1e-6,
+      "it starts when the launch screen's fade started, on its own clock")
+    XCTAssertEqual(joinedFade?.isAdditive, false, "it fades in absolutely, never additively")
+    XCTAssertEqual(joinedFade?.duration, 0.2, "it fades in on the launch screen's own clock")
+    XCTAssertEqual(joinedFade?.fromValue as? Double, 0, "it fades in from transparent")
+    XCTAssertEqual(joinedFade?.toValue as? Double, 1, "it fades in to whole")
+    let during = ReportingView()
+    cover.cover(during)
+    XCTAssertEqual(during.alpha, 0, "a view created mid-fade outside the window waits")
+    screen.showing = true
+    XCTAssertEqual(during.alpha, 1, "Flutter's UI showing reveals every view still covered")
+  }
+
+  func testLaunchCoverHidesUntilFlutterShowsThenForGood() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let screen = FakeScreen()
+    screen.launch = launchScreen(in: window)
+    let cover = makeCover(screen)
+    let first = ReportingView()
+    let second = ReportingView()
+    cover.cover(first)
+    cover.cover(second)
+    XCTAssertEqual(first.alpha, 0, "a view created before Flutter's UI shows stays transparent")
+    XCTAssertEqual(second.alpha, 0, "every view created before Flutter's UI shows stays transparent")
+    screen.showing = true
+    XCTAssertEqual(first.alpha, 1, "Flutter's UI showing reveals the first view")
+    XCTAssertEqual(second.alpha, 1, "Flutter's UI showing reveals every covered view")
+    let later = ReportingView()
+    cover.cover(later)
+    XCTAssertEqual(later.alpha, 1, "a view created once Flutter's UI shows is never hidden")
+    screen.showing = false
+    let resumed = ReportingView()
+    cover.cover(resumed)
+    XCTAssertEqual(resumed.alpha, 1, "Flutter's UI leaving again hides nothing")
+    XCTAssertEqual(first.alpha, 1, "Flutter's UI leaving again rehides nothing")
+  }
+
+  func testLaunchCoverHidesNothingOnceShownOrWithoutAScreen() {
+    let shown = FakeScreen()
+    shown.showing = true
+    let view = ReportingView()
+    makeCover(shown).cover(view)
+    XCTAssertEqual(view.alpha, 1, "a view created while Flutter's UI shows is never hidden")
+    let orphan = ReportingView()
+    LaunchCover<FakeScreen>(screen: { nil }, shows: \.showing, launchScreen: { $0.launch })
+      .cover(orphan)
+    XCTAssertEqual(orphan.alpha, 1, "with no screen to watch, nothing is hidden")
+  }
+
+  func testLaunchCoverFollowsTheScreenItWatches() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let first = FakeScreen()
+    first.launch = launchScreen(in: window)
+    let second = FakeScreen()
+    second.launch = launchScreen(in: window)
+    var current = first
+    let cover = LaunchCover(screen: { current }, shows: \.showing, launchScreen: { $0.launch })
+    let early = ReportingView()
+    cover.cover(early)
+    XCTAssertEqual(early.alpha, 0, "a view created under the first screen's launch screen waits")
+    current = second
+    let view = ReportingView()
+    cover.cover(view)
+    XCTAssertEqual(view.alpha, 0, "a view created under the second screen's launch screen waits")
+    XCTAssertEqual(early.alpha, 1, "leaving a screen reveals what waited on it")
+    second.showing = true
+    XCTAssertEqual(view.alpha, 1, "the second screen showing Flutter's UI reveals its views")
+  }
+
+  func testLaunchCoverHidesNothingWithNoLaunchScreenUp() {
+    let screen = FakeScreen()
+    let view = ReportingView()
+    makeCover(screen).cover(view)
+    XCTAssertEqual(view.alpha, 1, "with no launch screen, a view shows at once")
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let gone = FakeScreen()
+    gone.launch = launchScreen(in: window)
+    gone.launch?.removeFromSuperview()
+    let late = ReportingView()
+    makeCover(gone).cover(late)
+    XCTAssertEqual(late.alpha, 1, "with the launch screen out of the window, a view shows at once")
+  }
+
+  func testLaunchCoverShowsTheFirstControlBuiltAfterABackgroundReturn() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let screen = FakeScreen()
+    let launch = launchScreen(in: window)
+    screen.launch = launch
+    let cover = makeCover(screen)
+    screen.showing = true
+    launch.removeFromSuperview()
+    screen.showing = false
+    let view = ReportingView()
+    cover.cover(view)
+    XCTAssertEqual(view.alpha, 1, "a first control built after a background return shows at once")
+  }
+
+  func testLaunchCoverWatchesTheHostsFlutterViewController() throws {
+    let root = UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.windows.first?.rootViewController }
+      .compactMap { $0 as? FlutterViewController }.first
+    let controller = try XCTUnwrap(root, "the test host runs a FlutterViewController")
+    let registrar = controller.registrar(forPlugin: "LaunchCoverProbe-\(UUID().uuidString)")
+    let cover = LaunchCover<FlutterViewController>.controlCover(
+      for: try XCTUnwrap(registrar, "the host's engine hands out a registrar"))
+    cover.cover(ReportingView())
+    XCTAssertTrue(cover.watched === controller, "the plugin's cover watches the engine's screen")
+    XCTAssertEqual(
+      NSExpression(forKeyPath: LaunchCover<FlutterViewController>.displaying).keyPath,
+      "displayingFlutterUI", "the cover observes the key the engine posts")
+    let original = controller.splashScreenView
+    let probe = UIView()
+    controller.splashScreenView = probe
+    XCTAssertTrue(
+      LaunchCover<FlutterViewController>.launchScreen(of: controller) === probe,
+      "the cover's launch screen is the splash")
+    controller.splashScreenView = original
+    XCTAssertIdentical(
+      controller.splashScreenView, original,
+      "the host keeps its own launch screen, for its first frame to remove")
+  }
+
+  private func launchScreen(in window: UIWindow) -> UIView {
+    let launch = UIView()
+    window.addSubview(launch)
+    return launch
+  }
+
+  private func makeCover(_ screen: FakeScreen) -> LaunchCover<FakeScreen> {
+    LaunchCover(screen: { screen }, shows: \.showing, launchScreen: { $0.launch })
+  }
+
+}
+
+/// Stands in for the FlutterViewController whose `displayingFlutterUI` and
+/// launch screen the cover watches.
+final class FakeScreen: NSObject {
+  @objc dynamic var showing = false
+  var launch: UIView?
 }
