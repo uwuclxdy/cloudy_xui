@@ -462,7 +462,8 @@ private let controlShape =
 /// package and 12 to 14 in a package-free app (iOS 27.0 simulator). The first
 /// cover on a screen that has not shown Flutter's UI (`shows`) takes its
 /// launch screen (`launchScreen`); from then on a view is hidden while that
-/// launch screen is in the window, until the screen first shows Flutter's UI, which latches.
+/// launch screen is in the window, until the screen first shows Flutter's UI,
+/// which latches.
 /// With no launch screen taken (none configured, a pushed or presented screen,
 /// a first cover after the launch screen left), a view shows at once. A
 /// covered view in the window as the fade starts fades in inside the fade's
