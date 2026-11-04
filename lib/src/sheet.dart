@@ -14,7 +14,7 @@
 // going square on the extent at the full stop), going from glass at the half
 // stop to an opaque surface-1 at the
 // full stop as Apple's does; everywhere else, and under Reduce Transparency,
-// the opaque surface-1 in the same geometry with --r-3 on top and --r-3 + 8
+// the opaque surface-1 in the same geometry with --r-2 on top and --r-2 + 8
 // on the floating bottom. The flat --backdrop scrim fades on its colour;
 // the sheet slides up from below the screen (on Android on the default
 // spring) and leaves downward at 0.6x;

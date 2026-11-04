@@ -6,7 +6,7 @@
 // under a --line-soft hairline, a scrolling body under the scroll-edge fade,
 // the actions end-aligned over a --line-soft hairline. On iOS 26+ it is one
 // static glass pane in Apple's alert corner; everywhere else, and under
-// Reduce Transparency, the opaque surface-1 on --r-3 with --elev-float. The
+// Reduce Transparency, the opaque surface-1 on --r-2 with --elev-float. The
 // flat --backdrop scrim fades on its colour.
 // The entrance is `modal-in` over --dur-far, the exit `modal-out` at 0.6x;
 // reduced motion keeps the fades and drops the moves. The route owns back,
@@ -657,7 +657,7 @@ class _CloudyModalFrame extends StatelessWidget {
   }
 }
 
-/// The modal's panel surface: Apple's alert corner on iOS glass, --r-3 off
+/// The modal's panel surface: Apple's alert corner on iOS glass, --r-2 off
 /// glass, never interactive, announced as a dialog. Off
 /// Apple's platforms it names its route with the SDK's dialog label; on iOS
 /// and macOS it leaves the name to the head, as Material's `AlertDialog`

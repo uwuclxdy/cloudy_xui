@@ -1,7 +1,8 @@
 // The one reading of reduced motion every family makes. `MediaQuery`'s
 // disable-animations flag is the Android and web setting, which an app can
 // force either way; the platform's Reduce Motion (raised by iOS) is not
-// carried by `MediaQueryData`, and an app cannot force it off. Internal.
+// carried by `MediaQueryData`, and an app cannot force it off. Exported, so
+// an app's own motion reads the same answer.
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
