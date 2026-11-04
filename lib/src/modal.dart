@@ -682,8 +682,8 @@ class CloudyModalPanel extends StatelessWidget {
       label: cloudyApple ? null : MaterialLocalizations.of(context).dialogLabel,
       explicitChildNodes: true,
       child: CloudyPanelSurface(
-        shape: CloudyGlassShape.radius(ios ? _iosAlertRadius : CloudyRadii.r3),
-        tonalRadius: CloudyRadii.allR3,
+        shape: CloudyGlassShape.radius(ios ? _iosAlertRadius : CloudyRadii.r2),
+        tonalRadius: CloudyRadii.allR2,
         child: Material(type: MaterialType.transparency, child: child),
       ),
     );

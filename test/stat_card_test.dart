@@ -1,4 +1,4 @@
-// CloudyStatCard pins: the tile surface (surface1 + drawn line + r4 + s5), the
+// CloudyStatCard pins: the tile surface (surface1 + drawn line + r2 + s5), the
 // label/value/delta treatments, the delta tone colours, and the sparkline
 // painter's line + area tint + end dot. Expected values come from the const
 // palette/type/radii/space, never re-read off the widget.
@@ -16,7 +16,7 @@ Widget _app(Widget child) => MaterialApp(
 const _points = [Offset(0.1, 0.5), Offset(0.5, 0.5), Offset(0.9, 0.3)];
 
 void main() {
-  testWidgets('the tile paints surface1, the drawn line, r4 and s5', (
+  testWidgets('the tile paints surface1, the drawn line, r2 and s5', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -28,7 +28,8 @@ void main() {
     final deco = container.decoration! as BoxDecoration;
     expect(deco.color, cloudyMocha.surface1);
     expect(deco.boxShadow, [cloudyMocha.cardLine]);
-    expect(deco.borderRadius, BorderRadius.circular(CloudyRadii.r4));
+    // components.css `.card, .stat-card { border-radius: var(--r-2); }`.
+    expect(deco.borderRadius, BorderRadius.circular(14));
     expect(container.padding, const EdgeInsets.all(CloudySpace.s5));
   });
 

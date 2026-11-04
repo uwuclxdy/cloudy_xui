@@ -220,32 +220,39 @@ void main() {
 
   // The glass re-floor on the web's worst cases: the bar and panel tint
   // composited over pure white and pure black (glass.md: every text pair
-  // clears 4.5:1, the disabled label 3:1, the worse plate deciding). Expected
-  // ratios: `node tools/contrast.mjs "<fg>" "<plate>"` on plates composited by
-  // hand from the painted hex at its 8-bit alpha.
+  // clears 4.5:1, the disabled label and the accent as a graphic 3:1, the
+  // worse plate deciding). Expected ratios, (dim, danger, disabled, accent
+  // text, accent): WCAG off plates composited by hand from the painted hex at
+  // its 8-bit alpha, cross-checked to two places with
+  // `node tools/contrast.mjs "<fg>" "<plate>"`.
   for (final (name, palette, plates) in [
     (
       'mocha',
       cloudyMocha,
       [
-        ('bar', 'white', 0xFF363842, (6.21, 6.16, 4.35)),
-        ('bar', 'black', 0xFF1D1F29, (8.73, 8.67, 6.12)),
-        ('panel', 'white', 0xFF494B56, (4.61, 4.58, 3.23)),
-        ('panel', 'black', 0xFF252732, (7.90, 7.84, 5.54)),
+        ('bar', 'white', 0xFF363842, (7.86, 7.85, 5.21, 7.80, 5.52)),
+        ('bar', 'black', 0xFF1D1F29, (11.06, 11.04, 7.33, 10.97, 7.77)),
+        ('panel', 'white', 0xFF5A5B65, (4.54, 4.53, 3.01, 4.50, 3.19)),
+        ('panel', 'black', 0xFF22232D, (10.52, 10.50, 6.97, 10.43, 7.39)),
       ],
     ),
     (
       'latte',
       cloudyLatte,
       [
-        ('bar', 'white', 0xFFF0F1F5, (5.30, 5.40, 3.80)),
-        ('bar', 'black', 0xFFDEDFE3, (4.50, 4.58, 3.22)),
-        ('panel', 'white', 0xFFFDFDFF, (5.89, 6.00, 4.22)),
-        ('panel', 'black', 0xFFE4E4E6, (4.72, 4.80, 3.37)),
+        ('bar', 'white', 0xFFF0F1F5, (6.90, 6.85, 4.58, 6.85, 4.55)),
+        ('bar', 'black', 0xFFDEDFE3, (5.85, 5.81, 3.88, 5.81, 3.86)),
+        ('panel', 'white', 0xFFFDFDFF, (7.66, 7.61, 5.08, 7.61, 5.06)),
+        ('panel', 'black', 0xFFC5C5C7, (4.52, 4.49, 3.00, 4.49, 2.98)),
       ],
     ),
   ]) {
-    for (final (surface, backdrop, plateHex, (dim, danger, disabled))
+    for (final (
+          surface,
+          backdrop,
+          plateHex,
+          (dim, danger, disabled, accentText, accent),
+        )
         in plates) {
       test('$name glass $surface over $backdrop re-floors to the floor', () {
         final tint = surface == 'bar'
@@ -263,15 +270,42 @@ void main() {
           contrast(palette.glassDisabled, plate),
           closeTo(disabled, 0.005),
         );
-        expect(contrast(palette.glassDisabled, plate), greaterThanOrEqualTo(3));
-        expect(contrast(palette.glassDanger, plate), greaterThanOrEqualTo(4.5));
-        if (name == 'latte' && surface == 'bar' && backdrop == 'black') {
-          // 4.4965:1. The web states 4.52 off the unrounded oklch; its painted
-          // pixels, like these, read the 8-bit plate #DEDFE3. Reported for
-          // the web token, not hidden: drop this branch once it clears.
-          expect(contrast(palette.glassDim, plate), closeTo(4.4965, 0.0005));
+        expect(
+          contrast(palette.glassAccentText, plate),
+          closeTo(accentText, 0.005),
+        );
+        expect(contrast(palette.glassAccent, plate), closeTo(accent, 0.005));
+        expect(contrast(palette.glassDim, plate), greaterThanOrEqualTo(4.5));
+        if (name == 'latte' && surface == 'panel' && backdrop == 'black') {
+          // danger 4.4889:1, disabled 2.9964:1, accent text 4.4869:1, accent
+          // 2.9814:1. The web states 4.52, 3.02, 4.50 and 3.01 off the
+          // unrounded oklch; its painted pixels, like these, read the 8-bit
+          // plate #C5C5C7. Reported for the web tokens, not hidden: drop this
+          // branch once all four clear.
+          expect(contrast(palette.glassDanger, plate), closeTo(4.4889, 0.0005));
+          expect(
+            contrast(palette.glassDisabled, plate),
+            closeTo(2.9964, 0.0005),
+          );
+          expect(
+            contrast(palette.glassAccentText, plate),
+            closeTo(4.4869, 0.0005),
+          );
+          expect(contrast(palette.glassAccent, plate), closeTo(2.9814, 0.0005));
         } else {
-          expect(contrast(palette.glassDim, plate), greaterThanOrEqualTo(4.5));
+          expect(
+            contrast(palette.glassDisabled, plate),
+            greaterThanOrEqualTo(3),
+          );
+          expect(
+            contrast(palette.glassDanger, plate),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(palette.glassAccentText, plate),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(contrast(palette.glassAccent, plate), greaterThanOrEqualTo(3));
         }
       });
     }

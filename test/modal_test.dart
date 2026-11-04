@@ -4,7 +4,7 @@
 // hairlines, the title's type, the route's value, scrim tap, Escape and back,
 // focus back to the opener, `modal-in` / `modal-out` with the exit at 0.6x,
 // reduced motion, the scrim fading on its colour, and the surface per
-// platform: Apple's alert corner on iOS glass, --r-3 off glass.
+// platform: Apple's alert corner on iOS glass, --r-2 off glass.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -880,8 +880,8 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-        'tonal ${brightness.name}: surface-1 on --r-3 with --elev-float and '
-        'its --lit-2 edge, content clipped to --r-3',
+        'tonal ${brightness.name}: surface-1 on --r-2 with --elev-float and '
+        'its --lit-2 edge, content clipped to --r-2',
         (tester) async {
           GlassNative(tester).install();
           await tester.pumpWidget(
@@ -905,7 +905,7 @@ void main() {
           expect(decoration.color, p.surface1);
           expect(
             decoration.borderRadius,
-            const BorderRadius.all(Radius.circular(18)),
+            const BorderRadius.all(Radius.circular(14)),
           );
           expect(decoration.boxShadow, p.elevFloat);
           expect(decoration.border, p.litEdge2);
@@ -917,7 +917,7 @@ void main() {
           );
           expect(
             clip.borderRadius,
-            const BorderRadius.all(Radius.circular(18)),
+            const BorderRadius.all(Radius.circular(14)),
           );
         },
         variant: TargetPlatformVariant.only(TargetPlatform.android),

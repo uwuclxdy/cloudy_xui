@@ -90,6 +90,11 @@ const double _float = 8;
 const double _iosTop = 38;
 const double _iosBottomFloor = 20;
 
+/// The glass sheet's floating bottom corner at the 8pt float until native
+/// resolves Apple's concentric one, or for good when its reply is malformed;
+/// held apart from the tonal sheet's radius ladder.
+const double _iosBottomStandIn = 26;
+
 /// A settle shorter than this travels on --dur-near, else on --dur-far.
 const double _nearTravel = 12;
 
@@ -714,14 +719,14 @@ class _CloudySheetState extends State<CloudySheet>
       size.width - float,
       top + math.max(at * _fullHeight, _half * _fullHeight),
     );
-    final tonalBottom = (CloudyRadii.r3 + _float) * float / _float;
+    final tonalBottom = (CloudyRadii.r2 + _float) * float / _float;
     // Apple's floating bottom radius, as the concentric rule resolves it at
     // the 8pt float whatever the float is now, going to square at the full
     // stop on the extent: resolving at the shrinking float would swell it
     // toward the screen's own corner before it went flush.
     final glassBottom = toFull < 1
         ? CloudyGlassCorner.concentric(
-            fallback: tonalBottom,
+            fallback: _iosBottomStandIn * float / _float,
             minimum: _iosBottomFloor,
             inset: _float,
             scale: 1 - toFull,
@@ -789,7 +794,7 @@ class _CloudySheetState extends State<CloudySheet>
               bottomRight: glassBottom,
             ),
             tonalRadius: BorderRadius.vertical(
-              top: const Radius.circular(CloudyRadii.r3),
+              top: const Radius.circular(CloudyRadii.r2),
               bottom: Radius.circular(tonalBottom),
             ),
             veil: toFull,

@@ -87,7 +87,7 @@ ThemeData buildCloudyTheme({
     // A raw SnackBar wears the toast's tone and corners; CloudyToast is the
     // toast, with its float shadow and timing.
     snackBarTheme: _snackBar(p),
-    // Dialogs and sheets: raised tone, r3 corners, no Material shadow.
+    // Dialogs and sheets: raised tone, r2 corners, no Material shadow.
     dialogTheme: _dialog(p),
     bottomSheetTheme: _bottomSheet(p),
     pageTransitionsTheme: _pageTransitions,
@@ -268,7 +268,7 @@ DialogThemeData _dialog(CloudyPalette p) => DialogThemeData(
   backgroundColor: p.surface1,
   surfaceTintColor: Colors.transparent,
   elevation: 0,
-  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR3),
+  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
 );
 
 BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
@@ -276,7 +276,7 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
   surfaceTintColor: Colors.transparent,
   elevation: 0,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(CloudyRadii.r3)),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(CloudyRadii.r2)),
   ),
 );
 
@@ -285,7 +285,9 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
 /// Lightness is the free variable: each tier starts at the web's sapphire
 /// lightness and steps away from its surfaces (darker in light, lighter in
 /// dark) in 0.005 steps, only as far as needed, until it clears its floor, so
-/// every wallpaper hue keeps the sapphire ladder's contrast. `onAccent` stays
+/// every wallpaper hue keeps the sapphire ladder's contrast. The glass accent
+/// text (4.5:1) and accent (3:1) start at the web's glass re-floor and clear
+/// on the worst glass plates. `onAccent` stays
 /// the const neutral: it is the on-colour, not the wallpaper hue. Each opaque
 /// tier joins the palette's declared channels at its own oklch, so a mix
 /// reads it as the web's `color-mix()` would, never as painted.
@@ -303,10 +305,29 @@ CloudyPalette _accentFromHue(
     return colour;
   }
 
-  final accentL = _tierL(t.accentL, t.accentC, hue, base, dark, isText: false);
-  final hoverL = _tierL(t.hoverL, t.hoverC, hue, base, dark, isText: false);
-  final pressL = _tierL(t.pressL, t.pressC, hue, base, dark, isText: false);
-  final textL = _tierL(t.textL, t.textC, hue, base, dark, isText: true);
+  bool fill(Color c) => _clears(c, base, false);
+  bool text(Color c) => _clears(c, base, true);
+  // The glass tiers clear on the worst plates a glass surface can show: the
+  // bar and panel tints over pure white and pure black, as painted.
+  final plates = [
+    for (final tint in [base.glassTint, base.glassBarTint])
+      for (final under in const [Color(0xFFFFFFFF), Color(0xFF000000)])
+        Color(Color.alphaBlend(tint, under).toARGB32()),
+  ];
+  bool glassText(Color c) => plates.every((s) => _contrast(c, s) >= 4.5);
+  bool glassGraphic(Color c) => plates.every((s) => _contrast(c, s) >= 3);
+  final accentL = _tierL(t.accentL, t.accentC, hue, dark, fill);
+  final hoverL = _tierL(t.hoverL, t.hoverC, hue, dark, fill);
+  final pressL = _tierL(t.pressL, t.pressC, hue, dark, fill);
+  final textL = _tierL(t.textL, t.textC, hue, dark, text);
+  final glassTextL = _tierL(t.glassTextL, t.glassTextC, hue, dark, glassText);
+  final glassAccentL = _tierL(
+    t.glassAccentL,
+    t.glassAccentC,
+    hue,
+    dark,
+    glassGraphic,
+  );
   final accent = tier(accentL, t.accentC);
   final accentHover = tier(hoverL, t.hoverC);
   final accentPress = tier(pressL, t.pressC);
@@ -316,6 +337,8 @@ CloudyPalette _accentFromHue(
     accentHover: accentHover,
     accentPress: accentPress,
     accentText: accentText,
+    glassAccent: tier(glassAccentL, t.glassAccentC),
+    glassAccentText: tier(glassTextL, t.glassTextC),
     accentQuiet: accent.withValues(alpha: dark ? 0.16 : 0.12),
     accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
     accentGlow: BoxShadow(
@@ -327,20 +350,18 @@ CloudyPalette _accentFromHue(
 }
 
 /// Steps [l] away from the theme's surfaces in 0.005 increments until the tier
-/// clears its floor: for a text tier, 4.5:1 on every surface it sits on; for a
-/// fill tier, its on-colour clears 4.5:1 on it. Sapphire tiers already clear,
-/// so the sapphire lightness comes back unchanged.
+/// [clears] its floor (see [_clears] for the page tiers). Sapphire's page
+/// tiers already clear, so the sapphire lightness comes back unchanged.
 double _tierL(
   double l,
   double c,
   double hue,
-  CloudyPalette base,
-  bool dark, {
-  required bool isText,
-}) {
+  bool dark,
+  bool Function(Color) clears,
+) {
   final step = dark ? 0.005 : -0.005;
   var cur = l;
-  while (!_clears(cloudyOklchToColor(cur, c, hue), base, isText)) {
+  while (!clears(cloudyOklchToColor(cur, c, hue))) {
     cur += step;
     if (cur <= 0.0 || cur >= 1.0) break;
   }

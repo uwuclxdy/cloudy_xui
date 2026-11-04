@@ -933,23 +933,30 @@ final class CloudyGlassShape {
       Object.hash(_kind, radius, topLeft, topRight, bottomLeft, bottomRight);
 }
 
-/// The palette a glass surface's subtree reads (the web glass block): the dim
-/// text steps, danger and disabled re-floored, the quiet fill and the accent
-/// line mixed opaque onto the surface's own [ground], the glass icon dim, and
-/// [ground] as the tint ground and the glass ground.
-CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) => p.copyWith(
-  text3: p.glassDim,
-  text4: p.glassDim,
-  textPlaceholder: p.glassDim,
-  textDisabled: p.glassDisabled,
-  danger: p.glassDanger,
-  dangerText: p.glassDangerText,
-  accentQuiet: CloudyMix.glassQuiet(p, ground),
-  accentLine: CloudyMix.glassLine(p, ground),
-  iconDim: CloudyIconDim.glass,
-  tintGround: ground,
-  glassGround: ground,
-);
+/// The palette a glass surface's subtree reads (the web glass block): the
+/// text2 and dim text steps, danger, disabled, the first two chart series, the
+/// accent text and the accent re-floored, the quiet fill and the accent line
+/// mixed opaque from the re-floored accent onto the surface's own [ground],
+/// the glass icon dim, and [ground] as the tint ground and the glass ground.
+CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) {
+  final glass = p.copyWith(accent: p.glassAccent);
+  return glass.copyWith(
+    text2: p.glassText2,
+    text3: p.glassDim,
+    text4: p.glassDim,
+    textPlaceholder: p.glassDim,
+    textDisabled: p.glassDisabled,
+    danger: p.glassDanger,
+    dangerText: p.glassDangerText,
+    chartSeries: [...p.glassSeries, ...p.chartSeries.skip(2)],
+    accentText: p.glassAccentText,
+    accentQuiet: CloudyMix.glassQuiet(glass, ground),
+    accentLine: CloudyMix.glassLine(glass, ground),
+    iconDim: CloudyIconDim.glass,
+    tintGround: ground,
+    glassGround: ground,
+  );
+}
 
 /// Whether [context] paints inside a [CloudyGlassHost]'s surface: a host
 /// above it in the element tree holds it, unless an [OverlayPortal] between

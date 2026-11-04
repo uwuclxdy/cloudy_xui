@@ -1,6 +1,6 @@
 // CloudyStatCard: the KPI tile (components.css ".stat-card" / ".stat-value" /
 // ".stat-delta" / ".stat-spark"). The card surface with the drawn line and the
-// KPI-only r4 corners; a sentence-case label, the mono tabular value, a delta
+// card's r2 corners; a sentence-case label, the mono tabular value, a delta
 // line that colours only through its up/down tone, and an optional sparkline
 // whose line, area and end dot are all built from the points by
 // [CloudySparklinePainter] (the web ui.js derives the area and the end mark
@@ -156,7 +156,7 @@ class CloudyStatCard extends StatelessWidget {
       padding: const EdgeInsets.all(CloudySpace.s5),
       decoration: BoxDecoration(
         color: p.surface1,
-        borderRadius: BorderRadius.circular(CloudyRadii.r4),
+        borderRadius: BorderRadius.circular(CloudyRadii.r2),
         boxShadow: [p.cardLine],
       ),
       child: Column(

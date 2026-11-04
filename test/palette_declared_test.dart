@@ -69,11 +69,11 @@ void main() {
     });
 
     test('both const palettes carry one table of every web token', () {
-      // cc5085d's global table held 163 keys, both themes; each palette's
+      // The generated table holds 172 keys, both themes; each palette's
       // mixes read all of them. Light --accent paints #007AB9, dark --accent,
       // oklch(0.76 0.11 238), paints #68BBEF: both palettes declare both.
       expect(cloudyMocha.declared, same(cloudyLatte.declared));
-      expect(cloudyMocha.declared, hasLength(163));
+      expect(cloudyMocha.declared, hasLength(172));
       expect(cloudyLatte.accent.toARGB32(), 0xFF007AB9);
       expect(cloudyMocha.accent.toARGB32(), 0xFF68BBEF);
       _expectChannels(cloudyMocha.declared[0xFF007AB9]!, [
@@ -88,11 +88,11 @@ void main() {
       ]);
     });
 
-    test("a const palette mixes the other theme's token as cc5085d did", () {
-      // Mocha --glass-danger-text (#FFB0BA) 83% into latte --text: cc5085d
-      // paints #FD9AA4 off its declared channels (red 1.159 of 1, clipped
-      // after the mix); as painted it would be #DB9AA4.
-      expect(cloudyMocha.glassDangerText.toARGB32(), 0xFFFFB0BA);
+    test("a const palette mixes the other theme's token off its channels", () {
+      // Mocha --glass-danger-text (#FFC8D2) 83% into latte --text: Chrome
+      // 156.0.8078.79 paints #FFAEB8 off its declared channels (red 1.265 of
+      // 1, clipped after the mix); as painted it would be #DBAEB8.
+      expect(cloudyMocha.glassDangerText.toARGB32(), 0xFFFFC8D2);
       expect(
         CloudyMix.tint(
           cloudyMocha.glassDangerText,
@@ -100,7 +100,7 @@ void main() {
           cloudyLatte.text,
           cloudyLatte,
         ).toARGB32(),
-        0xFFFD9AA4,
+        0xFFFFAEB8,
       );
     });
 

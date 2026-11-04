@@ -42,7 +42,7 @@ Widget _app(
 
 /// The panel tint Flutter paints over the untinted glass, in the pane's r2.
 const _glassTint = ShapeDecoration(
-  color: Color(0xDB2B2D3A),
+  color: Color(0xC72B2D3A),
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(14)),
   ),

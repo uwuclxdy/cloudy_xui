@@ -74,18 +74,23 @@ const _landed = <String>{
   'cursor-halo-ink',
   'glass-bar-tint',
   'glass-tint',
+  'glass-text-2',
   'glass-dim',
   'glass-danger',
   'glass-danger-text',
   'glass-disabled',
   'glass-edge',
+  'glass-series-1',
+  'glass-series-2',
+  'glass-accent-text',
+  'glass-accent',
 };
 
 /// Colour custom properties the package drops on purpose, each with its reason.
 const _skip = <String, String>{
   'glass-blur': 'a blur radius: the native glass material owns its blur',
   'glass-sat': 'a saturation: the native glass material owns its saturation',
-  'info': 'folds into the accent',
+  'accent-label': 'CloudyMix.accentLabel computes it from the accent, the text and the glass ground',
   'scrollbar-thumb': 'the system draws the scrollbar; task 3 owns it',
   'elev-1':
       'composed of lit-1 + contact-1; the lit edge stays a separate Border',
@@ -733,11 +738,15 @@ String emit(
     'brandRing',
     'glassBarTint',
     'glassTint',
+    'glassText2',
     'glassDim',
     'glassDanger',
     'glassDangerText',
     'glassDisabled',
     'glassEdge',
+    'glassSeries',
+    'glassAccentText',
+    'glassAccent',
     'glassQuietShare',
     'glassLineShare',
     'tintGround',
@@ -843,15 +852,19 @@ String emit(
     '  // tints and the edge, translucent; the re-floored text, danger and',
   );
   b.writeln(
-    '  // disabled steps a glass surface reads in place of text3/text4, danger,',
+    '  // disabled steps a glass surface reads in place of text2, text3/text4,',
   );
   b.writeln(
-    "  // dangerText and textDisabled; the accent's share of the opaque quiet",
+    '  // danger, dangerText and textDisabled; the first two chart series, the',
   );
-  b.writeln('  // fill and accent line it mixes onto its own tone.');
+  b.writeln(
+    "  // accent text and the accent re-floored; the accent's share of the opaque",
+  );
+  b.writeln('  // quiet fill and accent line it mixes onto its own tone.');
   for (final f in [
     'glassBarTint',
     'glassTint',
+    'glassText2',
     'glassDim',
     'glassDanger',
     'glassDangerText',
@@ -860,6 +873,9 @@ String emit(
   ]) {
     decl('Color', f);
   }
+  decl('List<Color>', 'glassSeries');
+  decl('Color', 'glassAccentText');
+  decl('Color', 'glassAccent');
   decl('double', 'glassQuietShare');
   decl('double', 'glassLineShare');
   b.writeln(
@@ -933,6 +949,10 @@ String emit(
     } else if (f == 'chartSeries') {
       b.writeln(
         '      chartSeries: List.generate(4, (i) => c(a.chartSeries[i], b.chartSeries[i])),',
+      );
+    } else if (f == 'glassSeries') {
+      b.writeln(
+        '      glassSeries: List.generate(2, (i) => c(a.glassSeries[i], b.glassSeries[i])),',
       );
     } else if (f == 'elev1') {
       b.writeln(
@@ -1030,11 +1050,19 @@ String emit(
     String share(String name) => _shareExpr(name, _resolve(theme, name, d));
     b.writeln('  glassBarTint: ${color('glass-bar-tint')},');
     b.writeln('  glassTint: ${color('glass-tint')},');
+    b.writeln('  glassText2: ${color('glass-text-2')},');
     b.writeln('  glassDim: ${color('glass-dim')},');
     b.writeln('  glassDanger: ${color('glass-danger')},');
     b.writeln('  glassDangerText: ${color('glass-danger-text')},');
     b.writeln('  glassDisabled: ${color('glass-disabled')},');
     b.writeln('  glassEdge: ${color('glass-edge')},');
+    b.writeln('  glassSeries: [');
+    for (final i in [1, 2]) {
+      b.writeln('    ${color('glass-series-$i')},');
+    }
+    b.writeln('  ],');
+    b.writeln('  glassAccentText: ${color('glass-accent-text')},');
+    b.writeln('  glassAccent: ${color('glass-accent')},');
     b.writeln('  glassQuietShare: ${share('glass-quiet-share')},');
     b.writeln('  glassLineShare: ${share('glass-line-share')},');
     for (final (field, token) in [
@@ -1211,7 +1239,14 @@ void _emitMix(StringBuffer b) {
   b.writeln(
     '  // shared 70/30 remix, since accentText alone reads under 4.5:1 there.',
   );
+  b.writeln(
+    '  // Inside glass it is the re-floored accentText: the remix of the',
+  );
+  b.writeln(
+    '  // re-floored accent with the text falls under 4.5:1 on the light panel.',
+  );
   b.writeln('  static Color accentLabel(CloudyPalette p) {');
+  b.writeln('    if (p.glassGround.a > 0) return p.accentText;');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
   b.writeln('    return dark ? p.accentText : tagText(p.accent, p);');
   b.writeln('  }');
@@ -1488,12 +1523,8 @@ void _emitRadii(StringBuffer b, Map<String, String> d) {
     '  static const double r1 = ${_px(_need(d, 'r-1'))}; // controls, default',
   );
   b.writeln(
-    '  static const double r2 = ${_px(_need(d, 'r-2'))}; // cards, menus',
+    '  static const double r2 = ${_px(_need(d, 'r-2'))}; // cards, menus, modals, sheets',
   );
-  b.writeln(
-    '  static const double r3 = ${_px(_need(d, 'r-3'))}; // modals, sheets',
-  );
-  b.writeln('  static const double r4 = ${_px(_need(d, 'r-4'))}; // KPI tiles');
   b.writeln('  static const double sharp = 0; // opt-in only');
   b.writeln(
     '  static const double pill = ${_px(_need(d, 'r-pill'))}; // tags, avatars, toggle tracks only',
@@ -1504,9 +1535,6 @@ void _emitRadii(StringBuffer b, Map<String, String> d) {
   );
   b.writeln(
     '  static const BorderRadius allR2 = BorderRadius.all(Radius.circular(r2));',
-  );
-  b.writeln(
-    '  static const BorderRadius allR3 = BorderRadius.all(Radius.circular(r3));',
   );
   b.writeln(
     '  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));',
@@ -1666,11 +1694,27 @@ void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln();
 }
 
+/// The emitted `CloudyAccentTone` fields, an L and a C per tier.
+const _accentToneFields = [
+  'accentL',
+  'accentC',
+  'hoverL',
+  'hoverC',
+  'pressL',
+  'pressC',
+  'textL',
+  'textC',
+  'glassTextL',
+  'glassTextC',
+  'glassAccentL',
+  'glassAccentC',
+];
+
 void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   double lv(Map<String, String> m, String name) =>
-      _parseOklch(name, _need(m, name)).l;
+      _parseOklch(name, _resolve(m, name, d)).l;
   double cv(Map<String, String> m, String name) =>
-      _parseOklch(name, _need(m, name)).c;
+      _parseOklch(name, _resolve(m, name, d)).c;
   b.writeln(
     '/// oklch -> sRGB with a per-channel clip, the conversion the generator',
   );
@@ -1847,52 +1891,45 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     "/// each tier at the wallpaper's hue with these, so every tier keeps the",
   );
-  b.writeln('/// contrast the sapphire ladder measures.');
+  b.writeln(
+    '/// contrast the sapphire ladder measures; the glass tiers start from',
+  );
+  b.writeln("/// the web's glass re-floor of the accent text and the accent.");
   b.writeln('@immutable');
   b.writeln('class CloudyAccentTone {');
   b.writeln('  const CloudyAccentTone({');
-  b.writeln('    required this.accentL,');
-  b.writeln('    required this.accentC,');
-  b.writeln('    required this.hoverL,');
-  b.writeln('    required this.hoverC,');
-  b.writeln('    required this.pressL,');
-  b.writeln('    required this.pressC,');
-  b.writeln('    required this.textL,');
-  b.writeln('    required this.textC,');
+  for (final f in _accentToneFields) {
+    b.writeln('    required this.$f,');
+  }
   b.writeln('  });');
   b.writeln();
-  b.writeln('  final double accentL;');
-  b.writeln('  final double accentC;');
-  b.writeln('  final double hoverL;');
-  b.writeln('  final double hoverC;');
-  b.writeln('  final double pressL;');
-  b.writeln('  final double pressC;');
-  b.writeln('  final double textL;');
-  b.writeln('  final double textC;');
+  for (final f in _accentToneFields) {
+    b.writeln('  final double $f;');
+  }
   b.writeln('}');
   b.writeln();
+  void tone(Map<String, String> m) {
+    for (final (field, token) in [
+      ('accent', 'accent'),
+      ('hover', 'accent-hover'),
+      ('press', 'accent-press'),
+      ('text', 'accent-text'),
+      ('glassText', 'glass-accent-text'),
+      ('glassAccent', 'glass-accent'),
+    ]) {
+      b.writeln('  ${field}L: ${lv(m, token)},');
+      b.writeln('  ${field}C: ${cv(m, token)},');
+    }
+  }
+
   b.writeln('/// Dark (Mocha) accent tiers.');
   b.writeln('const CloudyAccentTone cloudyAccentDark = CloudyAccentTone(');
-  b.writeln('  accentL: ${lv(d, 'accent')},');
-  b.writeln('  accentC: ${cv(d, 'accent')},');
-  b.writeln('  hoverL: ${lv(d, 'accent-hover')},');
-  b.writeln('  hoverC: ${cv(d, 'accent-hover')},');
-  b.writeln('  pressL: ${lv(d, 'accent-press')},');
-  b.writeln('  pressC: ${cv(d, 'accent-press')},');
-  b.writeln('  textL: ${lv(d, 'accent-text')},');
-  b.writeln('  textC: ${cv(d, 'accent-text')},');
+  tone(d);
   b.writeln(');');
   b.writeln();
   b.writeln('/// Light (Latte) accent tiers.');
   b.writeln('const CloudyAccentTone cloudyAccentLight = CloudyAccentTone(');
-  b.writeln('  accentL: ${lv(l, 'accent')},');
-  b.writeln('  accentC: ${cv(l, 'accent')},');
-  b.writeln('  hoverL: ${lv(l, 'accent-hover')},');
-  b.writeln('  hoverC: ${cv(l, 'accent-hover')},');
-  b.writeln('  pressL: ${lv(l, 'accent-press')},');
-  b.writeln('  pressC: ${cv(l, 'accent-press')},');
-  b.writeln('  textL: ${lv(l, 'accent-text')},');
-  b.writeln('  textC: ${cv(l, 'accent-text')},');
+  tone(l);
   b.writeln(');');
   b.writeln();
 }

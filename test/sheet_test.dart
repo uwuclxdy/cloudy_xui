@@ -1971,7 +1971,7 @@ void main() {
         expect(pane['interactive'], isFalse);
         expect(pane['shape'], 'corners');
         // Apple's own: top `.fixed(38)`; bottom concentric with a 20 floor,
-        // 26 (--r-3 + 8) standing in until native resolves it.
+        // 26 standing in until native resolves it, off the tonal ladder.
         expect(pane['corners'], [
           {'radius': 38.0, 'concentric': false},
           {'radius': 38.0, 'concentric': false},
@@ -2034,9 +2034,9 @@ void main() {
         await gesture.moveBy(const Offset(0, -176.4264));
         await tester.pump();
         expect(_rect(tester).top, closeTo(238.4264, 1e-6));
-        // Surface-1 at 0.5 over the 0xDB tint: alpha 0.5 + 0.5 x 219/255.
+        // Surface-1 at 0.5 over the 0xC7 tint: alpha 0.5 + 0.5 x 199/255.
         final color = (_paneDecoration(tester) as ShapeDecoration).color!;
-        expect(color.a, closeTo(0.5 + 0.5 * 219 / 255, 0.003));
+        expect(color.a, closeTo(0.5 + 0.5 * 199 / 255, 0.003));
         await gesture.up();
         await tester.pumpAndSettle();
       },
@@ -2170,8 +2170,8 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-        'tonal ${brightness.name}: surface-1 with --elev-float, --r-3 on top '
-        'and --r-3 + 8 below at half, square below at full',
+        'tonal ${brightness.name}: surface-1 with --elev-float, --r-2 on top '
+        'and --r-2 + 8 below at half, square below at full',
         (tester) async {
           _phone(tester);
           GlassNative(tester).install();
@@ -2188,8 +2188,8 @@ void main() {
           expect(
             box.borderRadius,
             const BorderRadius.vertical(
-              top: Radius.circular(18),
-              bottom: Radius.circular(26),
+              top: Radius.circular(14),
+              bottom: Radius.circular(22),
             ),
           );
           await tester.tap(find.byKey(_grabber));
@@ -2197,7 +2197,7 @@ void main() {
           box = _paneDecoration(tester) as BoxDecoration;
           expect(
             box.borderRadius,
-            const BorderRadius.vertical(top: Radius.circular(18)),
+            const BorderRadius.vertical(top: Radius.circular(14)),
           );
         },
         variant: TargetPlatformVariant.only(TargetPlatform.android),

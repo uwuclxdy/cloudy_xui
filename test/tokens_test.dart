@@ -24,14 +24,23 @@
 //   latte cursor-comet #006BA4, latte cursor-halo-ink #B0E2FF
 // The glass colours were read back the same way, Chrome 154.0.0.0 headless
 // (the alpha tokens read opaque, their alpha hand-converted: 0.90 x 255 =
-// 229.5 -> 0xE6, 0.86 -> 219.3 -> 0xDB, 0.93 -> 237.15 -> 0xED, 0.10 -> 25.5
-// -> 0x1A, 0.12 -> 30.6 -> 0x1F), and match the standard route:
-//   mocha glass-bar-tint #20222E, glass-tint #2B2D3A, glass-dim #B9BCD1,
-//   glass-danger #FFA3AD, glass-danger-text #FFB0BA, glass-disabled #9A9DB1,
-//   glass-edge #FFFFFF; latte glass-bar-tint #EFF0F4, glass-tint #FDFDFF,
-//   glass-dim #60636E, glass-danger (= --danger) #BD1F44, glass-danger-text
-//   (= --danger-text) #A80034, glass-disabled (= --text-disabled) #777A84,
-//   glass-edge #505466
+// 229.5 -> 0xE6, 0.93 -> 237.15 -> 0xED, 0.10 -> 25.5 -> 0x1A, 0.12 -> 30.6
+// -> 0x1F), and match the standard route:
+//   mocha glass-bar-tint #20222E, glass-edge #FFFFFF; latte glass-bar-tint
+//   #EFF0F4, glass-edge #505466
+// The rest of the glass block was read back the same way, Chrome
+// 156.0.8078.79 headless (glass-tint 0.78 x 255 = 198.9 -> 0xC7), and matches
+// the standard route:
+//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
+//     --dump-dom file:///mnt/scratch/w12/probe/probe.html
+//   mocha glass-tint #2B2D3A, glass-text-2 #D0D3E8, glass-dim #D0D3E8,
+//   glass-danger #FFC5CF, glass-danger-text #FFC8D2, glass-disabled #AAACC1,
+//   glass-series-1 #63B6E9, glass-series-2 #F6946D, glass-accent-text
+//   #88DFFF, glass-accent (= --accent) #68BBEF; latte glass-tint #FDFDFF,
+//   glass-text-2 (= --text-2) #4A4C58, glass-dim #4F525D, glass-danger
+//   #A80034, glass-danger-text #9F002D, glass-disabled #6A6D77,
+//   glass-series-1/2 (= --chart-series-1/2) #036B9A / #AC430E,
+//   glass-accent-text #00568D, glass-accent #0073B1
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -76,12 +85,20 @@ void main() {
     ('cardLine', cloudyMocha.cardLine.color, const Color(0xFF5A5C70)),
     ('brandRing', cloudyMocha.brandRing, const Color(0xFFE095C7)),
     ('glassBarTint', cloudyMocha.glassBarTint, const Color(0xE620222E)),
-    ('glassTint', cloudyMocha.glassTint, const Color(0xDB2B2D3A)),
-    ('glassDim', cloudyMocha.glassDim, const Color(0xFFB9BCD1)),
-    ('glassDanger', cloudyMocha.glassDanger, const Color(0xFFFFA3AD)),
-    ('glassDangerText', cloudyMocha.glassDangerText, const Color(0xFFFFB0BA)),
-    ('glassDisabled', cloudyMocha.glassDisabled, const Color(0xFF9A9DB1)),
+    ('glassTint', cloudyMocha.glassTint, const Color(0xC72B2D3A)),
+    ('glassText2', cloudyMocha.glassText2, const Color(0xFFD0D3E8)),
+    ('glassDim', cloudyMocha.glassDim, const Color(0xFFD0D3E8)),
+    ('glassDanger', cloudyMocha.glassDanger, const Color(0xFFFFC5CF)),
+    ('glassDangerText', cloudyMocha.glassDangerText, const Color(0xFFFFC8D2)),
+    ('glassDisabled', cloudyMocha.glassDisabled, const Color(0xFFAAACC1)),
     ('glassEdge', cloudyMocha.glassEdge, const Color(0x1AFFFFFF)),
+    (
+      'glassSeries',
+      cloudyMocha.glassSeries,
+      const [Color(0xFF63B6E9), Color(0xFFF6946D)],
+    ),
+    ('glassAccentText', cloudyMocha.glassAccentText, const Color(0xFF88DFFF)),
+    ('glassAccent', cloudyMocha.glassAccent, const Color(0xFF68BBEF)),
     // tokens.css `--glass-quiet-share: 16%`, `--glass-line-share: 38%`.
     ('glassQuietShare', cloudyMocha.glassQuietShare, 0.16),
     ('glassLineShare', cloudyMocha.glassLineShare, 0.38),
@@ -219,12 +236,20 @@ void main() {
     ('cardLine', cloudyLatte.cardLine.color, const Color(0xFFA1A4B2)),
     ('brandRing', cloudyLatte.brandRing, const Color(0xFFA54C8B)),
     ('glassBarTint', cloudyLatte.glassBarTint, const Color(0xEDEFF0F4)),
-    ('glassTint', cloudyLatte.glassTint, const Color(0xE6FDFDFF)),
-    ('glassDim', cloudyLatte.glassDim, const Color(0xFF60636E)),
-    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFBD1F44)),
-    ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFFA80034)),
-    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF777A84)),
+    ('glassTint', cloudyLatte.glassTint, const Color(0xC7FDFDFF)),
+    ('glassText2', cloudyLatte.glassText2, const Color(0xFF4A4C58)),
+    ('glassDim', cloudyLatte.glassDim, const Color(0xFF4F525D)),
+    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFA80034)),
+    ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFF9F002D)),
+    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF6A6D77)),
     ('glassEdge', cloudyLatte.glassEdge, const Color(0x1F505466)),
+    (
+      'glassSeries',
+      cloudyLatte.glassSeries,
+      const [Color(0xFF036B9A), Color(0xFFAC430E)],
+    ),
+    ('glassAccentText', cloudyLatte.glassAccentText, const Color(0xFF00568D)),
+    ('glassAccent', cloudyLatte.glassAccent, const Color(0xFF0073B1)),
     // tokens.css light block `--glass-quiet-share: 12%`, `--glass-line-share:
     // 34%`; `--tint-ground` is the :root `transparent`; `--icon-dim: 0.90`.
     ('glassQuietShare', cloudyLatte.glassQuietShare, 0.12),
@@ -597,11 +622,10 @@ void main() {
     expect(CloudyLayout.pageW, 1200);
   });
 
-  test('radius ladder carries the 24px KPI step', () {
+  test('radius ladder is 10 / 14 / pill', () {
+    // tokens.css `--r-1: 10px`, `--r-2: 14px`, `--r-pill: 999px`.
     expect(CloudyRadii.r1, 10);
     expect(CloudyRadii.r2, 14);
-    expect(CloudyRadii.r3, 18);
-    expect(CloudyRadii.r4, 24);
     expect(CloudyRadii.sharp, 0);
     expect(CloudyRadii.pill, 999);
   });

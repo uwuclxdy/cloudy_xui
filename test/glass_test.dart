@@ -5,6 +5,7 @@
 // platform view and no channel traffic.
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
@@ -674,6 +675,85 @@ void main() {
   });
 
   group('re-floor', () {
+    test('light glass re-floors the accent, its text and label, and its mixes '
+        'from the re-floored accent', () {
+      // components.css glass block: `--accent: var(--glass-accent)`,
+      // `--accent-text` and `--accent-label: var(--glass-accent-text)`, the
+      // quiet and line mixes reading the surface's own --accent. Chrome
+      // 156.0.8078.79 paints `color-mix(in oklab, oklch(0.525 0.140 238)
+      // 12%, oklch(0.995 0.003 275))` #E0EDF7 and `color-mix(in srgb, ...
+      // 34%, ...)` #98CEE5 (the dark bar's #2C3749 re-read as the control).
+      const l = cloudyLatte;
+      final p = cloudyGlassPalette(l, l.surface1);
+      expect(p.accent.toARGB32(), 0xFF0073B1);
+      expect(p.accentText.toARGB32(), 0xFF00568D);
+      expect(CloudyMix.accentLabel(p).toARGB32(), 0xFF00568D);
+      expect(p.text2, l.text2);
+      expect(p.chartSeries, l.chartSeries);
+      expect(p.accentQuiet.toARGB32(), 0xFFE0EDF7);
+      expect(p.accentLine.toARGB32(), 0xFF98CEE5);
+      // Off glass the label keeps the shared light remix.
+      expect(CloudyMix.accentLabel(l), isNot(l.accentText));
+    });
+
+    test('a seed hue re-floors its accent on the worst glass plates', () {
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance();
+        final lb = b.computeLuminance();
+        return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+      }
+
+      for (final brightness in Brightness.values) {
+        for (var hue = 30.0; hue <= 300; hue += 15) {
+          final why = '${brightness.name} hue $hue';
+          final p = buildCloudyTheme(
+            brightness: brightness,
+            hue: hue,
+          ).extension<CloudyTokens>()!.palette;
+          // The bar and panel tints over pure white and pure black, as the
+          // 8-bit pixel a screen paints (contrast_test's plates).
+          final plates = [
+            for (final tint in [p.glassTint, p.glassBarTint])
+              for (final under in const [Color(0xFFFFFFFF), Color(0xFF000000)])
+                Color(Color.alphaBlend(tint, under).toARGB32()),
+          ];
+          final g = cloudyGlassPalette(p, p.surface1);
+          for (final plate in plates) {
+            expect(
+              contrast(g.accentText, plate),
+              greaterThanOrEqualTo(4.5),
+              reason: '$why accent text on $plate',
+            );
+            expect(
+              contrast(g.accent, plate),
+              greaterThanOrEqualTo(3),
+              reason: '$why accent on $plate',
+            );
+          }
+          if (brightness == Brightness.light) {
+            // The label the 70/30 remix painted on glass before the re-floor:
+            // the page accent mixed with the text, on the page accent's quiet.
+            final before = CloudyMix.tagText(p.accent, p);
+            final beforeQuiet = CloudyMix.glassQuiet(p, p.surface1);
+            final label = CloudyMix.accentLabel(g);
+            final black = Color(
+              Color.alphaBlend(p.glassTint, const Color(0xFF000000)).toARGB32(),
+            );
+            expect(
+              contrast(label, black),
+              greaterThanOrEqualTo(contrast(before, black)),
+              reason: '$why label on the black panel plate',
+            );
+            expect(
+              contrast(label, g.accentQuiet),
+              greaterThanOrEqualTo(contrast(before, beforeQuiet)),
+              reason: '$why label on its quiet fill',
+            );
+          }
+        }
+      }
+    });
+
     testWidgets(
       "glass: the pane's subtree reads the web glass block's tokens",
       (tester) async {
@@ -690,6 +770,12 @@ void main() {
         expect(p.textDisabled, m.glassDisabled);
         expect(p.danger, m.glassDanger);
         expect(p.dangerText, m.glassDangerText);
+        expect(p.text2, m.glassText2);
+        expect(p.accentText, m.glassAccentText);
+        expect(p.chartSeries, [...m.glassSeries, ...m.chartSeries.skip(2)]);
+        // Dark --glass-accent is the page's own --accent.
+        expect(p.accent, m.glassAccent);
+        expect(p.accent, m.accent);
         // The bar's ground is the page tone: the mixes from tokens_test.
         expect(p.accentQuiet.toARGB32(), 0xFF2C3749);
         expect(p.accentLine.toARGB32(), 0xFF3C5C77);
@@ -698,8 +784,6 @@ void main() {
         expect(p.glassGround, m.bg);
         // Untouched tokens stay.
         expect(p.text, m.text);
-        expect(p.text2, m.text2);
-        expect(p.accent, m.accent);
         // Material's own reads follow: onSurfaceVariant, error, the small
         // text and icon tiers.
         expect(theme.colorScheme.onSurfaceVariant, m.glassDim);
@@ -785,13 +869,14 @@ void main() {
   }
 
   group('every converted tint site, on glass', () {
-    // Expected mixes: Chrome 155's paint of `color-mix(in srgb, var(--c) p%,
-    // var(--bg))` dark (screenshot pixels), glass-danger (red 281 of 255
-    // declared, #FFA3AD painted): 22% #573E4A, 14% #433440, 30% #6B4854;
-    // success 22% #354944; accent-2 14% #3C3035. A mix of the painted hexes
-    // lands up to 8 levels under on the red. Inside an opaque ground the tint
-    // ground is transparent, so the same tint lays translucent at its share as
-    // alpha (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
+    // Expected mixes: Chrome's paint of `color-mix(in srgb, var(--c) p%,
+    // var(--bg))` dark, success 22% #354944 and accent-2 14% #3C3035 (Chrome
+    // 155 screenshot pixels); glass-danger (red 319 of 255 declared, #FFC5CF
+    // painted) 22% #5F4652, 14% #483945, 30% #76535E (Chrome 156.0.8078.79
+    // canvas readback, success 22% re-read at #354944 as its control). A mix
+    // of the painted hexes lands under on the red. Inside an opaque ground the
+    // tint ground is transparent, so the same tint lays translucent at its
+    // share as alpha (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
     Widget onGlass(Widget child) => MaterialApp(
       theme: buildCloudyTheme(),
       home: Align(
@@ -852,7 +937,7 @@ void main() {
         await tester.pumpAndSettle();
         for (final (variant, expected) in [
           ('add', inCard ? 0x387CD591 : 0xFF354944),
-          ('remove', inCard ? 0x38FFA3AD : 0xFF573E4A),
+          ('remove', inCard ? 0x38FFC5CF : 0xFF5F4652),
         ]) {
           expect(
             boxColor(
@@ -898,11 +983,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         final tone = Theme.of(onTone).colorScheme;
-        expect(tone.errorContainer.toARGB32(), 0xFF433440);
+        expect(tone.errorContainer.toARGB32(), 0xFF483945);
         expect(tone.secondaryContainer.toARGB32(), 0xFF3C3035);
         expect(
           Theme.of(onCard).colorScheme.errorContainer.toARGB32(),
-          0x24FFA3AD,
+          0x24FFC5CF,
         );
         expect(
           Theme.of(onCard).colorScheme.secondaryContainer.toARGB32(),
@@ -956,7 +1041,7 @@ void main() {
         );
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF6B4854,
+          0xFF76535E,
         );
         // The static costume's closed ring, on the same palette.
         expect(
@@ -968,7 +1053,7 @@ void main() {
             invalid: true,
             disabled: false,
           ).halo!.toARGB32(),
-          0xFF6B4854,
+          0xFF76535E,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -1172,10 +1257,10 @@ void main() {
         );
         // The ring lands outside the field, on what surrounds it, so it mixes
         // onto the glass ground the card does not reset: glass-danger 30% on
-        // mocha bg, which Chrome 155 paints #6B4854.
+        // mocha bg, which Chrome 156 paints #76535E.
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF6B4854,
+          0xFF76535E,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),

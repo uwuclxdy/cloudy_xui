@@ -508,8 +508,9 @@ void main() {
       expect(mid.glassQuietShare, closeTo(0.14, 1e-9));
       expect(mid.glassLineShare, closeTo(0.36, 1e-9));
       expect(mid.iconDim, closeTo(0.8, 1e-9));
-      // glassDim 0xFFB9BCD1 -> 0xFF60636E: each channel halfway, rounded.
-      expect(mid.glassDim.toARGB32(), 0xFF8D90A0);
+      // glassDim 0xFFD0D3E8 -> 0xFF4F525D: each channel halfway, rounded
+      // half up (143.5, 146.5, 162.5).
+      expect(mid.glassDim.toARGB32(), 0xFF9093A3);
     });
 
     testWidgets('CloudyThemeBuilder rebuilt at a wallpaper hue is equal', (
@@ -631,11 +632,15 @@ CloudyPalette _withLists(
   brandRing: p.brandRing,
   glassBarTint: p.glassBarTint,
   glassTint: p.glassTint,
+  glassText2: p.glassText2,
   glassDim: p.glassDim,
   glassDanger: p.glassDanger,
   glassDangerText: p.glassDangerText,
   glassDisabled: p.glassDisabled,
   glassEdge: glassEdge ?? p.glassEdge,
+  glassSeries: [...p.glassSeries],
+  glassAccentText: p.glassAccentText,
+  glassAccent: p.glassAccent,
   glassQuietShare: glassQuietShare ?? p.glassQuietShare,
   glassLineShare: p.glassLineShare,
   tintGround: p.tintGround,
