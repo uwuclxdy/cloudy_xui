@@ -40,8 +40,9 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 ///
 /// The trigger keeps its own accessible name; [message] is its description.
-/// A `CloudySegmented` or `CloudyTabs` child keeps a node per segment or tab,
-/// so [message] is visual only for screen readers there; on iOS 26+ Apple's
+/// A `CloudySegmented`, `CloudyTabs` or `CloudyTabBar` child keeps a node per
+/// segment or tab (Apple's tab bar on iOS 26+ its platform view's), so
+/// [message] is visual only for screen readers there; on iOS 26+ Apple's
 /// segmented control reads it as each segment's hint.
 class CloudyTooltip extends StatefulWidget {
   /// Constructs a [CloudyTooltip].

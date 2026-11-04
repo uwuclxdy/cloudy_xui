@@ -93,11 +93,12 @@ class CloudyMenu extends StatefulWidget {
 
   /// The control that opens the menu: exactly one, and the menu's one Tab
   /// stop. Its semantics node reads expanded while [open] holds, except a
-  /// `CloudySegmented` or `CloudyTabs` anchor's: it keeps a node and a Tab
-  /// stop per segment or tab, so its open state is visual only for screen
-  /// readers. An anchor holding two controls that each build a semantics node
-  /// of their own (every package control does) fails in debug once semantics
-  /// is built.
+  /// `CloudySegmented`, `CloudyTabs` or `CloudyTabBar` anchor's: it keeps a
+  /// node and a Tab stop per segment or tab (Apple's tab bar on iOS 26+ only
+  /// its platform view's node, and no Tab stop), so its open state is visual
+  /// only for screen readers. An
+  /// anchor holding two controls that each build a semantics node of their
+  /// own (every package control does) fails in debug once semantics is built.
   final Widget anchor;
 
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.

@@ -28,6 +28,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
@@ -194,7 +195,14 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
 
   @override
   Widget build(BuildContext context) {
-    if (cloudyNativeApple()) return _NativeTabBar(bar: widget);
+    // The bar is one control to a tooltip or a menu anchor around it, drawn
+    // or Apple's; Apple's platform view node carries no action and no role.
+    if (cloudyNativeApple()) {
+      return CloudyControlFamily(
+        unseen: true,
+        child: _NativeTabBar(bar: widget),
+      );
+    }
     final p = CloudyTokens.of(context).palette;
     const material = CloudyGlassMaterial.panel;
     final height = _itemHeight(context);
@@ -207,22 +215,24 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
     );
     final track = Padding(
       padding: const EdgeInsets.all(_trackPad),
-      child: Row(
-        spacing: _trackGap,
-        children: [
-          for (var i = 0; i < widget.items.length; i++)
-            Expanded(
-              child: _Item(
-                key: ValueKey('cloudyTabBarItem$i'),
-                index: i,
-                item: widget.items[i],
-                selected: i == widget.selectedIndex,
-                height: height,
-                focusNode: _focusNodes[i],
-                onPressed: () => _select(i),
+      child: CloudyControlFamily(
+        child: Row(
+          spacing: _trackGap,
+          children: [
+            for (var i = 0; i < widget.items.length; i++)
+              Expanded(
+                child: _Item(
+                  key: ValueKey('cloudyTabBarItem$i'),
+                  index: i,
+                  item: widget.items[i],
+                  selected: i == widget.selectedIndex,
+                  height: height,
+                  focusNode: _focusNodes[i],
+                  onPressed: () => _select(i),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
     final inset = media.padding.bottom;

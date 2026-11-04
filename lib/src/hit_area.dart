@@ -146,7 +146,9 @@ class RenderCloudyHitArea extends RenderProxyBox {
 /// merges and adds nothing ([mergesControl] false), a plain container: a
 /// native control's node carries what the family adds
 /// ([CloudyMergedAdditions]), a native segment's node the message only, and a
-/// drawn family's targets neither.
+/// drawn family's targets neither. Apple's tab bar, whose only Flutter node
+/// is its platform view's with no action and no control role, carries
+/// neither and counts through [CloudyNativeChildren.unseen].
 abstract class RenderCloudyMergedControl extends RenderProxyBox {
   CloudyNativeChildren? _natives;
   // Whether the one-control check refused the controls now under this node,
@@ -203,7 +205,8 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
     Iterable<SemanticsNode> children,
   ) {
     assert(() {
-      final controls = _countAll(children);
+      // Apple's tab bar's platform view node counts no control by itself.
+      final controls = _countAll(children) + (_natives?.unseen ?? 0);
       if (controls <= 1) {
         _refused = false;
       } else if (!_refused) {
@@ -255,7 +258,8 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
     // A control is one by what it is, not by what it can do now: a disabled
     // or loading one keeps its role and its enabled state but no action, and
     // may gain the action through its own state, which re-runs no count
-    // above it. Drawn and native alike; a native view gives no node. An
+    // above it. Drawn and native alike; a platform view's node carries no
+    // action and no role, so it counts through `unseen`. An
     // enabled state with no control's role (a disabled meter) is no control.
     final data = n.getSemanticsData();
     final control =
@@ -430,56 +434,94 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
 /// The controls mounted under one family's [RenderCloudyMergedControl] that
 /// keep nodes of their own: a native control (an iOS 26+ platform view) and
 /// a [CloudyControlFamily]. It notifies when the first arrives and when the
-/// last leaves. Internal.
+/// last leaves, and on every change to [unseen]. Internal.
 final class CloudyNativeChildren extends ChangeNotifier {
   int _count = 0;
+  int _unseen = 0;
 
-  /// Whether a native control sits under the family.
+  /// Whether a native control or a [CloudyControlFamily] sits under the
+  /// family.
   bool get any => _count > 0;
 
-  /// One native control mounted under the family.
-  void add() {
-    if (_count++ == 0) notifyListeners();
+  /// The controls among them whose Flutter nodes carry no action and no
+  /// control role (Apple's tab bar, whose platform view node is its only
+  /// one), each one control to the one-control count.
+  int get unseen => _unseen;
+
+  /// One native control or [CloudyControlFamily] mounted under the family;
+  /// [unseen] when its nodes
+  /// carry no action and no control role.
+  void add({bool unseen = false}) {
+    final first = _count++ == 0;
+    if (unseen) _unseen++;
+    if (first || unseen) notifyListeners();
   }
 
-  /// One native control left.
-  void remove() {
-    if (--_count == 0) notifyListeners();
+  /// One native control left, [unseen] as it was added.
+  void remove({bool unseen = false}) {
+    final last = --_count == 0;
+    if (unseen) _unseen--;
+    if (last || unseen) notifyListeners();
   }
 }
 
 /// Counts a control that keeps its own nodes into the families around
 /// [context] ([CloudyMergedAdditions]), out of those in [counted] it left;
-/// returns the families it now counts in, which its owner removes itself
-/// from on dispose. Internal.
+/// returns the families it now counts in. Its owner recounts in `activate`
+/// and leaves through [cloudyUncount] in `deactivate`, with the same
+/// [unseen]. Internal.
 List<CloudyNativeChildren> cloudyRecount(
   BuildContext context,
-  List<CloudyNativeChildren> counted,
-) {
+  List<CloudyNativeChildren> counted, {
+  bool unseen = false,
+}) {
   final now =
       CloudyMergedAdditions.of(context)?.natives ??
       const <CloudyNativeChildren>[];
   if (listEquals(now, counted)) return counted;
   for (final family in counted) {
-    family.remove();
+    family.remove(unseen: unseen);
   }
   for (final family in now) {
-    family.add();
+    family.add(unseen: unseen);
   }
   return now;
 }
 
+/// Takes a control out of the families in [counted] ([cloudyRecount]) and
+/// returns the empty list it now counts in. Called from `deactivate`, before
+/// the frame's semantics pass: `dispose` runs after it, so the frame
+/// a control leaves in would still count it. Internal.
+List<CloudyNativeChildren> cloudyUncount(
+  List<CloudyNativeChildren> counted, {
+  bool unseen = false,
+}) {
+  for (final family in counted) {
+    family.remove(unseen: unseen);
+  }
+  return const [];
+}
+
 /// A family of tap targets that is one control (a segmented control's
-/// segments, the tabs): a [RenderCloudyMergedControl] around it counts the
-/// family as one control and leaves each target its own node, as it does a
-/// native control's. Internal.
+/// segments, the tabs, the tab bar's items): a [RenderCloudyMergedControl]
+/// around it counts the family as one control and leaves each target its
+/// own node, as it does a native control's. Internal.
 class CloudyControlFamily extends StatefulWidget {
   /// Constructs a [CloudyControlFamily].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyControlFamily({required this.child, super.key});
+  const CloudyControlFamily({
+    required this.child,
+    super.key,
+    this.unseen = false,
+  });
 
   /// The family's targets.
   final Widget child;
+
+  /// Whether the targets' Flutter nodes carry no action and no control role
+  /// (a platform view's node, the view carrying its own accessibility); the
+  /// family still counts as one control.
+  final bool unseen;
 
   @override
   State<CloudyControlFamily> createState() => _CloudyControlFamilyState();
@@ -492,15 +534,19 @@ class _CloudyControlFamilyState extends State<CloudyControlFamily> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _counted = cloudyRecount(context, _counted);
+    _counted = cloudyRecount(context, _counted, unseen: widget.unseen);
   }
 
   @override
-  void dispose() {
-    for (final family in _counted) {
-      family.remove();
-    }
-    super.dispose();
+  void activate() {
+    super.activate();
+    _counted = cloudyRecount(context, _counted, unseen: widget.unseen);
+  }
+
+  @override
+  void deactivate() {
+    _counted = cloudyUncount(_counted, unseen: widget.unseen);
+    super.deactivate();
   }
 
   @override

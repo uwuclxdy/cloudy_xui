@@ -957,12 +957,21 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   );
 
   @override
+  void activate() {
+    super.activate();
+    _counted = cloudyRecount(context, _counted);
+  }
+
+  @override
+  void deactivate() {
+    _counted = cloudyUncount(_counted);
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     _unbind(widget.primaryAction);
     _hold?.release();
-    for (final family in _counted) {
-      family.remove();
-    }
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }
