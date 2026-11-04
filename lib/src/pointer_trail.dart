@@ -1,6 +1,6 @@
 // CloudyPointerTrail: the web ambient layer's comet tail and light halo
-// (cursor.md items 9 and 10, cursor.css `#cursor-comet` / `#cursor-halo`,
-// cursor.js `cometFrame`), drawn over the app behind the OS arrow. No drawn
+// (cursor.md items 9 and 10, cursor-v1.css `#cursor-comet` / `#cursor-halo`,
+// cursor-v1.js `cometFrame`), drawn over the app behind the OS arrow. No drawn
 // ring and no dot grid: the OS cursor stays. A mouse draws it; touch, a stylus
 // and reduced motion draw nothing, exactly where the web builds no ring.
 //
@@ -44,7 +44,7 @@ class CloudyPointerTrail extends StatefulWidget {
   State<CloudyPointerTrail> createState() => _CloudyPointerTrailState();
 }
 
-// cursor.js `TAIL_MS`.
+// cursor-v1.js `TAIL_MS`.
 const Duration _tail = Duration(milliseconds: 260);
 
 class _CometPoint {
@@ -127,7 +127,8 @@ class _CloudyPointerTrailState extends State<CloudyPointerTrail>
   }
 
   // The global route sees every pointer event, so the trail tracks the mouse
-  // without taking a hit test entry of its own (cursor.js listens on window).
+  // without taking a hit test entry of its own (cursor-v1.js listens on
+  // window).
   void _onPointer(PointerEvent event) {
     // The route hears every window; the model holds this view's positions.
     if (!_active || event.viewId != _viewId) return;
@@ -208,7 +209,7 @@ class _CloudyPointerTrailState extends State<CloudyPointerTrail>
     return SystemMouseCursors.basic;
   }
 
-  // cursor.css: the halo arrives on --dur-near with --ease-out and leaves on
+  // cursor-v1.css: the halo arrives on --dur-near with --ease-out and leaves on
   // --dur-out-near with --ease.
   void _setHalo({required bool show}) {
     if (show == _showing) return;
@@ -312,7 +313,7 @@ class _RenderTrail extends RenderBox {
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
-  // cursor.css `#cursor-halo`: radial-gradient(circle 46px ...), hollow to
+  // cursor-v1.css `#cursor-halo`: radial-gradient(circle 46px ...), hollow to
   // 10px, the ink at 15px, then color-mix(in oklab, ink N%, transparent),
   // which is the ink at alpha N.
   static const double _haloRadius = 46;
@@ -365,7 +366,7 @@ class _RenderTrail extends RenderBox {
     );
   }
 
-  // cursor.js `cometFrame`: alpha falls as the square toward the tail, the
+  // cursor-v1.js `cometFrame`: alpha falls as the square toward the tail, the
   // stroke tapers 1px to 3px, and a 2.2px dot marks the head.
   void _paintComet(Canvas canvas, List<Offset> points) {
     final comet = _cursor.comet;

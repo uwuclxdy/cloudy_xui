@@ -18,7 +18,7 @@
 //     --dump-dom file:///mnt/scratch/f1/X/probe/probe.html
 //   mocha card-line #5A5C70, mocha brand-ring #E095C7,
 //   latte card-line #A1A4B2, latte brand-ring #A54C8B
-// The four cursor.css colours were read back the same way, Chrome
+// The four cursor-v1.css colours were read back the same way, Chrome
 // 154.0.8037.97, and match the standard route:
 //   mocha cursor-comet #68BBEF, mocha cursor-halo-ink #ADDFFF,
 //   latte cursor-comet #006BA4, latte cursor-halo-ink #B0E2FF
@@ -325,7 +325,7 @@ void main() {
     expect(cloudyLatte.cardLine.blurRadius, 0);
   });
 
-  test('the pointer trail tokens are the cursor.css values', () {
+  test('the pointer trail tokens are the cursor-v1.css values', () {
     expect(cloudyCursorDark.comet, const Color(0xFF68BBEF));
     expect(cloudyCursorDark.haloInk, const Color(0xFFADDFFF));
     expect(cloudyCursorDark.haloPeak, 0.08);
@@ -344,7 +344,7 @@ void main() {
     }
 
     // `node tools/contrast.mjs` on the painted hexes: #68BBEF on #2B2D3A
-    // 6.46:1, #006BA4 on #EFF0F4 5.07:1. The cursor.css comments read 6.48
+    // 6.46:1, #006BA4 on #EFF0F4 5.07:1. The cursor-v1.css comments read 6.48
     // and 5.06 off the unrounded oklch values.
     final dark = contrast(cloudyCursorDark.comet, cloudyMocha.surface1);
     final light = contrast(cloudyCursorLight.comet, cloudyLatte.bg);

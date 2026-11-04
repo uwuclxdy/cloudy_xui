@@ -1,5 +1,5 @@
-// The generator refuses a cursor.css colour token it does not know, exactly as
-// it refuses one in tokens.css: a web change that adds one fails the re-port
+// The generator refuses a cursor-input colour token it does not know, exactly
+// as it refuses one in tokens.css: a web change that adds one fails the re-port
 // (exit 66) until the generator lands or skips it. Every run here stops before
 // anything is written, and lib/src/tokens.dart is checked unchanged. The table
 // of declared channels both palettes carry as `declared` is pinned on its own.
@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/generate_tokens.dart' as generator;
 
-// The theme blocks of the web cursor.css, copied verbatim.
+// The theme blocks of the web cursor-v1.css, copied verbatim.
 const _cursorBlocks = '''
 :root {
   --cursor-comet: oklch(0.76 0.110 238);   /* 6.48:1 on --surface-1 */
@@ -86,6 +86,26 @@ void main() {
     );
     expect(unknown, isNot(_cursorBlocks));
     expect(run(unknown), 66);
+  });
+
+  test('a cursor input with no comet fails naming --cursor-comet', () {
+    // The shape of the web's cursor.css (v3): its own trail tokens and no
+    // comet or halo. The port draws v1's trail, so the run must name the
+    // missing comet, the token the caller has to go find, rather than only
+    // list v3's tokens as unknown.
+    const v3 =
+        ':root {\n'
+        '  --cursor-lit: oklch(0.90 0.080 238);\n'
+        '  --cursor-glow-blend: screen;\n'
+        '}\n'
+        '[data-theme="light"] {\n'
+        '  --cursor-lit: oklch(0.60 0.080 238);\n'
+        '  --cursor-glow-blend: darken;\n'
+        '}\n';
+    final err = _Capture();
+    final code = IOOverrides.runZoned(() => run(v3), stderr: () => err);
+    expect(code, isNot(0));
+    expect(err.text, contains('--cursor-comet'));
   });
 
   test('every CloudyType tracking is its web em times the size it takes', () {
@@ -230,6 +250,123 @@ void main() {
       );
     });
   });
+
+  test('a cursor :root missing trail tokens names each of them', () {
+    final partial = _cursorBlocks
+        .replaceFirst('  --cursor-halo-peak: 0.08;\n', '')
+        .replaceFirst('  --cursor-halo-blend: screen;\n', '');
+    expect(partial.split('\n').length, _cursorBlocks.split('\n').length - 2);
+    final err = _Capture();
+    final code = IOOverrides.runZoned(() => run(partial), stderr: () => err);
+    expect(code, 65);
+    expect(
+      err.text,
+      '${dir.path}/cursor.css :root lacks the cursor tokens the port reads:\n'
+      '  --cursor-halo-peak\n'
+      '  --cursor-halo-blend\n'
+      "the port draws v1's comet and halo, which the web's cursor-v1.css "
+      'declares\n',
+    );
+  });
+
+  test('a cursor light block leaning on :root passes the cursor checks', () {
+    final inherits = _cursorBlocks.replaceFirst(
+      '  --cursor-halo-blend: darken;\n',
+      '',
+    );
+    expect(inherits.split('\n').length, _cursorBlocks.split('\n').length - 1);
+    final err = _Capture();
+    final code = IOOverrides.runZoned(() => run(inherits), stderr: () => err);
+    expect(code, 65);
+    expect(err.text, 'missing :root or [data-theme="light"] block\n');
+  });
+
+  test('the light trail takes a token its block leaves out from :root', () {
+    // v1 without the light --cursor-halo-blend: getComputedStyle reads :root's
+    // screen in light too.
+    final b = StringBuffer();
+    generator.emitCursor(
+      b,
+      {
+        'cursor-comet': 'oklch(0.76 0.110 238)',
+        'cursor-halo-ink': 'oklch(0.88 0.07 238)',
+        'cursor-halo-peak': '0.08',
+        'cursor-halo-blend': 'screen',
+      },
+      {
+        'cursor-comet': 'oklch(0.50 0.130 238)',
+        'cursor-halo-ink': 'oklch(0.89 0.07 238)',
+        'cursor-halo-peak': '0.40',
+      },
+    );
+    final light = RegExp(
+      r'const CloudyCursor cloudyCursorLight = CloudyCursor\(([^;]*)\);',
+    ).firstMatch(b.toString())!.group(1)!;
+    expect(light, contains('  haloBlend: BlendMode.screen,\n'));
+    expect(light, contains('  haloPeak: 0.4,\n'));
+  });
+
+  test('a tokens.css missing a token the emitter reads names it', () {
+    File('${dir.path}/tokens.css').writeAsStringSync(_tokensToAccentGlow());
+    final err = _Capture();
+    final code = IOOverrides.runZoned(
+      () => run(_cursorBlocks),
+      stderr: () => err,
+    );
+    expect(code, 65);
+    expect(
+      err.text,
+      '${dir.path}/tokens.css :root declares no --accent-glow\n',
+    );
+  });
+
+  test('a palette colour missing from tokens.css names it', () {
+    // --well is the first colour the palette resolves through its alias
+    // chain, before any direct read.
+    File('${dir.path}/tokens.css')
+        .writeAsStringSync(_tokensToAccentGlow(without: 'well'));
+    final err = _Capture();
+    final code = IOOverrides.runZoned(
+      () => run(_cursorBlocks),
+      stderr: () => err,
+    );
+    expect(code, 65);
+    expect(err.text, '${dir.path}/tokens.css :root declares no --well\n');
+  });
+}
+
+/// A tokens.css declaring every token the dark palette reads before
+/// --accent-glow (but [without]), so a run reaches that read.
+String _tokensToAccentGlow({String? without}) {
+  final tokens = StringBuffer(':root {\n');
+  for (final name in [
+    'well',
+    'bg',
+    'surface-1',
+    'surface-2',
+    'surface-3',
+    'line',
+    'line-soft',
+    'text',
+    'text-2',
+    'text-3',
+    'text-4',
+    'text-placeholder',
+    'text-disabled',
+    'sky-peak',
+    'sky-mid',
+    'band-accent',
+    'accent',
+    'accent-hover',
+    'accent-press',
+    'accent-text',
+    'accent-quiet',
+    'accent-line',
+  ]) {
+    if (name != without) tokens.writeln('  --$name: oklch(0.5 0.1 238);');
+  }
+  tokens.writeln('}\n[data-theme="light"] { --bg: oklch(0.955 0.006 275); }');
+  return tokens.toString();
 }
 
 /// A stderr that keeps what the generator writes.

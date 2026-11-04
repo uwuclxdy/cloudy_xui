@@ -1,7 +1,8 @@
 // Generates lib/src/tokens.dart from the web cloudy-ui tokens.css and the
-// `--cursor-*` tokens of its cursor.css.
+// `--cursor-*` tokens of its cursor-v1.css, the comet and halo trail the port
+// draws.
 //
-// Usage: fvm dart run tool/generate_tokens.dart <path-to-tokens.css> <path-to-cursor.css>
+// Usage: fvm dart run tool/generate_tokens.dart <path-to-tokens.css> <path-to-cursor-v1.css>
 //
 // The output carries a generated-file header naming this generator and each
 // input's sha256. A web token change re-ports by re-running this script; never
@@ -95,7 +96,7 @@ const _skip = <String, String>{
 void main(List<String> args) {
   if (args.length != 2) {
     stderr.writeln(
-      'usage: dart run tool/generate_tokens.dart <tokens.css> <cursor.css>',
+      'usage: dart run tool/generate_tokens.dart <tokens.css> <cursor-v1.css>',
     );
     exitCode = 64;
     return;
@@ -116,10 +117,24 @@ void main(List<String> args) {
     exitCode = 65;
     return;
   }
+  final missingCursor = [
+    for (final name in _cursorTokens)
+      if (!cursorDark.containsKey(name)) '  --$name',
+  ];
+  if (missingCursor.isNotEmpty) {
+    stderr.writeln('$cursorPath :root lacks the cursor tokens the port reads:');
+    missingCursor.forEach(stderr.writeln);
+    stderr.writeln(
+      "the port draws v1's comet and halo, which the web's cursor-v1.css "
+      'declares',
+    );
+    exitCode = 65;
+    return;
+  }
   final unknownCursor = _discover(cursorDark, cursorLight);
   if (unknownCursor.isNotEmpty) {
     stderr.writeln(
-      'cursor.css colour custom properties neither landed nor skipped:',
+      '$cursorPath colour custom properties neither landed nor skipped:',
     );
     for (final u in unknownCursor) {
       stderr.writeln('  --$u');
@@ -156,6 +171,10 @@ void main(List<String> args) {
       cursorPath: cursorPath,
       cursorSha: cursorSha,
     );
+  } on _MissingToken catch (e) {
+    stderr.writeln('$cssPath :root declares no --${e.name}');
+    exitCode = 65;
+    return;
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     exitCode = 67;
@@ -170,6 +189,27 @@ void main(List<String> args) {
   ]);
   stdout.writeln('wrote lib/src/tokens.dart (sha256 $sha)');
 }
+
+/// The cursor tokens [emitCursor] reads, each declared in `:root`, which the
+/// light block may override.
+const _cursorTokens = [
+  'cursor-comet',
+  'cursor-halo-ink',
+  'cursor-halo-peak',
+  'cursor-halo-blend',
+];
+
+/// A token the emitter reads that tokens.css does not declare in `:root`, the
+/// block every light read falls back to.
+class _MissingToken implements Exception {
+  _MissingToken(this.name);
+  final String name;
+}
+
+/// [name]'s declared value in [decls], refusing with [_MissingToken] when the
+/// web dropped it.
+String _need(Map<String, String> decls, String name) =>
+    decls[name] ?? (throw _MissingToken(name));
 
 String _stripComments(String css) =>
     css.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
@@ -415,8 +455,7 @@ String _resolve(
 ) {
   var current = name;
   for (var hops = 0; hops < 8; hops++) {
-    final raw = theme[current] ?? root[current];
-    if (raw == null) throw FormatException('tokens.css declares no --$current');
+    final raw = theme[current] ?? _need(root, current);
     final alias = RegExp(r'^var\(--([\w-]+)\)$').firstMatch(raw.trim());
     if (alias == null) return raw;
     current = alias.group(1)!;
@@ -598,7 +637,7 @@ String _dlist(List<double> xs) => '[${xs.map(_dnum).join(', ')}]';
 
 String emit(
   Map<String, String> d,
-  Map<String, String> l,
+  Map<String, String> lightBlock,
   String cssPath,
   String sha, {
   required Map<String, String> cursorDark,
@@ -606,6 +645,9 @@ String emit(
   required String cursorPath,
   required String cursorSha,
 }) {
+  // The light block overrides :root on the same element, so a token it leaves
+  // out computes to the :root value, as getComputedStyle reads it.
+  final l = {...d, ...lightBlock};
   String dcolor(String name) => _colorExpr(name, _resolve(d, name, d));
   String lcolor(String name) => _colorExpr(name, _resolve(l, name, d));
 
@@ -950,7 +992,9 @@ String emit(
   b.writeln('  accentText: ${dcolor('accent-text')},');
   b.writeln('  accentQuiet: ${dcolor('accent-quiet')},');
   b.writeln('  accentLine: ${dcolor('accent-line')},');
-  b.writeln('  accentGlow: ${_glowExpr('accent-glow', d['accent-glow']!)},');
+  b.writeln(
+    '  accentGlow: ${_glowExpr('accent-glow', _need(d, 'accent-glow'))},',
+  );
   b.writeln('  onAccent: ${dcolor('on-accent')},');
   b.writeln('  accent2: ${dcolor('accent-2')},');
   b.writeln(
@@ -967,17 +1011,19 @@ String emit(
   }
   b.writeln('  ],');
   b.writeln('  backdrop: ${dcolor('backdrop')},');
-  b.writeln('  elev1: ${_coatsExpr('contact-1', d['contact-1']!)},');
-  b.writeln('  elev2: ${_coatsExpr('contact-2', d['contact-2']!)},');
-  b.writeln('  elevFloat: ${_coatsExpr('elev-float', d['elev-float']!)},');
+  b.writeln('  elev1: ${_coatsExpr('contact-1', _need(d, 'contact-1'))},');
+  b.writeln('  elev2: ${_coatsExpr('contact-2', _need(d, 'contact-2'))},');
   b.writeln(
-    '  litEdge: ${_litEdgeWithLevels('lit-1', d['lit-1']!, d['surface-1']!)}',
+    '  elevFloat: ${_coatsExpr('elev-float', _need(d, 'elev-float'))},',
   );
   b.writeln(
-    '  litEdge2: ${_litEdgeWithLevels('lit-2', d['lit-2']!, d['surface-1']!)}',
+    '  litEdge: ${_litEdgeWithLevels('lit-1', _need(d, 'lit-1'), _need(d, 'surface-1'))}',
   );
   b.writeln(
-    '  cardLine: ${_cardLineExpr('card-line', d['card-line']!)}, // 1px drawn hairline outside the box',
+    '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(d, 'lit-2'), _need(d, 'surface-1'))}',
+  );
+  b.writeln(
+    '  cardLine: ${_cardLineExpr('card-line', _need(d, 'card-line'))}, // 1px drawn hairline outside the box',
   );
   void glass(Map<String, String> theme, String iconDim) {
     String color(String name) => _colorExpr(name, _resolve(theme, name, d));
@@ -1033,7 +1079,9 @@ String emit(
   b.writeln('  accentText: ${lcolor('accent-text')},');
   b.writeln('  accentQuiet: ${lcolor('accent-quiet')},');
   b.writeln('  accentLine: ${lcolor('accent-line')},');
-  b.writeln('  accentGlow: ${_glowExpr('accent-glow', l['accent-glow']!)},');
+  b.writeln(
+    '  accentGlow: ${_glowExpr('accent-glow', _need(l, 'accent-glow'))},',
+  );
   b.writeln('  onAccent: ${lcolor('on-accent')},');
   b.writeln('  accent2: ${lcolor('accent-2')},');
   b.writeln(
@@ -1050,17 +1098,19 @@ String emit(
   }
   b.writeln('  ],');
   b.writeln('  backdrop: ${lcolor('backdrop')},');
-  b.writeln('  elev1: ${_coatsExpr('contact-1', l['contact-1']!)},');
-  b.writeln('  elev2: ${_coatsExpr('contact-2', l['contact-2']!)},');
-  b.writeln('  elevFloat: ${_coatsExpr('elev-float', l['elev-float']!)},');
+  b.writeln('  elev1: ${_coatsExpr('contact-1', _need(l, 'contact-1'))},');
+  b.writeln('  elev2: ${_coatsExpr('contact-2', _need(l, 'contact-2'))},');
   b.writeln(
-    '  litEdge: ${_litEdgeWithLevels('lit-1', l['lit-1']!, l['surface-1']!)}',
+    '  elevFloat: ${_coatsExpr('elev-float', _need(l, 'elev-float'))},',
   );
   b.writeln(
-    '  litEdge2: ${_litEdgeWithLevels('lit-2', l['lit-2']!, l['surface-1']!)}',
+    '  litEdge: ${_litEdgeWithLevels('lit-1', _need(l, 'lit-1'), _need(l, 'surface-1'))}',
   );
   b.writeln(
-    '  cardLine: ${_cardLineExpr('card-line', l['card-line']!)}, // 1px drawn hairline outside the box',
+    '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(l, 'lit-2'), _need(l, 'surface-1'))}',
+  );
+  b.writeln(
+    '  cardLine: ${_cardLineExpr('card-line', _need(l, 'card-line'))}, // 1px drawn hairline outside the box',
   );
   glass(l, 'dimLight');
   b.writeln(');');
@@ -1076,7 +1126,7 @@ String emit(
   _emitIcon(b, d, l);
   _emitAccent(b, d, l);
   _emitCat(b, d, l);
-  _emitCursor(b, cursorDark, cursorLight);
+  emitCursor(b, cursorDark, cursorLight);
   b.writeln(
     '/// Every colour token above, both themes, as the web declares it, keyed',
   );
@@ -1309,7 +1359,7 @@ void emitType(StringBuffer b, Map<String, String> d) {
   );
   b.writeln();
   for (final (name, token, height, weight, track) in steps) {
-    final size = _px(d[token]!);
+    final size = _px(_need(d, token));
     final head =
         '  static const TextStyle $name = TextStyle('
         'fontFamily: sansFamily, fontSize: $size, height: $height, fontWeight: $weight';
@@ -1328,7 +1378,7 @@ void emitType(StringBuffer b, Map<String, String> d) {
     b,
     '  static const TextStyle label = TextStyle('
         'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500',
-    _em('caps', d['caps']!),
+    _em('caps', _need(d, 'caps')),
     11,
     'tokens.css .label',
   );
@@ -1343,7 +1393,7 @@ void emitType(StringBuffer b, Map<String, String> d) {
     '  // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).',
   );
   // The tile steps to --t-6 under 768px, so the token holds the desktop size.
-  final statSize = _px(d['t-7']!);
+  final statSize = _px(_need(d, 't-7'));
   _tracked(
     b,
     '  static const TextStyle statValue = TextStyle('
@@ -1423,7 +1473,7 @@ void _emitSpace(StringBuffer b, Map<String, String> d) {
     ('s20', '20'),
   ];
   for (final (name, num) in steps) {
-    b.writeln('  static const double $name = ${_px(d['space-$num']!)};');
+    b.writeln('  static const double $name = ${_px(_need(d, 'space-$num'))};');
   }
   b.writeln('}');
   b.writeln();
@@ -1435,14 +1485,18 @@ void _emitRadii(StringBuffer b, Map<String, String> d) {
   );
   b.writeln('abstract final class CloudyRadii {');
   b.writeln(
-    '  static const double r1 = ${_px(d['r-1']!)}; // controls, default',
+    '  static const double r1 = ${_px(_need(d, 'r-1'))}; // controls, default',
   );
-  b.writeln('  static const double r2 = ${_px(d['r-2']!)}; // cards, menus');
-  b.writeln('  static const double r3 = ${_px(d['r-3']!)}; // modals, sheets');
-  b.writeln('  static const double r4 = ${_px(d['r-4']!)}; // KPI tiles');
+  b.writeln(
+    '  static const double r2 = ${_px(_need(d, 'r-2'))}; // cards, menus',
+  );
+  b.writeln(
+    '  static const double r3 = ${_px(_need(d, 'r-3'))}; // modals, sheets',
+  );
+  b.writeln('  static const double r4 = ${_px(_need(d, 'r-4'))}; // KPI tiles');
   b.writeln('  static const double sharp = 0; // opt-in only');
   b.writeln(
-    '  static const double pill = ${_px(d['r-pill']!)}; // tags, avatars, toggle tracks only',
+    '  static const double pill = ${_px(_need(d, 'r-pill'))}; // tags, avatars, toggle tracks only',
   );
   b.writeln();
   b.writeln(
@@ -1466,12 +1520,12 @@ void _emitControls(StringBuffer b, Map<String, String> d) {
     '/// Control height ladder and the tap floor. Buttons and inputs share it.',
   );
   b.writeln('abstract final class CloudyControls {');
-  b.writeln('  static const double sm = ${_px(d['ctl-sm']!)};');
-  b.writeln('  static const double md = ${_px(d['ctl']!)};');
+  b.writeln('  static const double sm = ${_px(_need(d, 'ctl-sm'))};');
+  b.writeln('  static const double md = ${_px(_need(d, 'ctl'))};');
   b.writeln(
-    '  static const double lg = ${_px(d['ctl-lg']!)}; // the tap floor',
+    '  static const double lg = ${_px(_need(d, 'ctl-lg'))}; // the tap floor',
   );
-  b.writeln('  static const double minTarget = ${_px(d['ctl-lg']!)};');
+  b.writeln('  static const double minTarget = ${_px(_need(d, 'ctl-lg'))};');
   b.writeln('}');
   b.writeln();
 }
@@ -1482,20 +1536,22 @@ void _emitLayout(StringBuffer b, Map<String, String> d) {
     "/// pageW - 2 * CloudySpace.s8, the column minus the page's gutter.",
   );
   b.writeln('abstract final class CloudyLayout {');
-  b.writeln('  static const double pageW = ${_px(d['page-w']!)};');
+  b.writeln('  static const double pageW = ${_px(_need(d, 'page-w'))};');
   b.writeln('}');
   b.writeln();
 }
 
 void _emitMotion(StringBuffer b, Map<String, String> d) {
-  final tint = double.parse(d['dur-tint']!.replaceAll('ms', '').trim());
-  final near = double.parse(d['dur-near']!.replaceAll('ms', '').trim());
-  final far = double.parse(d['dur-far']!.replaceAll('ms', '').trim());
-  final cross = double.parse(d['dur-cross']!.replaceAll('ms', '').trim());
-  final slide = double.parse(d['dur-slide']!.replaceAll('ms', '').trim());
-  final stagger = double.parse(d['stagger']!.replaceAll('ms', '').trim());
-  final press = double.parse(d['press-dur']!.replaceAll('ms', '').trim());
-  final (pressXs, pressYs) = _parseLinear(d['press-spring']!);
+  double ms(String name) =>
+      double.parse(_need(d, name).replaceAll('ms', '').trim());
+  final tint = ms('dur-tint');
+  final near = ms('dur-near');
+  final far = ms('dur-far');
+  final cross = ms('dur-cross');
+  final slide = ms('dur-slide');
+  final stagger = ms('stagger');
+  final press = ms('press-dur');
+  final (pressXs, pressYs) = _parseLinear(_need(d, 'press-spring'));
   b.writeln(
     '/// Motion. Durations and easing port 1:1 from the CSS. Duration follows',
   );
@@ -1533,10 +1589,10 @@ void _emitMotion(StringBuffer b, Map<String, String> d) {
   );
   b.writeln();
   b.writeln(
-    '  static const Cubic standard = ${_cubic(d['ease']!)}; // state changes, exits',
+    '  static const Cubic standard = ${_cubic(_need(d, 'ease'))}; // state changes, exits',
   );
   b.writeln(
-    '  static const Cubic easeOut = ${_cubic(d['ease-out']!)}; // entrances, arrivals',
+    '  static const Cubic easeOut = ${_cubic(_need(d, 'ease-out'))}; // entrances, arrivals',
   );
   b.writeln(
     '  static const Cubic slideCurve = Cubic(0, 0.85, 0.35, 1); // the inks',
@@ -1599,8 +1655,8 @@ void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   );
   b.writeln('/// under a dim, so it lifts to 0.9; dark keeps 0.7.');
   b.writeln('abstract final class CloudyIconDim {');
-  b.writeln('  static const double dimDark = ${dim(d['icon-dim']!)};');
-  b.writeln('  static const double dimLight = ${dim(l['icon-dim']!)};');
+  b.writeln('  static const double dimDark = ${dim(_need(d, 'icon-dim'))};');
+  b.writeln('  static const double dimLight = ${dim(_need(l, 'icon-dim'))};');
   b.writeln(
     "  // A glass surface's dim, both themes: components.css's glass block lifts",
   );
@@ -1612,9 +1668,9 @@ void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
 
 void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   double lv(Map<String, String> m, String name) =>
-      _parseOklch(name, m[name]!).l;
+      _parseOklch(name, _need(m, name)).l;
   double cv(Map<String, String> m, String name) =>
-      _parseOklch(name, m[name]!).c;
+      _parseOklch(name, _need(m, name)).c;
   b.writeln(
     '/// oklch -> sRGB with a per-channel clip, the conversion the generator',
   );
@@ -1864,14 +1920,14 @@ void _emitCat(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('/// Dark (Mocha) categorical palette.');
   b.writeln('const CloudyCat cloudyCatDark = CloudyCat(');
   for (final f in _catFields) {
-    b.writeln('  $f: ${_colorExpr('cat-$f', d['cat-$f']!)},');
+    b.writeln('  $f: ${_colorExpr('cat-$f', _need(d, 'cat-$f'))},');
   }
   b.writeln(');');
   b.writeln();
   b.writeln('/// Light (Latte) categorical palette.');
   b.writeln('const CloudyCat cloudyCatLight = CloudyCat(');
   for (final f in _catFields) {
-    b.writeln('  $f: ${_colorExpr('cat-$f', l['cat-$f']!)},');
+    b.writeln('  $f: ${_colorExpr('cat-$f', _need(l, 'cat-$f'))},');
   }
   b.writeln(');');
   b.writeln();
@@ -1897,19 +1953,16 @@ const _blendModes = <String, String>{
   'luminosity': 'luminosity',
 };
 
-void _emitCursor(StringBuffer b, Map<String, String> d, Map<String, String> l) {
-  // The light block overrides :root, so a token it leaves out keeps the dark
-  // value, as the cascade resolves it.
-  String value(Map<String, String> theme, String name) {
-    final v = theme[name] ?? d[name];
-    if (v == null) {
-      throw FormatException('cursor.css declares no --$name');
-    }
-    return v;
-  }
-
+/// Emits `CloudyCursor` and its two instances. A token [lightBlock] leaves
+/// out keeps its [d] (`:root`) value, as the cascade computes it.
+void emitCursor(
+  StringBuffer b,
+  Map<String, String> d,
+  Map<String, String> lightBlock,
+) {
+  final l = {...d, ...lightBlock};
   String peak(Map<String, String> theme) {
-    final raw = value(theme, 'cursor-halo-peak');
+    final raw = _need(theme, 'cursor-halo-peak');
     final v = double.tryParse(raw);
     if (v == null || v < 0 || v > 1) {
       throw FormatException('--cursor-halo-peak is not an opacity: $raw');
@@ -1918,7 +1971,7 @@ void _emitCursor(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   }
 
   String blend(Map<String, String> theme) {
-    final raw = value(theme, 'cursor-halo-blend');
+    final raw = _need(theme, 'cursor-halo-blend');
     final mode = _blendModes[raw];
     if (mode == null) {
       throw FormatException('--cursor-halo-blend is not a blend mode: $raw');
@@ -1930,10 +1983,10 @@ void _emitCursor(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     b.writeln(doc);
     b.writeln('const CloudyCursor $name = CloudyCursor(');
     b.writeln(
-      '  comet: ${_colorExpr('cursor-comet', value(theme, 'cursor-comet'))},',
+      '  comet: ${_colorExpr('cursor-comet', _need(theme, 'cursor-comet'))},',
     );
     b.writeln(
-      '  haloInk: ${_colorExpr('cursor-halo-ink', value(theme, 'cursor-halo-ink'))},',
+      '  haloInk: ${_colorExpr('cursor-halo-ink', _need(theme, 'cursor-halo-ink'))},',
     );
     b.writeln('  haloPeak: ${peak(theme)},');
     b.writeln('  haloBlend: ${blend(theme)},');
@@ -1942,7 +1995,7 @@ void _emitCursor(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   }
 
   b.writeln(
-    "/// The pointer trail's tokens (cursor.css `--cursor-*`): the comet's",
+    "/// The pointer trail's tokens (cursor-v1.css `--cursor-*`): the comet's",
   );
   b.writeln(
     "/// stroke, and the halo's ink, its peak opacity and the blend it lays",
