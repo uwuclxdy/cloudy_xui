@@ -2,7 +2,6 @@
 // many flips land before the next frame, frames paused or not, and a reader
 // nothing else rebuilds included.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

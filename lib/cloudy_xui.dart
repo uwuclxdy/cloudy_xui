@@ -58,6 +58,8 @@ export 'src/plugin.dart' show CloudyXuiPlugin;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;
 export 'src/popover.dart' show CloudyPopover;
 export 'src/progress.dart' show CloudyProgress;
+export 'src/reduce_motion.dart'
+    show cloudyMaybeReduceMotion, cloudyReduceMotion;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/scaffold.dart' show CloudyScaffold;
 export 'src/segmented.dart' show CloudySegmented;

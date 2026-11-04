@@ -179,6 +179,46 @@ void main() {
     });
   });
 
+  group("an app's own motion reads the package's answer", () {
+    Future<(bool, bool)> read(
+      WidgetTester tester, {
+      bool disableAnimations = false,
+    }) async {
+      late bool reduce;
+      late bool maybe;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: disableAnimations),
+          child: Builder(
+            builder: (context) {
+              reduce = cloudyReduceMotion(context);
+              maybe = cloudyMaybeReduceMotion(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      return (reduce, maybe);
+    }
+
+    testWidgets('both read false with neither flag set', (tester) async {
+      _reduceMotion(tester, on: false);
+      expect(await read(tester), (false, false));
+    });
+
+    testWidgets("both read MediaQuery's disable-animations flag", (
+      tester,
+    ) async {
+      _reduceMotion(tester, on: false);
+      expect(await read(tester, disableAnimations: true), (true, true));
+    });
+
+    testWidgets('both read iOS Reduce Motion', (tester) async {
+      _reduceMotion(tester, on: true);
+      expect(await read(tester), (true, true));
+    });
+  });
+
   group('one reader of the animation flag', () {
     test('the scan flags a direct read and passes a comment', () {
       expect(
