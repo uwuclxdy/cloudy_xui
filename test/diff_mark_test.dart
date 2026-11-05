@@ -1,8 +1,12 @@
 // CloudyDiffMark pins: the 22 percent add/remove tint, the 2px radius, the
-// 0/1 padding, and the mono code text (colour inherited, never tinted).
+// 0/1 padding, the mono code text (colour inherited, never tinted), and the
+// painted text clearing 4.5:1 on its tint over every ground it sits on (well,
+// bg, surface-1 by the declared colours; surface-2 and surface-3 as painted).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/contrast.dart';
 
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
@@ -82,4 +86,41 @@ void main() {
       }
     }
   });
+
+  // A mark inside a hovered table row or a raised panel sits on surface-2 or
+  // surface-3: the painted text clears 4.5:1 on the painted tint there too.
+  for (final (brightness, p) in [
+    (Brightness.dark, cloudyMocha),
+    (Brightness.light, cloudyLatte),
+  ]) {
+    for (final variant in CloudyDiffVariant.values) {
+      testWidgets('${brightness.name} ${variant.name}: the painted text clears '
+          '4.5:1 on its tint over surface-2 and surface-3', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(brightness: brightness),
+            home: Center(
+              child: CloudyDiffMark(text: '+ timeout = 60s', variant: variant),
+            ),
+          ),
+        );
+        for (final (name, ground) in [
+          ('surface2', p.surface2),
+          ('surface3', p.surface3),
+        ]) {
+          final texts = paintedTexts(
+            tester,
+            find.byType(CloudyDiffMark),
+            ground,
+          );
+          expect(texts, hasLength(1), reason: name);
+          expect(
+            texts.single.ratio,
+            greaterThanOrEqualTo(4.5),
+            reason: 'text on the tint over $name',
+          );
+        }
+      });
+    }
+  }
 }
