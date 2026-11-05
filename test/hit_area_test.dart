@@ -42,6 +42,41 @@ void main() {
     children: [box('A'), const SizedBox(width: 8), box('B')],
   );
 
+  /// A sliver holding A 20px from its left and [top] px from its top, as tall
+  /// as A plus [top].
+  Widget sliverA({double top = 0}) => SliverToBoxAdapter(
+    child: Padding(
+      padding: EdgeInsets.only(left: 20, top: top),
+      child: Align(alignment: Alignment.topLeft, child: box('A')),
+    ),
+  );
+
+  /// A sliver of a plain [height]px box keyed [key], which takes no tap.
+  Widget fillSliver(String key, {double height = 200}) => SliverToBoxAdapter(
+    child: ColoredBox(
+      key: ValueKey(key),
+      color: const Color(0xFF000000),
+      child: SizedBox(height: height),
+    ),
+  );
+
+  /// A 200x300 scroll view of [slivers].
+  Widget scroll(
+    List<Widget> slivers, {
+    SliverPaintOrder paintOrder = SliverPaintOrder.firstIsTop,
+    bool reverse = false,
+    ScrollController? controller,
+  }) => SizedBox(
+    width: 200,
+    height: 300,
+    child: CustomScrollView(
+      controller: controller,
+      paintOrder: paintOrder,
+      reverse: reverse,
+      slivers: slivers,
+    ),
+  );
+
   Future<void> tapExpect(
     WidgetTester tester,
     Offset point,
@@ -273,6 +308,273 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('in a scroll view a ring reaches over a later sliver, which '
+      'paints under the one before it', (tester) async {
+    // A viewport paints its slivers last to first
+    // (`SliverPaintOrder.firstIsTop`, the default), so the second sliver's box
+    // is painted before (under) the first one's control.
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        SizedBox(
+          width: 200,
+          height: 300,
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 20, top: 20),
+                  child: Align(alignment: Alignment.topLeft, child: box('A')),
+                ),
+              ),
+              const SliverToBoxAdapter(
+                child: ColoredBox(
+                  key: ValueKey('below'),
+                  color: Color(0xFF000000),
+                  child: SizedBox(height: 200),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final below = Offset(rect.center.dx, rect.bottom + 1);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('below'))).contains(below),
+      isTrue,
+    );
+    await tapExpect(tester, below, {'A': 1});
+  });
+
+  testWidgets('in a main-axis sliver group a ring reaches over a later '
+      'sliver, which paints under the one before it', (tester) async {
+    // The group paints its last sliver first, so the second sliver's box is
+    // painted before (under) the first one's control.
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        SizedBox(
+          width: 200,
+          height: 300,
+          child: CustomScrollView(
+            slivers: [
+              SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 20, top: 20),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: box('A'),
+                      ),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(
+                    child: ColoredBox(
+                      key: ValueKey('below'),
+                      color: Color(0xFF000000),
+                      child: SizedBox(height: 200),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final below = Offset(rect.center.dx, rect.bottom + 1);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('below'))).contains(below),
+      isTrue,
+    );
+    await tapExpect(tester, below, {'A': 1});
+  });
+
+  /// Taps [point], which must lie on the box keyed [cover], expecting [taps].
+  Future<void> tapOver(
+    WidgetTester tester,
+    String cover,
+    Offset point,
+    Map<String, int> expected,
+  ) async {
+    expect(
+      tester.getRect(find.byKey(ValueKey(cover))).contains(point),
+      isTrue,
+      reason: '$point on $cover',
+    );
+    await tapExpect(tester, point, expected);
+  }
+
+  testWidgets('in a scroll view a ring never reaches under an earlier sliver, '
+      'which paints over the one after it', (tester) async {
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        scroll([fillSliver('above', height: 100), sliverA(), fillSliver('x')]),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapOver(tester, 'above', Offset(rect.center.dx, rect.top - 1), {});
+  });
+
+  testWidgets('under SliverPaintOrder.lastIsTop a ring never reaches under a '
+      'later sliver, and reaches over an earlier one', (tester) async {
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        scroll([
+          fillSliver('above', height: 100),
+          sliverA(),
+          fillSliver('below'),
+        ], paintOrder: SliverPaintOrder.lastIsTop),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapOver(tester, 'below', Offset(rect.center.dx, rect.bottom + 1), {});
+    await tapOver(tester, 'above', Offset(rect.center.dx, rect.top - 1), {
+      'A': 1,
+    });
+  });
+
+  for (final appBar in [false, true]) {
+    testWidgets('a ring never reaches under a pinned '
+        '${appBar ? 'SliverAppBar' : 'SliverPersistentHeader'} over it', (
+      tester,
+    ) async {
+      // Scrolled so A's top sits 1px below the 56px header's bottom edge.
+      final controller = ScrollController(initialScrollOffset: 99);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        routedApp(
+          TargetPlatform.android,
+          scroll(controller: controller, [
+            if (appBar)
+              const SliverAppBar(
+                pinned: true,
+                flexibleSpace: SizedBox.expand(key: ValueKey('header')),
+              )
+            else
+              SliverPersistentHeader(pinned: true, delegate: _Header()),
+            fillSliver('gap', height: 100),
+            sliverA(),
+            fillSliver('rest', height: 1000),
+          ]),
+        ),
+      );
+      final rect = tester.getRect(a);
+      await tapOver(
+        tester,
+        'header',
+        Offset(rect.center.dx, rect.top - 1.5),
+        {},
+      );
+    });
+  }
+
+  testWidgets('in a nested main-axis sliver group a ring never reaches under '
+      'an earlier sliver of the outer group', (tester) async {
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        scroll([
+          SliverMainAxisGroup(
+            slivers: [
+              fillSliver('above', height: 100),
+              SliverMainAxisGroup(slivers: [sliverA()]),
+              fillSliver('below'),
+            ],
+          ),
+        ]),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapOver(tester, 'above', Offset(rect.center.dx, rect.top - 1), {});
+    await tapOver(tester, 'below', Offset(rect.center.dx, rect.bottom + 1), {
+      'A': 1,
+    });
+  });
+
+  testWidgets('in a reversed scroll view a ring reaches past the visual top '
+      "of a control flush with its sliver's edge", (tester) async {
+    // Reversed, a sliver's visual top is its main-axis far end, which its own
+    // hit test leaves out; the later sliver above paints under A.
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        scroll(reverse: true, [sliverA(), fillSliver('later')]),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapOver(tester, 'later', Offset(rect.center.dx, rect.top - 1), {
+      'A': 1,
+    });
+  });
+
+  testWidgets('in a reversed horizontal scroll view a ring reaches past the '
+      "visual left of a control flush with its sliver's edge", (tester) async {
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        SizedBox(
+          width: 300,
+          height: 200,
+          child: CustomScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: Align(alignment: Alignment.topLeft, child: box('A')),
+                ),
+              ),
+              const SliverToBoxAdapter(
+                child: ColoredBox(
+                  key: ValueKey('later'),
+                  color: Color(0xFF000000),
+                  child: SizedBox(width: 200),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    await tapOver(tester, 'later', Offset(rect.left - 1, rect.center.dy), {
+      'A': 1,
+    });
+  });
+
+  testWidgets('a box under 1px on an axis still takes a ring tap', (
+    tester,
+  ) async {
+    // One frame of a size reveal can hold a control thinner than the routed
+    // point's inset from both edges.
+    for (final extent in [0.6, 0.4]) {
+      await tester.pumpWidget(
+        routedApp(
+          TargetPlatform.android,
+          CloudyHitArea(
+            child: GestureDetector(
+              key: const ValueKey('A'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tap('A'),
+              child: SizedBox(width: extent, height: 44),
+            ),
+          ),
+        ),
+      );
+      final rect = tester.getRect(a);
+      expect(rect.width, moreOrLessEquals(extent));
+      await tapExpect(tester, Offset(rect.left - 10, rect.center.dy), {'A': 1});
+    }
+  });
+
   testWidgets('iOS, macOS and an app without the router: the box is the '
       'target', (tester) async {
     final handle = tester.ensureSemantics();
@@ -320,4 +622,24 @@ void main() {
     final left = tester.getRect(a);
     await tapExpect(tester, Offset(left.center.dx, left.top - 1), {'A': 1});
   });
+}
+
+/// A 56px pinned header box keyed `header`, which takes no tap.
+class _Header extends SliverPersistentHeaderDelegate {
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      const ColoredBox(
+        key: ValueKey('header'),
+        color: Color(0xFF000000),
+        child: SizedBox.expand(),
+      );
+
+  @override
+  double get maxExtent => 56;
+
+  @override
+  double get minExtent => 56;
+
+  @override
+  bool shouldRebuild(_Header oldDelegate) => false;
 }

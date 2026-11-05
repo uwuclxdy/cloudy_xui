@@ -101,13 +101,17 @@ class RenderCloudyHitArea extends RenderProxyBox {
   bool get _grows =>
       hasSize && (size.width < _minSize.width || size.height < _minSize.height);
 
-  // `Size.contains` excludes the far edge, so a point on it routes this far in.
+  // A routed point sits this far inside both edges: `Size.contains` excludes
+  // a box's far edge, and a sliver's hit test its main-axis far end, which a
+  // reversed viewport draws at the box's near edge.
   static const double _edgeInset = 0.5;
 
-  Offset _nearestInside(Offset point) => Offset(
-    clampDouble(point.dx, 0, math.max(0, size.width - _edgeInset)),
-    clampDouble(point.dy, 0, math.max(0, size.height - _edgeInset)),
-  );
+  Offset _nearestInside(Offset point) =>
+      Offset(_inside(point.dx, size.width), _inside(point.dy, size.height));
+
+  static double _inside(double at, double extent) => extent < 2 * _edgeInset
+      ? extent / 2
+      : clampDouble(at, _edgeInset, extent - _edgeInset);
 
   // A routed tap reaches the leaf under the nearest point of the box (a
   // segment, the slider track), and its events keep their true position.
@@ -119,7 +123,10 @@ class RenderCloudyHitArea extends RenderProxyBox {
     return true;
   }
 
-  // The ring is the target only where a router makes it one.
+  // The ring is the target only where a router makes it one. It stays the
+  // rect even where a tap in a side's band goes elsewhere or nowhere (a
+  // neighbour's own box or nearer ring, something painted over), so there the
+  // rect overstates the reach by up to that band's depth.
   @override
   Rect get semanticBounds => _router != null && _grows ? _ring : _box;
 
@@ -311,8 +318,13 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
 /// The root layer that makes every Android [CloudyHitArea] ring real. A tap
 /// that lands on no control goes to the control whose ring holds it, nearest
 /// first; a tap on a control's own box always stays that control's, and a
-/// ring never reaches past anything painted over it. `CloudyThemeBuilder`
-/// installs it; an app that builds its theme another way adds it once:
+/// ring never reaches past anything painted over it, as far as the router
+/// can tell paint order. It reads that order from child order everywhere but
+/// a viewport and a main-axis sliver group, so a parent that paints in
+/// another order than it holds its children (a `Flow`, Material's input
+/// decorator and chip) can let a ring reach past what it paints over.
+/// `CloudyThemeBuilder` installs it; an app that builds its theme another way
+/// adds it once:
 ///
 /// ```dart
 /// MaterialApp(builder: (context, child) => CloudyHitAreaRouter(child: child!))
@@ -398,21 +410,36 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
     return true;
   }
 
-  // Whether [first] paints before [second] among [parent]'s children (a
-  // stack's, a row's, the overlay's routes: child order is paint order), so
+  // Whether [first] paints before [second] among [parent]'s children, so
   // [second] sits over it.
   static bool _paintsFirst(
     RenderObject parent,
     RenderObject first,
     RenderObject second,
   ) {
-    var seenFirst = false;
-    var firstBeforeSecond = false;
-    parent.visitChildren((child) {
-      if (identical(child, first)) seenFirst = true;
-      if (identical(child, second)) firstBeforeSecond = seenFirst;
-    });
-    return firstBeforeSecond;
+    for (final child in _inPaintOrder(parent)) {
+      if (identical(child, first)) return true;
+      if (identical(child, second)) return false;
+    }
+    return false;
+  }
+
+  // A viewport and a main-axis sliver group paint in another order than they
+  // hold their children; every other parent reads as child order. That is
+  // wrong for a `Flow` (its delegate's order) and for Material's slotted
+  // boxes (the input decorator, the chip), none with an API to ask.
+  static Iterable<RenderObject> _inPaintOrder(RenderObject parent) {
+    if (parent is RenderViewportBase) {
+      // Protected, yet the only API that lists a viewport's slivers in paint
+      // order (reverse by default).
+      // ignore: invalid_use_of_protected_member
+      return parent.childrenInPaintOrder;
+    }
+    final children = <RenderObject>[];
+    parent.visitChildren(children.add);
+    // A main-axis sliver group paints its last sliver first and names that
+    // order through no API.
+    return parent is RenderSliverMainAxisGroup ? children.reversed : children;
   }
 
   // A tap on the box's nearest point would reach the area itself: nothing
