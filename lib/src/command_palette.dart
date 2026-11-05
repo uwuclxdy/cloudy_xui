@@ -77,7 +77,12 @@ class CloudyPaletteGroup {
 /// ```dart
 /// CloudyCommandPalette(
 ///   open: open,
-///   onOpenChanged: (value) => setState(() => open = value),
+///   // an open starts from an empty query, as the web's palette does;
+///   // an app opening it from its own control clears the query there too
+///   onOpenChanged: (value) => setState(() {
+///     open = value;
+///     if (value) query = '';
+///   }),
 ///   query: query,
 ///   onQueryChanged: (value) => setState(() => query = value),
 ///   placeholder: 'Search commands',
