@@ -1,7 +1,9 @@
 // CloudyCodeBlock pins: the well label strip (11px mono 500 text4, file name
 // left and language right), the well pre (12px mono text2), and the 24px copy
 // button that stays hidden until hover, copies through the callback and swaps
-// the sprite's i-copy for its i-check on the check-pop keyframe.
+// the sprite's i-copy for its i-check on the check-pop keyframe. Its glyph
+// rests on text-3 and paints text with the surface-2 fill under keyboard
+// focus (`:focus-visible`), never under a touch focus.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -182,6 +184,77 @@ void main() {
     );
     final deco = container.decoration! as BoxDecoration;
     expect(deco.color, cloudyMocha.surface2.withValues(alpha: 0.8));
+  });
+
+  testWidgets('keyboard focus paints the copy glyph text, text-3 at rest', (
+    tester,
+  ) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    Color? glyph() => IconTheme.of(
+      tester.element(
+        find.descendant(
+          of: find.byKey(const ValueKey('cloudyCodeCopy')),
+          matching: find.byType(CloudyIcon),
+        ),
+      ),
+    ).color;
+    // `.code-copy` rests on `--text-3`; `.code-copy:focus-visible` paints
+    // `--text`.
+    expect(glyph(), cloudyMocha.text3);
+    final focus = tester.widget<Focus>(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(Focus),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    expect(glyph(), cloudyMocha.text);
+  });
+
+  testWidgets('focus in touch highlight mode keeps the copy glyph text-3', (
+    tester,
+  ) async {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTouch;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    final focus = tester.widget<Focus>(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(Focus),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    expect(focus.focusNode!.hasFocus, isTrue);
+    expect(FocusManager.instance.highlightMode, FocusHighlightMode.touch);
+    // `:focus-visible` never matches a touch focus: the glyph keeps
+    // `--text-3`.
+    expect(
+      IconTheme.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(const ValueKey('cloudyCodeCopy')),
+            matching: find.byType(CloudyIcon),
+          ),
+        ),
+      ).color,
+      cloudyMocha.text3,
+    );
   });
 
   testWidgets('the copy button says Copied for the 1200ms hold', (
