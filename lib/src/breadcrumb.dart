@@ -5,10 +5,13 @@
 // hover, and between each pair the family draws the `›` glyph on text-4, out
 // of the semantics tree (the web's `.breadcrumb-sep::before { content: '\203A'
 // / '' }`). The coarse block floors every item at 44 and centres its label.
+// The trail is the web's `<nav class="breadcrumb" aria-label="Breadcrumb">`:
+// one navigation landmark, each crumb its own node under it.
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
 /// A breadcrumb item's colour: `.breadcrumb-item` text-3, `:hover` text,
@@ -35,13 +38,24 @@ class CloudyBreadcrumb extends StatefulWidget {
     required this.items,
     required this.onSelected,
     super.key,
-  }) : assert(items.length > 0, 'CloudyBreadcrumb: items is empty');
+    this.semanticLabel = 'Breadcrumb',
+  }) : assert(items.length > 0, 'CloudyBreadcrumb: items is empty'),
+       assert(
+         semanticLabel.length > 0,
+         'CloudyBreadcrumb: semanticLabel names the landmark and is never '
+         'empty',
+       );
 
   /// The trail, outermost first; the last is the current page.
   final List<String> items;
 
   /// Invoked with the index of an earlier item on a tap, Enter, or Space.
   final ValueChanged<int> onSelected;
+
+  /// The trail's accessible name: the web's `aria-label` on its `<nav>`
+  /// landmark. Never empty: a page holding a second navigation landmark
+  /// needs every one named.
+  final String semanticLabel;
 
   @override
   State<CloudyBreadcrumb> createState() => _CloudyBreadcrumbState();
@@ -93,60 +107,68 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
         ? CloudyControls.minTarget
         : line;
     final last = widget.items.length - 1;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: CloudySpace.s2,
-      children: [
-        for (var i = 0; i <= last; i++) ...[
-          if (i > 0)
-            // The separator's own line box, the 18.6px the web's `::before`
-            // lays out, whatever line a face rounds its glyph to.
-            SizedBox(
-              height: line,
-              child: ExcludeSemantics(
-                child: Text('›', style: _style.copyWith(color: p.text4)),
+    // The trail is a navigation landmark; each crumb keeps its own node, so
+    // no crumb's name merges into the landmark's.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.navigation,
+      label: widget.semanticLabel,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: CloudySpace.s2,
+        children: [
+          for (var i = 0; i <= last; i++) ...[
+            if (i > 0)
+              // The separator's own line box, the 18.6px the web's `::before`
+              // lays out, whatever line a face rounds its glyph to.
+              SizedBox(
+                height: line,
+                child: ExcludeSemantics(
+                  child: Text('›', style: _style.copyWith(color: p.text4)),
+                ),
               ),
-            ),
-          if (i == last)
-            // `.breadcrumb-item.current { cursor: default }`.
-            MouseRegion(
-              cursor: SystemMouseCursors.basic,
-              child: _box(i, height, color: p.text),
-            )
-          else
-            CloudyPress(
-              onPressed: () => widget.onSelected(i),
-              focusNode: _focusNodes[i],
-              // No jelly press: the web's press block names `.btn` and
-              // `.tab-box`.
-              squash: false,
-              button: false,
-              link: true,
-              semanticLabel: widget.items[i],
-              builder:
-                  (
-                    context, {
-                    required hovered,
-                    required pressed,
-                    required focused,
-                  }) => cloudyFocusRing(
-                    focused: focused,
-                    accent: p.accent,
-                    radius: 0,
-                    keyline: p.bg,
-                    child: _box(
-                      i,
-                      height,
-                      color: cloudyBreadcrumbItemColor(
-                        p,
-                        current: false,
-                        hovered: hovered,
+            if (i == last)
+              // `.breadcrumb-item.current { cursor: default }`.
+              MouseRegion(
+                cursor: SystemMouseCursors.basic,
+                child: _box(i, height, color: p.text),
+              )
+            else
+              CloudyPress(
+                onPressed: () => widget.onSelected(i),
+                focusNode: _focusNodes[i],
+                // No jelly press: the web's press block names `.btn` and
+                // `.tab-box`.
+                squash: false,
+                button: false,
+                link: true,
+                semanticLabel: widget.items[i],
+                builder:
+                    (
+                      context, {
+                      required hovered,
+                      required pressed,
+                      required focused,
+                    }) => cloudyFocusRing(
+                      focused: focused,
+                      accent: p.accent,
+                      radius: 0,
+                      keyline: p.bg,
+                      child: _box(
+                        i,
+                        height,
+                        color: cloudyBreadcrumbItemColor(
+                          p,
+                          current: false,
+                          hovered: hovered,
+                        ),
                       ),
                     ),
-                  ),
-            ),
+              ),
+          ],
         ],
-      ],
+      ),
     );
   }
 

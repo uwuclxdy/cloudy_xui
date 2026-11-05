@@ -1,4 +1,6 @@
-// CloudyBreadcrumb behaviour pins: link semantics with the separators out of
+// CloudyBreadcrumb behaviour pins: the trail as a navigation landmark named
+// `Breadcrumb` (an app's own name, never empty) with each crumb its own node
+// in traversal order, link semantics with the separators out of
 // the tree, the trail's geometry (fine, coarse, text scale), the drawn `›`
 // separator, the item colours and their hover, activation, the focus ring and
 // the Android hit ring. Every expected number is the web's (components.css
@@ -7,7 +9,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,6 +61,60 @@ void main() {
     expect(find.bySemanticsLabel('Deployments'), findsOneWidget);
     expect(find.bySemanticsLabel('›'), findsNothing);
     handle.dispose();
+  });
+
+  testWidgets('the trail is a navigation landmark named Breadcrumb, each '
+      'crumb its own node under it', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(_sample()));
+    // rhythm.md: `<nav class="breadcrumb" aria-label="Breadcrumb">`.
+    final nav = tester.getSemantics(find.byType(CloudyBreadcrumb));
+    expect(nav.role, SemanticsRole.navigation);
+    expect(nav.label, 'Breadcrumb');
+    expect(nav.childrenCount, _trail.length);
+    // A screen reader meets the landmark, then each crumb by its own name:
+    // nothing merges into the landmark's label or a neighbour's.
+    final order = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        if (node.label.isNotEmpty) node.label,
+    ];
+    expect(order, ['Breadcrumb', ..._trail]);
+    handle.dispose();
+  });
+
+  testWidgets('an app names the landmark in its own language', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        CloudyBreadcrumb(
+          items: _trail,
+          onSelected: (_) {},
+          semanticLabel: 'Fil d’Ariane',
+        ),
+      ),
+    );
+    final nav = tester.getSemantics(find.byType(CloudyBreadcrumb));
+    expect(nav.role, SemanticsRole.navigation);
+    expect(nav.label, 'Fil d’Ariane');
+    handle.dispose();
+  });
+
+  testWidgets('an empty landmark name asserts', (tester) async {
+    expect(
+      () => CloudyBreadcrumb(
+        items: _trail,
+        onSelected: (_) {},
+        semanticLabel: '',
+      ),
+      throwsA(
+        isA<AssertionError>().having(
+          (e) => e.message,
+          'message',
+          'CloudyBreadcrumb: semanticLabel names the landmark and is never '
+              'empty',
+        ),
+      ),
+    );
   });
 
   testWidgets('the trail is 18.6 tall on a fine pointer, items 8px off a '
