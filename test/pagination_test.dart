@@ -5,7 +5,8 @@
 // Chrome lays it out, 44 x 44 coarse, 8px apart), the current page on the
 // outlined-primary pair with its selected state, prev and next disabled at
 // the ends and never hidden, and the strip scrolling inside itself when the
-// row is too narrow, the count line above it.
+// row is too narrow, the count line above it, so only the count line bounds
+// the min intrinsic width.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -280,6 +281,19 @@ void main() {
         tester.getRect(_body(_page(20))).right,
         lessThanOrEqualTo(wrap.right + 0.01),
       );
+    });
+
+    testWidgets('the min intrinsic width is the count line alone: the strip '
+        'scrolls at any width', (tester) async {
+      await tester.pumpWidget(_app(_pager()));
+      final row = tester.renderObject<RenderBox>(find.byType(CloudyPagination));
+      final count = tester.renderObject<RenderBox>(_count);
+      // Prev, three pages and next, 36 apiece and 8px apart.
+      const strip = 5 * 36.0 + 4 * 8;
+      expect(tester.getSize(_strip).width, strip);
+      final countMin = count.getMinIntrinsicWidth(double.infinity);
+      expect(countMin, lessThan(strip));
+      expect(row.getMinIntrinsicWidth(double.infinity), countMin);
     });
   });
 }

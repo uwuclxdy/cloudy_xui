@@ -302,11 +302,12 @@ class _RenderPagerRow extends RenderBox
   RenderBox get _count => firstChild!;
   RenderBox get _strip => lastChild!;
 
+  // The strip scrolls inside whatever width the row hands it (performLayout
+  // takes any width under its natural one), so only the count line's
+  // longest word bounds how narrow the pager can go.
   @override
-  double computeMinIntrinsicWidth(double height) => math.max(
-    _count.getMinIntrinsicWidth(height),
-    _strip.getMinIntrinsicWidth(height),
-  );
+  double computeMinIntrinsicWidth(double height) =>
+      _count.getMinIntrinsicWidth(height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
