@@ -396,6 +396,33 @@ void main() {
       expect(_fieldFocused(tester), isTrue);
     });
 
+    // The field's select-all default reads the platform override, never the
+    // theme's, so the variant sets it; the theme follows it by default.
+    testWidgets(
+      'a kept query opens with the caret at its end, no selection, on '
+      'desktop too',
+      (tester) async {
+        await tester.pumpWidget(_app(_Harness(log: _sink(), query: 'logs')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open palette'));
+        await tester.pumpAndSettle();
+        expect(_fieldFocused(tester), isTrue);
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .controller
+              .selection,
+          const TextSelection.collapsed(offset: 4),
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.android,
+      }),
+    );
+
     testWidgets('arrows walk and wrap, Home and End jump, focus stays', (
       tester,
     ) async {
