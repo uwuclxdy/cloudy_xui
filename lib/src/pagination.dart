@@ -42,7 +42,12 @@ class CloudyPagination extends StatelessWidget {
     super.key,
     this.semanticLabel,
   }) : assert(pageSize > 0, 'CloudyPagination: pageSize is at least 1'),
-       assert(total >= 0, 'CloudyPagination: total is never negative');
+       assert(total >= 0, 'CloudyPagination: total is never negative'),
+       assert(
+         semanticLabel == null || semanticLabel.length > 0,
+         'CloudyPagination: semanticLabel names the landmark and is never '
+         'empty',
+       );
 
   /// The current page, 1-based like the web's `data-page`.
   final int page;
@@ -59,7 +64,8 @@ class CloudyPagination extends StatelessWidget {
   /// Reports the page a button asks for.
   final ValueChanged<int> onPageChanged;
 
-  /// The pager's accessible name (the web's `aria-label` on the nav).
+  /// The pager's accessible name (the web's `aria-label` on the nav), which
+  /// makes it a navigation landmark; null, no landmark. Never empty.
   final String? semanticLabel;
 
   /// Every page, at least one so an empty table still shows its page.
@@ -145,9 +151,17 @@ class CloudyPagination extends StatelessWidget {
       ],
     );
     final label = semanticLabel;
+    // The web's `<nav class="pagination" aria-label>`: a navigation landmark
+    // whose name is the label alone, the count line its own node under it.
     return label == null
         ? row
-        : Semantics(container: true, label: label, child: row);
+        : Semantics(
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.navigation,
+            label: label,
+            child: row,
+          );
   }
 }
 

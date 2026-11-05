@@ -6,11 +6,14 @@
 // outlined-primary pair with its selected state, prev and next disabled at
 // the ends and never hidden, and the strip scrolling inside itself when the
 // row is too narrow, the count line above it, so only the count line bounds
-// the min intrinsic width.
+// the min intrinsic width. A labelled pager is the reference sheet's
+// `<nav class="pagination" aria-label>`: a navigation landmark named by the
+// label alone.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show SemanticsRole;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -245,6 +248,55 @@ void main() {
       });
     });
   }
+
+  testWidgets('a labelled pager is a navigation landmark named by the label '
+      'alone, the count line its own node', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        CloudyPagination(
+          page: 1,
+          pageSize: 5,
+          total: 12,
+          noun: 'services',
+          onPageChanged: (_) {},
+          semanticLabel: 'Services pagination',
+        ),
+      ),
+    );
+    // reference/index.html: `<nav class="pagination"
+    // aria-label="Services pagination">`.
+    final nav = tester.getSemantics(find.byType(CloudyPagination));
+    expect(nav.role, SemanticsRole.navigation);
+    expect(nav.label, 'Services pagination');
+    final order = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        if (node.label.isNotEmpty) node.label,
+    ];
+    expect(order.take(2), ['Services pagination', '1-5 of 12 services']);
+    handle.dispose();
+  });
+
+  testWidgets('an empty landmark name asserts', (tester) async {
+    expect(
+      () => CloudyPagination(
+        page: 1,
+        pageSize: 5,
+        total: 12,
+        noun: 'services',
+        onPageChanged: (_) {},
+        semanticLabel: '',
+      ),
+      throwsA(
+        isA<AssertionError>().having(
+          (e) => e.message,
+          'message',
+          'CloudyPagination: semanticLabel names the landmark and is never '
+              'empty',
+        ),
+      ),
+    );
+  });
 
   group('the row', () {
     testWidgets('wide: the count on the start edge, the strip on the end, '
