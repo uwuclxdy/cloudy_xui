@@ -27,7 +27,12 @@ import 'package:material_ui/material_ui.dart';
 /// function of that scrollable's offset alone, read when the sky paints, so it
 /// moves only when the page scrolls. The page's own content paints over it; a
 /// page keeps its ground transparent where the sky should show.
-class CloudySky extends StatelessWidget {
+///
+/// The sky reports one [FlutterError] the first time its [controller] has
+/// more than one scrollable attached, again each time it is handed another
+/// controller, and
+/// follows the first scrollable attached.
+class CloudySky extends StatefulWidget {
   /// Constructs a [CloudySky].
   // ignore: unnecessary_type_name_in_constructor
   const CloudySky({required this.controller, required this.child, super.key});
@@ -40,6 +45,37 @@ class CloudySky extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CloudySky> createState() => _CloudySkyState();
+}
+
+class _CloudySkyState extends State<CloudySky> {
+  bool _reported = false;
+
+  @override
+  void didUpdateWidget(covariant CloudySky oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) _reported = false;
+  }
+
+  void _reportShared(int positions) {
+    if (_reported) return;
+    _reported = true;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: FlutterError(
+          'CloudySky controller attached to $positions scrollables.\n'
+          "The sky's offset follows one scrollable: give the page's "
+          'scrollable its own ScrollController and pass that one to '
+          'CloudySky. Until then the sky follows the first scrollable '
+          'attached.',
+        ),
+        library: 'cloudy_xui',
+        context: ErrorDescription('while painting a CloudySky'),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) =>
       CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
 
@@ -49,13 +85,14 @@ class CloudySky extends StatelessWidget {
     return RepaintBoundary(
       child: CustomPaint(
         painter: _SkyPainter(
-          controller: controller,
+          controller: widget.controller,
           peak: p.skyPeak,
           mid: p.skyMid,
           ground: p.bg,
           drift: !cloudyReduceMotion(context),
+          onShared: _reportShared,
         ),
-        child: RepaintBoundary(child: child),
+        child: RepaintBoundary(child: widget.child),
       ),
     );
   }
@@ -70,6 +107,7 @@ class _SkyPainter extends CustomPainter {
     required this.mid,
     required this.ground,
     required this.drift,
+    required this.onShared,
   }) : super(repaint: controller);
 
   /// The `body::after` box height.
@@ -92,9 +130,15 @@ class _SkyPainter extends CustomPainter {
   /// Whether the sky drifts at [_speed]; off, it scrolls with the page.
   final bool drift;
 
+  /// Told how many scrollables share [controller] when more than one does.
+  final ValueChanged<int> onShared;
+
   double get _offset {
-    if (!controller.hasClients) return 0;
-    final position = controller.position;
+    final positions = controller.positions;
+    if (positions.isEmpty) return 0;
+    // `controller.position` throws while two scrollables share it.
+    if (positions.length > 1) onShared(positions.length);
+    final position = positions.first;
     return position.hasPixels ? position.pixels : 0;
   }
 

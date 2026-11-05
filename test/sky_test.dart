@@ -5,7 +5,9 @@
 // `animation-range: 0 3120px`), so its offset is a pure function of the page
 // scrollable's own offset; under reduced motion the web's gate leaves it
 // `position: absolute`, scrolling with the page at 1x. It paints behind the
-// page, and nothing moves it while nothing scrolls.
+// page, and nothing moves it while nothing scrolls. A controller shared by two
+// scrollables reports one FlutterError per controller the sky is handed, and
+// the sky follows the first scrollable attached.
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -166,6 +168,117 @@ void main() {
     for (var y = 680; y < _h; y++) {
       expect(_px(moved, 100, y), cloudyMocha.bg, reason: 'row $y');
     }
+  });
+
+  testWidgets('a controller two scrollables share reports one FlutterError '
+      'and the sky follows the first', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = previous);
+    ListView list() => ListView(
+      controller: controller,
+      children: const [SizedBox(height: 6000)],
+    );
+    await _pump(
+      tester,
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: _w,
+            height: _h,
+            child: CloudySky(
+              controller: controller,
+              child: Column(
+                children: [
+                  Expanded(child: list()),
+                  Expanded(child: list()),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final positions = controller.positions.toList();
+    positions.first.jumpTo(800);
+    positions.last.jumpTo(1200);
+    await tester.pump();
+    positions.first.jumpTo(400);
+    await tester.pump();
+    FlutterError.onError = previous;
+    expect(positions, hasLength(2));
+    // Three frames painted, one report.
+    expect(errors, hasLength(1));
+    final error = errors.single;
+    expect(error.library, 'cloudy_xui');
+    expect(error.context.toString(), 'while painting a CloudySky');
+    expect(
+      error.exception.toString(),
+      'CloudySky controller attached to 2 scrollables.\n'
+      "The sky's offset follows one scrollable: give the page's scrollable "
+      'its own ScrollController and pass that one to CloudySky. Until then '
+      'the sky follows the first scrollable attached.',
+    );
+    // 400px of the first scrollable: the sky drifts 100px, as with one.
+    expect(
+      tester.renderObject<RenderBox>(find.byType(CloudySky)),
+      paints..rect(rect: const Rect.fromLTWH(0, 0, _w, 680)),
+    );
+  });
+
+  testWidgets('a second shared controller handed to the same sky reports too', (
+    tester,
+  ) async {
+    final a = ScrollController();
+    final b = ScrollController();
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = previous);
+    Widget shared(ScrollController controller) => MaterialApp(
+      theme: buildCloudyTheme(),
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: _w,
+          height: _h,
+          child: CloudySky(
+            controller: controller,
+            child: Column(
+              children: [
+                for (var i = 0; i < 2; i++)
+                  Expanded(
+                    child: ListView(
+                      controller: controller,
+                      children: const [SizedBox(height: 6000)],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await _pump(tester, shared(a));
+    await tester.pump();
+    final first = errors.length;
+    await tester.pumpWidget(shared(b));
+    await tester.pump();
+    FlutterError.onError = previous;
+    expect(first, 1);
+    expect(b.positions, hasLength(2));
+    expect(errors, hasLength(2));
+    expect(
+      errors.last.exception.toString(),
+      startsWith('CloudySky controller attached to 2 scrollables.'),
+    );
   });
 
   testWidgets('the sky is gone once the page has scrolled 3120px', (
