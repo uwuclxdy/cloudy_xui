@@ -13,10 +13,12 @@
 //    tabular right-aligned in text, hover surface2, no zebra
 //  - the sort glyph: one fixed 14px box, both glyphs laid out, only fills move
 //  - selection: select-all off / mixed / on through CloudyCheckbox, the row
-//    tint and the 2px accent edge, the row as one target
+//    tint and the 2px accent edge, the row as one target, each select cell
+//    one focusable node whose semantics focus action focuses its box
 //  - the scroller and the empty state
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -785,6 +787,8 @@ void main() {
             semanticsRectInView(tester, tester.getSemantics(node)),
             tester.getRect(cell),
           );
+          final strategy = FocusManager.instance.highlightStrategy;
+          addTearDown(() => FocusManager.instance.highlightStrategy = strategy);
           FocusManager.instance.highlightStrategy =
               FocusHighlightStrategy.alwaysTraditional;
           Focus.of(
@@ -800,6 +804,38 @@ void main() {
           handle.dispose();
         });
       }
+
+      testWidgets("$name's semantics focus action puts keyboard focus on its "
+          'box', (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _app(
+            CloudyDataTable(
+              columns: _columns,
+              rows: _rows(),
+              selected: const {'indexer'},
+              selectAllLabel: 'Select all services on this page',
+              onSelectionChanged: (_) {},
+            ),
+          ),
+        );
+        final node = find.bySemanticsLabel(label);
+        final box = Focus.of(
+          tester.element(
+            find.descendant(
+              of: cell,
+              matching: find.byKey(const ValueKey('cloudyCheckboxBox')),
+            ),
+          ),
+        );
+        expect(box.hasPrimaryFocus, isFalse);
+        final semantics = tester.getSemantics(node);
+        semantics.owner!.performAction(semantics.id, SemanticsAction.focus);
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus, same(box));
+        expect(tester.getSemantics(node), matcher(true));
+        handle.dispose();
+      });
     }
 
     testWidgets('the select column is one box wide: 12px each side', (
