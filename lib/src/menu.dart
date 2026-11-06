@@ -98,7 +98,8 @@ class CloudyMenu extends StatefulWidget {
   /// its platform view's node, and no Tab stop), so its open state is visual
   /// only for screen readers. An
   /// anchor holding two controls that each build a semantics node of their
-  /// own (every package control does) fails in debug once semantics is built.
+  /// own (every package control does) fails in debug once semantics is built;
+  /// `CloudyTooltip.child` says what that check counts and what it misses.
   final Widget anchor;
 
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.

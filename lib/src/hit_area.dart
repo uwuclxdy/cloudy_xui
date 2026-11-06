@@ -22,7 +22,8 @@ import 'package:flutter/foundation.dart'
         FlutterError,
         FlutterErrorDetails,
         clampDouble,
-        listEquals;
+        listEquals,
+        precisionErrorTolerance;
 import 'package:flutter/gestures.dart'
     show
         HitTestEntry,
@@ -294,27 +295,32 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
 
   // A family's own targets arrive as siblings carrying its tag, and count as
   // one control between them.
-  static int _countAll(Iterable<SemanticsNode> nodes) {
+  static int _countAll(Iterable<SemanticsNode> nodes, {bool held = false}) {
     var controls = 0;
     final families = <_CloudyFamilyTag, int>{};
     for (final n in nodes) {
       final family = n.tags?.whereType<_CloudyFamilyTag>().firstOrNull;
       if (family == null) {
-        controls += _count(n);
+        controls += _count(n, held: held);
       } else {
-        families[family] = (families[family] ?? 0) + _count(n);
+        families[family] = (families[family] ?? 0) + _count(n, held: held);
       }
     }
     return controls + families.values.where((c) => c > 0).length;
   }
 
-  static int _count(SemanticsNode n) {
+  static int _count(SemanticsNode n, {bool held = false}) {
     final nodes = <SemanticsNode>[];
     n.visitChildren((child) {
       nodes.add(child);
       return true;
     });
-    final inner = _countAll(nodes);
+    final data = n.getSemanticsData();
+    final acts =
+        _actions.any(data.hasAction) ||
+        (data.flagsCollection.isEnabled != Tristate.none &&
+            _hasControlRole(data.flagsCollection));
+    final inner = _countAll(nodes, held: held || acts);
     // A merging node (a tooltip's, a menu anchor's) also reports the actions
     // of the nodes under it: it is a control of its own only when none of
     // them is.
@@ -325,12 +331,40 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
     // above it. Drawn and native alike; a platform view's node carries no
     // action and no role, so it counts through `unseen`. An
     // enabled state with no control's role (a disabled meter) is no control.
-    final data = n.getSemanticsData();
+    // A custom action adds to a control around or under it, and is one with
+    // neither. An empty map still sets the action's bit, as a one-row
+    // reorderable list does.
     final control =
-        _actions.any(data.hasAction) ||
-        (data.flagsCollection.isEnabled != Tristate.none &&
-            _hasControlRole(data.flagsCollection));
-    return inner + (control ? 1 : 0);
+        acts ||
+        (!held &&
+            inner == 0 &&
+            data.hasAction(SemanticsAction.customAction) &&
+            (data.customSemanticsActionIds?.isNotEmpty ?? false));
+    final repeated =
+        _hasControlRole(data.flagsCollection) &&
+        nodes.any((child) => _repeats(child, data, n.rect));
+    return inner + (control && !repeated ? 1 : 0);
+  }
+
+  // Whether [child], holding a counted action, with no role and no action
+  // [above] lacks, has a bounding box over [rect], [above]'s: a
+  // `GestureDetector` under a `Semantics(onTap:)` builds a second
+  // node for one control, already counted in the parent's inner count. A
+  // node's `rect` is in its own space, so a scaled child's reads unscaled.
+  static bool _repeats(SemanticsNode child, SemanticsData above, Rect rect) {
+    final data = child.getSemanticsData();
+    if (_hasControlRole(data.flagsCollection) ||
+        !_actions.any(data.hasAction) ||
+        data.actions & ~above.actions != 0) {
+      return false;
+    }
+    final transform = child.transform;
+    final covered =
+        (transform == null
+                ? child.rect
+                : MatrixUtils.transformRect(transform, child.rect))
+            .inflate(precisionErrorTolerance);
+    return covered.contains(rect.topLeft) && covered.contains(rect.bottomRight);
   }
 
   /// Whether [flags] name one of a control's roles.

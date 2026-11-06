@@ -4,6 +4,7 @@
 // a control (a disabled meter carries an enabled state and no role), or is
 // one control however many nodes it builds, stays unrefused.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,12 @@ Widget _app(Widget child) => MaterialApp(
 
 Widget _row(List<Widget> children) =>
     Row(mainAxisSize: MainAxisSize.min, children: children);
+
+Widget _detector() =>
+    GestureDetector(onTap: () {}, child: const SizedBox(width: 60, height: 44));
+
+Widget _roleTap(Widget child) =>
+    Semantics(button: true, label: 'Go', onTap: () {}, child: child);
 
 /// What mounting [child] under the tooltip threw, if anything.
 Future<Object?> _thrown(WidgetTester tester, Widget child) async {
@@ -81,6 +88,49 @@ void main() {
           CloudyTabs(tabs: tabs, selectedIndex: 0, onSelected: (_) {}),
       ],
     ),
+    'a control with only a custom action beside a button': () => _row([
+      Semantics(
+        container: true,
+        label: 'Mail',
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Archive'): () {},
+        },
+        child: const SizedBox(width: 60, height: 44),
+      ),
+      CloudyButton(label: 'Go', onPressed: () {}),
+    ]),
+    'a tappable card around an InkWell': () => CloudyCard(
+      semanticLabel: 'One',
+      onTap: () {},
+      child: InkWell(onTap: () {}, child: const Text('Open')),
+    ),
+    'a tappable card around a caption and an InkWell': () => CloudyCard(
+      semanticLabel: 'One',
+      onTap: () {},
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Caption'),
+          InkWell(onTap: () {}, child: const Text('Open')),
+        ],
+      ),
+    ),
+    'a reorderable list of two rows': () => ReorderableListView(
+      shrinkWrap: true,
+      onReorderItem: (_, _) {},
+      children: const [
+        ListTile(key: ValueKey(1), title: Text('a')),
+        ListTile(key: ValueKey(2), title: Text('b')),
+      ],
+    ),
+    'a tap node around a button scaled inside it': () => Semantics(
+      container: true,
+      onTap: () {},
+      child: Transform.scale(
+        scale: 0.5,
+        child: CloudyButton(label: 'Go', onPressed: () {}),
+      ),
+    ),
   };
   for (final MapEntry(key: name, value: build) in refused.entries) {
     testWidgets('a tooltip around $name is refused', (tester) async {
@@ -88,6 +138,93 @@ void main() {
       expect(await _thrown(tester, build()), _refusal);
       semantics.dispose();
     }, variant: _both);
+  }
+
+  final counted = <String, Widget Function()>{
+    'two tappable swatches': () => _row([
+      CloudySwatch(color: Colors.red, semanticLabel: 'Red', onTap: () {}),
+      CloudySwatch(color: Colors.blue, semanticLabel: 'Blue', onTap: () {}),
+    ]),
+    'two tappable cards': () => _row([
+      CloudyCard(semanticLabel: 'One', onTap: () {}),
+      CloudyCard(semanticLabel: 'Two', onTap: () {}),
+    ]),
+    'a tap node with no role over a detector filling it': () =>
+        Semantics(container: true, onTap: () {}, child: _detector()),
+    'a tap with a role around a button filling it': () => Semantics(
+      container: true,
+      button: true,
+      onTap: () {},
+      child: CloudyButton(label: 'Go', onPressed: () {}),
+    ),
+    'two taps with a role, each around a custom action node': () => _row([
+      for (final label in const ['x', 'y'])
+        _roleTap(
+          Semantics(
+            container: true,
+            label: label,
+            customSemanticsActions: {
+              const CustomSemanticsAction(label: 'Archive'): () {},
+            },
+            child: const SizedBox(width: 60, height: 44),
+          ),
+        ),
+    ]),
+    'two taps with a role, each around a labelled container': () => _row([
+      for (final label in const ['x', 'y'])
+        _roleTap(
+          Semantics(
+            container: true,
+            label: label,
+            child: const SizedBox(width: 60, height: 44),
+          ),
+        ),
+    ]),
+  };
+  final countedThree = <String, Widget Function()>{
+    'a tap with a role over a scaled detector, beside one filling': () => _row([
+      _roleTap(Transform.scale(scale: 0.5, child: _detector())),
+      _roleTap(_detector()),
+    ]),
+    'a tap with a role over a shifted detector, beside one filling': () => _row(
+      [
+        _roleTap(
+          Transform.translate(offset: const Offset(10, 0), child: _detector()),
+        ),
+        _roleTap(_detector()),
+      ],
+    ),
+    'a tap with a role over an inset detector, beside one filling': () => _row([
+      _roleTap(Padding(padding: const EdgeInsets.all(8), child: _detector())),
+      _roleTap(_detector()),
+    ]),
+    'a tap with a role over a detector adding a long press, beside one filling':
+        () => _row([
+          _roleTap(
+            GestureDetector(
+              onTap: () {},
+              onLongPress: () {},
+              child: const SizedBox(width: 60, height: 44),
+            ),
+          ),
+          _roleTap(_detector()),
+        ]),
+  };
+  for (final (expected, shapes) in [(2, counted), (3, countedThree)]) {
+    for (final MapEntry(key: name, value: build) in shapes.entries) {
+      testWidgets('a tooltip around $name counts $expected controls', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final thrown = await _thrown(tester, build());
+        expect(thrown, _refusal);
+        expect(
+          (thrown! as FlutterError).message,
+          contains('Its child holds $expected controls,'),
+        );
+        semantics.dispose();
+      }, variant: _both);
+    }
   }
 
   final kept = <String, Widget Function()>{
@@ -152,6 +289,160 @@ void main() {
     ),
     'an unlabelled Material icon button': () =>
         IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+    'a Semantics tap over a GestureDetector': () => Semantics(
+      button: true,
+      label: 'Go',
+      onTap: () {},
+      child: GestureDetector(
+        onTap: () {},
+        child: const SizedBox(width: 60, height: 44),
+      ),
+    ),
+    'a tappable swatch alone': () =>
+        CloudySwatch(color: Colors.red, semanticLabel: 'Red', onTap: () {}),
+    'a tappable card alone': () =>
+        CloudyCard(semanticLabel: 'One', onTap: () {}),
+    'a Material list tile alone': () =>
+        ListTile(title: const Text('Wi-Fi'), onTap: () {}),
+    'a Material switch list tile': () => SwitchListTile(
+      title: const Text('Wi-Fi'),
+      value: false,
+      onChanged: (_) {},
+    ),
+    'a Material checkbox list tile': () => CheckboxListTile(
+      title: const Text('Wi-Fi'),
+      value: false,
+      onChanged: (_) {},
+    ),
+    'a custom action on a button': () => Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Archive'): () {},
+      },
+      child: CloudyButton(label: 'Go', onPressed: () {}),
+    ),
+    'a detector around a segmented control': () => GestureDetector(
+      onTap: () {},
+      child: CloudySegmented(
+        segments: const ['Day', 'Week'],
+        selectedIndex: 0,
+        onSelected: (_) {},
+      ),
+    ),
+    'a Semantics tap around a segmented control': () => Semantics(
+      onTap: () {},
+      child: CloudySegmented(
+        segments: const ['Day', 'Week'],
+        selectedIndex: 0,
+        onSelected: (_) {},
+      ),
+    ),
+    'a tap around an empty text and a button': () => Semantics(
+      onTap: () {},
+      child: _row([
+        const Text(''),
+        CloudyButton(label: 'Go', onPressed: () {}),
+      ]),
+    ),
+    'a tap around a focusable box and a button': () => Semantics(
+      onTap: () {},
+      child: _row([
+        const Focus(child: SizedBox(width: 20, height: 20)),
+        CloudyButton(label: 'Go', onPressed: () {}),
+      ]),
+    ),
+    'a tap around an undescribed image and a button': () => Semantics(
+      onTap: () {},
+      child: _row([
+        Semantics(image: true, child: const SizedBox(width: 20, height: 20)),
+        CloudyButton(label: 'Go', onPressed: () {}),
+      ]),
+    ),
+    'a tap around a progress indicator and a button': () => Semantics(
+      onTap: () {},
+      child: _row([
+        const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(value: 0.5),
+        ),
+        CloudyButton(label: 'Go', onPressed: () {}),
+      ]),
+    ),
+    'a tap around a text blocked by a button': () => Semantics(
+      onTap: () {},
+      child: Stack(
+        children: [
+          const Text('Under'),
+          BlockSemantics(
+            child: CloudyButton(label: 'Go', onPressed: () {}),
+          ),
+        ],
+      ),
+    ),
+    'a detector around a tappable card': () => GestureDetector(
+      onTap: () {},
+      child: CloudyCard(semanticLabel: 'One', onTap: () {}),
+    ),
+    'a custom action node around a button': () => Semantics(
+      container: true,
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Archive'): () {},
+      },
+      child: CloudyButton(label: 'Go', onPressed: () {}),
+    ),
+    'an empty custom action map beside a button': () => _row([
+      Semantics(
+        container: true,
+        label: 'Mail',
+        customSemanticsActions: const {},
+        child: const SizedBox(width: 60, height: 44),
+      ),
+      CloudyButton(label: 'Go', onPressed: () {}),
+    ]),
+    'a tappable card around a custom action node': () => CloudyCard(
+      semanticLabel: 'One',
+      onTap: () {},
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Archive'): () {},
+        },
+        child: const Text('Open'),
+      ),
+    ),
+    'a Material button around a custom action node': () => ElevatedButton(
+      onPressed: () {},
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Archive'): () {},
+        },
+        child: const Text('Open'),
+      ),
+    ),
+    'a reorderable list of one row beside a button': () => _row([
+      SizedBox(
+        width: 200,
+        child: ReorderableListView(
+          shrinkWrap: true,
+          onReorderItem: (_, _) {},
+          children: const [ListTile(key: ValueKey(1), title: Text('a'))],
+        ),
+      ),
+      CloudyButton(label: 'Go', onPressed: () {}),
+    ]),
+    'a Material list tile with its own tap and a switch': () => ListTile(
+      title: const Text('Wi-Fi'),
+      onTap: () {},
+      trailing: Switch(value: false, onChanged: (_) {}),
+    ),
+    'a Material InkWell around a checkbox and its text': () => InkWell(
+      onTap: () {},
+      child: _row([
+        Checkbox(value: false, onChanged: (_) {}),
+        const Text('Accept'),
+      ]),
+    ),
   };
   for (final MapEntry(key: name, value: build) in kept.entries) {
     testWidgets('a tooltip around $name is not refused', (tester) async {

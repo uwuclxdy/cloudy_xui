@@ -55,7 +55,11 @@ class CloudyTooltip extends StatefulWidget {
   /// The trigger: exactly one control. A child holding two controls that each
   /// build a semantics node of their own (every package control does) fails
   /// in debug while semantics is built (every widget test, and any run with a
-  /// screen reader on); wrap each control in its own [CloudyTooltip].
+  /// screen reader on); wrap each control in its own [CloudyTooltip]. The check
+  /// counts semantics nodes that are controls, a custom action alone making
+  /// one, so it does not see a control that builds no node of its own, a
+  /// `ListTile`'s tap around its `Switch` being the common case, or a node
+  /// that only scrolls or dismisses.
   final Widget child;
 
   @override
