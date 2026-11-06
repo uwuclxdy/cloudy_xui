@@ -421,5 +421,128 @@ void main() {
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
+
+    testWidgets(
+      'an OverlayPortal lifting to the root Overlay past an Overlay inside a '
+      'glass surface floats on its own glass',
+      (tester) async {
+        GlassNative(tester).install();
+        final portal = OverlayPortalController()..show();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 400,
+                height: 400,
+                child: CloudyGlassHost(
+                  child: Overlay(
+                    initialEntries: [
+                      OverlayEntry(
+                        builder: (context) => OverlayPortal(
+                          overlayLocation: OverlayChildLocation.rootOverlay,
+                          controller: portal,
+                          overlayChildBuilder: (context) => Positioned(
+                            left: 16,
+                            top: 80,
+                            width: _size.width,
+                            height: _size.height,
+                            child: CloudyPopover(child: _content(_Seen())),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(UiKitView), findsNWidgets(2));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      "an OverlayPortal's own child inside a glass surface still nests",
+      (tester) async {
+        GlassNative(tester).install();
+        final portal = OverlayPortalController()..show();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: _size.width,
+                height: _size.height,
+                child: CloudyGlassHost(
+                  child: OverlayPortal(
+                    controller: portal,
+                    overlayChildBuilder: (context) => const SizedBox(),
+                    child: CloudyPopover(child: _content(_Seen())),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final error = tester.takeException();
+        expect(error, isA<FlutterError>());
+        expect(
+          error.toString(),
+          'CloudyPopover inside another glass surface.\n'
+          'A floating panel never nests in glass: mount it through an '
+          'OverlayPortal, so it floats in the Overlay beside the surface '
+          'that opens it. Until then it paints its tonal surface.',
+        );
+        expect(find.byType(UiKitView), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'an OverlayPortal lifting to a root Overlay that sits inside a glass '
+      'surface still nests',
+      (tester) async {
+        GlassNative(tester).install();
+        final portal = OverlayPortalController()..show();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            builder: (context, child) => CloudyGlassHost(child: child!),
+            home: OverlayPortal(
+              overlayLocation: OverlayChildLocation.rootOverlay,
+              controller: portal,
+              overlayChildBuilder: (context) => Positioned(
+                left: 16,
+                top: 80,
+                width: _size.width,
+                height: _size.height,
+                child: CloudyPopover(child: _content(_Seen())),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final error = tester.takeException();
+        expect(error, isA<FlutterError>());
+        expect(
+          error.toString(),
+          'CloudyPopover inside another glass surface.\n'
+          'A floating panel never nests in glass: mount it through an '
+          'OverlayPortal, so it floats in the Overlay beside the surface '
+          'that opens it. Until then it paints its tonal surface.',
+        );
+        expect(find.byType(UiKitView), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
   });
 }

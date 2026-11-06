@@ -962,36 +962,65 @@ CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) {
 /// above it in the element tree holds it, unless an [OverlayPortal] between
 /// the two lifts it into an [Overlay] that sits above that host (a panel
 /// opened from a glass bar inherits the bar's scope but paints beside it).
+///
+/// The walk ends at the first host on the paint path, or at the first point
+/// with no host above it, so a context with no host above walks nothing. A
+/// lift into the root Overlay walks on to the root while a host still lies
+/// above the Overlays it passes: only the whole chain names the outermost.
 bool cloudyGlassNested(BuildContext context) {
-  final chain = <Element>[context as Element];
+  debugCloudyGlassNestedVisited = 0;
+  bool hostAbove(BuildContext e) =>
+      e.getElementForInheritedWidgetOfExactType<_GlassHostScope>() != null;
+  if (!hostAbove(context)) return false;
+  // Set while an OverlayPortal lift is in flight: true when its target is
+  // the root Overlay, the outermost one, false for the nearest.
+  bool? liftToRoot;
+  // Whether a root lift has passed an Overlay. Each one it passed had a host
+  // above it, so once the chain ends a host lies above the outermost, the
+  // lift's target, and nothing above that Overlay can lift again.
+  var passedOverlay = false;
+  bool? nested;
+  var visited = 0;
+  // The two elements below the one visited.
+  var below = context as Element;
+  Element? twoBelow;
   context.visitAncestorElements((element) {
-    chain.add(element);
-    return true;
-  });
-  var i = 1;
-  while (i < chain.length) {
-    final widget = chain[i].widget;
-    if (widget is _GlassHostScope) return true;
-    // The portal's render widget holds two children: the regular one with
-    // no slot, the overlay child slotted at its overlay location. Coming up
-    // from the overlay child, every host short of the target Overlay is
-    // painted beside, not around.
-    if (widget is OverlayPortal && i >= 2 && chain[i - 2].slot != null) {
-      final root = widget.overlayLocation == OverlayChildLocation.rootOverlay;
-      var target = -1;
-      for (var j = i + 1; j < chain.length; j++) {
-        if (chain[j].widget is! Overlay) continue;
-        target = j;
-        if (!root) break;
+    visited++;
+    final widget = element.widget;
+    if (liftToRoot != null) {
+      if (widget is Overlay) {
+        // Every Overlay the lift can still target sits at or above this one,
+        // so with no host above it the lift lands beside every host.
+        if (!hostAbove(element)) {
+          nested = false;
+        } else if (liftToRoot!) {
+          passedOverlay = true;
+        } else {
+          liftToRoot = null;
+        }
       }
-      if (target < 0) return false;
-      i = target + 1;
-      continue;
+    } else if (widget is _GlassHostScope) {
+      nested = true;
+    } else if (widget is OverlayPortal && twoBelow?.slot != null) {
+      // The portal's render widget holds two children: the regular one with
+      // no slot, the overlay child slotted at its overlay location. Coming up
+      // from the overlay child, every host short of the target Overlay is
+      // painted beside, not around.
+      liftToRoot = widget.overlayLocation == OverlayChildLocation.rootOverlay;
+      passedOverlay = false;
     }
-    i++;
-  }
-  return false;
+    twoBelow = below;
+    below = element;
+    return nested == null;
+  });
+  debugCloudyGlassNestedVisited = visited;
+  return nested ?? (liftToRoot == true && passedOverlay);
 }
+
+/// The ancestor elements the last [cloudyGlassNested] call visited, in a
+/// test. Internal.
+@visibleForTesting
+int debugCloudyGlassNestedVisited = 0;
 
 /// One native glass container: every [CloudyGlassPane] below it becomes one
 /// glass child of a single platform view, grouped with [spacing]. Off glass
@@ -1076,10 +1105,13 @@ abstract final class _GlassInput {
 class _ActivePointer {
   /// Constructs an active re-injected pointer.
   // ignore: unnecessary_type_name_in_constructor
-  _ActivePointer(this.pointer, this.position);
+  _ActivePointer(this.pointer, this.position, this.viewId);
 
   final int pointer;
   Offset position;
+  // The view the pointer went down in, kept so a cancel needs no attached
+  // host to address it.
+  final int viewId;
 }
 
 class _CloudyGlassHostState extends State<CloudyGlassHost> {
@@ -1098,7 +1130,10 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   // The instance this host listens to, held so dispose never creates one.
   late final CloudyGlassSupport _support;
 
-  bool get _glass => !widget.tonal && _support.value;
+  // Whether the last nesting check found this host inside another one.
+  bool _nested = false;
+
+  bool get _glass => !widget.tonal && !_nested && _support.value;
 
   @override
   void initState() {
@@ -1126,13 +1161,47 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!widget.tonal && cloudyGlassNested(context)) {
-      throw FlutterError(
-        'CloudyGlassHost inside another CloudyGlassHost.\n'
-        'Glass never nests: place the inner surface beside the outer host, '
-        'or make it a pane of it.',
+    _checkNesting();
+  }
+
+  // A move under a host reaches only activate: didChangeDependencies reruns
+  // there only for a state holding inherited dependencies.
+  @override
+  void activate() {
+    super.activate();
+    _checkNesting();
+  }
+
+  // Answers for the host's place now; each event that can move this host
+  // under another, or turn it glass where it stands, calls it. A nested host
+  // reports once per nesting and paints tonal until it leaves.
+  void _checkNesting() {
+    final nested = !widget.tonal && cloudyGlassNested(context);
+    if (nested == _nested) return;
+    _nested = nested;
+    if (nested) _scheduleNestedReport();
+    _onGlassChanged();
+  }
+
+  // Reported after the frame: an app's FlutterError.onError that throws
+  // mid-activate or mid-didChangeDependencies would leave the element tree
+  // half-built, where a post-frame throw costs nothing but the report.
+  void _scheduleNestedReport() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      // A host that left the nesting within the frame has nothing to report.
+      if (!mounted || !_nested) return;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: FlutterError(
+            'CloudyGlassHost inside another CloudyGlassHost.\n'
+            'Glass never nests: place the inner surface beside the outer '
+            'host, or make it a pane of it.',
+          ),
+          library: 'cloudy_xui',
+          context: ErrorDescription('while placing a CloudyGlassHost'),
+        ),
       );
-    }
+    }, debugLabel: 'CloudyGlassHost.reportNested');
   }
 
   @override
@@ -1152,17 +1221,17 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     if (_glass) {
       _holdForView();
     } else {
-      _releasePointers();
       _releaseViewHold();
       _closeChannel();
     }
   }
 
   /// Ends every re-injected pointer still down, so a control pressed when
-  /// glass turns off lets go instead of staying pressed.
+  /// its view goes away lets go instead of staying pressed. Every caller can
+  /// run inside a lifecycle hook, so each cancel goes after the frame.
   void _releasePointers() {
     for (final touch in [..._pointers.keys]) {
-      _inject('cancel', touch, Offset.zero);
+      _cancel(touch, later: true);
     }
   }
 
@@ -1172,7 +1241,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
     _sent = null;
     _sentSpacing = null;
     _resolved.clear();
-    _pointers.clear();
+    _releasePointers();
   }
 
   int _register(_CloudyGlassPaneState pane) {
@@ -1303,6 +1372,10 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   /// Re-injects one native [phase] of the native [touch] (its own stable id,
   /// so two fingers on one pane are two pointers) at host-[local].
   void _inject(String phase, int touch, Offset local) {
+    if (phase == 'cancel') {
+      _cancel(touch);
+      return;
+    }
     final host = context.findRenderObject();
     if (!mounted || host is! RenderBox || !host.attached) return;
     final global = host.localToGlobal(local);
@@ -1313,7 +1386,7 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
       case 'down':
         if (active != null) return;
         final pointer = _GlassInput.nextPointer();
-        _pointers[touch] = _ActivePointer(pointer, global);
+        _pointers[touch] = _ActivePointer(pointer, global, viewId);
         event = PointerDownEvent(
           viewId: viewId,
           pointer: pointer,
@@ -1339,18 +1412,37 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
           device: cloudyGlassPointerDevice,
           position: global,
         );
-      case 'cancel':
-        if (active == null) return;
-        _pointers.remove(touch);
-        event = PointerCancelEvent(
-          viewId: viewId,
-          pointer: active.pointer,
-          device: cloudyGlassPointerDevice,
-          position: active.position,
-        );
       default:
         throw ArgumentError.value(phase, 'phase', 'not a glass pointer phase');
     }
+    _dispatch(event);
+  }
+
+  // Ends [touch] from what its down recorded: a host that is detaching, being
+  // moved or disposed still lets the gesture arena close the pointer. [later]
+  // sends it after the frame: from a lifecycle hook the cancel would run
+  // inside the build or the finalize lock, where an ancestor that sets state
+  // on it trips the framework.
+  void _cancel(int touch, {bool later = false}) {
+    final active = _pointers.remove(touch);
+    if (active == null) return;
+    final event = PointerCancelEvent(
+      viewId: active.viewId,
+      pointer: active.pointer,
+      device: cloudyGlassPointerDevice,
+      position: active.position,
+    );
+    if (!later) {
+      _dispatch(event);
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => _dispatch(event),
+      debugLabel: 'CloudyGlassHost.cancel',
+    );
+  }
+
+  static void _dispatch(PointerEvent event) {
     _GlassInput.injecting = true;
     try {
       GestureBinding.instance.handlePointerEvent(event);
@@ -1362,7 +1454,10 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
   @override
   void didUpdateWidget(CloudyGlassHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.tonal != widget.tonal) _onGlassChanged();
+    if (oldWidget.tonal != widget.tonal) {
+      _checkNesting();
+      _onGlassChanged();
+    }
     if (oldWidget.spacing != widget.spacing) scheduleMeasure();
   }
 

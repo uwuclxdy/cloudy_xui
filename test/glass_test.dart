@@ -35,69 +35,109 @@ Widget _app(
   Rect back = _backRect,
   FocusNode? focus,
   bool tonal = false,
+  Key? hostKey,
+  bool underHost = false,
 }) {
   final node = focus ?? FocusNode();
+  final surface = SizedBox.fromSize(
+    size: _hostSize,
+    child: CloudyGlassHost(
+      key: hostKey,
+      tonal: tonal,
+      child: Stack(
+        children: [
+          Positioned.fromRect(
+            rect: back,
+            child: CloudyGlassPane(
+              material: CloudyGlassMaterial.bar,
+              shape: const CloudyGlassShape.capsule(),
+              tonal: cloudyMocha.surface1,
+              tonalRadius: CloudyRadii.pillAll,
+              interactive: true,
+              child: CloudyPress(
+                onPressed: () => probe.presses++,
+                focusNode: node,
+                semanticLabel: 'Back',
+                builder:
+                    (
+                      context, {
+                      required hovered,
+                      required pressed,
+                      required focused,
+                    }) {
+                      probe
+                        ..pressed = pressed
+                        ..context = context;
+                      return Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: probe.events.add,
+                        onPointerMove: probe.events.add,
+                        onPointerUp: probe.events.add,
+                        onPointerCancel: probe.events.add,
+                        onPointerHover: probe.events.add,
+                        child: const SizedBox.expand(),
+                      );
+                    },
+              ),
+            ),
+          ),
+          Positioned.fromRect(
+            rect: _actionRect,
+            child: CloudyGlassPane(
+              material: CloudyGlassMaterial.panel,
+              shape: const CloudyGlassShape.radius(14),
+              tonal: cloudyMocha.surface1,
+              tonalRadius: CloudyRadii.allR2,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
   return MaterialApp(
     theme: buildCloudyTheme(),
     home: Align(
       alignment: Alignment.topLeft,
-      child: SizedBox.fromSize(
-        size: _hostSize,
-        child: CloudyGlassHost(
-          tonal: tonal,
-          child: Stack(
-            children: [
-              Positioned.fromRect(
-                rect: back,
-                child: CloudyGlassPane(
-                  material: CloudyGlassMaterial.bar,
-                  shape: const CloudyGlassShape.capsule(),
-                  tonal: cloudyMocha.surface1,
-                  tonalRadius: CloudyRadii.pillAll,
-                  interactive: true,
-                  child: CloudyPress(
-                    onPressed: () => probe.presses++,
-                    focusNode: node,
-                    semanticLabel: 'Back',
-                    builder:
-                        (
-                          context, {
-                          required hovered,
-                          required pressed,
-                          required focused,
-                        }) {
-                          probe
-                            ..pressed = pressed
-                            ..context = context;
-                          return Listener(
-                            behavior: HitTestBehavior.opaque,
-                            onPointerDown: probe.events.add,
-                            onPointerMove: probe.events.add,
-                            onPointerUp: probe.events.add,
-                            onPointerCancel: probe.events.add,
-                            onPointerHover: probe.events.add,
-                            child: const SizedBox.expand(),
-                          );
-                        },
-                  ),
-                ),
-              ),
-              Positioned.fromRect(
-                rect: _actionRect,
-                child: CloudyGlassPane(
-                  material: CloudyGlassMaterial.panel,
-                  shape: const CloudyGlassShape.radius(14),
-                  tonal: cloudyMocha.surface1,
-                  tonalRadius: CloudyRadii.allR2,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: underHost ? CloudyGlassHost(child: surface) : surface,
     ),
   );
+}
+
+/// An app ancestor that sets its own state when the pointer under it is
+/// cancelled: through a raw [Listener], or a tap's cancel.
+class _Ancestor extends StatefulWidget {
+  /// Constructs the ancestor.
+  // ignore: unnecessary_type_name_in_constructor
+  const _Ancestor({required this.tap, required this.log, required this.child});
+
+  final bool tap;
+  final List<String> log;
+  final Widget child;
+
+  @override
+  State<_Ancestor> createState() => _AncestorState();
+}
+
+class _AncestorState extends State<_Ancestor> {
+  int _cancels = 0;
+
+  void _cancelled(String what) {
+    widget.log.add(what);
+    setState(() => _cancels++);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.tap
+      ? GestureDetector(
+          onTapDown: (_) {},
+          onTapCancel: () => _cancelled('tap cancel $_cancels'),
+          child: widget.child,
+        )
+      : Listener(
+          onPointerCancel: (_) => _cancelled('cancel $_cancels'),
+          child: widget.child,
+        );
 }
 
 Map<String, Object?> _pane(
@@ -1307,6 +1347,318 @@ void main() {
     );
   });
 
+  testWidgets('a mounted tonal host turned glass inside a host names the fix', (
+    tester,
+  ) async {
+    Future<void> pump({required bool tonal}) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: CloudyGlassHost(
+          child: CloudyGlassHost(tonal: tonal, child: const SizedBox()),
+        ),
+      ),
+    );
+    await pump(tonal: true);
+    expect(tester.takeException(), isNull);
+    await pump(tonal: false);
+    final error = tester.takeException();
+    expect(error, isA<FlutterError>());
+    expect(
+      error.toString(),
+      'CloudyGlassHost inside another CloudyGlassHost.\n'
+      'Glass never nests: place the inner surface beside the outer host, '
+      'or make it a pane of it.',
+    );
+  });
+
+  testWidgets('a mounted host moved under a host names the fix', (
+    tester,
+  ) async {
+    final inner = GlobalKey();
+    Future<void> pump({required bool wrapped}) {
+      final host = CloudyGlassHost(key: inner, child: const SizedBox());
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: wrapped ? CloudyGlassHost(child: host) : host,
+        ),
+      );
+    }
+
+    await pump(wrapped: false);
+    expect(tester.takeException(), isNull);
+    final state = inner.currentState;
+    await pump(wrapped: true);
+    // Moved, not rebuilt: the same state now sits under the outer host.
+    expect(inner.currentState, same(state));
+    final error = tester.takeException();
+    expect(error, isA<FlutterError>());
+    expect(
+      error.toString(),
+      'CloudyGlassHost inside another CloudyGlassHost.\n'
+      'Glass never nests: place the inner surface beside the outer host, '
+      'or make it a pane of it.',
+    );
+  });
+
+  testWidgets('the nesting check stops at the first host: elements above it '
+      'cost nothing', (tester) async {
+    Widget wrap(int depth, Widget child) =>
+        depth == 0 ? child : KeyedSubtree(child: wrap(depth - 1, child));
+    Future<int> visited(int above) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: wrap(
+            above,
+            const CloudyGlassHost(child: CloudyPopover(child: SizedBox())),
+          ),
+        ),
+      );
+      final error = tester.takeException();
+      expect(error, isA<FlutterError>());
+      expect(
+        error.toString(),
+        'CloudyPopover inside another glass surface.\n'
+        'A floating panel never nests in glass: mount it through an '
+        'OverlayPortal, so it floats in the Overlay beside the surface '
+        'that opens it. Until then it paints its tonal surface.',
+      );
+      return debugCloudyGlassNestedVisited;
+    }
+
+    final shallow = await visited(0);
+    final deep = await visited(40);
+    expect(shallow, greaterThan(0));
+    expect(deep, shallow);
+  });
+
+  for (final location in OverlayChildLocation.values) {
+    testWidgets('a popover lifted out of a host (${location.name}) stops '
+        'walking where no host lies above', (tester) async {
+      Widget wrap(int depth, Widget child) =>
+          depth == 0 ? child : KeyedSubtree(child: wrap(depth - 1, child));
+      Future<int> visited(int above) async {
+        final portal = OverlayPortalController()..show();
+        debugCloudyGlassNestedVisited = -1;
+        await tester.pumpWidget(
+          wrap(
+            above,
+            MaterialApp(
+              theme: buildCloudyTheme(),
+              home: CloudyGlassHost(
+                child: OverlayPortal(
+                  overlayLocation: location,
+                  controller: portal,
+                  overlayChildBuilder: (_) => const Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 100,
+                    height: 100,
+                    child: CloudyPopover(child: SizedBox()),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        return debugCloudyGlassNestedVisited;
+      }
+
+      final shallow = await visited(0);
+      final deep = await visited(40);
+      expect(shallow, greaterThan(0));
+      expect(deep, shallow);
+    });
+  }
+
+  testWidgets('a popover with no host above walks nothing', (tester) async {
+    Widget wrap(int depth, Widget child) =>
+        depth == 0 ? child : KeyedSubtree(child: wrap(depth - 1, child));
+    for (final above in [0, 40]) {
+      debugCloudyGlassNestedVisited = -1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: wrap(above, const CloudyPopover(child: SizedBox())),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(debugCloudyGlassNestedVisited, 0);
+    }
+  });
+
+  const hostNested =
+      'CloudyGlassHost inside another CloudyGlassHost.\n'
+      'Glass never nests: place the inner surface beside the outer host, '
+      'or make it a pane of it.';
+
+  // Pumps [build] and returns each error reported meanwhile, in order.
+  Future<List<String>> reported(
+    WidgetTester tester,
+    Future<void> Function() build,
+  ) async {
+    final errors = <String>[];
+    final prior = FlutterError.onError;
+    FlutterError.onError = (details) =>
+        errors.add(details.exception.toString());
+    try {
+      await build();
+    } finally {
+      FlutterError.onError = prior;
+    }
+    return errors;
+  }
+
+  testWidgets('a host moved under a host and back out reports once per '
+      'nesting and keeps working', (tester) async {
+    final inner = GlobalKey();
+    // 0: alone; 1: under a host; 2: moved deeper under a host, still nested.
+    Future<void> pump(int place) {
+      final host = CloudyGlassHost(key: inner, child: const SizedBox());
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: switch (place) {
+            0 => host,
+            1 => CloudyGlassHost(child: host),
+            _ => CloudyGlassHost(
+              child: Padding(padding: EdgeInsets.zero, child: host),
+            ),
+          },
+        ),
+      );
+    }
+
+    await pump(0);
+    final state = inner.currentState;
+    for (final (place, expected) in [
+      (1, [hostNested]),
+      (1, <String>[]),
+      (2, <String>[]),
+      (0, <String>[]),
+      (1, [hostNested]),
+      (0, <String>[]),
+    ]) {
+      expect(
+        await reported(tester, () => pump(place)),
+        expected,
+        reason: 'place: $place',
+      );
+      expect(inner.currentState, same(state));
+      expect(
+        find.byType(CloudyGlassHost),
+        place > 0 ? findsNWidgets(2) : findsOneWidget,
+      );
+    }
+    expect(await reported(tester, tester.pump), isEmpty);
+  });
+
+  testWidgets('a keyed host mounted under a host reports, then keeps '
+      'working as it moves out and back', (tester) async {
+    final inner = GlobalKey();
+    Future<void> pump({required bool wrapped}) {
+      final host = CloudyGlassHost(key: inner, child: const SizedBox());
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: wrapped ? CloudyGlassHost(child: host) : host,
+        ),
+      );
+    }
+
+    for (final (wrapped, expected) in [
+      (true, [hostNested]),
+      (false, <String>[]),
+      (true, [hostNested]),
+      (false, <String>[]),
+    ]) {
+      expect(
+        await reported(tester, () => pump(wrapped: wrapped)),
+        expected,
+        reason: 'wrapped: $wrapped',
+      );
+      expect(
+        find.byType(CloudyGlassHost),
+        wrapped ? findsNWidgets(2) : findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets(
+    'a host moved under a glass host paints its panes tonal, no native view, '
+    'and turns glass again once moved out',
+    (tester) async {
+      GlassNative(tester).install();
+      final inner = GlobalKey();
+      final pane = CloudyGlassPane(
+        material: CloudyGlassMaterial.panel,
+        shape: const CloudyGlassShape.radius(14),
+        tonal: cloudyMocha.surface1,
+        tonalRadius: CloudyRadii.allR2,
+        child: const SizedBox(width: 40, height: 40),
+      );
+      Future<void> pump({required bool wrapped}) {
+        final host = CloudyGlassHost(key: inner, child: pane);
+        return tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Center(
+              child: wrapped
+                  ? CloudyGlassHost(child: SizedBox(width: 80, child: host))
+                  : SizedBox(width: 80, child: host),
+            ),
+          ),
+        );
+      }
+
+      Decoration paneDecoration() => tester
+          .widget<DecoratedBox>(
+            find
+                .descendant(
+                  of: find.byType(CloudyGlassPane),
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          )
+          .decoration;
+
+      await pump(wrapped: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsOneWidget);
+      expect(paneDecoration(), isA<ShapeDecoration>());
+
+      expect(await reported(tester, () => pump(wrapped: true)), [hostNested]);
+      await tester.pumpAndSettle();
+      // Only the outer host's view; the inner one holds its pane tonal.
+      expect(find.byType(UiKitView), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(inner),
+          matching: find.byType(UiKitView),
+        ),
+        findsNothing,
+      );
+      final tonal = paneDecoration();
+      expect(tonal, isA<BoxDecoration>());
+      expect((tonal as BoxDecoration).color, cloudyMocha.surface1);
+
+      expect(await reported(tester, () => pump(wrapped: false)), isEmpty);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(inner),
+          matching: find.byType(UiKitView),
+        ),
+        findsOneWidget,
+      );
+      expect(paneDecoration(), isA<ShapeDecoration>());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('a pane list native refuses is reported, naming the step', (
     tester,
   ) async {
@@ -1365,6 +1717,281 @@ void main() {
       // palette, though glass itself is still on.
       expect(CloudyGlassSupport.instance.value, isTrue);
       expect(CloudyTokens.of(probe.context!).palette, cloudyMocha);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'a host moved under a host mid-press lets the control go, drops its '
+    'view, and presses again once moved out',
+    (tester) async {
+      final native = GlassNative(tester)..install();
+      final probe = _Probe();
+      final inner = GlobalKey();
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      Future<void> pump({required bool wrapped}) => tester.pumpWidget(
+        _app(probe, focus: node, hostKey: inner, underHost: wrapped),
+      );
+
+      Finder innerViews() => find.descendant(
+        of: find.byKey(inner),
+        matching: find.byType(UiKitView),
+      );
+
+      await pump(wrapped: false);
+      await tester.pumpAndSettle();
+      final first = native.viewId;
+      await native.pointer('down', 0, 38, 30);
+      await tester.pump();
+      expect(probe.pressed, isTrue);
+
+      expect(await reported(tester, () => pump(wrapped: true)), [hostNested]);
+      await tester.pumpAndSettle();
+      expect(innerViews(), findsNothing);
+      expect(probe.events.last, isA<PointerCancelEvent>());
+      expect(probe.pressed, isFalse);
+      // The disposed view's channel is closed: a late touch on it reaches
+      // nothing.
+      final seen = probe.events.length;
+      for (final phase in ['up', 'down', 'up']) {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'cloudy_xui/glass/$first',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('pointer', {
+              'phase': phase,
+              'id': 0,
+              'touch': 1,
+              'x': 38.0,
+              'y': 30.0,
+            }),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(probe.events, hasLength(seen));
+      expect(probe.presses, 0);
+
+      expect(await reported(tester, () => pump(wrapped: false)), isEmpty);
+      await tester.pumpAndSettle();
+      expect(innerViews(), findsOneWidget);
+      expect(native.viewId, isNot(first));
+      await native.pointer('down', 0, 38, 30);
+      await tester.pump();
+      await native.pointer('up', 0, 38, 30);
+      await tester.pumpAndSettle();
+      expect(probe.presses, 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'a host moved mid-press, still glass, keeps the touch: its up presses',
+    (tester) async {
+      final native = GlassNative(tester)..install();
+      final probe = _Probe();
+      final host = GlobalKey();
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      Future<void> pump({required bool padded}) {
+        final app = _app(probe, focus: node, hostKey: host);
+        return tester.pumpWidget(
+          padded ? Padding(padding: EdgeInsets.zero, child: app) : app,
+        );
+      }
+
+      await pump(padded: false);
+      await tester.pumpAndSettle();
+      await native.pointer('down', 0, 38, 30);
+      await tester.pump();
+      expect(probe.pressed, isTrue);
+      final state = host.currentState;
+      await pump(padded: true);
+      await tester.pumpAndSettle();
+      expect(host.currentState, same(state));
+      expect(tester.takeException(), isNull);
+      expect(probe.events.whereType<PointerCancelEvent>(), isEmpty);
+      await native.pointer('up', 0, 38, 30);
+      await tester.pumpAndSettle();
+      expect(probe.presses, 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets('a host moved under a host as it turns tonal reports nothing', (
+    tester,
+  ) async {
+    final inner = GlobalKey();
+    Future<void> pump({required bool wrapped}) {
+      final host = CloudyGlassHost(
+        key: inner,
+        tonal: wrapped,
+        child: const SizedBox(),
+      );
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: wrapped ? CloudyGlassHost(child: host) : host,
+        ),
+      );
+    }
+
+    await pump(wrapped: false);
+    final state = inner.currentState;
+    expect(await reported(tester, () => pump(wrapped: true)), isEmpty);
+    // Moved, then updated tonal in the same frame.
+    expect(inner.currentState, same(state));
+  });
+
+  testWidgets('a host disposed mid-press cancels the held pointer', (
+    tester,
+  ) async {
+    final native = GlassNative(tester)..install();
+    final probe = _Probe();
+    await tester.pumpWidget(_app(probe));
+    await tester.pumpAndSettle();
+    await native.pointer('down', 0, 38, 30);
+    await tester.pump();
+    expect(probe.pressed, isTrue);
+    final pointer = probe.events.single.pointer;
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+    expect(probe.events.last, isA<PointerCancelEvent>());
+    expect(probe.events.last.pointer, pointer);
+    expect(probe.presses, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  for (final tap in [false, true]) {
+    for (final path in ['disposed', 'moved under a host', 'turned tonal']) {
+      testWidgets(
+        'a host $path mid-press cancels the pointer for an ancestor that '
+        'sets state on it (${tap ? 'tap' : 'listener'})',
+        (tester) async {
+          final native = GlassNative(tester)..install();
+          final probe = _Probe();
+          final log = <String>[];
+          final host = GlobalKey();
+          final node = FocusNode();
+          addTearDown(node.dispose);
+          Future<void> pump(Widget app) =>
+              tester.pumpWidget(_Ancestor(tap: tap, log: log, child: app));
+
+          await pump(_app(probe, focus: node, hostKey: host));
+          await tester.pumpAndSettle();
+          await native.pointer('down', 0, 38, 30);
+          // Past the tap's down deadline, so a cancel reaches onTapCancel.
+          await tester.pump(const Duration(milliseconds: 150));
+          final errors = await reported(tester, () async {
+            await pump(switch (path) {
+              'disposed' => const SizedBox(),
+              'moved under a host' => _app(
+                probe,
+                focus: node,
+                hostKey: host,
+                underHost: true,
+              ),
+              _ => _app(probe, focus: node, hostKey: host, tonal: true),
+            });
+            await tester.pump();
+          });
+          expect(errors, [if (path == 'moved under a host') hostNested]);
+          expect(log, [if (tap) 'tap cancel 0' else 'cancel 0']);
+          expect(probe.events.last, isA<PointerCancelEvent>());
+          expect(probe.presses, 0);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+    }
+  }
+
+  testWidgets('a nested host gone before its first frame ends reports '
+      'nothing', (tester) async {
+    await tester.pumpWidget(const SizedBox());
+    final binding = tester.binding;
+    final owner = binding.buildOwner!;
+    final errors = await reported(tester, () async {
+      // Mounted and removed between frames: the report's post-frame callback
+      // finds a host that is gone.
+      binding.attachRootWidget(
+        binding.wrapWithDefaultView(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: const CloudyGlassHost(
+              child: CloudyGlassHost(child: SizedBox()),
+            ),
+          ),
+        ),
+      );
+      owner.buildScope(binding.rootElement!);
+      expect(find.byType(CloudyGlassHost), findsNWidgets(2));
+      binding.attachRootWidget(binding.wrapWithDefaultView(const SizedBox()));
+      owner
+        ..buildScope(binding.rootElement!)
+        ..finalizeTree();
+      await tester.pump();
+    });
+    expect(errors, isEmpty);
+  });
+
+  testWidgets(
+    "an app's onError that throws on the nesting report leaves a working "
+    'tree',
+    (tester) async {
+      GlassNative(tester).install();
+      final inner = GlobalKey();
+      Future<void> pump({required bool wrapped}) {
+        final host = CloudyGlassHost(key: inner, child: const SizedBox());
+        return tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Center(child: wrapped ? CloudyGlassHost(child: host) : host),
+          ),
+        );
+      }
+
+      await pump(wrapped: false);
+      await tester.pumpAndSettle();
+      final seen = <String>[];
+      final prior = FlutterError.onError;
+      FlutterError.onError = (details) {
+        final text = details.exception.toString();
+        seen.add(text);
+        if (text == hostNested) throw StateError('the app rethrows');
+      };
+      try {
+        await pump(wrapped: true);
+      } finally {
+        FlutterError.onError = prior;
+      }
+      expect(seen.first, hostNested);
+      expect(find.byType(CloudyGlassHost), findsNWidgets(2));
+      for (final (wrapped, expected) in [
+        (false, <String>[]),
+        (true, [hostNested]),
+        (false, <String>[]),
+      ]) {
+        expect(
+          await reported(tester, () async {
+            await pump(wrapped: wrapped);
+            await tester.pumpAndSettle();
+          }),
+          expected,
+          reason: 'wrapped: $wrapped',
+        );
+        expect(
+          find.byType(CloudyGlassHost),
+          wrapped ? findsNWidgets(2) : findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(inner),
+          matching: find.byType(UiKitView),
+        ),
+        findsOneWidget,
+      );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
