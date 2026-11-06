@@ -215,6 +215,31 @@ Future<void> _open(WidgetTester tester, _Log log, {String query = ''}) async {
 /// A fresh log for a test that reads none of it.
 List<String> _sink() => <String>[];
 
+/// One group of [count] rows, `Row 0` first, each logging its index.
+List<CloudyPaletteGroup> _many(_Log log, int count) => [
+  CloudyPaletteGroup('Many', [
+    for (var i = 0; i < count; i++)
+      CloudyPaletteItem(label: 'Row $i', onPressed: () => log.add('run:$i')),
+  ]),
+];
+
+/// An open palette whose rows the app swaps under the same query.
+class _LiveGroups extends StatelessWidget {
+  const new({required this.groups, required this.log});
+
+  final ValueNotifier<List<CloudyPaletteGroup>> groups;
+  final _Log log;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: groups,
+      builder: (context, value, _) =>
+          _Harness(log: log, open: true, groups: value),
+    );
+  }
+}
+
 /// Every line the palette hands the screen reader, in order.
 List<String> _announcements(WidgetTester tester) {
   final announced = <String>[];
@@ -338,38 +363,56 @@ void main() {
       ]);
     });
 
-    // ui.js `filter` with no rows: nothing is shown whatever the query, so
-    // even the empty query gets the line, quoting nothing.
-    testWidgets('no groups: the no-match line, for the empty query too', (
+    // ui.js `filter` with no rows: the line and its announcement need a word
+    // in the query, so an empty query shows and says nothing.
+    testWidgets(
+      'no groups: nothing for an empty query, the line for a typed one',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(
+          _app(_Harness(log: log, open: true, groups: const [])),
+        );
+        await tester.pumpAndSettle();
+        expect(_shown(tester), isEmpty);
+        expect(find.byKey(_empty), findsNothing);
+        expect(find.textContaining('No match for'), findsNothing);
+        await tester.enterText(find.byType(EditableText), 'zz');
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(_empty),
+            matching: find.text("No match for 'zz'. Try another word."),
+          ),
+          findsOneWidget,
+        );
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(log, ['query:zz']);
+        expect(find.byKey(_panel), findsOneWidget);
+      },
+    );
+
+    testWidgets('no groups: a query with no word shows and says nothing', (
       tester,
     ) async {
-      final log = <String>[];
+      final announced = _announcements(tester);
       await tester.pumpWidget(
-        _app(_Harness(log: log, open: true, groups: const [])),
+        _app(_Harness(log: _sink(), open: true, groups: const [])),
       );
       await tester.pumpAndSettle();
-      expect(_shown(tester), isEmpty);
-      expect(
-        find.descendant(
-          of: find.byKey(_empty),
-          matching: find.text("No match for ''. Try another word."),
-        ),
-        findsOneWidget,
-      );
+      expect(announced, isEmpty);
+      expect(tester.getSize(find.byKey(_panel)).height, 52);
+      await tester.enterText(find.byType(EditableText), '   ');
+      await tester.pumpAndSettle();
+      expect(find.byKey(_empty), findsNothing);
+      expect(announced, isEmpty);
       await tester.enterText(find.byType(EditableText), 'zz');
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byKey(_empty),
-          matching: find.text("No match for 'zz'. Try another word."),
-        ),
-        findsOneWidget,
-      );
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      await _key(tester, LogicalKeyboardKey.enter);
+      await tester.enterText(find.byType(EditableText), '');
       await tester.pumpAndSettle();
-      expect(log, ['query:zz']);
-      expect(find.byKey(_panel), findsOneWidget);
+      expect(find.byKey(_empty), findsNothing);
+      expect(announced, ["No match for 'zz'. Try another word."]);
     });
 
     testWidgets('typing reports the query to the app and resets the row', (
@@ -616,6 +659,94 @@ void main() {
       expect(tester.widget<Opacity>(opacity).opacity, 1);
       expect(_fieldFocused(tester), isTrue);
     });
+
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      for (final (name, query, groups) in [
+        ('no rows, no word', '', const <CloudyPaletteGroup>[]),
+        ('no rows, a typed word', 'zz', const <CloudyPaletteGroup>[]),
+        ('rows and no match', 'zz', null),
+      ]) {
+        testWidgets('soft-keyboard Go with nothing to run keeps the field and '
+            'the panel: $name (${platform.name})', (tester) async {
+          final log = <String>[];
+          await tester.pumpWidget(
+            _app(
+              _Harness(log: log, open: true, query: query, groups: groups),
+              platform: platform,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.showKeyboard(find.byType(EditableText));
+          await tester.testTextInput.receiveAction(TextInputAction.go);
+          await tester.pumpAndSettle();
+          expect(log, isEmpty);
+          expect(find.byKey(_panel), findsOneWidget);
+          expect(_fieldFocused(tester), isTrue);
+        });
+      }
+
+      testWidgets('soft-keyboard Go runs the active row, closes and returns '
+          'focus to the opener (${platform.name})', (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(_app(_Harness(log: log), platform: platform));
+        await tester.pumpAndSettle();
+        await _key(tester, LogicalKeyboardKey.tab);
+        final opener = FocusManager.instance.primaryFocus;
+        expect(
+          opener?.context?.findAncestorWidgetOfExactType<CloudyButton>(),
+          isNotNull,
+        );
+        await _key(tester, LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(_fieldFocused(tester), isTrue);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await tester.showKeyboard(find.byType(EditableText));
+        await tester.testTextInput.receiveAction(TextInputAction.go);
+        await tester.pumpAndSettle();
+        expect(log, ['open:false', 'run:logs']);
+        expect(find.byKey(_panel), findsNothing);
+        expect(FocusManager.instance.primaryFocus, same(opener));
+      });
+    }
+
+    testWidgets('an app emptying its rows and restoring them restarts on the '
+        'first row', (tester) async {
+      final log = <String>[];
+      final announced = _announcements(tester);
+      final rows = _many(log, 30);
+      final groups = ValueNotifier<List<CloudyPaletteGroup>>(rows);
+      addTearDown(groups.dispose);
+      await tester.pumpWidget(_app(_LiveGroups(groups: groups, log: log)));
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      groups.value = const [];
+      await tester.pumpAndSettle();
+      groups.value = rows;
+      await tester.pumpAndSettle();
+      expect(announced, ['Row 0', 'Row 29', 'Row 0']);
+      await _key(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(log, ['open:false', 'run:0']);
+    });
+
+    testWidgets('an app shrinking its rows past the active one lands on the '
+        'first row', (tester) async {
+      final log = <String>[];
+      final announced = _announcements(tester);
+      final groups = ValueNotifier<List<CloudyPaletteGroup>>(_many(log, 10));
+      addTearDown(groups.dispose);
+      await tester.pumpWidget(_app(_LiveGroups(groups: groups, log: log)));
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      groups.value = _many(log, 5);
+      await tester.pumpAndSettle();
+      expect(announced, ['Row 0', 'Row 9', 'Row 0']);
+      await _key(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(log, ['open:false', 'run:0']);
+    });
   });
 
   group('pointer', () {
@@ -744,6 +875,42 @@ void main() {
       expect(
         tester.getSemantics(find.bySemanticsLabel('Go to logs')),
         isSemantics(isSelected: false),
+      );
+      handle.dispose();
+    });
+
+    // ui.js `filter`: `aria-expanded` is whether any row shows.
+    testWidgets('semantics: the field reads expanded only while a row shows', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _open(tester, <String>[]);
+      final field = find.byType(EditableText);
+      expect(
+        tester.getSemantics(field),
+        isSemantics(
+          isTextField: true,
+          isFocused: true,
+          hasExpandedState: true,
+          isExpanded: true,
+        ),
+      );
+      await tester.enterText(field, 'zz');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(field),
+        isSemantics(
+          isTextField: true,
+          isFocused: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+      await tester.enterText(field, '');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(field),
+        isSemantics(hasExpandedState: true, isExpanded: true),
       );
       handle.dispose();
     });

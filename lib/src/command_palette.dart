@@ -241,6 +241,10 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
       }
       _active = 0;
       if (_scroll.hasClients) _scroll.jumpTo(0);
+    } else if (_active >= _shown().length) {
+      // The app shrank its rows under the same query.
+      _active = 0;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     }
     if (widget.open != oldWidget.open) {
       if (widget.open) {
@@ -331,11 +335,13 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     for (final (_, rows) in _filtered()) ...rows,
   ];
 
-  /// The line that names the fix, or null while any row matches.
+  /// The line that names the fix, or null while any row matches or the query
+  /// holds no word to name (ui.js `filter`).
   String? _noMatch() {
-    if (_shown().isNotEmpty) return null;
     final typed = widget.query.trim();
-    return _words(typed).length > 1
+    final words = _words(typed);
+    if (words.isEmpty || _shown().isNotEmpty) return null;
+    return words.length > 1
         ? "No match for '$typed'. Try fewer words."
         : "No match for '$typed'. Try another word.";
   }
@@ -424,7 +430,8 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     return KeyEventResult.handled;
   }
 
-  /// What the field names: the no-match line, else the active row.
+  /// What the field names: the no-match line, else the active row, else
+  /// nothing.
   (int, String)? _cue(String? noMatch) {
     if (noMatch != null) return (-1, noMatch);
     final shown = _shown();
@@ -520,8 +527,9 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   }
 }
 
-/// The panel's contents: the search head, then the groups or the no-match
-/// line, inside the 8px the scroller stops short of the bottom corner.
+/// The panel's contents: the search head, then the groups, the no-match line,
+/// or neither while nothing is shown and no word was typed, inside the 8px the
+/// scroller stops short of the bottom corner.
 class _Panel extends StatelessWidget {
   /// Constructs the panel contents.
   // ignore: unnecessary_type_name_in_constructor
@@ -645,42 +653,48 @@ class _Head extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: TextField(
-                controller: state._text,
-                focusNode: state._field,
-                onChanged: state.widget.onQueryChanged,
-                onSubmitted: (_) => state._runActive(),
-                // a press anywhere in the panel keeps focus on the field
-                onTapOutside: (_) {},
-                // a kept query opens with the caret after it; desktop
-                // fields select their text on focus by default
-                selectAllOnFocus: false,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.go,
-                style: text.copyWith(color: p.text),
-                cursorColor: p.accent,
-                decoration: InputDecoration(
-                  hintText: state.widget.placeholder,
-                  // the panel's dim text, not the --well-tuned placeholder:
-                  // the one placeholder painted straight on a panel
-                  hintStyle: text.copyWith(color: p.text4),
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  hoverColor: const Color(0x00000000),
-                  // the field is the 44px target and centres its line in it
-                  constraints: const BoxConstraints(
-                    minHeight: CloudyControls.minTarget,
-                  ),
-                  contentPadding: EdgeInsets.symmetric(
-                    vertical: math.max(
-                      0,
-                      (CloudyControls.minTarget -
-                              scaler.scale(text.fontSize!) * text.height!) /
-                          2,
+              child: Semantics(
+                expanded: state._shown().isNotEmpty,
+                child: TextField(
+                  controller: state._text,
+                  focusNode: state._field,
+                  onChanged: state.widget.onQueryChanged,
+                  // set, EditableText keeps focus on Go instead of dropping it
+                  // before onSubmitted runs
+                  onEditingComplete: state._text.clearComposing,
+                  onSubmitted: (_) => state._runActive(),
+                  // a press anywhere in the panel keeps focus on the field
+                  onTapOutside: (_) {},
+                  // a kept query opens with the caret after it; desktop
+                  // fields select their text on focus by default
+                  selectAllOnFocus: false,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.go,
+                  style: text.copyWith(color: p.text),
+                  cursorColor: p.accent,
+                  decoration: InputDecoration(
+                    hintText: state.widget.placeholder,
+                    // the panel's dim text, not the --well-tuned placeholder:
+                    // the one placeholder painted straight on a panel
+                    hintStyle: text.copyWith(color: p.text4),
+                    isDense: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hoverColor: const Color(0x00000000),
+                    // the field is the 44px target and centres its line in it
+                    constraints: const BoxConstraints(
+                      minHeight: CloudyControls.minTarget,
+                    ),
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: math.max(
+                        0,
+                        (CloudyControls.minTarget -
+                                scaler.scale(text.fontSize!) * text.height!) /
+                            2,
+                      ),
                     ),
                   ),
                 ),
