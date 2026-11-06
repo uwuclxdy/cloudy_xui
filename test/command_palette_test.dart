@@ -551,6 +551,48 @@ void main() {
       }
     });
 
+    testWidgets("the doc example's clear on open reopens empty after a typed "
+        'close', (tester) async {
+      var open = false;
+      var query = '';
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) => CloudyCommandPalette(
+              open: open,
+              // The dartdoc example's handler, verbatim in shape.
+              onOpenChanged: (value) => setState(() {
+                open = value;
+                if (value) query = '';
+              }),
+              query: query,
+              onQueryChanged: (value) => setState(() => query = value),
+              groups: _groups(_sink()),
+              placeholder: _placeholder,
+            ),
+          ),
+        ),
+      );
+      Future<void> commandK() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await commandK();
+      await tester.enterText(find.byType(EditableText), 'logs');
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(open, isFalse);
+      await commandK();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        '',
+      );
+    });
+
     testWidgets('a reopen mid-exit stays open, mounted once, field focused', (
       tester,
     ) async {

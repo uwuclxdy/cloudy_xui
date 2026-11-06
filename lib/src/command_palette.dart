@@ -652,8 +652,8 @@ class _Head extends StatelessWidget {
                 onSubmitted: (_) => state._runActive(),
                 // a press anywhere in the panel keeps focus on the field
                 onTapOutside: (_) {},
-                // the web's palette opens with the caret after the query;
-                // desktop fields select their text on focus by default
+                // a kept query opens with the caret after it; desktop
+                // fields select their text on focus by default
                 selectAllOnFocus: false,
                 autocorrect: false,
                 enableSuggestions: false,
