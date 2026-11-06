@@ -69,11 +69,11 @@ void main() {
     });
 
     test('both const palettes carry one table of every web token', () {
-      // The generated table holds 172 keys, both themes; each palette's
+      // The generated table holds 173 keys, both themes; each palette's
       // mixes read all of them. Light --accent paints #007AB9, dark --accent,
       // oklch(0.76 0.11 238), paints #68BBEF: both palettes declare both.
       expect(cloudyMocha.declared, same(cloudyLatte.declared));
-      expect(cloudyMocha.declared, hasLength(172));
+      expect(cloudyMocha.declared, hasLength(173));
       expect(cloudyLatte.accent.toARGB32(), 0xFF007AB9);
       expect(cloudyMocha.accent.toARGB32(), 0xFF68BBEF);
       _expectChannels(cloudyMocha.declared[0xFF007AB9]!, [

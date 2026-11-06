@@ -6,12 +6,14 @@
 //   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
 //     --dump-dom file:///mnt/scratch/mix-r2/x2-r2/probe.html
 //   Chrome 154.0.8037.97
-// Every colour matches Chrome to the level except three one-level Skia
+// Every colour matches Chrome to the level except four one-level Skia
 // color-management artifacts: light chart series 4 (Chrome paints
 // oklch(0.50 0.135 150) as #077736, the standard route yields #087736), dark
-// cat qml (Chrome #43A51D vs standard #44A51D), and light cat vue (Chrome
-// #049460 vs standard #049360). The generator ships the standard route's value
-// for each; the cat pins below carry a comment where they diverge.
+// cat qml (Chrome #43A51D vs standard #44A51D), light cat vue (Chrome #049460
+// vs standard #049360), and light glass-disabled (Chrome 157.0.8103.38 paints
+// oklch(0.534 0.016 275) as #6A6C77, the standard route's blue 118.4977 rounds
+// to #6A6C76). The generator ships the standard route's value for each; the
+// pins below carry a comment where they diverge.
 // The four new fold colours (card-line and brand-ring, both themes) were read
 // back the same way, Chrome 154.0.8037.97, and match the standard route:
 //   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
@@ -37,10 +39,11 @@
 //   glass-danger #FFC5CF, glass-danger-text #FFC8D2, glass-disabled #AAACC1,
 //   glass-series-1 #63B6E9, glass-series-2 #F6946D, glass-accent-text
 //   #88DFFF, glass-accent (= --accent) #68BBEF; latte glass-tint #FDFDFF,
-//   glass-text-2 (= --text-2) #4A4C58, glass-dim #4F525D, glass-danger
-//   #A80034, glass-danger-text #9F002D, glass-disabled #6A6D77,
-//   glass-series-1/2 (= --chart-series-1/2) #036B9A / #AC430E,
-//   glass-accent-text #00568D, glass-accent #0073B1
+//   glass-text-2 (= --text-2) #4A4C58, glass-dim #4F525D, glass-danger-text
+//   #9F002D, glass-series-1/2 (= --chart-series-1/2) #036B9A / #AC430E
+// Four light glass colours were read back the same way, Chrome 157.0.8103.38:
+//   glass-danger #A70034, glass-disabled #6A6C77 (the divergence above),
+//   glass-accent-text #00558D, glass-accent #0072B0
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -239,17 +242,18 @@ void main() {
     ('glassTint', cloudyLatte.glassTint, const Color(0xC7FDFDFF)),
     ('glassText2', cloudyLatte.glassText2, const Color(0xFF4A4C58)),
     ('glassDim', cloudyLatte.glassDim, const Color(0xFF4F525D)),
-    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFA80034)),
+    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFA70034)),
     ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFF9F002D)),
-    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF6A6D77)),
+    // Chrome #6A6C77, the standard route #6A6C76.
+    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF6A6C76)),
     ('glassEdge', cloudyLatte.glassEdge, const Color(0x1F505466)),
     (
       'glassSeries',
       cloudyLatte.glassSeries,
       const [Color(0xFF036B9A), Color(0xFFAC430E)],
     ),
-    ('glassAccentText', cloudyLatte.glassAccentText, const Color(0xFF00568D)),
-    ('glassAccent', cloudyLatte.glassAccent, const Color(0xFF0073B1)),
+    ('glassAccentText', cloudyLatte.glassAccentText, const Color(0xFF00558D)),
+    ('glassAccent', cloudyLatte.glassAccent, const Color(0xFF0072B0)),
     // tokens.css light block `--glass-quiet-share: 12%`, `--glass-line-share:
     // 34%`; `--tint-ground` is the :root `transparent`; `--icon-dim: 0.90`.
     ('glassQuietShare', cloudyLatte.glassQuietShare, 0.12),

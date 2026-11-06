@@ -240,10 +240,10 @@ void main() {
       'latte',
       cloudyLatte,
       [
-        ('bar', 'white', 0xFFF0F1F5, (6.90, 6.85, 4.58, 6.85, 4.55)),
-        ('bar', 'black', 0xFFDEDFE3, (5.85, 5.81, 3.88, 5.81, 3.86)),
-        ('panel', 'white', 0xFFFDFDFF, (7.66, 7.61, 5.08, 7.61, 5.06)),
-        ('panel', 'black', 0xFFC5C5C7, (4.52, 4.49, 3.00, 4.49, 2.98)),
+        ('bar', 'white', 0xFFF0F1F5, (6.90, 6.91, 4.63, 6.93, 4.61)),
+        ('bar', 'black', 0xFFDEDFE3, (5.85, 5.86, 3.92, 5.88, 3.91)),
+        ('panel', 'white', 0xFFFDFDFF, (7.66, 7.68, 5.14, 7.70, 5.12)),
+        ('panel', 'black', 0xFFC5C5C7, (4.52, 4.53, 3.03, 4.54, 3.02)),
       ],
     ),
   ]) {
@@ -276,37 +276,13 @@ void main() {
         );
         expect(contrast(palette.glassAccent, plate), closeTo(accent, 0.005));
         expect(contrast(palette.glassDim, plate), greaterThanOrEqualTo(4.5));
-        if (name == 'latte' && surface == 'panel' && backdrop == 'black') {
-          // danger 4.4889:1, disabled 2.9964:1, accent text 4.4869:1, accent
-          // 2.9814:1. The web states 4.52, 3.02, 4.50 and 3.01 off the
-          // unrounded oklch; its painted pixels, like these, read the 8-bit
-          // plate #C5C5C7. Reported for the web tokens, not hidden: drop this
-          // branch once all four clear.
-          expect(contrast(palette.glassDanger, plate), closeTo(4.4889, 0.0005));
-          expect(
-            contrast(palette.glassDisabled, plate),
-            closeTo(2.9964, 0.0005),
-          );
-          expect(
-            contrast(palette.glassAccentText, plate),
-            closeTo(4.4869, 0.0005),
-          );
-          expect(contrast(palette.glassAccent, plate), closeTo(2.9814, 0.0005));
-        } else {
-          expect(
-            contrast(palette.glassDisabled, plate),
-            greaterThanOrEqualTo(3),
-          );
-          expect(
-            contrast(palette.glassDanger, plate),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(
-            contrast(palette.glassAccentText, plate),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(contrast(palette.glassAccent, plate), greaterThanOrEqualTo(3));
-        }
+        expect(contrast(palette.glassDisabled, plate), greaterThanOrEqualTo(3));
+        expect(contrast(palette.glassDanger, plate), greaterThanOrEqualTo(4.5));
+        expect(
+          contrast(palette.glassAccentText, plate),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(contrast(palette.glassAccent, plate), greaterThanOrEqualTo(3));
       });
     }
   }

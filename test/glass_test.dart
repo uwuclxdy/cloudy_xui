@@ -720,14 +720,14 @@ void main() {
       // components.css glass block: `--accent: var(--glass-accent)`,
       // `--accent-text` and `--accent-label: var(--glass-accent-text)`, the
       // quiet and line mixes reading the surface's own --accent. Chrome
-      // 156.0.8078.79 paints `color-mix(in oklab, oklch(0.525 0.140 238)
+      // 157.0.8103.38 paints `color-mix(in oklab, oklch(0.524 0.140 238)
       // 12%, oklch(0.995 0.003 275))` #E0EDF7 and `color-mix(in srgb, ...
       // 34%, ...)` #98CEE5 (the dark bar's #2C3749 re-read as the control).
       const l = cloudyLatte;
       final p = cloudyGlassPalette(l, l.surface1);
-      expect(p.accent.toARGB32(), 0xFF0073B1);
-      expect(p.accentText.toARGB32(), 0xFF00568D);
-      expect(CloudyMix.accentLabel(p).toARGB32(), 0xFF00568D);
+      expect(p.accent.toARGB32(), 0xFF0072B0);
+      expect(p.accentText.toARGB32(), 0xFF00558D);
+      expect(CloudyMix.accentLabel(p).toARGB32(), 0xFF00558D);
       expect(p.text2, l.text2);
       expect(p.chartSeries, l.chartSeries);
       expect(p.accentQuiet.toARGB32(), 0xFFE0EDF7);
