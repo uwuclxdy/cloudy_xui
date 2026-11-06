@@ -58,7 +58,7 @@ class HomeScreen extends StatelessWidget {
 }
 ```
 
-- `CloudyHitAreaRouter` gives Android controls their 48dp target, `CloudyPointerTrail` draws the comet and halo behind a mouse, and `CloudyToastStack` holds what `CloudyToast.show` adds.
+- `CloudyHitAreaRouter` gives Android controls their 48dp target for every pointer but a mouse and a trackpad, which keep the control's own box, `CloudyPointerTrail` draws the comet and halo behind a mouse, and `CloudyToastStack` holds what `CloudyToast.show` adds.
 - `CloudyThemeBuilder` builds one brightness (plus the opt-in Android wallpaper hue, `useDynamicColor`) and installs the router and the trail itself: an app that wraps its `MaterialApp` in it keeps only the `CloudyToastStack` line.
 - The body fills the screen behind the bars, and the bars' heights reach `MediaQuery.paddingOf` only under the scaffold, so the scroll view reads it through a `Builder` and takes it as its padding.
 
