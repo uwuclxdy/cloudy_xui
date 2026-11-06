@@ -53,6 +53,19 @@ void main() {
     expect(find.text('Last: page 2'), findsOneWidget);
   });
 
+  testWidgets('on Android a tap 1px above a button in a wrapped row '
+      'reaches it', (tester) async {
+    await tester.pumpWidget(const ControlsApp());
+    await _settle(tester);
+    final copy = find.widgetWithText(CloudyButton, 'Copy');
+    await tester.ensureVisible(copy);
+    await _settle(tester);
+    final rect = tester.getRect(copy);
+    await tester.tapAt(Offset(rect.center.dx, rect.top - 1));
+    await _settle(tester);
+    expect(find.text('Last: button copy'), findsOneWidget);
+  });
+
   testWidgets('CONTROL_ON starts every switch on', (tester) async {
     await tester.pumpWidget(const ControlsApp(on: true));
     await _settle(tester);

@@ -1,12 +1,16 @@
 // The Android hit area pins ("44 look, 48 hit on Android"): under the root
-// router a 44px box keeps its layout and takes a tap anywhere in the 48x48
-// rect centred on it, in a tight row, a card's form column and a list row; a
+// router a 44px box keeps its layout and takes a tap from every pointer but a
+// mouse and a trackpad anywhere in the 48x48 rect centred on it, in a tight
+// row, a card's form column and a list row, while no pointer hovers it from
+// there; a
 // tap on a neighbour's own box, on anything painted over the ring, or near a
 // hidden box never routes, and a surface painted under the control does not
 // stop it; the semantics rect is the ring only where a router makes it real;
 // iOS, macOS and an app without the router keep the box as the target.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -608,6 +612,205 @@ void main() {
       );
     }
     handle.dispose();
+  });
+
+  testWidgets('android: a mouse 1px outside a box hovers nothing; inside it '
+      'hovers the box', (tester) async {
+    final entered = <String>[];
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudyHitArea(
+          child: MouseRegion(
+            onEnter: (_) => entered.add('A'),
+            child: GestureDetector(
+              key: const ValueKey('A'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tap('A'),
+              child: const SizedBox.square(dimension: 44),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(Offset(rect.center.dx, rect.top - 1));
+    await tester.pump();
+    expect(entered, isEmpty);
+    await mouse.moveTo(rect.center);
+    await tester.pump();
+    expect(entered, ['A']);
+  });
+
+  testWidgets("android: a mouse 1px outside a box keeps the page's cursor; "
+      "inside it shows the box's", (tester) async {
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudyHitArea(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: const ValueKey('A'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tap('A'),
+              child: const SizedBox.square(dimension: 44),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    MouseCursor? cursor() =>
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+    await mouse.moveTo(Offset(rect.center.dx, rect.top - 1));
+    await tester.pump();
+    expect(cursor(), SystemMouseCursors.basic);
+    await mouse.moveTo(rect.center);
+    await tester.pump();
+    expect(cursor(), SystemMouseCursors.click);
+  });
+
+  testWidgets('android: a mouse or trackpad click 1px outside a box does '
+      'nothing, while a touch, a stylus either end or an unknown tool there '
+      'fires it', (tester) async {
+    await tester.pumpWidget(routedApp(TargetPlatform.android, box('A')));
+    final rect = tester.getRect(a);
+    final above = Offset(rect.center.dx, rect.top - 1);
+    for (final (kind, expected) in [
+      (PointerDeviceKind.mouse, <String, int>{}),
+      (PointerDeviceKind.trackpad, <String, int>{}),
+      (PointerDeviceKind.touch, {'A': 1}),
+      (PointerDeviceKind.stylus, {'A': 1}),
+      (PointerDeviceKind.invertedStylus, {'A': 1}),
+      (PointerDeviceKind.unknown, {'A': 1}),
+    ]) {
+      taps = {};
+      await tester.tapAt(above, kind: kind);
+      await tester.pumpAndSettle();
+      expect(taps, expected, reason: '$kind');
+    }
+    taps = {};
+    await tester.tapAt(rect.center, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(taps, {'A': 1}, reason: 'a mouse click on the box');
+  });
+
+  testWidgets('android: a stylus hovering 1px outside a box hovers nothing', (
+    tester,
+  ) async {
+    final log = <String>[];
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudyHitArea(
+          child: MouseRegion(
+            onEnter: (_) => log.add('enter'),
+            onHover: (_) => log.add('hover'),
+            onExit: (_) => log.add('exit'),
+            child: GestureDetector(
+              key: const ValueKey('A'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tap('A'),
+              child: const SizedBox.square(dimension: 44),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final stylus = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await stylus.addPointer(location: Offset.zero);
+    addTearDown(stylus.removePointer);
+    await stylus.moveTo(Offset(rect.center.dx, rect.top - 1));
+    await tester.pump();
+    await stylus.moveTo(Offset(rect.center.dx + 2, rect.top - 1));
+    await tester.pump();
+    expect(log, isEmpty);
+    await stylus.moveTo(rect.center);
+    await tester.pump();
+    expect(log, ['enter', 'hover']);
+  });
+
+  testWidgets('android: a ring tap finds a TapRegion and a MetaData inside the '
+      'box on its path; a touch reads inside and fires the box, a mouse '
+      'click reads inside and fires nothing', (tester) async {
+    final log = <String>[];
+    const meta = 'meta';
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudyHitArea(
+          child: TapRegion(
+            onTapInside: (_) => log.add('inside'),
+            onTapOutside: (_) => log.add('outside'),
+            child: MetaData(
+              metaData: meta,
+              child: GestureDetector(
+                key: const ValueKey('A'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => log.add('tap'),
+                child: const SizedBox.square(dimension: 44),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rect = tester.getRect(a);
+    final above = Offset(rect.center.dx, rect.top - 1);
+    final targets = [
+      for (final entry in tester.hitTestOnBinding(above).path) entry.target,
+    ];
+    expect(
+      targets,
+      containsAll([
+        tester.renderObject(find.byType(TapRegion)),
+        tester.renderObject(find.byType(MetaData)),
+      ]),
+    );
+    await tester.tapAt(above);
+    await tester.pumpAndSettle();
+    expect(log, ['inside', 'tap']);
+    log.clear();
+    await tester.tapAt(above, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(log, ['inside']);
+  });
+
+  testWidgets("android: a ring tap reaches the box's leaf at its true "
+      'position', (tester) async {
+    Offset? down;
+    await tester.pumpWidget(
+      routedApp(
+        TargetPlatform.android,
+        CloudyHitArea(
+          child: SizedBox.square(
+            dimension: 44,
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: GestureDetector(
+                key: const ValueKey('A'),
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) => down = details.localPosition,
+                child: const SizedBox(width: 44, height: 22),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The leaf is the box's bottom half, 22px below the box's top.
+    final rect = tester.getRect(a);
+    await tester.tapAt(Offset(rect.left + 10, rect.bottom + 1));
+    await tester.pumpAndSettle();
+    expect(down, const Offset(10, 23));
   });
 
   testWidgets('the theme builder installs the router', (tester) async {

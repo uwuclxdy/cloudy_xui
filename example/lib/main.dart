@@ -102,6 +102,7 @@ class CheckApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => CloudyHitAreaRouter(child: child!),
       theme: buildCloudyTheme(),
       home: const GlassCheck(),
     );

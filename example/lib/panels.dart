@@ -36,6 +36,7 @@ class PanelsApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => CloudyHitAreaRouter(child: child!),
       theme: buildCloudyTheme(
         brightness: dark ? Brightness.dark : Brightness.light,
       ),

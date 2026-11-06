@@ -1,6 +1,7 @@
 // The Android touch target ("44 look, 48 hit on Android"): a control keeps its
 // 44px look and layout everywhere, and on Android a tap in the 48x48 rect
-// centred on it reaches it. Internal except the root layer an app installs.
+// centred on it reaches it, from every pointer but a mouse and a trackpad,
+// which keep the box. Internal except the root layer an app installs.
 //
 // Each control's box is a [CloudyHitArea]; the ring around it is real only
 // under a [CloudyHitAreaRouter] at the app root, because a tight parent (a
@@ -22,7 +23,13 @@ import 'package:flutter/foundation.dart'
         FlutterErrorDetails,
         clampDouble,
         listEquals;
-import 'package:flutter/gestures.dart' show HitTestTarget;
+import 'package:flutter/gestures.dart'
+    show
+        HitTestEntry,
+        HitTestTarget,
+        PointerDeviceKind,
+        PointerEvent,
+        PointerHoverEvent;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart'
@@ -115,13 +122,40 @@ class RenderCloudyHitArea extends RenderProxyBox {
 
   // A routed tap reaches the leaf under the nearest point of the box (a
   // segment, the slider track), and its events keep their true position.
+  // A hit test carries no pointer kind, so each routed target that takes
+  // events sits behind a [_TouchTarget], which drops a mouse's and a
+  // trackpad's events and every hover and is no [MouseTrackerAnnotation]: a
+  // cursor device neither hovers, shows the cursor of, nor clicks a control
+  // from its ring.
   bool _hitTestRing(BoxHitTestResult result, Offset position) {
-    if (!child!.hitTest(result, position: _nearestInside(position))) {
+    final routed = BoxHitTestResult();
+    if (!child!.hitTest(routed, position: _nearestInside(position))) {
       return false;
+    }
+    for (final entry in routed.path) {
+      result.addWithRawTransform(
+        transform: entry.transform,
+        position: position,
+        hitTest: (result, _) {
+          result.add(_reAdded(entry));
+          return true;
+        },
+      );
     }
     result.add(BoxHitTestEntry(this, position));
     return true;
   }
+
+  // The SDK finds a `TapRegion` (its surface's registered set) and a
+  // `MetaData` (a `DragTarget`, a scaffold's status-bar check) on a hit
+  // test's path by identity or type; both take no events and set no cursor,
+  // so they go on the path as themselves.
+  static HitTestEntry _reAdded(HitTestEntry entry) => switch (entry) {
+    BoxHitTestEntry(target: final RenderBox target, :final localPosition)
+        when target is RenderTapRegion || target is RenderMetaData =>
+      BoxHitTestEntry(target, localPosition),
+    _ => HitTestEntry(_TouchTarget(entry)),
+  };
 
   // The ring is the target only where a router makes it one. It stays the
   // rect even where a tap in a side's band goes elsewhere or nowhere (a
@@ -136,6 +170,29 @@ class RenderCloudyHitArea extends RenderProxyBox {
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
     config.isSemanticBoundary = true;
+  }
+}
+
+// A target a ring routed to, reached by every pointer but a mouse and a
+// trackpad (a touch, a stylus either end, an unknown tool), and never by a
+// hover: the 48 is a finger's floor, and a cursor device keeps the control's
+// own box. A hover would reach it with no enter, since it is no annotation.
+final class _TouchTarget implements HitTestTarget {
+  /// Guards [_entry]'s target.
+  // ignore: unnecessary_type_name_in_constructor
+  _TouchTarget(this._entry);
+
+  final HitTestEntry _entry;
+
+  static const Set<PointerDeviceKind> _cursorKinds = {
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+  };
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    if (event is PointerHoverEvent || _cursorKinds.contains(event.kind)) return;
+    _entry.target.handleEvent(event, _entry);
   }
 }
 
@@ -322,7 +379,13 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
 /// can tell paint order. It reads that order from child order everywhere but
 /// a viewport and a main-axis sliver group, so a parent that paints in
 /// another order than it holds its children (a `Flow`, Material's input
-/// decorator and chip) can let a ring reach past what it paints over.
+/// decorator and chip) can let a ring reach past what it paints over. Every
+/// pointer but a mouse and a trackpad (a touch, a stylus either end, an
+/// unknown tool) taps a control from its ring; a mouse or a trackpad hovers,
+/// shows the cursor of and clicks it on its own box alone, and no pointer
+/// hovers it from the ring. A `TapRegion` inside the control still reads a
+/// mouse click in the ring as inside, though the control does not fire, and
+/// a `DragTarget` inside it still takes a mouse drop there.
 /// `CloudyThemeBuilder` installs it; an app that builds its theme another way
 /// adds it once:
 ///
