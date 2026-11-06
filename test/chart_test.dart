@@ -864,6 +864,36 @@ void main() {
       expect(find.byKey(const ValueKey('cloudyChartCrosshair')), findsNothing);
     });
 
+    // A held finger's hit path keeps the plot's listener after the chart
+    // leaves the tree, so the rest of the touch still reaches it.
+    for (final (name, end) in <(String, Future<void> Function(TestGesture))>[
+      ('lifted', (g) => g.up()),
+      ('cancelled', (g) => g.cancel()),
+      ('moved', (g) => g.moveBy(const Offset(60, 0))),
+    ]) {
+      testWidgets('a touch held while the chart is removed, then $name, '
+          'reports nothing', (tester) async {
+        await tester.pumpWidget(_app(chartLineSample()));
+        await tester.pump(_far);
+        final rect = tester.getRect(_plot);
+        final gesture = await tester.startGesture(rect.center);
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('cloudyChartCrosshair')),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(_app(const SizedBox()));
+        await end(gesture);
+        await tester.pump(_far);
+        expect(tester.takeException(), isNull);
+        if (name == 'moved') {
+          await gesture.up();
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
     testWidgets('android: the plate settles on the fast spring and fades over '
         '180ms', (tester) async {
       await tester.pumpWidget(

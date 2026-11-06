@@ -255,4 +255,34 @@ void main() {
     expect(data.flagsCollection.isExpanded, Tristate.isFalse);
     handle.dispose();
   });
+
+  // A pointer's hit path keeps the press's listener after the press leaves
+  // the tree, so the rest of a held touch still reaches it.
+  for (final (name, end) in <(String, Future<void> Function(TestGesture))>[
+    ('lifted', (g) => g.up()),
+    ('cancelled', (g) => g.cancel()),
+    ('dragged past the slop', (g) => g.moveBy(const Offset(40, 0))),
+  ]) {
+    testWidgets('a held press removed from the tree, then $name, reports '
+        'nothing', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _app(_press(focusNode: node, onPressed: () => taps++)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(CloudyPress)),
+      );
+      await tester.pump();
+      await tester.pumpWidget(_app(const SizedBox()));
+      await end(gesture);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(taps, 0);
+      if (name.startsWith('dragged')) {
+        await gesture.up();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 }

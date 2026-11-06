@@ -193,9 +193,12 @@ class _CloudyPressState extends State<CloudyPress> {
   // A raw Listener hears no cancel when a scrollable wins the pointer, so the
   // press lets go at the slop past which the tap itself gives up: the tap
   // recognizer's touch slop for every pointer kind, a mouse included.
+  //
+  // A held pointer's hit path keeps this Listener after the press leaves the
+  // tree, so its move, up and cancel can land on a disposed state.
   void _onPointerMove(PointerMoveEvent event) {
     final down = _downPosition;
-    if (down == null || !_pressed) return;
+    if (!mounted || down == null || !_pressed) return;
     final slop =
         MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
     if ((event.position - down).distance > slop) _setPressed(false);
@@ -203,7 +206,7 @@ class _CloudyPressState extends State<CloudyPress> {
 
   void _onPointerEnd(PointerEvent event) {
     _downPosition = null;
-    _setPressed(false);
+    if (mounted) _setPressed(false);
   }
 
   /// The target transform. Reduced motion, disabled and squash off collapse it

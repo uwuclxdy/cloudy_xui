@@ -427,8 +427,10 @@ class _CloudyChartState extends State<CloudyChart>
     }
   }
 
+  // A held finger's hit path keeps the plot's Listener after the chart leaves
+  // the tree, so its move, up and cancel can call these on a disposed state.
   void _show(int index) {
-    if (_active == index) return;
+    if (!mounted || _active == index) return;
     final wasShown = _active != null;
     setState(() {
       _active = index;
@@ -447,7 +449,7 @@ class _CloudyChartState extends State<CloudyChart>
   }
 
   void _hide() {
-    if (_active == null) return;
+    if (!mounted || _active == null) return;
     setState(() => _active = null);
     _plate.reverse();
   }

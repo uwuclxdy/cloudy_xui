@@ -413,7 +413,9 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     final label = widget.options[_active].label;
     final view = View.of(context);
     final direction = Directionality.of(context);
+    // A select gone by the end of the frame has no active row to name.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       unawaited(SemanticsService.sendAnnouncement(view, label, direction));
     });
   }

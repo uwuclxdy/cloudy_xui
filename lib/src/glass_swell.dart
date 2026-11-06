@@ -66,8 +66,10 @@ class _CloudyGlassSwellState extends State<CloudyGlassSwell> {
     });
   }
 
+  // A held pointer's hit path keeps this Listener after the pane leaves the
+  // tree, so its up or cancel can land on a disposed state.
   void _onEnd(PointerEvent event) {
-    if (_down.remove(event.pointer)) setState(() {});
+    if (_down.remove(event.pointer) && mounted) setState(() {});
   }
 
   @override

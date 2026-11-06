@@ -192,6 +192,46 @@ void main() {
       expect(heard, [_Env.local, _Env.staging]);
     }, variant: _drawn);
 
+    testWidgets('a select removed in the frame an arrow moved it names no '
+        'row', (tester) async {
+      final announced = <String>[];
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+            message,
+          ) async {
+            final map = message as Map<Object?, Object?>;
+            if (map['type'] == 'announce') {
+              announced.add(
+                (map['data']! as Map<Object?, Object?>)['message']! as String,
+              );
+            }
+            return null;
+          });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+              SystemChannels.accessibility,
+              null,
+            ),
+      );
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        _select(onChanged: (_) {}, focusNode: focus, autofocus: true),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.enter);
+      // The open names the picked row, so the channel is heard.
+      expect(announced, ['Production']);
+      final heard = announced.length;
+      // The arrow schedules its announcement; the removal lands in the same
+      // frame.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(announced.skip(heard), isEmpty);
+    }, variant: _drawn);
+
     testWidgets('Escape closes with no pick and focus stays on the trigger', (
       tester,
     ) async {
