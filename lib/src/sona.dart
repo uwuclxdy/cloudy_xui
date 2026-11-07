@@ -21,6 +21,8 @@ class CloudySona extends StatelessWidget {
   /// The brand art; a broken one reveals the striped placeholder.
   final ImageProvider? image;
 
+  static const double _ring = 2;
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -28,23 +30,35 @@ class CloudySona extends StatelessWidget {
       key: const ValueKey('cloudySonaBody'),
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(CloudyRadii.r1),
-        border: Border.all(color: p.brandRing, width: 2),
+      // Over the ground, as the web's border paints over its background: the
+      // well runs to the border box, the stripes start at the padding box.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(CloudyRadii.r2),
+        border: Border.all(color: p.brandRing, width: _ring),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(CloudyRadii.r1),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CustomPaint(painter: CloudyStripes.placeholder(p)),
-            if (image != null)
-              Image(
-                image: image!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-          ],
+        borderRadius: BorderRadius.circular(CloudyRadii.r2),
+        child: ColoredBox(
+          color: p.well,
+          child: Padding(
+            padding: const EdgeInsets.all(_ring),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: CloudyStripes.placeholder(p)),
+                if (image != null)
+                  // `.sona img { border-radius: inherit }`.
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(CloudyRadii.r2),
+                    child: Image(
+                      image: image!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
