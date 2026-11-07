@@ -291,8 +291,9 @@ class _CloudyScrimState extends State<CloudyScrim> {
   }
 }
 
-/// The share of a route [push] a --dur-near fade plays over: the scrim's
-/// `backdrop-in` beside `modal-in`, and reduced motion's `fade-in`.
+/// The share of a route [push] a --dur-near fade plays over, when the push
+/// runs longer (a --dur-far token, or an Android spring's settle): the scrim's
+/// `backdrop-in`, and reduced motion's `fade-in`.
 double cloudyNearShare(Duration push) =>
     math.min(1, CloudyMotion.near.inMicroseconds / push.inMicroseconds);
 
@@ -411,15 +412,18 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
   );
 }
 
-/// A route's entrance over --dur-far, read off the navigator it is pushed on:
-/// the move decelerates (on Android on the default spring), the fade keeps
+/// A route's entrance over [token], read off the navigator it is pushed on:
+/// the move decelerates (on Android on the token's spring), the fade keeps
 /// the web's curve; reduced motion keeps the web's clock.
-CloudyMove cloudyRouteEntrance(NavigatorState navigator) {
+CloudyMove cloudyRouteEntrance(
+  NavigatorState navigator, {
+  Duration token = CloudyMotion.far,
+}) {
   final context = navigator.context;
   final reduce = cloudyMaybeReduceMotion(context);
   return cloudyMove(
     Theme.of(context).platform,
-    CloudyMotion.far,
+    token,
     CloudyMotion.easeOut,
     reduce: reduce,
   );

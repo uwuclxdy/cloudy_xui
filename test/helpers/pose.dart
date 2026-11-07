@@ -59,16 +59,10 @@ Future<void> expectPoseRun(
   }
 }
 
-/// The web's exit: every reading on its standard curve over the full [exit]
-/// duration, whatever the entrance had reached.
-double Function(String key, Duration elapsed) exitShareOver(Duration exit) =>
-    (key, elapsed) => webStandard.transform(
-      math.min(1, elapsed.inMicroseconds / exit.inMicroseconds),
-    );
-
-/// [exitShareOver] the floating panels' --dur-near exit.
-final double Function(String key, Duration elapsed) exitShare = exitShareOver(
-  CloudyMotion.outNear,
+/// The web's exit over --dur-out-near: every reading on its standard curve over
+/// the full duration, whatever the entrance had reached.
+double exitShare(String key, Duration elapsed) => webStandard.transform(
+  math.min(1, elapsed.inMicroseconds / CloudyMotion.outNear.inMicroseconds),
 );
 
 /// An entrance off [platform]: the fade on the web's ease-out over

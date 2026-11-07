@@ -96,12 +96,6 @@ class CloudyPanelMove {
   /// `tooltip-out-top`, that panel leaving downward.
   static const CloudyPanelMove sink = CloudyPanelMove(4, 0.99);
 
-  /// `modal-in`, the modal arriving from the front: 12px down at 0.98.
-  static const CloudyPanelMove modalIn = CloudyPanelMove(12, 0.98);
-
-  /// `modal-out`, the modal leaving: 6px down at 0.99.
-  static const CloudyPanelMove modalOut = CloudyPanelMove(6, 0.99);
-
   /// The vertical offset, logical px.
   final double dy;
 

@@ -2,12 +2,11 @@
 // overlays.md §Toasts, ui.js `showToast` / `removeToast`). Opaque surface1
 // plus the float shadow, the one sanctioned place for it, r2, 16px padding, a
 // 12px gap: the status glyph at 16px in its semantic colour (no stripe), the
-// title over the message, the `.close`. Enter: a fade plus an 8px rise over
-// --dur-near, decelerating (on Android the rise on the fast spring); exit: a
-// fade plus a 4px sink over --dur-out-near (0.6x), and the node goes once the
-// exit has played. Reduced motion keeps both fades and drops both moves.
-// Opaque on every platform: the toast is not one of the native glass
-// surfaces.
+// title over the message, the `.close`. Enter: `popover-in` over --dur-near,
+// decelerating (on Android the move on the fast spring); exit: `popover-out`
+// over --dur-out-near (0.6x), and the node goes once the exit has played.
+// Reduced motion keeps both fades and drops both moves. Opaque on every
+// platform: the toast is not one of the native glass surfaces.
 //
 // CloudyToastStack is `.toast-stack`: installed by one `MaterialApp.builder`
 // line, so it sits over every route and dialog, as the web's stack (z 1000)
@@ -19,6 +18,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/close.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -146,9 +146,6 @@ class CloudyToast extends StatefulWidget {
 
 class _CloudyToastState extends State<CloudyToast>
     with SingleTickerProviderStateMixin {
-  /// The entrance's start pose: the toast's 8px rise.
-  static const double _startDy = 8;
-
   // One clock per phase: 0 to 1 over the entrance, then again over the exit.
   // The web keeps `.toast`'s fades under reduced motion, so the OS
   // disable-animations flag must not cut them to the 5% a normal controller
@@ -161,13 +158,6 @@ class _CloudyToastState extends State<CloudyToast>
   bool _closing = false;
   bool _started = false;
   late CloudyMove _entrance;
-  // The pose the current phase started from: captured on screen at the
-  // dismiss, the entrance's own start pose before it.
-  double _fromOpacity = 0;
-  double _fromDy = _startDy;
-  // The pose the last frame left on screen, read back at the dismiss.
-  double _opacity = 0;
-  double _dy = _startDy;
 
   @override
   void initState() {
@@ -211,8 +201,6 @@ class _CloudyToastState extends State<CloudyToast>
   /// its full duration to the toast's own end.
   void dismiss() {
     if (_closing) return;
-    _fromOpacity = _opacity;
-    _fromDy = _dy;
     setState(() => _closing = true);
     _clock
       ..duration = CloudyMotion.outNear
@@ -222,7 +210,6 @@ class _CloudyToastState extends State<CloudyToast>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = cloudyReduceMotion(context);
     final onDismiss = widget.onDismiss;
     final body = Container(
       key: const ValueKey('cloudyToastBody'),
@@ -283,36 +270,14 @@ class _CloudyToastState extends State<CloudyToast>
       child: Semantics(
         container: true,
         liveRegion: true,
-        child: AnimatedBuilder(
-          animation: _clock,
-          builder: (context, child) {
-            final double opacity;
-            final double dy;
-            if (_closing) {
-              final t = CloudyMotion.standard.transform(_clock.value);
-              opacity = _fromOpacity * (1 - t);
-              dy = reduce ? 0 : _fromDy + (4 - _fromDy) * t;
-            } else if (reduce) {
-              opacity =
-                  _fromOpacity +
-                  (1 - _fromOpacity) *
-                      CloudyMotion.standard.transform(_clock.value);
-              dy = 0;
-            } else {
-              opacity =
-                  _fromOpacity +
-                  (1 - _fromOpacity) * _entrance.fade.transform(_clock.value);
-              dy = _fromDy * (1 - _entrance.move.transform(_clock.value));
-            }
-            // Recorded in build: the painted pose is this formula's output, so
-            // dismiss reads it back rather than recompute the formula.
-            _opacity = opacity;
-            _dy = dy;
-            return Opacity(
-              opacity: opacity,
-              child: Transform.translate(offset: Offset(0, dy), child: child),
-            );
-          },
+        child: cloudyPanelMotion(
+          clock: _clock,
+          closing: _closing,
+          reduce: cloudyReduceMotion(context),
+          entrance: _entrance,
+          enter: CloudyPanelMove.popover,
+          exit: CloudyPanelMove.popover,
+          origin: Alignment.center,
           child: body,
         ),
       ),

@@ -2,9 +2,9 @@
 // min(560, window - 32) wide and centred at every width, capped at 92% of
 // the window with the body scrolling, the head / body / actions paddings and
 // hairlines, the title's type, the route's value, scrim tap, Escape and back,
-// focus back to the opener, `modal-in` / `modal-out` with the exit at 0.6x,
-// reduced motion, the scrim fading on its colour, and the surface per
-// platform: Apple's alert corner on iOS glass, --r-2 off glass.
+// focus back to the opener, `popover-in` / `popover-out` over --dur-near with
+// the exit at 0.6x, reduced motion, the scrim fading on its colour, and the
+// surface per platform: Apple's alert corner on iOS glass, --r-2 off glass.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -416,35 +416,78 @@ void main() {
   });
 
   group('motion', () {
-    testWidgets('modal-in arrives from 12px down at 0.98, transparent', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
+    testWidgets('popover-in arrives from 4px up at 0.98, transparent, and '
+        'lands over --dur-near (180ms)', (tester) async {
+      await tester.pumpWidget(
+        _app(result: _Result(), modal: _dialog, platform: TargetPlatform.linux),
+      );
       await tester.tap(find.text('Open'));
       await tester.pump();
-      expect(_opacity(tester).opacity, 0);
-      expect(_translate(tester), const Offset(0, 12));
-      expect(_scale(tester), 0.98);
+      Map<String, double> pose() => {
+        'opacity': _opacity(tester).opacity,
+        'dy': _translate(tester).dy,
+        'scale': _scale(tester),
+      };
+      const start = <String, double>{'opacity': 0, 'dy': -4, 'scale': 0.98};
+      const rest = <String, double>{'opacity': 1, 'dy': 0, 'scale': 1};
+      expectSamePose(pose(), start, when: 'on the first frame');
+      final first = tester.getCenter(find.byKey(_panel));
+      await expectPoseRun(
+        tester,
+        pose,
+        from: start,
+        to: rest,
+        share: entranceShare(TargetPlatform.linux),
+        phase: 'entrance',
+      );
+      await tester.pump(const Duration(milliseconds: 73));
+      expectSamePose(pose(), rest, when: 'at 180ms');
       await tester.pumpAndSettle();
-      expect(_opacity(tester).opacity, 1);
-      expect(_translate(tester), Offset.zero);
-      expect(_scale(tester), 1);
+      expectSamePose(pose(), rest, when: 'settled');
+      // The shrink sits about the panel's centre, the web's default origin.
+      expect(tester.getCenter(find.byKey(_panel)) - first, const Offset(0, 4));
     });
 
-    testWidgets('modal-out leaves downward toward 6px at 0.99 and is gone '
-        'after --dur-out-far (156ms)', (tester) async {
+    // The one path that plays the panel's fade on a share of the push: Android
+    // lengthens the push past --dur-near, and reduced motion keeps the web's
+    // clock whatever the spring would have run.
+    testWidgets('android: reduced motion turned on 100ms into a push lands the '
+        'panel at 180ms', (tester) async {
+      Widget app({required bool reduceMotion}) => _app(
+        result: _Result(),
+        modal: _dialog,
+        platform: TargetPlatform.android,
+        reduceMotion: reduceMotion,
+      );
+      await tester.pumpWidget(app(reduceMotion: false));
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(app(reduceMotion: true));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(
+        _opacity(tester).opacity,
+        closeTo(webStandard.transform(140 / 180), 1e-6),
+      );
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(_opacity(tester).opacity, 1);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('popover-out leaves upward toward 4px at 0.98 and is gone '
+        'after --dur-out-near (108ms)', (tester) async {
       await tester.pumpWidget(_app(result: _Result(), modal: _dialog));
       await _open(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 78));
+      await tester.pump(const Duration(milliseconds: 54));
       final dy = _translate(tester).dy;
-      expect(dy, greaterThan(0));
-      expect(dy, lessThan(6));
+      expect(dy, lessThan(0));
+      expect(dy, greaterThan(-4));
       expect(_scale(tester), lessThan(1));
-      expect(_scale(tester), greaterThan(0.99));
+      expect(_scale(tester), greaterThan(0.98));
       expect(_opacity(tester).opacity, lessThan(1));
-      await tester.pump(const Duration(milliseconds: 70));
+      await tester.pump(const Duration(milliseconds: 46));
       expect(find.byType(CloudyModal), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 10));
       expect(find.byType(CloudyModal), findsNothing);
@@ -455,7 +498,7 @@ void main() {
       ('android', TargetPlatform.android, false),
       ('reduced motion', TargetPlatform.linux, true),
     ]) {
-      testWidgets('$name: popped 100ms into modal-in it leaves from the pose '
+      testWidgets('$name: popped 100ms into popover-in it leaves from the pose '
           'on screen, with no jump', (tester) async {
         final result = _Result();
         await tester.pumpWidget(
@@ -480,7 +523,7 @@ void main() {
         tester.state<NavigatorState>(find.byType(Navigator)).pop();
         await tester.pump();
         expectSamePose(pose(), shown, when: 'on the pop frame');
-        // modal-out over the full --dur-out-far: 6px down at 0.99, or the
+        // popover-out over the full --dur-out-near: 4px up at 0.98, or the
         // fade alone under reduced motion.
         await expectPoseRun(
           tester,
@@ -488,10 +531,10 @@ void main() {
           from: shown,
           to: reduce
               ? const {'opacity': 0, 'dy': 0, 'scale': 1, 'scrim': 0}
-              : const {'opacity': 0, 'dy': 6, 'scale': 0.99, 'scrim': 0},
-          share: exitShareOver(CloudyMotion.outFar),
+              : const {'opacity': 0, 'dy': -4, 'scale': 0.98, 'scrim': 0},
+          share: exitShare,
           phase: 'exit',
-          steps: const [16, 62, 77],
+          steps: const [16, 32, 50],
         );
         expect(find.byType(CloudyModal), findsOneWidget);
         await tester.pumpAndSettle();
@@ -500,8 +543,10 @@ void main() {
       });
     }
 
-    // Reduced motion changes the share of the pop the scrim's fade plays
-    // over, which rebinds the route's clock mid-exit.
+    // Reduced motion changes the share of the push the panel's fade plays
+    // over, which rebinds the route's clock mid-exit: only on Android, whose
+    // spring lengthens the push past --dur-near, so only on the arm whose push
+    // ran unreduced. The other arm pins the exit's clock across the flip.
     for (final reduce in [false, true]) {
       testWidgets('reduced motion turned ${reduce ? 'off' : 'on'} 40ms into a '
           'pop keeps the fades where they are', (tester) async {
@@ -509,7 +554,7 @@ void main() {
         Widget app({required bool reduceMotion}) => _app(
           result: result,
           modal: _dialog,
-          platform: TargetPlatform.macOS,
+          platform: TargetPlatform.android,
           reduceMotion: reduceMotion,
         );
         // The fades only: the flip itself drops or restores the transforms.
@@ -530,15 +575,15 @@ void main() {
         await tester.pumpWidget(app(reduceMotion: !reduce));
         expectSamePose(fades(), shown, when: 'on the flip frame');
         // The exit keeps its clock: the pose the pop left from, run on to
-        // the end over the full --dur-out-far, timed from the pop.
+        // the end over the full --dur-out-near, timed from the pop.
         await expectPoseRun(
           tester,
           fades,
           from: atPop,
           to: const {'opacity': 0, 'scrim': 0},
-          share: exitShareOver(CloudyMotion.outFar),
+          share: exitShare,
           phase: 'exit',
-          steps: const [16, 32, 50],
+          steps: const [16, 32, 10],
           since: const Duration(milliseconds: 40),
         );
         await tester.pumpAndSettle();
@@ -546,6 +591,50 @@ void main() {
         expect(result.done, isTrue);
       });
     }
+
+    // The span back to 1 mid-exit: an unreduced push flipped on before the pop
+    // and off during it.
+    testWidgets('android: reduced motion turned off 40ms into a pop, after a '
+        'flip on, keeps the fades where they are', (tester) async {
+      final result = _Result();
+      Widget app({required bool reduceMotion}) => _app(
+        result: result,
+        modal: _dialog,
+        platform: TargetPlatform.android,
+        reduceMotion: reduceMotion,
+      );
+      Map<String, double> fades() => {
+        'opacity': _opacity(tester).opacity,
+        'scrim': _scrimColor(tester).a,
+      };
+      await tester.pumpWidget(app(reduceMotion: false));
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pumpWidget(app(reduceMotion: true));
+      await tester.pump(const Duration(milliseconds: 40));
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      final atPop = fades();
+      await tester.pump(const Duration(milliseconds: 40));
+      final shown = fades();
+      expect(shown['opacity'], inExclusiveRange(0, 1));
+      await tester.pumpWidget(app(reduceMotion: false));
+      expectSamePose(fades(), shown, when: 'on the flip frame');
+      await expectPoseRun(
+        tester,
+        fades,
+        from: atPop,
+        to: const {'opacity': 0, 'scrim': 0},
+        share: exitShare,
+        phase: 'exit',
+        steps: const [16, 32, 10],
+        since: const Duration(milliseconds: 40),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyModal), findsNothing);
+      expect(result.done, isTrue);
+    });
 
     // A route with a delegated transition pushed on top wraps the leaving
     // modal's transitions in that transition, moving them to a new parent.
@@ -574,10 +663,10 @@ void main() {
         tester,
         pose,
         from: rest,
-        to: const {'opacity': 0, 'dy': 6, 'scale': 0.99, 'scrim': 0},
-        share: exitShareOver(CloudyMotion.outFar),
+        to: const {'opacity': 0, 'dy': -4, 'scale': 0.98, 'scrim': 0},
+        share: exitShare,
         phase: 'exit',
-        steps: const [16, 32, 50],
+        steps: const [16, 32, 10],
         since: const Duration(milliseconds: 40),
       );
       await tester.pumpAndSettle();
@@ -589,7 +678,7 @@ void main() {
     // and carries on with the exit the pop started.
     for (final (name, entrance) in const [
       ('at rest', null),
-      ('100ms into modal-in', Duration(milliseconds: 100)),
+      ('100ms into popover-in', Duration(milliseconds: 100)),
     ]) {
       testWidgets('popped $name, an opaque route pushed and removed 20ms into '
           'the pop leaves the scrim and panel on the exit', (tester) async {
@@ -635,17 +724,16 @@ void main() {
         await tester.pump();
         const to = <String, double>{
           'opacity': 0,
-          'dy': 6,
-          'scale': 0.99,
+          'dy': -4,
+          'scale': 0.98,
           'scrim': 0,
         };
-        final share = exitShareOver(CloudyMotion.outFar);
         expectSamePose(
           pose(),
           lerpPose(
             shown,
             to,
-            (key) => share(key, const Duration(milliseconds: 20)),
+            (key) => exitShare(key, const Duration(milliseconds: 20)),
           ),
           when: 'on the uncover frame',
         );
@@ -654,9 +742,9 @@ void main() {
           pose,
           from: shown,
           to: to,
-          share: share,
+          share: exitShare,
           phase: 'exit',
-          steps: const [16, 32, 50],
+          steps: const [16, 32, 30],
           since: const Duration(milliseconds: 20),
         );
         await tester.pumpAndSettle();
@@ -666,8 +754,8 @@ void main() {
 
     // The barrier remounted mid-entrance carries on with the entrance, never
     // with an exit the route has not started.
-    testWidgets('an opaque route pushed and removed 40ms into modal-in leaves '
-        'the scrim on the entrance', (tester) async {
+    testWidgets('an opaque route pushed and removed 40ms into popover-in '
+        'leaves the scrim on the entrance', (tester) async {
       await tester.pumpWidget(
         _app(result: _Result(), modal: _dialog, platform: TargetPlatform.macOS),
       );
@@ -739,9 +827,9 @@ void main() {
       await _open(tester);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 78));
+      await tester.pump(const Duration(milliseconds: 54));
       // Mid-exit the panel moves and shrinks: the move, not the reduced fade.
-      expect(_translate(tester).dy, greaterThan(0));
+      expect(_translate(tester).dy, lessThan(0));
       expect(_scale(tester), lessThan(1));
       await tester.pumpAndSettle();
       expect(find.byType(CloudyModal), findsNothing);
@@ -770,8 +858,8 @@ void main() {
       );
     }
 
-    testWidgets('android: modal-in moves on the default spring, the panel '
-        'fades over --dur-far and the scrim over --dur-near', (tester) async {
+    testWidgets('android: popover-in moves on the fast spring, the panel and '
+        'the scrim fade over --dur-near', (tester) async {
       await tester.pumpWidget(
         _app(
           result: _Result(),
@@ -786,14 +874,14 @@ void main() {
         final d = Duration(milliseconds: step);
         await tester.pump(d);
         elapsed += d;
-        final x = springAt(m3Default, elapsed);
+        final x = springAt(m3Fast, elapsed);
         final ms = elapsed.inMilliseconds;
         expect(
           _opacity(tester).opacity,
-          closeTo(webEaseOut.transform(math.min(1, ms / 260)), 1e-6),
+          closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
           reason: 'opacity at ${ms}ms',
         );
-        expect(_translate(tester).dy, closeTo(12 * (1 - x), 1e-6));
+        expect(_translate(tester).dy, closeTo(-4 * (1 - x), 1e-6));
         expect(_scale(tester), closeTo(0.98 + 0.02 * x, 1e-6));
         expect(
           _scrimColor(tester).a,
@@ -824,7 +912,7 @@ void main() {
         expect(_scale(tester), 1);
         expect(_opacity(tester).opacity, greaterThan(0));
         expect(_opacity(tester).opacity, lessThan(1));
-        // `fade-in` over --dur-near: whole at 180ms, before the push ends.
+        // `fade-in` over --dur-near: whole at 180ms.
         await tester.pump(const Duration(milliseconds: 90));
         expect(_opacity(tester).opacity, 1);
       });
@@ -843,8 +931,8 @@ void main() {
       expect(_scrimColor(tester).a, lessThan(p.backdrop.a));
       await tester.pump(const Duration(milliseconds: 90));
       expect(_scrimColor(tester), p.backdrop);
-      // The panel is still arriving when the scrim is whole.
-      expect(_opacity(tester).opacity, lessThan(1));
+      // The panel's fade runs on the same token: both are whole together.
+      expect(_opacity(tester).opacity, 1);
       expect(
         tester.getRect(find.byKey(_scrim)),
         Offset.zero & const Size(800, 600),

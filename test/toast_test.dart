@@ -4,13 +4,13 @@
 // overlays.md §Toasts. Opaque surface1 plus the float shadow, r2, 16px padding,
 // a 12px gap; the icon in the semantic colour; the title at 500 14/1.3 in
 // text, the message at 12/1.55 in text3, 3px under it; the 30px / 44px close
-// with `.toast .close:hover` (danger on surface2). Entrance: a fade plus an 8px
-// rise over 180ms, decelerating; exit: a fade plus a 4px sink over 108ms, then
-// the node goes. Reduced motion keeps the fades. The stack: 24px in from the
-// bottom-right of the safe area plus the keyboard, min(340, viewport - 32)
-// wide, newest last, 8px apart, over every route; each toast leaves after
-// 5000ms. The ratio pins are the web's own readings, measured with
-// tools/contrast.mjs on the oklch tokens.
+// with `.toast .close:hover` (danger on surface2). Entrance: `popover-in`, a
+// fade from 4px up at 0.98 over 180ms, decelerating; exit: `popover-out`, a
+// fade to 4px up at 0.98 over 108ms, then the node goes. Reduced motion keeps
+// the fades. The stack: 24px in from the bottom-right of the safe area plus
+// the keyboard, min(340, viewport - 32) wide, newest last, 8px apart, over
+// every route; each toast leaves after 5000ms. The ratio pins are the web's
+// own readings, measured with tools/contrast.mjs on the oklch tokens.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -85,6 +85,18 @@ double _opacity(WidgetTester tester, [Finder? of]) => tester
       find.ancestor(of: of ?? _body, matching: find.byType(Opacity)).first,
     )
     .opacity;
+
+Offset _translate(WidgetTester tester) {
+  final m = tester
+      .widget<Transform>(find.byKey(const ValueKey('cloudyPanelTranslate')))
+      .transform;
+  return Offset(m.storage[12], m.storage[13]);
+}
+
+double _scale(WidgetTester tester) => tester
+    .widget<Transform>(find.byKey(const ValueKey('cloudyPanelScale')))
+    .transform
+    .storage[0];
 
 void main() {
   testWidgets('the toast is surface1 with the float shadow, r2, 16 / 12', (
@@ -292,28 +304,33 @@ void main() {
     );
   });
 
-  testWidgets('it enters as a fade and an 8px rise over 180ms', (tester) async {
+  testWidgets('it enters on popover-in: a fade from 4px up at 0.98 over '
+      '180ms', (tester) async {
     await tester.pumpWidget(_app(home: _static()));
-    // The first frame holds the entrance's start: transparent, 8px low.
+    // The first frame holds the entrance's start: transparent, 4px up, 0.98.
     expect(_opacity(tester), 0);
-    final first = tester.getTopLeft(_body);
+    expect(_translate(tester), const Offset(0, -4));
+    expect(_scale(tester), 0.98);
+    final first = tester.getCenter(_body);
     // Decelerating: past half the fade at half the time.
     await tester.pump(const Duration(milliseconds: 90));
     expect(_opacity(tester), greaterThan(0.5));
     await tester.pump(const Duration(milliseconds: 90));
     expect(_opacity(tester), 1);
-    expect(first.dy - tester.getTopLeft(_body).dy, 8);
+    expect(_translate(tester), Offset.zero);
+    expect(_scale(tester), 1);
+    // The shrink sits about the toast's centre, the web's default origin.
+    expect(tester.getCenter(_body) - first, const Offset(0, 4));
     // The ticker retires on the frame after the tween's last value.
     await tester.pump(const Duration(milliseconds: 1));
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('android: the rise rides the fast spring, the fade keeps '
+  testWidgets('android: the move rides the fast spring, the fade keeps '
       '180ms', (tester) async {
     await tester.pumpWidget(
       _app(home: _static(), platform: TargetPlatform.android),
     );
-    final first = tester.getTopLeft(_body).dy;
     var elapsed = Duration.zero;
     for (final step in const [30, 30, 60, 60, 120]) {
       final d = Duration(milliseconds: step);
@@ -325,33 +342,40 @@ void main() {
         closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
         reason: 'opacity at ${ms}ms',
       );
+      final x = springAt(m3Fast, elapsed);
       expect(
-        tester.getTopLeft(_body).dy,
-        closeTo(first - 8 * springAt(m3Fast, elapsed), 1e-6),
-        reason: 'rise at ${ms}ms',
+        _translate(tester).dy,
+        closeTo(-4 * (1 - x), 1e-6),
+        reason: 'move at ${ms}ms',
+      );
+      expect(
+        _scale(tester),
+        closeTo(0.98 + 0.02 * x, 1e-6),
+        reason: 'scale at ${ms}ms',
       );
     }
     await tester.pumpAndSettle();
-    expect(first - tester.getTopLeft(_body).dy, 8);
+    expect(_translate(tester), Offset.zero);
+    expect(_scale(tester), 1);
   });
 
-  testWidgets('dismissing fades and sinks 4px over 108ms, then calls back', (
+  testWidgets('dismissing leaves on popover-out over 108ms, then calls back', (
     tester,
   ) async {
     var dismissed = 0;
     await tester.pumpWidget(_app(home: _static(onDismiss: () => dismissed++)));
     await tester.pumpAndSettle();
-    final rest = tester.getTopLeft(_body);
     await tester.tap(_close);
     await tester.pump();
     expect(_opacity(tester), 1);
     await tester.pump(const Duration(milliseconds: 107));
     expect(dismissed, 0);
     expect(_opacity(tester), lessThan(0.1));
-    expect(tester.getTopLeft(_body).dy - rest.dy, greaterThan(3.5));
+    expect(_translate(tester).dy, lessThan(-3.5));
     await tester.pump(const Duration(milliseconds: 1));
     expect(_opacity(tester), 0);
-    expect(tester.getTopLeft(_body).dy - rest.dy, 4);
+    expect(_translate(tester), const Offset(0, -4));
+    expect(_scale(tester), 0.98);
     // The exit completes on the first frame past its 108ms.
     await tester.pump(const Duration(milliseconds: 1));
     expect(dismissed, 1);
@@ -387,11 +411,10 @@ void main() {
           platform: platform,
         ),
       );
-      // The first frame holds the entrance's start, 8px under the rest.
-      final rest = tester.getTopLeft(_body).dy - 8;
       Map<String, double> pose() => {
         'opacity': _opacity(tester),
-        'top': tester.getTopLeft(_body).dy,
+        'dy': _translate(tester).dy,
+        'scale': _scale(tester),
       };
       await tester.pump(const Duration(milliseconds: 60));
       final shown = pose();
@@ -399,23 +422,36 @@ void main() {
       await tester.tap(_close);
       await tester.pump();
       expectSamePose(pose(), shown, when: 'on the dismiss frame');
-      // toast-out: 4px down from the rest.
+      // popover-out: 4px up from the rest, at 0.98.
       await expectPoseRun(
         tester,
         pose,
         from: shown,
-        to: {'opacity': 0, 'top': rest + 4},
+        to: const {'opacity': 0, 'dy': -4, 'scale': 0.98},
         share: exitShare,
         phase: 'exit',
       );
       expect(dismissed, 0);
       await tester.pump(const Duration(milliseconds: 1));
       expect(_opacity(tester), 0);
-      expect(tester.getTopLeft(_body).dy, closeTo(rest + 4, 1e-6));
+      expect(_translate(tester).dy, closeTo(-4, 1e-6));
+      expect(_scale(tester), closeTo(0.98, 1e-6));
       await tester.pump(const Duration(milliseconds: 1));
       expect(dismissed, 1);
     });
   }
+
+  testWidgets('reduced motion turned on mid-entrance drops the move at once', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(home: _static()));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_translate(tester).dy, lessThan(0));
+    await tester.pumpWidget(_app(home: _static(), reduceMotion: true));
+    await tester.pump();
+    expect(_translate(tester), Offset.zero);
+    expect(_scale(tester), 1);
+  });
 
   testWidgets('show without a stack throws, naming the builder line', (
     tester,

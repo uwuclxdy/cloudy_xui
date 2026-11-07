@@ -8,7 +8,7 @@
 // static glass pane in Apple's alert corner; everywhere else, and under
 // Reduce Transparency, the opaque surface-1 on --r-2 with --elev-float. The
 // flat --backdrop scrim fades on its colour.
-// The entrance is `modal-in` over --dur-far, the exit `modal-out` at 0.6x;
+// The entrance is `popover-in` over --dur-near, the exit `popover-out` at 0.6x;
 // reduced motion keeps the fades and drops the moves. The route owns back,
 // Escape, the scrim tap, the focus trap and the focus return.
 import 'dart:math' as math;
@@ -572,13 +572,16 @@ class CloudyModalRoute<T> extends PopupRoute<T>
   final GlobalKey _clockKey = GlobalKey();
 
   /// The entrance, read once off the navigator the route is pushed on.
-  late final CloudyMove _entrance = cloudyRouteEntrance(navigator!);
+  late final CloudyMove _entrance = cloudyRouteEntrance(
+    navigator!,
+    token: CloudyMotion.near,
+  );
 
   @override
   Duration get transitionDuration => _entrance.duration;
 
   @override
-  Duration get reverseTransitionDuration => CloudyMotion.outFar;
+  Duration get reverseTransitionDuration => CloudyMotion.outNear;
 
   @override
   Widget buildModalBarrier() => cloudyRouteBarrier(this);
@@ -598,7 +601,8 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     Widget child,
   ) {
     final reduce = cloudyReduceMotion(context);
-    // Reduced motion swaps `modal-in` for `fade-in` over --dur-near.
+    // Reduced motion swaps `popover-in` for `fade-in` over --dur-near, which a
+    // push on Android's spring outlasts.
     return CloudyRouteClock(
       key: _clockKey,
       animation: animation,
@@ -609,8 +613,8 @@ class CloudyModalRoute<T> extends PopupRoute<T>
             closing: closing,
             reduce: reduce,
             entrance: _entrance,
-            enter: CloudyPanelMove.modalIn,
-            exit: CloudyPanelMove.modalOut,
+            enter: CloudyPanelMove.popover,
+            exit: CloudyPanelMove.popover,
             origin: Alignment.center,
             child: child,
           ),
