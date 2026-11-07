@@ -453,6 +453,25 @@ void main() {
     expect(_scale(tester), 1);
   });
 
+  // The stack sits above the navigator, so no route's Material encloses a
+  // shown toast; without its own, Flutter's fallback text style underlines
+  // every line in yellow, which the CI goldens' block text cannot show.
+  testWidgets('a shown toast draws its text undecorated', (tester) async {
+    await tester.pumpWidget(_app());
+    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
+    await tester.pumpAndSettle();
+    for (final line in [_title, _message]) {
+      final text = tester.renderObject<RenderParagraph>(find.text(line)).text;
+      expect(
+        text.style!.decoration ?? TextDecoration.none,
+        TextDecoration.none,
+        reason: line,
+      );
+    }
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('show without a stack throws, naming the builder line', (
     tester,
   ) async {

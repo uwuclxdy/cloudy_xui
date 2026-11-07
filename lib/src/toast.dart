@@ -278,7 +278,9 @@ class _CloudyToastState extends State<CloudyToast>
           enter: CloudyPanelMove.popover,
           exit: CloudyPanelMove.popover,
           origin: Alignment.center,
-          child: body,
+          // The stack sits above the navigator, so no route's Material
+          // encloses the toast.
+          child: Material(type: MaterialType.transparency, child: body),
         ),
       ),
     );
