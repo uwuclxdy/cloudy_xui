@@ -1,6 +1,6 @@
 // The hover state (a fine pointer over an inactive row: the surface-2 band, a
 // text-2 label and a text-3 dot beside the active row). One hovered row per
-// golden.
+// golden, and the chevron's own hover: text-2 on the surface-2 box.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -33,5 +33,24 @@ void main() {
         ),
       );
     }
+    goldenTest(
+      'nav rail chevron hover ${brightness.name}',
+      fileName: 'nav_rail_head_hover_${brightness.name}',
+      whilePerforming: hoverNavRow(
+        find.byKey(const ValueKey('cloudyNavCollapse')),
+      ),
+      builder: () => GoldenTestGroup(
+        children: [
+          cloudyScenario(
+            name: 'chevron hover',
+            brightness: brightness,
+            textScaler: TextScaler.noScaling,
+            platform: TargetPlatform.macOS,
+            singleGround: true,
+            childBuilder: cloudyNavRailHeadSample,
+          ),
+        ],
+      ),
+    );
   }
 }

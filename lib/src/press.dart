@@ -60,6 +60,7 @@ class CloudyPress extends StatefulWidget {
     this.link = false,
     this.cursor = SystemMouseCursors.click,
     this.role,
+    this.touchBand = EdgeInsets.zero,
   }) : assert(
          button ||
              role != null ||
@@ -131,6 +132,11 @@ class CloudyPress extends StatefulWidget {
   /// The node's role where a flag does not carry it (a menu's
   /// [SemanticsRole.menuItem]); it replaces [button].
   final SemanticsRole? role;
+
+  /// How much of the control's outer edge is a finger's alone: the
+  /// [CloudyHitArea.touchBand] of a [builder] that insets its look by this to
+  /// reach the coarse floor.
+  final EdgeInsets touchBand;
 
   @override
   State<CloudyPress> createState() => _CloudyPressState();
@@ -249,6 +255,7 @@ class _CloudyPressState extends State<CloudyPress> {
         widget.focusNode.hasFocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return CloudyHitArea(
+      touchBand: widget.touchBand,
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,

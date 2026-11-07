@@ -68,5 +68,45 @@ void main() {
         );
       }
     });
+
+    test('$name badge and chevron colours pin to the web rule', () {
+      const clear = Color(0x00000000);
+      expect(cloudyNavBadgeColors(p, active: false), (
+        fill: p.surface2,
+        label: p.text3,
+      ), reason: 'badge rest');
+      expect(cloudyNavBadgeColors(p, active: true), (
+        fill: clear,
+        label: CloudyMix.accentLabel(p),
+      ), reason: 'badge on the active band');
+      expect(cloudyNavCollapseColors(p, hovered: false), (
+        box: clear,
+        glyph: p.text4,
+      ), reason: 'chevron rest');
+      expect(cloudyNavCollapseColors(p, hovered: true), (
+        box: p.surface2,
+        glyph: p.text2,
+      ), reason: 'chevron hover');
+    });
+
+    test('$name badge and chevron labels clear 4.5:1 on the rail', () {
+      final band = Color.alphaBlend(p.accentQuiet, p.surface1);
+      final badge = cloudyNavBadgeColors(p, active: false);
+      final onBand = cloudyNavBadgeColors(p, active: true);
+      final rest = cloudyNavCollapseColors(p, hovered: false);
+      final hover = cloudyNavCollapseColors(p, hovered: true);
+      for (final (state, color, ground) in [
+        ('badge rest', badge.label, Color.alphaBlend(badge.fill, p.surface1)),
+        ('badge active', onBand.label, Color.alphaBlend(onBand.fill, band)),
+        ('chevron rest', rest.glyph, Color.alphaBlend(rest.box, p.surface1)),
+        ('chevron hover', hover.glyph, Color.alphaBlend(hover.box, p.surface1)),
+      ]) {
+        expect(
+          contrast(color, ground),
+          greaterThanOrEqualTo(4.5),
+          reason: '$name $state',
+        );
+      }
+    });
   }
 }

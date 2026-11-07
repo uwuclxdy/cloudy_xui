@@ -37,6 +37,58 @@ Widget cloudyNavRailSample({int selectedIndex = 0, bool collapsed = false}) {
   );
 }
 
+/// The head's sample rows: an active row with a badge over a resting one.
+const List<CloudyNavGroup> cloudyNavBadgeFixture = [
+  CloudyNavGroup(
+    label: 'Foundation',
+    items: [
+      CloudyNavItem('Colors', badge: '12'),
+      CloudyNavItem('Inputs', badge: '4'),
+      CloudyNavItem('Motion'),
+    ],
+  ),
+];
+
+/// A label, a badge and a wordmark each longer than the column holds.
+const List<CloudyNavGroup> cloudyNavOverflowFixture = [
+  CloudyNavGroup(
+    items: [
+      CloudyNavItem(
+        'A label longer than the column',
+        icon: CloudyIcons.grid,
+        badge: '1,024',
+      ),
+      CloudyNavItem(
+        'Short',
+        badge: 'A badge wider than its whole row can hold',
+      ),
+    ],
+  ),
+];
+
+/// A [CloudyNavRail] with its head over [groups], in the same 300px slot as
+/// [cloudyNavRailSample] unless [height] says less; [chevron] off leaves the
+/// brand alone.
+Widget cloudyNavRailHeadSample({
+  bool collapsed = false,
+  bool chevron = true,
+  String name = 'cloudy-ui',
+  List<CloudyNavGroup> groups = cloudyNavBadgeFixture,
+  double height = 300,
+}) {
+  return SizedBox(
+    height: height,
+    child: CloudyNavRail(
+      brand: CloudyNavBrand(name: name, onPressed: () {}),
+      groups: groups,
+      selectedIndex: 0,
+      onSelected: (_) {},
+      collapsed: collapsed,
+      onCollapsedChanged: chevron ? (_) {} : null,
+    ),
+  );
+}
+
 /// Hovers [finder] with a mouse pointer and settles the row's tints, so the
 /// golden pins the hover colours, not the rest frame.
 Interaction hoverNavRow(Finder finder) => (tester) async {

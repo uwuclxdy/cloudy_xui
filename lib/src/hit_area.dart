@@ -7,7 +7,9 @@
 // under a [CloudyHitAreaRouter] at the app root, because a tight parent (a
 // row, a list item) ends a hit outside its own box before any child sees it.
 // The router sits above every parent, so it can hand a tap that lands on no
-// control to the control whose ring holds it. A widget that adds to a
+// control to the control whose ring holds it. A control grown past its look
+// to the coarse floor names that growth a touch band, the same ring inside its
+// box, on every platform and with no router. A widget that adds to a
 // control's node (a tooltip, a menu's anchor) merges it through
 // [RenderCloudyMergedControl], which keeps the ring as the merged node's rect,
 // and hands what it adds to an iOS 26+ native control under it instead
@@ -42,7 +44,16 @@ import 'package:material_ui/material_ui.dart'
 class CloudyHitArea extends SingleChildRenderObjectWidget {
   /// Constructs a [CloudyHitArea].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyHitArea({required Widget super.child, super.key});
+  const CloudyHitArea({
+    required Widget super.child,
+    super.key,
+    this.touchBand = EdgeInsets.zero,
+  });
+
+  /// How much of the box's outer edge is a finger's alone: a control grown
+  /// past its look to the coarse floor, its child inset by this. A cursor
+  /// device takes the control on the box inside it.
+  final EdgeInsets touchBand;
 
   static Size _minSize(BuildContext context) =>
       Theme.of(context).platform == TargetPlatform.android
@@ -51,14 +62,16 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
 
   @override
   RenderCloudyHitArea createRenderObject(BuildContext context) =>
-      RenderCloudyHitArea(_minSize(context));
+      RenderCloudyHitArea(_minSize(context))..touchBand = touchBand;
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderCloudyHitArea renderObject,
   ) {
-    renderObject.minSize = _minSize(context);
+    renderObject
+      ..minSize = _minSize(context)
+      ..touchBand = touchBand;
   }
 }
 
@@ -77,6 +90,10 @@ class RenderCloudyHitArea extends RenderProxyBox {
     _minSize = value;
     markNeedsSemanticsUpdate();
   }
+
+  /// The box's outer edge a cursor device does not reach
+  /// ([CloudyHitArea.touchBand]).
+  EdgeInsets touchBand = EdgeInsets.zero;
 
   RenderCloudyHitAreaRouter? _router;
 
@@ -99,6 +116,17 @@ class RenderCloudyHitArea extends RenderProxyBox {
   }
 
   Rect get _box => Offset.zero & size;
+
+  // The band is a ring inside the box: a finger's alone, on the same terms.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final inBand =
+        _box.contains(position) &&
+        !touchBand.deflateRect(_box).contains(position);
+    return inBand
+        ? _hitTestRing(result, position)
+        : super.hitTest(result, position: position);
+  }
 
   Rect get _ring => Rect.fromCenter(
     center: size.center(Offset.zero),
