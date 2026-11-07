@@ -3,9 +3,12 @@
 // the plain table, the empty state seated under the header, a 300px wrap that
 // scrolls its table, and the coarse form on iOS; then a body row hovered, a
 // sortable header hovered (both held past the tint clock) and a sortable
-// header keyboard-focused, one golden per corner. Fine pointer (macOS) unless
-// named; both brightnesses, both text scales, on the page and card grounds.
-// The window is pinned at 1024 so the header keeps the web's nowrap form.
+// header keyboard-focused, one golden per corner; and the load states, the
+// skeleton rows under the select column, the failure seated under the header,
+// and that seat holding the wrap with the table scrolled to its end, in both
+// directions. Fine pointer (macOS) unless named; both brightnesses, both text
+// scales, on the page and card grounds. The window is pinned at 1024 so the
+// header keeps the web's nowrap form.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -130,6 +133,58 @@ Widget _empty() => _wide(
   width: 420,
 );
 
+Widget _loading() => _wide(
+  const CloudyDataTable(
+    columns: _columns,
+    rows: _rows,
+    onSortChanged: _noSort,
+    selected: {'billing-sync'},
+    onSelectionChanged: _noSelect,
+    loading: true,
+    loadingRows: 3,
+  ),
+);
+
+Widget _failed() => _wide(
+  const CloudyDataTable(
+    columns: _columns,
+    rows: _rows,
+    onSortChanged: _noSort,
+    selected: {'billing-sync'},
+    onSelectionChanged: _noSelect,
+    failure: CloudyCallout(
+      variant: CloudyCalloutVariant.danger,
+      body: "Couldn't load services",
+    ),
+  ),
+);
+
+Widget _failedNarrow(TextDirection direction) => Directionality(
+  textDirection: direction,
+  child: _wide(
+    const CloudyDataTable(
+      columns: _columns,
+      rows: [],
+      failure: CloudyCallout(
+        variant: CloudyCalloutVariant.danger,
+        body: "Couldn't load services",
+      ),
+    ),
+    width: 300,
+  ),
+);
+
+/// Every table in the golden at its far end, so the seat shows it holds.
+Future<Future<void> Function()?> _scrollToEnd(WidgetTester tester) async {
+  for (final scroll in tester.stateList<ScrollableState>(
+    find.byType(Scrollable),
+  )) {
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+  }
+  await tester.pump();
+  return null;
+}
+
 Future<Future<void> Function()?> _hoverAt(
   WidgetTester tester,
   Finder target,
@@ -181,6 +236,47 @@ void main() {
           platform: TargetPlatform.macOS,
           childBuilder: _empty,
         ),
+      ],
+    ),
+  );
+
+  goldenTest(
+    'data table load states',
+    fileName: 'data_table_load_states',
+    builder: () => GoldenTestGroup(
+      columns: 2,
+      children: [
+        ...cloudyCorners(
+          namePrefix: 'loading',
+          platform: TargetPlatform.macOS,
+          childBuilder: _loading,
+        ),
+        ...cloudyCorners(
+          namePrefix: 'failed',
+          platform: TargetPlatform.macOS,
+          childBuilder: _failed,
+        ),
+      ],
+    ),
+  );
+
+  goldenTest(
+    'data table failed scrolled',
+    fileName: 'data_table_failed_scrolled',
+    whilePerforming: _scrollToEnd,
+    builder: () => GoldenTestGroup(
+      columns: 2,
+      children: [
+        for (final brightness in Brightness.values)
+          for (final direction in TextDirection.values)
+            cloudyScenario(
+              name: 'failed scrolled ${brightness.name} ${direction.name}',
+              brightness: brightness,
+              textScaler: TextScaler.noScaling,
+              platform: TargetPlatform.macOS,
+              singleGround: true,
+              childBuilder: () => _failedNarrow(direction),
+            ),
       ],
     ),
   );

@@ -6,9 +6,16 @@
 // zebra. Sort is a `.th-sort` per sortable column with the fixed 14px
 // `.th-sort-icon`; selection is a `.cell-select` column of CloudyCheckbox,
 // the `.row-selected` tint and its 2px accent edge, and the row as one
-// target. The app owns sort and selection (her ruling, option A); the table
-// runs the web's cycle and its select-all state machine and reports the next
-// value. The wrap wears the scroll-edge fade.
+// target. The app owns sort, selection and the load state; the table runs the
+// web's cycle and its select-all state machine and reports the next value.
+// The wrap wears the scroll-edge fade.
+//
+// The body reads failure, then loading, then the rows, then empty: `failure`
+// seats under the header, held to the wrap's viewport so a scrolled table
+// never leaves it out of view, `loading` draws solid `.skeleton` rows that
+// are never rows of the page. `.rows-in` is one clock on the state,
+// each row reading its share; the delays stop at the sixth row, the "capped
+// at six" of components.md.
 //
 // Heights: the web lays a 1px line between rows under border-collapse and
 // counts half of it in the row on either side (a sortable header 36.5, a
@@ -21,7 +28,9 @@ import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
+import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -149,18 +158,31 @@ class CloudyTableRow {
 ///     CloudyTableColumn(label: 'Service', sortKey: 'name'),
 ///     CloudyTableColumn(label: 'P99', numeric: true, sortKey: 'p99'),
 ///   ],
-///   rows: [for (final s in page) CloudyTableRow(key: s.name, cells: ...)],
+///   rows: [for (final s in visible) CloudyTableRow(key: s.name, cells: ...)],
 ///   sort: sort,
 ///   onSortChanged: (next) => setState(() => sort = next),
 ///   selected: selected,
 ///   onSelectionChanged: (next) => setState(() => selected = next),
 ///   empty: const CloudyEmptyState(title: 'No services match'),
+///   loading: fetching,
+///   failure: fetchFailed
+///       ? const CloudyCallout(
+///           variant: CloudyCalloutVariant.danger,
+///           body: "Couldn't load services",
+///         )
+///       : null,
+///   rowsIn: (sort, pageIndex),
 /// )
 /// ```
 ///
 /// Sorting turns on with [onSortChanged] and a column's `sortKey`; selection
 /// with [onSelectionChanged]. Select-all adds or removes this page's keys and
 /// keeps every other key in [selected].
+///
+/// The body shows [failure], else the [loading] rows, else [rows], else
+/// [empty]. While [failure] or [loading] stands, [rows] are out of the table:
+/// select-all is inert and reads off, and [selected] stays as the app holds
+/// it.
 class CloudyDataTable extends StatefulWidget {
   /// Constructs a [CloudyDataTable].
   // ignore: unnecessary_type_name_in_constructor
@@ -174,7 +196,11 @@ class CloudyDataTable extends StatefulWidget {
     this.onSelectionChanged,
     this.selectAllLabel = 'Select all rows on this page',
     this.empty,
-  });
+    this.loading = false,
+    this.loadingRows = 5,
+    this.failure,
+    this.rowsIn,
+  }) : assert(loadingRows >= 0, 'CloudyDataTable: loadingRows is a row count');
 
   /// The columns, in order.
   final List<CloudyTableColumn> columns;
@@ -197,15 +223,141 @@ class CloudyDataTable extends StatefulWidget {
   /// The select-all box's accessible name.
   final String selectAllLabel;
 
-  /// Seated under the header when [rows] is empty: a `CloudyEmptyState`.
+  /// Seated under the header when [rows] is empty and neither [failure] nor
+  /// [loading] stands: a `CloudyEmptyState`. A non-flex widget: it lays out
+  /// at its own height, so an `Expanded` here throws.
   final Widget? empty;
+
+  /// Whether skeleton rows stand in for [rows] and [empty]. The select column
+  /// keeps its width, empty.
+  final bool loading;
+
+  /// How many skeleton rows [loading] draws, 5 by default; never negative.
+  final int loadingRows;
+
+  /// Seated under the header in place of the rows, over [loading] and [empty]:
+  /// a danger `CloudyCallout`. It takes the wrap's width and no scroll, so it
+  /// stays in view at any offset while the header scrolls above it.
+  final Widget? failure;
+
+  /// A value whose change fades the rows in, 40ms apart: `(sort, pageIndex)`,
+  /// never what a keystroke moves, which the table cannot tell from a sort.
+  /// Change it in the build that shows the fresh rows or raises [loading]: a
+  /// change while the old rows stand spends the play on them. Compared with
+  /// `==`, so a list inside the value compares by identity, and one built in
+  /// `build` replays on every rebuild. The first build plays nothing, reduced
+  /// motion drops it, and a change while [failure] or [loading] stands plays
+  /// once the rows show.
+  final Object? rowsIn;
 
   @override
   State<CloudyDataTable> createState() => _CloudyDataTableState();
 }
 
-class _CloudyDataTableState extends State<CloudyDataTable> {
+class _CloudyDataTableState extends State<CloudyDataTable>
+    with SingleTickerProviderStateMixin {
+  // `.rows-in` delays rows 2 to 6; a later row holds the sixth's delay.
+  static const int _lastDelayedRow = 5;
+  static final Duration _rowsInSpan =
+      CloudyMotion.near + CloudyMotion.stagger * _lastDelayedRow;
+
+  late final AnimationController _rowsInClock = AnimationController(
+    vsync: this,
+    duration: _rowsInSpan,
+    value: 1,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  /// A [CloudyDataTable.rowsIn] change the rows have not shown yet.
+  bool _rowsInOwed = false;
+
+  /// Carries the header's state, a sort button's or select-all's focus among
+  /// it, across [CloudyDataTable.empty]'s arrival, which moves the table under
+  /// a `Column`.
+  final GlobalKey _tableKey = GlobalKey();
+
+  /// By column index and label, and rebuilt on every update, so a column set
+  /// swapped in starts clean and one swapped out leaves nothing behind.
+  late Map<(int, String), _HeldWidths> _heldWidths = _liveWidths(const {});
+
+  Map<(int, String), _HeldWidths> _liveWidths(
+    Map<(int, String), _HeldWidths> held,
+  ) => {
+    for (final (c, column) in widget.columns.indexed)
+      (c, column.label): held[(c, column.label)] ?? _HeldWidths(),
+  };
+
   Object? _hoveredRow;
+
+  /// The row keys of the build before this one.
+  Set<Object> _builtKeys = const {};
+
+  /// The grounds tween's end, and whether its clock runs.
+  _Grounds? _groundsEnd;
+  bool _tinting = false;
+
+  _Grounds _nextGrounds(CloudyPalette p, List<CloudyTableRow> rows) {
+    final keys = {for (final row in rows) row.key};
+    final next = _Grounds(
+      {for (final row in rows) row.key: ?_groundOf(p, row.key)},
+      rest: _rest(p),
+      fresh: keys.difference(_builtKeys),
+    );
+    _builtKeys = keys;
+    final end = _groundsEnd;
+    if (end == null || next != end) {
+      _tinting = end != null;
+      return _groundsEnd = next;
+    }
+    // Equal grounds keep the running tween, which may still hold these keys
+    // from before they left.
+    if (_tinting) end.fresh.addAll(next.fresh);
+    return end;
+  }
+
+  @override
+  void didUpdateWidget(CloudyDataTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _heldWidths = _liveWidths(_heldWidths);
+    _rowsInOwed =
+        widget.rowsIn != null &&
+        (_rowsInOwed || widget.rowsIn != oldWidget.rowsIn);
+    if (_rowsHidden) {
+      // A row's region unmounts without reporting the exit.
+      _hoveredRow = null;
+      _rowsInClock.value = 1;
+      return;
+    }
+    if (!_rowsInOwed) return;
+    _rowsInOwed = false;
+    if (cloudyReduceMotion(context)) {
+      _rowsInClock.value = 1;
+    } else {
+      _rowsInClock.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _rowsInClock.dispose();
+    super.dispose();
+  }
+
+  /// How far row [index] has faded in, `.rows-in`'s `panel-in-fade`.
+  double _rowShare(int index) {
+    final span = _rowsInSpan.inMicroseconds;
+    final delay = (CloudyMotion.stagger * math.min(index, _lastDelayedRow))
+        .inMicroseconds;
+    return Interval(
+      delay / span,
+      (delay + CloudyMotion.near.inMicroseconds) / span,
+      curve: CloudyMotion.easeOut,
+    ).transform(_rowsInClock.value);
+  }
+
+  bool get _rowsHidden => widget.failure != null || widget.loading;
+
+  List<CloudyTableRow> get _shownRows => _rowsHidden ? const [] : widget.rows;
 
   bool get _selectable => widget.onSelectionChanged != null;
 
@@ -219,7 +371,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
-  Iterable<Object> get _pageKeys => widget.rows.map((r) => r.key);
+  Iterable<Object> get _pageKeys => _shownRows.map((r) => r.key);
 
   /// The select-all box: on when every row of the page is selected, mixed
   /// when some are, off when none (ui.js `syncAll`).
@@ -231,6 +383,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
   }
 
   void _toggleAll() {
+    if (_rowsHidden) return;
     final keys = _pageKeys.toSet();
     widget.onSelectionChanged!(
       _allValue ?? false
@@ -266,40 +419,54 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
     // normal } }`: a nowrap header is what makes a table wider than a phone.
     final headWraps = MediaQuery.sizeOf(context).width <= 720;
     final rest = _rest(p);
+    final rows = _shownRows;
     // Every row's ground rides one tween, so a hover or a selection lands
     // over the tint clock as the web's `tr` transition does.
     final table = TweenAnimationBuilderPreserved<_Grounds>(
-      tween: _GroundsTween(
-        rest: rest,
-        end: _Grounds({
-          for (final row in widget.rows) row.key: _groundOf(p, row.key),
-        }),
-      ),
+      key: _tableKey,
+      tween: _GroundsTween(end: _nextGrounds(p, rows)),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
-      builder: (context, grounds, _) => Table(
-        defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
-        columnWidths: {
-          if (_selectable) 0: const IntrinsicColumnWidth(),
-          for (var c = 0; c < widget.columns.length; c++)
-            c + (_selectable ? 1 : 0): const _ContentColumnWidth(),
-        },
-        children: [
-          _headRow(p, dark: dark, coarse: coarse, headWraps: headWraps),
-          for (var r = 0; r < widget.rows.length; r++)
-            _bodyRow(
-              p,
-              widget.rows[r],
-              ground: grounds.colors[widget.rows[r].key] ?? rest,
-              last: r == widget.rows.length - 1,
-              coarse: coarse,
-            ),
-        ],
+      onEnd: () => _tinting = false,
+      builder: (context, grounds, _) => AnimatedBuilder(
+        animation: _rowsInClock,
+        builder: (context, _) => Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+          columnWidths: {
+            if (_selectable) 0: const IntrinsicColumnWidth(),
+            for (var c = 0; c < widget.columns.length; c++)
+              c + (_selectable ? 1 : 0): _ContentColumnWidth(
+                _heldWidths[(c, widget.columns[c].label)]!,
+                hold: _rowsHidden,
+              ),
+          },
+          children: [
+            _headRow(p, dark: dark, coarse: coarse, headWraps: headWraps),
+            for (var r = 0; r < rows.length; r++)
+              _bodyRow(
+                p,
+                rows[r],
+                ground: grounds.colors[rows[r].key] ?? rest,
+                last: r == rows.length - 1,
+                coarse: coarse,
+                share: _rowShare(r),
+              ),
+            if (widget.failure == null && widget.loading)
+              for (var r = 0; r < widget.loadingRows; r++)
+                _loadingRow(
+                  p,
+                  r,
+                  last: r == widget.loadingRows - 1,
+                  coarse: coarse,
+                ),
+          ],
+        ),
       ),
     );
 
+    final failure = widget.failure;
     final empty = widget.empty;
-    final content = widget.rows.isEmpty && empty != null
+    final content = !_rowsHidden && rows.isEmpty && empty != null
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -328,8 +495,16 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
         // own box, never the page.
         child: Scrollable(
           axisDirection: AxisDirection.right,
-          viewportBuilder: (context, position) =>
-              _TableViewport(offset: position, child: content),
+          viewportBuilder: (context, position) => _TableViewport(
+            offset: position,
+            seat: failure == null
+                ? null
+                : KeyedSubtree(
+                    key: const ValueKey('cloudyTableFailure'),
+                    child: failure,
+                  ),
+            child: content,
+          ),
         ),
       ),
     );
@@ -339,24 +514,33 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
   /// without passing through black.
   Color _rest(CloudyPalette p) => p.surface1.withValues(alpha: 0);
 
-  /// A row's ground: selection outranks hover, hover outranks rest.
-  Color _groundOf(CloudyPalette p, Object key) {
+  /// A row's tint: selection outranks hover; null at rest.
+  Color? _groundOf(CloudyPalette p, Object key) {
     if (_selectable && widget.selected.contains(key)) {
       return CloudyMix.rowSelected(p);
     }
-    return _hoveredRow == key ? p.surface2 : _rest(p);
+    return _hoveredRow == key ? p.surface2 : null;
   }
 
   /// A row's decoration. Grounds paint once per row, never per cell: cells
   /// meet at fractional x, where per-cell fills leave antialiased seams. The
   /// line under the row takes no layout, so its cells reserve the pixel.
+  /// Both fade by [share], or a fading row's tint and rule would stand at
+  /// full strength under cells at none.
   BoxDecoration _rowDecoration(
     CloudyPalette p,
     Color ground, {
     required bool line,
+    double share = 1,
   }) => BoxDecoration(
-    color: ground,
-    border: line ? Border(bottom: BorderSide(color: p.lineSoft)) : null,
+    color: ground.withValues(alpha: ground.a * share),
+    border: line
+        ? Border(
+            bottom: BorderSide(
+              color: p.lineSoft.withValues(alpha: p.lineSoft.a * share),
+            ),
+          )
+        : null,
   );
 
   TableRow _headRow(
@@ -365,6 +549,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
     required bool coarse,
     required bool headWraps,
   }) {
+    final hidden = _rowsHidden;
     return TableRow(
       decoration: _rowDecoration(p, dark ? p.well : p.surface2, line: true),
       children: [
@@ -372,7 +557,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
           _SelectTarget(
             value: _allValue,
             label: widget.selectAllLabel,
-            onToggle: _toggleAll,
+            onToggle: hidden ? null : _toggleAll,
             builder: (focusNode) => _CellBox(
               cellKey: const ValueKey(('cloudyTableHead', -1)),
               line: true,
@@ -384,6 +569,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
                 coarse: coarse,
                 focusNode: focusNode,
                 onToggle: _toggleAll,
+                ignoresPointer: hidden,
               ),
             ),
           ),
@@ -427,6 +613,7 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
     required Color ground,
     required bool last,
     required bool coarse,
+    required double share,
   }) {
     final selectable = _selectable;
     final selected = selectable && widget.selected.contains(row.key);
@@ -443,11 +630,12 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
       selected: selected,
       onHover: (h) => _setHovered(row.key, hovered: h),
       onTap: selectable ? toggle : null,
+      share: share,
       child: child,
     );
     return TableRow(
       key: ValueKey(('cloudyTableRow', row.key)),
-      decoration: _rowDecoration(p, ground, line: !last),
+      decoration: _rowDecoration(p, ground, line: !last, share: share),
       children: [
         if (selectable)
           _SelectTarget(
@@ -470,65 +658,144 @@ class _CloudyDataTableState extends State<CloudyDataTable> {
       ],
     );
   }
+
+  TableRow _loadingRow(
+    CloudyPalette p,
+    int row, {
+    required bool last,
+    required bool coarse,
+  }) {
+    return TableRow(
+      decoration: _rowDecoration(p, _rest(p), line: !last),
+      children: [
+        if (_selectable)
+          _CellBox(
+            cellKey: ValueKey((
+              'cloudyTableCell',
+              ('cloudyTableLoading', row),
+              -1,
+            )),
+            line: !last,
+            numeric: false,
+            inset: CloudySpace.s3,
+            center: true,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: coarse ? CloudyControls.minTarget : 0,
+              ),
+            ),
+          ),
+        for (var c = 0; c < widget.columns.length; c++)
+          _LoadingCell(row: row, column: c, p: p, line: !last),
+      ],
+    );
+  }
 }
 
-/// Every row's ground by row key; equal by content so a rebuild with the same
-/// grounds does not restart the tween.
+/// Every tinted row's ground by row key, the live rest ground, and the keys
+/// fresh to the table. Equal by tints and rest, blind to rows at rest and to
+/// [fresh], so neither a rebuild with the same tints nor a change of the row
+/// set restarts the tween. `rest` in `==` restarts it for a theme flip that
+/// lands mid-fade with the tints equal, so that fade ends on the live ground.
 @immutable
 class _Grounds {
   /// Constructs the ground map.
   // ignore: unnecessary_type_name_in_constructor
-  const _Grounds(this.colors);
+  const _Grounds(this.colors, {required this.rest, required this.fresh});
 
   final Map<Object, Color> colors;
+  final Color rest;
+
+  /// Keys with no row in the build before: they land on their target with no
+  /// tween, tinted or at rest. The running tween keeps taking more.
+  final Set<Object> fresh;
 
   @override
   bool operator ==(Object other) =>
-      other is _Grounds && mapEquals(other.colors, colors);
+      other is _Grounds &&
+      other.rest == rest &&
+      mapEquals(other.colors, colors);
 
   @override
-  int get hashCode => Object.hashAllUnordered(
-    colors.entries.map((e) => Object.hash(e.key, e.value)),
+  int get hashCode => Object.hash(
+    rest,
+    Object.hashAllUnordered(
+      colors.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
   );
 }
 
-/// Lerps each row's ground from where it was; a row new to the table starts
-/// at [rest].
+/// Lerps each row's ground from where it was; a row new to the tints starts
+/// at the rest ground, and one leaving them ends there. A fresh key sits on
+/// its target throughout. The rest ground is the end's: the builder keeps its
+/// first tween, so a field here would hold the first build's theme.
 class _GroundsTween extends Tween<_Grounds> {
   /// Constructs the tween.
   // ignore: unnecessary_type_name_in_constructor
-  _GroundsTween({required this.rest, required super.end});
+  _GroundsTween({required super.end});
 
-  final Color rest;
+  // `Tween.transform` answers `begin` at 0, which a fresh key must not read.
+  // At 1 the `end` itself, so keys done fading leave the map.
+  @override
+  _Grounds transform(double t) => t == 1 ? end! : lerp(t);
 
   @override
-  _Grounds lerp(double t) => _Grounds({
-    for (final MapEntry(:key, :value) in end!.colors.entries)
-      key: Color.lerp(begin?.colors[key] ?? rest, value, t)!,
-  });
+  _Grounds lerp(double t) {
+    final end = this.end!;
+    final rest = end.rest;
+    return _Grounds(
+      {
+        for (final key in {...?begin?.colors.keys, ...end.colors.keys})
+          key: end.fresh.contains(key)
+              ? end.colors[key] ?? rest
+              : Color.lerp(
+                  begin?.colors[key] ?? rest,
+                  end.colors[key] ?? rest,
+                  t,
+                )!,
+      },
+      rest: rest,
+      fresh: const {},
+    );
+  }
+}
+
+/// A column's widths the last time the table laid out its rows.
+class _HeldWidths {
+  double min = 0;
+  double max = 0;
 }
 
 /// A content column: at least its longest word, at most its widest line, and
 /// it takes the table's spare width in proportion to that widest line, the
-/// way an auto-layout table hands out its excess.
+/// way an auto-layout table hands out its excess. While [hold] is on the rows
+/// are out of the table and their widths stand in, so the columns stay where
+/// the rows put them.
 class _ContentColumnWidth extends TableColumnWidth {
   /// Constructs the column width.
   // ignore: unnecessary_type_name_in_constructor
-  const _ContentColumnWidth();
+  const _ContentColumnWidth(this.held, {required this.hold});
+
+  final _HeldWidths held;
+  final bool hold;
 
   @override
-  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
-      cells.fold(
-        0,
-        (w, c) => math.max(w, c.getMinIntrinsicWidth(double.infinity)),
-      );
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
+    final width = cells.fold<double>(
+      0,
+      (w, c) => math.max(w, c.getMinIntrinsicWidth(double.infinity)),
+    );
+    return hold ? math.max(width, held.min) : held.min = width;
+  }
 
   @override
-  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
-      cells.fold(
-        0,
-        (w, c) => math.max(w, c.getMaxIntrinsicWidth(double.infinity)),
-      );
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
+    final width = cells.fold<double>(
+      0,
+      (w, c) => math.max(w, c.getMaxIntrinsicWidth(double.infinity)),
+    );
+    return hold ? math.max(width, held.max) : held.max = width;
+  }
 
   @override
   double? flex(Iterable<RenderBox> cells) {
@@ -539,17 +806,22 @@ class _ContentColumnWidth extends TableColumnWidth {
 
 /// The `.table-wrap` scrollport: lays the table out at the wrap's width, or
 /// at the table's own minimum width when that is wider, and scrolls the
-/// overflow horizontally inside the wrap. It reads its own constraints, so
-/// it answers intrinsic queries (a `LayoutBuilder` here cannot).
-class _TableViewport extends SingleChildRenderObjectWidget {
+/// overflow horizontally inside the wrap. A seat sits under the table at the
+/// viewport's width and takes no scroll. It reads its own constraints, so it
+/// answers intrinsic queries (a `LayoutBuilder` here cannot).
+class _TableViewport extends MultiChildRenderObjectWidget {
   /// Constructs the viewport.
   // ignore: unnecessary_type_name_in_constructor
-  const _TableViewport({required this.offset, required super.child});
+  _TableViewport({
+    required this.offset,
+    required Widget child,
+    required Widget? seat,
+  }) : super(children: [child, ?seat]);
 
   final ViewportOffset offset;
 
   @override
-  SingleChildRenderObjectElement createElement() => _TableViewportElement(this);
+  MultiChildRenderObjectElement createElement() => _TableViewportElement(this);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -567,21 +839,34 @@ class _TableViewport extends SingleChildRenderObjectWidget {
 /// Counts as a viewport in a scroll notification's depth, as Flutter's own
 /// viewports do, so a scroller inside a cell reaches the wrap's fade as a
 /// nested one and never drives it.
-class _TableViewportElement extends SingleChildRenderObjectElement
+class _TableViewportElement extends MultiChildRenderObjectElement
     with NotifiableElementMixin, ViewportElementMixin {
   /// Constructs the element.
   // ignore: unnecessary_type_name_in_constructor
   _TableViewportElement(_TableViewport super.widget);
 }
 
+class _ViewportParentData extends ContainerBoxParentData<RenderBox>;
+
 class _RenderTableViewport extends RenderBox
-    with RenderObjectWithChildMixin<RenderBox>
+    with ContainerRenderObjectMixin<RenderBox, _ViewportParentData>
     implements RenderAbstractViewport {
   /// Constructs the render viewport.
   // ignore: unnecessary_type_name_in_constructor
   _RenderTableViewport(this._offset);
 
   ViewportOffset _offset;
+
+  RenderBox? get child => firstChild;
+
+  RenderBox? get _seat => childCount > 1 ? lastChild : null;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ViewportParentData) {
+      child.parentData = _ViewportParentData();
+    }
+  }
 
   /// The horizontal scroll position.
   ViewportOffset get offset => _offset;
@@ -608,21 +893,30 @@ class _RenderTableViewport extends RenderBox
 
   Offset get _paintOffset => Offset(-_offset.pixels, 0);
 
-  @override
-  double computeMinIntrinsicWidth(double height) =>
-      child?.getMinIntrinsicWidth(height) ?? 0;
+  Offset _seatOffset(RenderBox seat) =>
+      (seat.parentData! as _ViewportParentData).offset;
 
   @override
-  double computeMaxIntrinsicWidth(double height) =>
-      child?.getMaxIntrinsicWidth(height) ?? 0;
+  double computeMinIntrinsicWidth(double height) => math.max(
+    child?.getMinIntrinsicWidth(height) ?? 0,
+    _seat?.getMinIntrinsicWidth(height) ?? 0,
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => math.max(
+    child?.getMaxIntrinsicWidth(height) ?? 0,
+    _seat?.getMaxIntrinsicWidth(height) ?? 0,
+  );
 
   @override
   double computeMinIntrinsicHeight(double width) =>
-      child?.getMinIntrinsicHeight(width) ?? 0;
+      (child?.getMinIntrinsicHeight(width) ?? 0) +
+      (_seat?.getMinIntrinsicHeight(width) ?? 0);
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
-      child?.getMaxIntrinsicHeight(width) ?? 0;
+      (child?.getMaxIntrinsicHeight(width) ?? 0) +
+      (_seat?.getMaxIntrinsicHeight(width) ?? 0);
 
   @override
   void performLayout() {
@@ -635,12 +929,21 @@ class _RenderTableViewport extends RenderBox
     final width = constraints.hasBoundedWidth
         ? math.max(constraints.maxWidth, floor)
         : child.getMaxIntrinsicWidth(double.infinity);
-    child.layout(
-      BoxConstraints.tightFor(width: width)
-          .copyWith(maxHeight: constraints.maxHeight),
-      parentUsesSize: true,
-    );
-    size = constraints.constrain(child.size);
+    // No height bound: a parent too short clips at the wrap, and a seat's
+    // `Column` under a bound would report the overflow.
+    child.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
+    final viewportWidth = constraints.constrainWidth(child.size.width);
+    var height = child.size.height;
+    final seat = _seat;
+    if (seat != null) {
+      seat.layout(
+        BoxConstraints.tightFor(width: viewportWidth),
+        parentUsesSize: true,
+      );
+      (seat.parentData! as _ViewportParentData).offset = Offset(0, height);
+      height += seat.size.height;
+    }
+    size = constraints.constrain(Size(viewportWidth, height));
     _offset
       ..applyViewportDimension(size.width)
       ..applyContentDimensions(0, math.max(0, child.size.width - size.width));
@@ -652,17 +955,19 @@ class _RenderTableViewport extends RenderBox
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
     if (child == null) return;
-    if (!_overflows) {
+    if (_overflows) {
+      _clip.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & size,
+        (context, offset) => context.paintChild(child, offset + _paintOffset),
+        oldLayer: _clip.layer,
+      );
+    } else {
       context.paintChild(child, offset + _paintOffset);
-      return;
     }
-    _clip.layer = context.pushClipRect(
-      needsCompositing,
-      offset,
-      Offset.zero & size,
-      (context, offset) => context.paintChild(child, offset + _paintOffset),
-      oldLayer: _clip.layer,
-    );
+    final seat = _seat;
+    if (seat != null) context.paintChild(seat, offset + _seatOffset(seat));
   }
 
   final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
@@ -675,7 +980,11 @@ class _RenderTableViewport extends RenderBox
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    transform.translateByDouble(_paintOffset.dx, 0, 0, 1);
+    if (identical(child, _seat)) {
+      transform.translateByDouble(0, _seatOffset(child).dy, 0, 1);
+    } else {
+      transform.translateByDouble(_paintOffset.dx, 0, 0, 1);
+    }
   }
 
   @override
@@ -684,6 +993,16 @@ class _RenderTableViewport extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final seat = _seat;
+    if (seat != null &&
+        result.addWithPaintOffset(
+          offset: _seatOffset(seat),
+          position: position,
+          hitTest: (result, transformed) =>
+              seat.hitTest(result, position: transformed),
+        )) {
+      return true;
+    }
     final child = this.child;
     if (child == null) return false;
     return result.addWithPaintOffset(
@@ -694,6 +1013,15 @@ class _RenderTableViewport extends RenderBox
     );
   }
 
+  bool _inSeat(RenderObject target) {
+    final seat = _seat;
+    if (seat == null) return false;
+    for (RenderObject? o = target; o != null && o != this; o = o.parent) {
+      if (identical(o, seat)) return true;
+    }
+    return false;
+  }
+
   @override
   RevealedOffset getOffsetToReveal(
     RenderObject target,
@@ -702,7 +1030,8 @@ class _RenderTableViewport extends RenderBox
     Axis? axis,
   }) {
     rect ??= target.paintBounds;
-    if (target is! RenderBox || child == null) {
+    final child = this.child;
+    if (target is! RenderBox || child == null || _inSeat(target)) {
       return RevealedOffset(offset: _offset.pixels, rect: rect);
     }
     final bounds = MatrixUtils.transformRect(
@@ -953,7 +1282,9 @@ class _SortIcon extends StatelessWidget {
 /// coarse pointer). Its one semantics node covers the cell, announces the
 /// box's label, state and tap, is focusable, and reads focused while the box
 /// holds keyboard focus; a tap anywhere inside the cell toggles the box. The
-/// target owns the box's focus node, so the node and the box agree.
+/// target owns the box's focus node, so the node and the box agree. An inert
+/// target stays a keyboard stop, so focus resting on it never drops to the
+/// route, and offers no tap and no focus action.
 class _SelectTarget extends StatefulWidget {
   /// Constructs the select target.
   // ignore: unnecessary_type_name_in_constructor
@@ -966,7 +1297,9 @@ class _SelectTarget extends StatefulWidget {
 
   final bool? value;
   final String label;
-  final VoidCallback onToggle;
+
+  /// Null leaves the target inert.
+  final VoidCallback? onToggle;
 
   /// Builds the cell around the box that takes [FocusNode].
   final Widget Function(FocusNode focusNode) builder;
@@ -998,6 +1331,7 @@ class _SelectTargetState extends State<_SelectTarget> {
 
   @override
   Widget build(BuildContext context) {
+    final inert = widget.onToggle == null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -1006,12 +1340,12 @@ class _SelectTargetState extends State<_SelectTarget> {
         container: true,
         checked: widget.value ?? false,
         mixed: widget.value == null ? true : null,
-        enabled: true,
+        enabled: !inert,
         focusable: true,
         focused: _focusNode.hasFocus,
         label: widget.label,
         onTap: widget.onToggle,
-        onFocus: _focusNode.requestFocus,
+        onFocus: inert ? null : _focusNode.requestFocus,
         child: widget.builder(_focusNode),
       ),
     );
@@ -1020,7 +1354,9 @@ class _SelectTargetState extends State<_SelectTarget> {
 
 /// A `.cell-select` box: the shipped CloudyCheckbox, centred in its cell, out
 /// of the semantics tree (its cell's node announces it and mirrors its
-/// focus) and taking keyboard focus on the cell's node.
+/// focus) and taking keyboard focus on the cell's node. A box with no
+/// `onChanged` refuses focus and drops what it holds, so an inert one keeps
+/// its toggle and only stops taking the pointer.
 class _SelectBox extends StatelessWidget {
   /// Constructs the select box.
   // ignore: unnecessary_type_name_in_constructor
@@ -1029,12 +1365,14 @@ class _SelectBox extends StatelessWidget {
     required this.coarse,
     required this.focusNode,
     required this.onToggle,
+    this.ignoresPointer = false,
   });
 
   final bool? value;
   final bool coarse;
   final FocusNode focusNode;
   final VoidCallback onToggle;
+  final bool ignoresPointer;
 
   @override
   Widget build(BuildContext context) {
@@ -1047,14 +1385,61 @@ class _SelectBox extends StatelessWidget {
         ),
         child: Center(
           widthFactor: 1,
-          child: CloudyCheckbox(
-            value: value,
-            onChanged: (_) => onToggle(),
-            focusNode: focusNode,
-            // excluded above; the cell's node carries the name
-            semanticLabel: '',
+          child: IgnorePointer(
+            ignoring: ignoresPointer,
+            child: CloudyCheckbox(
+              value: value,
+              onChanged: (_) => onToggle(),
+              focusNode: focusNode,
+              // excluded above; the cell's node carries the name
+              semanticLabel: '',
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+TextStyle _bodyStyle(CloudyPalette p) =>
+    CloudyType.sm.copyWith(height: 1.55, color: p.text2);
+
+/// A skeleton row's cell: a `.skeleton` block on a text cell's line box, so
+/// the row holds a text row's height. The block fills the column and adds
+/// nothing to its width.
+class _LoadingCell extends StatelessWidget {
+  /// Constructs the loading cell.
+  // ignore: unnecessary_type_name_in_constructor
+  const _LoadingCell({
+    required this.row,
+    required this.column,
+    required this.p,
+    required this.line,
+  });
+
+  final int row;
+  final int column;
+  final CloudyPalette p;
+  final bool line;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CellBox(
+      cellKey: ValueKey((
+        'cloudyTableCell',
+        ('cloudyTableLoading', row),
+        column,
+      )),
+      line: line,
+      numeric: false,
+      inset: CloudySpace.s4,
+      center: false,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text('', style: _bodyStyle(p)),
+          const CloudySkeleton(width: double.infinity, height: 14),
+        ],
       ),
     );
   }
@@ -1076,6 +1461,7 @@ class _BodyCell extends StatelessWidget {
     required this.selected,
     required this.onHover,
     required this.onTap,
+    required this.share,
     required this.child,
   });
 
@@ -1093,11 +1479,14 @@ class _BodyCell extends StatelessWidget {
   final bool selected;
   final ValueChanged<bool> onHover;
   final VoidCallback? onTap;
+
+  /// How far the row has faded in.
+  final double share;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final base = CloudyType.sm.copyWith(height: 1.55, color: p.text2);
+    final base = _bodyStyle(p);
     final style = numeric
         ? base.copyWith(
             fontFamily: CloudyType.monoFamily,
@@ -1146,14 +1535,92 @@ class _BodyCell extends StatelessWidget {
       cursor: tap == null ? MouseCursor.defer : SystemMouseCursors.click,
       onEnter: (_) => onHover(true),
       onExit: (_) => onHover(false),
-      child: tap == null
-          ? cell
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: tap,
-              child: cell,
-            ),
+      child: CloudyTableCellFade(
+        opacity: share,
+        child: tap == null
+            ? cell
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: tap,
+                child: cell,
+              ),
+      ),
     );
+  }
+}
+
+/// A cell's share of its row's fade. Internal, read by the table's tests. It
+/// stands in for `Opacity`, which holds a layer at every opacity above 0 and
+/// so one per cell for a table's life; this one paints straight at full
+/// opacity. Its child stays in the semantics tree and takes hits at any
+/// opacity: a row waiting out its delay is still in the page.
+class CloudyTableCellFade extends SingleChildRenderObjectWidget {
+  /// Constructs the cell fade.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyTableCellFade({
+    required this.opacity,
+    required super.child,
+    super.key,
+  });
+
+  /// How far the cell has faded in, 0 to 1.
+  final double opacity;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCellFade(opacity);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderCellFade).opacity = opacity;
+  }
+}
+
+class _RenderCellFade extends RenderProxyBox {
+  /// Constructs the render fade.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderCellFade(this._opacity);
+
+  double _opacity;
+
+  /// How far the cell has faded in, 0 to 1.
+  double get opacity => _opacity;
+
+  set opacity(double value) {
+    if (value == _opacity) return;
+    final composited = alwaysNeedsCompositing;
+    _opacity = value;
+    if (composited != alwaysNeedsCompositing) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  int get _alpha => Color.getAlphaFromOpacity(_opacity);
+
+  // Only in flight, and declared then: an ancestor's clip takes its layer
+  // form only for a child that says so, or this layer would slip out of it.
+  @override
+  bool get alwaysNeedsCompositing =>
+      child != null && _alpha > 0 && _alpha < 255;
+
+  @override
+  bool paintsChild(RenderBox child) => _alpha > 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final alpha = _alpha;
+    if (child == null || alpha == 0) {
+      layer = null;
+    } else if (alpha == 255) {
+      layer = null;
+      super.paint(context, offset);
+    } else {
+      layer = context.pushOpacity(
+        offset,
+        alpha,
+        super.paint,
+        oldLayer: layer as OpacityLayer?,
+      );
+    }
   }
 }
