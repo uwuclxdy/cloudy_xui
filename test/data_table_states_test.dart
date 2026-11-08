@@ -8,9 +8,8 @@
 //  - while either stands, select-all acts on nothing
 //  - `rowsIn` changing plays `panel-in-fade` over --dur-near on ease-out,
 //    opacity only, 40ms apart. The stagger stops growing at the sixth row,
-//    the "capped at six" of components.md; the web's nth-child list has no
-//    rule for a seventh row, so it starts at 0ms there, which is the bug the
-//    cap names
+//    the "capped at six" of components.md: the web's
+//    `tr:nth-child(n + 6)` gives every later row the sixth's delay
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/data_table.dart' show CloudyTableCellFade;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;

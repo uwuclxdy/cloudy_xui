@@ -4,9 +4,8 @@
 // "Sidebar"). Every expected number is Chrome's, measured on the reference
 // sheet's sidebar open and folded on 2026-11-07 (1400x900, both themes), or
 // derived from the same block's `--rail` formulas where a value sits mid-fold
-// or on a coarse pointer. One value is the rule's, not Chrome's: the folded
-// mark is 28, as shells.md states and the collapse button's own centring
-// assumes, where the shipped css leaves it at 36.
+// or on a coarse pointer. The folded mark is 28, `.sidebar-logo .sona`'s
+// `calc(28px + 8px * var(--rail))`, centred under the collapse button.
 import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
