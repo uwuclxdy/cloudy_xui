@@ -5,8 +5,9 @@ import UIKit
 // presented from the anchor's rect over the Flutter view. Dart sends the rows
 // as data under a present id (`presentMenu`); the call's reply is the pick as
 // `{index, version}` (the row's index in the rows of the version the user
-// saw: 0 at the present, Dart's number for each `updateMenu`), or nil when
-// the menu closed with no pick, once per present. `updateMenu` swaps the rows
+// saw: 0 at the present, Dart's number for each `updateMenu`), nil as the
+// menu starts to close with no pick, or the error `declined` for a present
+// UIKit never displayed, once per present. `updateMenu` swaps the rows
 // of the menu that is up and `dismissMenu` closes it, each only for the
 // present it names. A divider splits the rows into Apple's inline groups, so
 // Apple draws the separator.
@@ -105,7 +106,8 @@ func menuRow(
 
 /// Presents Apple's menu for Dart, one at a time: a new present closes the
 /// one still up with no pick. Each present carries Dart's id, so an update
-/// or a dismiss naming another present changes nothing.
+/// or a dismiss naming another present, or one already closing, changes
+/// nothing.
 @available(iOS 26.0, *)
 final class MenuPresenter {
   private let host: () -> UIView?
@@ -159,11 +161,13 @@ final class MenuPresenter {
     view.addSubview(button)
     source = button
     button.performPrimaryAction()
-    // A present UIKit declines never displays: it closes with no pick
-    // rather than leave the button over the anchor.
+    // A present UIKit declines never displays: it replies `declined`, which
+    // Dart reads apart from a close (no present again follows it), rather
+    // than leave the button over the anchor.
     DispatchQueue.main.async { [weak button] in
       guard let button, !button.displayed else { return }
-      button.abandon()
+      button.abandon(
+        FlutterError(code: "declined", message: "UIKit did not present the menu", details: nil))
     }
   }
 
@@ -188,7 +192,7 @@ final class MenuPresenter {
       result(error)
       return
     }
-    if let source, source.id == id {
+    if let source = live(id) {
       source.entries = entries
       source.version = version
       redraw(source)
@@ -203,14 +207,21 @@ final class MenuPresenter {
     source.contextMenuInteraction?.updateVisibleMenu { _ in updated }
   }
 
+  /// The source of present `id` (any, for nil) while its menu is up, or
+  /// presenting; one that started to close is gone to every caller.
+  private func live(_ id: Int?) -> MenuSource? {
+    guard let source, !source.ended, id == nil || source.id == id else { return nil }
+    return source
+  }
+
   /// Closes the menu that is up, which replies nil; `id` nil closes any.
   func close(id: Int?) {
-    guard let source, id == nil || source.id == id else { return }
+    guard let source = live(id) else { return }
     if source.displayed {
       source.contextMenuInteraction?.dismissMenu()
       source.finish(nil)
     } else {
-      source.abandon()
+      source.abandon(nil)
     }
   }
 
@@ -261,12 +272,16 @@ final class MenuPresenter {
 
 /// The empty button Apple's menu presents from, laid over the anchor, so the
 /// menu grows out of the anchor's rect. It takes no touch and no
-/// accessibility focus of its own. It replies once: the pick, else nil once
-/// the menu has gone, and leaves the view with it.
+/// accessibility focus of its own. It replies once: the pick, else nil as
+/// the menu starts to close, and leaves the view once its close animation
+/// has run.
 @available(iOS 26.0, *)
 final class MenuSource: UIButton {
   let id: Int
   private(set) var displayed = false
+  /// Set once the menu starts to close: the button only waits out the
+  /// animation, and no update, dismiss or new present reaches it.
+  private(set) var ended = false
   private var reply: FlutterResult?
   /// The rows the menu shows, under Dart's `version` of them, a checkbox
   /// row's touch flipped in place.
@@ -304,9 +319,9 @@ final class MenuSource: UIButton {
     return !checked
   }
 
-  /// Replies nil and leaves at once, for a menu that never displayed.
-  func abandon() {
-    finish(nil)
+  /// Replies `value` and leaves at once, for a menu that never displayed.
+  func abandon(_ value: Any?) {
+    finish(value)
     removeFromSuperview()
   }
 
@@ -325,15 +340,15 @@ final class MenuSource: UIButton {
     animator: (any UIContextMenuInteractionAnimating)?
   ) {
     super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-    // A pick's action runs while the menu ends; nil goes only once it has.
-    let end = { [weak self] in
-      DispatchQueue.main.async { self?.leave() }
-    }
-    if let animator { animator.addCompletion(end) } else { end() }
-  }
-
-  private func leave() {
-    finish(nil)
-    removeFromSuperview()
+    // The close starts here, so nil goes one turn on. That relies on a
+    // pick's action replying no later than this turn: it replied before
+    // willEnd in 16 of 16 touch picks (measured 2026-11-07, iOS 27.0 sim,
+    // debug build); a pick replying later would be lost behind the nil. The
+    // animator completes about 1.6 s on (same runs), long after the menu has
+    // gone, and only the button's leaving waits for it.
+    ended = true
+    DispatchQueue.main.async { [weak self] in self?.finish(nil) }
+    let leave: () -> Void = { [weak self] in self?.removeFromSuperview() }
+    if let animator { animator.addCompletion(leave) } else { leave() }
   }
 }

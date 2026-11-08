@@ -214,6 +214,53 @@ class RunnerTests: XCTestCase {
   }
 
   @MainActor
+  func testMenuSourceRepliesAsItsCloseStarts() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("Apple's menu is ours on iOS 26+ only") }
+    var replies: [Any?] = []
+    let host = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let source = MenuSource(id: 7, frame: CGRect(x: 0, y: 0, width: 40, height: 20)) {
+      replies.append($0)
+    }
+    source.menu = UIMenu(children: [UIAction(title: "Rename") { _ in }])
+    source.showsMenuAsPrimaryAction = true
+    host.addSubview(source)
+    let interaction = try XCTUnwrap(source.contextMenuInteraction, "the button has its menu")
+    // An animator that never completes: the close's reply must not wait on it.
+    let animator = HeldAnimator()
+    source.contextMenuInteraction(
+      interaction, willEndFor: UIContextMenuConfiguration(), animator: animator)
+    XCTAssertTrue(source.ended, "a closing source is gone to every later call")
+    let turn = expectation(description: "one main-queue turn")
+    DispatchQueue.main.async { turn.fulfill() }
+    wait(for: [turn], timeout: 1)
+    XCTAssertEqual(replies.count, 1, "the close replies within a turn, not at the animation's end")
+    XCTAssertNil(replies.first ?? 0, "a close with no pick replies nil")
+    XCTAssertNotNil(source.superview, "the button stays until the close animation has run")
+    animator.completions.forEach { $0() }
+    XCTAssertNil(source.superview, "the button leaves once the close animation has run")
+    source.finish(["index": 0, "version": 0])
+    XCTAssertEqual(replies.count, 1, "a present replies once")
+  }
+
+  @MainActor
+  func testADeclinedPresentRepliesDeclined() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("Apple's menu is ours on iOS 26+ only") }
+    var replies: [Any?] = []
+    let host = hiddenHost()
+    let menus = CloudyXuiPlugin().menuPresenter { host }
+    let shown = presentOffscreenOn(menus, host: host) { replies.append($0) }
+    XCTAssertNotNil(shown, "the button waits over the anchor for UIKit's answer")
+    let turn = expectation(description: "one main-queue turn")
+    DispatchQueue.main.async { turn.fulfill() }
+    wait(for: [turn], timeout: 1)
+    XCTAssertEqual(replies.count, 1, "a present UIKit never displays replies at once")
+    XCTAssertEqual(
+      (replies.first as? FlutterError)?.code, "declined",
+      "it replies declined, never the nil of a close")
+    XCTAssertNil(shown?.superview, "and leaves the view")
+  }
+
+  @MainActor
   func testACheckboxToggleRedrawsAndReportsOnThePluginChannel() throws {
     guard #available(iOS 26.0, *) else { throw XCTSkip("Apple's menu is ours on iOS 26+ only") }
     let messenger = RecordingMessenger()
@@ -234,6 +281,20 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(arguments["index"] as? Int, 0)
     XCTAssertEqual(arguments["version"] as? Int, 0)
     XCTAssertEqual(arguments["checked"] as? Bool, true)
+  }
+
+  @MainActor
+  func testAClosingSourceIsGoneToALaterDismiss() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("Apple's menu is ours on iOS 26+ only") }
+    let host = hiddenHost()
+    let menus = CloudyXuiPlugin().menuPresenter { host }
+    let source = try XCTUnwrap(presentOffscreenOn(menus, host: host) { _ in })
+    let interaction = try XCTUnwrap(source.contextMenuInteraction)
+    let animator = HeldAnimator()
+    source.contextMenuInteraction(
+      interaction, willEndFor: UIContextMenuConfiguration(), animator: animator)
+    menus.close(id: 7)
+    XCTAssertNotNil(source.superview, "a dismiss never reaches a source that started to close")
   }
 
   private var hosts: [UIWindow] = []
@@ -299,6 +360,16 @@ final class RecordingMessenger: NSObject, FlutterBinaryMessenger {
   }
 
   func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
+}
+
+/// A menu's close animator that completes only when the test runs its
+/// completions.
+@MainActor
+final class HeldAnimator: NSObject, UIContextMenuInteractionAnimating {
+  var previewViewController: UIViewController? { nil }
+  private(set) var completions: [() -> Void] = []
+  func addAnimations(_ animations: @escaping () -> Void) {}
+  func addCompletion(_ completion: @escaping () -> Void) { completions.append(completion) }
 }
 
 /// Stands in for the FlutterViewController whose `displayingFlutterUI` and

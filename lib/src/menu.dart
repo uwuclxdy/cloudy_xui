@@ -32,13 +32,18 @@
 // there. Each open sends the rows as data with the anchor's painted rect
 // (`presentMenu` on the plugin's channel); Apple groups the rows between
 // dividers, draws the destructive and disabled ones, and the reply is the
-// pick as `{index, version}`, or null when it closed with no pick. Rows the
+// pick as `{index, version}`, or null as it starts to close with no pick
+// (its close animation still running natively). Rows the
 // app changes while it is up go to it as the next version (`updateMenu`); a
 // pick runs only from the version last sent, while the app's row still reads
 // as the one sent, and a pick from earlier rows closes it quietly. The app
-// closing it sends `dismissMenu`. A pick returns focus to the anchor; a close
-// with no pick leaves it where it is. A menu with no row never presents. The
-// rows keep Apple's font: UIKit takes none for a menu row.
+// closing it sends `dismissMenu`; the app opening it again (or keeping it
+// open) inside its own `onOpenChanged(false)` presents it again, once. A
+// present UIKit declines replies `declined`: the app hears a close with no
+// pick and nothing is reported or presented again. A pick returns focus to
+// the anchor; a close with no pick leaves it where it is. A menu with no row
+// never presents. The rows keep Apple's font: UIKit takes none for a menu
+// row.
 //
 // A checkbox row goes with its `checked` state, and Apple draws its
 // checkmark and keeps the menu up when it is touched. Native flips and
@@ -411,6 +416,9 @@ class _CloudyMenuState extends State<CloudyMenu>
   // Native shows one present at a time, so its toggle reports go to the menu
   // that sent the last one; the present id decides whether they run.
   static _CloudyMenuState? _shown;
+  // Set from native's clean close the app rebuilt in answer to, until the
+  // end of that frame.
+  bool _reopen = false;
   // Heard only while ours is drawn on iOS, where the probe may still answer.
   CloudyGlassSupport? _support;
 
@@ -437,7 +445,15 @@ class _CloudyMenuState extends State<CloudyMenu>
   void didUpdateWidget(CloudyMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncRows();
-    if (widget.open && widget.open == oldWidget.open) _update();
+    if (widget.open && oldWidget.open) {
+      // Apple's menu closed and the app, answering, kept it open in that
+      // frame: the open is the app's, so it presents again ([_armReopen]).
+      if (_reopen && _live == null && cloudyNativeApple()) {
+        _show(focus: false);
+      } else {
+        _update();
+      }
+    }
     if (widget.open != oldWidget.open) {
       if (widget.open) {
         _show(focus: true);
@@ -599,6 +615,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     _shown = this;
     cloudyMenuToggled = _routeToggle;
     Object? reply;
+    var answered = true;
     try {
       reply = await _channel.invokeMethod<Object?>('presentMenu', {
         'id': present,
@@ -612,14 +629,46 @@ class _CloudyMenuState extends State<CloudyMenu>
         'dark': Theme.of(context).brightness == Brightness.dark,
       });
     } on Exception catch (error, stack) {
-      cloudyReport(
-        error,
-        stack,
-        "while presenting Apple's menu; the menu closes",
-      );
+      answered = false;
+      // A present UIKit declined showed no menu: the app hears a close with
+      // no pick, as for any failed present, but nothing is reported.
+      if (error is! PlatformException || error.code != 'declined') {
+        cloudyReport(
+          error,
+          stack,
+          "while presenting Apple's menu; the menu closes",
+        );
+      }
     }
     if (!mounted || _live != present) return;
     _onReply(reply);
+    if (answered && mounted && _rebuiltInAnswer) _armReopen();
+  }
+
+  // Whether the app asked to rebuild while it heard the close: a widget
+  // above the menu is dirty, as the app's own `setState` in
+  // `onOpenChanged` leaves it. An app answering later (after an await)
+  // leaves none.
+  bool get _rebuiltInAnswer {
+    var dirty = false;
+    context.visitAncestorElements((element) {
+      dirty = element.dirty;
+      return !dirty;
+    });
+    return dirty;
+  }
+
+  // Native's close of a menu that presented lets the app open it again in
+  // answer: when the app rebuilt while it heard the close, its rebuild in
+  // that frame keeping `open` true with no menu up presents again. The
+  // chance ends with that frame, so a close the app ignores or answers
+  // after an await, a menu with no row, a declined present and a failed one
+  // never present again on a later rebuild.
+  void _armReopen() {
+    _reopen = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _reopen = false)
+      ..scheduleFrame();
   }
 
   // Native's reply names a row of one version of the rows it was sent. The
