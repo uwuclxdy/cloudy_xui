@@ -7,7 +7,12 @@
 // pointer: --text-2 at rest, --text on --surface-2 under the pointer and on
 // the focused row (plus the inset accent ring under keyboard focus); a danger
 // row reads --danger and its hover and focus mix 10% of it onto the panel's
-// tone; a row with no action is inert in --text-disabled.
+// tone; a row with no action is inert in --text-disabled. A checkbox row
+// (`.menu-item.checkbox-label`, components.md §Filter bar's picker) leads
+// with the checkbox family's own box and gives 2px of its block padding
+// back (`.filter-menu .menu-item`: the box already pads the row); it is a
+// menu item checkbox carrying the checked state, and it toggles and stays
+// open.
 //
 // The keys are the WAI-ARIA menu-button pattern the web's controller runs:
 // the anchor is the one Tab stop and the rows take focus by script only.
@@ -15,7 +20,9 @@
 // ArrowUp on the last; a pointer open leaves focus on the anchor and the
 // first arrow moves it in. In the rows the arrows walk and wrap (past the
 // dividers and the inert rows), Home / End land on the ends, Enter / Space
-// fire the row and close, Escape closes and returns focus to the anchor, Tab
+// fire the row and close (a checkbox row toggles, keeps the menu open and
+// focus on itself, as a tap does), Escape closes and returns focus to the
+// anchor, Tab
 // closes and moves focus on from it. A press outside closes it. The open
 // state is the app's. The entrance is `popover-in` from the edge nearest the
 // anchor; a flipped menu rises in from below and sinks out to it.
@@ -32,11 +39,27 @@
 // closing it sends `dismissMenu`. A pick returns focus to the anchor; a close
 // with no pick leaves it where it is. A menu with no row never presents. The
 // rows keep Apple's font: UIKit takes none for a menu row.
+//
+// A checkbox row goes with its `checked` state, and Apple draws its
+// checkmark and keeps the menu up when it is touched. Native flips and
+// redraws the row inside the touch's own action, so the check never waits on
+// Dart, then reports `menuToggled {id, index, version, checked}` on the
+// plugin's channel; the present's reply stays open until the menu closes. A
+// toggle runs only for the present that is up, from the version last sent,
+// on a checkbox row that still reads as the one sent, flipping the state Dart
+// sent; the flipped rows are then what native shows, so the app's rebuild
+// taking the toggle sends nothing. Every other toggle of the present that is
+// up runs nothing and sends the app's rows again under the next version,
+// since native already drew it; so does an app's rebuild still showing a
+// row's old state. An app that ignores a toggle without rebuilding leaves
+// native's check showing until the menu closes.
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
@@ -73,7 +96,18 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// The [anchor] toggles [open] through the app; the menu asks the app to
 /// open it from the arrow keys and to close it from a row, Escape, Tab or a
-/// press outside.
+/// press outside. A checkbox row ([CloudyMenuItem.checked]) toggles and keeps
+/// the menu open:
+///
+/// ```dart
+/// CloudyMenuItem(
+///   label: 'live',
+///   checked: statuses.contains('live'),
+///   onToggled: (on) => setState(
+///     () => on ? statuses.add('live') : statuses.remove('live'),
+///   ),
+/// )
+/// ```
 class CloudyMenu extends StatefulWidget {
   /// Constructs a [CloudyMenu].
   // ignore: unnecessary_type_name_in_constructor
@@ -128,14 +162,55 @@ class CloudyMenuItem extends CloudyMenuEntry {
     this.onPressed,
     this.icon,
     this.danger = false,
-  });
+    this.checked,
+    this.onToggled,
+  }) : assert(
+         checked == null || onPressed == null,
+         'CloudyMenuItem: a checkbox row toggles through onToggled and keeps '
+         'the menu open; onPressed belongs to a row that closes it',
+       ),
+       assert(
+         checked != null || onToggled == null,
+         'CloudyMenuItem: onToggled belongs to a checkbox row; pass checked',
+       );
 
   /// The row's label.
   final String label;
 
   /// Runs the row's action; the menu closes first. Null makes the row inert:
-  /// no hover, no focus, no action.
+  /// no hover, no focus, no action. A checkbox row takes [onToggled]
+  /// instead.
   final VoidCallback? onPressed;
+
+  /// Non-null makes the row a checkbox (`.menu-item.checkbox-label`): the
+  /// checkbox family's own box, ticked while true, announced as a menu item
+  /// checkbox with this state. A tap, Enter or Space toggles it and the menu
+  /// stays open, focus on the row; a press outside, Escape and Tab still
+  /// close it. The state is the app's: the row shows the [checked] it is
+  /// given next.
+  ///
+  /// Apple's menu on iOS 26+ draws a toggle at once, before the app hears
+  /// it. An app taking the toggle, now or after an await, changes nothing
+  /// there; one rebuilding with the old state puts Apple's row back on it;
+  /// one that ignores the toggle without rebuilding leaves Apple's flipped
+  /// check showing until the menu closes. An app taking it after an await
+  /// while something else rebuilds the menu during that await (a clock, a
+  /// stream, a parent) sees the check blink back once: that rebuild still
+  /// shows the old state, so it puts Apple's row back until the app's own
+  /// rebuild ticks it again.
+  ///
+  /// The row pads 6px above and below where a plain row pads 8, as the
+  /// web's checkbox row and menu row do, so a menu mixing both lays its rows
+  /// out at two heights.
+  final bool? checked;
+
+  /// Hears a checkbox row's new state. Null makes the row inert: no hover,
+  /// no focus, no toggle.
+  final ValueChanged<bool>? onToggled;
+
+  // Whether the row acts: a checkbox row through onToggled, any other
+  // through onPressed.
+  bool get _acts => checked == null ? onPressed != null : onToggled != null;
 
   /// The 14px leading glyph, in the row's own colour.
   final CloudyIcons? icon;
@@ -199,12 +274,14 @@ int debugCloudyMenuHistory(State<CloudyMenu> state) =>
 
 /// The rows an open Apple's menu was sent: the last ones whole, under their
 /// version (0 at the present, one more per update), and for every version
-/// before only what a late pick from it is read against, its enabled rows,
-/// one entry per run of versions that share them, so a label ticking while
-/// the menu is up keeps one entry. The last rows native acknowledged stay
-/// whole too: an update that fails takes back every version after them, so
-/// the rows Apple's menu still shows are the last again, and a pick naming
-/// a version taken back reads as one never sent.
+/// before only what a late pick from it is read against, its pickable rows
+/// (enabled, and no checkbox row, which never closes the menu), one entry
+/// per run of versions that share them, so a label ticking while the menu is
+/// up keeps one entry. The last rows native acknowledged stay whole too: an
+/// update that fails takes back every version after them, so the rows
+/// Apple's menu still shows are the last again, and a pick naming a version
+/// taken back reads as one never sent. A toggle native drew flips the last
+/// rows in place, under their version.
 final class _SentRows {
   /// Starts at version 0 with the rows the present sent.
   // ignore: unnecessary_type_name_in_constructor
@@ -212,7 +289,7 @@ final class _SentRows {
 
   List<Map<String, Object?>> rows;
   int version = 0;
-  final List<({int from, Set<int> enabled})> earlier = [];
+  final List<({int from, Set<int> pickable})> earlier = [];
   // Versions are never reused, a withdrawn one included.
   int _numbered = 0;
   ({List<Map<String, Object?>> rows, int version}) _acked;
@@ -222,10 +299,10 @@ final class _SentRows {
 
   /// Makes [next] the last rows sent, under the next version.
   void add(List<Map<String, Object?>> next) {
-    final enabled = _enabledOf(rows);
-    // A run of versions sharing the same enabled rows keeps one entry.
-    if (!setEquals(earlier.lastOrNull?.enabled, enabled)) {
-      earlier.add((from: version, enabled: enabled));
+    final pickable = _pickableOf(rows);
+    // A run of versions sharing the same pickable rows keeps one entry.
+    if (!setEquals(earlier.lastOrNull?.pickable, pickable)) {
+      earlier.add((from: version, pickable: pickable));
     }
     rows = next;
     version = ++_numbered;
@@ -254,24 +331,37 @@ final class _SentRows {
     earlier.removeWhere((run) => run.from >= version);
   }
 
-  /// Whether [index] names an enabled row of [version], one these rows had.
-  bool enabled(int index, int version) {
+  /// Native flipped checkbox row [index] of the last rows to [checked] and
+  /// drew it: those rows are what it shows now, so the version it named is
+  /// one it has.
+  void toggled(int index, {required bool checked}) {
+    rows = [
+      for (final (i, row) in rows.indexed)
+        if (i == index) {...row, 'checked': checked} else row,
+    ];
+    _pending.remove(version);
+    _acked = (rows: rows, version: version);
+  }
+
+  /// Whether [index] names a pickable row of [version], one these rows had.
+  bool pickable(int index, int version) {
     if (version == this.version) {
-      return index >= 0 &&
-          index < rows.length &&
-          rows[index]['enabled'] == true;
+      return index >= 0 && index < rows.length && _picks(rows[index]);
     }
     if (version < 0 || version > this.version) return false;
     if (_withdrawn.contains(version)) return false;
     return earlier
         .lastWhere((run) => run.from <= version)
-        .enabled
+        .pickable
         .contains(index);
   }
 
-  static Set<int> _enabledOf(List<Map<String, Object?>> rows) => {
+  static bool _picks(Map<String, Object?> row) =>
+      row['enabled'] == true && !row.containsKey('checked');
+
+  static Set<int> _pickableOf(List<Map<String, Object?>> rows) => {
     for (final (i, row) in rows.indexed)
-      if (row['enabled'] == true) i,
+      if (_picks(row)) i,
   };
 }
 
@@ -318,6 +408,9 @@ class _CloudyMenuState extends State<CloudyMenu>
   static int _presents = 0;
   int? _live;
   _SentRows? _sent;
+  // Native shows one present at a time, so its toggle reports go to the menu
+  // that sent the last one; the present id decides whether they run.
+  static _CloudyMenuState? _shown;
   // Heard only while ours is drawn on iOS, where the probe may still answer.
   CloudyGlassSupport? _support;
 
@@ -359,6 +452,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   void dispose() {
     _unlisten();
     _dismiss();
+    if (identical(_shown, this)) _shown = null;
     _clock.dispose();
     _wrapper.dispose();
     _natives.dispose();
@@ -406,7 +500,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   /// The indices of the rows that act.
   List<int> get _enabled => [
     for (final (i, item) in _items.indexed)
-      if (item.onPressed != null) i,
+      if (item._acts) i,
   ];
 
   bool get _focusInRows => _rows.any((node) => node.hasFocus);
@@ -502,6 +596,8 @@ class _CloudyMenuState extends State<CloudyMenu>
     );
     final shown = _data(widget.items);
     _sent = _SentRows(shown);
+    _shown = this;
+    cloudyMenuToggled = _routeToggle;
     Object? reply;
     try {
       reply = await _channel.invokeMethod<Object?>('presentMenu', {
@@ -536,7 +632,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     _live = null;
     _sent = null;
     if (reply case {'index': final int index, 'version': final int version}
-        when sent.enabled(index, version)) {
+        when sent.pickable(index, version)) {
       final current = version == sent.version;
       if (current ? _liveRow(index, sent.rows[index]) : null case final item?) {
         cloudyRunAppCallback(
@@ -552,7 +648,8 @@ class _CloudyMenuState extends State<CloudyMenu>
       cloudyReport(
         FormatException(
           'presentMenu replied ${cloudyRepr(reply)}, not {index, version} '
-          'naming an enabled row of a version of the rows sent (0 to '
+          'naming an enabled row that is no checkbox, of a version of the '
+          'rows sent (0 to '
           '${sent.version})',
         ),
         StackTrace.current,
@@ -579,8 +676,83 @@ class _CloudyMenuState extends State<CloudyMenu>
         : null;
   }
 
-  /// Sends Apple's menu the app's rows when they changed while it is up.
-  void _update() {
+  static void _routeToggle(Object? arguments) => _shown?._onToggled(arguments);
+
+  // Native's report of a checkbox row it flipped and drew. It runs the row
+  // only for the present that is up, from the version last sent, on a
+  // checkbox row that still reads as the one sent (its state aside: the
+  // app's rebuild for an earlier toggle may still be due), flipping the state
+  // Dart sent. A toggle from an earlier present names a menu that has gone;
+  // every other one leaves native showing a flip the app never heard, so the
+  // app's rows go again under the next version. The present's reply stays
+  // open.
+  void _onToggled(Object? raw) {
+    if (raw case {
+      'id': final int id,
+      'index': final int index,
+      'version': final int version,
+      'checked': final bool checked,
+    }) {
+      final present = _live;
+      final sent = _sent;
+      if (id != present || sent == null) return;
+      final row =
+          version == sent.version && index >= 0 && index < sent.rows.length
+          ? sent.rows[index]
+          : null;
+      final item = switch (row) {
+        {'enabled': true, 'checked': final bool was} when was != checked =>
+          _liveCheckRow(index, row),
+        _ => null,
+      };
+      final run = item?.onToggled;
+      if (run == null) {
+        if (version > sent.version) {
+          cloudyReport(
+            FormatException(
+              'menuToggled named version $version, past the last sent '
+              '(${sent.version})',
+            ),
+            StackTrace.current,
+            "while reading a row toggled in Apple's menu; no row runs and "
+            "the app's rows go again",
+          );
+        }
+        _update(force: true);
+        return;
+      }
+      // The flip is what native shows now: the app's next rebuild sends
+      // nothing if it took the toggle, and corrects native if it still shows
+      // the old state; an app taking it after an await never blinks it off.
+      sent.toggled(index, checked: checked);
+      cloudyRunAppCallback(
+        "while running the row toggled in Apple's menu",
+        () => run(checked),
+      );
+      return;
+    }
+    cloudyReport(
+      FormatException(
+        'menuToggled sent ${cloudyRepr(raw)}, not {id: int, index: int, '
+        'version: int, checked: bool}',
+      ),
+      StackTrace.current,
+      "while reading a row toggled in Apple's menu; no row runs",
+    );
+  }
+
+  CloudyMenuItem? _liveCheckRow(int index, Map<String, Object?> shown) {
+    final items = widget.items;
+    if (index >= items.length) return null;
+    final item = items[index];
+    if (item is! CloudyMenuItem || item.checked == null) return null;
+    final live = {..._entryData(item)}..remove('checked');
+    return _sameEntry(live, {...shown}..remove('checked')) ? item : null;
+  }
+
+  /// Sends Apple's menu the app's rows when they changed while it is up, or
+  /// whatever they are when [force]d.
+  void _update({bool force = false}) {
     final present = _live;
     final sent = _sent;
     if (present == null || sent == null) return;
@@ -589,13 +761,14 @@ class _CloudyMenuState extends State<CloudyMenu>
     if (icons.isNotEmpty) {
       unawaited(
         cloudyBarGlyphs(icons).then((_) {
-          if (mounted && _live == present) _update();
+          if (mounted && _live == present) _update(force: force);
         }),
       );
       return;
     }
     final rows = _data(widget.items);
-    if (rows.length == shown.length &&
+    if (!force &&
+        rows.length == shown.length &&
         rows.indexed.every((e) => _sameEntry(e.$2, shown[e.$1]))) {
       return;
     }
@@ -672,18 +845,16 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   static Map<String, Object?> _entryData(CloudyMenuEntry entry) =>
       switch (entry) {
-        CloudyMenuItem(
-          :final label,
-          :final danger,
-          :final onPressed,
-          :final icon,
-        ) =>
-          {
-            'label': label,
-            'destructive': danger,
-            'enabled': onPressed != null,
-            'icon': icon == null ? null : cloudyBarGlyph(icon),
+        final CloudyMenuItem item => {
+          'label': item.label,
+          'destructive': item.danger,
+          'enabled': item._acts,
+          'icon': switch (item.icon) {
+            final icon? => cloudyBarGlyph(icon),
+            null => null,
           },
+          'checked': ?item.checked,
+        },
         CloudyMenuDivider() => const {'divider': true},
       };
 
@@ -725,6 +896,16 @@ class _CloudyMenuState extends State<CloudyMenu>
     if (action == null) return;
     _closeToAnchor();
     action();
+  }
+
+  // A checkbox row toggles in place: the menu stays open, and focus lands on
+  // the row a pointer toggled, as the web's row takes it from its box.
+  void _toggle(BuildContext row, CloudyMenuItem item, FocusNode node) {
+    final (checked, run) = (item.checked, item.onToggled);
+    if (checked == null || run == null) return;
+    cloudySelectionTick(row);
+    node.requestFocus();
+    run(!checked);
   }
 
   // Focus is on the anchor: the closed keys open, an open menu takes focus
@@ -1032,7 +1213,7 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 }
 
 /// One row on [CloudyPress], no squash: the web's press block does not name
-/// `.menu-item`.
+/// `.menu-item`. A checkbox row toggles in place and is a menu item checkbox.
 class _Row extends StatelessWidget {
   /// Constructs a row.
   // ignore: unnecessary_type_name_in_constructor
@@ -1044,15 +1225,23 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final enabled = item.onPressed != null;
+    final enabled = item._acts;
+    final checked = item.checked;
     return CloudyPress(
       key: ValueKey('cloudyMenuRow:${item.label}'),
-      onPressed: enabled ? () => scope.menu._activate(item) : null,
+      onPressed: !enabled
+          ? null
+          : checked == null
+          ? () => scope.menu._activate(item)
+          : () => scope.menu._toggle(context, item, scope.node),
       focusNode: scope.node,
       semanticLabel: item.label,
       squash: false,
       button: false,
-      role: SemanticsRole.menuItem,
+      role: checked == null
+          ? SemanticsRole.menuItem
+          : SemanticsRole.menuItemCheckbox,
+      checked: checked,
       builder:
           (context, {required hovered, required pressed, required focused}) {
             // The band follows real focus, the ring keyboard focus alone.
@@ -1083,6 +1272,13 @@ class _Row extends StatelessWidget {
                 icon: item.icon,
                 fill: fill,
                 color: label,
+                box: checked == null
+                    ? null
+                    : _RowBox(
+                        checked: checked,
+                        enabled: enabled,
+                        label: item.label,
+                      ),
               ),
             );
           },
@@ -1090,11 +1286,44 @@ class _Row extends StatelessWidget {
   }
 }
 
+/// A checkbox row's box: the checkbox family's own, as the web's row holds
+/// the system's checkbox input. The row stays the one target, focus stop
+/// and node (the web's input is `aria-hidden` and out of the Tab order).
+class _RowBox extends StatelessWidget {
+  /// Constructs the box.
+  // ignore: unnecessary_type_name_in_constructor
+  const _RowBox({
+    required this.checked,
+    required this.enabled,
+    required this.label,
+  });
+
+  final bool checked;
+  final bool enabled;
+  final String label;
+
+  // The row acts; the box only wears the row's enabled state.
+  static void _rowActs(bool _) {}
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    // The row's press already keeps its face out of the semantics tree.
+    child: ExcludeFocus(
+      child: CloudyCheckbox(
+        value: checked,
+        onChanged: enabled ? _rowActs : null,
+        semanticLabel: label,
+      ),
+    ),
+  );
+}
+
 /// A `.menu-item`'s face, the menu's rows and the select's options alike:
 /// the --r-1 band in [fill] (none when null) under the 14px [label] and its
 /// optional 14px [icon] in [color], 8px of padding above and below and
 /// [inline] beside, 44 tall on a coarse pointer, its colours easing on the
-/// tint clock. Internal.
+/// tint clock. A checkbox row's [box] leads, and the row gives 2px of its
+/// block padding back (`.filter-menu .menu-item`). Internal.
 class CloudyMenuRowFace extends StatelessWidget {
   /// Constructs a row's face.
   // ignore: unnecessary_type_name_in_constructor
@@ -1105,6 +1334,7 @@ class CloudyMenuRowFace extends StatelessWidget {
     super.key,
     this.icon,
     this.inline = 10,
+    this.box,
   });
 
   /// The row's label.
@@ -1123,6 +1353,9 @@ class CloudyMenuRowFace extends StatelessWidget {
   /// panel's 1px edge and 4px gutter).
   final double inline;
 
+  /// A checkbox row's box, before the glyph; null for any other row.
+  final Widget? box;
+
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -1131,17 +1364,22 @@ class CloudyMenuRowFace extends StatelessWidget {
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final icon = this.icon;
+    final box = this.box;
     return AnimatedContainerPreserved(
       duration: reduce ? Duration.zero : CloudyMotion.tint,
       curve: CloudyMotion.standard,
       constraints: BoxConstraints(
         minHeight: coarse ? CloudyControls.minTarget : 0,
       ),
-      padding: EdgeInsets.symmetric(vertical: 8, horizontal: inline),
+      padding: EdgeInsets.symmetric(
+        vertical: box == null ? 8 : 6,
+        horizontal: inline,
+      ),
       decoration: BoxDecoration(color: fill, borderRadius: CloudyRadii.all),
       child: Row(
         spacing: CloudySpace.s3,
         children: [
+          ?box,
           if (icon != null)
             IconTheme(
               data: IconThemeData(color: color),

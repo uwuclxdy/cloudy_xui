@@ -3,7 +3,7 @@ import UIKit
 
 public class CloudyXuiPlugin: NSObject, FlutterPlugin {
   private static let transparency = ReduceTransparencyStream()
-  private var channel: FlutterMethodChannel?
+  var channel: FlutterMethodChannel?
   private var sizeObserver: NSObjectProtocol?
   // Apple's menu (iOS 26+): a MenuPresenter.
   private var menus: AnyObject?
@@ -16,7 +16,7 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
     instance.channel = channel
     instance.alertHost = { [weak registrar] in registrar?.viewController }
     if #available(iOS 26.0, *) {
-      instance.menus = MenuPresenter { [weak registrar] in registrar?.viewController?.view }
+      instance.menus = instance.menuPresenter { [weak registrar] in registrar?.viewController?.view }
     }
     registrar.addMethodCallDelegate(instance, channel: channel)
     // The engine calls detachFromEngine(for:) only on what a plugin published.
@@ -42,6 +42,17 @@ public class CloudyXuiPlugin: NSObject, FlutterPlugin {
         }
         return EmptyHost(frame: .zero)
       }, withId: "cloudy_xui/control")
+  }
+
+  /// Apple's menu over `host`, reporting what native sends unasked
+  /// (`menuToggled`) on this plugin's own channel.
+  @available(iOS 26.0, *)
+  func menuPresenter(host: @escaping () -> UIView?) -> MenuPresenter {
+    MenuPresenter(
+      host: host,
+      report: { [weak self] method, arguments in
+        self?.channel?.invokeMethod(method, arguments: arguments)
+      })
   }
 
   // An engine going away (add-to-app, an engine group) drops its text-size

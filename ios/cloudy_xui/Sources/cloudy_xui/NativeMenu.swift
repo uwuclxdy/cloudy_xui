@@ -10,10 +10,17 @@ import UIKit
 // of the menu that is up and `dismissMenu` closes it, each only for the
 // present it names. A divider splits the rows into Apple's inline groups, so
 // Apple draws the separator.
+//
+// A row carrying `checked` is a checkbox row: Apple draws its checkmark and
+// its touch keeps the menu up. Native flips it in the rows it holds and
+// redraws them inside the touch's own action, then calls `menuToggled {id,
+// index, version, checked}` on the plugin's channel; the present's reply
+// stays open. A redraw that waits on Dart's `updateMenu` blanks every row on
+// each touch (measured 2026-11-07, iOS 27.0 sim, 11/11 touches).
 
 /// One entry of a menu as Dart sends it: a row, or a divider.
 enum MenuEntry {
-  case row(label: String, destructive: Bool, enabled: Bool, icon: UIImage?)
+  case row(label: String, destructive: Bool, enabled: Bool, icon: UIImage?, checked: Bool?)
   case divider
 
   init?(_ raw: Any) {
@@ -29,7 +36,14 @@ enum MenuEntry {
     else { return nil }
     let icon = map["icon"]
     if let icon, !(icon is NSNull), !(icon is FlutterStandardTypedData) { return nil }
-    self = .row(label: label, destructive: destructive, enabled: enabled, icon: barGlyph(icon))
+    var checked: Bool?
+    if let raw = map["checked"], !(raw is NSNull) {
+      guard let value = raw as? Bool else { return nil }
+      checked = value
+    }
+    self = .row(
+      label: label, destructive: destructive, enabled: enabled, icon: barGlyph(icon),
+      checked: checked)
   }
 }
 
@@ -63,8 +77,8 @@ func menuEntries(_ raw: Any?) -> MenuRows {
         FlutterError(
           code: "bad-menu-item",
           message:
-            "item \(index) is not {label, destructive, enabled, icon: bytes or null}"
-            + " or {divider: true}",
+            "item \(index) is not {label, destructive, enabled, icon: bytes or null,"
+            + " checked: bool or absent} or {divider: true}",
           details: String(describing: item)))
     }
     entries.append(entry)
@@ -73,15 +87,17 @@ func menuEntries(_ raw: Any?) -> MenuRows {
 }
 
 /// One row of Apple's menu: Apple draws a destructive row red, a disabled
-/// one grey with no action, and a checked one with its checkmark. Both the
-/// menu and the select build their rows here.
+/// one grey with no action, and a checked one with its checkmark; a row that
+/// `keepsPresented` leaves the menu up when touched. Both the menu and the
+/// select build their rows here.
 func menuRow(
   _ label: String, image: UIImage? = nil, destructive: Bool = false, enabled: Bool,
-  checked: Bool = false, pick: @escaping () -> Void
+  checked: Bool = false, keepsPresented: Bool = false, pick: @escaping () -> Void
 ) -> UIAction {
   var attributes: UIMenuElement.Attributes = []
   if destructive { attributes.insert(.destructive) }
   if !enabled { attributes.insert(.disabled) }
+  if keepsPresented, #available(iOS 16.0, *) { attributes.insert(.keepsMenuPresented) }
   return UIAction(title: label, image: image, attributes: attributes, state: checked ? .on : .off) {
     _ in pick()
   }
@@ -94,9 +110,16 @@ func menuRow(
 final class MenuPresenter {
   private let host: () -> UIView?
   private weak var source: MenuSource?
+  /// Sends what native reports unasked (`menuToggled`) on the plugin's own
+  /// channel.
+  private let report: (_ method: String, _ arguments: [String: Any]) -> Void
 
-  init(host: @escaping () -> UIView?) {
+  init(
+    host: @escaping () -> UIView?,
+    report: @escaping (_ method: String, _ arguments: [String: Any]) -> Void
+  ) {
     self.host = host
+    self.report = report
   }
 
   func present(_ arguments: Any?, result: @escaping FlutterResult) {
@@ -128,6 +151,7 @@ final class MenuPresenter {
     }
     close(id: nil)
     let button = MenuSource(id: id, frame: anchor, reply: result)
+    button.entries = entries
     button.menu = menu(entries, version: 0, for: button)
     button.showsMenuAsPrimaryAction = true
     // The app's theme, as every native view takes it.
@@ -165,11 +189,18 @@ final class MenuPresenter {
       return
     }
     if let source, source.id == id {
-      let updated = menu(entries, version: version, for: source)
-      source.menu = updated
-      source.contextMenuInteraction?.updateVisibleMenu { _ in updated }
+      source.entries = entries
+      source.version = version
+      redraw(source)
     }
     result(nil)
+  }
+
+  /// Swaps the open menu's rows for the ones `source` holds now.
+  private func redraw(_ source: MenuSource) {
+    let updated = menu(source.entries, version: source.version, for: source)
+    source.menu = updated
+    source.contextMenuInteraction?.updateVisibleMenu { _ in updated }
   }
 
   /// Closes the menu that is up, which replies nil; `id` nil closes any.
@@ -185,14 +216,24 @@ final class MenuPresenter {
 
   /// The rows in groups split at each divider, each an inline menu, so
   /// Apple draws the separators; an empty group is dropped. A pick replies
-  /// its row's index and the rows' `version` through `source`.
+  /// its row's index and the rows' `version` through `source`; a checkbox
+  /// row's touch toggles it instead.
   private func menu(_ entries: [MenuEntry], version: Int, for source: MenuSource) -> UIMenu {
     var groups: [[UIMenuElement]] = [[]]
     for (index, entry) in entries.enumerated() {
       switch entry {
       case .divider:
         groups.append([])
-      case .row(let label, let destructive, let enabled, let icon):
+      case .row(let label, let destructive, let enabled, let icon, let checked?):
+        groups[groups.count - 1].append(
+          menuRow(
+            label, image: icon, destructive: destructive, enabled: enabled, checked: checked,
+            keepsPresented: true
+          ) { [weak self, weak source] in
+            guard let self, let source else { return }
+            self.toggle(index, of: source)
+          })
+      case .row(let label, let destructive, let enabled, let icon, nil):
         groups[groups.count - 1].append(
           menuRow(label, image: icon, destructive: destructive, enabled: enabled) {
             [weak source] in
@@ -205,6 +246,17 @@ final class MenuPresenter {
         UIMenu(options: .displayInline, children: $0)
       })
   }
+
+  /// A checkbox row's touch: the row flips in the rows `source` holds and
+  /// the menu redraws inside this action's own turn, before Dart hears, so
+  /// the check never waits on it.
+  func toggle(_ index: Int, of source: MenuSource) {
+    guard let checked = source.flip(index) else { return }
+    redraw(source)
+    report(
+      "menuToggled",
+      ["id": source.id, "index": index, "version": source.version, "checked": checked])
+  }
 }
 
 /// The empty button Apple's menu presents from, laid over the anchor, so the
@@ -216,6 +268,10 @@ final class MenuSource: UIButton {
   let id: Int
   private(set) var displayed = false
   private var reply: FlutterResult?
+  /// The rows the menu shows, under Dart's `version` of them, a checkbox
+  /// row's touch flipped in place.
+  var entries: [MenuEntry] = []
+  var version = 0
 
   init(id: Int, frame: CGRect, reply: @escaping FlutterResult) {
     self.id = id
@@ -235,6 +291,17 @@ final class MenuSource: UIButton {
     guard let reply else { return }
     self.reply = nil
     reply(value)
+  }
+
+  /// Flips checkbox row `index`, returning its new state; nil for any other
+  /// entry.
+  func flip(_ index: Int) -> Bool? {
+    guard entries.indices.contains(index),
+      case .row(let label, let destructive, let enabled, let icon, let checked?) = entries[index]
+    else { return nil }
+    entries[index] = .row(
+      label: label, destructive: destructive, enabled: enabled, icon: icon, checked: !checked)
+    return !checked
   }
 
   /// Replies nil and leaves at once, for a menu that never displayed.

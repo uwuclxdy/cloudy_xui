@@ -213,6 +213,92 @@ class RunnerTests: XCTestCase {
     LaunchCover(screen: { screen }, shows: \.showing, launchScreen: { $0.launch })
   }
 
+  @MainActor
+  func testACheckboxToggleRedrawsAndReportsOnThePluginChannel() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("Apple's menu is ours on iOS 26+ only") }
+    let messenger = RecordingMessenger()
+    let plugin = CloudyXuiPlugin()
+    plugin.channel = FlutterMethodChannel(name: "cloudy_xui", binaryMessenger: messenger)
+    let host = hiddenHost()
+    let menus = plugin.menuPresenter { host }
+    let source = try XCTUnwrap(presentOffscreenOn(menus, host: host) { _ in })
+    XCTAssertEqual(checkState(of: source), .off)
+    menus.toggle(0, of: source)
+    XCTAssertEqual(checkState(of: source), .on, "native redraws the flipped row itself")
+    let calls = messenger.sent.filter { $0.channel == "cloudy_xui" }.compactMap {
+      FlutterStandardMethodCodec.sharedInstance().decodeMethodCall($0.message)
+    }
+    XCTAssertEqual(calls.map(\.method), ["menuToggled"], "the toggle goes out on the plugin's channel")
+    let arguments = try XCTUnwrap(calls.first?.arguments as? [String: Any])
+    XCTAssertEqual(arguments["id"] as? Int, 7)
+    XCTAssertEqual(arguments["index"] as? Int, 0)
+    XCTAssertEqual(arguments["version"] as? Int, 0)
+    XCTAssertEqual(arguments["checked"] as? Bool, true)
+  }
+
+  private var hosts: [UIWindow] = []
+
+  /// A view in a window that is never shown, kept for the test's length.
+  @MainActor
+  private func hiddenHost() -> UIView {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let host = UIView(frame: window.bounds)
+    window.addSubview(host)
+    hosts.append(window)
+    return host
+  }
+
+  /// Presents one checkbox row over `host`.
+  @available(iOS 26.0, *)
+  @MainActor
+  private func presentOffscreenOn(
+    _ menus: MenuPresenter, host: UIView, reply: @escaping FlutterResult
+  ) -> MenuSource? {
+    menus.present(
+      [
+        "id": 7,
+        "anchor": ["x": 0.0, "y": 0.0, "width": 40.0, "height": 20.0],
+        "items": [
+          ["label": "live", "destructive": false, "enabled": true, "icon": NSNull(), "checked": false]
+        ],
+        "dark": true,
+      ], result: reply)
+    return host.subviews.first as? MenuSource
+  }
+
+  @available(iOS 26.0, *)
+  @MainActor
+  private func checkState(of source: MenuSource) -> UIMenuElement.State? {
+    func first(_ element: UIMenuElement) -> UIAction? {
+      if let action = element as? UIAction { return action }
+      return (element as? UIMenu)?.children.lazy.compactMap(first).first
+    }
+    return source.menu.flatMap(first)?.state
+  }
+
+}
+
+/// A binary messenger that records what is sent on it.
+final class RecordingMessenger: NSObject, FlutterBinaryMessenger {
+  private(set) var sent: [(channel: String, message: Data)] = []
+
+  func send(onChannel channel: String, message: Data?) {
+    sent.append((channel, message ?? Data()))
+  }
+
+  func send(
+    onChannel channel: String, message: Data?, binaryReply callback: FlutterBinaryReply?
+  ) {
+    sent.append((channel, message ?? Data()))
+  }
+
+  func setMessageHandlerOnChannel(
+    _ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler?
+  ) -> FlutterBinaryMessengerConnection {
+    0
+  }
+
+  func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
 }
 
 /// Stands in for the FlutterViewController whose `displayingFlutterUI` and

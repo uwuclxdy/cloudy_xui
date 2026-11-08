@@ -687,15 +687,25 @@ final class CloudyGlassSupport extends ChangeNotifier
   };
 
   // What native sends unasked: the metrics again after a text size change,
-  // so a control mounting or changing after it lays out at the new size.
+  // so a control mounting or changing after it lays out at the new size, and
+  // a checkbox row toggled in Apple's menu, which stays up.
   Future<Object?> _onNative(MethodCall call) async {
-    if (call.method != 'metrics') {
-      throw MissingPluginException('no glass support method ${call.method}');
+    switch (call.method) {
+      case 'metrics':
+        _seedControlMetrics(call.arguments, 'metrics sent');
+      case 'menuToggled':
+        cloudyMenuToggled?.call(call.arguments);
+      default:
+        throw MissingPluginException('no glass support method ${call.method}');
     }
-    _seedControlMetrics(call.arguments, 'metrics sent');
     return null;
   }
 }
+
+/// Where native's `menuToggled {id, index, version, checked}` goes: a
+/// checkbox row of Apple's menu that native flipped and drew. The menu family
+/// sets it once a menu presents, as no menu shows before. Internal.
+void Function(Object? arguments)? cloudyMenuToggled;
 
 /// Which web material a pane wears: its tint and its own tone.
 enum CloudyGlassMaterial {
