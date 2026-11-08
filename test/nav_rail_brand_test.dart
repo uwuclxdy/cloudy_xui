@@ -8,6 +8,7 @@
 // mark is 28, as shells.md states and the collapse button's own centring
 // assumes, where the shipped css leaves it at 36.
 import 'dart:math' as math;
+import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
@@ -1592,6 +1593,57 @@ void main() {
       expect(_railOf(tester), 0);
       expect(tester.widget<CloudySona>(_mark).image, image);
     });
+  });
+
+  group('the head order', () {
+    // The web's DOM keeps `.sidebar-logo` ahead of `.sidebar-collapse` in both
+    // states, so Tab and a screen reader meet the brand link before the
+    // chevron, open or folded, and the rows after both.
+    for (final collapsed in [false, true]) {
+      testWidgets('a screen reader reads the link, the chevron, then the rows, '
+          'collapsed $collapsed', (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _app(_Live(collapsed: collapsed, onPressed: () {})),
+        );
+        await tester.pumpAndSettle();
+        final labels = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((n) => n.label)
+            .toList();
+        final link = labels.indexOf('cloudy-ui');
+        final chevron = labels.indexOf(
+          collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+        );
+        final row = labels.indexWhere((l) => l.startsWith('Colors'));
+        expect(link, isNonNegative, reason: '$labels');
+        expect(chevron, isNonNegative, reason: '$labels');
+        expect(row, isNonNegative, reason: '$labels');
+        expect(link < chevron && chevron < row, isTrue, reason: '$labels');
+        handle.dispose();
+      });
+
+      testWidgets('Tab reaches the link, the chevron, then the first row, '
+          'collapsed $collapsed', (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _app(_Live(collapsed: collapsed, onPressed: () {})),
+        );
+        await tester.pumpAndSettle();
+        Tristate focused(Finder f) =>
+            tester.getSemantics(f).flagsCollection.isFocused;
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(focused(_link), Tristate.isTrue, reason: 'first Tab');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(focused(_collapse), Tristate.isTrue, reason: 'second Tab');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(focused(_row(0)), Tristate.isTrue, reason: 'third Tab');
+        handle.dispose();
+      });
+    }
   });
 
   group('a cut column', () {

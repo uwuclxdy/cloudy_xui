@@ -40,6 +40,7 @@
 // box around the mark, its look and every layout value unmoved.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/label.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
@@ -167,6 +168,13 @@ class CloudyNavGroup {
 /// The column takes the height it is given: the head stays pinned at its top
 /// and the list scrolls in the rest. Under an unbounded height it is the head
 /// and the list at their own heights.
+///
+/// Tab and a screen reader meet the brand link, then the chevron, then the
+/// rows, open or folded and in either direction, as the web's DOM orders
+/// them; the folded chevron sits above the mark without moving ahead of it.
+/// Tab takes the rail as one run, before or after a page's controls and
+/// never among them, so a fold leaves every Tab count as it was; a reader
+/// keeps a page's own nodes in the order they read in beside the rail.
 class CloudyNavRail extends StatefulWidget {
   /// Constructs a [CloudyNavRail].
   // ignore: unnecessary_type_name_in_constructor
@@ -257,6 +265,10 @@ class _CloudyNavRailState extends State<CloudyNavRail>
   static const double _headPad = CloudySpace.s4;
   static const double _headPadFolded = 3;
   static const double _centreLine = 64;
+  // The head's Tab and reading order: `.sidebar-logo`, then
+  // `.sidebar-collapse`.
+  static const double _linkOrder = 0;
+  static const double _chevronOrder = 1;
 
   // `400 var(--t-3)/1 var(--font-sans)`; `.active` takes 500.
   static final TextStyle _rowStyle = CloudyType.base.copyWith(height: 1);
@@ -279,6 +291,10 @@ class _CloudyNavRailState extends State<CloudyNavRail>
   late List<FocusNode> _focusNodes;
   final FocusNode _brandFocus = FocusNode();
   final FocusNode _collapseFocus = FocusNode();
+  final _RailTraversalPolicy _traversal = _RailTraversalPolicy();
+  // The link's node names it as the chevron's reading parent; one per rail,
+  // since the identifier is unique in the semantics tree.
+  final Object _headReading = Object();
 
   int get _rowCount =>
       widget.groups.fold(0, (sum, group) => sum + group.items.length);
@@ -368,6 +384,22 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     final coarse = _coarse(context);
     final rowHeight = coarse ? CloudyControls.minTarget : _rowHeight;
     final cbtn = coarse ? CloudyControls.minTarget : _cbtn;
+    // One Tab sequence open and folded, the head's link and chevron and then
+    // the rows, before or after a page's controls but never between them: the
+    // page's reading order would otherwise thread its own controls through
+    // the rows by geometry, which the fold changes.
+    return FocusTraversalGroup(
+      policy: _traversal,
+      child: _railBody(p, dim: dim, rowHeight: rowHeight, cbtn: cbtn),
+    );
+  }
+
+  Widget _railBody(
+    CloudyPalette p, {
+    required double dim,
+    required double rowHeight,
+    required double cbtn,
+  }) {
     return AnimatedBuilder(
       animation: Listenable.merge([_fold, _fade]),
       builder: (context, _) {
@@ -503,7 +535,14 @@ class _CloudyNavRailState extends State<CloudyNavRail>
               PositionedDirectional(
                 top: math.max(0, (_markFolded - cbtn) / 2) * rail,
                 end: _headPad * rail + (_centreLine - cbtn) / 2 * folded,
-                child: _collapse(p, size: cbtn, rail: rail),
+                child: _HeadOrder(
+                  order: _chevronOrder,
+                  // Read right after the link, never where the folded
+                  // chevron sits above the mark; with no link it reads where
+                  // it stands.
+                  readingParent: brand?.onPressed == null ? null : _headReading,
+                  child: _collapse(p, size: cbtn, rail: rail),
+                ),
               ),
           ],
         ),
@@ -557,28 +596,32 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     );
     final onPressed = brand.onPressed;
     if (onPressed == null) return content;
-    return CloudyPress(
-      key: const ValueKey('cloudyNavBrandLink'),
-      onPressed: onPressed,
-      focusNode: _brandFocus,
-      // No jelly press: the web's press block names `.btn` and `.tab-box`.
-      squash: false,
-      button: false,
-      link: true,
-      semanticLabel: brand.name,
-      touchBand: floor,
-      builder:
-          (context, {required hovered, required pressed, required focused}) =>
-              Padding(
-                padding: floor,
-                child: cloudyFocusRing(
-                  focused: focused,
-                  accent: p.accent,
-                  radius: CloudyRadii.r1,
-                  keyline: p.bg,
-                  child: content,
+    return _HeadOrder(
+      order: _linkOrder,
+      readsChildren: _headReading,
+      child: CloudyPress(
+        key: const ValueKey('cloudyNavBrandLink'),
+        onPressed: onPressed,
+        focusNode: _brandFocus,
+        // No jelly press: the web's press block names `.btn` and `.tab-box`.
+        squash: false,
+        button: false,
+        link: true,
+        semanticLabel: brand.name,
+        touchBand: floor,
+        builder:
+            (context, {required hovered, required pressed, required focused}) =>
+                Padding(
+                  padding: floor,
+                  child: cloudyFocusRing(
+                    focused: focused,
+                    accent: p.accent,
+                    radius: CloudyRadii.r1,
+                    keyline: p.bg,
+                    child: content,
+                  ),
                 ),
-              ),
+      ),
     );
   }
 
@@ -901,6 +944,143 @@ class _CloudyNavRailState extends State<CloudyNavRail>
       ),
     );
   }
+}
+
+/// The rail's Tab order: the head's link and chevron by their
+/// [FocusTraversalOrder], then the rows in reading order. Arrow keys go to the
+/// policy around the rail: each policy keeps its own directional history, and
+/// a second one splits it from the page's, so a reverse move back across the
+/// rail's edge would return to a stale entry and leave focus in place.
+class _RailTraversalPolicy extends OrderedTraversalPolicy {
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    FocusNode? node = currentNode;
+    while (node != null &&
+        identical(FocusTraversalGroup.maybeOfNode(node), this)) {
+      node = node.parent;
+    }
+    final around = node == null ? null : FocusTraversalGroup.maybeOfNode(node);
+    return around?.inDirection(currentNode, direction) ??
+        super.inDirection(currentNode, direction);
+  }
+}
+
+/// A head control's place in Tab order and in reading order, one number for
+/// both. The link's control names [readsChildren], the chevron's
+/// [readingParent] the same: the chevron then reads as the link's child, in
+/// reading order only, and a touch still finds it where it is drawn.
+class _HeadOrder extends StatelessWidget {
+  /// Constructs the slot.
+  // ignore: unnecessary_type_name_in_constructor
+  const _HeadOrder({
+    required this.order,
+    required this.child,
+    this.readsChildren,
+    this.readingParent,
+  });
+
+  final double order;
+  final Object? readsChildren;
+  final Object? readingParent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget node = _HeadNode(
+      order: order,
+      readingParent: readingParent,
+      child: child,
+    );
+    // The link's own place among its reading children holds the sort key, so
+    // it reads ahead of the chevron the geometry puts first when folded.
+    if (readsChildren case final Object id?) {
+      node = _HeadNode(readsChildren: id, child: node);
+    }
+    // An empty node keeps the chevron's rect where the page's nodes sort,
+    // so they sort as they do around the chevron itself.
+    if (readingParent != null) node = _HeadNode(child: node);
+    return FocusTraversalOrder(order: NumericFocusOrder(order), child: node);
+  }
+}
+
+/// A node of its own around one control: a sort key or a reading-order
+/// link sits on the node it places, and a `Semantics` around a control lays
+/// it on the node above. Its rect takes the control's Android ring, which a
+/// `Semantics(container: true)` would cut to the box.
+class _HeadNode extends SingleChildRenderObjectWidget {
+  /// Constructs the node.
+  // ignore: unnecessary_type_name_in_constructor
+  const _HeadNode({
+    required Widget super.child,
+    this.order,
+    this.readsChildren,
+    this.readingParent,
+  });
+
+  final double? order;
+  final Object? readsChildren;
+  final Object? readingParent;
+
+  @override
+  _RenderHeadNode createRenderObject(BuildContext context) => _RenderHeadNode()
+    ..order = order
+    ..readsChildren = readsChildren
+    ..readingParent = readingParent;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeadNode renderObject) {
+    renderObject
+      ..order = order
+      ..readsChildren = readsChildren
+      ..readingParent = readingParent;
+  }
+}
+
+class _RenderHeadNode extends RenderCloudyMergedControl {
+  double? _order;
+  double? get order => _order;
+  set order(double? value) {
+    if (value == _order) return;
+    _order = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  Object? _readsChildren;
+  Object? get readsChildren => _readsChildren;
+  set readsChildren(Object? value) {
+    if (identical(value, _readsChildren)) return;
+    _readsChildren = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  Object? _readingParent;
+  Object? get readingParent => _readingParent;
+  set readingParent(Object? value) {
+    if (identical(value, _readingParent)) return;
+    _readingParent = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  // The control keeps its own node, label and flags; this one only places it.
+  @override
+  bool get mergesControl => false;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (_order case final double order?) config.sortKey = OrdinalSortKey(order);
+    config
+      ..traversalParentIdentifier = _readsChildren
+      ..traversalChildIdentifier = _readingParent;
+  }
+
+  @override
+  List<DiagnosticsNode> describeExtraControls(int controls) => [
+    ErrorSummary('A CloudyNavRail head slot holds exactly one control.'),
+    ErrorDescription(
+      'It holds $controls, which would share one place in the reading order.',
+    ),
+  ];
 }
 
 /// The head over the list: the web's `.sidebar` flex column, whose head is
