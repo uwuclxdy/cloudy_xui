@@ -188,6 +188,7 @@ void main() {
       rows: _rows(),
       onSortChanged: (_) {},
       failure: failure,
+      failureLabel: failure == null ? null : 'nope',
     );
     await tester.pumpWidget(_app(t()));
     Focus.of(tester.element(find.text('SERVICE'))).requestFocus();
@@ -325,6 +326,7 @@ void main() {
         columns: _columns,
         rows: _rows(),
         failure: const Text('nope'),
+        failureLabel: 'nope',
       ),
     );
     final back = await lefts(CloudyDataTable(columns: _columns, rows: _rows()));
@@ -613,6 +615,7 @@ void main() {
           columns: _columns,
           rows: [],
           failure: Text(_failureText),
+          failureLabel: _failureText,
         ),
         const ValueKey('cloudyTableFailure'),
       ),
@@ -655,6 +658,7 @@ void main() {
       onSelectionChanged: (_) {},
       loading: loading,
       failure: failure,
+      failureLabel: failure == null ? null : _failureText,
     );
 
     Future<Color> settled(WidgetTester tester) async {
@@ -851,7 +855,12 @@ void main() {
       await tester.pumpWidget(
         _app(
           const IntrinsicWidth(
-            child: CloudyDataTable(columns: _swapped, rows: [], failure: seat),
+            child: CloudyDataTable(
+              columns: _swapped,
+              rows: [],
+              failure: seat,
+              failureLabel: 'seat',
+            ),
           ),
         ),
       );
@@ -874,6 +883,7 @@ void main() {
                     columns: _swapped,
                     rows: [],
                     failure: seat,
+                    failureLabel: 'seat',
                   ),
                 ),
                 SizedBox(key: sibling, width: 10),
@@ -1027,6 +1037,7 @@ void main() {
       onSelectionChanged: changes.add,
       loading: loading,
       failure: failure,
+      failureLabel: failure == null ? null : _failureText,
     );
 
     final box = find.byKey(const ValueKey('cloudyCheckboxBox')).first;

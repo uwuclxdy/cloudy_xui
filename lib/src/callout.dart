@@ -73,6 +73,32 @@ const Map<CloudyCalloutVariant, CloudyIcons> _glyphs = {
   CloudyCalloutVariant.danger: CloudyIcons.error,
 };
 
+/// Marks a subtree whose announcement an ancestor owns, as the data table
+/// does for its failure seat: a [CloudyCallout.pageNotice] callout and a
+/// labelled `CloudySpinner` under it drop their live regions, so the
+/// ancestor's region is the one a screen reader hears, once. Internal.
+class CloudyAnnouncementOwner extends InheritedWidget {
+  /// Constructs the marker.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyAnnouncementOwner({required super.child, super.key, this.speaks});
+
+  /// The callout whose title and body the owner's region speaks itself: that
+  /// callout keeps them out of the semantics tree, so a reader meets them
+  /// once. Null leaves every callout's text where it is.
+  final CloudyCallout? speaks;
+
+  /// The nearest owner above [context], or null.
+  static CloudyAnnouncementOwner? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyAnnouncementOwner>();
+
+  /// Whether an ancestor of [context] owns the announcement.
+  static bool owns(BuildContext context) => maybeOf(context) != null;
+
+  @override
+  bool updateShouldNotify(CloudyAnnouncementOwner oldWidget) =>
+      !identical(oldWidget.speaks, speaks);
+}
+
 /// One widget for the callout family and the page-level notice.
 ///
 /// ```dart
@@ -144,7 +170,9 @@ class CloudyCallout extends StatefulWidget {
   /// at the top, that stays until it is dismissed or resolved. True makes it
   /// that condition: a status (an alert on [CloudyCalloutVariant.danger])
   /// over a live region, so a screen reader announces it when it arrives.
-  /// False, the default, announces nothing of its own.
+  /// False, the default, announces nothing of its own. As a
+  /// `CloudyDataTable` failure, or anywhere inside one, the table's alert
+  /// announces it, and true adds nothing.
   final bool pageNotice;
 
   @override
@@ -174,6 +202,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
     final p = CloudyTokens.of(context).palette;
     final reduce = cloudyReduceMotion(context);
     final title = widget.title;
+    final owner = CloudyAnnouncementOwner.maybeOf(context);
     final text = Column(
       key: const ValueKey('cloudyCalloutText'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,7 +245,11 @@ class _CloudyCalloutState extends State<CloudyCallout> {
             child: widget.icon ?? CloudyIcon(_glyphs[widget.variant]!),
           ),
         ),
-        text,
+        // An owner speaking this callout carries its text already.
+        ExcludeSemantics(
+          excluding: identical(owner?.speaks, widget),
+          child: text,
+        ),
         if (widget.actions.isNotEmpty)
           Wrap(
             spacing: CloudySpace.s2,
@@ -301,7 +334,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
       ),
       child: callout,
     );
-    if (!widget.pageNotice) return exit;
+    if (!widget.pageNotice || owner != null) return exit;
     // The framework rejects a role and a live region on one node, and only
     // the live region announces on iOS and Android, so the role node wraps
     // the live one.

@@ -24,6 +24,7 @@
 // the last row 39.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
@@ -183,6 +184,16 @@ class CloudyTableRow {
 /// [empty]. While [failure] or [loading] stands, [rows] are out of the table:
 /// select-all is inert and reads off, and [selected] stays as the app holds
 /// it.
+///
+/// The table announces its load states to a screen reader itself, once per
+/// change: [loading] posts a status named [loadingLabel] over the whole
+/// table, read ahead of its header, and [failure] posts as an alert speaking
+/// a `CloudyCallout` failure's own non-empty title and body, else
+/// [failureLabel]. Pass the failure as a danger `CloudyCallout`, as above;
+/// any other widget, or a callout with neither text, passes [failureLabel],
+/// and one without it reports an error in a debug build.
+/// Under the alert a `pageNotice` callout and a labelled `CloudySpinner`
+/// keep their text but post nothing of their own.
 class CloudyDataTable extends StatefulWidget {
   /// Constructs a [CloudyDataTable].
   // ignore: unnecessary_type_name_in_constructor
@@ -198,7 +209,9 @@ class CloudyDataTable extends StatefulWidget {
     this.empty,
     this.loading = false,
     this.loadingRows = 5,
+    this.loadingLabel = 'Loading',
     this.failure,
+    this.failureLabel,
     this.rowsIn,
   }) : assert(loadingRows >= 0, 'CloudyDataTable: loadingRows is a row count');
 
@@ -235,10 +248,29 @@ class CloudyDataTable extends StatefulWidget {
   /// How many skeleton rows [loading] draws, 5 by default; never negative.
   final int loadingRows;
 
+  /// The status a screen reader announces while [loading] stands; never
+  /// drawn.
+  final String loadingLabel;
+
   /// Seated under the header in place of the rows, over [loading] and [empty]:
-  /// a danger `CloudyCallout`. It takes the wrap's width and no scroll, so it
-  /// stays in view at any offset while the header scrolls above it.
+  /// a danger `CloudyCallout`, which the table announces as an alert.
+  /// It takes the wrap's width and no scroll, so it stays in view at any
+  /// offset while the header scrolls above it.
   final Widget? failure;
+
+  /// What the alert speaks for a [failure] that is not a `CloudyCallout`, or
+  /// a `CloudyCallout` whose title and body are both empty or absent; such a
+  /// failure needs it, since the table cannot read text another widget keeps
+  /// to its own semantics node, and one without it (null or empty) reports
+  /// an error in a debug build. A reader walking the table still meets a
+  /// non-callout failure's own text after the label: the table cannot hide
+  /// another widget's text without hiding its controls.
+  ///
+  /// A `CloudyCallout` failure with a title or a body ignores it, empty or
+  /// not: the alert
+  /// always speaks the callout's non-empty title and body, a newline between
+  /// them, once, and the callout keeps that text out of the walk.
+  final String? failureLabel;
 
   /// A value whose change fades the rows in, 40ms apart: `(sort, pageIndex)`,
   /// never what a keystroke moves, which the table cannot tell from a sort.
@@ -465,6 +497,10 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     );
 
     final failure = widget.failure;
+    assert(() {
+      if (failure == null) _failureRefused = false;
+      return true;
+    }(), 'clears the failure label check in debug builds only');
     final empty = widget.empty;
     final content = !_rowsHidden && rows.isEmpty && empty != null
         ? Column(
@@ -481,7 +517,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
 
     // The scroll-edge fade masks the whole wrap, its surface included, so the
     // edge with more behind it fades to what lies under the table.
-    return CloudyScrollFade(
+    final wrap = CloudyScrollFade(
       axis: Axis.horizontal,
       child: Container(
         key: const ValueKey('cloudyTableWrap'),
@@ -501,10 +537,119 @@ class _CloudyDataTableState extends State<CloudyDataTable>
                 ? null
                 : KeyedSubtree(
                     key: const ValueKey('cloudyTableFailure'),
-                    child: failure,
+                    child: _failureSeat(failure),
                   ),
             child: content,
           ),
+        ),
+      ),
+    );
+    // The loading status spans the wrap outside its scroll, so no horizontal
+    // offset takes it out of the tree and no row count leaves it without a
+    // rect. It paints under the wrap: Android's semantics hit test walks the
+    // nodes painted last first and falls back to one under them only when
+    // none above is focusable, so a touch on a header control or a plain
+    // header's label stays theirs, and a touch on the skeleton rows or on
+    // header space beside a sort control, before it or past it, reads the
+    // status, which names the whole table while it loads.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: failure == null && widget.loading
+              ? _LoadAnnouncement(
+                  role: SemanticsRole.status,
+                  label: widget.loadingLabel,
+                  child: const SizedBox.expand(
+                    key: ValueKey('cloudyTableLoadStatus'),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+        wrap,
+      ],
+    );
+  }
+
+  /// Whether the unlabelled failure now seated was reported, so it reports
+  /// once until a label or a callout replaces it.
+  bool _failureRefused = false;
+
+  /// The failure under the table's alert, its one announcement. The alert
+  /// speaks a set text, never what the failure's nodes merge into it: text
+  /// under a node of its own (a tappable card, a `Semantics` container) never
+  /// reaches the region above it. The failure keeps a node of its own beside
+  /// the label, and a callout keeps its text out, so a reader walking the
+  /// table meets the callout's text once.
+  Widget _failureSeat(Widget failure) {
+    final callout = failure is CloudyCallout ? failure : null;
+    // A callout's non-empty title and body; a callout with neither counts as
+    // text-less, as any other widget does.
+    final own = callout == null
+        ? ''
+        : [
+            callout.title ?? '',
+            callout.body,
+          ].where((s) => s.isNotEmpty).join('\n');
+    // An empty label is a missing one, as an empty callout is text-less.
+    final label = widget.failureLabel;
+    final spoken = own.isNotEmpty
+        ? own
+        : (label == null || label.isEmpty ? null : label);
+    assert(() {
+      if (spoken != null) {
+        _failureRefused = false;
+      } else if (!_failureRefused) {
+        // Reported once until resolved, and reported rather than thrown, as
+        // the one-control check in hit_area.dart does.
+        _failureRefused = true;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: FlutterError.fromParts([
+              ErrorSummary(
+                'CloudyDataTable: this failure has no failureLabel.',
+              ),
+              if (callout == null) ...[
+                ErrorDescription(
+                  "The table reads its failure alert's text only from a "
+                  'CloudyCallout failure; this failure is a '
+                  '${failure.runtimeType}.',
+                ),
+                ErrorHint(
+                  'Pass failureLabel, the text the failure alert speaks, or '
+                  'pass the failure as a CloudyCallout.',
+                ),
+              ] else ...[
+                ErrorDescription(
+                  "The table reads its failure alert's text only from a "
+                  "CloudyCallout failure's title and body; this CloudyCallout "
+                  'has neither.',
+                ),
+                ErrorHint(
+                  'Pass failureLabel, the text the failure alert speaks, or '
+                  'give the callout a title or a body.',
+                ),
+              ],
+            ]),
+            stack: StackTrace.current,
+            library: 'cloudy_xui',
+          ),
+        );
+      }
+      return true;
+    }(), 'checks the failure label in debug builds only');
+    return _LoadAnnouncement(
+      role: SemanticsRole.alert,
+      label: spoken,
+      // A node of its own only once there is a label to keep clear, and the
+      // same widget either way, so a label arriving or leaving keeps the
+      // failure's state. With no label, the failure's merged text is the most
+      // the alert can speak.
+      child: Semantics(
+        container: spoken != null,
+        child: CloudyAnnouncementOwner(
+          speaks: failure is CloudyCallout ? failure : null,
+          child: failure,
         ),
       ),
     );
@@ -543,6 +688,13 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         : null,
   );
 
+  // Each header and body cell is a `TableCell`, a node of the cell role: for
+  // a cell's node of any other role `RenderTable` builds a cell node of its
+  // own and reads the content node's left edge as cell-relative whenever it
+  // lies under the cell's width, so a cell's node moved right by its column's
+  // left edge wherever that edge sits nearer the table's start than the
+  // column is wide (any column after the 40px select column). Skeleton cells
+  // hold no node and take none.
   TableRow _headRow(
     CloudyPalette p, {
     required bool dark,
@@ -554,33 +706,37 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       decoration: _rowDecoration(p, dark ? p.well : p.surface2, line: true),
       children: [
         if (_selectable)
-          _SelectTarget(
-            value: _allValue,
-            label: widget.selectAllLabel,
-            onToggle: hidden ? null : _toggleAll,
-            builder: (focusNode) => _CellBox(
-              cellKey: const ValueKey(('cloudyTableHead', -1)),
-              line: true,
-              numeric: false,
-              inset: CloudySpace.s3,
-              center: true,
-              child: _SelectBox(
-                value: _allValue,
-                coarse: coarse,
-                focusNode: focusNode,
-                onToggle: _toggleAll,
-                ignoresPointer: hidden,
+          TableCell(
+            child: _SelectTarget(
+              value: _allValue,
+              label: widget.selectAllLabel,
+              onToggle: hidden ? null : _toggleAll,
+              builder: (focusNode) => _CellBox(
+                cellKey: const ValueKey(('cloudyTableHead', -1)),
+                line: true,
+                numeric: false,
+                inset: CloudySpace.s3,
+                center: true,
+                child: _SelectBox(
+                  value: _allValue,
+                  coarse: coarse,
+                  focusNode: focusNode,
+                  onToggle: _toggleAll,
+                  ignoresPointer: hidden,
+                ),
               ),
             ),
           ),
         for (var c = 0; c < widget.columns.length; c++)
-          _CellBox(
-            cellKey: ValueKey(('cloudyTableHead', c)),
-            line: true,
-            numeric: widget.columns[c].numeric,
-            inset: CloudySpace.s4,
-            center: false,
-            child: _headContent(p, c, coarse: coarse, headWraps: headWraps),
+          TableCell(
+            child: _CellBox(
+              cellKey: ValueKey(('cloudyTableHead', c)),
+              line: true,
+              numeric: widget.columns[c].numeric,
+              inset: CloudySpace.s4,
+              center: false,
+              child: _headContent(p, c, coarse: coarse, headWraps: headWraps),
+            ),
           ),
       ],
     );
@@ -638,23 +794,27 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       decoration: _rowDecoration(p, ground, line: !last, share: share),
       children: [
         if (selectable)
-          _SelectTarget(
-            value: selected,
-            label: row.selectLabel ?? 'Select row',
-            onToggle: toggle,
-            builder: (focusNode) => cell(
-              -1,
-              _SelectBox(
-                value: selected,
-                coarse: coarse,
-                focusNode: focusNode,
-                onToggle: toggle,
+          TableCell(
+            child: _SelectTarget(
+              value: selected,
+              label: row.selectLabel ?? 'Select row',
+              onToggle: toggle,
+              builder: (focusNode) => cell(
+                -1,
+                _SelectBox(
+                  value: selected,
+                  coarse: coarse,
+                  focusNode: focusNode,
+                  onToggle: toggle,
+                ),
+                numeric: false,
               ),
-              numeric: false,
             ),
           ),
         for (var c = 0; c < widget.columns.length; c++)
-          cell(c, row.cells[c], numeric: widget.columns[c].numeric),
+          TableCell(
+            child: cell(c, row.cells[c], numeric: widget.columns[c].numeric),
+          ),
       ],
     );
   }
@@ -1443,6 +1603,39 @@ class _LoadingCell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A load state's announcement: the role node over a live region, as
+/// `CloudyCallout`'s page notice is, since the framework rejects a role and
+/// a live region on one node and only the live region announces on iOS and
+/// Android.
+class _LoadAnnouncement extends StatelessWidget {
+  /// Constructs the announcement.
+  // ignore: unnecessary_type_name_in_constructor
+  const _LoadAnnouncement({
+    required this.role,
+    required this.child,
+    this.label,
+  });
+
+  final SemanticsRole role;
+
+  /// The text the region speaks, with whatever [child] merges into it; null
+  /// speaks only what [child] merges.
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    role: role,
+    child: Semantics(
+      container: true,
+      liveRegion: true,
+      label: label,
+      child: child,
+    ),
+  );
 }
 
 /// A body cell: the cell box, the column's text style, the row's 2px edge on

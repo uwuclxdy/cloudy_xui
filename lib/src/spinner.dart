@@ -13,6 +13,7 @@
 // Motion too; the busy button's ring stays drawn.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -56,25 +57,34 @@ class CloudySpinner extends StatelessWidget {
   /// What the spinner announces, politely, as the web's `role="status"`
   /// wrapper does; on iOS 26+ with Liquid Glass Apple's spinner's own
   /// Flutter node announces it. Null leaves it decorative on every platform
-  /// (inside a button that already carries the label).
+  /// (inside a button that already carries the label). Inside a
+  /// `CloudyDataTable` failure the label stays readable and announces
+  /// nothing: the table's alert is the one announcement.
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final ring = _Ring(spinner: this);
+    // Under an owner's region (a data table's failure) the label stays
+    // readable and posts nothing: the owner's region is the one announcement.
+    final announces = !CloudyAnnouncementOwner.owns(context);
+    final ring = _Ring(spinner: this, announces: announces);
     if (variant == CloudySpinnerVariant.button) return ring;
+    final label = semanticLabel;
     return CloudyNativeSwitchover(
       // Apple's spinner's own Flutter node announces its label; none without
       // one.
-      builder: (context, {required native}) => native
-          ? CloudyNativeControl<Never>(
-              kind: CloudyNativeSpinner(
-                label: semanticLabel,
-                tint: color ?? _appleTint(context),
-              ),
-              onChanged: null,
-            )
-          : ring,
+      builder: (context, {required native}) {
+        if (!native) return ring;
+        final apple = CloudyNativeControl<Never>(
+          kind: CloudyNativeSpinner(
+            label: announces ? label : null,
+            tint: color ?? _appleTint(context),
+          ),
+          onChanged: null,
+        );
+        if (announces || label == null) return apple;
+        return Semantics(container: true, label: label, child: apple);
+      },
     );
   }
 
@@ -98,9 +108,12 @@ const Duration _spinPeriod = Duration(milliseconds: 600);
 class _Ring extends StatefulWidget {
   /// Constructs the ring [spinner] draws.
   // ignore: unnecessary_type_name_in_constructor
-  const _Ring({required this.spinner});
+  const _Ring({required this.spinner, required this.announces});
 
   final CloudySpinner spinner;
+
+  /// Whether a labelled ring is a live region of its own.
+  final bool announces;
 
   @override
   State<_Ring> createState() => _RingState();
@@ -159,7 +172,7 @@ class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
     );
     final label = spinner.semanticLabel;
     if (label == null) return ring;
-    return Semantics(liveRegion: true, label: label, child: ring);
+    return Semantics(liveRegion: widget.announces, label: label, child: ring);
   }
 }
 
