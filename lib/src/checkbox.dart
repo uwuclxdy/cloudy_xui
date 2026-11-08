@@ -14,16 +14,21 @@ import 'package:material_ui/material_ui.dart';
 typedef CloudyCheckboxColors = ({Color fill, Color border, Color mark});
 
 /// Resolves a checkbox's (fill, border, mark) for a state. Checked and
-/// indeterminate fill and border accent (the web's merged `:checked` /
-/// `:indeterminate` rule); unchecked fill well, border line. The mark is
-/// always onAccent (it only shows when filled).
+/// indeterminate fill and border accent with an onAccent mark (the web's merged
+/// `:checked` / `:indeterminate` rule); disabled, they go quiet the way a
+/// disabled on-toggle does: fill and border accentQuiet, mark text4 (the web's
+/// `:disabled:checked` / `:disabled:indeterminate` rule), so the box still
+/// reads checked and no longer reads live. Unchecked fill well, border line,
+/// disabled or not, its mark onAccent (it only shows when filled).
 CloudyCheckboxColors cloudyCheckboxColors(
   CloudyPalette p, {
   required bool filled,
+  required bool disabled,
 }) {
-  return filled
-      ? (fill: p.accent, border: p.accent, mark: p.onAccent)
-      : (fill: p.well, border: p.line, mark: p.onAccent);
+  if (!filled) return (fill: p.well, border: p.line, mark: p.onAccent);
+  return disabled
+      ? (fill: p.accentQuiet, border: p.accentQuiet, mark: p.text4)
+      : (fill: p.accent, border: p.accent, mark: p.onAccent);
 }
 
 /// The web classes one widget maps onto. `.checkbox-label` paints a check or an
@@ -199,12 +204,18 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
   }
 
   // The box: 16px fine / 20px coarse, well fill and line border, accent on
-  // checked and indeterminate; the mark (check / dot / bar) is onAccent inset
-  // 3px. The box colours ride --dur-tint / --ease; the mark scales 0.4 -> 1 and
-  // fades on --dur-near / --ease-out, the scale on Android the fast spring
-  // (reduced motion snaps the scale and keeps the fade).
+  // checked and indeterminate (accentQuiet when disabled); the mark (check /
+  // dot / bar) is onAccent (text4 when disabled) inset 3px. The box colours
+  // ride --dur-tint / --ease; the mark scales 0.4 -> 1 and fades on --dur-near
+  // / --ease-out, the scale on Android the fast spring (reduced motion snaps
+  // the scale and keeps the fade); its colour snaps, as the web's `::after`
+  // background does.
   Widget _box(CloudyPalette p, bool coarse, bool reduce, bool focused) {
-    final colors = cloudyCheckboxColors(p, filled: _filled);
+    final colors = cloudyCheckboxColors(
+      p,
+      filled: _filled,
+      disabled: !_enabled,
+    );
     final size = coarse ? 20.0 : 16.0;
     final markSize = size - 6;
     final pop = cloudyMove(
@@ -239,7 +250,7 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
               scale: _filled ? 1 : 0.4,
               duration: reduce ? Duration.zero : pop.duration,
               curve: pop.move,
-              child: _mark(p, markSize),
+              child: _mark(colors.mark, markSize),
             ),
           ),
         ],
@@ -257,24 +268,25 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
     );
   }
 
-  // The mark: the radio dot, the indeterminate 2px bar, or the check polygon.
-  Widget _mark(CloudyPalette p, double markSize) {
+  // The mark in [color]: the radio dot, the indeterminate 2px bar, or the
+  // check polygon.
+  Widget _mark(Color color, double markSize) {
     if (widget.variant == CloudyCheckboxVariant.radio) {
       return Container(
         width: markSize,
         height: markSize,
-        decoration: BoxDecoration(color: p.onAccent, shape: BoxShape.circle),
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       );
     }
     if (widget.value == null) {
-      return Container(width: markSize, height: 2, color: p.onAccent);
+      return Container(width: markSize, height: 2, color: color);
     }
     return ClipPath(
       clipper: const _CheckMarkClipper(),
       child: SizedBox(
         width: markSize,
         height: markSize,
-        child: ColoredBox(color: p.onAccent),
+        child: ColoredBox(color: color),
       ),
     );
   }
