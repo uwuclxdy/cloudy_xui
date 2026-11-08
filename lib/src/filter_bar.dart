@@ -5,14 +5,19 @@
 // `.tag-info` chips with a dot. A chip pops in (`chip-in`) and rides the
 // `.closing` costume out (`chip-out`, the 0.6x exit) before it leaves; the bar
 // diffs [CloudyFilterBar.filters], so a removal from anywhere animates the
-// same. The picker (`.filter-menu`) is a floating panel, task X4's glass
-// chrome, and not built here. The app owns the filters and the query (her
-// ruling, option A).
+// same. Given the options, a picker sits after the search and before the
+// chips (`.filter-menu-wrap`): the `.btn-secondary .btn-sm` filter-glyph
+// button opening a CloudyMenu of checkbox rows, one per option, ticked as the
+// chips read, so the two never drift; a tick adds, an untick removes, and the
+// menu stays open (on iOS 26+ it is Apple's menu). The app owns the filters
+// and the query.
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
+import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tag.dart';
@@ -57,6 +62,19 @@ class CloudyFilter {
 ///   searchLabel: 'Search services',
 /// )
 /// ```
+///
+/// Given [options], the bar carries the picker, so a filter can be added
+/// back as well as removed:
+///
+/// ```dart
+/// CloudyFilterBar(
+///   filters: active,
+///   options: allStatuses,
+///   onAdd: (f) => setState(() => active.add(f)),
+///   onRemove: (f) => setState(() => active.remove(f)),
+///   pickerLabel: 'Status',
+/// )
+/// ```
 class CloudyFilterBar extends StatefulWidget {
   /// Constructs a [CloudyFilterBar].
   // ignore: unnecessary_type_name_in_constructor
@@ -68,14 +86,31 @@ class CloudyFilterBar extends StatefulWidget {
     this.onSearchChanged,
     this.searchPlaceholder,
     this.searchLabel = 'Search',
-  });
+    this.options,
+    this.onAdd,
+    this.pickerLabel = 'Filters',
+  }) : assert(
+         options == null || onAdd != null,
+         'CloudyFilterBar: a picker adds through onAdd',
+       );
 
-  /// The active filters, in chip order.
+  /// The active filters, in chip order: the picker's ticked rows.
   final List<CloudyFilter> filters;
 
-  /// Reports the filter whose chip was removed; the app drops it from
-  /// [filters], and the chip plays its exit.
+  /// Reports the filter whose chip was removed, or whose picker row was
+  /// unticked; the app drops it from [filters], and the chip plays its exit.
   final ValueChanged<CloudyFilter> onRemove;
+
+  /// Every filter the picker offers, one checkbox row each, in row order.
+  /// Null shows no picker.
+  final List<CloudyFilter>? options;
+
+  /// Reports the option whose picker row was ticked; the app adds it to
+  /// [filters], and its chip pops in. The picker needs it.
+  final ValueChanged<CloudyFilter>? onAdd;
+
+  /// The picker button's label, and the open picker's accessible name.
+  final String pickerLabel;
 
   /// The search text. One is created and disposed by the input when null.
   final TextEditingController? searchController;
@@ -105,11 +140,14 @@ class _Shown {
 
 class _CloudyFilterBarState extends State<CloudyFilterBar> {
   late List<_Shown> _shown = [for (final f in widget.filters) _Shown(f)];
+  bool _picking = false;
 
   @override
   void didUpdateWidget(covariant CloudyFilterBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     _shown = _merge(_shown, widget.filters);
+    // A picker that goes away takes its open state with it.
+    if (widget.options == null) _picking = false;
   }
 
   /// The live filters in their order, each closing chip kept where it stood
@@ -141,6 +179,42 @@ class _CloudyFilterBarState extends State<CloudyFilterBar> {
     setState(() => _shown.removeWhere((s) => s.closing && s.filter.id == id));
   }
 
+  void _pick(bool open) => setState(() => _picking = open);
+
+  // A row is ticked while its option's id is among the filters; an untick
+  // reports the chip's own filter.
+  Widget _picker(List<CloudyFilter> options) {
+    final ticked = {for (final f in widget.filters) f.id: f};
+    final onAdd = widget.onAdd;
+    return CloudyMenu(
+      open: _picking,
+      onOpenChanged: _pick,
+      semanticLabel: widget.pickerLabel,
+      anchor: CloudyButton(
+        label: widget.pickerLabel,
+        icon: CloudyIcons.filter,
+        variant: CloudyButtonVariant.secondary,
+        size: CloudyButtonSize.sm,
+        onPressed: () => _pick(!_picking),
+      ),
+      items: [
+        for (final option in options)
+          if (ticked[option.id] case final filter?)
+            CloudyMenuItem(
+              label: option.label,
+              checked: true,
+              onToggled: (_) => widget.onRemove(filter),
+            )
+          else
+            CloudyMenuItem(
+              label: option.label,
+              checked: false,
+              onToggled: onAdd == null ? null : (_) => onAdd(option),
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return _FilterRow(
@@ -155,6 +229,7 @@ class _CloudyFilterBarState extends State<CloudyFilterBar> {
             leading: const CloudyIcon(CloudyIcons.search),
           ),
         ),
+        if (widget.options case final options?) _picker(options),
         for (final s in _shown)
           _AnimatedChip(
             key: ValueKey(('cloudyFilterChip', s.filter.id)),

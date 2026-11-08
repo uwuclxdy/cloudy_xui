@@ -122,6 +122,7 @@ class CloudyMenu extends StatefulWidget {
     required this.anchor,
     required this.items,
     super.key,
+    this.semanticLabel,
   });
 
   /// Whether the menu is open.
@@ -143,6 +144,11 @@ class CloudyMenu extends StatefulWidget {
 
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
   final List<CloudyMenuEntry> items;
+
+  /// The open menu's accessible name (the web's `aria-label` on
+  /// `role="menu"`); null names none. The drawn menu's only: Apple's menu on
+  /// iOS 26+ is sent none.
+  final String? semanticLabel;
 
   @override
   State<CloudyMenu> createState() => _CloudyMenuState();
@@ -1081,6 +1087,7 @@ class _CloudyMenuState extends State<CloudyMenu>
           child: Semantics(
             key: const ValueKey('cloudyMenuPanel'),
             role: SemanticsRole.menu,
+            label: widget.semanticLabel,
             explicitChildNodes: true,
             child: Focus(
               canRequestFocus: false,
