@@ -610,6 +610,33 @@ void main() {
     expect(_body, findsNothing);
   });
 
+  testWidgets('a dismiss before the stack builds leaves no toast behind', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    final context = _pageContext(tester);
+    // `CloudyToast.show(...)()`: the toast's state does not exist yet when
+    // the early dismiss runs, so the dismissal has to outlive the call.
+    CloudyToast.show(context, title: _title, message: _message)();
+    await tester.pump();
+    await tester.pump(CloudyMotion.outNear);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(_body, findsNothing);
+    // Nothing is left to leave later either: past the 5000ms life, the stack
+    // stays empty.
+    await tester.pump(const Duration(milliseconds: 5000));
+    await tester.pump();
+    expect(_body, findsNothing);
+    // The stack still shows and retires the next toast.
+    CloudyToast.show(context, title: _title, message: _message);
+    await tester.pumpAndSettle();
+    expect(_body, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 5000));
+    await tester.pumpAndSettle();
+    expect(_body, findsNothing);
+  });
+
   testWidgets('the stack sits over a dialog, and lets the page take taps', (
     tester,
   ) async {

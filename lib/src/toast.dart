@@ -113,7 +113,8 @@ class CloudyToast extends StatefulWidget {
 
   /// Adds a toast to the [CloudyToastStack] above [context], newest last; it
   /// leaves on its own after 5000ms. Returns the early dismiss, which plays the
-  /// same exit; calling it again, or after the toast has left, does nothing.
+  /// same exit; a dismiss before the toast has shown removes it with no exit,
+  /// and calling it again, or after the toast has left, does nothing.
   static VoidCallback show(
     BuildContext context, {
     required String title,
@@ -322,6 +323,10 @@ class _Entry {
   final String dismissLabel;
   final GlobalKey<_CloudyToastState> key = GlobalKey();
   Timer? timer;
+
+  /// Set by the first dismiss or the toast's own leaving, so an early dismiss
+  /// that lands before the toast mounts still holds.
+  bool dismissed = false;
 }
 
 class _CloudyToastStackState extends State<CloudyToastStack> {
@@ -343,8 +348,18 @@ class _CloudyToastStackState extends State<CloudyToastStack> {
       dismissLabel: dismissLabel,
     );
     void dismiss() {
-      entry.timer?.cancel();
-      entry.key.currentState?.dismiss();
+      if (entry.dismissed) return;
+      entry
+        ..dismissed = true
+        ..timer?.cancel();
+      // Before the stack's next frame the toast has no state to play an exit
+      // on: it leaves the list unshown.
+      final toast = entry.key.currentState;
+      if (toast == null) {
+        _remove(entry);
+      } else {
+        toast.dismiss();
+      }
     }
 
     entry.timer = Timer(_life, dismiss);
@@ -353,7 +368,9 @@ class _CloudyToastStackState extends State<CloudyToastStack> {
   }
 
   void _remove(_Entry entry) {
-    entry.timer?.cancel();
+    entry
+      ..dismissed = true
+      ..timer?.cancel();
     if (mounted) setState(() => _entries.remove(entry));
   }
 
