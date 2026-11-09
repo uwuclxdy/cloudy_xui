@@ -131,8 +131,8 @@ class CloudyTableColumn {
   final Object? sortKey;
 }
 
-/// One row: its identity (the web's `data-name`), one widget per column, and
-/// the accessible name of its selection box.
+/// One row: its identity (the web's `data-name`), one widget per column, the
+/// accessible name of its selection box, and whether that box can act.
 @immutable
 class CloudyTableRow {
   /// Constructs a [CloudyTableRow].
@@ -141,6 +141,7 @@ class CloudyTableRow {
     required this.key,
     required this.cells,
     this.selectLabel,
+    this.selectable = true,
   });
 
   /// The row's identity in [CloudyDataTable.selected].
@@ -151,6 +152,14 @@ class CloudyTableRow {
 
   /// The selection box's accessible name (`Select api-gateway`).
   final String? selectLabel;
+
+  /// Whether the row's selection box can act, true by default (the web's
+  /// row box without `disabled`). A false row paints the disabled box, quiet
+  /// when its key is in [CloudyDataTable.selected], takes no tap on the box or
+  /// the row and no key, is no Tab stop, and reads disabled with its checked
+  /// state to a screen reader. Select-all neither counts it nor changes it, so
+  /// its key stays in [CloudyDataTable.selected] exactly as the app put it.
+  final bool selectable;
 }
 
 /// One widget for the data table.
@@ -179,13 +188,18 @@ class CloudyTableRow {
 /// ```
 ///
 /// Sorting turns on with [onSortChanged] and a column's `sortKey`; selection
-/// with [onSelectionChanged]. Select-all adds or removes this page's keys and
-/// keeps every other key in [selected].
+/// with [onSelectionChanged]. Select-all reads, adds and removes the keys of
+/// this page's selectable rows ([CloudyTableRow.selectable]) alone: on when
+/// every one of them is in [selected], mixed when some are. Every other key
+/// in [selected], a non-selectable row's included, stays as the app set it.
 ///
 /// The body shows [failure], else the [loading] rows, else [rows], else
-/// [empty]. While [failure] or [loading] stands, [rows] are out of the table:
-/// select-all is inert and reads off, and [selected] stays as the app holds
-/// it.
+/// [empty]. While [failure] or [loading] stands, [rows] are out of the table,
+/// and [selected] stays as the app holds it. With no selectable row on show
+/// (an empty page, every row non-selectable, or [failure] or [loading]
+/// standing) select-all is unavailable: it reads off and disabled, takes no
+/// tap and no key, and stays a keyboard stop, so focus resting on it stays
+/// there while the rows change under it.
 ///
 /// The table announces its load states to a screen reader itself, once per
 /// change: [loading] posts a status named [loadingLabel] over the whole
@@ -523,20 +537,22 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
 
-  Iterable<Object> get _pageKeys => _shownRows.map((r) => r.key);
+  /// The keys of the page's selectable rows, the ones select-all reads and
+  /// drives (ui.js `live()`); empty while the rows are hidden.
+  Iterable<Object> get _liveKeys =>
+      _shownRows.where((r) => r.selectable).map((r) => r.key);
 
-  /// The select-all box: on when every row of the page is selected, mixed
-  /// when some are, off when none (ui.js `syncAll`).
+  /// The select-all box: on when every selectable row of the page is
+  /// selected, mixed when some are, off when none (ui.js `syncAll`).
   bool? get _allValue {
-    final keys = _pageKeys.toList();
+    final keys = _liveKeys.toList();
     final n = keys.where(widget.selected.contains).length;
     if (keys.isNotEmpty && n == keys.length) return true;
     return n > 0 ? null : false;
   }
 
   void _toggleAll() {
-    if (_rowsHidden) return;
-    final keys = _pageKeys.toSet();
+    final keys = _liveKeys.toSet();
     widget.onSelectionChanged!(
       _allValue ?? false
           ? widget.selected.difference(keys)
@@ -863,7 +879,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     required bool coarse,
     required bool headWraps,
   }) {
-    final hidden = _rowsHidden;
+    final dead = _liveKeys.isEmpty;
     return TableRow(
       decoration: _rowDecoration(p, dark ? p.well : p.surface2, line: true),
       children: [
@@ -872,7 +888,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
             child: _SelectTarget(
               value: _allValue,
               label: widget.selectAllLabel,
-              onToggle: hidden ? null : _toggleAll,
+              onToggle: dead ? null : _toggleAll,
               builder: (focusNode) => _CellBox(
                 cellKey: const ValueKey(('cloudyTableHead', -1)),
                 line: true,
@@ -883,8 +899,8 @@ class _CloudyDataTableState extends State<CloudyDataTable>
                   value: _allValue,
                   coarse: coarse,
                   focusNode: focusNode,
-                  onToggle: _toggleAll,
-                  ignoresPointer: hidden,
+                  onToggle: dead ? null : _toggleAll,
+                  holdsFocus: true,
                 ),
               ),
             ),
@@ -940,7 +956,9 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   }) {
     final selectable = _selectable;
     final selected = selectable && widget.selected.contains(row.key);
-    void toggle() => _toggleRow(row.key);
+    final toggle = selectable && row.selectable
+        ? () => _toggleRow(row.key)
+        : null;
     Widget cell(int column, Widget child, {required bool numeric}) => _BodyCell(
       rowKey: row.key,
       column: column,
@@ -952,7 +970,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       edge: column == (selectable ? -1 : 0),
       selected: selected,
       onHover: (h) => _setHovered(row.key, hovered: h),
-      onTap: selectable ? toggle : null,
+      onTap: toggle,
       share: share,
       child: child,
     );
@@ -966,6 +984,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
               value: selected,
               label: row.selectLabel ?? 'Select row',
               onToggle: toggle,
+              focusable: row.selectable,
               builder: (focusNode) => cell(
                 -1,
                 _SelectBox(
@@ -1765,11 +1784,11 @@ class _SortIcon extends StatelessWidget {
 /// The `.cell-select` cell as one accessible target: the web's row carries
 /// the tap floor, so the cell does here (44 wide and at least 44 tall on a
 /// coarse pointer). Its one semantics node covers the cell, announces the
-/// box's label, state and tap, is focusable, and reads focused while the box
-/// holds keyboard focus; a tap anywhere inside the cell toggles the box. The
-/// target owns the box's focus node, so the node and the box agree. An inert
-/// target stays a keyboard stop, so focus resting on it never drops to the
-/// route, and offers no tap and no focus action.
+/// box's label, state and tap, is focusable (a non-selectable row's is not),
+/// and reads focused while the box holds keyboard focus; a tap anywhere
+/// inside the cell toggles the box. The target owns the box's focus node, so
+/// the node and the box agree. An inert target reads disabled and offers no
+/// tap and no focus action.
 class _SelectTarget extends StatefulWidget {
   /// Constructs the select target.
   // ignore: unnecessary_type_name_in_constructor
@@ -1778,6 +1797,7 @@ class _SelectTarget extends StatefulWidget {
     required this.label,
     required this.onToggle,
     required this.builder,
+    this.focusable = true,
   });
 
   final bool? value;
@@ -1785,6 +1805,11 @@ class _SelectTarget extends StatefulWidget {
 
   /// Null leaves the target inert.
   final VoidCallback? onToggle;
+
+  /// Whether the node reads focusable to a screen reader; false for a
+  /// non-selectable row. The box decides the keyboard stop, so the two are
+  /// set together.
+  final bool focusable;
 
   /// Builds the cell around the box that takes [FocusNode].
   final Widget Function(FocusNode focusNode) builder;
@@ -1826,8 +1851,9 @@ class _SelectTargetState extends State<_SelectTarget> {
         checked: widget.value ?? false,
         mixed: widget.value == null ? true : null,
         enabled: !inert,
-        focusable: true,
-        focused: _focusNode.hasFocus,
+        focusable: widget.focusable,
+        // any non-null `focused` marks the node focusable
+        focused: widget.focusable ? _focusNode.hasFocus : null,
         label: widget.label,
         onTap: widget.onToggle,
         onFocus: inert ? null : _focusNode.requestFocus,
@@ -1839,9 +1865,11 @@ class _SelectTargetState extends State<_SelectTarget> {
 
 /// A `.cell-select` box: the shipped CloudyCheckbox, centred in its cell, out
 /// of the semantics tree (its cell's node announces it and mirrors its
-/// focus) and taking keyboard focus on the cell's node. A box with no
-/// `onChanged` refuses focus and drops what it holds, so an inert one keeps
-/// its toggle and only stops taking the pointer.
+/// focus) and taking keyboard focus on the cell's node. A null [onToggle] is
+/// the disabled box: no tap, no key, no haptic. It refuses focus and drops
+/// what it holds, out of the tab order like the web's disabled row input,
+/// unless [holdsFocus], where it stays a keyboard stop like the web's
+/// `aria-disabled` select-all.
 class _SelectBox extends StatelessWidget {
   /// Constructs the select box.
   // ignore: unnecessary_type_name_in_constructor
@@ -1850,17 +1878,28 @@ class _SelectBox extends StatelessWidget {
     required this.coarse,
     required this.focusNode,
     required this.onToggle,
-    this.ignoresPointer = false,
+    this.holdsFocus = false,
   });
 
   final bool? value;
   final bool coarse;
   final FocusNode focusNode;
-  final VoidCallback onToggle;
-  final bool ignoresPointer;
+  final VoidCallback? onToggle;
+
+  /// Whether the disabled box keeps focus; fixed for a box's life, as the
+  /// box reads it without a dependency.
+  final bool holdsFocus;
 
   @override
   Widget build(BuildContext context) {
+    final toggle = onToggle;
+    final box = CloudyCheckbox(
+      value: value,
+      onChanged: toggle == null ? null : (_) => toggle(),
+      focusNode: focusNode,
+      // out of the semantics tree; the cell's node carries the name
+      semanticLabel: '',
+    );
     return ExcludeSemantics(
       child: ConstrainedBox(
         // `.checkbox-label { min-height: var(--ctl-lg) }` under a coarse
@@ -1870,16 +1909,7 @@ class _SelectBox extends StatelessWidget {
         ),
         child: Center(
           widthFactor: 1,
-          child: IgnorePointer(
-            ignoring: ignoresPointer,
-            child: CloudyCheckbox(
-              value: value,
-              onChanged: (_) => onToggle(),
-              focusNode: focusNode,
-              // excluded above; the cell's node carries the name
-              semanticLabel: '',
-            ),
-          ),
+          child: holdsFocus ? CloudyFocusWhileDisabled(child: box) : box,
         ),
       ),
     );
@@ -2055,14 +2085,16 @@ class _BodyCell extends StatelessWidget {
       onExit: (_) => onHover(false),
       child: CloudyTableCellFade(
         opacity: share,
-        child: tap == null
-            ? cell
-            : GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: tap,
-                child: cell,
-              ),
+        // Mounted whether or not the row takes a tap, so a row whose
+        // `selectable` flips keeps its cells' state and focus.
+        child: GestureDetector(
+          behavior: tap == null
+              ? HitTestBehavior.deferToChild
+              : HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: tap,
+          child: cell,
+        ),
       ),
     );
   }

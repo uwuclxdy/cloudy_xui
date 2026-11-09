@@ -73,7 +73,8 @@ class CloudyPress extends StatefulWidget {
        );
 
   /// Invoked on a tap release, Enter, or Space. Null means disabled: no
-  /// transform, no callback, no focus.
+  /// transform, no callback, no focus (unless a [CloudyFocusWhileDisabled]
+  /// sits above).
   final VoidCallback? onPressed;
 
   /// The focus node this press container wires keyboard activation onto.
@@ -240,13 +241,32 @@ class _CloudyPressState extends State<CloudyPress> {
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+    // A held Space repeats; a browser's checkbox or button swallows the
+    // repeats, so none climbs to an ancestor shortcut (page-down on the web).
+    // A focused disabled control swallows Enter's repeats too.
+    if (event is KeyRepeatEvent) {
+      final holds = CloudyFocusWhileDisabled.holds(context);
+      final swallows = switch (key) {
+        LogicalKeyboardKey.space => _enabled || holds,
+        LogicalKeyboardKey.enter => !_enabled && holds,
+        _ => false,
+      };
+      return swallows ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (_enabled) {
       widget.onPressed?.call();
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    // A focused disabled control refuses the key, as the web refuses the
+    // click on an `aria-disabled` one, so no ancestor shortcut acts on it.
+    return CloudyFocusWhileDisabled.holds(context)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   @override
@@ -259,7 +279,7 @@ class _CloudyPressState extends State<CloudyPress> {
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
-        canRequestFocus: _enabled,
+        canRequestFocus: _enabled || CloudyFocusWhileDisabled.holds(context),
         onKeyEvent: _onKeyEvent,
         child: Semantics(
           role: widget.role,
@@ -323,6 +343,26 @@ class _CloudyPressState extends State<CloudyPress> {
       ),
     );
   }
+}
+
+/// Keeps a disabled [CloudyPress] under it a keyboard stop, the web's
+/// `aria-disabled` control: it takes and holds focus and shows its ring, and
+/// refuses Enter and Space with no callback. A `disabled` control on the web
+/// drops focus to the page, and a [CloudyPress] with no `onPressed` drops it
+/// the same way. Internal: the data table's select-all wears it, so focus
+/// resting there survives the page losing its last selectable row.
+class CloudyFocusWhileDisabled extends InheritedWidget {
+  /// Constructs the marker.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyFocusWhileDisabled({required super.child, super.key});
+
+  /// Whether a [CloudyFocusWhileDisabled] sits above [context]. Registers no
+  /// dependency: the marker never changes under a mounted press.
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudyFocusWhileDisabled>() != null;
+
+  @override
+  bool updateShouldNotify(CloudyFocusWhileDisabled oldWidget) => false;
 }
 
 /// The focus ring every focusable control shares: a 2px [accent] outline at
