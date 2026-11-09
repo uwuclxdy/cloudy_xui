@@ -1,7 +1,8 @@
 // CloudySwatch: the colour swatch (components.css "---- Color swatch ----").
 // A 48px r1 chip of one colour with a 2px transparent border; a fine pointer's
-// hover lifts it 2px (on Android on the fast spring) and takes the text-3
-// edge, the swatch's own 3:1 floor against a same-tone ground.
+// hover lifts it 2px (on Android on the fast spring; never under reduced
+// motion) and takes the text-3 edge, the swatch's own 3:1 floor against a
+// same-tone ground.
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
@@ -68,7 +69,7 @@ class _CloudySwatchState extends State<CloudySwatch> {
       CloudyMotion.standard,
     );
     final chip = TweenAnimationBuilderPreserved<double>(
-      tween: Tween(end: _hovered ? -2 : 0),
+      tween: Tween(end: _hovered && !reduce ? -2 : 0),
       duration: reduce ? Duration.zero : lift.duration,
       curve: reduce ? Curves.linear : lift.move,
       builder: (context, dy, child) =>

@@ -50,6 +50,37 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('under reduced motion hover takes the edge but never lifts', (
+    tester,
+  ) async {
+    // components.css's reduced-motion block: `.swatch:hover { transform:
+    // none }`; the hover edge is a colour, which the block keeps.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: const Center(child: CloudySwatch(color: Color(0xFF68BBEF))),
+      ),
+    );
+    final body = find.byKey(const ValueKey('cloudySwatchBody'));
+    final rest = tester.getRect(body).top;
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(tester.getCenter(body));
+    await tester.pump();
+    expect(tester.getRect(body).top, rest);
+    await tester.pumpAndSettle();
+    final deco =
+        tester.widget<AnimatedContainer>(body).decoration! as BoxDecoration;
+    expect((deco.border! as Border).top.color, cloudyMocha.text3);
+    expect(tester.getRect(body).top, rest);
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('android: the lift rides the fast spring, the edge keeps '
       'dur-tint', (tester) async {
     await tester.pumpWidget(
