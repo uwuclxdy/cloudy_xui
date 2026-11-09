@@ -63,6 +63,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   bool _hovered = false;
   bool _copyHovered = false;
   bool _copied = false;
+  Timer? _hold;
   late final FocusNode _copyFocus = FocusNode();
 
   bool get _hasHead => widget.fileName != null || widget.language != null;
@@ -81,6 +82,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
 
   @override
   void dispose() {
+    _hold?.cancel();
     _copyFocus.removeListener(_handleFocusChange);
     FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
     _copyFocus.dispose();
@@ -104,12 +106,15 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   }
 
   // ui.js `initCodeCopy` holds the check 1200ms and announces "Copied" for the
-  // hold; the block mirrors that instead of a bare 180ms swap.
-  Future<void> _copy() async {
+  // hold; the block mirrors that instead of a bare 180ms swap. A copy inside
+  // the hold restarts it, as its `clearTimeout` does.
+  void _copy() {
     widget.onCopy?.call();
+    _hold?.cancel();
+    _hold = Timer(const Duration(milliseconds: 1200), () {
+      setState(() => _copied = false);
+    });
     setState(() => _copied = true);
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (mounted) setState(() => _copied = false);
   }
 
   // The copy button's own keyboard activation (the package's CloudyPress
@@ -118,7 +123,7 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
-      unawaited(_copy());
+      _copy();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

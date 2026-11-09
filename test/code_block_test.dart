@@ -278,6 +278,23 @@ void main() {
     expect(copySemantics().properties.label, 'Copy code');
   });
 
+  testWidgets('a block disposed mid-hold leaves no timer behind', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    // 600ms into the 1200ms hold, the block leaves the tree; an app's widget
+    // test ending here fails `A Timer is still pending` unless the hold is
+    // cancelled with the block.
+    await tester.pump(const Duration(milliseconds: 600));
+    // The assertion is the binding's own end-of-test pending-timer check,
+    // which runs once this body returns with the block gone.
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the copy target is 44px on a coarse platform', (tester) async {
     await tester.pumpWidget(
       _appPlatform(
