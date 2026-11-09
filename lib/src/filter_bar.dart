@@ -109,7 +109,8 @@ class CloudyFilterBar extends StatefulWidget {
   /// [filters], and its chip pops in. The picker needs it.
   final ValueChanged<CloudyFilter>? onAdd;
 
-  /// The picker button's label, and the open picker's accessible name.
+  /// The picker button's label on every platform, and the drawn picker's
+  /// accessible name; Apple's menu, the picker on iOS 26+, is sent no name.
   final String pickerLabel;
 
   /// The search text. One is created and disposed by the input when null.
