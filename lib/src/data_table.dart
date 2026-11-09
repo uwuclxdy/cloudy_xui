@@ -11,11 +11,11 @@
 // The wrap wears the scroll-edge fade.
 //
 // The body reads failure, then loading, then the rows, then empty: `failure`
-// seats under the header, held to the wrap's viewport so a scrolled table
-// never leaves it out of view, `loading` draws solid `.skeleton` rows that
-// are never rows of the page. `.rows-in` is one clock on the state,
-// each row reading its share; the delays stop at the sixth row, the "capped
-// at six" of components.md.
+// seats under the header, held to the wrap outside its scroll and its fade so
+// a scrolled table never leaves it out of view, `loading` draws solid
+// `.skeleton` rows that are never rows of the page. `.rows-in` is one clock
+// on the state, each row reading its share; the delays stop at the sixth row,
+// the "capped at six" of components.md.
 //
 // Heights: the web lays a 1px line between rows under border-collapse and
 // counts half of it in the row on either side (a sortable header 36.5, a
@@ -34,8 +34,10 @@ import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show clampDouble, mapEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The three `aria-sort` values a header reads.
@@ -255,7 +257,8 @@ class CloudyDataTable extends StatefulWidget {
   /// Seated under the header in place of the rows, over [loading] and [empty]:
   /// a danger `CloudyCallout`, which the table announces as an alert.
   /// It takes the wrap's width and no scroll, so it stays in view at any
-  /// offset while the header scrolls above it.
+  /// offset while the header scrolls above it, and the scroll-edge fade never
+  /// reaches its edges.
   final Widget? failure;
 
   /// What the alert speaks for a [failure] that is not a `CloudyCallout`, or
@@ -321,6 +324,112 @@ class _CloudyDataTableState extends State<CloudyDataTable>
 
   Object? _hoveredRow;
 
+  /// The wrap's scroll. Page storage keeps its offset across a remount.
+  final ScrollController _scroll = ScrollController();
+
+  /// The wrap's scroll direction, from the ambient text direction.
+  AxisDirection _axisDirection = AxisDirection.right;
+
+  /// Whether the last input was a key rather than a pointer, so a focus
+  /// change it causes is the keyboard's.
+  bool _keyboardLast = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_revealFocus);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyUpEvent) _keyboardLast = true;
+    return false;
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _keyboardLast = false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final axisDirection = textDirectionToAxisDirection(
+      Directionality.of(context),
+    );
+    // Chrome restarts a `.table-wrap` whose direction flips at its new start
+    // edge; the old offset would count from the other one. The flip lands in
+    // a build, where a scroll notification would reach an app listener that
+    // sets state, so the position moves without one; the axis change re-sends
+    // the metrics the fade reads once the frame is laid out, and page storage
+    // takes the start for a remount. A fling, drag or animation still running
+    // would go on writing its own pixels, so it stops once the frame is done,
+    // where its scroll-end notification is safe.
+    if (axisDirection != _axisDirection && _scroll.hasClients) {
+      final position = _scroll.position..correctPixels(0);
+      final storage = position.context.storageContext;
+      PageStorage.maybeOf(storage)?.writeState(storage, position.pixels);
+      if (position.isScrollingNotifier.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+        });
+      }
+    }
+    _axisDirection = axisDirection;
+  }
+
+  /// Chrome scrolls a focused element into view. The SDK's traversal reveal
+  /// reads Tab's "keep visible at the end" as a physical side and flips it
+  /// for a leftward scroll, so under RTL a forward Tab toward the scroll's
+  /// end, or a backward one toward its start, never scrolls. Once focus the
+  /// keyboard moved lands inside this table's scroller, a control the wrap
+  /// still cuts scrolls in by the nearer edge, whichever way the axis runs; a
+  /// scroller inside a cell is left to the SDK's own reveal. Focus a pointer
+  /// gave, a click included, moves nothing.
+  void _revealFocus() {
+    final manager = FocusManager.instance;
+    if (!_keyboardLast ||
+        manager.highlightMode != FocusHighlightMode.traditional) {
+      return;
+    }
+    final context = manager.primaryFocus?.context;
+    final target = context?.findRenderObject();
+    if (context == null ||
+        target is! RenderBox ||
+        !target.attached ||
+        !target.hasSize) {
+      return;
+    }
+    var scrollable = Scrollable.maybeOf(context, axis: Axis.horizontal);
+    while (scrollable != null &&
+        !_scroll.positions.contains(scrollable.position)) {
+      scrollable = Scrollable.maybeOf(
+        scrollable.context,
+        axis: Axis.horizontal,
+      );
+    }
+    if (scrollable == null) return;
+    final position = scrollable.position;
+    var viewport = RenderAbstractViewport.maybeOf(target);
+    while (viewport != null &&
+        !(viewport is _RenderTableViewport &&
+            identical(viewport.offset, position))) {
+      viewport = RenderAbstractViewport.maybeOf(
+        (viewport as RenderObject).parent,
+      );
+    }
+    if (viewport == null || !position.hasContentDimensions) return;
+    final atStart = viewport.getOffsetToReveal(target, 0).offset;
+    final atEnd = viewport.getOffsetToReveal(target, 1).offset;
+    // A control wider than the wrap shows its leading edge.
+    final to = clampDouble(
+      atEnd > atStart ? atStart : clampDouble(position.pixels, atEnd, atStart),
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (to != position.pixels) position.jumpTo(to);
+  }
+
   /// The row keys of the build before this one.
   Set<Object> _builtKeys = const {};
 
@@ -371,6 +480,10 @@ class _CloudyDataTableState extends State<CloudyDataTable>
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_revealFocus);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    _scroll.dispose();
     _rowsInClock.dispose();
     super.dispose();
   }
@@ -470,6 +583,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
               c + (_selectable ? 1 : 0): _ContentColumnWidth(
                 _heldWidths[(c, widget.columns[c].label)]!,
                 hold: _rowsHidden,
+                headWraps: headWraps,
               ),
           },
           children: [
@@ -516,30 +630,37 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         : table;
 
     // The scroll-edge fade masks the whole wrap, its surface included, so the
-    // edge with more behind it fades to what lies under the table.
-    final wrap = CloudyScrollFade(
-      axis: Axis.horizontal,
-      child: Container(
-        key: const ValueKey('cloudyTableWrap'),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: p.surface1,
-          borderRadius: CloudyRadii.allR2,
-          boxShadow: p.elev1,
-        ),
-        // `.table-wrap { overflow-x: auto }`: a too-wide table scrolls in its
-        // own box, never the page.
-        child: Scrollable(
-          axisDirection: AxisDirection.right,
-          viewportBuilder: (context, position) => _TableViewport(
-            offset: position,
-            seat: failure == null
-                ? null
-                : KeyedSubtree(
-                    key: const ValueKey('cloudyTableFailure'),
-                    child: _failureSeat(failure),
-                  ),
-            child: content,
+    // edge with more behind it fades to what lies under the table. The seat
+    // takes no scroll, so it sits outside the mask.
+    final wrap = _WrapSeat(
+      borderRadius: CloudyRadii.allR2,
+      seat: failure == null
+          ? null
+          : KeyedSubtree(
+              key: const ValueKey('cloudyTableFailure'),
+              child: _failureSeat(failure),
+            ),
+      wrap: CloudyScrollFade(
+        axis: Axis.horizontal,
+        child: Container(
+          key: const ValueKey('cloudyTableWrap'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: p.surface1,
+            borderRadius: CloudyRadii.allR2,
+            boxShadow: p.elev1,
+          ),
+          // `.table-wrap { overflow-x: auto }`: a too-wide table scrolls in
+          // its own box, never the page, from its start edge, the right under
+          // RTL.
+          child: Scrollable(
+            controller: _scroll,
+            axisDirection: _axisDirection,
+            viewportBuilder: (context, position) => _TableViewport(
+              offset: position,
+              axisDirection: _axisDirection,
+              child: content,
+            ),
           ),
         ),
       ),
@@ -750,7 +871,12 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   }) {
     final column = widget.columns[c];
     if (!_sortable(column)) {
-      return _HeadLabel(label: column.label, color: p.text3, wraps: headWraps);
+      return _HeadLabel(
+        label: column.label,
+        color: p.text3,
+        wraps: headWraps,
+        numeric: column.numeric,
+      );
     }
     return _SortButton(
       column: c,
@@ -928,22 +1054,35 @@ class _HeldWidths {
 
 /// A content column: at least its longest word, at most its widest line, and
 /// it takes the table's spare width in proportion to that widest line, the
-/// way an auto-layout table hands out its excess. While [hold] is on the rows
-/// are out of the table and their widths stand in, so the columns stay where
-/// the rows put them.
+/// way an auto-layout table hands out its excess. A nowrap header (unless
+/// [headWraps]) has no word break, so the column is at least its header's
+/// whole line, a sort glyph included. While [hold] is on the rows are out of
+/// the table and their widths stand in, so the columns stay where the rows
+/// put them.
 class _ContentColumnWidth extends TableColumnWidth {
   /// Constructs the column width.
   // ignore: unnecessary_type_name_in_constructor
-  const _ContentColumnWidth(this.held, {required this.hold});
+  const _ContentColumnWidth(
+    this.held, {
+    required this.hold,
+    required this.headWraps,
+  });
 
   final _HeldWidths held;
   final bool hold;
+  final bool headWraps;
 
   @override
   double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) {
-    final width = cells.fold<double>(
+    // The header is the table's first row, so the column's first cell.
+    final width = cells.indexed.fold<double>(
       0,
-      (w, c) => math.max(w, c.getMinIntrinsicWidth(double.infinity)),
+      (w, e) => math.max(
+        w,
+        e.$1 == 0 && !headWraps
+            ? e.$2.getMaxIntrinsicWidth(double.infinity)
+            : e.$2.getMinIntrinsicWidth(double.infinity),
+      ),
     );
     return hold ? math.max(width, held.min) : held.min = width;
   }
@@ -966,67 +1105,61 @@ class _ContentColumnWidth extends TableColumnWidth {
 
 /// The `.table-wrap` scrollport: lays the table out at the wrap's width, or
 /// at the table's own minimum width when that is wider, and scrolls the
-/// overflow horizontally inside the wrap. A seat sits under the table at the
-/// viewport's width and takes no scroll. It reads its own constraints, so it
-/// answers intrinsic queries (a `LayoutBuilder` here cannot).
-class _TableViewport extends MultiChildRenderObjectWidget {
+/// overflow horizontally inside the wrap, from the table's start edge along
+/// [axisDirection]. It reads its own constraints, so it answers intrinsic
+/// queries (a `LayoutBuilder` here cannot).
+class _TableViewport extends SingleChildRenderObjectWidget {
   /// Constructs the viewport.
   // ignore: unnecessary_type_name_in_constructor
-  _TableViewport({
+  const _TableViewport({
     required this.offset,
-    required Widget child,
-    required Widget? seat,
-  }) : super(children: [child, ?seat]);
+    required this.axisDirection,
+    required Widget super.child,
+  });
 
   final ViewportOffset offset;
 
+  /// [AxisDirection.right] scrolls from the left edge, [AxisDirection.left]
+  /// from the right.
+  final AxisDirection axisDirection;
+
   @override
-  MultiChildRenderObjectElement createElement() => _TableViewportElement(this);
+  SingleChildRenderObjectElement createElement() => _TableViewportElement(this);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderTableViewport(offset);
+      _RenderTableViewport(offset, axisDirection);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderTableViewport renderObject,
   ) {
-    renderObject.offset = offset;
+    renderObject
+      ..offset = offset
+      ..axisDirection = axisDirection;
   }
 }
 
 /// Counts as a viewport in a scroll notification's depth, as Flutter's own
 /// viewports do, so a scroller inside a cell reaches the wrap's fade as a
 /// nested one and never drives it.
-class _TableViewportElement extends MultiChildRenderObjectElement
+class _TableViewportElement extends SingleChildRenderObjectElement
     with NotifiableElementMixin, ViewportElementMixin {
   /// Constructs the element.
   // ignore: unnecessary_type_name_in_constructor
   _TableViewportElement(_TableViewport super.widget);
 }
 
-class _ViewportParentData extends ContainerBoxParentData<RenderBox>;
-
 class _RenderTableViewport extends RenderBox
-    with ContainerRenderObjectMixin<RenderBox, _ViewportParentData>
+    with RenderObjectWithChildMixin<RenderBox>
     implements RenderAbstractViewport {
   /// Constructs the render viewport.
   // ignore: unnecessary_type_name_in_constructor
-  _RenderTableViewport(this._offset);
+  _RenderTableViewport(this._offset, this._axisDirection);
 
   ViewportOffset _offset;
-
-  RenderBox? get child => firstChild;
-
-  RenderBox? get _seat => childCount > 1 ? lastChild : null;
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _ViewportParentData) {
-      child.parentData = _ViewportParentData();
-    }
-  }
+  AxisDirection _axisDirection;
 
   /// The horizontal scroll position.
   ViewportOffset get offset => _offset;
@@ -1036,6 +1169,16 @@ class _RenderTableViewport extends RenderBox
     if (attached) _offset.removeListener(markNeedsPaint);
     _offset = value;
     if (attached) _offset.addListener(markNeedsPaint);
+    markNeedsLayout();
+  }
+
+  /// The scroll's direction: offset 0 shows the table's left edge going
+  /// right, its right edge going left.
+  AxisDirection get axisDirection => _axisDirection;
+
+  set axisDirection(AxisDirection value) {
+    if (value == _axisDirection) return;
+    _axisDirection = value;
     markNeedsLayout();
   }
 
@@ -1051,32 +1194,28 @@ class _RenderTableViewport extends RenderBox
     super.detach();
   }
 
-  Offset get _paintOffset => Offset(-_offset.pixels, 0);
+  Offset get _paintOffset => Offset(_contentX(_offset.pixels), 0);
 
-  Offset _seatOffset(RenderBox seat) =>
-      (seat.parentData! as _ViewportParentData).offset;
-
-  @override
-  double computeMinIntrinsicWidth(double height) => math.max(
-    child?.getMinIntrinsicWidth(height) ?? 0,
-    _seat?.getMinIntrinsicWidth(height) ?? 0,
-  );
+  /// The table's left edge in the viewport at scroll offset [scroll].
+  double _contentX(double scroll) => axisDirectionIsReversed(_axisDirection)
+      ? size.width - child!.size.width + scroll
+      : -scroll;
 
   @override
-  double computeMaxIntrinsicWidth(double height) => math.max(
-    child?.getMaxIntrinsicWidth(height) ?? 0,
-    _seat?.getMaxIntrinsicWidth(height) ?? 0,
-  );
+  double computeMinIntrinsicWidth(double height) =>
+      child?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      child?.getMaxIntrinsicWidth(height) ?? 0;
 
   @override
   double computeMinIntrinsicHeight(double width) =>
-      (child?.getMinIntrinsicHeight(width) ?? 0) +
-      (_seat?.getMinIntrinsicHeight(width) ?? 0);
+      child?.getMinIntrinsicHeight(width) ?? 0;
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
-      (child?.getMaxIntrinsicHeight(width) ?? 0) +
-      (_seat?.getMaxIntrinsicHeight(width) ?? 0);
+      child?.getMaxIntrinsicHeight(width) ?? 0;
 
   @override
   void performLayout() {
@@ -1089,21 +1228,9 @@ class _RenderTableViewport extends RenderBox
     final width = constraints.hasBoundedWidth
         ? math.max(constraints.maxWidth, floor)
         : child.getMaxIntrinsicWidth(double.infinity);
-    // No height bound: a parent too short clips at the wrap, and a seat's
-    // `Column` under a bound would report the overflow.
+    // No height bound: a parent too short clips at the wrap.
     child.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
-    final viewportWidth = constraints.constrainWidth(child.size.width);
-    var height = child.size.height;
-    final seat = _seat;
-    if (seat != null) {
-      seat.layout(
-        BoxConstraints.tightFor(width: viewportWidth),
-        parentUsesSize: true,
-      );
-      (seat.parentData! as _ViewportParentData).offset = Offset(0, height);
-      height += seat.size.height;
-    }
-    size = constraints.constrain(Size(viewportWidth, height));
+    size = constraints.constrain(child.size);
     _offset
       ..applyViewportDimension(size.width)
       ..applyContentDimensions(0, math.max(0, child.size.width - size.width));
@@ -1126,8 +1253,6 @@ class _RenderTableViewport extends RenderBox
     } else {
       context.paintChild(child, offset + _paintOffset);
     }
-    final seat = _seat;
-    if (seat != null) context.paintChild(seat, offset + _seatOffset(seat));
   }
 
   final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
@@ -1140,11 +1265,7 @@ class _RenderTableViewport extends RenderBox
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    if (identical(child, _seat)) {
-      transform.translateByDouble(0, _seatOffset(child).dy, 0, 1);
-    } else {
-      transform.translateByDouble(_paintOffset.dx, 0, 0, 1);
-    }
+    transform.translateByDouble(_paintOffset.dx, 0, 0, 1);
   }
 
   @override
@@ -1153,16 +1274,6 @@ class _RenderTableViewport extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    final seat = _seat;
-    if (seat != null &&
-        result.addWithPaintOffset(
-          offset: _seatOffset(seat),
-          position: position,
-          hitTest: (result, transformed) =>
-              seat.hitTest(result, position: transformed),
-        )) {
-      return true;
-    }
     final child = this.child;
     if (child == null) return false;
     return result.addWithPaintOffset(
@@ -1171,15 +1282,6 @@ class _RenderTableViewport extends RenderBox
       hitTest: (result, transformed) =>
           child.hitTest(result, position: transformed),
     );
-  }
-
-  bool _inSeat(RenderObject target) {
-    final seat = _seat;
-    if (seat == null) return false;
-    for (RenderObject? o = target; o != null && o != this; o = o.parent) {
-      if (identical(o, seat)) return true;
-    }
-    return false;
   }
 
   @override
@@ -1191,18 +1293,191 @@ class _RenderTableViewport extends RenderBox
   }) {
     rect ??= target.paintBounds;
     final child = this.child;
-    if (target is! RenderBox || child == null || _inSeat(target)) {
+    if (target is! RenderBox || child == null) {
       return RevealedOffset(offset: _offset.pixels, rect: rect);
     }
     final bounds = MatrixUtils.transformRect(
       target.getTransformTo(child),
       rect,
     );
-    final scroll = bounds.left - (size.width - bounds.width) * alignment;
+    // The leading edge alignment 0 meets is the scroll's start edge.
+    final leading = axisDirectionIsReversed(_axisDirection)
+        ? child.size.width - bounds.right
+        : bounds.left;
+    final scroll = leading - (size.width - bounds.width) * alignment;
     return RevealedOffset(
       offset: scroll,
-      rect: bounds.shift(Offset(-scroll, 0)),
+      rect: bounds.shift(Offset(_contentX(scroll), 0)),
     );
+  }
+}
+
+/// The wrap with the seat under its table: the failure at the wrap's width,
+/// inside the wrap's rounded box, taking no scroll. The seat paints after the
+/// wrap, outside its scroll-edge fade, so no fade window reaches the seat's
+/// edges: nothing lies behind them. The wrap lays out at the table's height,
+/// then at the table's plus the seat's, so its surface spans both. It reads
+/// its own constraints, so it answers intrinsic queries.
+class _WrapSeat extends MultiChildRenderObjectWidget {
+  /// Constructs the wrap and its seat.
+  // ignore: unnecessary_type_name_in_constructor
+  _WrapSeat({
+    required Widget wrap,
+    required Widget? seat,
+    required this.borderRadius,
+  }) : super(children: [wrap, ?seat]);
+
+  /// The wrap's corners, which clip the seat as the wrap clips the table.
+  final BorderRadius borderRadius;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWrapSeat(borderRadius);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWrapSeat renderObject) {
+    renderObject.borderRadius = borderRadius;
+  }
+}
+
+class _WrapSeatParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderWrapSeat extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _WrapSeatParentData> {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderWrapSeat(this._borderRadius);
+
+  BorderRadius _borderRadius;
+
+  BorderRadius get borderRadius => _borderRadius;
+  set borderRadius(BorderRadius value) {
+    if (value == _borderRadius) return;
+    _borderRadius = value;
+    markNeedsPaint();
+  }
+
+  RenderBox get _wrap => firstChild!;
+
+  RenderBox? get _seat => childCount > 1 ? lastChild : null;
+
+  Offset _offsetOf(RenderBox child) =>
+      (child.parentData! as _WrapSeatParentData).offset;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _WrapSeatParentData) {
+      child.parentData = _WrapSeatParentData();
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    _wrap.getMinIntrinsicWidth(height),
+    _seat?.getMinIntrinsicWidth(height) ?? 0,
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => math.max(
+    _wrap.getMaxIntrinsicWidth(height),
+    _seat?.getMaxIntrinsicWidth(height) ?? 0,
+  );
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _wrap.getMinIntrinsicHeight(width) +
+      (_seat?.getMinIntrinsicHeight(width) ?? 0);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _wrap.getMaxIntrinsicHeight(width) +
+      (_seat?.getMaxIntrinsicHeight(width) ?? 0);
+
+  @override
+  void performLayout() {
+    final wrap = _wrap;
+    final seat = _seat;
+    if (seat == null) {
+      wrap.layout(constraints, parentUsesSize: true);
+      size = wrap.size;
+      return;
+    }
+    // No height bound on the seat either: a parent too short clips it at the
+    // wrap's corners, and a seat's `Column` under a bound would report the
+    // overflow.
+    wrap.layout(
+      constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
+      parentUsesSize: true,
+    );
+    final tableHeight = wrap.size.height;
+    seat.layout(
+      BoxConstraints.tightFor(width: wrap.size.width),
+      parentUsesSize: true,
+    );
+    (seat.parentData! as _WrapSeatParentData).offset = Offset(0, tableHeight);
+    size = constraints.constrain(
+      Size(wrap.size.width, tableHeight + seat.size.height),
+    );
+    wrap.layout(BoxConstraints.tight(size), parentUsesSize: true);
+  }
+
+  Path _clipPath() =>
+      Path()..addRRect(_borderRadius.toRRect(Offset.zero & size));
+
+  final LayerHandle<ClipPathLayer> _clip = LayerHandle<ClipPathLayer>();
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.paintChild(_wrap, offset + _offsetOf(_wrap));
+    final seat = _seat;
+    if (seat == null) {
+      _clip.layer = null;
+      return;
+    }
+    _clip.layer = context.pushClipPath(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      _clipPath(),
+      (context, offset) => context.paintChild(seat, offset + _offsetOf(seat)),
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      identical(child, _seat) ? Offset.zero & size : null;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final seat = _seat;
+    final onSeat =
+        seat != null &&
+        _clipPath().contains(position) &&
+        result.addWithPaintOffset(
+          offset: _offsetOf(seat),
+          position: position,
+          hitTest: (result, transformed) =>
+              seat.hitTest(result, position: transformed),
+        );
+    // The wrap is hit under a seat hit too: the web's failure row sits inside
+    // the scroller, so a drag starting on the seat still scrolls the table,
+    // while the seat's own controls, hit first, keep their taps and cursor.
+    // The table never reaches under the seat.
+    final wrap = _wrap;
+    final onWrap = result.addWithPaintOffset(
+      offset: _offsetOf(wrap),
+      position: position,
+      hitTest: (result, transformed) =>
+          wrap.hitTest(result, position: transformed),
+    );
+    return onSeat || onWrap;
   }
 }
 
@@ -1257,11 +1532,13 @@ class _HeadLabel extends StatelessWidget {
     required this.label,
     required this.color,
     required this.wraps,
+    required this.numeric,
   });
 
   final String label;
   final Color color;
   final bool wraps;
+  final bool numeric;
 
   @override
   Widget build(BuildContext context) {
@@ -1273,6 +1550,9 @@ class _HeadLabel extends StatelessWidget {
         label.toUpperCase(),
         semanticsLabel: label,
         softWrap: wraps,
+        // `th.num-col { text-align: right }`, physical in either direction:
+        // a wrapped label's lines all end at the right.
+        textAlign: numeric ? TextAlign.right : null,
         style: _capsStyle(context, color),
       ),
     );
@@ -1340,17 +1620,21 @@ class _SortButtonState extends State<_SortButton> {
       squash: false,
       builder:
           (context, {required hovered, required pressed, required focused}) {
-            final children = [
-              TweenAnimationBuilderPreserved<Color?>(
-                tween: ColorTween(end: hovered ? p.text : p.text3),
-                duration: CloudyMotion.tint,
-                curve: CloudyMotion.standard,
-                builder: (context, color, _) => _HeadLabel(
-                  label: widget.label,
-                  color: color!,
-                  wraps: widget.wraps,
-                ),
+            final label = TweenAnimationBuilderPreserved<Color?>(
+              tween: ColorTween(end: hovered ? p.text : p.text3),
+              duration: CloudyMotion.tint,
+              curve: CloudyMotion.standard,
+              builder: (context, color, _) => _HeadLabel(
+                label: widget.label,
+                color: color!,
+                wraps: widget.wraps,
+                numeric: widget.numeric,
               ),
+            );
+            final children = [
+              // `.th-sort` is an inline flex whose label shrinks and wraps
+              // under the 720px rule while the glyph keeps its box.
+              if (widget.wraps) Flexible(child: label) else label,
               const SizedBox(width: 6),
               _SortIcon(
                 column: widget.column,

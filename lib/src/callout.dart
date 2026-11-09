@@ -7,9 +7,13 @@
 // on well), on a wrapping flex row: the status glyph, the text on a 200px
 // basis that grows, the actions, the dismiss. Under the width the row needs,
 // the actions drop to their own row and end at its right edge; the icon
-// centres on the text. The bleed form spans its parent, square-cornered
-// under the lit edge over a line-soft bottom, and holds its row to the page
-// column (`.callout-inner`), the navbar's own construction.
+// centres on the text. Under RTL the port mirrors every role, as the web's
+// flex row does once its auto margins are logical: the web's physical
+// `margin-left: auto` keeps a wrapped row's actions at the right under
+// `dir="rtl"`, where the port ends them at the left. The bleed form spans
+// its parent, square-cornered under the lit edge over a line-soft bottom, and
+// holds its row to the page column (`.callout-inner`), the navbar's own
+// construction.
 // Dismissing plays `callout-out` (fade and a 4px rise over the exit duration;
 // reduced motion keeps the fade) and then calls onDismiss, the web's "hold the
 // costume, then remove the node".
@@ -227,6 +231,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
       ],
     );
     final flow = _CalloutFlow(
+      textDirection: Directionality.of(context),
       roles: [
         _Role.icon,
         _Role.text,
@@ -353,22 +358,28 @@ enum _Role { icon, text, actions, close }
 /// The callout's wrapping flex row, `display: flex; flex-wrap: wrap; gap`,
 /// `align-items: center`: the text on `flex: 1 1 200px`, the actions and the
 /// close each taking `margin-left: auto`, the close giving its own up when it
-/// directly follows the actions.
+/// directly follows the actions. Under RTL every role's position mirrors:
+/// the glyph at the right, the auto margins ending the actions and the close
+/// at the left, as the web's row lays out once those margins are logical
+/// (`margin-inline-start: auto`); the web's physical `margin-left` does not
+/// mirror.
 class _CalloutFlow extends MultiChildRenderObjectWidget {
   /// Constructs the flow.
   // ignore: unnecessary_type_name_in_constructor
   const _CalloutFlow({
+    required this.textDirection,
     required this.roles,
     required this.gap,
     required super.children,
   });
 
+  final TextDirection textDirection;
   final List<_Role> roles;
   final double gap;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderCalloutFlow(roles: roles, gap: gap);
+      _RenderCalloutFlow(textDirection: textDirection, roles: roles, gap: gap);
 
   @override
   void updateRenderObject(
@@ -376,6 +387,7 @@ class _CalloutFlow extends MultiChildRenderObjectWidget {
     _RenderCalloutFlow renderObject,
   ) {
     renderObject
+      ..textDirection = textDirection
       ..roles = roles
       ..gap = gap;
   }
@@ -389,13 +401,25 @@ class _RenderCalloutFlow extends RenderBox
         RenderBoxContainerDefaultsMixin<RenderBox, _CalloutFlowParentData> {
   /// Constructs the render box.
   // ignore: unnecessary_type_name_in_constructor
-  _RenderCalloutFlow({required this._roles, required this._gap});
+  _RenderCalloutFlow({
+    required this._textDirection,
+    required this._roles,
+    required this._gap,
+  });
 
   /// `.callout .callout-text { flex: 1 1 200px }`.
   static const double _textBasis = 200;
 
+  TextDirection _textDirection;
   List<_Role> _roles;
   double _gap;
+
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
 
   List<_Role> get roles => _roles;
   set roles(List<_Role> value) {
@@ -534,7 +558,9 @@ class _RenderCalloutFlow extends RenderBox
           final i = line[k].$1;
           if (_autoMargin(i)) x += margin;
           (kids[i].parentData! as _CalloutFlowParentData).offset = Offset(
-            x,
+            _textDirection == TextDirection.rtl
+                ? constraints.constrainWidth(width) - x - sizes[k].width
+                : x,
             y + (lineHeight - sizes[k].height) / 2,
           );
           x += sizes[k].width + _gap;

@@ -514,7 +514,12 @@ void main() {
         final scrolled = tester.getTopLeft(_head(0)).dx;
         scroll.position.jumpTo(0);
         await tester.pump();
-        expect(tester.getTopLeft(_head(0)).dx, scrolled + 227);
+        // An RTL wrap scrolls from its start (right) edge, as `dir="rtl"`
+        // does: back to 0, column 1 moves left, toward that edge.
+        expect(
+          tester.getTopLeft(_head(0)).dx,
+          direction == TextDirection.ltr ? scrolled + 227 : scrolled - 227,
+        );
         expect(tester.getRect(text), pinned);
         expectOnScreen(tester, text);
       });
@@ -846,8 +851,10 @@ void main() {
   group('intrinsics take the seat', () {
     const seat = SizedBox(width: 500, height: 70);
 
+    // What a parent's intrinsic pass sees: the table's outermost box, which
+    // holds the wrap and the seat painted over it outside the fade.
     RenderBox wrapBox(WidgetTester tester) =>
-        tester.renderObject<RenderBox>(_wrap);
+        tester.renderObject<RenderBox>(find.byType(CloudyDataTable));
 
     testWidgets('an IntrinsicWidth host sizes the wrap to a wider seat', (
       tester,

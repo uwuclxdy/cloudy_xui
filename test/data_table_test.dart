@@ -975,4 +975,72 @@ void main() {
     expect(focused, cloudyArgb(rest));
     expect(rim, cloudyArgb(cloudyMocha.bg));
   });
+
+  testWidgets('an RTL table too wide for its wrap opens on its first column', (
+    tester,
+  ) async {
+    // `.table-wrap { overflow-x: auto }` in a `dir="rtl"` page: the scroll
+    // origin is the start edge, the right, so column 1 shows first.
+    await tester.pumpWidget(
+      _app(
+        width: 300,
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: CloudyDataTable(columns: _columns, rows: _rows()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final wrap = tester.getRect(_wrap);
+    final first = tester.getRect(_head(0));
+    final last = tester.getRect(_head(_columns.length - 1));
+    // The columns mirror: column 1 sits right of the last one.
+    expect(first.center.dx, greaterThan(last.center.dx));
+    // Column 1 is inside the wrap, at its right (start) edge.
+    expect(first.left, greaterThanOrEqualTo(wrap.left));
+    expect(first.right, lessThanOrEqualTo(wrap.right));
+    expect(first.center.dx, greaterThan(wrap.center.dx));
+    // The last column lies past the left (end) edge, off view.
+    expect(last.left, lessThan(wrap.left));
+  });
+
+  testWidgets('a sortable label holding a space fits its header in a wrap '
+      'narrower than its rows', (tester) async {
+    // Window over 720px, so the header is nowrap; the wrap is narrower than
+    // the table, so the columns size to their minimum. A column's minimum is
+    // its longest word, while a nowrap sort button needs the whole label
+    // plus its glyph: the column must floor at that width.
+    const columns = [
+      CloudyTableColumn(label: 'Service'),
+      CloudyTableColumn(label: 'Last deploy', sortKey: 'deploy'),
+      CloudyTableColumn(label: 'Region'),
+      CloudyTableColumn(label: 'Owner team'),
+      CloudyTableColumn(label: 'P99', numeric: true),
+    ];
+    const rows = [
+      CloudyTableRow(
+        key: 'api-gateway',
+        cells: [
+          Text('api-gateway'),
+          Text('2026-11-08 21:50'),
+          Text('us-east-1'),
+          Text('platform'),
+          Text('84ms'),
+        ],
+      ),
+    ];
+    await tester.pumpWidget(
+      _app(
+        width: 360,
+        CloudyDataTable(columns: columns, rows: rows, onSortChanged: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final head = tester.getRect(_head(1));
+    final icon = tester.getRect(_sortIcon(1));
+    // The glyph sits whole inside its header cell.
+    expect(icon.right, lessThanOrEqualTo(head.right));
+    expect(icon.left, greaterThanOrEqualTo(head.left));
+  });
 }

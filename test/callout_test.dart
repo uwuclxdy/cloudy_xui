@@ -1276,4 +1276,55 @@ void main() {
       count: () => dismissed,
     );
   });
+
+  testWidgets('an RTL callout mirrors: the icon at the right, the close at '
+      'the left', (tester) async {
+    // The web's `.callout` is a flex row, which a `dir="rtl"` page mirrors.
+    await tester.pumpWidget(
+      _app(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: CloudyCallout(
+            title: _title,
+            body: _text,
+            icon: const SizedBox.square(
+              key: ValueKey('rtlIcon'),
+              dimension: 16,
+            ),
+            onDismiss: () {},
+            dismissLabel: 'Dismiss',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final icon = tester.getRect(find.byKey(const ValueKey('rtlIcon')));
+    final body = tester.getRect(
+      find.byKey(const ValueKey('cloudyCalloutBodyText')),
+    );
+    final close = tester.getRect(_close);
+    expect(icon.left, greaterThanOrEqualTo(body.right));
+    expect(close.right, lessThanOrEqualTo(body.left));
+    // The LTR control: the same callout keeps the icon left, the close right.
+    await tester.pumpWidget(
+      _app(
+        CloudyCallout(
+          title: _title,
+          body: _text,
+          icon: const SizedBox.square(key: ValueKey('rtlIcon'), dimension: 16),
+          onDismiss: () {},
+          dismissLabel: 'Dismiss',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const ValueKey('rtlIcon'))).right,
+      lessThanOrEqualTo(
+        tester
+            .getRect(find.byKey(const ValueKey('cloudyCalloutBodyText')))
+            .left,
+      ),
+    );
+  });
 }
