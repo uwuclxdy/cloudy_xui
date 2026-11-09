@@ -3,14 +3,15 @@
 // `failureLabel` says, and reads once; any other failure speaks
 // `failureLabel`, its own text still read after it on a walk, and one without
 // the label reports an error naming it. Live regions inside the failure (a
-// page-notice callout, a labelled spinner) stand down under the table's
-// alert.
+// page-notice callout, a labelled spinner shown with it) stand down under the
+// table's alert; a spinner that arrives or relabels later posts its own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
 import 'package:flutter/rendering.dart' show SemanticsNode, SemanticsRole;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/chart_samples.dart';
 import 'helpers/table_announce.dart';
 
 const _columns = [
@@ -422,6 +423,178 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a chart in a failure posts nothing of its own', (tester) async {
+    // iOS speaks a live region that is new to the tree whatever its label,
+    // so a chart's resting readout would post beside the table's alert.
+    final handle = tester.ensureSemantics();
+    final heard = await _arrive(
+      tester,
+      const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_body),
+          SizedBox(
+            width: 600,
+            height: 200,
+            child: CloudyChart(
+              semanticLabel: 'Requests served',
+              xLabels: chartDays,
+              yAxis: chartAxis,
+              series: chartLines,
+            ),
+          ),
+        ],
+      ),
+      failureLabel: 'Services did not load',
+    );
+    _expectExactly(heard, 'Services did not load');
+    expect(liveRegions(tester), hasLength(1));
+    handle.dispose();
+  });
+
+  testWidgets('a callout whose body is blank speaks its title alone', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final heard = await _arrive(
+      tester,
+      const CloudyCallout(
+        variant: CloudyCalloutVariant.danger,
+        title: _title,
+        body: '  ',
+      ),
+    );
+    _expectExactly(heard, _title);
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('a callout speaks its title and body trimmed', (tester) async {
+    final handle = tester.ensureSemantics();
+    final heard = await _arrive(
+      tester,
+      const CloudyCallout(
+        variant: CloudyCalloutVariant.danger,
+        title: '  $_title ',
+        body: '\n$_body  ',
+      ),
+    );
+    _expectExactly(heard, '$_title\n$_body');
+    handle.dispose();
+  });
+
+  for (final (name, callout) in <(String, CloudyCallout)>[
+    ('a blank body', const CloudyCallout(body: '  ')),
+    ('a blank title and body', const CloudyCallout(title: ' ', body: '\n\t')),
+  ]) {
+    testWidgets('a callout with $name speaks failureLabel', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await _arrive(
+        tester,
+        callout,
+        failureLabel: 'Services did not load',
+      );
+      _expectExactly(heard, 'Services did not load');
+      expect(tester.takeException(), isNull);
+      handle.dispose();
+    });
+
+    testWidgets('a callout with $name and no failureLabel reports the '
+        'error', (tester) async {
+      await tester.pumpWidget(_app(failure: callout));
+      expect(
+        '${tester.takeException()}',
+        contains(
+          "CloudyCallout failure's title and body; this CloudyCallout has "
+          'neither.',
+        ),
+      );
+    });
+  }
+
+  for (final (name, failure) in <(String, Widget)>[
+    ('a non-callout', const Text(_body)),
+    ('a text-less callout', const CloudyCallout(body: '')),
+  ]) {
+    testWidgets('$name failure with a blank failureLabel reports the error', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(failure: failure, failureLabel: ' \n'));
+      expect(
+        '${tester.takeException()}',
+        contains('CloudyDataTable: this failure has no failureLabel.'),
+      );
+    });
+  }
+
+  testWidgets('a padded failureLabel speaks trimmed', (tester) async {
+    final handle = tester.ensureSemantics();
+    final heard = await _arrive(
+      tester,
+      const Text(_body),
+      failureLabel: '  Services did not load ',
+    );
+    _expectExactly(heard, 'Services did not load');
+    handle.dispose();
+  });
+
+  group("a spinner in the failure: one post with the failure's alert, its "
+      'own posts after', () {
+    CloudyCallout failing(String body, {String? spinner}) => CloudyCallout(
+      variant: CloudyCalloutVariant.danger,
+      body: body,
+      icon: spinner == null ? null : CloudySpinner(semanticLabel: spinner),
+    );
+
+    void expectHeard(Announcements heard, List<String> labels) {
+      expect(heard.ios, labels);
+      expect(heard.android, labels);
+    }
+
+    testWidgets('swapped in after the failure arrived, it posts its label '
+        'once', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await _arrive(tester, failing(_body));
+      await heard.show(_app(failure: failing(_body, spinner: 'Retrying')));
+      expectHeard(heard, [_body, 'Retrying']);
+      handle.dispose();
+    });
+
+    testWidgets('relabelled after the failure arrived, it posts the new '
+        'label once', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await _arrive(tester, failing(_body, spinner: 'Retrying'));
+      await heard.show(
+        _app(failure: failing(_body, spinner: 'Retrying, attempt 2')),
+      );
+      expectHeard(heard, [_body, 'Retrying, attempt 2']);
+      handle.dispose();
+    });
+
+    testWidgets('a new failure after a cleared one posts once again', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final heard = await _arrive(tester, failing(_body, spinner: 'Retrying'));
+      await heard.show(_app());
+      await heard.show(_app(failure: failing(_body, spinner: 'Retrying')));
+      expectHeard(heard, [_body, _body]);
+      handle.dispose();
+    });
+
+    testWidgets('a new failure replacing a standing one, its spinner '
+        'relabelled with it, posts the new alert, then the spinner its own '
+        'label', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await _arrive(tester, failing(_body, spinner: 'Retrying'));
+      await heard.show(
+        _app(failure: failing('Still down', spinner: 'Retrying, attempt 2')),
+      );
+      expectHeard(heard, [_body, 'Still down', 'Retrying, attempt 2']);
+      handle.dispose();
+    });
   });
 }
 

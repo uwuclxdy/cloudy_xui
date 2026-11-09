@@ -194,6 +194,67 @@ void main() {
     handle.dispose();
   });
 
+  for (final (name, host) in <(String, Widget Function(Widget))>[
+    ('a tappable card', (c) => CloudyCard(onTap: () {}, child: c)),
+    ('a Semantics container', (c) => Semantics(container: true, child: c)),
+  ]) {
+    testWidgets('a labelled spinner in $name is a live region of its own, '
+        'never the host merged into one', (tester) async {
+      // A flag merged up turns the host's whole node into the live region,
+      // which then speaks the host's text with the spinner's.
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          host(
+            const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Results'),
+                CloudySpinner(semanticLabel: 'Retrying'),
+              ],
+            ),
+          ),
+          reduce: true,
+        ),
+      );
+      final live = find.semantics
+          .byFlag(ui.SemanticsFlag.isLiveRegion)
+          .evaluate()
+          .map((n) => n.label);
+      expect(live, ['Retrying']);
+      final hostNode = find.semantics.byLabel('Results').evaluate().single;
+      expect(hostNode.flagsCollection.isLiveRegion, isFalse);
+      handle.dispose();
+    });
+  }
+
+  testWidgets('a blank label is no label, and a padded one speaks trimmed', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    for (final blank in ['  ', '']) {
+      await tester.pumpWidget(
+        _app(CloudySpinner(semanticLabel: blank), reduce: true),
+      );
+      expect(
+        find.semantics.byFlag(ui.SemanticsFlag.isLiveRegion).evaluate(),
+        isEmpty,
+        reason: '"$blank"',
+      );
+    }
+    await tester.pumpWidget(
+      _app(const CloudySpinner(semanticLabel: ' Retrying\n'), reduce: true),
+    );
+    expect(
+      find.semantics
+          .byFlag(ui.SemanticsFlag.isLiveRegion)
+          .evaluate()
+          .map((n) => n.label),
+      ['Retrying'],
+    );
+    handle.dispose();
+  });
+
   testWidgets('an unlabelled spinner adds no semantics node', (tester) async {
     await tester.pumpWidget(_app(const CloudySpinner(), reduce: true));
     expect(

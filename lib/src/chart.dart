@@ -1060,13 +1060,18 @@ class _CloudyChartState extends State<CloudyChart>
           fit: StackFit.expand,
           children: [
             plot,
-            // The live region the readout writes each reading into.
-            Semantics(
-              key: const ValueKey('cloudyChartLive'),
-              liveRegion: true,
-              label: _active == null ? '' : _reading(_active!),
-              child: const SizedBox.shrink(),
-            ),
+            // Each reading posts as a live region of its own, present only
+            // while there is one: merged up, the flag would make the plot's
+            // node live, and iOS speaks a live region new to the tree
+            // whatever its label, so a resting region would post at mount.
+            if (_active case final active?)
+              Semantics(
+                key: const ValueKey('cloudyChartLive'),
+                container: true,
+                liveRegion: true,
+                label: _reading(active),
+                child: const SizedBox.shrink(),
+              ),
             if (focused)
               Positioned.fill(
                 child: IgnorePointer(

@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/content_inset.dart';
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/table_announce.dart';
 
 Widget _app(
   Widget child, {
@@ -1236,6 +1237,109 @@ void main() {
         handle.dispose();
       });
     }
+
+    /// Shows [notice] after a page without it and returns what was heard.
+    Future<Announcements> arrive(
+      WidgetTester tester,
+      CloudyCallout notice,
+    ) async {
+      await tester.pumpWidget(_app(const SizedBox.shrink()));
+      final heard = Announcements(tester, holder: find.byType(MaterialApp));
+      await heard.show(_app(notice));
+      return heard;
+    }
+
+    testWidgets('a page notice with a labelled spinner in its icon slot '
+        'announces once, the spinner still read on a walk', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(
+        tester,
+        const CloudyCallout(
+          title: 'Sync',
+          body: 'Reconnecting',
+          icon: CloudySpinner(semanticLabel: 'Retrying'),
+          pageNotice: true,
+        ),
+      );
+      expect(heard.ios, ['Sync\nReconnecting']);
+      expect(heard.android, ['Sync\nReconnecting']);
+      final walk = [
+        for (final n in tester.semantics.simulatedAccessibilityTraversal())
+          n.getSemanticsData().label,
+      ];
+      expect(walk, contains('Retrying'));
+      handle.dispose();
+    });
+
+    testWidgets('a page notice speaks its title and body trimmed, a blank '
+        'part not at all', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(
+        tester,
+        const CloudyCallout(title: '  Sync ', body: ' \n', pageNotice: true),
+      );
+      expect(heard.ios, ['Sync']);
+      expect(heard.android, ['Sync']);
+      handle.dispose();
+    });
+
+    // The notice is one post on arrival, a spinner in it included; a spinner
+    // change after that posts on its own.
+    CloudyCallout notice({String body = 'Reconnecting', String? spinner}) =>
+        CloudyCallout(
+          title: 'Sync',
+          body: body,
+          icon: spinner == null ? null : CloudySpinner(semanticLabel: spinner),
+          pageNotice: true,
+        );
+
+    void expectHeard(Announcements heard, List<String> labels) {
+      expect(heard.ios, labels);
+      expect(heard.android, labels);
+    }
+
+    testWidgets('a spinner swapped into a standing page notice posts its '
+        'label once', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(tester, notice());
+      await heard.show(_app(notice(spinner: 'Retrying')));
+      expectHeard(heard, ['Sync\nReconnecting', 'Retrying']);
+      handle.dispose();
+    });
+
+    testWidgets("a page notice's spinner relabelled after the notice arrived "
+        'posts the new label once', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(tester, notice(spinner: 'Retrying'));
+      await heard.show(_app(notice(spinner: 'Retrying, attempt 2')));
+      expectHeard(heard, ['Sync\nReconnecting', 'Retrying, attempt 2']);
+      handle.dispose();
+    });
+
+    testWidgets('a page notice shown again with its spinner posts once '
+        'again', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(tester, notice(spinner: 'Retrying'));
+      await heard.show(_app(const SizedBox.shrink()));
+      await heard.show(_app(notice(spinner: 'Retrying')));
+      expectHeard(heard, ['Sync\nReconnecting', 'Sync\nReconnecting']);
+      handle.dispose();
+    });
+
+    testWidgets('a page notice whose text changes with its spinner posts '
+        'the new text, then the spinner its own label', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heard = await arrive(tester, notice(spinner: 'Retrying'));
+      await heard.show(
+        _app(notice(body: 'Still offline', spinner: 'Retrying, attempt 2')),
+      );
+      expectHeard(heard, [
+        'Sync\nReconnecting',
+        'Sync\nStill offline',
+        'Retrying, attempt 2',
+      ]);
+      handle.dispose();
+    });
   });
 
   testWidgets('a bleed form in a loose parent spans it and centres the '

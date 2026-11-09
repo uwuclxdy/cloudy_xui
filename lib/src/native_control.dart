@@ -735,11 +735,15 @@ final class CloudyNativeProgress extends CloudyNativeKind<Never> {
 final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
   /// Constructs the spinner's data.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyNativeSpinner({this.label, this.tint});
+  const CloudyNativeSpinner({this.label, this.live = true, this.tint});
 
   /// What VoiceOver announces, politely, as the drawn ring does; null
   /// leaves the spinner decorative, with no node.
   final String? label;
+
+  /// Whether the node posts [label] as a live region; false keeps it
+  /// readable only, where an announcement owner's region speaks for it.
+  final bool live;
 
   @override
   final Color? tint;
@@ -762,7 +766,7 @@ final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
     required bool? expanded,
   }) => switch (label) {
     final String label => SemanticsProperties(
-      liveRegion: true,
+      liveRegion: live,
       label: label,
       hint: hint,
     ),

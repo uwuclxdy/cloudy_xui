@@ -57,33 +57,38 @@ class CloudySpinner extends StatelessWidget {
   /// What the spinner announces, politely, as the web's `role="status"`
   /// wrapper does; on iOS 26+ with Liquid Glass Apple's spinner's own
   /// Flutter node announces it. Null leaves it decorative on every platform
-  /// (inside a button that already carries the label). Inside a
-  /// `CloudyDataTable` failure the label stays readable and announces
-  /// nothing: the table's alert is the one announcement.
+  /// (inside a button that already carries the label), as a blank one does;
+  /// a padded one is read trimmed. Inside a `CloudyDataTable` failure or a
+  /// page-notice `CloudyCallout` a label built in the frame the failure or
+  /// the notice arrives stays readable and posts nothing, the arrival being
+  /// one post; one built or relabelled a frame or more later posts its own.
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    // Under an owner's region (a data table's failure) the label stays
-    // readable and posts nothing: the owner's region is the one announcement.
-    final announces = !CloudyAnnouncementOwner.owns(context);
-    final ring = _Ring(spinner: this, announces: announces);
-    if (variant == CloudySpinnerVariant.button) return ring;
-    final label = semanticLabel;
-    return CloudyNativeSwitchover(
-      // Apple's spinner's own Flutter node announces its label; none without
-      // one.
-      builder: (context, {required native}) {
-        if (!native) return ring;
-        final apple = CloudyNativeControl<Never>(
-          kind: CloudyNativeSpinner(
-            label: announces ? label : null,
-            tint: color ?? _appleTint(context),
-          ),
-          onChanged: null,
+    final label = switch (semanticLabel?.trim()) {
+      final String l when l.isNotEmpty => l,
+      _ => null,
+    };
+    return _Voice(
+      label: label,
+      builder: (context, {required live}) {
+        final ring = _Ring(spinner: this, label: label, announces: live);
+        if (variant == CloudySpinnerVariant.button) return ring;
+        return CloudyNativeSwitchover(
+          // Apple's spinner's own Flutter node carries its label; none
+          // without one.
+          builder: (context, {required native}) => native
+              ? CloudyNativeControl<Never>(
+                  kind: CloudyNativeSpinner(
+                    label: label,
+                    live: live,
+                    tint: color ?? _appleTint(context),
+                  ),
+                  onChanged: null,
+                )
+              : ring,
         );
-        if (announces || label == null) return apple;
-        return Semantics(container: true, label: label, child: apple);
       },
     );
   }
@@ -100,6 +105,48 @@ class CloudySpinner extends StatelessWidget {
   }
 }
 
+/// Whether a labelled spinner posts its label itself. Outside an announcement
+/// owner it always does. Under one, a label shown in the owner's first
+/// frame, the one its region arrives in, posts with that region instead, so
+/// the arrival is one post; a label shown or changed in any later frame
+/// posts on its own.
+class _Voice extends StatefulWidget {
+  /// Constructs the voice for [label].
+  // ignore: unnecessary_type_name_in_constructor
+  const _Voice({required this.label, required this.builder});
+
+  final String? label;
+  final Widget Function(BuildContext context, {required bool live}) builder;
+
+  @override
+  State<_Voice> createState() => _VoiceState();
+}
+
+class _VoiceState extends State<_Voice> {
+  /// Whether the label now shown arrived with the owner's region.
+  late bool _arrivedWithOwner;
+
+  @override
+  void initState() {
+    super.initState();
+    _arrivedWithOwner = CloudyAnnouncementOwner.arriving(context);
+  }
+
+  @override
+  void didUpdateWidget(_Voice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.label != oldWidget.label) {
+      _arrivedWithOwner = CloudyAnnouncementOwner.arriving(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    live: !CloudyAnnouncementOwner.owns(context) || !_arrivedWithOwner,
+  );
+}
+
 /// The web's `spin 0.6s linear infinite`. The web writes this as a keyframe
 /// literal, not a token, so it has no `CloudyMotion` entry.
 const Duration _spinPeriod = Duration(milliseconds: 600);
@@ -108,9 +155,16 @@ const Duration _spinPeriod = Duration(milliseconds: 600);
 class _Ring extends StatefulWidget {
   /// Constructs the ring [spinner] draws.
   // ignore: unnecessary_type_name_in_constructor
-  const _Ring({required this.spinner, required this.announces});
+  const _Ring({
+    required this.spinner,
+    required this.label,
+    required this.announces,
+  });
 
   final CloudySpinner spinner;
+
+  /// The trimmed, non-blank label; null leaves the ring decorative.
+  final String? label;
 
   /// Whether a labelled ring is a live region of its own.
   final bool announces;
@@ -170,9 +224,17 @@ class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
         painter: CloudyRingPainter(spinner.color ?? rest),
       ),
     );
-    final label = spinner.semanticLabel;
+    final label = widget.label;
     if (label == null) return ring;
-    return Semantics(liveRegion: widget.announces, label: label, child: ring);
+    // A boundary, so the live flag stays off a host's node that holds other
+    // text (a tappable card). An anchor that merges its whole subtree into
+    // one node (a tooltip) still takes the flag into that node.
+    return Semantics(
+      container: true,
+      liveRegion: widget.announces,
+      label: label,
+      child: ring,
+    );
   }
 }
 

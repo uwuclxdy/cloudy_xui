@@ -780,6 +780,46 @@ void main() {
       );
     });
 
+    testWidgets('only a reading is a live region: none at rest or after the '
+        'pointer leaves', (tester) async {
+      // iOS speaks a live region new to the tree, or one whose label
+      // changed, whatever the label: a flag merged up into the plot's node
+      // makes that node live, which posts the chart's name at mount, and a
+      // region emptied as the pointer leaves posts again.
+      final handle = tester.ensureSemantics();
+      List<String> live() {
+        final out = <String>[];
+        void walk(SemanticsNode n) {
+          if (n.flagsCollection.isLiveRegion) {
+            out.add(n.getSemanticsData().label);
+          }
+          n.visitChildren((c) {
+            walk(c);
+            return true;
+          });
+        }
+
+        var root = tester.getSemantics(find.byType(CloudyChart));
+        while (root.parent != null) {
+          root = root.parent!;
+        }
+        walk(root);
+        return out;
+      }
+
+      await tester.pumpWidget(
+        _app(chartLineSample(), platform: TargetPlatform.macOS),
+      );
+      await tester.pump(_far);
+      expect(live(), isEmpty);
+      final mouse = await _hover(tester, 0.5);
+      expect(live(), ['Mar 06: requests 26.0, errors 9.0']);
+      await mouse.moveTo(tester.getRect(_plot).topLeft - const Offset(40, 40));
+      await tester.pump(_far);
+      expect(live(), isEmpty);
+      handle.dispose();
+    });
+
     testWidgets('an off series leaves the plate and the reading', (
       tester,
     ) async {

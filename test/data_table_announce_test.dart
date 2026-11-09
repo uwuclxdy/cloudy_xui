@@ -116,6 +116,58 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a blank loadingLabel announces nothing and reports an error '
+      'naming it, once until resolved; a padded one speaks trimmed', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    Widget table(String label, {bool loading = true}) => _app(
+      CloudyDataTable(
+        columns: _columns,
+        rows: _rows(),
+        loading: loading,
+        loadingLabel: label,
+      ),
+    );
+    for (final blank in ['  ', '']) {
+      // Resolved between the two: loading stops.
+      await tester.pumpWidget(table(blank, loading: false));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(table(blank));
+      final error = '${tester.takeException()}';
+      expect(
+        error,
+        contains('CloudyDataTable: loadingLabel is blank.'),
+        reason: '"$blank"',
+      );
+      expect(
+        error,
+        contains(
+          'The table announces its loading state as a status that '
+          'loadingLabel names; a blank one names nothing, so the table '
+          'seats no status while it loads.',
+        ),
+      );
+      expect(
+        error,
+        contains(
+          'Pass loadingLabel, the text the loading status speaks, or leave '
+          "it out for the default 'Loading'.",
+        ),
+      );
+      expect(_live(tester), isEmpty, reason: '"$blank"');
+      await tester.pumpWidget(table(blank));
+      expect(tester.takeException(), isNull, reason: 'reported once');
+    }
+    await tester.pumpWidget(table(' Fetching services\n'));
+    expect(tester.takeException(), isNull);
+    expect(_live(tester), [('Fetching services', SemanticsRole.status)]);
+    // A label clears it, and a later blank one reports again.
+    await tester.pumpWidget(table(''));
+    expect('${tester.takeException()}', contains('loadingLabel is blank'));
+    handle.dispose();
+  });
+
   testWidgets('a failure announces as an alert and beats loading', (
     tester,
   ) async {

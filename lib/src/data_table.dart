@@ -190,12 +190,14 @@ class CloudyTableRow {
 /// The table announces its load states to a screen reader itself, once per
 /// change: [loading] posts a status named [loadingLabel] over the whole
 /// table, read ahead of its header, and [failure] posts as an alert speaking
-/// a `CloudyCallout` failure's own non-empty title and body, else
+/// a `CloudyCallout` failure's own non-blank title and body, else
 /// [failureLabel]. Pass the failure as a danger `CloudyCallout`, as above;
 /// any other widget, or a callout with neither text, passes [failureLabel],
 /// and one without it reports an error in a debug build.
-/// Under the alert a `pageNotice` callout and a labelled `CloudySpinner`
-/// keep their text but post nothing of their own.
+/// Under the alert a `pageNotice` callout, and a labelled `CloudySpinner`
+/// built in the frame the failure arrives, keep their text but post nothing
+/// of their own; a spinner built or relabelled a frame or more later posts
+/// its own label.
 class CloudyDataTable extends StatefulWidget {
   /// Constructs a [CloudyDataTable].
   // ignore: unnecessary_type_name_in_constructor
@@ -250,29 +252,34 @@ class CloudyDataTable extends StatefulWidget {
   /// How many skeleton rows [loading] draws, 5 by default; never negative.
   final int loadingRows;
 
-  /// The status a screen reader announces while [loading] stands; never
-  /// drawn.
+  /// The status a screen reader announces while [loading] stands, trimmed; a
+  /// blank one announces nothing and reports an error in a debug build.
+  /// Never drawn.
   final String loadingLabel;
 
   /// Seated under the header in place of the rows, over [loading] and [empty]:
   /// a danger `CloudyCallout`, which the table announces as an alert.
+  /// A labelled `CloudySpinner` in it built in the frame the failure arrives
+  /// (the first after none) posts nothing of its own; one the app adds or
+  /// relabels a frame or more later, as with a new failure replacing this
+  /// one, posts its own label after the alert.
   /// It takes the wrap's width and no scroll, so it stays in view at any
   /// offset while the header scrolls above it, and the scroll-edge fade never
   /// reaches its edges.
   final Widget? failure;
 
   /// What the alert speaks for a [failure] that is not a `CloudyCallout`, or
-  /// a `CloudyCallout` whose title and body are both empty or absent; such a
+  /// a `CloudyCallout` whose title and body are both blank or absent; such a
   /// failure needs it, since the table cannot read text another widget keeps
-  /// to its own semantics node, and one without it (null or empty) reports
-  /// an error in a debug build. A reader walking the table still meets a
-  /// non-callout failure's own text after the label: the table cannot hide
-  /// another widget's text without hiding its controls.
+  /// to its own semantics node, and one without it (null or blank) reports
+  /// an error in a debug build. The alert speaks it trimmed. A reader walking
+  /// the table still meets a non-callout failure's own text after the label:
+  /// the table cannot hide another widget's text without hiding its controls.
   ///
-  /// A `CloudyCallout` failure with a title or a body ignores it, empty or
-  /// not: the alert
-  /// always speaks the callout's non-empty title and body, a newline between
-  /// them, once, and the callout keeps that text out of the walk.
+  /// A `CloudyCallout` failure with a non-blank title or body ignores it,
+  /// blank or not: the alert always speaks the callout's non-blank title and
+  /// body, each trimmed, a newline between them, once, and the callout keeps
+  /// that text out of the walk.
   final String? failureLabel;
 
   /// A value whose change fades the rows in, 40ms apart: `(sort, pageIndex)`,
@@ -673,14 +680,44 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     // header's label stays theirs, and a touch on the skeleton rows or on
     // header space beside a sort control, before it or past it, reads the
     // status, which names the whole table while it loads.
+    final loadingLabel = widget.loadingLabel.trim();
+    final loadingShown = failure == null && widget.loading;
+    assert(() {
+      if (!loadingShown || loadingLabel.isNotEmpty) {
+        _loadingRefused = false;
+      } else if (!_loadingRefused) {
+        // Reported once until resolved, and reported rather than thrown, as
+        // the failure label is.
+        _loadingRefused = true;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: FlutterError.fromParts([
+              ErrorSummary('CloudyDataTable: loadingLabel is blank.'),
+              ErrorDescription(
+                'The table announces its loading state as a status that '
+                'loadingLabel names; a blank one names nothing, so the table '
+                'seats no status while it loads.',
+              ),
+              ErrorHint(
+                'Pass loadingLabel, the text the loading status speaks, or '
+                "leave it out for the default 'Loading'.",
+              ),
+            ]),
+            stack: StackTrace.current,
+            library: 'cloudy_xui',
+          ),
+        );
+      }
+      return true;
+    }(), 'checks the loading label in debug builds only');
     return Stack(
       fit: StackFit.passthrough,
       children: [
         Positioned.fill(
-          child: failure == null && widget.loading
+          child: loadingShown && loadingLabel.isNotEmpty
               ? _LoadAnnouncement(
                   role: SemanticsRole.status,
-                  label: widget.loadingLabel,
+                  label: loadingLabel,
                   child: const SizedBox.expand(
                     key: ValueKey('cloudyTableLoadStatus'),
                   ),
@@ -691,6 +728,10 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       ],
     );
   }
+
+  /// Whether the blank loading label now shown was reported, so it reports
+  /// once until a label replaces it or loading stops.
+  bool _loadingRefused = false;
 
   /// Whether the unlabelled failure now seated was reported, so it reports
   /// once until a label or a callout replaces it.
@@ -704,16 +745,16 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   /// table meets the callout's text once.
   Widget _failureSeat(Widget failure) {
     final callout = failure is CloudyCallout ? failure : null;
-    // A callout's non-empty title and body; a callout with neither counts as
-    // text-less, as any other widget does.
+    // A callout's title and body, each trimmed and dropped when blank; a
+    // callout with neither counts as text-less, as any other widget does.
     final own = callout == null
         ? ''
         : [
             callout.title ?? '',
             callout.body,
-          ].where((s) => s.isNotEmpty).join('\n');
-    // An empty label is a missing one, as an empty callout is text-less.
-    final label = widget.failureLabel;
+          ].map((s) => s.trim()).where((s) => s.isNotEmpty).join('\n');
+    // A blank label is a missing one, as a blank callout is text-less.
+    final label = widget.failureLabel?.trim();
     final spoken = own.isNotEmpty
         ? own
         : (label == null || label.isEmpty ? null : label);

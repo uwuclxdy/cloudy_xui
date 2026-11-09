@@ -78,13 +78,19 @@ const Map<CloudyCalloutVariant, CloudyIcons> _glyphs = {
 };
 
 /// Marks a subtree whose announcement an ancestor owns, as the data table
-/// does for its failure seat: a [CloudyCallout.pageNotice] callout and a
-/// labelled `CloudySpinner` under it drop their live regions, so the
-/// ancestor's region is the one a screen reader hears, once. Internal.
-class CloudyAnnouncementOwner extends InheritedWidget {
+/// does for its failure seat and a [CloudyCallout.pageNotice] callout for its
+/// own content: a page-notice callout under it drops its live region, and a
+/// labelled `CloudySpinner` built in the owner's first frame, the frame its
+/// region arrives in, posts nothing of its own, so that arrival is one post.
+/// A spinner the app adds or relabels in any later frame posts its own
+/// label, a frame after the arrival included. Internal.
+class CloudyAnnouncementOwner extends StatefulWidget {
   /// Constructs the marker.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyAnnouncementOwner({required super.child, super.key, this.speaks});
+  const CloudyAnnouncementOwner({required this.child, super.key, this.speaks});
+
+  /// The subtree the owner's region speaks for.
+  final Widget child;
 
   /// The callout whose title and body the owner's region speaks itself: that
   /// callout keeps them out of the semantics tree, so a reader meets them
@@ -93,14 +99,63 @@ class CloudyAnnouncementOwner extends InheritedWidget {
 
   /// The nearest owner above [context], or null.
   static CloudyAnnouncementOwner? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<CloudyAnnouncementOwner>();
+      context.dependOnInheritedWidgetOfExactType<_OwnerScope>()?.owner;
 
   /// Whether an ancestor of [context] owns the announcement.
   static bool owns(BuildContext context) => maybeOf(context) != null;
 
+  /// Whether the owner above [context] is in its first frame, the frame its
+  /// region arrives in: what a descendant shows in it posts with it.
+  /// Registers no dependency, so a `State` may read it outside `build`.
+  static bool arriving(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OwnerScope>()?.arrival.arriving ??
+      false;
+
   @override
-  bool updateShouldNotify(CloudyAnnouncementOwner oldWidget) =>
-      !identical(oldWidget.speaks, speaks);
+  State<CloudyAnnouncementOwner> createState() =>
+      _CloudyAnnouncementOwnerState();
+}
+
+/// Whether the owner is in its first frame.
+final class _Arrival {
+  bool arriving = false;
+}
+
+class _CloudyAnnouncementOwnerState extends State<CloudyAnnouncementOwner> {
+  final _Arrival _arrival = _Arrival();
+
+  // The arrival is the owner's first frame only: descendants build after the
+  // owner within it, and that frame's end closes it. A change of the region's
+  // text later is no arrival, so a spinner changing with it posts its own.
+  @override
+  void initState() {
+    super.initState();
+    _arrival.arriving = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _arrival.arriving = false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _OwnerScope(owner: widget, arrival: _arrival, child: widget.child);
+}
+
+class _OwnerScope extends InheritedWidget {
+  /// Constructs the scope.
+  // ignore: unnecessary_type_name_in_constructor
+  const _OwnerScope({
+    required this.owner,
+    required this.arrival,
+    required super.child,
+  });
+
+  final CloudyAnnouncementOwner owner;
+  final _Arrival arrival;
+
+  @override
+  bool updateShouldNotify(_OwnerScope oldWidget) =>
+      !identical(oldWidget.owner.speaks, owner.speaks);
 }
 
 /// One widget for the callout family and the page-level notice.
@@ -142,10 +197,11 @@ class CloudyCallout extends StatefulWidget {
          'CloudyCallout: a dismissible callout names its dismiss control',
        );
 
-  /// The title line, above [body]. Null draws the body alone.
+  /// The title line, above [body]. Null draws the body alone. A screen reader
+  /// reads it trimmed, and a blank one not at all.
   final String? title;
 
-  /// The body line, wraps anywhere.
+  /// The body line, wraps anywhere; read trimmed, a blank one not at all.
   final String body;
 
   /// The tone: the ground, the glyph and its colour.
@@ -161,7 +217,10 @@ class CloudyCallout extends StatefulWidget {
   final String? dismissLabel;
 
   /// Replaces the variant's glyph in the icon slot: a running operation puts
-  /// a spinner there. Null draws the variant's sprite glyph.
+  /// a spinner there. Null draws the variant's sprite glyph. In a
+  /// [pageNotice] or a `CloudyDataTable` failure, a labelled spinner built in
+  /// the frame the notice or failure arrives posts nothing of its own; one
+  /// the app adds or relabels a frame or more later posts its own label.
   final Widget? icon;
 
   /// The full-bleed form (`.callout-bleed`), for a notice placed outside the
@@ -173,10 +232,13 @@ class CloudyCallout extends StatefulWidget {
   /// it is and stays, and a condition the whole page is under, one per page
   /// at the top, that stays until it is dismissed or resolved. True makes it
   /// that condition: a status (an alert on [CloudyCalloutVariant.danger])
-  /// over a live region, so a screen reader announces it when it arrives.
-  /// False, the default, announces nothing of its own. As a
-  /// `CloudyDataTable` failure, or anywhere inside one, the table's alert
-  /// announces it, and true adds nothing.
+  /// over a live region, so a screen reader announces it when it arrives,
+  /// once: a labelled spinner in [icon] built in the notice's first frame
+  /// stays readable and posts nothing of its own, and one the app adds or
+  /// relabels a frame or more later posts its own label, even in a frame that
+  /// also changes the notice's text. False, the default, announces nothing
+  /// of its own. As a `CloudyDataTable` failure, or anywhere inside one, the
+  /// table's alert announces it, and true adds nothing.
   final bool pageNotice;
 
   @override
@@ -207,26 +269,37 @@ class _CloudyCalloutState extends State<CloudyCallout> {
     final reduce = cloudyReduceMotion(context);
     final title = widget.title;
     final owner = CloudyAnnouncementOwner.maybeOf(context);
+    final spokenTitle = title?.trim() ?? '';
+    final spokenBody = widget.body.trim();
+    // Each line is read trimmed, and a blank one not at all.
     final text = Column(
       key: const ValueKey('cloudyCalloutText'),
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (title != null) ...[
-          Text(
-            title,
-            style: CloudyType.base.copyWith(
-              fontWeight: CloudyType.w500,
-              height: 1.3,
-              color: p.text,
+          ExcludeSemantics(
+            excluding: spokenTitle.isEmpty,
+            child: Text(
+              title,
+              semanticsLabel: spokenTitle,
+              style: CloudyType.base.copyWith(
+                fontWeight: CloudyType.w500,
+                height: 1.3,
+                color: p.text,
+              ),
             ),
           ),
           const SizedBox(height: 2),
         ],
-        Text(
-          widget.body,
-          key: const ValueKey('cloudyCalloutBodyText'),
-          style: CloudyType.sm.copyWith(color: p.text2),
+        ExcludeSemantics(
+          excluding: spokenBody.isEmpty,
+          child: Text(
+            widget.body,
+            key: const ValueKey('cloudyCalloutBodyText'),
+            semanticsLabel: spokenBody,
+            style: CloudyType.sm.copyWith(color: p.text2),
+          ),
         ),
       ],
     );
@@ -342,13 +415,19 @@ class _CloudyCalloutState extends State<CloudyCallout> {
     if (!widget.pageNotice || owner != null) return exit;
     // The framework rejects a role and a live region on one node, and only
     // the live region announces on iOS and Android, so the role node wraps
-    // the live one.
+    // the live one. The notice owns what sits in it, so its arrival is one
+    // post: a labelled spinner built in its first frame keeps its label and
+    // posts nothing, and posts its own once built or relabelled later.
     return Semantics(
       container: true,
       role: widget.variant == CloudyCalloutVariant.danger
           ? SemanticsRole.alert
           : SemanticsRole.status,
-      child: Semantics(container: true, liveRegion: true, child: exit),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: CloudyAnnouncementOwner(child: exit),
+      ),
     );
   }
 }

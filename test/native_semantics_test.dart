@@ -519,6 +519,33 @@ void main() {
   );
 
   testWidgets(
+    "Apple's spinner: a blank label is no label, and a padded one speaks "
+    'trimmed',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final native = _native(tester);
+      List<String> live() => [
+        for (final n
+            in find.semantics.byFlag(SemanticsFlag.isLiveRegion).evaluate())
+          n.label,
+      ];
+      for (final blank in ['  ', '']) {
+        await tester.pumpWidget(_app(CloudySpinner(semanticLabel: blank)));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(live(), isEmpty, reason: '"$blank"');
+      }
+      await tester.pumpWidget(
+        _app(const CloudySpinner(semanticLabel: ' Retrying\n')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(live(), ['Retrying']);
+      expect(_views(native), isNotEmpty);
+      semantics.dispose();
+    },
+    variant: _iOS,
+  );
+
+  testWidgets(
     "Apple's spinner and progress bar: a node each carrying the label, the "
     "spinner's polite announcement and the bar's percent",
     (tester) async {
