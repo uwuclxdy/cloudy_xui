@@ -481,9 +481,10 @@ final class CloudyNativeSegmented extends CloudyNativeKind<int> {
     required this.segments,
     required this.value,
     required this.enabled,
+    required this.rtl,
   });
 
-  /// The segment titles, left to right.
+  /// The segment titles, in reading order.
   final List<String> segments;
 
   /// The index of the selected segment.
@@ -491,6 +492,11 @@ final class CloudyNativeSegmented extends CloudyNativeKind<int> {
 
   /// Whether the user can pick a segment.
   final bool enabled;
+
+  /// Whether the segments run from the right: the `Directionality` around
+  /// the control, which native cannot read off the Flutter tree. It moves no
+  /// segment's width, so it is no [sizeKey].
+  final bool rtl;
 
   @override
   String get name => 'segmented';
@@ -500,6 +506,7 @@ final class CloudyNativeSegmented extends CloudyNativeKind<int> {
     'segments': segments,
     'value': value,
     'enabled': enabled,
+    'rtl': rtl,
   };
 
   @override

@@ -106,7 +106,7 @@ struct ControlSpec {
     case toggle(isOn: Bool)
     case slider(value: Double, min: Double, max: Double)
     case button(ButtonSpec)
-    case segmented(titles: [String], selected: Int)
+    case segmented(titles: [String], selected: Int, rtl: Bool)
     case select(SelectSpec, invalid: Bool)
     case progress(value: Double)
     case spinner
@@ -145,9 +145,9 @@ struct ControlSpec {
     case "segmented":
       guard
         let titles = map["segments"] as? [String], let selected = map["value"] as? Int,
-        titles.indices.contains(selected)
+        titles.indices.contains(selected), let rtl = map["rtl"] as? Bool
       else { return nil }
-      kind = .segmented(titles: titles, selected: selected)
+      kind = .segmented(titles: titles, selected: selected, rtl: rtl)
     case "select":
       guard let select = SelectSpec(map), let invalid = map["invalid"] as? Bool else { return nil }
       kind = .select(select, invalid: invalid)
@@ -310,18 +310,26 @@ func buttonMetrics() -> [String: Any] {
 /// and weights (13pt regular, the selected segment 13pt medium, read off a
 /// live control on iOS 27), which Apple keeps as the text size grows (its own
 /// control measured 174x31 for Day, Week, Month at both the large and the
-/// extra-extra-large text size on the iOS 27.0 simulator). Its segments run
-/// left to right in any layout direction, as the drawn control's do and as
-/// the keys Dart lays over them expect.
+/// extra-extra-large text size on the iOS 27.0 simulator). Which way its
+/// segments run is the text direction Dart sends (`setDirection`).
 func segmentedControl() -> UISegmentedControl {
   let segmented = UISegmentedControl()
   segmented.setTitleTextAttributes([.font: BarFonts.onest(13, weight: 400)], for: .normal)
   segmented.setTitleTextAttributes([.font: BarFonts.onest(13, weight: 500)], for: .selected)
-  segmented.semanticContentAttribute = .forceLeftToRight
   return segmented
 }
 
-/// Puts `titles` on `segmented`, left to right, unless it shows them already.
+/// Runs `segmented`'s segments from the right when `rtl`, else from the left,
+/// whatever the app's own layout direction: the keys Dart lays over them run
+/// in the same direction.
+func setDirection(_ segmented: UISegmentedControl, rtl: Bool) {
+  let wanted: UISemanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
+  guard segmented.semanticContentAttribute != wanted else { return }
+  segmented.semanticContentAttribute = wanted
+  segmented.setNeedsLayout()
+}
+
+/// Puts `titles` on `segmented`, in reading order, unless it shows them already.
 func setTitles(_ segmented: UISegmentedControl, _ titles: [String]) {
   guard (0..<segmented.numberOfSegments).map({ segmented.titleForSegment(at: $0) }) != titles
   else { return }
@@ -446,7 +454,7 @@ private let controlShape =
   "{kind: switch, value: bool | kind: slider, finite value, min < max"
   + " | kind: button, style: fill|primary|secondary|danger, size: small|medium|large,"
   + " title: string?, icon: PNG bytes?, loading: bool"
-  + " | kind: segmented, segments: [string], value: an index into them"
+  + " | kind: segmented, segments: [string], value: an index into them, rtl: bool"
   + " | kind: select, options: [string], optionsEnabled: [bool] as many,"
   + " value: an index into them, invalid: bool"
   + " | kind: progress, value: 0...1 | kind: spinner}"
@@ -762,7 +770,8 @@ final class ControlHost: NSObject, FlutterPlatformView {
           DispatchQueue.main.async { self?.reportSize() }
         }
       }
-    case (.segmented(let titles, let selected), let segmented as UISegmentedControl):
+    case (.segmented(let titles, let selected, let rtl), let segmented as UISegmentedControl):
+      setDirection(segmented, rtl: rtl)
       setTitles(segmented, titles)
       if segmented.selectedSegmentIndex != selected { segmented.selectedSegmentIndex = selected }
     case (.progress(let value), let bar as UIProgressView):

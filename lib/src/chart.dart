@@ -13,6 +13,7 @@ import 'dart:ui' as ui show FlutterView, SceneBuilder;
 
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/empty_state.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -1360,30 +1361,32 @@ class _ChartLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final line = variant == CloudyChartVariant.line;
-    return Wrap(
-      spacing: CloudySpace.s3,
-      runSpacing: CloudySpace.s3,
-      children: [
-        for (var i = 0; i < series.length; i++)
-          if (interactive)
-            _LegendToggle(
-              key: ValueKey('cloudyChartLegend.${series[i].name}'),
-              name: series[i].name,
-              color: p.chartSeries[i],
-              line: line,
-              on: !off.contains(i),
-              onPressed: () => onToggle(i),
-            )
-          else
-            _LegendItem(
-              key: ValueKey('cloudyChartLegend.${series[i].name}'),
-              name: series[i].name,
-              color: p.chartSeries[i],
-              line: line,
-              textColor: p.text3,
-              on: true,
-            ),
-      ],
+    return CloudyReadingOrder(
+      child: Wrap(
+        spacing: CloudySpace.s3,
+        runSpacing: CloudySpace.s3,
+        children: [
+          for (var i = 0; i < series.length; i++)
+            if (interactive)
+              _LegendToggle(
+                key: ValueKey('cloudyChartLegend.${series[i].name}'),
+                name: series[i].name,
+                color: p.chartSeries[i],
+                line: line,
+                on: !off.contains(i),
+                onPressed: () => onToggle(i),
+              )
+            else
+              _LegendItem(
+                key: ValueKey('cloudyChartLegend.${series[i].name}'),
+                name: series[i].name,
+                color: p.chartSeries[i],
+                line: line,
+                textColor: p.text3,
+                on: true,
+              ),
+        ],
+      ),
     );
   }
 }

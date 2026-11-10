@@ -216,22 +216,24 @@ class _CloudyTabBarState extends State<CloudyTabBar> {
     final track = Padding(
       padding: const EdgeInsets.all(_trackPad),
       child: CloudyControlFamily(
-        child: Row(
-          spacing: _trackGap,
-          children: [
-            for (var i = 0; i < widget.items.length; i++)
-              Expanded(
-                child: _Item(
-                  key: ValueKey('cloudyTabBarItem$i'),
-                  index: i,
-                  item: widget.items[i],
-                  selected: i == widget.selectedIndex,
-                  height: height,
-                  focusNode: _focusNodes[i],
-                  onPressed: () => _select(i),
+        child: CloudyReadingOrder(
+          child: Row(
+            spacing: _trackGap,
+            children: [
+              for (var i = 0; i < widget.items.length; i++)
+                Expanded(
+                  child: _Item(
+                    key: ValueKey('cloudyTabBarItem$i'),
+                    index: i,
+                    item: widget.items[i],
+                    selected: i == widget.selectedIndex,
+                    height: height,
+                    focusNode: _focusNodes[i],
+                    onPressed: () => _select(i),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

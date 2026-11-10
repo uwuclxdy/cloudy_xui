@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/button.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
 import 'package:cloudy_xui/src/menu.dart';
@@ -218,33 +219,35 @@ class _CloudyFilterBarState extends State<CloudyFilterBar> {
 
   @override
   Widget build(BuildContext context) {
-    return _FilterRow(
-      children: [
-        KeyedSubtree(
-          key: const ValueKey('cloudyFilterSearch'),
-          child: CloudyInput(
-            controller: widget.searchController,
-            onChanged: widget.onSearchChanged,
-            placeholder: widget.searchPlaceholder,
-            semanticLabel: widget.searchLabel,
-            leading: const CloudyIcon(CloudyIcons.search),
-          ),
-        ),
-        if (widget.options case final options?) _picker(options),
-        for (final s in _shown)
-          _AnimatedChip(
-            key: ValueKey(('cloudyFilterChip', s.filter.id)),
-            closing: s.closing,
-            onGone: () => _gone(s.filter.id),
-            child: CloudyTag(
-              s.filter.label,
-              variant: CloudyTagVariant.info,
-              dot: true,
-              onRemove: () => widget.onRemove(s.filter),
-              removeLabel: 'Remove ${s.filter.label} filter',
+    return CloudyReadingOrder(
+      child: _FilterRow(
+        children: [
+          KeyedSubtree(
+            key: const ValueKey('cloudyFilterSearch'),
+            child: CloudyInput(
+              controller: widget.searchController,
+              onChanged: widget.onSearchChanged,
+              placeholder: widget.searchPlaceholder,
+              semanticLabel: widget.searchLabel,
+              leading: const CloudyIcon(CloudyIcons.search),
             ),
           ),
-      ],
+          if (widget.options case final options?) _picker(options),
+          for (final s in _shown)
+            _AnimatedChip(
+              key: ValueKey(('cloudyFilterChip', s.filter.id)),
+              closing: s.closing,
+              onGone: () => _gone(s.filter.id),
+              child: CloudyTag(
+                s.filter.label,
+                variant: CloudyTagVariant.info,
+                dot: true,
+                onRemove: () => widget.onRemove(s.filter),
+                removeLabel: 'Remove ${s.filter.label} filter',
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

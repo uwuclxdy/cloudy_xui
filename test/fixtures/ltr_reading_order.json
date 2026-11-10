@@ -1,0 +1,162 @@
+{
+  "source": "e2ba62a: test/helpers/rtl_scenes.dart under left-to-right text, each scene's traversal labels",
+  "scenes": {
+    "tabs": [
+      "Overview",
+      "Activity 3",
+      "Settings"
+    ],
+    "segmented": [
+      "Day",
+      "Week",
+      "Month"
+    ],
+    "pager": [
+      "6-10 of 12 services",
+      "Previous page",
+      "Page 1",
+      "Page 2",
+      "Page 3",
+      "Next page"
+    ],
+    "labelled pager": [
+      "Pages",
+      "6-10 of 12 services",
+      "Previous page",
+      "Page 1",
+      "Page 2",
+      "Page 3",
+      "Next page"
+    ],
+    "filter bar": [
+      "Search services",
+      "env: prod",
+      "Remove env: prod filter",
+      "region: eu",
+      "Remove region: eu filter"
+    ],
+    "tab bar": [
+      "Home",
+      "Logs 2",
+      "Me"
+    ],
+    "callout with actions": [
+      "Card expires",
+      "Update it.",
+      "Update card",
+      "Dismiss"
+    ],
+    "callout with a close only": [
+      "Saved",
+      "All set.",
+      "Dismiss"
+    ],
+    "text-only callout": [
+      "Heads up",
+      "Read me."
+    ],
+    "page notice": [
+      "Card expires\nUpdate it.",
+      "Update card",
+      "Dismiss"
+    ],
+    "chart error": [
+      "No data\nThe feed failed.",
+      "Requests, thousands"
+    ],
+    "chart legend": [
+      "40.0",
+      "Requests served, seven days",
+      "20.0",
+      "Requests, thousands",
+      "0.0",
+      "Mar 03",
+      "Mar 04",
+      "Mar 05",
+      "Mar 06",
+      "Mar 07",
+      "Mar 08",
+      "Mar 09",
+      "Day",
+      "requests",
+      "errors"
+    ],
+    "chart key": [
+      "20.0",
+      "15.0",
+      "10.0",
+      "5.0",
+      "0.0",
+      "Rollouts per week, staged and direct",
+      "W1",
+      "W2",
+      "W3",
+      "W4",
+      "W5",
+      "W6",
+      "staged",
+      "direct"
+    ],
+    "tappable card holding a text-only callout": [
+      "Billing\nCard expires soon."
+    ],
+    "labelled container holding a text-only callout": [
+      "Notices\nHeads up\nRead me."
+    ],
+    "top bar": [
+      "Back",
+      "Deploys",
+      "Search",
+      "Filter",
+      "Save"
+    ],
+    "modal": [
+      "Delete it?",
+      "Body",
+      "Cancel",
+      "Delete"
+    ],
+    "data table": [
+      "Select all rows on this page",
+      "Service",
+      "P50",
+      "Select row",
+      "api",
+      "12"
+    ],
+    "data table failure": [
+      "Service",
+      "P50",
+      "Could not load\nTry again."
+    ],
+    "info table": [
+      "Region",
+      "eu-west-1",
+      "Owner",
+      "platform"
+    ],
+    "code block": [
+      "main.ts",
+      "ts",
+      "const a = 1;"
+    ],
+    "log view": [
+      "edge-1.log",
+      "tail",
+      "12:00 INFO start"
+    ],
+    "native segmented": [
+      "Day",
+      "Week",
+      "Month"
+    ],
+    "native pager": [
+      "6-10 of 12 services",
+      "Previous page",
+      "Page 1",
+      "Page 2",
+      "Page 3",
+      "Next page"
+    ]
+  }
+}

@@ -45,16 +45,17 @@ List<Rect> _keyRects(WidgetTester tester) => tester
     .toList();
 
 /// Each key sits over its own equal share of Apple's control, first to last
-/// from the left.
-void _keysOverView(WidgetTester tester) {
+/// from the left, or from the right when [rtl].
+void _keysOverView(WidgetTester tester, {bool rtl = false}) {
   final view = tester.getRect(find.byType(UiKitView));
   final keys = _keyRects(tester);
   expect(keys, hasLength(3));
   final share = view.width / 3;
   for (var i = 0; i < 3; i++) {
+    final left = rtl ? view.right - (i + 1) * share : view.left + i * share;
     expect(
       keys[i],
-      Rect.fromLTWH(view.left + i * share, view.top, share, view.height),
+      Rect.fromLTWH(left, view.top, share, view.height),
       reason: 'segment $i over $view',
     );
   }
@@ -110,21 +111,21 @@ void main() {
   }, variant: _iOS);
 
   testWidgets(
-    'right to left, the keys still run left to right over the segments, as '
-    'the drawn control lays out',
+    'right to left, the keys run from the right over the segments, as the '
+    'drawn control lays out',
     (tester) async {
       GlassNative(tester).install();
       await tester.pumpWidget(
         _app(Center(child: _segmented(_three)), direction: TextDirection.rtl),
       );
       await tester.pumpAndSettle();
-      _keysOverView(tester);
+      _keysOverView(tester, rtl: true);
     },
     variant: _iOS,
   );
 
   testWidgets(
-    'right to left in a wide slot, the control sits at its left edge, as the '
+    'right to left in a wide slot, the control sits at its right edge, as the '
     'drawn control does',
     (tester) async {
       GlassNative(tester).install();
@@ -142,8 +143,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.byType(UiKitView)).left,
-        tester.getRect(find.byKey(const ValueKey('slot'))).left,
+        tester.getRect(find.byType(UiKitView)).right,
+        tester.getRect(find.byKey(const ValueKey('slot'))).right,
       );
     },
     variant: _iOS,

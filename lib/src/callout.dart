@@ -20,6 +20,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/close.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -412,12 +413,24 @@ class _CloudyCalloutState extends State<CloudyCallout> {
       ),
       child: callout,
     );
-    if (!widget.pageNotice || owner != null) return exit;
+    // A callout inside a notice's live region reads in that region's order,
+    // and its text joins the region's announcement.
+    if (owner != null) return exit;
+    if (!widget.pageNotice) {
+      // Only a row with a control has an order to keep: a text-only
+      // callout stacks its text, which then merges into a node around it
+      // (a tappable card's name, the chart's error state).
+      final row = widget.actions.isNotEmpty || widget.onDismiss != null;
+      return row ? CloudyReadingOrder(child: exit) : exit;
+    }
     // The framework rejects a role and a live region on one node, and only
     // the live region announces on iOS and Android, so the role node wraps
     // the live one. The notice owns what sits in it, so its arrival is one
     // post: a labelled spinner built in its first frame keeps its label and
-    // posts nothing, and posts its own once built or relabelled later.
+    // posts nothing, and posts its own once built or relabelled later. The
+    // text merging into the live node gives it the text direction that
+    // orders the row under it, so it needs no `CloudyReadingOrder`, which
+    // would keep the text from merging.
     return Semantics(
       container: true,
       role: widget.variant == CloudyCalloutVariant.danger

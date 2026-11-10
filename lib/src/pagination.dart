@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/button.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -153,8 +154,10 @@ class CloudyPagination extends StatelessWidget {
     final label = semanticLabel;
     // The web's `<nav class="pagination" aria-label>`: a navigation landmark
     // whose name is the label alone, the count line its own node under it.
+    // A labelled node carries the ambient text direction, which orders the
+    // row's nodes; an unlabelled pager gets a node that carries it.
     return label == null
-        ? row
+        ? CloudyReadingOrder(child: row)
         : Semantics(
             container: true,
             explicitChildNodes: true,

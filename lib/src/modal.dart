@@ -14,6 +14,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
@@ -150,15 +151,17 @@ class CloudyModal extends StatelessWidget {
                 ? null
                 : BoxDecoration(border: Border(top: rule)),
             padding: _rowPadding,
-            child: _alert
-                ? _AlertActions(cancelLeads: _cancelLeads, children: actions)
-                : OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    spacing: CloudySpace.s2,
-                    overflowSpacing: CloudySpace.s2,
-                    children: actions,
-                  ),
+            child: CloudyReadingOrder(
+              child: _alert
+                  ? _AlertActions(cancelLeads: _cancelLeads, children: actions)
+                  : OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: CloudySpace.s2,
+                      overflowSpacing: CloudySpace.s2,
+                      children: actions,
+                    ),
+            ),
           );
     const bodyPadding = EdgeInsets.all(CloudySpace.s5);
     if (_alert) {

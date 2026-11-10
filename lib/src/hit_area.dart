@@ -706,6 +706,28 @@ class _CloudyControlFamilyState extends State<CloudyControlFamily> {
       Semantics(tagForChildren: _tag, child: widget.child);
 }
 
+/// A node carrying the ambient text direction for a row of nodes under it. A
+/// screen reader orders sibling nodes by the nearest node carrying a text
+/// direction, so a row laid out under a right-to-left `Directionality` inside
+/// a left-to-right app reads last to first without one: Tab and the eye read
+/// it from the right. Internal.
+class CloudyReadingOrder extends StatelessWidget {
+  /// Orders the nodes in [child] by the ambient text direction.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyReadingOrder({required this.child, super.key});
+
+  /// The row.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    textDirection: Directionality.of(context),
+    child: child,
+  );
+}
+
 // One family's tag, on the first nodes under it; never sent to the platform.
 final class _CloudyFamilyTag extends SemanticsTag {
   /// Constructs one family's tag.

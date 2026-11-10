@@ -193,9 +193,11 @@ class _CloudySegmentedState extends State<CloudySegmented>
   // The segments are one control to a tooltip or a menu anchor around it.
   @override
   Widget build(BuildContext context) => CloudyControlFamily(
-    child: CloudyNativeSwitchover(
-      builder: (context, {required native}) =>
-          native ? _apple(context) : _drawn(context),
+    child: CloudyReadingOrder(
+      child: CloudyNativeSwitchover(
+        builder: (context, {required native}) =>
+            native ? _apple(context) : _drawn(context),
+      ),
     ),
   );
 
@@ -203,13 +205,12 @@ class _CloudySegmentedState extends State<CloudySegmented>
   // one's Tab stop and keys, its ring and its screen-reader node over the
   // segment's share of the control (Apple's segments split its width
   // equally). The keys span Apple's control whatever width the parent gives,
-  // and the control sits at the left and runs left to right in either text
-  // direction, as the drawn segments do (Apple's are forced left to right
-  // natively).
+  // and the control sits at the start and runs from it, as the drawn
+  // segments do: native lays Apple's segments out in the direction sent.
   Widget _apple(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,
       heightFactor: 1,
       child: Stack(
@@ -219,6 +220,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
               segments: _segments,
               value: widget.selectedIndex,
               enabled: true,
+              rtl: Directionality.of(context) == TextDirection.rtl,
             ),
             // Apple's control plays no haptic of its own on a pick: a tap on
             // a segment or a thumb drag across segments on the iOS 27
@@ -228,7 +230,6 @@ class _CloudySegmentedState extends State<CloudySegmented>
           ),
           Positioned.fill(
             child: Row(
-              textDirection: TextDirection.ltr,
               children: [
                 for (var i = 0; i < _segments.length; i++)
                   Expanded(
@@ -450,12 +451,13 @@ class _AppleSegmentKeysState extends State<_AppleSegmentKeys> {
   );
 }
 
-/// Lays the segments out left to right and places the ink pill (the first
-/// child) from the segments' live rects at every layout, so no cached
-/// measurement can disagree with what is laid out: a text scale, a label or a
-/// width change lands the pill on the selected segment in the same frame. A
-/// selection change slides it from where it stood to the new segment as
-/// [slide] runs. The box sizes to the segments' extent (the web's
+/// Lays the segments out from the start (the right under right-to-left
+/// text, as the web's segmented row flexes under `dir="rtl"`) and places the
+/// ink pill (the first child) from the segments' live rects at every layout,
+/// so no cached measurement can disagree with what is laid out: a text scale,
+/// a label or a width change lands the pill on the selected segment in the
+/// same frame. A selection change slides it from where it stood to the new
+/// segment as [slide] runs. The box sizes to the segments' extent (the web's
 /// `inline-flex` wrap).
 class _SegmentedLayout extends MultiChildRenderObjectWidget {
   /// Constructs the segmented layout.
@@ -479,6 +481,7 @@ class _SegmentedLayout extends MultiChildRenderObjectWidget {
     selectedIndex: selectedIndex,
     slide: slide,
     gap: gap,
+    textDirection: Directionality.of(context),
   );
 
   @override
@@ -489,7 +492,8 @@ class _SegmentedLayout extends MultiChildRenderObjectWidget {
       ..segmentCount = segmentCount
       ..selectedIndex = selectedIndex
       ..slide = slide
-      ..gap = gap;
+      ..gap = gap
+      ..textDirection = Directionality.of(context);
   }
 }
 
@@ -506,12 +510,14 @@ class _RenderSegmented extends RenderBox
     required this._selectedIndex,
     required this._slide,
     required this._gap,
+    required this._textDirection,
   });
 
   int _segmentCount;
   int _selectedIndex;
   Animation<double> _slide;
   double _gap;
+  TextDirection _textDirection;
 
   // The pill as last laid out, and the rect a running slide started from.
   // The start is the one thing a layout cannot re-derive: it is where the
@@ -551,6 +557,15 @@ class _RenderSegmented extends RenderBox
     markNeedsLayout();
   }
 
+  // A flip mirrors the row, so the pill lands, never slides across it.
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    _slideFrom = null;
+    markNeedsLayout();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -572,7 +587,7 @@ class _RenderSegmented extends RenderBox
 
   @override
   void performLayout() {
-    // The first child is the pill; the rest are the segments, left to right.
+    // The first child is the pill; the rest are the segments, from the start.
     final pill = firstChild!;
     var child = childAfter(pill);
 
@@ -592,11 +607,14 @@ class _RenderSegmented extends RenderBox
     size = constraints.constrain(Size(rects.isEmpty ? 0 : x - _gap, maxHeight));
 
     // Centre each segment on the cross axis (the web's align-items default
-    // stretches, but every segment shares one height, so it reads the same).
+    // stretches, but every segment shares one height, so it reads the same),
+    // and start the row at the right edge under right-to-left text.
+    final rtl = _textDirection == TextDirection.rtl;
     child = childAfter(pill);
     for (var i = 0; i < rects.length; i++) {
       final dy = (size.height - rects[i].height) / 2;
-      rects[i] = rects[i].translate(0, dy);
+      final dx = rtl ? size.width - rects[i].right - rects[i].left : 0.0;
+      rects[i] = rects[i].translate(dx, dy);
       (child!.parentData! as _SegmentedParentData).offset = rects[i].topLeft;
       child = childAfter(child);
     }

@@ -19,6 +19,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -384,7 +385,7 @@ class _PackageTopBar extends StatelessWidget {
                 // The slab's content box sits above its hairline.
                 1,
               ),
-              child: row,
+              child: CloudyReadingOrder(child: row),
             ),
           ),
         ),

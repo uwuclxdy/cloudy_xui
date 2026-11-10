@@ -297,6 +297,53 @@ class RunnerTests: XCTestCase {
     XCTAssertNotNil(source.superview, "a dismiss never reaches a source that started to close")
   }
 
+  @MainActor
+  func testSegmentedRunsInTheDirectionDartSends() throws {
+    let messenger = RecordingMessenger()
+    func spec(rtl: Bool) -> [String: Any] {
+      [
+        "kind": "segmented", "segments": ["Day", "Week", "Month"], "value": 0, "enabled": true,
+        "rtl": rtl, "tint": 0xFF7C_C5F0, "dark": true, "accessibilityHidden": true,
+      ]
+    }
+    let host = try XCTUnwrap(
+      ControlHost(
+        viewId: 41, args: spec(rtl: true), messenger: messenger,
+        cover: LaunchCover(
+          screen: { nil }, shows: LaunchCover<FlutterViewController>.displaying,
+          launchScreen: { _ in nil })),
+      "a segmented spec carrying rtl builds a control")
+    let segmented = try XCTUnwrap(host.view().subviews.first as? UISegmentedControl)
+    XCTAssertEqual(segmented.semanticContentAttribute, .forceRightToLeft, "created right to left")
+
+    let handler = try XCTUnwrap(messenger.handlers["cloudy_xui/control/41"])
+    // Each update's reply: nil on success, else the error it carries.
+    var errors: [FlutterError?] = []
+    func update(_ arguments: [String: Any]) {
+      let call = FlutterMethodCall(methodName: "update", arguments: arguments)
+      handler(FlutterStandardMethodCodec.sharedInstance().encode(call)) { reply in
+        errors.append(
+          reply.flatMap { FlutterStandardMethodCodec.sharedInstance().decodeEnvelope($0) }
+            as? FlutterError)
+      }
+    }
+    update(spec(rtl: false))
+    XCTAssertEqual(segmented.semanticContentAttribute, .forceLeftToRight, "an update flips it back")
+    XCTAssertEqual(errors.count, 1)
+    XCTAssertNil(errors.first ?? nil, "the update succeeds")
+    update(spec(rtl: true))
+    XCTAssertEqual(segmented.semanticContentAttribute, .forceRightToLeft, "and an update flips it")
+    update(spec(rtl: false))
+
+    var missing = spec(rtl: true)
+    missing["rtl"] = nil
+    update(missing)
+    XCTAssertEqual(errors.count, 4)
+    XCTAssertEqual(
+      errors.last??.code, "bad-control", "a segmented update without rtl is refused")
+    XCTAssertEqual(segmented.semanticContentAttribute, .forceLeftToRight, "and changes nothing")
+  }
+
   private var hosts: [UIWindow] = []
 
   /// A view in a window that is never shown, kept for the test's length.
@@ -342,6 +389,7 @@ class RunnerTests: XCTestCase {
 /// A binary messenger that records what is sent on it.
 final class RecordingMessenger: NSObject, FlutterBinaryMessenger {
   private(set) var sent: [(channel: String, message: Data)] = []
+  private(set) var handlers: [String: FlutterBinaryMessageHandler] = [:]
 
   func send(onChannel channel: String, message: Data?) {
     sent.append((channel, message ?? Data()))
@@ -356,7 +404,8 @@ final class RecordingMessenger: NSObject, FlutterBinaryMessenger {
   func setMessageHandlerOnChannel(
     _ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler?
   ) -> FlutterBinaryMessengerConnection {
-    0
+    handlers[channel] = handler
+    return 0
   }
 
   func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}

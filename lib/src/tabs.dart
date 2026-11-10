@@ -79,7 +79,7 @@ class CloudyTabs extends StatefulWidget {
          'CloudyTabs: selectedIndex is outside the tabs',
        );
 
-  /// The tabs, left to right.
+  /// The tabs, in reading order: from the right under right-to-left text.
   final List<CloudyTab> tabs;
 
   /// The index of the selected tab.
@@ -202,23 +202,25 @@ class _CloudyTabsState extends State<CloudyTabs>
         2 * _badgePadY;
     // The tabs are one control to a tooltip or a menu anchor around them.
     return CloudyControlFamily(
-      child: _TabsLayout(
-        selectedIndex: widget.selectedIndex,
-        slide: _slide,
-        hairline: p.lineSoft,
-        children: [
-          IgnorePointer(
-            child: DecoratedBox(
-              key: const ValueKey('cloudyTabsInk'),
-              decoration: BoxDecoration(
-                color: p.accent,
-                borderRadius: CloudyRadii.pillAll,
+      child: CloudyReadingOrder(
+        child: _TabsLayout(
+          selectedIndex: widget.selectedIndex,
+          slide: _slide,
+          hairline: p.lineSoft,
+          children: [
+            IgnorePointer(
+              child: DecoratedBox(
+                key: const ValueKey('cloudyTabsInk'),
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: CloudyRadii.pillAll,
+                ),
               ),
             ),
-          ),
-          for (var i = 0; i < widget.tabs.length; i++)
-            _tab(p, i, height: height, badgeHeight: badgeHeight),
-        ],
+            for (var i = 0; i < widget.tabs.length; i++)
+              _tab(p, i, height: height, badgeHeight: badgeHeight),
+          ],
+        ),
       ),
     );
   }
@@ -317,12 +319,14 @@ class _CloudyTabsState extends State<CloudyTabs>
   }
 }
 
-/// Lays the tabs out left to right on the row's hairline and carries the ink
-/// (the first child) on a paint transform: laid out once at [_inkBase] wide,
-/// translated to the selected tab and scaled to its width, so a slide moves
-/// only the transform and never relays out (the web's `--ink-base` and
-/// `translate3d(x) scaleX(w / base)`). The tab rects are read at every layout,
-/// so a text scale, a label or a width change lands the ink in the same frame.
+/// Lays the tabs out from the row's start (its right under right-to-left
+/// text, as `.tabs` flexes under `dir="rtl"`) on the row's hairline and
+/// carries the ink (the first child) on a paint transform: laid out once at
+/// [_inkBase] wide, translated to the selected tab and scaled to its width,
+/// so a slide moves only the transform and never relays out (the web's
+/// `--ink-base` and `translate3d(x) scaleX(w / base)`). The tab rects are
+/// read at every layout, so a text scale, a label or a width change lands the
+/// ink in the same frame.
 class _TabsLayout extends MultiChildRenderObjectWidget {
   /// Constructs the tab row layout.
   // ignore: unnecessary_type_name_in_constructor
@@ -343,6 +347,7 @@ class _TabsLayout extends MultiChildRenderObjectWidget {
     selectedIndex: selectedIndex,
     slide: slide,
     hairline: hairline,
+    textDirection: Directionality.of(context),
   );
 
   @override
@@ -351,7 +356,8 @@ class _TabsLayout extends MultiChildRenderObjectWidget {
       ..tabCount = children.length - 1
       ..selectedIndex = selectedIndex
       ..slide = slide
-      ..hairline = hairline;
+      ..hairline = hairline
+      ..textDirection = Directionality.of(context);
   }
 }
 
@@ -372,12 +378,14 @@ class _RenderTabs extends RenderBox
     required this._selectedIndex,
     required this._slide,
     required this._hairline,
+    required this._textDirection,
   });
 
   int _selectedIndex;
   Animation<double> _slide;
   Color _hairline;
   int _tabCount;
+  TextDirection _textDirection;
 
   // The tab rects as last laid out, the ink as last placed, and where a
   // running slide started: the start is the one thing a layout cannot
@@ -418,6 +426,15 @@ class _RenderTabs extends RenderBox
     markNeedsPaint();
   }
 
+  // A flip mirrors the row, so the ink lands, never slides across it.
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    _slideFrom = null;
+    markNeedsLayout();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -442,23 +459,33 @@ class _RenderTabs extends RenderBox
     final ink = firstChild!
       ..layout(BoxConstraints.tight(const Size(_inkBase, _inkHeight)));
 
-    final rects = <Rect>[];
     var x = 0.0;
     var rowHeight = 0.0;
     var child = childAfter(ink);
     while (child != null) {
       child.layout(const BoxConstraints(), parentUsesSize: true);
-      (child.parentData! as _TabsParentData).offset = Offset(x, 0);
-      rects.add(Rect.fromLTWH(x, 0, child.size.width, child.size.height));
       if (child.size.height > rowHeight) rowHeight = child.size.height;
       x += child.size.width;
       child = childAfter(child);
     }
-    _tabRects = rects;
     // `.tabs` is a block flex row: the full width it is given, its hairline
     // 1px under the tabs.
     final width = constraints.hasBoundedWidth ? constraints.maxWidth : x;
     size = constraints.constrain(Size(width, rowHeight + 1));
+
+    // The row starts at its right edge under right-to-left text.
+    final rtl = _textDirection == TextDirection.rtl;
+    final rects = <Rect>[];
+    var start = 0.0;
+    child = childAfter(ink);
+    while (child != null) {
+      final left = rtl ? size.width - start - child.size.width : start;
+      (child.parentData! as _TabsParentData).offset = Offset(left, 0);
+      rects.add(Rect.fromLTWH(left, 0, child.size.width, child.size.height));
+      start += child.size.width;
+      child = childAfter(child);
+    }
+    _tabRects = rects;
   }
 
   /// Where the ink is painted now: the selected tab's span, or on the way to

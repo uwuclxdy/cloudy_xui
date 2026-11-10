@@ -26,6 +26,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/checkbox.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -598,37 +599,40 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       onEnd: () => _tinting = false,
       builder: (context, grounds, _) => AnimatedBuilder(
         animation: _rowsInClock,
-        builder: (context, _) => Table(
-          defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
-          columnWidths: {
-            if (_selectable) 0: const IntrinsicColumnWidth(),
-            for (var c = 0; c < widget.columns.length; c++)
-              c + (_selectable ? 1 : 0): _ContentColumnWidth(
-                _heldWidths[(c, widget.columns[c].label)]!,
-                hold: _rowsHidden,
-                headWraps: headWraps,
-              ),
-          },
-          children: [
-            _headRow(p, dark: dark, coarse: coarse, headWraps: headWraps),
-            for (var r = 0; r < rows.length; r++)
-              _bodyRow(
-                p,
-                rows[r],
-                ground: grounds.colors[rows[r].key] ?? rest,
-                last: r == rows.length - 1,
-                coarse: coarse,
-                share: _rowShare(r),
-              ),
-            if (widget.failure == null && widget.loading)
-              for (var r = 0; r < widget.loadingRows; r++)
-                _loadingRow(
-                  p,
-                  r,
-                  last: r == widget.loadingRows - 1,
-                  coarse: coarse,
+        builder: (context, _) => CloudyReadingOrder(
+          child: Table(
+            defaultVerticalAlignment:
+                TableCellVerticalAlignment.intrinsicHeight,
+            columnWidths: {
+              if (_selectable) 0: const IntrinsicColumnWidth(),
+              for (var c = 0; c < widget.columns.length; c++)
+                c + (_selectable ? 1 : 0): _ContentColumnWidth(
+                  _heldWidths[(c, widget.columns[c].label)]!,
+                  hold: _rowsHidden,
+                  headWraps: headWraps,
                 ),
-          ],
+            },
+            children: [
+              _headRow(p, dark: dark, coarse: coarse, headWraps: headWraps),
+              for (var r = 0; r < rows.length; r++)
+                _bodyRow(
+                  p,
+                  rows[r],
+                  ground: grounds.colors[rows[r].key] ?? rest,
+                  last: r == rows.length - 1,
+                  coarse: coarse,
+                  share: _rowShare(r),
+                ),
+              if (widget.failure == null && widget.loading)
+                for (var r = 0; r < widget.loadingRows; r++)
+                  _loadingRow(
+                    p,
+                    r,
+                    last: r == widget.loadingRows - 1,
+                    coarse: coarse,
+                  ),
+            ],
+          ),
         ),
       ),
     );
@@ -1568,10 +1572,12 @@ class _CellBox extends StatelessWidget {
     return Container(
       key: cellKey,
       padding: EdgeInsets.fromLTRB(inset, 10, inset, line ? 11 : 10),
+      // `.num-col { text-align: right }` is physical: a numeric cell keeps
+      // the right edge under right-to-left text too.
       alignment: center
           ? Alignment.center
           : numeric
-          ? AlignmentDirectional.centerEnd
+          ? Alignment.centerRight
           : AlignmentDirectional.centerStart,
       child: child,
     );
@@ -1620,10 +1626,12 @@ class _HeadLabel extends StatelessWidget {
 }
 
 /// A sortable header: `.th-sort`, the label and the fixed glyph box 6px
-/// apart (the glyph first on a numeric column, so it sits on the right
-/// edge). On a fine pointer the button carries no height floor and the row
-/// reads 36.5 on the web; the 16px box is that row's line box. On a coarse
-/// one it carries the 44px floor, at least 44 wide too.
+/// apart (the glyph first on a numeric column, as `th.num-col .th-sort
+/// { flex-direction: row-reverse }` lays it: left of the label under
+/// left-to-right text, on the right edge under right-to-left). On a fine
+/// pointer the button carries no height floor and the row reads 36.5 on the
+/// web; the 16px box is that row's line box. On a coarse one it carries the
+/// 44px floor, at least 44 wide too.
 class _SortButton extends StatefulWidget {
   /// Constructs the sort button.
   // ignore: unnecessary_type_name_in_constructor
@@ -1703,6 +1711,12 @@ class _SortButtonState extends State<_SortButton> {
               ),
             ];
             final floor = widget.coarse ? CloudyControls.minTarget : 16.0;
+            // A numeric header's content packs to the physical right of a
+            // button wider than it (the coarse 44px floor) in either
+            // direction, as the cell does.
+            final rightEdge = Directionality.of(context) == TextDirection.ltr
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start;
             return cloudyFocusRing(
               focused: focused,
               accent: p.accent,
@@ -1716,7 +1730,7 @@ class _SortButtonState extends State<_SortButton> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: widget.numeric
-                      ? MainAxisAlignment.end
+                      ? rightEdge
                       : MainAxisAlignment.start,
                   children: widget.numeric
                       ? children.reversed.toList()
@@ -2050,7 +2064,7 @@ class _BodyCell extends StatelessWidget {
       center: column < 0,
       child: DefaultTextStyle(
         style: style,
-        textAlign: numeric ? TextAlign.end : TextAlign.start,
+        textAlign: numeric ? TextAlign.right : TextAlign.start,
         child: child,
       ),
     );

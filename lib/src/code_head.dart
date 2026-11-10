@@ -3,6 +3,7 @@
 // every side but the bottom, the top corners at r1. The block below it draws
 // its own full border and squares its top corners, so the two read as one
 // box.
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,18 +55,20 @@ class CloudyCodeHead extends StatelessWidget {
       // last slot (the language, or a lone file name) right; a name too wide
       // for the strip shrinks and wraps while the gap holds and the language
       // keeps its width.
-      child: Row(
-        spacing: CloudySpace.s3,
-        mainAxisAlignment: leading == null
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.spaceBetween,
-        children: [
-          if (leading != null) Flexible(child: Text(leading, style: style)),
-          if (language != null)
-            Text(language!, style: style)
-          else if (fileName != null)
-            Flexible(child: Text(fileName!, style: style)),
-        ],
+      child: CloudyReadingOrder(
+        child: Row(
+          spacing: CloudySpace.s3,
+          mainAxisAlignment: leading == null
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.spaceBetween,
+          children: [
+            if (leading != null) Flexible(child: Text(leading, style: style)),
+            if (language != null)
+              Text(language!, style: style)
+            else if (fileName != null)
+              Flexible(child: Text(fileName!, style: style)),
+          ],
+        ),
       ),
     );
   }
