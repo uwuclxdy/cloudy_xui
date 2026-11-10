@@ -78,8 +78,10 @@ class _CloudySwatchState extends State<CloudySwatch> {
         key: const ValueKey('cloudySwatchBody'),
         width: 48,
         height: 48,
-        duration: reduce ? Duration.zero : CloudyMotion.tint,
-        curve: reduce ? Curves.linear : CloudyMotion.standard,
+        // Reduced motion keeps the `border-color` transition; only the lift
+        // drops.
+        duration: CloudyMotion.tint,
+        curve: CloudyMotion.standard,
         decoration: BoxDecoration(
           color: widget.color,
           borderRadius: BorderRadius.circular(CloudyRadii.r1),

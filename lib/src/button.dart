@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -230,16 +231,26 @@ Widget cloudyButtonFrame({
     // The web's `box-shadow: 0 0 0 1px var(--bg)`, which separates an accent
     // ring from an accent fill.
     keyline: p.bg,
-    child: Container(
-      key: const ValueKey('cloudyButtonBody'),
-      height: grows ? null : height,
-      constraints: grows ? BoxConstraints(minHeight: height) : null,
-      width: width,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: colors.fill,
-        border: Border.all(color: colors.border),
-        borderRadius: CloudyRadii.all,
+    // `.btn`'s `background` and `border-color` transitions: the fill and the
+    // edge ease, the box's size never does.
+    child: TweenAnimationBuilderPreserved<Decoration>(
+      tween: DecorationTween(
+        end: BoxDecoration(
+          color: colors.fill,
+          border: Border.all(color: colors.border),
+          borderRadius: CloudyRadii.all,
+        ),
+      ),
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      builder: (context, decoration, child) => Container(
+        key: const ValueKey('cloudyButtonBody'),
+        height: grows ? null : height,
+        constraints: grows ? BoxConstraints(minHeight: height) : null,
+        width: width,
+        padding: padding,
+        decoration: decoration,
+        child: child,
       ),
       child: child,
     ),
@@ -481,11 +492,22 @@ class _CloudyButtonState extends State<CloudyButton> {
                   ? null
                   : EdgeInsets.symmetric(horizontal: _horizontalPadding),
               grows: _wraps,
-              child: _isIconOnly
-                  ? Center(
-                      child: _iconOnlyContent(p, colors.label, widget.loading),
-                    )
-                  : _labeledContent(p, colors.label, widget.loading),
+              // `.btn`'s `color` transition, the glyph's `currentColor`
+              // included.
+              child: TweenAnimationBuilderPreserved<Color?>(
+                tween: ColorTween(end: colors.label),
+                duration: CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                builder: (context, label, _) => _isIconOnly
+                    ? Center(
+                        child: _iconOnlyContent(
+                          p,
+                          label ?? colors.label,
+                          widget.loading,
+                        ),
+                      )
+                    : _labeledContent(p, label ?? colors.label, widget.loading),
+              ),
             );
           },
     );

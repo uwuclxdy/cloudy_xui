@@ -683,6 +683,7 @@ String emit(
   );
   b.writeln("import 'dart:math' as math;");
   b.writeln();
+  b.writeln("import 'package:cloudy_xui/src/oklab.dart';");
   b.writeln(
     "import 'package:flutter/foundation.dart' show clampDouble, listEquals, mapEquals;",
   );
@@ -1727,44 +1728,15 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('}');
   b.writeln();
   b.writeln('Color _oklabToColor(double l, double a, double bb) {');
-  b.writeln('  final (r, g, b) = _oklabToLinear(l, a, bb);');
+  b.writeln('  final (r, g, b) = cloudyOklabToLinear(l, a, bb);');
   b.writeln(
     '  return Color.fromARGB(255, _srgbLevel(r), _srgbLevel(g), _srgbLevel(b));',
   );
   b.writeln('}');
   b.writeln();
-  b.writeln('/// OKLab -> linear-light sRGB, unclipped.');
   b.writeln(
-    '(double, double, double) _oklabToLinear(double l, double a, double bb) {',
+    'int _srgbLevel(double lin) => (cloudySrgbEncode(lin.clamp(0.0, 1.0)) * 255).round();',
   );
-  b.writeln('  final lp = l + 0.3963377774 * a + 0.2158037573 * bb;');
-  b.writeln('  final mp = l - 0.1055613458 * a - 0.0638541728 * bb;');
-  b.writeln('  final sp = l - 0.0894841775 * a - 1.2914855480 * bb;');
-  b.writeln('  final lm = lp * lp * lp;');
-  b.writeln('  final mm = mp * mp * mp;');
-  b.writeln('  final sm = sp * sp * sp;');
-  b.writeln('  return (');
-  b.writeln('    4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm,');
-  b.writeln('    -1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm,');
-  b.writeln('    -0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm,');
-  b.writeln('  );');
-  b.writeln('}');
-  b.writeln();
-  b.writeln(
-    'int _srgbLevel(double lin) => (_srgbEncode(lin.clamp(0.0, 1.0)) * 255).round();',
-  );
-  b.writeln();
-  b.writeln(
-    '/// The sRGB transfer function, extended past 0..1 by its odd mirror as CSS',
-  );
-  b.writeln('/// Color 4 does for a declared out-of-gamut channel.');
-  b.writeln('double _srgbEncode(double lin) {');
-  b.writeln('  final v = lin.abs();');
-  b.writeln(
-    '  final e = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1 / 2.4) - 0.055;',
-  );
-  b.writeln('  return lin < 0 ? -e : e;');
-  b.writeln('}');
   b.writeln();
   b.writeln(
     '/// sRGB -> oklch hue (degrees), the inverse of [cloudyOklchToColor]. The',
@@ -1776,31 +1748,8 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// space with it (dynamic_color exposes a CAM16 hue, a different scale).',
   );
   b.writeln('double cloudyColorHue(Color color) {');
-  b.writeln('  final (_, a, bb) = _colorToOklab(color);');
+  b.writeln('  final (_, a, bb) = cloudyColorToOklab(color);');
   b.writeln('  return math.atan2(bb, a) * 180 / math.pi;');
-  b.writeln('}');
-  b.writeln();
-  b.writeln('(double, double, double) _colorToOklab(Color color) {');
-  b.writeln('  final r = _linearize(color.r);');
-  b.writeln('  final g = _linearize(color.g);');
-  b.writeln('  final b = _linearize(color.b);');
-  b.writeln(
-    '  final l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;',
-  );
-  b.writeln(
-    '  final m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;',
-  );
-  b.writeln(
-    '  final s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;',
-  );
-  b.writeln('  final lp = math.pow(l, 1 / 3);');
-  b.writeln('  final mp = math.pow(m, 1 / 3);');
-  b.writeln('  final sp = math.pow(s, 1 / 3);');
-  b.writeln('  return (');
-  b.writeln('    0.2104542553 * lp + 0.793617785 * mp - 0.0040720468 * sp,');
-  b.writeln('    1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp,');
-  b.writeln('    0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp,');
-  b.writeln('  );');
   b.writeln('}');
   b.writeln();
   b.writeln(
@@ -1810,8 +1759,12 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     'Color _oklabMix(Color x, Color y, double share, CloudyPalette p) {',
   );
-  b.writeln('  final (xl, xa, xb) = _colorToOklab(_declaredIn(x, p));');
-  b.writeln('  final (yl, ya, yb) = _colorToOklab(_declaredIn(y, p));');
+  b.writeln(
+    '  final (xl, xa, xb) = cloudyColorToOklab(cloudyDeclaredIn(x, p.declared));',
+  );
+  b.writeln(
+    '  final (yl, ya, yb) = cloudyColorToOklab(cloudyDeclaredIn(y, p.declared));',
+  );
   b.writeln('  return _oklabToColor(');
   b.writeln('    yl + (xl - yl) * share,');
   b.writeln('    ya + (xa - ya) * share,');
@@ -1823,7 +1776,7 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     '/// CSS `color-mix(in srgb, x share, y)` as Chrome paints it: each token on',
   );
   b.writeln(
-    '/// its declared channels in [p] ([_declaredIn]), the result clipped once',
+    '/// its declared channels in [p] ([cloudyDeclaredIn]), the result clipped',
   );
   b.writeln('/// at the end.');
   b.writeln(
@@ -1836,8 +1789,8 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln(
     'Color _srgbMix(Color x, double share, Color y, CloudyPalette p) {',
   );
-  b.writeln('  final dx = _declaredIn(x, p);');
-  b.writeln('  final dy = _declaredIn(y, p);');
+  b.writeln('  final dx = cloudyDeclaredIn(x, p.declared);');
+  b.writeln('  final dy = cloudyDeclaredIn(y, p.declared);');
   b.writeln('  final wx = x.a * share;');
   b.writeln('  final wy = y.a * (1 - share);');
   b.writeln('  final alpha = wx + wy;');
@@ -1850,36 +1803,6 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('    green: ch(dx.g, dy.g),');
   b.writeln('    blue: ch(dx.b, dy.b),');
   b.writeln('  );');
-  b.writeln('}');
-  b.writeln();
-  b.writeln(
-    '/// [c] on its declared channels when [p] declares its ARGB and [c] is',
-  );
-  b.writeln(
-    '/// exactly that 8-bit colour, else [c]. A declared channel can sit outside',
-  );
-  b.writeln('/// 0..1: only a mix holds one, and clips.');
-  b.writeln('Color _declaredIn(Color c, CloudyPalette p) {');
-  b.writeln('  final argb = c.toARGB32();');
-  b.writeln('  final d = p.declared[argb];');
-  b.writeln('  if (d == null || c != Color(argb)) return c;');
-  b.writeln(
-    '  return Color.from(alpha: c.a, red: d.r, green: d.g, blue: d.b);',
-  );
-  b.writeln('}');
-  b.writeln();
-  b.writeln(
-    '/// The sRGB transfer function inverted, extended past 0..1 by its odd',
-  );
-  b.writeln(
-    '/// mirror as CSS Color 4 does for a declared out-of-gamut channel.',
-  );
-  b.writeln('double _linearize(double v) {');
-  b.writeln('  final a = v.abs();');
-  b.writeln('  final l = a <= 0.04045');
-  b.writeln('      ? a / 12.92');
-  b.writeln('      : math.pow((a + 0.055) / 1.055, 2.4).toDouble();');
-  b.writeln('  return v < 0 ? -l : l;');
   b.writeln('}');
   b.writeln();
   b.writeln(
@@ -2074,10 +1997,10 @@ void _emitChannels(StringBuffer b) {
   b.writeln('  factory CloudyChannels.oklch(double l, double c, double h) {');
   b.writeln('    final rad = h * math.pi / 180;');
   b.writeln(
-    '    final (r, g, b) = _oklabToLinear(l, c * math.cos(rad), c * math.sin(rad));',
+    '    final (r, g, b) = cloudyOklabToLinear(l, c * math.cos(rad), c * math.sin(rad));',
   );
   b.writeln(
-    '    return CloudyChannels(_srgbEncode(r), _srgbEncode(g), _srgbEncode(b));',
+    '    return CloudyChannels(cloudySrgbEncode(r), cloudySrgbEncode(g), cloudySrgbEncode(b));',
   );
   b.writeln('  }');
   b.writeln();

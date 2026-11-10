@@ -27,10 +27,12 @@
 // time. The select is as wide as its longest option, whatever is picked.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -885,11 +887,15 @@ class CloudySelectTrigger extends StatelessWidget {
                       // The web's `0 0 0 calc(var(--seal) * var(--ring))`:
                       // none once the seal has opened or the ring is down.
                       final spread = tint.ring * seal;
+                      // The open trigger's `color-mix(in oklab, ...)` on the
+                      // fold.
+                      Color mix(Color a, Color b, double t) =>
+                          cloudyOklabLerp(a, b, t, p.declared);
                       return _body(
                         context,
-                        fill: Color.lerp(p.well, p.surface1, lift)!,
-                        edge: Color.lerp(openEdge, tint.edge, seal)!,
-                        seam: Color.lerp(p.line, tint.edge, seal)!,
+                        fill: mix(p.well, p.surface1, lift),
+                        edge: mix(openEdge, tint.edge, seal),
+                        seam: mix(p.line, tint.edge, seal),
                         value: closed.value,
                         caret: closed.caret,
                         radius: up
@@ -992,7 +998,7 @@ class CloudySelectTrigger extends StatelessWidget {
 typedef _Tint = ({Color edge, double ring, Color ringColor});
 
 /// Tints the shut costume toward [target] on the web `.input`'s
-/// `border-color` and `box-shadow` transition, one clock for all three.
+/// `border-color` and `box-shadow` transitions, one each.
 class _ClosedTint extends ImplicitlyAnimatedWidget {
   /// Constructs the tint.
   // ignore: unnecessary_type_name_in_constructor
@@ -1013,50 +1019,52 @@ class _ClosedTint extends ImplicitlyAnimatedWidget {
 // The web reduces no `.input` transition, so the OS disable-animations flag
 // must not cut the tint to the 5% a normal controller runs under it.
 class _ClosedTintState extends AnimatedWidgetBaseState<_ClosedTint>
-    with PreservedClock<_ClosedTint> {
-  ColorTween? _edge;
-  Tween<double>? _ring;
-  ColorTween? _ringColor;
+    with PreservedClock<_ClosedTint>, CssTransitionClock<_ClosedTint> {
+  late final CssTransition<Color?> _edge;
+
+  // The halo's spread and colour: one `box-shadow`.
+  late final CssTransition<(double, Color)> _halo;
+
+  static (double, Color) _haloOf(_Tint t) => (t.ring, t.ringColor);
 
   @override
-  void forEachTween(TweenVisitor<dynamic> visitor) {
-    _edge = visitor(
-      _edge,
-      widget.target.edge,
-      (dynamic v) => ColorTween(begin: v as Color),
-    ) as ColorTween?;
-    _ring = visitor(
-      _ring,
-      widget.target.ring,
-      (dynamic v) => Tween<double>(begin: v as double),
-    ) as Tween<double>?;
-    _ringColor = visitor(
-      _ringColor,
-      widget.target.ringColor,
-      (dynamic v) => ColorTween(begin: v as Color),
-    ) as ColorTween?;
+  void initState() {
+    super.initState();
+    _edge = css.color(widget.target.edge);
+    _halo = css.add(
+      _haloOf(widget.target),
+      (a, b, t) => (lerpDouble(a.$1, b.$1, t)!, css.lerpColor(a.$2, b.$2, t)!),
+      shortens: true,
+    );
   }
 
   @override
   void didUpdateWidget(_ClosedTint oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A zero duration lands a new target on its own; a tint still in flight
-    // toward an unchanged one would keep playing under the fold, so it lands
-    // too. The fold's first resting frame applies what arrived during the
-    // close, under `.closing`'s `transition: none`, so that lands as well.
-    if ((widget.duration == Duration.zero ||
-            oldWidget.duration == Duration.zero) &&
-        controller.isAnimating) {
-      controller.value = 1;
+    final edge = widget.target.edge;
+    final halo = _haloOf(widget.target);
+    // A tint in flight when the fold takes over would keep playing under it,
+    // and the fold's first resting frame applies what arrived during the
+    // close: `.closing`'s `transition: none` lands both.
+    if (widget.duration == Duration.zero ||
+        oldWidget.duration == Duration.zero) {
+      _edge.land(edge);
+      _halo.land(halo);
+      return;
     }
+    _edge.retarget(edge, widget.duration, widget.curve);
+    _halo.retarget(halo, widget.duration, widget.curve);
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, (
-    edge: _edge!.evaluate(animation)!,
-    ring: _ring!.evaluate(animation),
-    ringColor: _ringColor!.evaluate(animation)!,
-  ));
+  Widget build(BuildContext context) {
+    final (ring, ringColor) = _halo.value;
+    return widget.builder(context, (
+      edge: _edge.value!,
+      ring: ring,
+      ringColor: ringColor,
+    ));
+  }
 }
 
 // The value's face: 14px 400 at 1.4.

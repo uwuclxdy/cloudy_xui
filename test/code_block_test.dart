@@ -179,6 +179,8 @@ void main() {
     );
     focus.focusNode!.requestFocus();
     await tester.pump();
+    // `.code-copy`'s fill fades on the tint clock: read it settled.
+    await tester.pump(CloudyMotion.tint);
     final container = tester.widget<Container>(
       find.byKey(const ValueKey('cloudyCodeCopy')),
     );
@@ -217,6 +219,8 @@ void main() {
     );
     focus.focusNode!.requestFocus();
     await tester.pump();
+    // `.code-copy`'s glyph colour fades on the tint clock: read it settled.
+    await tester.pump(CloudyMotion.tint);
     expect(glyph(), cloudyMocha.text);
   });
 

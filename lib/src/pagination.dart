@@ -13,6 +13,7 @@ import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -247,15 +248,21 @@ class _PageButtonState extends State<_PageButton> {
               focused: focused,
               height: height,
               width: extent,
-              child: Center(
-                child: Text(
-                  '${widget.page}',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: CloudyType.sm.copyWith(
-                    fontWeight: CloudyType.w500,
-                    height: 1.2,
-                    color: colors.label,
+              // `.btn`'s `color` transition, as the button family's.
+              child: TweenAnimationBuilderPreserved<Color?>(
+                tween: ColorTween(end: colors.label),
+                duration: CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                builder: (context, color, _) => Center(
+                  child: Text(
+                    '${widget.page}',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: CloudyType.sm.copyWith(
+                      fontWeight: CloudyType.w500,
+                      height: 1.2,
+                      color: color ?? colors.label,
+                    ),
                   ),
                 ),
               ),

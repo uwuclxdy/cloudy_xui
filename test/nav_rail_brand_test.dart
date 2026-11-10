@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/oklab.dart';
 import 'helpers/os_flags.dart';
 
 const Cubic _webEase = Cubic(0.2, 0, 0, 1);
@@ -1018,12 +1019,14 @@ void main() {
       final text = tester.widget<Text>(
         find.descendant(of: _badge(1), matching: find.text('4')),
       );
-      final label = CloudyMix.accentLabel(cloudyMocha);
-      expect(
-        text.style!.color!.b,
-        closeTo(
-          cloudyMocha.text3.b + (label.b - cloudyMocha.text3.b) * share,
-          1e-3,
+      // the label's `color` transition interpolates in Oklab
+      expectWithinLevel(
+        text.style!.color!,
+        oklabLerp(
+          cloudyMocha.text3,
+          CloudyMix.accentLabel(cloudyMocha),
+          share,
+          palette: cloudyMocha,
         ),
       );
     });

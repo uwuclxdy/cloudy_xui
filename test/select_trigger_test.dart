@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/oklab.dart';
 import 'helpers/os_flags.dart';
 
 Widget _app(Widget child) {
@@ -331,9 +332,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
       expect(bottomRadius(), closeTo(CloudyRadii.r1 / 2, 0.05));
-      expect(
+      // the open trigger's `color-mix(in oklab, ...)` on the fold
+      expectWithinLevel(
         _fill(tester),
-        Color.lerp(cloudyMocha.well, cloudyMocha.surface1, 0.5),
+        oklabLerp(cloudyMocha.well, cloudyMocha.surface1, 0.5),
       );
       expect(
         panelOpacity(),

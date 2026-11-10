@@ -15,6 +15,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/oklab.dart';
+
 const _columns = [
   CloudyTableColumn(label: 'Service', sortKey: 'name'),
   CloudyTableColumn(label: 'Region'),
@@ -457,14 +459,16 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    final expected = Color.lerp(
-      cloudyLatte.surface2,
-      cloudyLatte.surface1.withValues(alpha: 0),
-      CloudyMotion.standard.transform(0.5),
-    )!;
-    final mid = _ground(tester, 1).color!;
-    expect(mid.r, closeTo(expected.r, 1e-3));
-    expect(mid.a, closeTo(expected.a, 1e-3));
+    // the row's background transition interpolates in Oklab, premultiplied
+    expectWithinLevel(
+      _ground(tester, 1).color!,
+      oklabLerp(
+        cloudyLatte.surface2,
+        cloudyLatte.surface1.withValues(alpha: 0),
+        CloudyMotion.standard.transform(0.5),
+        palette: cloudyLatte,
+      ),
+    );
     await tester.pumpAndSettle();
   });
 

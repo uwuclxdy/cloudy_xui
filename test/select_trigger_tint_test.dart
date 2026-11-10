@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/oklab.dart';
 import 'helpers/os_flags.dart';
 
 // The web's `--ease`, typed from tokens.css, not read off the package.
@@ -74,27 +75,15 @@ double _seal(WidgetTester tester) =>
         .x /
     CloudyRadii.r1;
 
-/// [actual] within a quarter of an 8-bit level of `lerp(a, b, ease(t))` per
-/// channel.
+/// [actual] within one 8-bit level of Chrome's Oklab mix at `ease(t)`.
 void _expectMix(Color actual, Color a, Color b, double t, {String? reason}) =>
     _expectLerp(actual, a, b, _ease.transform(t), reason: reason);
 
-/// [actual] within a quarter of an 8-bit level of `lerp(a, b, t)` per channel.
-void _expectLerp(Color actual, Color a, Color b, double t, {String? reason}) {
-  final want = Color.lerp(a, b, t)!;
-  for (final (got, exp, name) in [
-    (actual.r, want.r, 'r'),
-    (actual.g, want.g, 'g'),
-    (actual.b, want.b, 'b'),
-    (actual.a, want.a, 'a'),
-  ]) {
-    expect(
-      got,
-      closeTo(exp, 0.25 / 255),
-      reason: '${reason ?? ''} channel $name: $actual vs $want',
-    );
-  }
-}
+/// [actual] within one 8-bit level of Chrome's Oklab mix at [t]: the
+/// `.input` transition and the open trigger's `color-mix(in oklab, ...)`
+/// both interpolate the oklch tokens in Oklab.
+void _expectLerp(Color actual, Color a, Color b, double t, {String? reason}) =>
+    expectWithinLevel(actual, oklabLerp(a, b, t), reason: reason);
 
 void main() {
   testWidgets('hover tints the shut edge over 120ms on the ease, both ways', (

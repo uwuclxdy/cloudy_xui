@@ -458,10 +458,6 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   /// The row keys of the build before this one.
   Set<Object> _builtKeys = const {};
 
-  /// The grounds tween's end, and whether its clock runs.
-  _Grounds? _groundsEnd;
-  bool _tinting = false;
-
   _Grounds _nextGrounds(CloudyPalette p, List<CloudyTableRow> rows) {
     final keys = {for (final row in rows) row.key};
     final next = _Grounds(
@@ -470,15 +466,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       fresh: keys.difference(_builtKeys),
     );
     _builtKeys = keys;
-    final end = _groundsEnd;
-    if (end == null || next != end) {
-      _tinting = end != null;
-      return _groundsEnd = next;
-    }
-    // Equal grounds keep the running tween, which may still hold these keys
-    // from before they left.
-    if (_tinting) end.fresh.addAll(next.fresh);
-    return end;
+    return next;
   }
 
   @override
@@ -592,14 +580,13 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     final headWraps = MediaQuery.sizeOf(context).width <= 720;
     final rest = _rest(p);
     final rows = _shownRows;
-    // Every row's ground rides one tween, so a hover or a selection lands
-    // over the tint clock as the web's `tr` transition does.
+    // Each row's ground runs its own transition, as each web `tr` runs its
+    // own `background` transition.
     final table = TweenAnimationBuilderPreserved<_Grounds>(
       key: _tableKey,
       tween: _GroundsTween(end: _nextGrounds(p, rows)),
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
-      onEnd: () => _tinting = false,
       builder: (context, grounds, _) => AnimatedBuilder(
         animation: _rowsInClock,
         builder: (context, _) => CloudyReadingOrder(
@@ -1048,10 +1035,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
 }
 
 /// Every tinted row's ground by row key, the live rest ground, and the keys
-/// fresh to the table. Equal by tints and rest, blind to rows at rest and to
-/// [fresh], so neither a rebuild with the same tints nor a change of the row
-/// set restarts the tween. `rest` in `==` restarts it for a theme flip that
-/// lands mid-fade with the tints equal, so that fade ends on the live ground.
+/// fresh to the table. Equal by tints and rest, blind to [fresh].
 @immutable
 class _Grounds {
   /// Constructs the ground map.
@@ -1062,7 +1046,7 @@ class _Grounds {
   final Color rest;
 
   /// Keys with no row in the build before: they land on their target with no
-  /// tween, tinted or at rest. The running tween keeps taking more.
+  /// transition, tinted or at rest.
   final Set<Object> fresh;
 
   @override
@@ -1080,39 +1064,73 @@ class _Grounds {
   );
 }
 
-/// Lerps each row's ground from where it was; a row new to the tints starts
-/// at the rest ground, and one leaving them ends there. A fresh key sits on
-/// its target throughout. The rest ground is the end's: the builder keeps its
-/// first tween, so a field here would hold the first build's theme.
-class _GroundsTween extends Tween<_Grounds> {
+/// The grounds as one transition per row ([_RowGrounds]).
+class _GroundsTween extends CssTween<_Grounds> {
   /// Constructs the tween.
   // ignore: unnecessary_type_name_in_constructor
   _GroundsTween({required super.end});
 
-  // `Tween.transform` answers `begin` at 0, which a fresh key must not read.
-  // At 1 the `end` itself, so keys done fading leave the map.
   @override
-  _Grounds transform(double t) => t == 1 ? end! : lerp(t);
+  CssProperty<_Grounds> property(CssClock clock, _Grounds value) =>
+      _RowGrounds(clock, value);
+}
+
+/// Each row's ground its own transition, as each web `tr` runs its own
+/// `background` transition: a hover moving on never restarts a row still
+/// fading. A row new to the tints starts at the rest ground and one leaving
+/// them ends there; a fresh key lands on its target; a row resting on the
+/// rest ground holds no transition.
+class _RowGrounds implements CssProperty<_Grounds> {
+  /// Rests at [value].
+  // ignore: unnecessary_type_name_in_constructor
+  _RowGrounds(this._clock, _Grounds value) : _rest = value.rest {
+    for (final e in value.colors.entries) {
+      _rows[e.key] = _clock.color(e.value);
+    }
+  }
+
+  final CssClock _clock;
+  final Map<Object, CssTransition<Color?>> _rows = {};
+  Color _rest;
 
   @override
-  _Grounds lerp(double t) {
-    final end = this.end!;
-    final rest = end.rest;
-    return _Grounds(
-      {
-        for (final key in {...?begin?.colors.keys, ...end.colors.keys})
-          key: end.fresh.contains(key)
-              ? end.colors[key] ?? rest
-              : Color.lerp(
-                  begin?.colors[key] ?? rest,
-                  end.colors[key] ?? rest,
-                  t,
-                )!,
-      },
-      rest: rest,
-      fresh: const {},
-    );
+  _Grounds get value => _Grounds(
+    {for (final e in _rows.entries) e.key: e.value.value!},
+    rest: _rest,
+    fresh: const {},
+  );
+
+  @override
+  void retarget(_Grounds target, Duration duration, Curve curve) {
+    final before = _rest;
+    _drop(before);
+    _rest = target.rest;
+    for (final key in {..._rows.keys, ...target.colors.keys}) {
+      final goal = target.colors[key] ?? _rest;
+      final row = _rows[key];
+      if (target.fresh.contains(key)) {
+        if (row != null) {
+          row.land(goal);
+        } else if (goal != _rest) {
+          _rows[key] = _clock.color(goal);
+        }
+        continue;
+      }
+      (row ?? (_rows[key] = _clock.color(before))).retarget(
+        goal,
+        duration,
+        curve,
+      );
+    }
+    _drop(_rest);
   }
+
+  /// Drops every row resting on [rest].
+  void _drop(Color rest) => _rows.removeWhere((_, row) {
+    final done = !row.running && row.target == rest;
+    if (done) _clock.remove(row);
+    return done;
+  });
 }
 
 /// A column's widths the last time the table laid out its rows.

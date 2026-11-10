@@ -137,9 +137,11 @@ class _CloudyCardState extends State<CloudyCard> {
       CloudyMotion.tint,
       CloudyMotion.standard,
     );
+    // Reduced motion keeps the coats' `box-shadow` transition: the web's
+    // reduced block drops only the lift.
     final box = AnimatedContainerPreserved(
-      duration: reduce ? Duration.zero : CloudyMotion.tint,
-      curve: reduce ? Curves.linear : CloudyMotion.standard,
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
       decoration: BoxDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,

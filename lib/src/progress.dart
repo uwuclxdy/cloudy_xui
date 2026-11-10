@@ -43,11 +43,13 @@ class CloudyProgress extends StatelessWidget {
 
   Widget _drawn(BuildContext context, double clamped) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = cloudyReduceMotion(context);
+    // No reduced-motion block names `.progress-bar`: the width keeps its
+    // transition, on the web's cubic.
     final travel = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.far,
       CloudyMotion.standard,
+      reduce: cloudyReduceMotion(context),
     );
     return Semantics(
       label: semanticLabel,
@@ -64,8 +66,8 @@ class CloudyProgress extends StatelessWidget {
               builder: (context, constraints) =>
                   TweenAnimationBuilderPreserved<double>(
                     tween: Tween<double>(end: clamped),
-                    duration: reduce ? Duration.zero : travel.duration,
-                    curve: reduce ? Curves.linear : travel.move,
+                    duration: travel.duration,
+                    curve: travel.move,
                     builder: (context, v, _) => Align(
                       alignment: Alignment.centerLeft,
                       child: SizedBox(

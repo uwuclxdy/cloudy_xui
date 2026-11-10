@@ -6,11 +6,21 @@
 // goldenTest registers tests; awaiting each would deadlock the runner.
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/src/button.dart';
+import 'package:cloudy_xui/src/tokens.dart' show CloudyMotion;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/button_samples.dart';
 import 'helpers/golden_harness.dart';
+
+// `.btn`'s fill, edge and label fade on the tint clock and the hover grow
+// settles on the press spring: capture both settled, never mid-run.
+Interaction _hoverSettled(Finder finder) => (tester) async {
+  final restore = await hoverAll(finder)(tester);
+  // the press spring (380ms) outlasts the tint (120ms)
+  await tester.pump(CloudyMotion.press);
+  return restore;
+};
 
 void main() {
   for (final appearance in cloudyButtonAppearances) {
@@ -26,7 +36,7 @@ void main() {
             fileName:
                 'button_hover_${appearance.name}_${size.name}_'
                 '${brightness.name}_$scaleLabel',
-            whilePerforming: hoverAll(find.byType(CloudyButton)),
+            whilePerforming: _hoverSettled(find.byType(CloudyButton)),
             builder: () => GoldenTestGroup(
               children: [
                 cloudyScenario(

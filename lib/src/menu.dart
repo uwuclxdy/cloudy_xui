@@ -1415,14 +1415,15 @@ class CloudyMenuRowFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final reduce = cloudyReduceMotion(context);
     final platform = Theme.of(context).platform;
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final icon = this.icon;
     final box = this.box;
+    // `.menu-item`'s background transition: no reduced-motion block names
+    // it, so it runs under reduced motion too.
     return AnimatedContainerPreserved(
-      duration: reduce ? Duration.zero : CloudyMotion.tint,
+      duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
       constraints: BoxConstraints(
         minHeight: coarse ? CloudyControls.minTarget : 0,
@@ -1432,28 +1433,35 @@ class CloudyMenuRowFace extends StatelessWidget {
         horizontal: inline,
       ),
       decoration: BoxDecoration(color: fill, borderRadius: CloudyRadii.all),
-      child: Row(
-        spacing: CloudySpace.s3,
-        children: [
-          ?box,
-          if (icon != null)
-            IconTheme(
-              data: IconThemeData(color: color),
-              child: CloudyIcon(icon, size: CloudyIconSize.sm),
+      // `.menu-item`'s `color` transition, the glyph's `currentColor` on the
+      // same one.
+      child: TweenAnimationBuilderPreserved<Color?>(
+        tween: ColorTween(end: color),
+        duration: CloudyMotion.tint,
+        curve: CloudyMotion.standard,
+        builder: (context, tint, _) => Row(
+          spacing: CloudySpace.s3,
+          children: [
+            ?box,
+            if (icon != null)
+              IconTheme(
+                data: IconThemeData(color: tint ?? color),
+                child: CloudyIcon(icon, size: CloudyIconSize.sm),
+              ),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: CloudyType.scaled(
+                  CloudyType.base,
+                  scaler,
+                ).copyWith(color: tint ?? color),
+              ),
             ),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.scaled(
-                CloudyType.base,
-                scaler,
-              ).copyWith(color: color),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

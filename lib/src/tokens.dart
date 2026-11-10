@@ -10,6 +10,7 @@
 // The field groups carry one doc each; the header carries a long sha; a generated token table keeps const constructors and a lerp helper.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/oklab.dart';
 import 'package:flutter/foundation.dart'
     show clampDouble, listEquals, mapEquals;
 import 'package:flutter/widgets.dart';
@@ -24,8 +25,16 @@ class CloudyChannels {
   /// The declared channels of oklch(l c h); [cloudyOklchToColor] paints them.
   factory CloudyChannels.oklch(double l, double c, double h) {
     final rad = h * math.pi / 180;
-    final (r, g, b) = _oklabToLinear(l, c * math.cos(rad), c * math.sin(rad));
-    return CloudyChannels(_srgbEncode(r), _srgbEncode(g), _srgbEncode(b));
+    final (r, g, b) = cloudyOklabToLinear(
+      l,
+      c * math.cos(rad),
+      c * math.sin(rad),
+    );
+    return CloudyChannels(
+      cloudySrgbEncode(r),
+      cloudySrgbEncode(g),
+      cloudySrgbEncode(b),
+    );
   }
 
   final double r;
@@ -1219,65 +1228,26 @@ Color cloudyOklchToColor(double l, double c, double h) {
 }
 
 Color _oklabToColor(double l, double a, double bb) {
-  final (r, g, b) = _oklabToLinear(l, a, bb);
+  final (r, g, b) = cloudyOklabToLinear(l, a, bb);
   return Color.fromARGB(255, _srgbLevel(r), _srgbLevel(g), _srgbLevel(b));
 }
 
-/// OKLab -> linear-light sRGB, unclipped.
-(double, double, double) _oklabToLinear(double l, double a, double bb) {
-  final lp = l + 0.3963377774 * a + 0.2158037573 * bb;
-  final mp = l - 0.1055613458 * a - 0.0638541728 * bb;
-  final sp = l - 0.0894841775 * a - 1.2914855480 * bb;
-  final lm = lp * lp * lp;
-  final mm = mp * mp * mp;
-  final sm = sp * sp * sp;
-  return (
-    4.0767416621 * lm - 3.3077115913 * mm + 0.2309699292 * sm,
-    -1.2684380046 * lm + 2.6097574011 * mm - 0.3413193965 * sm,
-    -0.0041960863 * lm - 0.7034186147 * mm + 1.7076147010 * sm,
-  );
-}
-
-int _srgbLevel(double lin) => (_srgbEncode(lin.clamp(0.0, 1.0)) * 255).round();
-
-/// The sRGB transfer function, extended past 0..1 by its odd mirror as CSS
-/// Color 4 does for a declared out-of-gamut channel.
-double _srgbEncode(double lin) {
-  final v = lin.abs();
-  final e = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1 / 2.4) - 0.055;
-  return lin < 0 ? -e : e;
-}
+int _srgbLevel(double lin) =>
+    (cloudySrgbEncode(lin.clamp(0.0, 1.0)) * 255).round();
 
 /// sRGB -> oklch hue (degrees), the inverse of [cloudyOklchToColor]. The
 /// dynamic-colour switch reads the wallpaper's hue in the accent's oklch
 /// space with it (dynamic_color exposes a CAM16 hue, a different scale).
 double cloudyColorHue(Color color) {
-  final (_, a, bb) = _colorToOklab(color);
+  final (_, a, bb) = cloudyColorToOklab(color);
   return math.atan2(bb, a) * 180 / math.pi;
-}
-
-(double, double, double) _colorToOklab(Color color) {
-  final r = _linearize(color.r);
-  final g = _linearize(color.g);
-  final b = _linearize(color.b);
-  final l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
-  final m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
-  final s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
-  final lp = math.pow(l, 1 / 3);
-  final mp = math.pow(m, 1 / 3);
-  final sp = math.pow(s, 1 / 3);
-  return (
-    0.2104542553 * lp + 0.793617785 * mp - 0.0040720468 * sp,
-    1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp,
-    0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp,
-  );
 }
 
 /// CSS `color-mix(in oklab, x share, y)` for two opaque colours, each token
 /// on its declared channels in [p], clipped once at the end.
 Color _oklabMix(Color x, Color y, double share, CloudyPalette p) {
-  final (xl, xa, xb) = _colorToOklab(_declaredIn(x, p));
-  final (yl, ya, yb) = _colorToOklab(_declaredIn(y, p));
+  final (xl, xa, xb) = cloudyColorToOklab(cloudyDeclaredIn(x, p.declared));
+  final (yl, ya, yb) = cloudyColorToOklab(cloudyDeclaredIn(y, p.declared));
   return _oklabToColor(
     yl + (xl - yl) * share,
     ya + (xa - ya) * share,
@@ -1286,14 +1256,14 @@ Color _oklabMix(Color x, Color y, double share, CloudyPalette p) {
 }
 
 /// CSS `color-mix(in srgb, x share, y)` as Chrome paints it: each token on
-/// its declared channels in [p] ([_declaredIn]), the result clipped once
+/// its declared channels in [p] ([cloudyDeclaredIn]), the result clipped
 /// at the end.
 /// Premultiplied, as CSS interpolates: alpha `ax*s + ay*(1-s)`, each channel
 /// `(cx*ax*s + cy*ay*(1-s)) / alpha`; at a zero alpha clampDouble takes the
 /// 0 / 0 channels to 1, so the mix is transparent, never NaN.
 Color _srgbMix(Color x, double share, Color y, CloudyPalette p) {
-  final dx = _declaredIn(x, p);
-  final dy = _declaredIn(y, p);
+  final dx = cloudyDeclaredIn(x, p.declared);
+  final dy = cloudyDeclaredIn(y, p.declared);
   final wx = x.a * share;
   final wy = y.a * (1 - share);
   final alpha = wx + wy;
@@ -1305,26 +1275,6 @@ Color _srgbMix(Color x, double share, Color y, CloudyPalette p) {
     green: ch(dx.g, dy.g),
     blue: ch(dx.b, dy.b),
   );
-}
-
-/// [c] on its declared channels when [p] declares its ARGB and [c] is
-/// exactly that 8-bit colour, else [c]. A declared channel can sit outside
-/// 0..1: only a mix holds one, and clips.
-Color _declaredIn(Color c, CloudyPalette p) {
-  final argb = c.toARGB32();
-  final d = p.declared[argb];
-  if (d == null || c != Color(argb)) return c;
-  return Color.from(alpha: c.a, red: d.r, green: d.g, blue: d.b);
-}
-
-/// The sRGB transfer function inverted, extended past 0..1 by its odd
-/// mirror as CSS Color 4 does for a declared out-of-gamut channel.
-double _linearize(double v) {
-  final a = v.abs();
-  final l = a <= 0.04045
-      ? a / 12.92
-      : math.pow((a + 0.055) / 1.055, 2.4).toDouble();
-  return v < 0 ? -l : l;
 }
 
 /// The accent role's oklch lightness and chroma per tier, per brightness,

@@ -238,47 +238,65 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
               // detector's own tap node would be a second, unnamed button.
               excludeFromSemantics: true,
               onTap: _copy,
-              child: Container(
-                key: const ValueKey('cloudyCodeCopy'),
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(CloudyRadii.pill),
+              // `.code-copy`'s `background` transition.
+              child: TweenAnimationBuilderPreserved<Decoration>(
+                tween: DecorationTween(
+                  end: BoxDecoration(
+                    color: fill,
+                    borderRadius: BorderRadius.circular(CloudyRadii.pill),
+                  ),
+                ),
+                duration: CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                builder: (context, decoration, child) => Container(
+                  key: const ValueKey('cloudyCodeCopy'),
+                  width: size,
+                  height: size,
+                  decoration: decoration,
+                  child: child,
                 ),
                 // The web's `.code-copy svg` box: the sprite's `i-copy`, then
                 // `i-check` popping in on the check-pop keyframe (scale 0.6
                 // and opacity 0 up to rest, on Android the scale on the fast
-                // spring); reduced motion drops the pop.
+                // spring); reduced motion drops the pop. Its `color` is
+                // `.code-copy`'s own transition.
                 child: Center(
-                  child: IconTheme(
-                    data: IconThemeData(color: color, size: 14),
-                    child: _copied
-                        ? TweenAnimationBuilderPreserved<double>(
-                            tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
-                            duration: reduce
-                                ? Duration.zero
-                                : CloudyMotion.near,
-                            curve: reduce
-                                ? Curves.linear
-                                : CloudyMotion.easeOut,
-                            builder: (context, t, child) =>
-                                Opacity(opacity: t, child: child),
-                            child: TweenAnimationBuilderPreserved<double>(
+                  child: TweenAnimationBuilderPreserved<Color?>(
+                    tween: ColorTween(end: color),
+                    duration: CloudyMotion.tint,
+                    curve: CloudyMotion.standard,
+                    builder: (context, tint, _) => IconTheme(
+                      data: IconThemeData(color: tint ?? color, size: 14),
+                      child: _copied
+                          ? TweenAnimationBuilderPreserved<double>(
                               tween: Tween<double>(
                                 begin: reduce ? 1 : 0,
                                 end: 1,
                               ),
-                              duration: reduce ? Duration.zero : pop.duration,
-                              curve: reduce ? Curves.linear : pop.move,
-                              builder: (context, t, child) => Transform.scale(
-                                scale: 0.6 + 0.4 * t,
-                                child: child,
+                              duration: reduce
+                                  ? Duration.zero
+                                  : CloudyMotion.near,
+                              curve: reduce
+                                  ? Curves.linear
+                                  : CloudyMotion.easeOut,
+                              builder: (context, t, child) =>
+                                  Opacity(opacity: t, child: child),
+                              child: TweenAnimationBuilderPreserved<double>(
+                                tween: Tween<double>(
+                                  begin: reduce ? 1 : 0,
+                                  end: 1,
+                                ),
+                                duration: reduce ? Duration.zero : pop.duration,
+                                curve: reduce ? Curves.linear : pop.move,
+                                builder: (context, t, child) => Transform.scale(
+                                  scale: 0.6 + 0.4 * t,
+                                  child: child,
+                                ),
+                                child: const CloudyIcon(CloudyIcons.check),
                               ),
-                              child: const CloudyIcon(CloudyIcons.check),
-                            ),
-                          )
-                        : const CloudyIcon(CloudyIcons.copy),
+                            )
+                          : const CloudyIcon(CloudyIcons.copy),
+                    ),
                   ),
                 ),
               ),

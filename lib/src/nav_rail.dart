@@ -650,29 +650,36 @@ class _CloudyNavRailState extends State<CloudyNavRail>
                 // `.sidebar-collapse:focus-visible { outline-offset: -2px;
                 // box-shadow: none }`: inside the box, no keyline.
                 offset: -2,
-                child: TweenAnimationBuilderPreserved<double>(
-                  tween: Tween(end: hovered ? 1 : 0),
+                // `background` and `color`: one transition each.
+                child: TweenAnimationBuilderPreserved<Color?>(
+                  tween: ColorTween(end: hovered ? hover.box : rest.box),
                   duration: CloudyMotion.tint,
                   curve: CloudyMotion.standard,
-                  builder: (context, tint, _) => Container(
+                  builder: (context, box, child) => Container(
                     key: const ValueKey('cloudyNavCollapseBox'),
                     width: size,
                     height: size,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Color.lerp(rest.box, hover.box, tint),
+                      color: box,
                       borderRadius: CloudyRadii.all,
                     ),
-                    child: Transform.rotate(
-                      key: const ValueKey('cloudyNavCollapseGlyph'),
-                      angle: math.pi * (1 - rail),
-                      child: IconTheme(
-                        data: IconThemeData(
-                          color: Color.lerp(rest.glyph, hover.glyph, tint),
-                          size: _glyph,
-                        ),
-                        child: const CloudyIcon(CloudyIcons.chevronLeft),
+                    child: child,
+                  ),
+                  child: Transform.rotate(
+                    key: const ValueKey('cloudyNavCollapseGlyph'),
+                    angle: math.pi * (1 - rail),
+                    child: TweenAnimationBuilderPreserved<Color?>(
+                      tween: ColorTween(
+                        end: hovered ? hover.glyph : rest.glyph,
                       ),
+                      duration: CloudyMotion.tint,
+                      curve: CloudyMotion.standard,
+                      builder: (context, glyph, child) => IconTheme(
+                        data: IconThemeData(color: glyph, size: _glyph),
+                        child: child!,
+                      ),
+                      child: const CloudyIcon(CloudyIcons.chevronLeft),
                     ),
                   ),
                 ),
@@ -834,24 +841,29 @@ class _CloudyNavRailState extends State<CloudyNavRail>
           padding: const EdgeInsetsDirectional.only(start: _rowPad),
           child: Opacity(
             opacity: fade,
-            child: TweenAnimationBuilderPreserved<double>(
-              tween: Tween(end: active ? 1 : 0),
+            // `background` and `color`: one transition each.
+            child: TweenAnimationBuilderPreserved<Color?>(
+              tween: ColorTween(end: active ? band.fill : rest.fill),
               duration: CloudyMotion.tint,
               curve: CloudyMotion.standard,
-              builder: (context, tint, _) => Container(
+              builder: (context, fill, child) => Container(
                 key: ValueKey('cloudyNavBadge$i'),
                 padding: _badgePad,
                 decoration: BoxDecoration(
-                  color: Color.lerp(rest.fill, band.fill, tint),
+                  color: fill,
                   borderRadius: CloudyRadii.pillAll,
                 ),
-                child: Text(
+                child: child,
+              ),
+              child: TweenAnimationBuilderPreserved<Color?>(
+                tween: ColorTween(end: active ? band.label : rest.label),
+                duration: CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                builder: (context, label, _) => Text(
                   badge,
                   maxLines: 1,
                   softWrap: false,
-                  style: _badgeStyle.copyWith(
-                    color: Color.lerp(rest.label, band.label, tint),
-                  ),
+                  style: _badgeStyle.copyWith(color: label),
                 ),
               ),
             ),

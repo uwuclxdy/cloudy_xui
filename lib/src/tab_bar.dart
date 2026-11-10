@@ -459,27 +459,35 @@ class _Item extends StatelessWidget {
         : hovered
         ? p.surface2
         : null;
-    final label = SizedBox(
-      height: scaler.scale(_labelStyle.fontSize!) * _labelStyle.height!,
-      child: Center(
-        widthFactor: 1,
-        child: Text(
-          item.label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: _labelStyle.copyWith(color: ink),
-        ),
-      ),
-    );
-    final icon = _icon(p, scaler, ink);
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        icon,
-        const SizedBox(height: _iconGap),
-        label,
-      ],
+    // `.tab-box`'s `color` transition: the label and the glyph's
+    // `currentColor` share the one property.
+    final content = TweenAnimationBuilderPreserved<Color?>(
+      tween: ColorTween(end: ink),
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      builder: (context, tint, _) {
+        final color = tint ?? ink;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _icon(p, scaler, color),
+            const SizedBox(height: _iconGap),
+            SizedBox(
+              height: scaler.scale(_labelStyle.fontSize!) * _labelStyle.height!,
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: _labelStyle.copyWith(color: color),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
     return cloudyFocusRing(
       focused: focused,

@@ -733,7 +733,6 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scaler = MediaQuery.textScalerOf(context);
-    final reduce = cloudyReduceMotion(context);
     final platform = Theme.of(context).platform;
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
@@ -758,7 +757,9 @@ class _Row extends StatelessWidget {
               required pressed,
               required focused,
             }) => AnimatedContainerPreserved(
-              duration: reduce ? Duration.zero : CloudyMotion.tint,
+              // A `.menu-item`'s background transition, which reduced motion
+              // keeps.
+              duration: CloudyMotion.tint,
               curve: CloudyMotion.standard,
               constraints: BoxConstraints(
                 minHeight: coarse ? CloudyControls.minTarget : 0,
@@ -768,40 +769,50 @@ class _Row extends StatelessWidget {
                 color: active ? p.accentQuiet : null,
                 borderRadius: CloudyRadii.all,
               ),
-              child: Row(
-                spacing: CloudySpace.s3,
-                children: [
-                  if (icon != null)
-                    Opacity(
-                      opacity: active ? 1 : p.iconDim,
-                      child: IconTheme(
-                        data: IconThemeData(color: label),
-                        child: CloudyIcon(icon, size: CloudyIconSize.sm),
+              // `.menu-item`'s `color` transition, which reduced motion keeps.
+              child: TweenAnimationBuilderPreserved<Color?>(
+                tween: ColorTween(end: label),
+                duration: CloudyMotion.tint,
+                curve: CloudyMotion.standard,
+                builder: (context, tint, _) => Row(
+                  spacing: CloudySpace.s3,
+                  children: [
+                    if (icon != null)
+                      Opacity(
+                        opacity: active ? 1 : p.iconDim,
+                        child: IconTheme(
+                          data: IconThemeData(color: tint ?? label),
+                          child: CloudyIcon(icon, size: CloudyIconSize.sm),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: CloudyType.scaled(
+                          CloudyType.base,
+                          scaler,
+                        ).copyWith(color: tint ?? label),
                       ),
                     ),
-                  Expanded(
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: CloudyType.scaled(
-                        CloudyType.base,
-                        scaler,
-                      ).copyWith(color: label),
-                    ),
-                  ),
-                  if (keys != null && keys.isNotEmpty)
-                    Row(
-                      spacing: CloudySpace.s1,
-                      children: [
-                        for (final (i, key) in keys.indexed)
-                          KeyedSubtree(
-                            key: ValueKey(i),
-                            child: cloudyKeycap(context, key, fill: p.surface2),
-                          ),
-                      ],
-                    ),
-                ],
+                    if (keys != null && keys.isNotEmpty)
+                      Row(
+                        spacing: CloudySpace.s1,
+                        children: [
+                          for (final (i, key) in keys.indexed)
+                            KeyedSubtree(
+                              key: ValueKey(i),
+                              child: cloudyKeycap(
+                                context,
+                                key,
+                                fill: p.surface2,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             ),
       ),
