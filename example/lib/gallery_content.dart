@@ -1,0 +1,306 @@
+// The gallery's content page: one release mid-rollout. A maintenance page
+// notice, the release head with its tags and approvers, the rollout's
+// spinner and progress, its details, a zoomable screenshot slot, the config
+// diff, the rollback script, the edge log with its annotations, and an
+// activity feed still loading its older rows.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/gallery_frame.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+const String _rollback = '''
+xui deploy rollback checkout \\
+  --to v3.2.0 \\
+  --region eu-west-1 \\
+  --drain 30s''';
+
+const String _log = '''
+14:02:08 build 4812 queued on runner eu-7
+14:02:09 build started, cache hit 92%
+14:02:51 image pushed checkout:3.2.1
+14:03:04 canary 1 of 12 nodes healthy
+14:05:10 canary passed, p99 171 ms
+14:05:12 rollout started, batch size 2
+14:06:40 6 of 12 nodes on v3.2.1''';
+
+/// The config diff: each line and whether it was added, removed or kept.
+const List<(String, CloudyDiffVariant?)> _diff = [
+  ('service: checkout', null),
+  ('  image: checkout:3.2.0', CloudyDiffVariant.remove),
+  ('  image: checkout:3.2.1', CloudyDiffVariant.add),
+  ('  replicas: 8', CloudyDiffVariant.remove),
+  ('  replicas: 12', CloudyDiffVariant.add),
+  ('  health: /healthz', null),
+];
+
+/// The content page.
+class ContentPage extends StatefulWidget {
+  /// Constructs the page.
+  const ContentPage({super.key});
+
+  @override
+  State<ContentPage> createState() => _ContentPageState();
+}
+
+class _ContentPageState extends State<ContentPage> {
+  bool _notice = true;
+
+  void _copy(String text) {
+    Clipboard.setData(ClipboardData(text: text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return GalleryPage(
+      title: 'Release',
+      subtitle: 'checkout',
+      cta: CloudyBarItem(
+        label: 'Promote',
+        onPressed: () => CloudyToast.show(
+          context,
+          title: 'Promotion queued',
+          message: 'v3.2.1 goes to us-east-1 once eu-west-1 finishes.',
+        ),
+      ),
+      children: [
+        if (_notice)
+          CloudyCallout(
+            variant: CloudyCalloutVariant.warning,
+            pageNotice: true,
+            title: 'Maintenance on Saturday',
+            body:
+                'Deploys queue from 02:00 to 04:00 UTC while the build fleet '
+                'is upgraded.',
+            onDismiss: () => setState(() => _notice = false),
+            dismissLabel: 'Dismiss notice',
+          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: CloudySpace.s3,
+          children: [
+            const CloudyLabel('Release', tone: CloudyLabelTone.eyebrow),
+            Text(
+              'checkout v3.2.1',
+              style: CloudyType.x2l.copyWith(color: p.text),
+            ),
+            const Wrap(
+              spacing: CloudySpace.s2,
+              runSpacing: CloudySpace.s2,
+              children: [
+                CloudyTag(
+                  'rolling out',
+                  variant: CloudyTagVariant.info,
+                  dot: true,
+                ),
+                CloudyTag('canary passed', variant: CloudyTagVariant.success),
+                CloudyTag('main'),
+              ],
+            ),
+            Row(
+              spacing: CloudySpace.s2,
+              children: [
+                CloudyAvatar(
+                  label: galleryInitials('Mia Chen'),
+                  semanticLabel: 'Mia Chen',
+                  size: CloudyAvatarSize.sm,
+                ),
+                CloudyAvatar(
+                  label: galleryInitials('Priya Raman'),
+                  semanticLabel: 'Priya Raman',
+                  size: CloudyAvatarSize.sm,
+                ),
+                const CloudyAvatar(
+                  label: '+2',
+                  size: CloudyAvatarSize.sm,
+                  variant: CloudyAvatarVariant.more,
+                  semanticLabel: '2 more approvers',
+                ),
+                Text(
+                  'Approved by 4',
+                  style: CloudyType.sm.copyWith(color: p.text3),
+                ),
+              ],
+            ),
+          ],
+        ),
+        CloudyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: CloudySpace.s3,
+            children: [
+              const GalleryCardHead(
+                'Rolling out to eu-west-1',
+                detail: '6 of 12 nodes · about 2 minutes left',
+              ),
+              const CloudyProgress(value: 0.5, semanticLabel: 'Rollout'),
+              CloudyDisclosure(
+                title: 'Current step',
+                child: Row(
+                  spacing: CloudySpace.s3,
+                  children: [
+                    const CloudySpinner(semanticLabel: 'Draining nodes'),
+                    Expanded(
+                      child: Text(
+                        'Draining 2 nodes in eu-west-1b',
+                        style: CloudyType.sm.copyWith(color: p.text2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        GalleryGrid(
+          minWidth: 300,
+          children: [
+            const GallerySection(
+              title: 'Details',
+              children: [
+                CloudyInfoTable(
+                  rows: [
+                    (key: 'Commit', value: '4f2a9c1'),
+                    (key: 'Branch', value: 'main'),
+                    (key: 'Author', value: 'Mia Chen'),
+                    (key: 'Started', value: '14:02 UTC'),
+                    (key: 'Build time', value: '3 min 41 s'),
+                  ],
+                ),
+              ],
+            ),
+            const GallerySection(
+              title: 'Checkout page after the release',
+              children: [
+                CloudyZoomImage(
+                  child: CloudyImagePlaceholder(
+                    label: 'checkout screenshot',
+                    aspectRatio: 16 / 10,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Config change',
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const CloudyCodeHead(
+                  fileName: 'deploy/checkout.yaml',
+                  language: 'yaml',
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: p.well,
+                    border: Border.all(color: p.lineSoft),
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(CloudyRadii.r1),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(CloudySpace.s4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: CloudySpace.s1,
+                      children: [
+                        for (final (line, variant) in _diff)
+                          if (variant == null)
+                            Text(
+                              line,
+                              style: CloudyType.code.copyWith(color: p.text2),
+                            )
+                          else
+                            CloudyDiffMark(text: line, variant: variant),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            CloudyDisclosure(
+              title: 'Rollback plan',
+              child: CloudyCodeBlock(
+                code: _rollback,
+                fileName: 'rollback.sh',
+                language: 'bash',
+                onCopy: () => _copy(_rollback),
+              ),
+            ),
+          ],
+        ),
+        const GallerySection(
+          title: 'Edge log',
+          children: [
+            CloudyAnnot(label: 'rollout'),
+            CloudyLogView(
+              head: CloudyCodeHead(fileName: 'edge-1.log', language: 'tail'),
+              text: _log,
+            ),
+            CloudyAnnot(
+              variant: CloudyAnnotVariant.mark,
+              child: Text('14:05:10 canary passed, p99 171 ms'),
+            ),
+          ],
+        ),
+        const GallerySection(title: 'Activity', children: [_Feed()]),
+      ],
+    );
+  }
+}
+
+/// The release's activity: the loaded rows, then the older ones still on
+/// their way as skeletons shaped like a row.
+class _Feed extends StatelessWidget {
+  const _Feed();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: CloudySpace.s4,
+      children: [
+        for (final (who, what) in const [
+          ('Mia Chen', 'started the rollout to eu-west-1'),
+          ('Priya Raman', 'approved the canary'),
+        ])
+          Row(
+            spacing: CloudySpace.s3,
+            children: [
+              CloudyAvatar(
+                label: galleryInitials(who),
+                semanticLabel: who,
+                size: CloudyAvatarSize.sm,
+              ),
+              Expanded(
+                child: Text(
+                  '$who $what',
+                  style: CloudyType.sm.copyWith(color: p.text2),
+                ),
+              ),
+            ],
+          ),
+        Semantics(
+          label: 'Loading older activity',
+          child: const Row(
+            spacing: CloudySpace.s3,
+            children: [
+              CloudySkeleton(width: CloudySpace.s8, height: CloudySpace.s8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: CloudySpace.s2,
+                children: [
+                  CloudySkeleton(width: 180, height: CloudySpace.s3),
+                  CloudySkeleton(width: 120, height: CloudySpace.s3),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

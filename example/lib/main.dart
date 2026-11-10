@@ -1,7 +1,9 @@
-// The glass native check: a two-capsule glass host over scrolling content;
+// The example's launch: with no launch config, the gallery (gallery.dart);
 // asked for the bars (bars.dart), the overlays (overlays.dart), the floating
 // panels (panels.dart), the controls (controls.dart) or the alert
-// (alert.dart), that screen instead.
+// (alert.dart), that screen; asked for the glass check (CHECK=1, or XUI_CHECK
+// naming the macOS hit probe's shot), the glass check below.
+// The glass native check: a two-capsule glass host over scrolling content.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
 // takes the touch itself). Every count, the probe's answer and every pointer
@@ -14,6 +16,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
 import 'package:cloudy_xui_example/controls.dart';
+import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
 // The glass core is internal until a chrome surface exports it.
@@ -74,18 +77,23 @@ void main() {
     );
     return;
   }
-  if (!barsWanted(config)) {
-    runApp(const CheckApp());
+  if (barsWanted(config)) {
+    final plate = config['BAR_PLATE'];
+    runApp(
+      BarsApp(
+        dark: config['BAR_THEME'] != 'light',
+        plate: plate == null || plate == 'none' ? null : plate,
+      ),
+    );
     return;
   }
-  final plate = config['BAR_PLATE'];
-  runApp(
-    BarsApp(
-      dark: config['BAR_THEME'] != 'light',
-      plate: plate == null || plate == 'none' ? null : plate,
-    ),
-  );
+  runApp(checkWanted(config) ? const CheckApp() : const GalleryApp());
 }
+
+/// Whether this launch runs the glass check: CHECK=1, or an XUI_CHECK shot
+/// path, which only the check reads.
+bool checkWanted(Map<String, String> config) =>
+    config['CHECK'] == '1' || config.containsKey('XUI_CHECK');
 
 // A config value of whole seconds, or null when unset or not a number.
 Duration? _seconds(String? value) => switch (int.tryParse(value ?? '')) {

@@ -34,7 +34,7 @@ Map<String, String> barLaunchConfig() {
   return config;
 }
 
-/// Whether this launch shows the bars' screen (else the glass check runs).
+/// Whether this launch shows the bars' screen.
 bool barsWanted(Map<String, String> config) =>
     barsDefine || config['BARS'] == '1';
 

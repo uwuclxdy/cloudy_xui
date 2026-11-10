@@ -8,11 +8,14 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
 import 'package:cloudy_xui_example/controls.dart';
+import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers/inert.dart';
 
 /// Every app widget in lib/, one per `MaterialApp`.
 const _apps = <(String, Widget)>[
@@ -20,20 +23,10 @@ const _apps = <(String, Widget)>[
   ('BarsApp', BarsApp()),
   ('CheckApp', CheckApp()),
   ('ControlsApp', ControlsApp()),
+  ('GalleryApp', GalleryApp()),
   ('OverlaysApp', OverlaysApp()),
   ('PanelsApp', PanelsApp()),
 ];
-
-/// Comments and string literals: a `//` or `/* */` comment, and a single,
-/// double or triple quoted string, raw or not.
-final _inert = RegExp(
-  r"//[^\n]*|/\*[\s\S]*?\*/|r?'''[\s\S]*?'''|r?"
-  r'"""[\s\S]*?"""|'
-  r"r'[^'\n]*'|r"
-  r'"[^"\n]*"|'
-  r"'(?:\\.|[^'\\\n])*'|"
-  r'"(?:\\.|[^"\\\n])*"',
-);
 
 /// An app widget's constructor call, its `.router` form included.
 final _appCall = RegExp(
@@ -41,8 +34,7 @@ final _appCall = RegExp(
 );
 
 /// How many app widgets [source] constructs outside its comments and strings.
-int _appCalls(String source) =>
-    _appCall.allMatches(source.replaceAll(_inert, ' ')).length;
+int _appCalls(String source) => _appCall.allMatches(codeOnly(source)).length;
 
 void main() {
   test('the counter finds each app constructor call', () {

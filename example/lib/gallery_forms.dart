@@ -1,0 +1,306 @@
+// The gallery's forms page: creating a service. Named fields over text,
+// multiline and number inputs, a region select, plan radios, checkboxes, a
+// toggle, a slider, a settings card and an advanced disclosure; Create
+// checks the fields, marks each bad one and sums them up in a callout at
+// the top, or confirms with a toast.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/gallery_frame.dart';
+import 'package:material_ui/material_ui.dart';
+
+const List<CloudySelectOption<String>> _regions = [
+  CloudySelectOption(value: 'us-east-1', label: 'US East (Virginia)'),
+  CloudySelectOption(value: 'eu-west-1', label: 'EU West (Ireland)'),
+  CloudySelectOption(value: 'ap-south-1', label: 'Asia Pacific (Mumbai)'),
+  CloudySelectOption(
+    value: 'sa-east-1',
+    label: 'South America (São Paulo)',
+    enabled: false,
+  ),
+];
+
+const List<CloudySelectOption<String>> _logLevels = [
+  CloudySelectOption(value: 'error', label: 'Errors'),
+  CloudySelectOption(value: 'info', label: 'Info'),
+  CloudySelectOption(value: 'debug', label: 'Debug'),
+];
+
+const List<(String, String)> _plans = [
+  ('starter', 'Starter, 1 vCPU'),
+  ('standard', 'Standard, 2 vCPU'),
+  ('performance', 'Performance, 8 vCPU'),
+];
+
+final RegExp _serviceName = RegExp(r'^[a-z][a-z0-9-]*$');
+
+/// The forms page.
+class FormsPage extends StatefulWidget {
+  /// Constructs the page.
+  const FormsPage({super.key});
+
+  @override
+  State<FormsPage> createState() => _FormsPageState();
+}
+
+class _FormsPageState extends State<FormsPage> {
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _repo = TextEditingController();
+  final TextEditingController _about = TextEditingController();
+  final TextEditingController _instances = TextEditingController(text: '2');
+  final TextEditingController _healthPath = TextEditingController(
+    text: '/healthz',
+  );
+  String _region = 'eu-west-1';
+  String _plan = 'standard';
+  String _logLevel = 'info';
+  bool _deployOnPush = true;
+  bool _notify = false;
+  bool _healthChecks = true;
+  bool _autoscale = true;
+  bool _zeroDowntime = true;
+  double _maxInstances = 6;
+  Map<String, String> _errors = const {};
+  final GlobalKey _summaryKey = GlobalKey();
+  final FocusNode _summaryFocus = FocusNode(skipTraversal: true);
+
+  @override
+  void dispose() {
+    for (final c in [_name, _repo, _about, _instances, _healthPath]) {
+      c.dispose();
+    }
+    _summaryFocus.dispose();
+    super.dispose();
+  }
+
+  Map<String, String> _check() {
+    final name = _name.text.trim();
+    final repo = _repo.text.trim();
+    final instances = int.tryParse(_instances.text.trim());
+    return {
+      if (name.isEmpty)
+        'name': 'Enter a service name.'
+      else if (!_serviceName.hasMatch(name))
+        'name': 'Use lowercase letters, digits and dashes.',
+      if (!repo.startsWith('git@') && !repo.startsWith('https://'))
+        'repo': 'Enter a git URL starting with git@ or https://.',
+      if (instances == null || instances < 1 || instances > 20)
+        'instances': 'Enter a whole number from 1 to 20.',
+    };
+  }
+
+  void _create() {
+    final errors = _check();
+    setState(() => _errors = errors);
+    if (errors.isNotEmpty) {
+      // The summary takes focus and the scroll follows it, as the web's form
+      // summary does on submit, whatever the form's length.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final summary = _summaryKey.currentContext;
+        if (!mounted || summary == null) return;
+        _summaryFocus.requestFocus();
+        Scrollable.ensureVisible(
+          summary,
+          duration: CloudyMotion.near,
+          curve: CloudyMotion.standard,
+        );
+      });
+      return;
+    }
+    final region = _regions.firstWhere((r) => r.value == _region).label;
+    CloudyToast.show(
+      context,
+      variant: CloudyToastVariant.success,
+      title: 'Service created',
+      message: '${_name.text.trim()} is building in $region.',
+    );
+  }
+
+  void _edited(String field) {
+    if (!_errors.containsKey(field)) return;
+    setState(() => _errors = {..._errors}..remove(field));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final errors = _errors;
+    return GalleryPage(
+      title: 'New service',
+      subtitle: 'Acme · Production',
+      children: [
+        if (errors.isNotEmpty)
+          Focus(
+            key: _summaryKey,
+            focusNode: _summaryFocus,
+            child: CloudyCallout(
+              variant: CloudyCalloutVariant.danger,
+              pageNotice: true,
+              title: errors.length == 1
+                  ? 'Fix 1 field to create the service'
+                  : 'Fix ${errors.length} fields to create the service',
+              body: errors.values.join(' '),
+            ),
+          ),
+        GallerySection(
+          title: 'Service',
+          children: [
+            CloudyField(
+              label: 'Service name',
+              hint: 'Lowercase letters, digits and dashes.',
+              error: errors['name'],
+              child: CloudyInput(
+                controller: _name,
+                placeholder: 'checkout-api',
+                invalid: errors.containsKey('name'),
+                onChanged: (_) => _edited('name'),
+              ),
+            ),
+            CloudyField(
+              label: 'Repository',
+              hint: 'The build clones it from the default branch.',
+              error: errors['repo'],
+              child: CloudyInput(
+                controller: _repo,
+                placeholder: 'git@github.com:acme/checkout.git',
+                leading: const CloudyIcon(CloudyIcons.code),
+                invalid: errors.containsKey('repo'),
+                onChanged: (_) => _edited('repo'),
+              ),
+            ),
+            CloudyField(
+              label: 'Description',
+              hint: 'Shown to whoever is on call.',
+              child: CloudyInput(
+                controller: _about,
+                variant: CloudyInputVariant.multiline,
+                placeholder: 'Takes payment and hands the order to fulfilment.',
+              ),
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Placement',
+          children: [
+            CloudyField(
+              label: 'Region',
+              hint: 'Where its instances and data live.',
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: CloudySelect<String>(
+                  value: _region,
+                  options: _regions,
+                  onChanged: (v) => setState(() => _region = v),
+                ),
+              ),
+            ),
+            Text('Plan', style: CloudyType.fieldLabel.copyWith(color: p.text3)),
+            for (final (value, label) in _plans)
+              CloudyCheckbox(
+                variant: CloudyCheckboxVariant.radio,
+                value: _plan == value,
+                label: label,
+                onChanged: (_) => setState(() => _plan = value),
+              ),
+          ],
+        ),
+        GallerySection(
+          title: 'Scaling',
+          children: [
+            CloudyField(
+              label: 'Instances',
+              hint: 'How many run when traffic is quiet.',
+              error: errors['instances'],
+              child: CloudyInput(
+                controller: _instances,
+                variant: CloudyInputVariant.number,
+                invalid: errors.containsKey('instances'),
+                onChanged: (_) => _edited('instances'),
+              ),
+            ),
+            CloudyField(
+              label: 'Most instances in a spike',
+              hint: 'Up to ${_maxInstances.round()} instances.',
+              child: CloudySlider(
+                value: _maxInstances,
+                min: 1,
+                max: 20,
+                onChanged: (v) => setState(() => _maxInstances = v),
+              ),
+            ),
+            CloudySettingsCard(
+              rows: [
+                CloudySettingRow(
+                  label: 'Auto-scale',
+                  description:
+                      'Add instances when CPU stays above 70% for 5 minutes.',
+                  value: _autoscale,
+                  onChanged: (v) => setState(() => _autoscale = v),
+                ),
+                CloudySettingRow(
+                  label: 'Zero-downtime deploys',
+                  description: 'Start new instances before old ones stop.',
+                  value: _zeroDowntime,
+                  onChanged: (v) => setState(() => _zeroDowntime = v),
+                ),
+                CloudySettingRow(
+                  label: 'Log level',
+                  control: CloudySelect<String>(
+                    value: _logLevel,
+                    options: _logLevels,
+                    semanticLabel: 'Log level',
+                    onChanged: (v) => setState(() => _logLevel = v),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Deploys',
+          children: [
+            CloudyCheckbox(
+              value: _deployOnPush,
+              label: 'Deploy on push to main',
+              onChanged: (v) => setState(() => _deployOnPush = v),
+            ),
+            CloudyCheckbox(
+              value: _notify,
+              label: 'Email me on failure',
+              onChanged: (v) => setState(() => _notify = v),
+            ),
+            CloudyToggle(
+              value: _healthChecks,
+              label: 'Health checks',
+              onChanged: (v) => setState(() => _healthChecks = v),
+            ),
+            CloudyDisclosure(
+              title: 'Advanced',
+              initiallyOpen: false,
+              child: CloudyField(
+                label: 'Health check path',
+                hint: 'A 200 here marks an instance ready.',
+                child: CloudyInput(controller: _healthPath),
+              ),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: CloudySpace.s2,
+          runSpacing: CloudySpace.s2,
+          alignment: WrapAlignment.end,
+          children: [
+            CloudyButton(
+              label: 'Cancel',
+              variant: CloudyButtonVariant.secondary,
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            CloudyButton(
+              label: 'Create service',
+              variant: CloudyButtonVariant.fill,
+              onPressed: _create,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
