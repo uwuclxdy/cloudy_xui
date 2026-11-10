@@ -348,7 +348,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
               key: _boundary,
-              // The page behind the wrap, with room under it for the shadow.
+              // The page behind the wrap, with room under it for the card line.
               child: ColoredBox(
                 color: _red,
                 child: Padding(
@@ -424,10 +424,18 @@ void main() {
           lessThan(far ~/ 4),
           reason: 'rest: the right edge fades to the page behind',
         );
-        // flutter_test paints BoxShadow without its blur; the shadow under the
-        // wrap is read with the blur on.
-        final restUnder = _at(px, w, Offset(rect.right - 12, rect.bottom + 3));
-        expect(_distance(restUnder, _red), greaterThan(0), reason: 'a shadow');
+        // The wrap's drawn card line (`box-shadow: 0 0 0 1px --card-line`)
+        // paints the pixel row just under the box, outside the fade.
+        final restUnder = _at(
+          px,
+          w,
+          Offset(rect.right - 16, rect.bottom + 0.4),
+        );
+        expect(
+          _distance(restUnder, _red),
+          greaterThan(0),
+          reason: 'the card line',
+        );
 
         await tester.drag(wrap, const Offset(-5000, 0));
         await tester.pumpAndSettle();
@@ -446,11 +454,11 @@ void main() {
         // The same pixel under the now-unfaded right end: only the fade moved.
         expect(
           _distance(
-            _at(px, w, Offset(rect.right - 12, rect.bottom + 3)),
+            _at(px, w, Offset(rect.right - 16, rect.bottom + 0.4)),
             restUnder,
           ),
           lessThanOrEqualTo(1),
-          reason: 'the shadow survives under the fade',
+          reason: 'the card line survives under the fade',
         );
       } finally {
         debugDisableShadows = shadows;

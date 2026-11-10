@@ -35,6 +35,7 @@ import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
@@ -1274,11 +1275,12 @@ class _PanelLayout extends SingleChildLayoutDelegate {
 }
 
 /// The `.select-menu`: surface1 under the open edge on the three sides off
-/// the seam, --r-1 on its far corners, --elev-float, the 4px gutter, at most
-/// 240 tall and scrolling past it. It travels out of the seam on the fold
-/// while its clip's near edge holds station on the seam, fading on the seal's
-/// window; its shadow's room closes with the seal. Reduced motion fades it in
-/// place on the fold's own clock.
+/// the seam, --r-1 on its far corners, --elev-float with its --lit-2 edge
+/// inside the outline, the 4px gutter, at most 240 tall and scrolling past
+/// it. It travels out of the seam on the fold while its clip's near edge
+/// holds station on the seam, fading on the seal's window; its shadow's room
+/// closes with the seal. Reduced motion fades it in place on the fold's own
+/// clock.
 class _Panel extends StatelessWidget {
   /// Constructs the panel.
   // ignore: unnecessary_type_name_in_constructor
@@ -1309,6 +1311,8 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     const corner = Radius.circular(CloudyRadii.r1);
+    // The padding box's corner, inside the 1px outline.
+    const inner = Radius.circular(CloudyRadii.r1 - 1);
     final radius = up
         ? const BorderRadius.vertical(top: corner)
         : const BorderRadius.vertical(bottom: corner);
@@ -1329,27 +1333,50 @@ class _Panel extends StatelessWidget {
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 240),
-            child: SingleChildScrollView(
-              key: viewport,
-              controller: scroll,
-              // The 4px gutter inside the 1px edge on the three outlined
-              // sides, as Chrome lays out `padding` inside `border`; the
-              // seam side has no border of its own.
-              padding: up
-                  ? const EdgeInsets.fromLTRB(5, 5, 5, 4)
-                  : const EdgeInsets.fromLTRB(5, 4, 5, 5),
-              // The web's `listbox` of `option`s: Flutter's nearest roles,
-              // the list node the rows' own parent.
-              child: Semantics(
-                role: SemanticsRole.list,
-                container: true,
-                explicitChildNodes: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 2,
-                  children: rows,
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [
+                // --elev-float's --lit-2 is an inset shadow: it paints on the
+                // padding box, inside the outline and under the rows, and
+                // takes no layout.
+                Positioned.fill(
+                  child: Padding(
+                    padding: up
+                        ? const EdgeInsets.fromLTRB(1, 1, 1, 0)
+                        : const EdgeInsets.fromLTRB(1, 0, 1, 1),
+                    child: DecoratedBox(
+                      decoration: CloudyLitEdgeDecoration(
+                        border: p.litEdge2,
+                        borderRadius: up
+                            ? const BorderRadius.vertical(top: inner)
+                            : const BorderRadius.vertical(bottom: inner),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                SingleChildScrollView(
+                  key: viewport,
+                  controller: scroll,
+                  // The 4px gutter inside the 1px edge on the three outlined
+                  // sides, as Chrome lays out `padding` inside `border`; the
+                  // seam side has no border of its own.
+                  padding: up
+                      ? const EdgeInsets.fromLTRB(5, 5, 5, 4)
+                      : const EdgeInsets.fromLTRB(5, 4, 5, 5),
+                  // The web's `listbox` of `option`s: Flutter's nearest
+                  // roles, the list node the rows' own parent.
+                  child: Semantics(
+                    role: SemanticsRole.list,
+                    container: true,
+                    explicitChildNodes: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 2,
+                      children: rows,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

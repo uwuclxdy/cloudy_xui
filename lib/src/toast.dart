@@ -1,10 +1,11 @@
 // CloudyToast: the transient notification (components.css "---- Toast ----",
 // overlays.md §Toasts, ui.js `showToast` / `removeToast`). Opaque surface1
-// plus the float shadow, the one sanctioned place for it, r2, 16px padding, a
-// 12px gap: the status glyph at 16px in its semantic colour (no stripe), the
-// title over the message, the `.close`. Enter: `popover-in` over --dur-near,
-// decelerating (on Android the move on the fast spring); exit: `popover-out`
-// over --dur-out-near (0.6x), and the node goes once the exit has played.
+// plus the float shadow and its --lit-2 edge, r2, 16px padding, a 12px gap:
+// the status glyph at 16px in its semantic colour (no stripe), the title
+// over the message, the `.close`.
+// Enter: `popover-in` over --dur-near, decelerating (on Android the move on
+// the fast spring); exit: `popover-out` over --dur-out-near (0.6x), and the
+// node goes once the exit has played.
 // Reduced motion keeps both fades and drops both moves. Opaque on every
 // platform: the toast is not one of the native glass surfaces.
 //
@@ -21,6 +22,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart' show SemanticsRole;
@@ -215,9 +217,10 @@ class _CloudyToastState extends State<CloudyToast>
     final body = Container(
       key: const ValueKey('cloudyToastBody'),
       padding: const EdgeInsets.all(CloudySpace.s4),
-      decoration: BoxDecoration(
+      decoration: CloudyLitEdgeDecoration(
         color: p.surface1,
         borderRadius: CloudyRadii.allR2,
+        border: p.litEdge2,
         boxShadow: p.elevFloat,
       ),
       child: Row(

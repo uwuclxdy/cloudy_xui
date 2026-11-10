@@ -1,13 +1,14 @@
 // CloudyDataTable: the data table (components.css "---- Table ----" and the
 // "Table patterns" block, ui.js `initTables`, components.md §Tables and
-// §Table patterns). A `.table-wrap` (surface1, r2, elev1) that scrolls its
-// table inside itself; header caps on the well (surface2 in light); body
-// cells text2, numeric columns mono tabular in text; row hover surface2; no
-// zebra. Sort is a `.th-sort` per sortable column with the fixed 14px
-// `.th-sort-icon`; selection is a `.cell-select` column of CloudyCheckbox,
-// the `.row-selected` tint and its 2px accent edge, and the row as one
-// target. The app owns sort, selection and the load state; the table runs the
-// web's cycle and its select-all state machine and reports the next value.
+// §Table patterns). A `.table-wrap` (surface1, r2, the card line) that
+// scrolls its table inside itself; header caps on the well (surface2 in
+// light); body cells text2, numeric columns mono tabular in text; row hover
+// surface2; no zebra. Sort is a `.th-sort` per sortable column with the
+// fixed 14px `.th-sort-icon`; selection is a `.cell-select` column of
+// CloudyCheckbox, the `.row-selected` tint and its 2px accent edge, and the
+// row as one target. The app owns sort, selection and the load state; the
+// table runs the web's cycle and its select-all state machine and reports the
+// next value.
 // The wrap wears the scroll-edge fade.
 //
 // The body reads failure, then loading, then the rows, then empty: `failure`
@@ -17,11 +18,13 @@
 // on the state, each row reading its share; the delays stop at the sixth row,
 // the "capped at six" of components.md.
 //
-// Heights: the web lays a 1px line between rows under border-collapse and
-// counts half of it in the row on either side (a sortable header 36.5, a
-// plain one 31.5, a body row 40, measured on the reference sheet). Here each
-// line belongs to the row above it: a header reads 37 / 32, a body row 40,
-// the last row 39.
+// Heights: a row is its tallest cell, each cell 10px above and below its
+// content: the 11px caps line, the 14px sort glyph, the 16px select box, a
+// coarse control's 44 floor. The web lays a 1px line between rows under
+// border-collapse and counts half of it in the row on either side (a header
+// 31.5 plain, 34.5 with a sortable column, 36.5 with the select column, 64.5
+// coarse, measured in Chrome 157). Here each line belongs to the row above
+// it: a header reads 32 / 35 / 37 / 65, a text body row 40, the last row 39.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/callout.dart';
@@ -675,7 +678,9 @@ class _CloudyDataTableState extends State<CloudyDataTable>
           decoration: BoxDecoration(
             color: p.surface1,
             borderRadius: CloudyRadii.allR2,
-            boxShadow: p.elev1,
+            // `box-shadow: 0 0 0 1px var(--card-line)`: no elevation, no lit
+            // edge.
+            boxShadow: [p.cardLine],
           ),
           // `.table-wrap { overflow-x: auto }`: a too-wide table scrolls in
           // its own box, never the page, from its start edge, the right under
@@ -1629,9 +1634,11 @@ class _HeadLabel extends StatelessWidget {
 /// apart (the glyph first on a numeric column, as `th.num-col .th-sort
 /// { flex-direction: row-reverse }` lays it: left of the label under
 /// left-to-right text, on the right edge under right-to-left). On a fine
-/// pointer the button carries no height floor and the row reads 36.5 on the
-/// web; the 16px box is that row's line box. On a coarse one it carries the
-/// 44px floor, at least 44 wide too.
+/// pointer the button carries no floor: at the default text scale the 14px
+/// glyph box is its height (a scaled label can outgrow it), so
+/// the row reads 34.5 on the web (35 here), or the select box's 36.5 (37)
+/// beside the select column. On a coarse one it carries the 44px floor, at
+/// least 44 wide too.
 class _SortButton extends StatefulWidget {
   /// Constructs the sort button.
   // ignore: unnecessary_type_name_in_constructor
@@ -1710,7 +1717,7 @@ class _SortButtonState extends State<_SortButton> {
                 color: glyph,
               ),
             ];
-            final floor = widget.coarse ? CloudyControls.minTarget : 16.0;
+            final floor = widget.coarse ? CloudyControls.minTarget : 0.0;
             // A numeric header's content packs to the physical right of a
             // button wider than it (the coarse 44px floor) in either
             // direction, as the cell does.
@@ -1723,10 +1730,7 @@ class _SortButtonState extends State<_SortButton> {
               radius: 0,
               keyline: p.bg,
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: floor,
-                  minWidth: widget.coarse ? CloudyControls.minTarget : 0,
-                ),
+                constraints: BoxConstraints(minHeight: floor, minWidth: floor),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: widget.numeric

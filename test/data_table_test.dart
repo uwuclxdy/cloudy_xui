@@ -3,12 +3,17 @@
 // `initTables`, components.md §Tables / §Table patterns):
 //  - the sort cycle: the same column steps none, ascending, descending, none;
 //    a new column starts ascending
-//  - the heights Chrome lays out on the reference sheet (x3d-data lane probe
-//    `probe.py`): a sortable header row 36.5, a plain one 31.5, a body row
-//    with a tag 40, a coarse sortable header 64.5. The web counts half of each
-//    1px row line in the row on either side; here every line belongs to the
-//    row above it, so a header reads 0.5 taller (37 / 32 / 65) and a body row
-//    holding a line reads the web's 40
+//  - the heights Chrome 157 lays out at 1280 (measured 2026-11-10 on the
+//    installed skill's components.css): each cell pads 10 above and below its
+//    content, so a header row is 31.5 plain (the 11px caps line), 34.5 with a
+//    sortable column (the 14px sort glyph), 36.5 with the select column (the
+//    16px box), 64.5 coarse wherever a control floors at 44; a body row
+//    holding a tag is 40.5 (the 19px tag sits 0.5 down in the 12/1.55 text
+//    line, which grows to 19.5), the last one 40, and a
+//    text-only one 39.59 / 39.09. The web counts half of each 1px row line in
+//    the row on either side; here every line belongs to the row above it, so
+//    a header reads 0.5 taller (32 / 35 / 37 / 65) and a body row holding a
+//    line the web's height; a tag row reads 40 / 39, 0.5 short of Chrome
 //  - header caps on the well (surface2 light), body text2, numeric mono
 //    tabular right-aligned in text, hover surface2, no zebra
 //  - the sort glyph: one fixed 14px box, both glyphs laid out, only fills move
@@ -155,9 +160,8 @@ void main() {
   });
 
   group('heights', () {
-    testWidgets('a sortable header is 37, a body row with a tag 40', (
-      tester,
-    ) async {
+    testWidgets('a sortable header with no select column is 35, a body row '
+        'with a tag 40', (tester) async {
       await tester.pumpWidget(
         _app(
           CloudyDataTable(
@@ -168,12 +172,77 @@ void main() {
         ),
       );
       for (var c = 0; c < _columns.length; c++) {
-        expect(tester.getSize(_head(c)).height, 37, reason: 'head $c');
+        expect(tester.getSize(_head(c)).height, 35, reason: 'head $c');
       }
+      // Chrome lays a tag row 40.5 / 39.5 here: the tag sits on the text
+      // line's baseline, which Flutter places 1.15 lower in a 12/1.55 line;
+      // the port centres the tag in the cell, 0.5 short
       expect(tester.getSize(_cell('api-gateway', 0)).height, 40);
       expect(tester.getSize(_cell('billing-sync', 3)).height, 40);
       // the last row carries no line under it
       expect(tester.getSize(_cell('indexer', 0)).height, 39);
+      expect(tester.getSize(_wrap).height, 35 + 40 + 40 + 39);
+    });
+
+    testWidgets('a header beside the select column is 37, sortable or not', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          CloudyDataTable(
+            columns: _columns,
+            rows: _rows(),
+            onSortChanged: (_) {},
+            onSelectionChanged: (_) {},
+          ),
+        ),
+      );
+      for (var c = 0; c < _columns.length; c++) {
+        expect(tester.getSize(_head(c)).height, 37, reason: 'head $c');
+      }
+      expect(tester.getSize(_wrap).height, 37 + 40 + 40 + 39);
+
+      await tester.pumpWidget(
+        _app(
+          CloudyDataTable(
+            columns: _plainColumns,
+            rows: const [
+              CloudyTableRow(
+                key: 'a',
+                selectLabel: 'Select a',
+                cells: [Text('a'), Text('b'), Text('1')],
+              ),
+            ],
+            onSelectionChanged: (_) {},
+          ),
+        ),
+      );
+      expect(tester.getSize(_head(0)).height, 37);
+      expect(tester.getSize(_head(2)).height, 37);
+    });
+
+    testWidgets('a text-only body row keeps the 12/1.55 line', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const CloudyDataTable(
+            columns: _plainColumns,
+            rows: [
+              CloudyTableRow(
+                key: 'a',
+                cells: [Text('a'), Text('b'), Text('1')],
+              ),
+              CloudyTableRow(
+                key: 'b',
+                cells: [Text('b'), Text('c'), Text('2')],
+              ),
+            ],
+          ),
+        ),
+      );
+      // Chrome 39.59 / 39.09; the test font rounds the 18.6 line box to 19,
+      // so the port reads up to 0.41 over
+      expect(tester.getSize(_cell('a', 0)).height, closeTo(39.59, 0.45));
+      expect(tester.getSize(_cell('b', 0)).height, closeTo(39.09, 0.45));
     });
 
     testWidgets('a plain header is 32', (tester) async {
@@ -320,7 +389,10 @@ void main() {
         final box = wrap.decoration! as BoxDecoration;
         expect(box.color, p.surface1);
         expect(box.borderRadius, CloudyRadii.allR2);
-        expect(box.boxShadow, p.elev1);
+        // `.table-wrap { box-shadow: 0 0 0 1px var(--card-line) }`: the drawn
+        // card line, no elevation and no lit edge
+        expect(box.boxShadow, [p.cardLine]);
+        expect(box.border, isNull);
       });
 
       testWidgets('a hovered row takes surface2', (tester) async {

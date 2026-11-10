@@ -89,6 +89,19 @@ Widget _full({double width = 560}) => _wide(
   width: width,
 );
 
+/// Sortable with no select column: the header row sizes to the sort glyph.
+Widget _sortable() => _wide(
+  const CloudyDataTable(
+    columns: _columns,
+    rows: _rows,
+    sort: CloudyTableSort(
+      key: 'p99',
+      direction: CloudySortDirection.descending,
+    ),
+    onSortChanged: _noSort,
+  ),
+);
+
 Widget _plain() => _wide(
   const CloudyDataTable(
     columns: [
@@ -225,6 +238,11 @@ void main() {
           namePrefix: 'full',
           platform: TargetPlatform.macOS,
           childBuilder: _full,
+        ),
+        ...cloudyCorners(
+          namePrefix: 'sortable',
+          platform: TargetPlatform.macOS,
+          childBuilder: _sortable,
         ),
         ...cloudyCorners(
           namePrefix: 'plain',

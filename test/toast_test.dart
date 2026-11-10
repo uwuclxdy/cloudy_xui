@@ -113,8 +113,10 @@ void main() {
       expect(deco.color, p.surface1);
       expect(deco.borderRadius, CloudyRadii.allR2);
       expect(deco.boxShadow, p.elevFloat);
-      // Opaque: no edge, no blur behind it.
-      expect(deco.border, isNull);
+      // Opaque, so the web's `.toast` with no backdrop filter: --elev-float
+      // carries the --lit-2 inset edge, which takes no layout. No glass edge,
+      // no blur behind it.
+      expect(deco.border, p.litEdge2);
       expect(find.byType(BackdropFilter), findsNothing);
       expect(box.padding, const EdgeInsets.all(16));
       final body = tester.getRect(_body);
@@ -122,6 +124,7 @@ void main() {
       final close = tester.getRect(_close);
       expect(icon.size, const Size(16, 16));
       expect(icon.left, body.left + 16);
+      expect(icon.center.dy, closeTo(body.center.dy, 0.01));
       expect(close.right, body.right - 16);
       expect(tester.getTopLeft(find.text(_title)).dx, icon.right + 12);
       // The row centres every item.

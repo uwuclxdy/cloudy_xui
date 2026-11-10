@@ -115,6 +115,47 @@ void main() {
       semantics.dispose();
     }, variant: _drawn);
 
+    // `.select-menu { box-shadow: var(--elev-float) }`: the float shadow
+    // carries the --lit-2 inset edge, which paints inside the open outline and
+    // takes no layout
+    testWidgets('the open panel wears --elev-float with its --lit-2 edge', (
+      tester,
+    ) async {
+      for (final (brightness, p) in [
+        (Brightness.dark, cloudyMocha),
+        (Brightness.light, cloudyLatte),
+      ]) {
+        await tester.pumpWidget(
+          _select(onChanged: (_) {}, brightness: brightness),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Production'));
+        await tester.pumpAndSettle();
+        final decorations = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byKey(_panel),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .map((d) => d.decoration)
+            .whereType<BoxDecoration>()
+            .toList();
+        expect(
+          decorations.where((d) => d.boxShadow == p.elevFloat),
+          hasLength(1),
+          reason: '$brightness',
+        );
+        expect(
+          decorations.where((d) => d.border == p.litEdge2),
+          hasLength(1),
+          reason: '$brightness',
+        );
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
+    }, variant: _drawn);
+
     testWidgets('a tap on an option hears its value once and closes', (
       tester,
     ) async {
