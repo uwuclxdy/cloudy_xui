@@ -7,8 +7,10 @@
 // with `.toast .close:hover` (danger on surface2). Entrance: `popover-in`, a
 // fade from 4px up at 0.98 over 180ms, decelerating; exit: `popover-out`, a
 // fade to 4px up at 0.98 over 108ms, then the node goes. Reduced motion keeps
-// the fades. The stack: 24px in from the bottom-right of the safe area plus
-// the keyboard, min(340, viewport - 32) wide, newest last, 8px apart, over
+// the fades. The stack, centred on every width (not the web's bottom-right):
+// 24px up from the safe area's bottom plus the keyboard; under 600px wide 24px
+// in from
+// each side, from 600px 340px wide and centred; newest last, 8px apart, over
 // every route; each toast leaves after 5000ms. The ratio pins are the web's
 // own readings, measured with tools/contrast.mjs on the oklch tokens.
 import 'dart:math' as math;
@@ -501,41 +503,96 @@ void main() {
     );
   });
 
-  testWidgets('the stack sits 24px in from the bottom right, 340px wide', (
-    tester,
-  ) async {
-    // The default test window is 800x600.
-    await tester.pumpWidget(_app());
-    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
-    await tester.pumpAndSettle();
-    final body = tester.getRect(_body);
-    expect(body.right, 800 - 24);
-    expect(body.bottom, 600 - 24);
-    expect(body.width, 340);
-  });
-
-  testWidgets('a narrow viewport takes the width less 32px', (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
+  // Under 600px wide (Material's compact window class) the toast spans the
+  // safe area less 24px on each side; from 600px wide it is 340px, centred in
+  // the safe area. 24px up from the safe area's bottom plus the keyboard
+  // either way.
+  Future<Rect> showAt(
+    WidgetTester tester,
+    Size window, {
+    EdgeInsets padding = EdgeInsets.zero,
+    EdgeInsets insets = EdgeInsets.zero,
+  }) async {
+    // A fresh stack per call, so a loop never reads an earlier toast.
+    await tester.pumpWidget(const SizedBox());
+    tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(_app(padding: padding, insets: insets));
     CloudyToast.show(_pageContext(tester), title: _title, message: _message);
     await tester.pumpAndSettle();
-    expect(tester.getSize(_body).width, 360 - 32);
-    expect(tester.getRect(_body).right, 360 - 24);
+    return tester.getRect(_body);
+  }
+
+  testWidgets('from 600px wide the stack centres a 340px toast, 24px up', (
+    tester,
+  ) async {
+    final body = await showAt(tester, const Size(800, 600));
+    expect(body.width, 340);
+    expect(body.left, 230);
+    expect(body.bottom, 576);
   });
 
-  testWidgets('the safe area and the keyboard lift the stack', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        padding: const EdgeInsets.only(right: 10, bottom: 34),
-        insets: const EdgeInsets.only(bottom: 300),
-      ),
+  testWidgets('at exactly 600px wide the toast is 340px and centred', (
+    tester,
+  ) async {
+    final body = await showAt(tester, const Size(600, 800));
+    expect(body.width, 340);
+    expect(body.left, 130);
+  });
+
+  testWidgets('under 600px wide the toast keeps 24px on each side', (
+    tester,
+  ) async {
+    // A 412px phone, a 360px one, and the last
+    // width before the breakpoint.
+    for (final width in [412.0, 360.0, 599.0]) {
+      final body = await showAt(tester, Size(width, 800));
+      expect(body.left, 24, reason: 'left at $width');
+      expect(body.right, width - 24, reason: 'right at $width');
+      expect(body.bottom, 800 - 24, reason: 'bottom at $width');
+    }
+  });
+
+  testWidgets('a phone keeps 24px inside each side of the safe area', (
+    tester,
+  ) async {
+    final body = await showAt(
+      tester,
+      const Size(412, 900),
+      padding: const EdgeInsets.only(left: 30, right: 10, bottom: 34),
+      insets: const EdgeInsets.only(bottom: 300),
     );
-    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
-    await tester.pumpAndSettle();
-    final body = tester.getRect(_body);
-    expect(body.right, 800 - 10 - 24);
+    expect(body.left, 30 + 24);
+    expect(body.right, 412 - 10 - 24);
+    expect(body.bottom, 900 - 300 - 34 - 24);
+  });
+
+  testWidgets('the window width picks the layout, never the safe area width', (
+    tester,
+  ) async {
+    // A 620 window whose safe area is 560 wide keeps the wide layout.
+    final body = await showAt(
+      tester,
+      const Size(620, 800),
+      padding: const EdgeInsets.symmetric(horizontal: 30),
+    );
+    expect(body.width, 340);
+    expect(body.center.dx, 310);
+  });
+
+  testWidgets('a wide window centres the toast in the safe area', (
+    tester,
+  ) async {
+    final body = await showAt(
+      tester,
+      const Size(800, 600),
+      padding: const EdgeInsets.only(left: 40, right: 10, bottom: 34),
+      insets: const EdgeInsets.only(bottom: 300),
+    );
+    expect(body.width, 340);
+    // The safe area runs 40..790, so its centre is 415.
+    expect(body.center.dx, 415);
     expect(body.bottom, 600 - 300 - 34 - 24);
   });
 

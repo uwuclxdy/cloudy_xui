@@ -11,16 +11,21 @@
 //
 // CloudyToastStack is `.toast-stack`: installed by one `MaterialApp.builder`
 // line, so it sits over every route and dialog, as the web's stack (z 1000)
-// sits over the modal (540). It hangs 24px in from the bottom right of the
-// safe area plus the keyboard, min(340, viewport - 32) wide, newest last, 8px
-// apart; each toast `CloudyToast.show` adds leaves after 5000ms. The web has
-// no floating tab bar to clear: here each `CloudyScaffold` hands the stack its
-// tab bar (`CloudyToastClearance`), and the stack hangs 24px above the top
-// edge of every bar the user can see instead, read off the bars' boxes in the
-// lift's paint. That edge is a floor: a rise reaches it in the frame a bar
-// counts. A descent moves from the pose on screen, a state change
+// sits over the modal (540). It hangs 24px up from the bottom of the safe area
+// plus the keyboard, centred, not in the web's bottom-right corner: in a
+// window under 600px wide (Material's compact window class) the safe area
+// less 24px on each side, from 600px 340px wide; newest last, 8px apart; each
+// toast `CloudyToast.show` adds leaves after 5000ms. The web has no floating
+// tab bar to clear: here each `CloudyScaffold` hands the stack its tab bar
+// (`CloudyToastClearance`), and the stack hangs 24px above the top edge of
+// every bar the user can see instead, read off the bars' boxes in the lift's
+// paint; a bar keeps its taps under a toast still rising over it. Every move
+// of the stack (the lift, a descent, an arrival entering one slot below with
+// the whole stack rising together, the toasts above a dismissed one closing
+// its gap) starts from the pose on screen at the speed it had, a state change
 // (`standard`; `near` under 12px, `far` past it, the Android springs through
-// `cloudyMove`), and snaps under reduced motion.
+// `cloudyMove`), and snaps under reduced motion; the web's stack has no such
+// moves.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -317,11 +322,25 @@ class _CloudyToastState extends State<CloudyToast>
 /// ```
 ///
 /// It paints nothing where no toast is, so the page under it keeps its taps.
-/// The toasts hang 24px in from the bottom right of the safe area, over the
-/// keyboard; while the user can see a `CloudyScaffold`'s tab bar, 24px above
-/// that bar's top edge instead, so no toast covers its taps: the toasts rise
-/// at once to clear a bar, and descend over time from where they stand when
-/// it goes.
+/// The toasts hang centred 24px up from the bottom of the safe area, over the
+/// keyboard: in a window under 600px wide they span the safe area less 24px on
+/// each side, from 600px they are 340px wide. While the user can see a
+/// `CloudyScaffold`'s tab bar, they hang 24px above that bar's top edge
+/// instead, so no toast covers its taps: the toasts rise over time to clear a
+/// bar, the bar keeping its taps under a toast still rising over it, and
+/// descend over time when it goes. Every move starts from where the toasts
+/// stand: a newer toast enters one slot below the newest, fading in, while
+/// the whole stack rises with it, no two toasts ever overlapping; the toasts
+/// above a dismissed one drop to close its gap. Over a tab bar the
+/// newcomer's first frames sit over the bar while it still fades in, the
+/// bar keeping its taps, and it is clear of the bar before it is opaque. An
+/// arrival landing while the stack still lags its place by at least what a
+/// lone arrival leaves 48ms into its rise (a burst) catches up in fast
+/// steps, up to half a slot a frame, so a newcomer never waits more than
+/// about a lone arrival's lag below its place; every other arrival, and a
+/// tab bar arriving, moves as a lone arrival does. A toast's own height change
+/// (a text size change) moves no toast. Only a painted toast takes a tap.
+/// Under reduced motion each move snaps and the fades stay.
 class CloudyToastStack extends StatefulWidget {
   /// Constructs a [CloudyToastStack].
   // ignore: unnecessary_type_name_in_constructor
@@ -351,6 +370,9 @@ class _Entry {
   final String dismissLabel;
   final VoidCallback? onLeave;
   final GlobalKey<_CloudyToastState> key = GlobalKey();
+
+  /// The toast's slot in the column, which holds the gap under it.
+  final GlobalKey<_SlotState> slot = GlobalKey();
   Timer? timer;
 
   /// Set by the first dismiss or the toast's own leaving, so an early dismiss
@@ -378,6 +400,14 @@ class _CloudyToastStackState extends State<CloudyToastStack>
   /// ui.js `showToast`: `setTimeout(() => removeToast(t), 5000)`.
   static const Duration _life = Duration(milliseconds: 5000);
 
+  /// The window width where Material's compact window class ends: under it a
+  /// toast spans the safe area less [CloudySpace.s6] on each side.
+  static const double _compactWidth = 600;
+
+  /// A toast's width from [_compactWidth] up, centred in the safe area; a
+  /// safe area too narrow to keep [CloudySpace.s6] beside it narrows it.
+  static const double _wideToastWidth = 340;
+
   final List<_Entry> _entries = [];
   final _Clearance _clearance = _Clearance();
   // The lift keeps its clock under the OS remove-animations flag: reduced
@@ -386,7 +416,7 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     vsync: this,
     animationBehavior: AnimationBehavior.preserve,
   );
-  late final _LiftMotion _lift = _LiftMotion(_liftClock, _moveFor);
+  late final _Glide _lift = _Glide(_liftClock, _moveFor, catchUp: true);
   final GlobalKey _liftKey = GlobalKey();
   bool _tracking = false;
   TargetPlatform _platform = TargetPlatform.android;
@@ -471,15 +501,16 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     });
   }
 
-  /// A descent is a state change of the stack's position: `standard`, over
-  /// `near` under 12px of travel and `far` (a panel's) past it, on Android
+  /// Every move of the stack (a lift, a descent, a toast making room or
+  /// closing a gap) is a state change of a position: `standard`, over `near`
+  /// under [_nearReach] of travel and `far` (a panel's) past it, on Android
   /// the token's spring; null snaps, under reduced motion here or on the
   /// page.
   CloudyMove? _moveFor(double distance) {
     if (_reduce || _clearance.reduce) return null;
     return cloudyMove(
       _platform,
-      distance < 12 ? CloudyMotion.near : CloudyMotion.far,
+      distance < _nearReach ? CloudyMotion.near : CloudyMotion.far,
       CloudyMotion.standard,
     );
   }
@@ -488,8 +519,31 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     entry
       ..dismissed = true
       ..timer?.cancel();
-    if (mounted) setState(() => _entries.remove(entry));
+    if (mounted) {
+      _openGap(entry);
+      setState(() => _entries.remove(entry));
+    }
     entry.leave();
+  }
+
+  /// The toasts [entry] held up drop by its slot as it leaves. They hold
+  /// their pose this frame and move over time: on the lift when it was the
+  /// newest, else in the gap under the toast above it, which opens by the
+  /// slot (and whatever gap the leaving toast still held under it).
+  void _openGap(_Entry entry) {
+    final index = _entries.indexOf(entry);
+    if (index <= 0) return;
+    final box = entry.slot.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final slot = box.size.height + CloudySpace.s2;
+    final above = _entries[index - 1].slot.currentState?._glide;
+    if (index == _entries.length - 1) {
+      final open = above?.pose ?? 0;
+      above?.unplace();
+      _lift.shift(slot + open);
+    } else {
+      above?.shift(slot + (entry.slot.currentState?._glide.pose ?? 0));
+    }
   }
 
   @override
@@ -517,7 +571,16 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     final size = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
     final insets = MediaQuery.viewInsetsOf(context);
-    // Read here for the lift's descents, which start in a paint.
+    // The breakpoint reads the window, never the safe area: insets narrow the
+    // slot the toast sits in, not the window class.
+    final double slot = math.max(
+      0,
+      size.width - padding.horizontal - 2 * CloudySpace.s6,
+    );
+    final width = size.width < _compactWidth
+        ? slot
+        : math.min(_wideToastWidth, slot);
+    // Read here for the stack's moves, which start in a paint.
     _platform = Theme.of(context).platform;
     _reduce = cloudyReduceMotion(context);
     return Stack(
@@ -526,26 +589,28 @@ class _CloudyToastStackState extends State<CloudyToastStack>
         _ClearanceScope(clearance: _clearance, child: widget.child),
         if (_entries.isNotEmpty)
           Positioned(
-            right: CloudySpace.s6 + padding.right,
+            left: padding.left + CloudySpace.s6 + (slot - width) / 2,
             bottom: CloudySpace.s6 + padding.bottom + insets.bottom,
-            width: math.min(340, size.width - 2 * CloudySpace.s4),
+            width: width,
             child: _ToastLift(
               key: _liftKey,
               clearance: _clearance,
               motion: _lift,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: CloudySpace.s2,
+              child: _ToastColumn(
+                lift: _lift,
                 children: [
                   for (final entry in _entries)
-                    CloudyToast(
-                      key: entry.key,
-                      title: entry.title,
-                      message: entry.message,
-                      variant: entry.variant,
-                      dismissLabel: entry.dismissLabel,
-                      onDismiss: () => _remove(entry),
+                    _Slot(
+                      key: entry.slot,
+                      moveFor: _moveFor,
+                      child: CloudyToast(
+                        key: entry.key,
+                        title: entry.title,
+                        message: entry.message,
+                        variant: entry.variant,
+                        dismissLabel: entry.dismissLabel,
+                        onDismiss: () => _remove(entry),
+                      ),
                     ),
                 ],
               ),
@@ -561,9 +626,10 @@ class _CloudyToastStackState extends State<CloudyToastStack>
 final class _Clearance {
   final Set<_CloudyToastClearanceState> _bars = {};
 
-  /// The last reduced-motion reading a bar's page made: an app can set the
+  /// Whether a mounted bar's page reads reduced motion: an app can set the
   /// flag in a `MediaQuery` below the stack, which the stack cannot read.
-  bool reduce = false;
+  /// The reading leaves the tree with its bar.
+  bool get reduce => _bars.any((bar) => bar.reduce);
 
   /// The stack's lift while a toast is up.
   _RenderToastLift? lift;
@@ -574,7 +640,7 @@ final class _Clearance {
   }
 
   /// Repaints the lift in this frame, which reads the bars again: a bar that
-  /// counts now must hold the toasts clear from this frame's paint on.
+  /// counts now starts the toasts' move clear of it from this frame's paint.
   void markLift() => lift?.markNeedsPaint();
 
   /// Each shown bar's box, as last laid out.
@@ -621,6 +687,9 @@ class _CloudyToastClearanceState extends State<CloudyToastClearance> {
   _Clearance? _clearance;
   ModalRoute<Object?>? _route;
   bool _onstage = true;
+
+  /// Whether the bar's page reads reduced motion, as its last build read it.
+  bool reduce = false;
 
   /// Whether the user sees the bar now. A route covered by a push keeps its
   /// bar while the push plays, as the bar stays on screen until then; read
@@ -676,13 +745,13 @@ class _CloudyToastClearanceState extends State<CloudyToastClearance> {
   Widget build(BuildContext context) {
     // The reader rebuilds on a Reduce Motion flip, which no dependency
     // change reports.
-    _clearance?.reduce = cloudyReduceMotion(context);
+    reduce = cloudyReduceMotion(context);
     return _BarMark(clearance: _clearance, child: widget.child);
   }
 }
 
 /// Marks the lift whenever the bar lays out, so a bar growing, arriving or
-/// moved by a layout above it is cleared in that frame's paint.
+/// moved by a layout above it is followed from that frame's paint.
 class _BarMark extends SingleChildRenderObjectWidget {
   /// Constructs the mark.
   // ignore: unnecessary_type_name_in_constructor
@@ -711,27 +780,123 @@ class _RenderBarMark extends RenderProxyBox {
   }
 }
 
-/// The lift's pose. The shown bars' tops are a floor: a rise reaches it at
-/// once, from wherever the toasts stand, so no frame shows a toast over a
-/// bar that takes taps. Only a descent moves over time, from the pose on
-/// screen on the stack's clock; a new target mid-descent bends the running
-/// move rather than restarting its clock.
-final class _LiftMotion extends ChangeNotifier {
-  /// Constructs the motion on [_clock], timing a descent by [_moveFor].
+/// The travel under which a stack move takes `near`, past it `far`.
+const double _nearReach = 12;
+
+/// The mean pace of the longest `near` move: its whole reach over its
+/// duration, in px/s.
+final double _nearPace = _nearReach / _seconds(CloudyMotion.near);
+
+double _seconds(Duration d) =>
+    d.inMicroseconds / Duration.microsecondsPerSecond;
+
+/// Three frames: arrivals this close make a burst. A rise landing while the
+/// stack still lags at least what a lone arrival leaves this far into its
+/// own rise catches up fast ([_Glide.catchUp]).
+const Duration _burst = Duration(milliseconds: 48);
+
+/// One offset the stack moves over time: the lift (the whole column's rise
+/// over the shown tab bars and the room an arrival needs, or the drop a
+/// newest toast leaving leaves), or the gap under one toast while it closes.
+/// Each move starts from the pose on screen on [_clock]. A new target
+/// mid-move joins the running move on its clock, its added travel eased in
+/// from rest over the clock left, while that clock left holds the added
+/// travel at the longest `near` move's mean pace or slower; past that, and
+/// for a [shift], a fresh move starts from the pose at the speed it had
+/// (turning without a stop when the target lies behind it), so a late
+/// target never crowds its travel into the last frames, and never runs
+/// faster than a lone move of the change that started it, but in a burst of
+/// arrivals ([catchUp]).
+final class _Glide extends ChangeNotifier {
+  /// Constructs the glide on [_clock], timing each move by [_moveFor].
   // ignore: unnecessary_type_name_in_constructor
-  _LiftMotion(this._clock, this._moveFor) {
+  _Glide(this._clock, this._moveFor, {this.catchUp = false}) {
     _clock.addListener(notifyListeners);
   }
 
   final AnimationController _clock;
   final CloudyMove? Function(double distance) _moveFor;
+
+  /// Whether a [shift] rising while the pose still lags its target by at
+  /// least what a lone move of that shift leaves [_burst] in catches up on the
+  /// shortest move's timing, past the cap: the lift's, so a burst of
+  /// arrivals queues no more than about a lone arrival's lag of newcomers
+  /// below the stack's edge. A [follow] (a tab bar arriving) never does.
+  final bool catchUp;
   double _from = 0;
+
+  /// Where the move's clock started it heading.
+  double _base = 0;
+
+  /// Where the move ends: [_base] plus every joined travel.
   double _to = 0;
+
+  /// Each travel a later target added mid-move, with the clock's value it
+  /// joined at.
+  final List<({double travel, double at})> _joined = [];
+
+  /// The share of [_curve] the move entered at: 0 from rest; past 0 when the
+  /// pose was already moving toward the target, where the curve runs at that
+  /// speed.
+  double _entry = 0;
+
+  /// A speed away from the target the move started with, in px over its
+  /// whole clock: it carries on along [_carry], fading out, while the curve
+  /// starts from rest.
+  double _turn = 0;
   Curve _curve = CloudyMotion.standard;
   bool _placed = false;
 
-  /// The lift on screen.
-  double get pose => _from + (_to - _from) * _curve.transform(_clock.value);
+  /// Whether the running move is a burst's catch-up ([_bursting]).
+  bool _rushing = false;
+
+  /// The offset on screen.
+  double get pose => _at(_clock.value, _curve.transform);
+
+  /// The offset at clock [t], reading the curve through [share].
+  double _at(double t, double Function(double) share) {
+    final start = share(_entry);
+    final run = (share(_entry + t * (1 - _entry)) - start) / (1 - start);
+    var offset = _from + (_base - _from) * run + _turn * _carry(t);
+    for (final (:travel, :at) in _joined) {
+      if (t > at) offset += travel * share((t - at) / (1 - at));
+    }
+    return offset;
+  }
+
+  /// 0 at both ends of the clock, slope 1 at its start and 0 at its end.
+  static double _carry(double t) => t * (1 - t) * (1 - t);
+
+  /// The pose's speed now, in px/s; 0 at rest. Read through [_exact]: a
+  /// difference over `Cubic.transform` reads its search's noise.
+  double get _speed {
+    if (!_clock.isAnimating) return 0;
+    const h = 1e-4;
+    final t = _clock.value;
+    final double a = math.max(0, t - h);
+    final double b = math.min(1, t + h);
+    double share(double s) => _exact(_curve, s);
+    return (_at(b, share) - _at(a, share)) /
+        (b - a) /
+        _seconds(_clock.duration!);
+  }
+
+  /// [curve] at [s]. A [Cubic]'s own `transform` stops its search within
+  /// 1e-3 of the share, a slope's step a thousand times finer, so a cubic is
+  /// solved here to the double's precision; every other curve the stack
+  /// moves on (the springs) is closed-form already.
+  static double _exact(Curve curve, double s) {
+    if (curve is! Cubic) return curve.transform(s);
+    double bezier(double p1, double p2, double t) =>
+        3 * p1 * (1 - t) * (1 - t) * t + 3 * p2 * (1 - t) * t * t + t * t * t;
+    var low = 0.0;
+    var high = 1.0;
+    for (var i = 0; i < 52; i++) {
+      final mid = (low + high) / 2;
+      bezier(curve.a, curve.c, mid) < s ? low = mid : high = mid;
+    }
+    return bezier(curve.b, curve.d, (low + high) / 2);
+  }
 
   /// Forgets the pose: the next toast up shows where it belongs.
   void unplace() {
@@ -739,34 +904,161 @@ final class _LiftMotion extends ChangeNotifier {
     _placed = false;
   }
 
-  /// Follows [target], the lift this frame's bars ask for.
+  /// Follows [target], the offset this frame's layout asks for.
   void follow(double target) {
-    final pose = this.pose;
-    if (!_placed || target >= pose) return _hold(target);
+    if (!_placed) return _hold(target);
     if (target == _to) return;
-    if (_clock.isAnimating) {
-      // Keep the pose and the clock: only the end moves, `pose` solved for
-      // the new start at the curve's current share.
-      final share = _curve.transform(_clock.value);
-      if (share < 1) {
-        _from = (pose - target * share) / (1 - share);
-        _to = target;
-        return;
-      }
-    }
-    final move = _moveFor(pose - target);
+    if (_clock.isAnimating && _join(target)) return;
+    _start(pose, target, step: (target - _to).abs());
+  }
+
+  /// Moves the pose on screen by [by] at once, keeping the target: the
+  /// layout under it moved by the opposite, so what the user sees holds
+  /// still, then moves over time to the target. Does nothing before the
+  /// first pose is placed.
+  void shift(double by) {
+    if (!_placed || by == 0) return;
+    _start(pose + by, _to, step: by.abs(), rush: _bursting(by));
+  }
+
+  /// Whether a [catchUp] glide's rise by [by] lands while the pose still
+  /// lags its target, the way it rises, by at least what a lone move of [by]
+  /// leaves [_burst] in: an arrival [_burst] or less after a lone one, a
+  /// burst, not the tail of one. Both read through [_exact], so an arrival
+  /// exactly [_burst] after a lone one compares equal lags. Once a burst's
+  /// catch-up runs, a rise landing on it keeps catching up: the catch-up
+  /// itself leaves less than that lag, and dropping back to the capped pace
+  /// would let the next arrival pile up again.
+  bool _bursting(double by) {
+    if (!catchUp || by >= 0 || !_clock.isAnimating) return false;
+    if (_rushing) return true;
+    final lone = _moveFor(by.abs());
+    if (lone == null) return false;
+    final left =
+        1 - _exact(lone.move, _seconds(_burst) / _seconds(lone.duration));
+    final lag = _to - _at(_clock.value, (s) => _exact(_curve, s));
+    return lag >= by.abs() * left * (1 - 1e-9);
+  }
+
+  /// A fresh move from [from] to [target] at the speed the pose has now,
+  /// after a change that added [step] of travel. A speed toward the target
+  /// enters the curve where it runs at that speed; one away from it carries
+  /// on along [_carry] while the curve starts from rest, so the move turns
+  /// without a stop. The move never runs faster than a lone move of [step]
+  /// on the same token does at its fastest (nor slower than the speed it
+  /// has): a batch of changes, travel piling up, stretches the clock. A
+  /// [rush] (a burst of arrivals, [_bursting]) is not held to that: it
+  /// catches up on the shortest move's timing.
+  void _start(
+    double from,
+    double target, {
+    required double step,
+    bool rush = false,
+  }) {
+    final travel = target - from;
+    final move = _moveFor(rush ? 0 : travel.abs());
     if (move == null) return _hold(target);
-    _from = pose;
-    _to = target;
-    _curve = move.move;
+    final speed = _speed;
+    final curve = move.move;
+    final toward = speed * travel > 0;
+    var length = _seconds(move.duration);
+    var entry = toward ? _entryFor(curve, length, travel, speed) : 0.0;
+    final cap = rush
+        ? double.infinity
+        : math.max(step * _steepest(curve, 0) / length, speed.abs());
+    for (var i = 0; i < 6; i++) {
+      final peak =
+          travel.abs() *
+          _steepest(curve, entry) /
+          ((1 - _exact(curve, entry)) * length);
+      if (peak <= cap * (1 + 1e-9)) break;
+      length *= peak / cap;
+      if (toward) entry = _entryFor(curve, length, travel, speed);
+    }
+    final seconds = length * (1 - entry);
+    if (seconds < 1e-3) return _hold(target);
+    _joined.clear();
+    _curve = curve;
+    _entry = entry;
+    _turn = toward ? 0 : speed * seconds;
+    _rushing = rush;
+    _from = from;
+    _base = _to = target;
     _clock
-      ..duration = move.duration
+      ..duration = Duration(microseconds: (seconds * 1e6).round())
       ..forward(from: 0);
   }
 
-  void _hold(double lift) {
+  /// [curve]'s slope at [s], over its share.
+  static double _slope(Curve curve, double s) {
+    const h = 1e-4;
+    final double a = math.max(0, s - h);
+    final double b = math.min(1, s + h);
+    return (_exact(curve, b) - _exact(curve, a)) / (b - a);
+  }
+
+  /// [curve]'s steepest slope from share [from] on.
+  static double _steepest(Curve curve, double from) {
+    var steepest = _slope(curve, from);
+    const steps = 64;
+    for (var i = (from * steps).ceil(); i < steps; i++) {
+      steepest = math.max(steepest, _slope(curve, i / steps));
+    }
+    return steepest;
+  }
+
+  /// Where on [curve], run over [length] seconds, a move of [travel] already
+  /// runs at [speed] (px/s, toward the target): the share `s` where the
+  /// curve's slope over the share left, `c'(s) / (1 - c(s))`, meets the
+  /// speed over the travel per clock; the first such share before the curve
+  /// first reaches its end, which a spring and the standard cubic both
+  /// have, the ratio rising without bound toward it.
+  static double _entryFor(
+    Curve curve,
+    double length,
+    double travel,
+    double speed,
+  ) {
+    final want = speed * length / travel;
+    double excess(double s) => _slope(curve, s) - want * (1 - _exact(curve, s));
+
+    const steps = 64;
+    var below = 0.0;
+    for (var i = 1; i < steps; i++) {
+      final s = i / steps;
+      if (_exact(curve, s) >= 1) break;
+      if (excess(s) >= 0) {
+        var above = s;
+        for (var j = 0; j < 24; j++) {
+          final mid = (below + above) / 2;
+          excess(mid) >= 0 ? above = mid : below = mid;
+        }
+        return above;
+      }
+      below = s;
+    }
+    return below;
+  }
+
+  /// Adds the travel to [target] to the running move, ending on its clock,
+  /// when the clock left holds it at the longest `near` move's mean pace.
+  bool _join(double target) {
+    final t = _clock.value;
+    final travel = target - _to;
+    final left = (1 - t) * _seconds(_clock.duration!);
+    if (t >= 1 || travel.abs() > _nearPace * left) return false;
+    _joined.add((travel: travel, at: t));
+    _to = target;
+    return true;
+  }
+
+  void _hold(double offset) {
     _clock.stop();
-    _from = _to = lift;
+    _joined.clear();
+    _from = _base = _to = offset;
+    _entry = 0;
+    _turn = 0;
+    _rushing = false;
     _placed = true;
   }
 
@@ -792,7 +1084,7 @@ class _ToastLift extends SingleChildRenderObjectWidget {
   });
 
   final _Clearance clearance;
-  final _LiftMotion motion;
+  final _Glide motion;
 
   @override
   _RenderToastLift createRenderObject(BuildContext context) =>
@@ -806,13 +1098,16 @@ class _RenderToastLift extends RenderProxyBox {
   _RenderToastLift({required this._clearance, required this._motion});
 
   final _Clearance _clearance;
-  final _LiftMotion _motion;
+  final _Glide _motion;
 
   /// The lift as last painted, which hit tests and semantics follow.
   double _shift = 0;
 
   /// The target the last paint followed.
   double aim = 0;
+
+  /// Each counted bar's box on screen, as [target] last read it.
+  List<Rect> _bars = const [];
 
   bool _painting = false;
 
@@ -826,6 +1121,7 @@ class _RenderToastLift extends RenderProxyBox {
     );
     final bottom = localToGlobal(size.bottomLeft(Offset.zero)).dy;
     var lift = 0.0;
+    final bars = <Rect>[];
     for (final bar in _clearance.boxes) {
       if (!_painted(bar)) continue;
       final rect = MatrixUtils.transformRect(
@@ -833,8 +1129,10 @@ class _RenderToastLift extends RenderProxyBox {
         Offset.zero & bar.size,
       );
       if (!rect.isFinite || !rect.overlaps(screen)) continue;
+      bars.add(rect);
       lift = math.max(lift, bottom - (rect.top - CloudySpace.s6));
     }
+    _bars = bars;
     return lift;
   }
 
@@ -850,7 +1148,7 @@ class _RenderToastLift extends RenderProxyBox {
   }
 
   void _moved() {
-    // A descent starting in this paint resets the clock, which this paint
+    // A move starting in this paint resets the clock, which this paint
     // already follows.
     if (_painting) return;
     markNeedsPaint();
@@ -886,16 +1184,281 @@ class _RenderToastLift extends RenderProxyBox {
   }
 
   @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
-      result.addWithPaintOffset(
-        offset: Offset(0, -_shift),
-        position: position,
-        hitTest: (result, position) =>
-            child?.hitTest(result, position: position) ?? false,
-      );
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // A toast still rising over a shown bar leaves the bar its taps.
+    final spot = localToGlobal(position);
+    if (_bars.any((bar) => bar.contains(spot))) return false;
+    return result.addWithPaintOffset(
+      offset: Offset(0, -_shift),
+      position: position,
+      hitTest: (result, position) =>
+          child?.hitTest(result, position: position) ?? false,
+    );
+  }
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
     transform.translateByDouble(0, -_shift, 0, 1);
+  }
+}
+
+/// One toast in the stack's column, holding the glide of the gap under it:
+/// when a toast below it leaves, the gap opens by that toast's slot and
+/// closes over time, the toasts above dropping with it.
+class _Slot extends StatefulWidget {
+  /// Constructs the slot.
+  // ignore: unnecessary_type_name_in_constructor
+  const _Slot({required this.moveFor, required this.child, super.key});
+
+  /// The stack's timing for a move of a distance.
+  final CloudyMove? Function(double distance) moveFor;
+
+  /// The toast.
+  final Widget child;
+
+  @override
+  State<_Slot> createState() => _SlotState();
+}
+
+class _SlotState extends State<_Slot> with SingleTickerProviderStateMixin {
+  // As the lift's: the moves keep their clock under the OS remove-animations
+  // flag, and reduced motion snaps them instead.
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final _Glide _glide = _Glide(_clock, (d) => widget.moveFor(d));
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _SlotBox(glide: _glide, child: widget.child);
+}
+
+/// Hands the [_ToastColumn] its slot's gap glide.
+class _SlotBox extends SingleChildRenderObjectWidget {
+  /// Constructs the slot's box.
+  // ignore: unnecessary_type_name_in_constructor
+  const _SlotBox({required this.glide, required super.child});
+
+  final _Glide glide;
+
+  @override
+  _RenderSlot createRenderObject(BuildContext context) => _RenderSlot(glide);
+}
+
+class _RenderSlot extends RenderProxyBox {
+  /// Constructs the slot's render object on its [glide].
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderSlot(this.glide);
+
+  /// The space this toast's gap holds past 8px while it closes.
+  final _Glide glide;
+
+  void _moved() {
+    final column = parent;
+    if (column is _RenderToastColumn && column._painting) return;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    glide.addListener(_moved);
+  }
+
+  @override
+  void detach() {
+    glide.removeListener(_moved);
+    super.detach();
+  }
+}
+
+/// The stack's column: the toasts oldest first, 8px apart, each painted
+/// where its moves stand. A toast's own height change moves no toast: only
+/// a toast joining or leaving starts a move. An arrival is one column move
+/// on the lift, the newcomer entering one slot below the edge and every
+/// toast rising together; a leaving is the stack's (`_openGap`). Only a
+/// painted toast takes a tap: the gaps and the column's own box beside them
+/// stay the page's.
+class _ToastColumn extends MultiChildRenderObjectWidget {
+  /// Constructs the column on the stack's [lift].
+  // ignore: unnecessary_type_name_in_constructor
+  const _ToastColumn({required this.lift, required super.children});
+
+  final _Glide lift;
+
+  @override
+  _RenderToastColumn createRenderObject(BuildContext context) =>
+      _RenderToastColumn(lift);
+}
+
+class _ToastColumnData extends ContainerBoxParentData<RenderBox> {
+  /// Unlaid until the column's first layout with it.
+  bool fresh = true;
+
+  /// How far above its laid-out place the toast was last painted.
+  double raise = 0;
+}
+
+class _RenderToastColumn extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _ToastColumnData> {
+  /// Constructs the column on the stack's [_lift].
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderToastColumn(this._lift);
+
+  final _Glide _lift;
+
+  bool _painting = false;
+
+  static const double _gap = CloudySpace.s2;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ToastColumnData) {
+      child.parentData = _ToastColumnData();
+    }
+  }
+
+  _ToastColumnData _data(RenderBox child) =>
+      child.parentData! as _ToastColumnData;
+
+  /// The gap glide under [child], or null for a child holding none.
+  static _Glide? _gapOf(RenderBox? child) =>
+      child is _RenderSlot ? child.glide : null;
+
+  /// The toasts' total height, each sized by [height], 8px apart.
+  double _height(double Function(RenderBox child) height) {
+    var total = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      total += height(child) + (childAfter(child) == null ? 0 : _gap);
+    }
+    return total;
+  }
+
+  /// The widest toast by [width].
+  double _width(double Function(RenderBox child) width) {
+    var widest = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      widest = math.max(widest, width(child));
+    }
+    return widest;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _width((child) => child.getMinIntrinsicWidth(double.infinity));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _width((child) => child.getMaxIntrinsicWidth(double.infinity));
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height((child) => child.getMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height((child) => child.getMaxIntrinsicHeight(width));
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    final each = BoxConstraints(minWidth: width, maxWidth: width);
+    return constraints.constrain(
+      Size(width, _height((child) => child.getDryLayout(each).height)),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final each = BoxConstraints(minWidth: width, maxWidth: width);
+    var y = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      child.layout(each, parentUsesSize: true);
+      _data(child).offset = Offset(0, y);
+      y += child.size.height + _gap;
+    }
+    size = constraints.constrain(Size(width, math.max(0, y - _gap)));
+    // The newcomers take the bottom slots and lift the column's layout by
+    // them: the column holds its pose, so they start that much lower.
+    var room = 0.0;
+    var child = lastChild;
+    while (child != null && _data(child).fresh) {
+      room += child.size.height + _gap;
+      _data(child).fresh = false;
+      child = childBefore(child);
+    }
+    if (child != null) _lift.shift(-room);
+    for (; child != null; child = childBefore(child)) {
+      _data(child).fresh = false;
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // Each toast's raise sums the gaps under it, so it is read newest first;
+    // the toasts paint oldest first, as a `Column` and the web's DOM order
+    // do, so a toast's float shadow falls behind the newer toast under it.
+    _painting = true;
+    var raise = 0.0;
+    var moved = false;
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      if (childAfter(child) != null) {
+        final gap = _gapOf(child);
+        gap?.follow(0);
+        raise += gap?.pose ?? 0;
+      }
+      final data = _data(child);
+      if (data.raise != raise) {
+        data.raise = raise;
+        moved = true;
+      }
+    }
+    _painting = false;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = _data(child);
+      context.paintChild(child, offset + data.offset.translate(0, -data.raise));
+    }
+    if (moved) markNeedsSemanticsUpdate();
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // No check against the column's own box: a toast mid-move paints past
+    // it and still takes its taps. Newest first, the reverse of the paint:
+    // the toast painted on top takes the tap.
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      final data = _data(child);
+      final hit = result.addWithPaintOffset(
+        offset: data.offset.translate(0, -data.raise),
+        position: position,
+        hitTest: (result, position) =>
+            child!.hitTest(result, position: position),
+      );
+      if (hit) {
+        result.add(BoxHitTestEntry(this, position));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final data = _data(child);
+    transform.translateByDouble(
+      data.offset.dx,
+      data.offset.dy - data.raise,
+      0,
+      1,
+    );
   }
 }

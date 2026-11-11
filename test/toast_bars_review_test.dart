@@ -22,6 +22,19 @@ double _toastBottom(WidgetTester tester) =>
 double _barTop(WidgetTester tester) =>
     tester.getRect(find.byType(CloudyTabBar)).top;
 
+/// No frame of [samples] moves the toast more than a third of [travel]: a
+/// rise to clear a bar plays over time, never as a hard cut.
+void _expectNoJump(List<double> samples, double travel) {
+  expect(travel.abs(), greaterThan(1), reason: 'the toast had to move');
+  for (var i = 1; i < samples.length; i++) {
+    expect(
+      (samples[i] - samples[i - 1]).abs(),
+      lessThanOrEqualTo(travel.abs() / 3),
+      reason: 'frame $i: $samples',
+    );
+  }
+}
+
 /// A tab bar page recording its picks and the context to show from.
 class _BarPage {
   final picks = <int>[];
@@ -213,16 +226,17 @@ void main() {
           );
           final before = _toastBottom(tester);
           expect(before, lessThan(floor), reason: 'still moving');
-          // The bar is back at once (an unanimated pop): a toast never sits
-          // over a bar that takes taps, so the rise clears it on the next
-          // frame instead of easing up across it.
+          // The bar is back at once (an unanimated pop): the rise carries on
+          // from where the toast stands, over time, never in one frame (the
+          // bar keeps its taps under it meanwhile, toast_clearance_test).
           Navigator.of(page.context!).pop();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 16));
+          final travel = before - lifted;
           expect(
-            _toastBottom(tester),
-            lessThanOrEqualTo(_barTop(tester) - CloudySpace.s6 + 0.5),
-            reason: 'the rise clears the bar from its first frame',
+            (before - _toastBottom(tester)).abs(),
+            lessThanOrEqualTo(travel / 3),
+            reason: 'the rise starts from the pose on screen',
           );
           await tester.pumpAndSettle();
           expect(_toastBottom(tester), lifted);
@@ -261,8 +275,8 @@ void main() {
     expect(left, 1);
   });
 
-  testWidgets('a tab bar page pushed over a page without one: the toast never '
-      'sits closer than 24 to the arriving bar on any frame', (tester) async {
+  testWidgets('a tab bar page pushed over a page without one: the toast rises '
+      'over time to 24 above the arriving bar', (tester) async {
     sizeWindow(tester);
     final bar = _BarPage();
     BuildContext? first;
@@ -282,24 +296,24 @@ void main() {
     );
     await tester.pumpAndSettle();
     final dismiss = await _show(tester, first!);
+    final samples = <double>[_toastBottom(tester)];
     Navigator.of(first!)
         .push(MaterialPageRoute<void>(builder: (_) => bar.build()));
     await tester.pump();
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 60; i++) {
+      samples.add(_toastBottom(tester));
       await tester.pump(const Duration(milliseconds: 16));
-      if (find.byType(CloudyTabBar).evaluate().isEmpty) continue;
-      expect(
-        _toastBottom(tester),
-        lessThanOrEqualTo(_barTop(tester) - CloudySpace.s6 + 0.5),
-        reason: 'frame $i of the push',
-      );
     }
+    await tester.pumpAndSettle();
+    final lifted = _barTop(tester) - CloudySpace.s6;
+    expect(_toastBottom(tester), closeTo(lifted, 0.01));
+    _expectNoJump(samples, samples.first - lifted);
     dismiss();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a text size change: the toast never sits closer than 24 to the '
-      'growing bar', (tester) async {
+  testWidgets('a text size change: the toast rises over time to 24 above the '
+      'grown bar', (tester) async {
     sizeWindow(tester);
     final page = _BarPage();
     var scale = 1.0;
@@ -324,15 +338,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     final dismiss = await _show(tester, page.context!);
+    final samples = <double>[_toastBottom(tester)];
     rescale(() => scale = 1.6);
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(
-        _toastBottom(tester),
-        lessThanOrEqualTo(_barTop(tester) - CloudySpace.s6 + 0.5),
-        reason: 'frame $i of the growth',
-      );
+      samples.add(_toastBottom(tester));
     }
+    await tester.pumpAndSettle();
+    final lifted = _barTop(tester) - CloudySpace.s6;
+    expect(_toastBottom(tester), closeTo(lifted, 0.01));
+    expect(lifted, lessThan(samples.first), reason: 'the bar grew');
+    _expectNoJump(samples, samples.first - lifted);
     dismiss();
     await tester.pumpAndSettle();
   });

@@ -152,18 +152,78 @@ void main() {
     await _expectMove(tester, lifted, _height - osBottom - CloudySpace.s6);
   });
 
-  testWidgets('a tab bar page under a LayoutBuilder clears the toast of its '
-      'bar in the frame the bar arrives', (tester) async {
+  // A bar arriving under a shown toast lifts it over time, never in one
+  // frame (no visible hard cut), while the bar keeps every tap under the
+  // rising toast.
+  testWidgets('a tab bar page under a LayoutBuilder lifts the toast over its '
+      'bar over time', (tester) async {
     sizeWindow(tester);
     Widget home({required bool tabBar}) =>
         LayoutBuilder(builder: (context, _) => _page(tabBar: tabBar));
     await tester.pumpWidget(_app(home(tabBar: false)));
     await tester.pumpAndSettle();
     await _show(tester);
-    expect(_toastBottom(tester), _height - osBottom - CloudySpace.s6);
+    const low = _height - osBottom - CloudySpace.s6;
+    expect(_toastBottom(tester), low);
     await tester.pumpWidget(_app(home(tabBar: true)));
     expect(tester.takeException(), isNull);
-    expect(_toastBottom(tester), _bar(tester).top - CloudySpace.s6);
+    final lifted = _bar(tester).top - CloudySpace.s6;
+    // The frame the bar arrives the toast has not jumped.
+    expect(_toastBottom(tester), greaterThan(lifted));
+    final samples = <double>[_toastBottom(tester)];
+    for (var i = 0; i < 60 && samples.last != lifted; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      samples.add(_toastBottom(tester));
+    }
+    expect(samples.last, lifted, reason: 'it settles over the bar: $samples');
+    final total = low - lifted;
+    for (var i = 1; i < samples.length; i++) {
+      final step = samples[i - 1] - samples[i];
+      // The default test platform is Android, where the rise rides the M3
+      // spring: it may overshoot its rest by a little and settle back.
+      expect(
+        step,
+        greaterThanOrEqualTo(-0.02 * total),
+        reason: 'rises, a spring settle aside: $samples',
+      );
+      expect(step, lessThanOrEqualTo(total / 3), reason: 'frame $i: $samples');
+    }
+  });
+
+  testWidgets('the bar keeps its taps under a toast still rising over it', (
+    tester,
+  ) async {
+    sizeWindow(tester);
+    final picked = <int>[];
+    Widget home({required bool tabBar}) => CloudyScaffold(
+      tabBar: tabBar
+          ? CloudyTabBar(
+              items: tabItems,
+              selectedIndex: 0,
+              onSelected: picked.add,
+            )
+          : null,
+      body: const SizedBox.expand(key: ValueKey('page')),
+    );
+    await tester.pumpWidget(_app(home(tabBar: false)));
+    await tester.pumpAndSettle();
+    await _show(tester);
+    await tester.pumpWidget(_app(home(tabBar: true)));
+    await tester.pump(const Duration(milliseconds: 16));
+    final toast = tester.getRect(find.byType(CloudyToast));
+    final bar = _bar(tester);
+    final files = tester.getCenter(find.text('Files'));
+    // A spot inside both the bar and the rising toast.
+    // 6px in: the bar's top 3px hold no item's hit area even with no toast.
+    final spot = Offset(files.dx, math.max(bar.top, toast.top) + 6);
+    expect(
+      toast.contains(spot) && bar.contains(spot),
+      isTrue,
+      reason: 'the toast still overlaps the bar: toast $toast, bar $bar',
+    );
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    expect(picked, [2]);
   });
 
   testWidgets('a push over the tab bar page keeps the toast clear of the bar '
