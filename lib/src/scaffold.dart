@@ -6,12 +6,14 @@
 // view to take as content padding. The scaffold never pads the body itself,
 // and viewPadding stays the OS's own. On iOS 26+ the bars are Apple's own
 // and report how far they reach; the scaffold pads the page by that. The
+// tab bar also goes to the toast stack, so toasts clear the bar. The
 // system bars stay clear over the page, their icons against the theme.
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/tab_bar.dart';
 import 'package:cloudy_xui/src/theme.dart'
     show CloudyGroundKind, CloudyOpaqueGround;
+import 'package:cloudy_xui/src/toast.dart' show CloudyToastClearance;
 import 'package:cloudy_xui/src/top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +32,9 @@ import 'package:material_ui/material_ui.dart';
 ///   ),
 /// )
 /// ```
+///
+/// While the user can see it, a [tabBar] also lifts the toasts of the
+/// `CloudyToastStack` above it to 24px over the bar's top edge.
 class CloudyScaffold extends StatefulWidget {
   /// Constructs a [CloudyScaffold].
   // ignore: unnecessary_type_name_in_constructor
@@ -171,7 +176,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                             left: 0,
                             right: 0,
                             bottom: 0,
-                            child: tabBar,
+                            child: CloudyToastClearance(child: tabBar),
                           ),
                       ],
                     );
