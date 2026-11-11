@@ -421,7 +421,11 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
       _setActive(_active + (HardwareKeyboard.instance.isShiftPressed ? -1 : 1));
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      if (event is KeyDownEvent) _runActive();
+      // The run hands focus back to the opener: the press's hold keeps its
+      // repeats from the app.
+      if (event is KeyDownEvent) {
+        return CloudyKeyVerdict.fire.apply(event, _runActive);
+      }
     } else if (key == LogicalKeyboardKey.escape) {
       if (event is KeyDownEvent) _ask();
     } else {

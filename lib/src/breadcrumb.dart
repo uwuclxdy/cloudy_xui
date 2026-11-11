@@ -49,7 +49,7 @@ class CloudyBreadcrumb extends StatefulWidget {
   /// The trail, outermost first; the last is the current page.
   final List<String> items;
 
-  /// Invoked with the index of an earlier item on a tap, Enter, or Space.
+  /// Invoked with the index of an earlier item on a tap or Enter.
   final ValueChanged<int> onSelected;
 
   /// The trail's accessible name: the web's `aria-label` on its `<nav>`

@@ -456,10 +456,12 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
       _close();
       return KeyEventResult.ignored;
     }
+    // An Enter or Space press holds its key, so a pick whose onChanged
+    // moves focus leaks none of its repeats to the app.
     if (!_open) {
+      if (activates && down) return CloudyKeyVerdict.fire.apply(event, _show);
       if (key == LogicalKeyboardKey.arrowDown ||
-          key == LogicalKeyboardKey.arrowUp ||
-          (activates && down)) {
+          key == LogicalKeyboardKey.arrowUp) {
         _show();
         return KeyEventResult.handled;
       }
@@ -474,7 +476,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     } else if (key == LogicalKeyboardKey.end) {
       _jump(first: false);
     } else if (activates) {
-      if (down) _pick(_active);
+      if (down) return CloudyKeyVerdict.fire.apply(event, () => _pick(_active));
     } else if (key == LogicalKeyboardKey.escape) {
       if (down) _close();
     } else {
@@ -698,17 +700,21 @@ class _AppleSelectState<T> extends State<_AppleSelect<T>> {
     if (mounted) setState(() {});
   }
 
+  // Before the view exists a key is left to whatever else wants it, an
+  // Enter or Space press with its repeats: only a kept press holds its key.
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter &&
-        key != LogicalKeyboardKey.numpadEnter &&
-        key != LogicalKeyboardKey.space &&
-        key != LogicalKeyboardKey.arrowDown) {
+    // ArrowDown opens on its press, held as an Enter press is, so its
+    // repeats never reach directional focus behind Apple's menu.
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      return _enabled && event is KeyDownEvent && _open.run()
+          ? CloudyKeyVerdict.fire.apply(event, null)
+          : KeyEventResult.ignored;
+    }
+    final verdict = cloudyActivationKey(event, takes: _enabled);
+    if (verdict == CloudyKeyVerdict.fire && !_open.run()) {
       return KeyEventResult.ignored;
     }
-    // Before the view exists the key is left to whatever else wants it.
-    return _open.run() ? KeyEventResult.handled : KeyEventResult.ignored;
+    return verdict.apply(event, null);
   }
 
   void _onChanged(int index) {

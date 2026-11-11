@@ -8,8 +8,9 @@
 // the tint duration in the widget). Disabled = no transform and no callback;
 // reduced motion = no transform at all (the colour changes stay). A control
 // the web's press block does not name turns the transform off and keeps the
-// rest. Keyboard focus plus Enter/Space activate; semantics carries the role
-// (a button, or the control's own state flag), label and enabled state.
+// rest. Keyboard focus plus Enter or Space activate once per key press (a link
+// fires on Enter only; [cloudyActivationKey]); semantics carries the role (a
+// button, or the control's own state flag), label and enabled state.
 // The pointer shows the web's `cursor: pointer` over an enabled control; a
 // disabled one (`cursor: not-allowed; pointer-events: none` on the web)
 // takes whatever cursor sits beneath it.
@@ -72,9 +73,9 @@ class CloudyPress extends StatefulWidget {
          'CloudyPress: a control that is not a button names its own role',
        );
 
-  /// Invoked on a tap release, Enter, or Space. Null means disabled: no
-  /// transform, no callback, no focus (unless a [CloudyFocusWhileDisabled]
-  /// sits above).
+  /// Invoked on a tap release, Enter, or Space (Enter alone for a [link]),
+  /// once per key press. Null means disabled: no transform, no callback, no
+  /// focus (unless a [CloudyFocusWhileDisabled] sits above).
   final VoidCallback? onPressed;
 
   /// The focus node this press container wires keyboard activation onto.
@@ -240,34 +241,15 @@ class _CloudyPressState extends State<CloudyPress> {
     return Matrix4.identity();
   }
 
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    final key = event.logicalKey;
-    // A held Space repeats; a browser's checkbox or button swallows the
-    // repeats, so none climbs to an ancestor shortcut (page-down on the web).
-    // A focused disabled control swallows Enter's repeats too.
-    if (event is KeyRepeatEvent) {
-      final holds = CloudyFocusWhileDisabled.holds(context);
-      final swallows = switch (key) {
-        LogicalKeyboardKey.space => _enabled || holds,
-        LogicalKeyboardKey.enter => !_enabled && holds,
-        _ => false,
-      };
-      return swallows ? KeyEventResult.handled : KeyEventResult.ignored;
-    }
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
-      return KeyEventResult.ignored;
-    }
-    if (_enabled) {
-      widget.onPressed?.call();
-      return KeyEventResult.handled;
-    }
-    // A focused disabled control refuses the key, as the web refuses the
-    // click on an `aria-disabled` one, so no ancestor shortcut acts on it.
-    return CloudyFocusWhileDisabled.holds(context)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored;
-  }
+  // A focused disabled control takes its keys and fires nothing, as the web
+  // refuses the click on an `aria-disabled` one, so no ancestor shortcut
+  // acts on it.
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(
+        event,
+        takes: _enabled || CloudyFocusWhileDisabled.holds(context),
+        link: widget.link,
+      ).apply(event, widget.onPressed);
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +345,105 @@ class CloudyFocusWhileDisabled extends InheritedWidget {
 
   @override
   bool updateShouldNotify(CloudyFocusWhileDisabled oldWidget) => false;
+}
+
+/// What a focused control does with one key event: [fire] its action,
+/// [swallow] the event, or [pass] it up to an ancestor.
+enum CloudyKeyVerdict {
+  /// Run the control's action and keep the event.
+  fire,
+
+  /// Keep the event and run nothing.
+  swallow,
+
+  /// Leave the event to an ancestor.
+  pass;
+
+  /// Runs [onFire] on [fire] and returns the focus result: only [pass]
+  /// leaves the event to an ancestor. A press this keeps holds its key
+  /// until the key's release: every repeat of it is swallowed wherever
+  /// focus sits by then, so a press that moves focus (the control turns
+  /// busy, leaves the tree, opens an alert) leaks none of its repeats to
+  /// the app. A null [onFire] fires nothing and still keeps the event: a
+  /// focused disabled control's refusal. A handler that acts on a key of
+  /// its own outside [cloudyActivationKey] (the palette's Enter, a select
+  /// opening on ArrowDown) holds it the same way, through
+  /// `CloudyKeyVerdict.fire.apply` on the keydown.
+  ///
+  /// The hold stops the focus tree: every [Shortcuts], [Actions] and
+  /// `Focus.onKeyEvent` above wherever focus moved. It never stops an
+  /// app's own [FocusManager.addEarlyKeyEventHandler] or [HardwareKeyboard]
+  /// handler: Flutter runs every early handler, so those still see each
+  /// repeat. It sits on [FocusManager.instance], so a tree built on its own
+  /// [FocusManager] gets no hold.
+  KeyEventResult apply(KeyEvent event, VoidCallback? onFire) {
+    if (this == pass) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) _holdKey(event.physicalKey);
+    if (this == fire) onFire?.call();
+    return KeyEventResult.handled;
+  }
+}
+
+/// The one activation-key rule every control's key handler follows. A
+/// control that [takes] its keys (enabled, or a disabled one that holds
+/// focus) fires once on an Enter (the keypad's included) or Space press and
+/// swallows that press's repeats ([CloudyKeyVerdict.apply]), so a held key
+/// fires once and none of it reaches an ancestor shortcut; a browser repeats
+/// a held Enter on a button, the package does not. A [link] fires on Enter
+/// only and keeps its Space, firing nothing, so no Space on a focused
+/// control reaches the app. A release, every other key, and every key of a
+/// control that does not take keys pass up.
+CloudyKeyVerdict cloudyActivationKey(
+  KeyEvent event, {
+  required bool takes,
+  bool link = false,
+}) {
+  final key = event.logicalKey;
+  final space = key == LogicalKeyboardKey.space;
+  final activates =
+      space ||
+      key == LogicalKeyboardKey.enter ||
+      key == LogicalKeyboardKey.numpadEnter;
+  if (!takes || !activates) return CloudyKeyVerdict.pass;
+  return switch (event) {
+    KeyDownEvent() when link && space => CloudyKeyVerdict.swallow,
+    KeyDownEvent() => CloudyKeyVerdict.fire,
+    // A kept press's repeats never get here: its hold swallows them first,
+    // so a repeat here belongs to a press no control kept.
+    _ => CloudyKeyVerdict.pass,
+  };
+}
+
+// The keys whose press a control kept, held until their release, and the
+// focus manager whose early handler swallows their repeats. The handler is
+// installed while a key is held and removed with the last release; a focus
+// manager replaced under a held key (a test's tear-down) takes the hold
+// with it.
+final Set<PhysicalKeyboardKey> _heldKeys = {};
+FocusManager? _holdManager;
+
+void _holdKey(PhysicalKeyboardKey key) {
+  final manager = FocusManager.instance;
+  if (!identical(_holdManager, manager)) {
+    _holdManager?.removeEarlyKeyEventHandler(_onHeldKey);
+    _heldKeys.clear();
+    _holdManager = manager..addEarlyKeyEventHandler(_onHeldKey);
+  }
+  _heldKeys.add(key);
+}
+
+// Runs before the focused node sees the event. A fresh press of a held key
+// (its release was lost) ends the hold and goes on to the focused control.
+KeyEventResult _onHeldKey(KeyEvent event) {
+  final key = event.physicalKey;
+  if (!_heldKeys.contains(key)) return KeyEventResult.ignored;
+  if (event is KeyRepeatEvent) return KeyEventResult.handled;
+  _heldKeys.remove(key);
+  if (_heldKeys.isEmpty) {
+    _holdManager?.removeEarlyKeyEventHandler(_onHeldKey);
+    _holdManager = null;
+  }
+  return KeyEventResult.ignored;
 }
 
 /// The focus ring every focusable control shares: a 2px [accent] outline at

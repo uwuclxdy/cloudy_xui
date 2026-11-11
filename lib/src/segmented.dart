@@ -470,15 +470,8 @@ class _AppleSegmentKeysState extends State<_AppleSegmentKeys> {
     if (mounted) setState(() {});
   }
 
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
-      return KeyEventResult.ignored;
-    }
-    widget.onPressed();
-    return KeyEventResult.handled;
-  }
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(event, takes: true).apply(event, widget.onPressed);
 
   // A screen reader's tap picks as a touch on Apple's segment does: the
   // picked one reports no change, and a throw is reported naming the

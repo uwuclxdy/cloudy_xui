@@ -771,15 +771,11 @@ class _AppleButtonState extends State<_AppleButton> {
     }
   }
 
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
-      return KeyEventResult.ignored;
-    }
-    widget.button.onPressed!();
-    return KeyEventResult.handled;
-  }
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(
+        event,
+        takes: _enabled,
+      ).apply(event, widget.button.onPressed);
 
   CloudyNativeButton _kind() {
     final button = widget.button;

@@ -11,12 +11,12 @@ import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One widget for the code block. The copy affordance stays hidden until the
@@ -117,17 +117,8 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     setState(() => _copied = true);
   }
 
-  // The copy button's own keyboard activation (the package's CloudyPress
-  // key handling): Enter or Space copies.
-  KeyEventResult _onCopyKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
-      _copy();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  KeyEventResult _onCopyKey(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(event, takes: true).apply(event, _copy);
 
   @override
   Widget build(BuildContext context) =>

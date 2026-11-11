@@ -190,8 +190,8 @@ void main() {
     expect(_style(tester, 'Deployments').color, cloudyMocha.text);
   });
 
-  testWidgets('a tap, Enter and Space report an earlier index; the current '
-      'page takes none', (tester) async {
+  testWidgets('a tap and Enter report an earlier index; Space and the '
+      'current page take none', (tester) async {
     final picked = <int>[];
     await tester.pumpWidget(_app(_sample(onSelected: picked.add)));
     await tester.tap(_item(2));
@@ -202,8 +202,9 @@ void main() {
         .requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    // A link takes Enter only, as a browser's link does.
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(picked, [1, 0, 0]);
+    expect(picked, [1, 0]);
   });
 
   testWidgets('the focus ring is 2px at a 3px offset over a bg keyline ring', (

@@ -9,7 +9,6 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The resolved costume for one state: the track fill and the knob colour.
@@ -201,15 +200,8 @@ class _AppleToggleState extends State<_AppleToggle> {
     value: widget.toggle.value,
   );
 
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_enabled || event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
-      return KeyEventResult.ignored;
-    }
-    _flip();
-    return KeyEventResult.handled;
-  }
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(event, takes: _enabled).apply(event, _flip);
 
   @override
   Widget build(BuildContext context) {

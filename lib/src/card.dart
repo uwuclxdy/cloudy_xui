@@ -13,7 +13,6 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One widget for the card family. A static card takes no [onTap]; an
@@ -106,15 +105,11 @@ class _CloudyCardState extends State<CloudyCard> {
     if (_hovered != value) setState(() => _hovered = value);
   }
 
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_interactive || event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
-      widget.onTap?.call();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
+      cloudyActivationKey(
+        event,
+        takes: _interactive,
+      ).apply(event, widget.onTap);
 
   // The web's `.card-interactive:hover` replaces the drawn line with the
   // `--contact-2` coats (tokens.dart's elev2, same three hue-280 shadows).
