@@ -87,8 +87,8 @@ final List<_Entry> _pages = [
     id: 'navigation',
     title: 'Navigation',
     summary:
-        'A team workspace: nav rail, breadcrumb, tabs, the tab bar and '
-        'avatars',
+        'A team workspace: the tab bar, a nav rail in a drawer, breadcrumb, '
+        'tabs and avatars',
     icon: CloudyIcons.grid,
     tone: CloudyIconTileVariant.success,
     page: (_) => const NavigationPage(),
@@ -131,7 +131,7 @@ final List<_Entry> _rigs = [
     summary: 'Two glass capsules over plates, every tap logged',
     icon: CloudyIcons.copy,
     tone: CloudyIconTileVariant.accent,
-    page: (_) => const GlassCheck(),
+    page: (_) => const _EscapeBack(child: GlassCheck()),
   ),
   (
     id: 'bars',
@@ -139,7 +139,7 @@ final List<_Entry> _rigs = [
     summary: 'The top bar and tab bar over colour plates',
     icon: CloudyIcons.menu,
     tone: CloudyIconTileVariant.accent,
-    page: (_) => const BarsScreen(),
+    page: (_) => const _EscapeBack(child: BarsScreen()),
   ),
   (
     id: 'overlays',
@@ -225,7 +225,7 @@ class GalleryHome extends StatelessWidget {
               'The screens the device checks run on, each at its default '
               "config, with the gallery's theme and pointer trail. The bars "
               'and glass checks only count their back presses: leave them '
-              "with Android's back or the iOS edge swipe.",
+              "with Android's back, the iOS edge swipe or Escape.",
           children: [for (final entry in _rigs) _EntryRow(entry)],
         ),
       ],
@@ -272,6 +272,68 @@ class _EntryRow extends StatelessWidget {
           ),
           const CloudyIcon(CloudyIcons.chevronRight),
         ],
+      ),
+    );
+  }
+}
+
+/// A check screen whose own back only counts, opened from home: Escape (the
+/// app's dismiss key) leaves it, the way back a desktop has, with no system
+/// back or edge swipe.
+class _EscapeBack extends StatefulWidget {
+  const _EscapeBack({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_EscapeBack> createState() => _EscapeBackState();
+}
+
+class _EscapeBackState extends State<_EscapeBack> {
+  /// Holds focus inside the route, so the key reaches the action above it.
+  final FocusNode _node = FocusNode(debugLabel: 'escape back');
+
+  @override
+  void initState() {
+    super.initState();
+    _node.addListener(_reclaim);
+  }
+
+  @override
+  void dispose() {
+    _node
+      ..removeListener(_reclaim)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// Focus that drops to the route's own scope (an `unfocus()`, a focused
+  /// node leaving) sits above the action, where Escape reaches nothing: take
+  /// it back. Focus on another route is left alone.
+  void _reclaim() {
+    if (_node.hasFocus || !mounted) return;
+    final route = FocusScope.of(context, createDependency: false);
+    if (FocusManager.instance.primaryFocus == route) {
+      _node.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Actions(
+      actions: {
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) => Navigator.maybePop(context),
+        ),
+      },
+      // A focus target only: a node of its own would be one screen-sized
+      // focusable element for a screen reader, named by whatever text the
+      // check shows.
+      child: Focus(
+        focusNode: _node,
+        autofocus: true,
+        includeSemantics: false,
+        child: widget.child,
       ),
     );
   }

@@ -1,28 +1,34 @@
 // The gallery's navigation page: a team workspace. The tab bar carries the
-// app's four sections, the nav rail the workspace's sections along the start
-// edge (folded on a phone, where it draws no chevron), and in between a
-// breadcrumb and underline tabs over the members, the activity and the
-// pending invites.
+// app's four sections; under Home a breadcrumb and underline tabs reach the
+// members, the activity and the pending invites. The workspace's admin
+// sections, which nothing else on the page reaches, sit in a nav rail in the
+// start drawer the top bar's menu opens: one navigation set on screen.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The workspace's sections, in rail and underline-tab order.
+/// The workspace's sections, in underline-tab order.
 const List<String> _sections = ['Members', 'Activity', 'Invites'];
 
-final List<CloudyNavGroup> _groups = [
-  CloudyNavGroup(
-    label: 'Workspace',
-    items: [
-      CloudyNavItem(
-        'Members',
-        icon: CloudyIcons.user,
-        badge: '${_members.length}',
-      ),
-      CloudyNavItem('Activity', icon: CloudyIcons.bell),
-      CloudyNavItem('Invites', icon: CloudyIcons.plus),
-    ],
-  ),
+/// The workspace's admin sections, in rail order: only the drawer reaches
+/// them.
+const List<CloudyNavItem> _admin = [
+  CloudyNavItem('Settings', icon: CloudyIcons.settings),
+  CloudyNavItem('Billing', icon: CloudyIcons.file),
+  CloudyNavItem('Audit log', icon: CloudyIcons.lock),
+];
+
+const List<CloudyNavGroup> _adminGroups = [
+  CloudyNavGroup(label: 'Admin', items: _admin),
+];
+
+/// A seat's monthly price, in euros.
+const int _seatPrice = 12;
+
+const List<(String, String)> _audit = [
+  ('Mia Chen', 'moved the workspace to the Team plan · 2 days ago'),
+  ('Priya Raman', 'required two-factor sign-in · last week'),
+  ('Jonas Weber', 'revoked the CI deploy key · last week'),
 ];
 
 const List<CloudyTabBarItem> _tabItems = [
@@ -104,42 +110,54 @@ class NavigationPage extends StatefulWidget {
 class _NavigationPageState extends State<NavigationPage> {
   int _tab = 0;
   int _section = 0;
-  bool? _folded;
+
+  /// The admin section Home shows instead of the underline tabs; null shows
+  /// the tabs.
+  int? _adminSection;
   bool _emailOnFailure = true;
   bool _weeklyDigest = false;
+  bool _twoFactor = true;
+  bool _guests = false;
+
+  /// Shows a workspace section: [section] of the tabs, or with [admin] that
+  /// admin section.
+  void _show({int section = 0, int? admin}) => setState(() {
+    _tab = 0;
+    _section = section;
+    _adminSection = admin;
+  });
 
   @override
   Widget build(BuildContext context) {
-    // The rail's chevron is a desktop control: its dartdoc has a layout under
-    // 768px pass null, and the folded rail stays as the page's section list.
-    final wide = MediaQuery.sizeOf(context).width >= 768;
+    final admin = _adminSection;
     return GalleryPage(
       title: _tab == 0 ? 'Workspace' : _tabItems[_tab].label,
-      subtitle: _tab == 0 ? _sections[_section] : 'Acme',
-      cta: CloudyBarItem(
-        label: 'Invite',
-        onPressed: () => setState(() {
-          _tab = 0;
-          _section = 2;
-        }),
-      ),
+      subtitle: _tab != 0
+          ? 'Acme'
+          : admin == null
+          ? _sections[_section]
+          : _admin[admin].label,
+      cta: CloudyBarItem(label: 'Invite', onPressed: () => _show(section: 2)),
       tabBar: CloudyTabBar(
         selectedIndex: _tab,
-        onSelected: (i) => setState(() => _tab = i),
+        onSelected: (i) => setState(() {
+          _tab = i;
+          _adminSection = null;
+        }),
         items: _tabItems,
       ),
-      side: _tab == 0
-          ? CloudyNavRail(
-              brand: const CloudyNavBrand(name: 'Acme'),
-              groups: _groups,
-              selectedIndex: _section,
-              onSelected: (i) => setState(() => _section = i),
-              collapsed: wide ? (_folded ?? false) : true,
-              onCollapsedChanged: wide
-                  ? (value) => setState(() => _folded = value)
-                  : null,
-            )
-          : null,
+      // In a drawer the rail is open at every width: its collapse chevron is
+      // the desktop control of a rail beside the page, which the drawer is
+      // not.
+      drawer: CloudyNavRail(
+        brand: const CloudyNavBrand(name: 'Acme'),
+        groups: _adminGroups,
+        selectedIndex: admin,
+        onSelected: (i) {
+          _show(admin: i);
+          Navigator.pop(context);
+        },
+      ),
       children: switch (_tab) {
         0 => _workspace(context),
         1 => const [_Inbox()],
@@ -156,20 +174,62 @@ class _NavigationPageState extends State<NavigationPage> {
     );
   }
 
-  List<Widget> _workspace(BuildContext context) => [
-    CloudyBreadcrumb(
-      // The full trail needs a wide page; on a phone the root and the current
-      // section are the two crumbs that fit beside a folded rail.
-      items: MediaQuery.sizeOf(context).width >= 768
-          ? ['Acme', 'Workspace', _sections[_section]]
-          : ['Acme', _sections[_section]],
-      onSelected: (i) {
-        // The root crumb leaves this screen; the workspace crumb goes back to
-        // the section it names. The current crumb is not tappable.
-        if (i == 0) Navigator.maybePop(context);
-        if (i == 1) setState(() => _section = 0);
+  List<Widget> _workspace(BuildContext context) {
+    final admin = _adminSection;
+    final current = admin == null ? _sections[_section] : _admin[admin].label;
+    return [
+      CloudyBreadcrumb(
+        // The full trail needs a wide page; on a phone the root and the
+        // current section are the two crumbs that fit.
+        items: MediaQuery.sizeOf(context).width >= 768
+            ? ['Acme', 'Workspace', current]
+            : ['Acme', current],
+        onSelected: (i) {
+          // The root crumb leaves this screen; the workspace crumb goes back
+          // to the workspace's first section. The current crumb is not
+          // tappable.
+          if (i == 0) Navigator.maybePop(context);
+          if (i == 1) _show();
+        },
+      ),
+      ...switch (admin) {
+        null => _tabbed(context),
+        0 => [
+          CloudySettingsCard(
+            rows: [
+              CloudySettingRow(
+                label: 'Require two-factor sign-in',
+                description: 'Members without it set it up at next sign-in.',
+                value: _twoFactor,
+                onChanged: (v) => setState(() => _twoFactor = v),
+              ),
+              CloudySettingRow(
+                label: 'Allow guest viewers',
+                description: 'Guests see dashboards, never secrets.',
+                value: _guests,
+                onChanged: (v) => setState(() => _guests = v),
+              ),
+            ],
+          ),
+        ],
+        1 => [
+          CloudyInfoTable(
+            rows: [
+              (key: 'Plan', value: 'Team, €$_seatPrice a seat a month'),
+              (key: 'Seats', value: '${_members.length}'),
+              (
+                key: 'Next invoice',
+                value: '€${_members.length * _seatPrice} on Dec 1',
+              ),
+            ],
+          ),
+        ],
+        _ => [const _Feed(_audit)],
       },
-    ),
+    ];
+  }
+
+  List<Widget> _tabbed(BuildContext context) => [
     CloudyTabs(
       tabs: [
         CloudyTab('Members', badge: '${_members.length}'),
@@ -181,7 +241,7 @@ class _NavigationPageState extends State<NavigationPage> {
     ),
     switch (_section) {
       0 => const _Members(),
-      1 => const _Activity(),
+      1 => const _Feed(_activity),
       _ => CloudyEmptyState(
         icon: CloudyIcons.user,
         title: 'No pending invites',
@@ -245,8 +305,11 @@ class _Members extends StatelessWidget {
   }
 }
 
-class _Activity extends StatelessWidget {
-  const _Activity();
+/// A feed of who did what: the activity, the audit log.
+class _Feed extends StatelessWidget {
+  const _Feed(this.entries);
+
+  final List<(String, String)> entries;
 
   @override
   Widget build(BuildContext context) {
@@ -255,7 +318,7 @@ class _Activity extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: CloudySpace.s4,
       children: [
-        for (final (who, what) in _activity)
+        for (final (who, what) in entries)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: CloudySpace.s3,

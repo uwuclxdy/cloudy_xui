@@ -129,7 +129,7 @@ const List<(String, List<String>, List<double>, List<double>)> _ranges = [
   ),
   (
     '30d',
-    ['Oct 12', 'Oct 18', 'Oct 24', 'Oct 30', 'Nov 05', 'Nov 10'],
+    ['Oct 12', 'Oct 18', 'Oct 24', 'Oct 30', 'Nov 5', 'Nov 10'],
     [36.0, 38.9, 41.7, 40.2, 45.5, 48.2],
     [3.4, 3.9, 4.4, 4.1, 5.0, 5.3],
   ),
@@ -245,20 +245,11 @@ class _DataPageState extends State<DataPage> {
       ),
       children: [
         CloudyBreadcrumb(
-          items: const ['Acme', 'Production', 'Services'],
-          // The root crumb goes home; the environment above this page has no
-          // screen of its own in the gallery, so it says so.
-          onSelected: (i) {
-            if (i == 0) {
-              Navigator.maybePop(context);
-              return;
-            }
-            CloudyToast.show(
-              context,
-              title: 'Production',
-              message: 'The environment overview is not in the gallery.',
-            );
-          },
+          // The trail lists only screens the gallery has: the root goes home.
+          // The environment has no screen of its own; the top bar's subtitle
+          // names it.
+          items: const ['Acme', 'Services'],
+          onSelected: (_) => Navigator.maybePop(context),
         ),
         GalleryGrid(
           minWidth: 160,

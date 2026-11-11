@@ -163,9 +163,7 @@ void main() {
     await _home(tester);
     final pages = _entries(tester).where((id) => !_rigs.contains(id)).toList();
     final seen = <Type>{};
-    for (final page in pages) {
-      await _open(tester, page);
-      expect(tester.takeException(), isNull, reason: page);
+    void collect() {
       for (final family in _families) {
         // by class name, so a generic family matches whatever it is typed on
         // (`find.byType(CloudySelect)` matches only `CloudySelect<dynamic>`)
@@ -175,6 +173,21 @@ void main() {
           skipOffstage: false,
         );
         if (found.evaluate().isNotEmpty) seen.add(family);
+      }
+    }
+
+    for (final page in pages) {
+      await _open(tester, page);
+      expect(tester.takeException(), isNull, reason: page);
+      collect();
+      // a page's drawer builds only once its menu opens it
+      final menu = find.bySemanticsLabel('Menu');
+      if (menu.evaluate().isNotEmpty) {
+        await tester.tap(menu);
+        await _settle(tester);
+        expect(tester.takeException(), isNull, reason: '$page drawer');
+        collect();
+        await _back(tester);
       }
       await _back(tester);
       expect(_entry(page), findsOneWidget, reason: 'back home from $page');

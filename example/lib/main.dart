@@ -1,8 +1,8 @@
 // The example's launch: with no launch config, the gallery (gallery.dart);
-// asked for the bars (bars.dart), the overlays (overlays.dart), the floating
-// panels (panels.dart), the controls (controls.dart) or the alert
-// (alert.dart), that screen; asked for the glass check (CHECK=1, or XUI_CHECK
-// naming the macOS hit probe's shot), the glass check below.
+// asked for the alert (alert.dart), the overlays (overlays.dart), the
+// controls (controls.dart), the floating panels (panels.dart), the bars
+// (bars.dart) or the glass check (CHECK=1, or XUI_CHECK naming the macOS hit
+// probe's shot; below), the first of those it names, in that order.
 // The glass native check: a two-capsule glass host over scrolling content.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
@@ -29,65 +29,58 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   final config = barLaunchConfig();
+  final app = launchApp(config);
+  if (app is AlertApp) logAlertChannels();
+  runApp(app);
+}
+
+/// The app [config] asks for: the first screen it names, in the order alert,
+/// overlays, controls, panels, bars, glass check; the gallery when it names
+/// none.
+Widget launchApp(Map<String, String> config) {
   if (alertWanted(config)) {
-    logAlertChannels();
-    runApp(
-      AlertApp(
-        dark: config['ALERT_THEME'] != 'light',
-        openAtLaunch: config['ALERT_OPEN'] == '1',
-        reverse: config['ALERT_REVERSE'] == '1',
-      ),
+    return AlertApp(
+      dark: config['ALERT_THEME'] != 'light',
+      openAtLaunch: config['ALERT_OPEN'] == '1',
+      reverse: config['ALERT_REVERSE'] == '1',
     );
-    return;
   }
   if (overlaysWanted(config)) {
-    runApp(
-      OverlaysApp(
-        dark: config['OVERLAY_THEME'] != 'light',
-        plate: config['OVERLAY_PLATE'] ?? 'stripes',
-        open: config['OVERLAY_OPEN'],
-        stop: config['OVERLAY_STOP'] ?? 'half',
-      ),
+    return OverlaysApp(
+      dark: config['OVERLAY_THEME'] != 'light',
+      plate: config['OVERLAY_PLATE'] ?? 'stripes',
+      open: config['OVERLAY_OPEN'],
+      stop: config['OVERLAY_STOP'] ?? 'half',
     );
-    return;
   }
   if (controlsWanted(config)) {
-    runApp(
-      ControlsApp(
-        dark: config['CONTROL_THEME'] != 'light',
-        on: config['CONTROL_ON'] == '1',
-        selectsFirst: config['CONTROL_SELECTS'] == 'top',
-        busyFirst: config['CONTROL_BUSY'] == 'top',
-        reorderAfter: _seconds(config['CONTROL_REORDER']),
-        resetAfter: _seconds(config['CONTROL_RESET']),
-        progressEvery: _seconds(config['CONTROL_PROGRESS']),
-        focusLog: config['CONTROL_FOCUS'] == '1',
-        fields: config['CONTROL_FIELD'] == '1',
-      ),
+    return ControlsApp(
+      dark: config['CONTROL_THEME'] != 'light',
+      on: config['CONTROL_ON'] == '1',
+      selectsFirst: config['CONTROL_SELECTS'] == 'top',
+      busyFirst: config['CONTROL_BUSY'] == 'top',
+      reorderAfter: _seconds(config['CONTROL_REORDER']),
+      resetAfter: _seconds(config['CONTROL_RESET']),
+      progressEvery: _seconds(config['CONTROL_PROGRESS']),
+      focusLog: config['CONTROL_FOCUS'] == '1',
+      fields: config['CONTROL_FIELD'] == '1',
     );
-    return;
   }
   if (panelsWanted(config)) {
-    runApp(
-      PanelsApp(
-        dark: config['PANEL_THEME'] != 'light',
-        plate: config['PANEL_PLATE'] ?? 'stripes',
-        open: config['PANEL_OPEN'],
-      ),
+    return PanelsApp(
+      dark: config['PANEL_THEME'] != 'light',
+      plate: config['PANEL_PLATE'] ?? 'stripes',
+      open: config['PANEL_OPEN'],
     );
-    return;
   }
   if (barsWanted(config)) {
     final plate = config['BAR_PLATE'];
-    runApp(
-      BarsApp(
-        dark: config['BAR_THEME'] != 'light',
-        plate: plate == null || plate == 'none' ? null : plate,
-      ),
+    return BarsApp(
+      dark: config['BAR_THEME'] != 'light',
+      plate: plate == null || plate == 'none' ? null : plate,
     );
-    return;
   }
-  runApp(checkWanted(config) ? const CheckApp() : const GalleryApp());
+  return checkWanted(config) ? const CheckApp() : const GalleryApp();
 }
 
 /// Whether this launch runs the glass check: CHECK=1, or an XUI_CHECK shot
