@@ -18,8 +18,10 @@
 // the anchor is the one Tab stop and the rows take focus by script only.
 // Enter, Space or ArrowDown on the anchor open the menu on the first row,
 // ArrowUp on the last; a pointer open leaves focus on the anchor and the
-// first arrow moves it in. In the rows the arrows walk and wrap (past the
-// dividers and the inert rows), Home / End land on the ends, Enter / Space
+// first ArrowDown or ArrowUp moves it in, as Home and End do (an anchor with
+// keys of its own, the segmented control, keeps every other key). In the
+// rows the arrows walk and wrap (past the dividers and the inert rows),
+// Home / End land on the ends, Enter / Space
 // fire the row and close (a checkbox row toggles, keeps the menu open and
 // focus on itself, as a tap does), Escape closes and returns focus to the
 // anchor, Tab
@@ -100,9 +102,9 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 ///
 /// The [anchor] toggles [open] through the app; the menu asks the app to
-/// open it from the arrow keys and to close it from a row, Escape, Tab or a
-/// press outside. A checkbox row ([CloudyMenuItem.checked]) toggles and keeps
-/// the menu open:
+/// open it from ArrowDown or ArrowUp, on a `CloudySegmented` anchor too, and
+/// to close it from a row, Escape, Tab or a press outside. A checkbox row
+/// ([CloudyMenuItem.checked]) toggles and keeps the menu open:
 ///
 /// ```dart
 /// CloudyMenuItem(
@@ -134,8 +136,9 @@ class CloudyMenu extends StatefulWidget {
   /// The control that opens the menu: exactly one, and the menu's one Tab
   /// stop. Its semantics node reads expanded while [open] holds, except a
   /// `CloudySegmented`, `CloudyTabs` or `CloudyTabBar` anchor's: it keeps a
-  /// node and a Tab stop per segment or tab (Apple's tab bar on iOS 26+ only
-  /// its platform view's node, and no Tab stop), so its open state is visual
+  /// node per segment or tab and a Tab stop per tab (a segmented control's
+  /// one stop is its selected segment; Apple's tab bar on iOS 26+ only its
+  /// platform view's node, and no Tab stop), so its open state is visual
   /// only for screen readers. An
   /// anchor holding two controls that each build a semantics node of their
   /// own (every package control does) fails in debug once semantics is built;
@@ -963,41 +966,51 @@ class _CloudyMenuState extends State<CloudyMenu>
     run(!checked);
   }
 
+  bool get _openNow => widget.open && !_closing;
+
+  // The keys the anchor takes while focus is on it, before an anchor control
+  // that has keys of its own (CloudyMenuAnchorKeys) acts on them.
+  bool _anchorTakes(LogicalKeyboardKey key) {
+    if (_focusInRows) return false;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      return true;
+    }
+    return _openNow &&
+        (key == LogicalKeyboardKey.home ||
+            key == LogicalKeyboardKey.end ||
+            key == LogicalKeyboardKey.escape);
+  }
+
   // Focus is on the anchor: the closed keys open, an open menu takes focus
-  // into its rows on the first arrow.
+  // into its rows on the first ArrowDown, ArrowUp, Home or End.
   KeyEventResult _onAnchorKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    if (_focusInRows) return KeyEventResult.ignored;
-    final open = widget.open && !_closing;
     final key = event.logicalKey;
+    if (!_anchorTakes(key)) {
+      // Tab closes and lets focus move on as it would.
+      if (!_focusInRows && _openNow && key == LogicalKeyboardKey.tab) {
+        _askClose();
+      }
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.arrowUp) {
       final target = key == LogicalKeyboardKey.arrowDown ? 0 : -1;
-      if (open) {
+      if (_openNow) {
         _focusRow(target);
       } else {
         _pending = target;
         _askOpen();
       }
-      return KeyEventResult.handled;
-    }
-    if (open && key == LogicalKeyboardKey.home) {
-      _focusRow(0);
-      return KeyEventResult.handled;
-    }
-    if (open && key == LogicalKeyboardKey.end) {
-      _focusRow(-1);
-      return KeyEventResult.handled;
-    }
-    if (open && key == LogicalKeyboardKey.escape) {
+    } else if (key == LogicalKeyboardKey.escape) {
       _askClose();
-      return KeyEventResult.handled;
+    } else {
+      _focusRow(key == LogicalKeyboardKey.home ? 0 : -1);
     }
-    // Tab closes and lets focus move on as it would.
-    if (open && key == LogicalKeyboardKey.tab) _askClose();
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
   // Focus is on a row: Enter and Space are the row's own (CloudyPress).
@@ -1138,7 +1151,10 @@ class _CloudyMenuState extends State<CloudyMenu>
               child: CloudyMergedAdditions(
                 natives: _natives,
                 expanded: widget.open,
-                child: widget.anchor,
+                child: CloudyMenuAnchorKeys._(
+                  takes: _anchorTakes,
+                  child: widget.anchor,
+                ),
               ),
             ),
           ),
@@ -1154,6 +1170,35 @@ class _CloudyMenuState extends State<CloudyMenu>
       ..addPostFrameCallback((_) => _pointerOnAnchor = false)
       ..scheduleFrame();
   }
+}
+
+/// The keys a menu's anchor takes, for an anchor control with key handling
+/// of its own: the menu's handler sits above the control's, so the control
+/// asks [takes] and leaves those keys to bubble up. Internal.
+class CloudyMenuAnchorKeys extends InheritedWidget {
+  /// Constructs the marker.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyMenuAnchorKeys._({required this.takes, required super.child});
+
+  /// Whether this marker's menu takes [key] from its anchor now.
+  final bool Function(LogicalKeyboardKey key) takes;
+
+  /// Whether any menu around [context] takes [key] from its anchor now. Every
+  /// enclosing menu is asked: an inner menu that leaves a key lets it bubble
+  /// to an outer one (an open outer menu's Home under a closed inner one).
+  /// Read at the key press, so it registers no dependency.
+  static bool menuTakes(BuildContext context, LogicalKeyboardKey key) {
+    var taken = false;
+    context.visitAncestorElements((element) {
+      final widget = element.widget;
+      if (widget is CloudyMenuAnchorKeys && widget.takes(key)) taken = true;
+      return !taken;
+    });
+    return taken;
+  }
+
+  @override
+  bool updateShouldNotify(CloudyMenuAnchorKeys oldWidget) => false;
 }
 
 /// One semantics node for the anchor: its own label, role and actions, with

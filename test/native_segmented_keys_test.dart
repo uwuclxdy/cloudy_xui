@@ -1,8 +1,9 @@
 // The iOS 26+ native CloudySegmented's own wiring, beside the family's
-// native-path pins (native_segmented_test): each segment keeps the drawn
-// control's Tab stop, Enter and Space and its ring; a pick on Apple's control
-// ticks once and an app-driven change plays nothing; an equal new segment
-// list sends native nothing.
+// native-path pins (native_segmented_test): the selected segment is the
+// control's one Tab stop, and each segment keeps the drawn control's Enter
+// and Space and its ring (segmented_arrows_test pins the arrows on both
+// paths); a pick on Apple's control ticks once and an app-driven change
+// plays nothing; an equal new segment list sends native nothing.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,8 +51,8 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   testWidgets(
-    'Tab reaches each native segment in order, its ring on it, and Enter or '
-    'Space picks it',
+    'Tab reaches the selected native segment; each segment, focused, shows '
+    'its ring, and Enter or Space picks it',
     (tester) async {
       GlassNative(tester).install();
       // The app holds the selection where it starts, so each pass has one
@@ -64,9 +65,7 @@ void main() {
         expect(find.byType(UiKitView), findsOneWidget);
         final p = CloudyTokens.of(tester.element(find.byType(CloudySegmented)))
             .palette;
-        for (var i = 0; i < _segments.length; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
+        void expectRingOn(int i, String reason) {
           final rings = _rings(tester);
           expect(rings, hasLength(_segments.length));
           for (var j = 0; j < rings.length; j++) {
@@ -79,9 +78,27 @@ void main() {
                   : (paints
                       ..drrect(color: p.bg)
                       ..drrect(color: p.accent)),
-              reason: 'selected $selected, Tab $i: segment $j',
+              reason: '$reason: segment $j',
             );
           }
+        }
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expectRingOn(selected, 'selected $selected, Tab');
+        for (var i = 0; i < _segments.length; i++) {
+          // The other segments are no Tab stop; focus reaches them by the
+          // arrows or a pick while the control holds focus.
+          final ring = find
+              .descendant(
+                of: find.byType(Row),
+                matching: find.byType(CustomPaint),
+              )
+              .at(i);
+          Focus.of(tester.element(ring)).requestFocus();
+          await tester.pump();
+          await tester.pump();
+          expectRingOn(i, 'selected $selected, focused $i');
           await tester.sendKeyEvent(
             i.isEven ? LogicalKeyboardKey.enter : LogicalKeyboardKey.space,
           );

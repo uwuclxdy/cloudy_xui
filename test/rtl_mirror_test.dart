@@ -1,7 +1,7 @@
 // What rides the row order under right-to-left text: the tabs' ink and the
 // segmented pill land on the selected item at the row's right and land at
-// once when the direction flips mid-slide; the port's per-segment Tab stops
-// follow reading order, so Tab reaches the first segment first; a screen
+// once when the direction flips mid-slide; Tab reaches the selected segment
+// and leaves the control from it, the other segments no Tab stop; a screen
 // reader reads the tabs and both segmented paths first to last, in an rtl
 // subtree of an ltr app and in a whole rtl app alike; Apple's control given
 // more width than it draws sits at the start; and a numeric column keeps the
@@ -115,15 +115,23 @@ void main() {
     );
   });
 
-  testWidgets('Tab reaches the first segment first, then the second', (
+  testWidgets('Tab reaches the selected segment, then leaves the control', (
     tester,
   ) async {
     await tester.pumpWidget(
       _rtl(
-        CloudySegmented(
-          segments: _segments,
-          selectedIndex: 1,
-          onSelected: (_) {},
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CloudySegmented(
+              segments: _segments,
+              selectedIndex: 1,
+              onSelected: (_) {},
+            ),
+            const Focus(
+              child: SizedBox(key: ValueKey('after'), width: 10, height: 10),
+            ),
+          ],
         ),
       ),
     );
@@ -138,10 +146,14 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(focused(), 'Day');
+    expect(focused(), 'Week');
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(focused(), 'Week');
+    expect(
+      FocusManager.instance.primaryFocus,
+      Focus.of(tester.element(find.byKey(const ValueKey('after')))),
+      reason: 'no other segment is a Tab stop',
+    );
   });
 
   testWidgets("Apple's control given more width than it draws sits at the "

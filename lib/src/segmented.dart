@@ -11,6 +11,7 @@
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -44,6 +45,19 @@ CloudySegmentColors cloudySegmentColors(
 
 /// One widget for the boxed segmented control: a list of segments, one
 /// selected, the ink pill sliding between them.
+///
+/// The control is one Tab stop, the selected segment. While focus is in the
+/// control, every pick (a key, a tap, a screen reader's tap) moves focus onto
+/// the picked segment; with focus elsewhere, a pick leaves it there. From a
+/// focused segment the arrows pick the next segment and wrap at the ends:
+/// ArrowRight the one drawn on the right and ArrowLeft the one drawn on the
+/// left, under right-to-left text too, ArrowDown the next index and ArrowUp
+/// the previous one. Home and End pick the first and the last segment. A
+/// held key's repeats keep stepping. With Alt, Control or Meta held, these
+/// keys pass up. As a [CloudyMenu] anchor, ArrowDown and ArrowUp are the
+/// menu's, which opens on them, and so are Home and End while it is open
+/// (on the drawn menu they reach its rows); ArrowRight and ArrowLeft, and
+/// Home and End while it is closed, stay the control's.
 class CloudySegmented extends StatefulWidget {
   /// Constructs a [CloudySegmented].
   // ignore: unnecessary_type_name_in_constructor
@@ -65,7 +79,9 @@ class CloudySegmented extends StatefulWidget {
   /// The index of the selected segment.
   final int selectedIndex;
 
-  /// Invoked with the newly selected index on a tap, Enter, or Space.
+  /// Invoked with the picked index on a tap, Enter, Space, an arrow, Home, or
+  /// End. The control shows [selectedIndex] until the app passes the pick
+  /// back.
   final ValueChanged<int> onSelected;
 
   /// Whether the selected segment requests focus on mount.
@@ -119,6 +135,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
     super.initState();
     _segments = List.unmodifiable(widget.segments);
     _focusNodes = List.generate(_segments.length, (_) => FocusNode());
+    _syncTabStop();
     // The slide runs whenever the package's reduced-motion reading is off,
     // which an app can force through `MediaQuery` (Reduce Motion overrides it),
     // so the OS disable-animations flag must not cut it to the 5% a normal
@@ -163,6 +180,15 @@ class _CloudySegmentedState extends State<CloudySegmented>
           ..forward(from: 0);
       }
     }
+    _syncTabStop();
+  }
+
+  // Skipped, never unfocusable, as the web's `tabindex=-1`: the arrows and a
+  // pick still focus every segment.
+  void _syncTabStop() {
+    for (var i = 0; i < _focusNodes.length; i++) {
+      _focusNodes[i].skipTraversal = i != widget.selectedIndex;
+    }
   }
 
   @override
@@ -175,10 +201,50 @@ class _CloudySegmentedState extends State<CloudySegmented>
     super.dispose();
   }
 
-  // A new segment ticks; the selected one pressed again does not.
+  // A new segment ticks; the selected one pressed again does not. Every pick
+  // (a key, a tap, Apple's control, a screen reader's tap) moves focus onto
+  // the picked segment while the control holds it, so the next arrow steps
+  // from the pick; focus elsewhere stays where it is.
   void _select(int i) {
+    if (_focusNodes.any((n) => n.hasFocus)) _focusNodes[i].requestFocus();
     if (i != widget.selectedIndex) cloudySelectionTick(context);
     widget.onSelected(i);
+  }
+
+  // One handler above both paths' segments, so each segment's own keys
+  // (Enter, Space) stay its own. It steps from the focused segment, as the
+  // web's does from `document.activeElement`: a pick the app has not taken
+  // yet still moves on from where focus went. Repeats step too, as the
+  // browser repeats keydown.
+  KeyEventResult _onArrowKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // A chord is the platform's or the app's (Alt+Left is back), never a
+    // step; Shift adds no meaning of its own here, so it still steps.
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final from = _focusNodes.indexWhere((n) => n.hasFocus);
+    if (from < 0) return KeyEventResult.ignored;
+    final right = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    final to = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowRight => from + right,
+      LogicalKeyboardKey.arrowLeft => from - right,
+      LogicalKeyboardKey.arrowDown => from + 1,
+      LogicalKeyboardKey.arrowUp => from - 1,
+      LogicalKeyboardKey.home => 0,
+      LogicalKeyboardKey.end => _focusNodes.length - 1,
+      _ => null,
+    };
+    if (to == null) return KeyEventResult.ignored;
+    // Under a menu anchor, the keys that open and enter the menu are its own.
+    if (CloudyMenuAnchorKeys.menuTakes(context, event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    _select(to % _focusNodes.length);
+    return KeyEventResult.handled;
   }
 
   BoxShadow _contactShadow(CloudyPalette p) {
@@ -194,15 +260,21 @@ class _CloudySegmentedState extends State<CloudySegmented>
   @override
   Widget build(BuildContext context) => CloudyControlFamily(
     child: CloudyReadingOrder(
-      child: CloudyNativeSwitchover(
-        builder: (context, {required native}) =>
-            native ? _apple(context) : _drawn(context),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: _onArrowKey,
+        child: CloudyNativeSwitchover(
+          builder: (context, {required native}) =>
+              native ? _apple(context) : _drawn(context),
+        ),
       ),
     ),
   );
 
   // Apple's control takes its own touches; each segment keeps the drawn
-  // one's Tab stop and keys, its ring and its screen-reader node over the
+  // one's focus and keys, its ring and its screen-reader node over the
   // segment's share of the control (Apple's segments split its width
   // equally). The keys span Apple's control whatever width the parent gives,
   // and the control sits at the start and runs from it, as the drawn
@@ -351,10 +423,11 @@ class _CloudySegmentedState extends State<CloudySegmented>
   }
 }
 
-/// One native segment's Tab stop and screen-reader node: Enter or Space picks
+/// One native segment's focus and screen-reader node: Enter or Space picks
 /// it, as on the drawn segment's press, a screen reader's tap as a touch on
 /// Apple's segment does, and keyboard focus rings its share of Apple's
-/// control.
+/// control. As on the drawn path, only the selected segment's node is a Tab
+/// stop, and the arrows, Home and End are handled above every segment.
 class _AppleSegmentKeys extends StatefulWidget {
   /// Constructs one segment's keys.
   // ignore: unnecessary_type_name_in_constructor

@@ -1,5 +1,5 @@
 // The iOS 26+ native segmented control where an app places it, edits it and
-// races it: each segment's Tab stop and ring sit over Apple's segment at any
+// races it: each segment's focus node and ring sit over Apple's segment at any
 // width and in either text direction, titles edited in place reach native, a
 // pick racing a shorter list is dropped quietly, one kind's malformed metrics
 // leave the other kind's, and a menu anchored on it opens without a refusal
