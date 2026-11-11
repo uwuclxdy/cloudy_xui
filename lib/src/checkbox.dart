@@ -86,7 +86,11 @@ class CloudyCheckbox extends StatefulWidget {
   /// Which web control this is.
   final CloudyCheckboxVariant variant;
 
-  /// The optional visible label, sentence case, beside the box.
+  /// The optional visible label, sentence case, beside the box. A label longer
+  /// than the width the checkbox is given wraps, the box centred on the
+  /// wrapped lines; straight in a `Row`, which gives its children no width
+  /// limit, wrap the checkbox in `Flexible` for that (`Expanded` would stretch
+  /// it to the row).
   final String? label;
 
   /// The semantics label. Defaults to [label]; required for the bare form.
@@ -183,12 +187,19 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
                 : hovered
                 ? p.text
                 : p.text2;
+            // A loose fit, as the web's anonymous flex item: a long label
+            // wraps beside the box, a short one still hugs its text.
             final row = Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 box,
                 const SizedBox(width: CloudySpace.s2),
-                Text(label, style: CloudyType.base.copyWith(color: color)),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: CloudyType.base.copyWith(color: color),
+                  ),
+                ),
               ],
             );
             return coarse

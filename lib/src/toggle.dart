@@ -55,7 +55,11 @@ class CloudyToggle extends StatefulWidget {
   /// disabled.
   final ValueChanged<bool>? onChanged;
 
-  /// The optional visible label, sentence case, beside the track.
+  /// The optional visible label, sentence case, beside the track. A label
+  /// longer than the width the toggle is given wraps, the track centred on
+  /// the wrapped lines; straight in a `Row`, which gives its children no
+  /// width limit, wrap the toggle in `Flexible` for that (`Expanded` would
+  /// stretch it to the row).
   final String? label;
 
   /// The semantics label. Defaults to [label]; required for the bare form.
@@ -133,12 +137,19 @@ class _CloudyToggleState extends State<CloudyToggle> {
             );
             final label = widget.label;
             if (label == null) return track;
+            // A loose fit, as the web's anonymous flex item: a long label
+            // wraps beside the track, a short one still hugs its text.
             final row = Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 track,
                 const SizedBox(width: CloudySpace.s3),
-                Text(label, style: CloudyType.base.copyWith(color: p.text2)),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: CloudyType.base.copyWith(color: p.text2),
+                  ),
+                ),
               ],
             );
             return coarse
@@ -247,10 +258,12 @@ class _AppleToggleState extends State<_AppleToggle> {
                   children: [
                     control,
                     const SizedBox(width: CloudySpace.s3),
-                    ExcludeSemantics(
-                      child: Text(
-                        label,
-                        style: CloudyType.base.copyWith(color: p.text2),
+                    Flexible(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          label,
+                          style: CloudyType.base.copyWith(color: p.text2),
+                        ),
                       ),
                     ),
                   ],
