@@ -108,7 +108,8 @@ const List<int> _corePalette = [
 
 void main() {
   test("the theme names each platform's page transition", () {
-    // material_ui 1.6.0's own defaults, pinned so the package owns them.
+    // material_ui 1.6.0's own defaults, Android's aside, pinned so the
+    // package owns them.
     for (final brightness in Brightness.values) {
       final builders = buildCloudyTheme(brightness: brightness)
           .pageTransitionsTheme
@@ -123,9 +124,25 @@ void main() {
           TargetPlatform.linux,
         ]),
       );
+      // Android's is the package's own, FadeForwards' pop scrubbed by the
+      // back drag (test/android_page_back_test.dart pins the motion), never
+      // material_ui's shrinking predictive back builder.
+      expect(builders[TargetPlatform.android], isNotNull);
       expect(
         builders[TargetPlatform.android],
-        isA<PredictiveBackPageTransitionsBuilder>(),
+        isNot(isA<PredictiveBackPageTransitionsBuilder>()),
+      );
+      // Its push and pop keep the predictive back builder's: its clock, and
+      // no delegated transition for the route under it (FadeForwards hands
+      // one, so the null binds).
+      const material = PredictiveBackPageTransitionsBuilder();
+      final android = builders[TargetPlatform.android]!;
+      expect(android.transitionDuration, material.transitionDuration);
+      expect(material.delegatedTransition, isNull);
+      expect(android.delegatedTransition, isNull);
+      expect(
+        const FadeForwardsPageTransitionsBuilder().delegatedTransition,
+        isNotNull,
       );
       // cupertino_ui's builder, the one material_ui's own map holds; the
       // package does not depend on cupertino_ui directly, so it is named.

@@ -4,10 +4,12 @@ import 'dart:async';
 
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/pointer_trail.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 
 /// Carries palette tokens Material's ColorScheme cannot express. Read via
@@ -95,12 +97,15 @@ ThemeData buildCloudyTheme({
 }
 
 /// Each platform's page route transition, named so the package owns it:
-/// material_ui 1.6.0's own map. Android follows the predictive back gesture;
-/// iOS and macOS take Apple's slide, read off material_ui's map, whose
-/// builder lives in cupertino_ui, a package this one does not depend on.
+/// material_ui 1.6.0's own map, Android's entry aside. Android plays
+/// [FadeForwardsPageTransitionsBuilder]'s slide and fade on every push and
+/// pop, and its predictive back drag scrubs that same pop
+/// ([_PageBackScrubBuilder]); iOS and macOS take Apple's slide, read off
+/// material_ui's map, whose builder lives in cupertino_ui, a package this one
+/// does not depend on.
 final PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
   builders: {
-    TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(),
+    TargetPlatform.android: const _PageBackScrubBuilder(),
     TargetPlatform.iOS: _materialDefault(TargetPlatform.iOS),
     TargetPlatform.macOS: _materialDefault(TargetPlatform.macOS),
     TargetPlatform.windows: const ZoomPageTransitionsBuilder(),
@@ -110,6 +115,370 @@ final PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
 
 PageTransitionsBuilder _materialDefault(TargetPlatform platform) =>
     const PageTransitionsTheme().builders[platform]!;
+
+/// material_ui's [PredictiveBackPageTransitionsBuilder] without its
+/// shared-element shrink: the back drag moves the route's own value, and
+/// [FadeForwardsPageTransitionsBuilder], the transition that builder plays
+/// for every push and pop, draws each value, so the drag, its commit and its
+/// cancel all wear the back button's pop at the value on screen.
+class _PageBackScrubBuilder extends PageTransitionsBuilder {
+  /// Constructs the builder.
+  // ignore: unnecessary_type_name_in_constructor
+  const _PageBackScrubBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(
+    milliseconds: FadeForwardsPageTransitionsBuilder.kTransitionMilliseconds,
+  );
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _PageBackScrub(
+    route: route,
+    animation: animation,
+    secondaryAnimation: secondaryAnimation,
+    child: child,
+  );
+}
+
+/// Claims the OS back gesture for [route] where material_ui's detector would,
+/// moves and cancels the route through its own `handle*BackGesture`, commits
+/// by popping it, and draws [FadeForwardsPageTransitionsBuilder] on
+/// [_PopPose]s of both animations.
+class _PageBackScrub extends StatefulWidget {
+  /// Constructs the scrub for [route]'s transition.
+  // ignore: unnecessary_type_name_in_constructor
+  const _PageBackScrub({
+    required this.route,
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final PageRoute<Object?> route;
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_PageBackScrub> createState() => _PageBackScrubState();
+}
+
+class _PageBackScrubState extends State<_PageBackScrub>
+    with WidgetsBindingObserver {
+  late _PopPose _animation = _PopPose(widget.animation);
+  late _PopPose _secondary = _PopPose(widget.secondaryAnimation);
+
+  /// The navigator this page's claimed gesture counts on, from the claim to
+  /// its release: a route popped or removed mid-drag has none of its own.
+  NavigatorState? _held;
+
+  /// The navigator whose gesture the route's own cancel releases, at its
+  /// value's first status change after the cancel; null once released.
+  NavigatorState? _cancelling;
+
+  /// Whether the route's cancel run is still followed, to drop the claim when
+  /// it settles.
+  bool _cancelRuns = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The dependency makes the route turning current call this again.
+    if (ModalRoute.isCurrentOf(context) ?? false) scheduleMicrotask(_restore);
+  }
+
+  @override
+  void didUpdateWidget(_PageBackScrub oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _animation = _PopPose(widget.animation);
+      if (_cancelRuns) {
+        oldWidget.animation.removeStatusListener(_onCancelRun);
+        widget.animation.addStatusListener(_onCancelRun);
+      }
+    }
+    if (oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _secondary = _PopPose(widget.secondaryAnimation);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.animation.removeStatusListener(_onCancelRun);
+    _PopPose.release(widget.animation);
+    // A route removed while its cancel ran changes no status again, so the
+    // route never releases that gesture itself. Unmounting runs in the
+    // frame's locked tree, where the navigator's gesture flag cannot notify,
+    // so both releases wait for the frame to end.
+    final unreleased = [
+      if (_cancelling case final cancelling? when !widget.route.isActive)
+        cancelling,
+      ?_held,
+    ];
+    _cancelling = null;
+    _held = null;
+    if (unreleased.isNotEmpty) {
+      scheduleMicrotask(() => unreleased.forEach(_stop));
+    }
+    super.dispose();
+  }
+
+  /// Whether the back button would pop this page: material_ui's own test
+  /// (not the first page, no local history entry, no PopScope veto, not
+  /// moving), and the default back dispatch reaching its navigator.
+  ///
+  /// The button's back goes to the root navigator's current page. A page in
+  /// a nested navigator is reached only when every page around it is current
+  /// and vetoes its own pop with [RoutePopDisposition.doNotPop], the shape
+  /// a `NavigatorPopHandler` leaves while its navigator can pop; otherwise the
+  /// outermost page takes the drag, as the button pops it, and the nested one
+  /// declines, so one commit never pops both. On a home page holding a
+  /// nested navigator that holds no veto, the drag closes the app as the
+  /// button does; a `NavigatorPopHandler` around that navigator is the app's
+  /// fix, for the button and the drag alike.
+  ///
+  /// Where drag and button still part, as on material_ui's own builder:
+  /// - a holder vetoing its pop for its own reason (a `PopScope` guarding
+  ///   unsaved input) reads as a pop handler, so the drag pops the nested
+  ///   page the button leaves, and the holder's `onPopInvoked` never runs;
+  /// - a holder that is not one of these pages (a `PageRouteBuilder`) is not
+  ///   walked, so the drag pops the nested page and the button the holder;
+  /// - unmeasured: an app whose Router hands the back to the innermost
+  ///   navigator with no such veto gets the drag on the outer page while its
+  ///   button pops the inner one.
+  bool get _takesBack {
+    final route = widget.route;
+    if (!route.isCurrent || !route.popGestureEnabled) return false;
+    for (
+      var around = _around(context);
+      around != null;
+      around = _around(around.context)
+    ) {
+      final holder = around.widget.route;
+      if (!holder.isCurrent ||
+          holder.popDisposition != RoutePopDisposition.doNotPop) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static _PageBackScrubState? _around(BuildContext context) =>
+      context.findAncestorStateOfType<_PageBackScrubState>();
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    // Under reduced motion no drag moves the page, as the sheet's back drag
+    // declines; the commit then runs the back the binding runs.
+    if (backEvent.isButtonEvent || !_takesBack || cloudyReduceMotion(context)) {
+      return false;
+    }
+    final route = widget.route;
+    _held = route.navigator;
+    // Claimed before the value moves, so the first move reads as the pop.
+    _PopPose.claim(widget.animation);
+    route.handleStartBackGesture(progress: 1 - backEvent.progress);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_held == null) return;
+    widget.route.handleUpdateBackGestureProgress(
+      progress: 1 - backEvent.progress,
+    );
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    final navigator = _held;
+    if (navigator == null) return;
+    if (!widget.route.isCurrent) {
+      _release();
+      return;
+    }
+    // The route's own cancel runs its value forward from where the drag left
+    // it, and releases the gesture itself: at once when the value does not
+    // run, else at the run's first status change.
+    _held = null;
+    widget.route.handleCancelBackGesture();
+    if (widget.animation.isAnimating) {
+      _cancelling = navigator;
+      _cancelRuns = true;
+      widget.animation.addStatusListener(_onCancelRun);
+    } else {
+      _PopPose.release(widget.animation);
+    }
+  }
+
+  void _onCancelRun(AnimationStatus status) {
+    _cancelling = null;
+    if (status.isAnimating) return;
+    _cancelRuns = false;
+    widget.animation.removeStatusListener(_onCancelRun);
+    _PopPose.release(widget.animation);
+  }
+
+  // The route's own commit pops, then restarts the reverse from the upper
+  // bound (a scrubbed page jumps back to the rest pose first, measured
+  // 2026-11-11), and holds the gesture until that run settles. Here the pop's
+  // reverse runs on from the dragged value and the gesture is released at
+  // once: the claim, not the navigator's gesture flag, keeps the pop's pose.
+  // A commit on a page the app covered mid-drag pops nothing, as the SDK's
+  // does: the binding counts the gesture as claimed, so that back never
+  // reaches the cover (a dialog opened mid-drag stays open). A page whose
+  // State the cover unmounted (`maintainState: false`) left the binding's
+  // claimers, so there the commit runs as the plain back and pops the cover.
+  @override
+  void handleCommitBackGesture() {
+    final navigator = _held;
+    if (navigator == null) return;
+    if (widget.route.isCurrent) navigator.pop();
+    _release();
+  }
+
+  void _release() {
+    _PopPose.release(widget.animation);
+    final navigator = _held;
+    _held = null;
+    if (navigator != null) _stop(navigator);
+  }
+
+  static void _stop(NavigatorState navigator) {
+    if (navigator.mounted) navigator.didStopUserGesture();
+  }
+
+  /// Brings back a current page a drag left between its values with nothing
+  /// running it: the app covered it mid-drag (a page, a dialog, a modal, a
+  /// sheet, a fullscreen dialog) and the gesture ended under the cover. Read
+  /// off the route, not a flag, so a page whose State the cover unmounted
+  /// (`maintainState: false`) comes back too.
+  ///
+  /// It replays the drag's cancel: the route's own cancel runs the value
+  /// forward from the pose on screen on the route's clock, while the cover
+  /// leaves, so nothing jumps (a jump to rest would show through a dialog's
+  /// barrier).
+  void _restore() {
+    final route = widget.route;
+    final animation = widget.animation;
+    // The controller's own ticker, not the status: a drag's value keeps the
+    // push's forward status with nothing running it.
+    final clock = _PopPose._source(animation);
+    if (!mounted ||
+        _held != null ||
+        _cancelRuns ||
+        !route.isCurrent ||
+        (clock is AnimationController && clock.isAnimating) ||
+        animation.value == 1) {
+      return;
+    }
+    final navigator = route.navigator;
+    if (navigator == null) return;
+    _held = navigator..didStartUserGesture();
+    _PopPose.claim(animation);
+    handleCancelBackGesture();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const FadeForwardsPageTransitionsBuilder().buildTransitions(
+        widget.route,
+        context,
+        _animation,
+        _secondary,
+        widget.child,
+      );
+}
+
+/// [parent], read as a pop while a page's claimed back drag drives it.
+///
+/// The drag and its cancel move the route's controller with its direction
+/// left forward from the push, and [FadeForwardsPageTransitionsBuilder]
+/// picks its pose by status: forward draws the push run backwards, a
+/// different slide and fade from the back button's pop. So a forward status
+/// of a claimed controller reads as reverse, the status the back button's pop
+/// runs on, on the dragged page's own animation and on the secondary
+/// animation of the page under it alike. Every other status and every other
+/// controller, a route the app pushes mid-drag included, passes through.
+class _PopPose extends Animation<double>
+    with AnimationLazyListenerMixin, AnimationLocalStatusListenersMixin {
+  /// Constructs the pose of [parent].
+  // ignore: unnecessary_type_name_in_constructor
+  _PopPose(this.parent);
+
+  final Animation<double> parent;
+
+  /// The controllers a claimed back drag drives.
+  static final Set<Animation<double>> _claimed = {};
+
+  static void claim(Animation<double> animation) =>
+      _claimed.add(_source(animation));
+
+  static void release(Animation<double> animation) =>
+      _claimed.remove(_source(animation));
+
+  /// The controller under [animation]: a route hands its page its animation,
+  /// and the page under it the same controller as its secondary animation,
+  /// through proxies and train hops.
+  static Animation<double> _source(Animation<double> animation) {
+    var at = animation;
+    while (true) {
+      switch (at) {
+        case ProxyAnimation(:final parent?):
+          at = parent;
+        case TrainHoppingAnimation(:final currentTrain?):
+          at = currentTrain;
+        default:
+          return at;
+      }
+    }
+  }
+
+  @override
+  double get value => parent.value;
+
+  @override
+  AnimationStatus get status => _pose(parent.status);
+
+  AnimationStatus _pose(AnimationStatus status) =>
+      status == AnimationStatus.forward && _claimed.contains(_source(parent))
+      ? AnimationStatus.reverse
+      : status;
+
+  void _onStatus(AnimationStatus status) =>
+      notifyStatusListeners(_pose(status));
+
+  @override
+  void addListener(VoidCallback listener) {
+    didRegisterListener();
+    parent.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    parent.removeListener(listener);
+    didUnregisterListener();
+  }
+
+  @override
+  void didStartListening() => parent.addStatusListener(_onStatus);
+
+  @override
+  void didStopListening() => parent.removeStatusListener(_onStatus);
+}
 
 /// [ambient] with every colour [buildCloudyTheme] takes from the palette
 /// re-derived from [p], so a subtree on another palette (a glass surface's
