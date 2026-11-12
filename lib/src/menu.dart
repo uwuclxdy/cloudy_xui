@@ -25,7 +25,8 @@
 // fire the row and close (a checkbox row toggles, keeps the menu open and
 // focus on itself, as a tap does), Escape closes and returns focus to the
 // anchor, Tab
-// closes and moves focus on from it. A press outside closes it. The open
+// closes and moves focus on from it. A press outside closes it, and so does
+// Android back, ahead of the page under it (panel_back.dart). The open
 // state is the app's. The entrance is `popover-in` from the edge nearest the
 // anchor; a flipped menu rises in from below and sinks out to it.
 //
@@ -70,6 +71,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/panel_back.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -103,8 +105,25 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// The [anchor] toggles [open] through the app; the menu asks the app to
 /// open it from ArrowDown or ArrowUp, on a `CloudySegmented` anchor too, and
-/// to close it from a row, Escape, Tab or a press outside. A checkbox row
-/// ([CloudyMenuItem.checked]) toggles and keeps the menu open:
+/// to close it from a row, Escape, Tab or a press outside. On Android, back
+/// (the button, or a committed back gesture) with the menu open asks the app
+/// to close it as a press outside does, and leaves the page under it. A
+/// screen reader's action on a control outside the menu and its anchor is a
+/// press outside too, and its close runs after the control's own handler,
+/// so a merged anchor's toggle stays shut: a control outside the menu whose
+/// handler opens it leaves it closed under a screen reader, where a finger's
+/// tap leaves it open. A pop sent from a row, a checkbox row's toggle, a
+/// screen reader's action on another control (after an await too), or a
+/// route pushed over the page leaves the page; any other pop of the menu's
+/// route while it is open (a timer's, a stream's, a checkbox row's toggle's
+/// after an await) closes the menu the same way instead. A [PopScope] or
+/// `WillPopScope` vetoing that route's pop hears back first, and the menu
+/// stays open. While it is open, `Navigator.canPop` reads true on a first
+/// route. A menu mounted above the app's [Navigator], or kept open by the
+/// app after asking to close, leaves back to the navigator.
+///
+/// A checkbox row ([CloudyMenuItem.checked]) toggles and keeps the menu
+/// open:
 ///
 /// ```dart
 /// CloudyMenuItem(
@@ -396,6 +415,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     debugLabel: 'CloudyMenu',
   );
   final List<FocusNode> _rows = [];
+  late final CloudyPanelBack _back = CloudyPanelBack(_closeOutside);
   // A native anchor (iOS 26+) takes the open state as its own.
   final CloudyNativeChildren _natives = CloudyNativeChildren();
   bool _closing = false;
@@ -443,6 +463,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _back.sync();
     // The first open reads the platform and reduced motion, which initState
     // cannot.
     if (_mounted) return;
@@ -475,6 +496,7 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   @override
   void dispose() {
+    _back.release();
     _unlisten();
     _dismiss();
     if (identical(_shown, this)) _shown = null;
@@ -549,6 +571,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     _closing = false;
     _listen();
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
+    _back.hold(context);
     final reduce = cloudyReduceMotion(context);
     _entrance = cloudyMove(
       Theme.of(context).platform,
@@ -572,6 +595,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   void _hide() {
     if (!_portal.isShowing || _closing) return;
     _closing = true;
+    _back.release();
     _clock
       ..duration = CloudyMotion.outNear
       ..forward(from: 0);
@@ -924,6 +948,9 @@ class _CloudyMenuState extends State<CloudyMenu>
   void _askClose() {
     if (!widget.open || _closing || _asked) return;
     _asked = true;
+    // Back is the navigator's again before a row's action runs, so a pop it
+    // sends reaches the page.
+    _back.release();
     widget.onOpenChanged(false);
   }
 
@@ -963,6 +990,8 @@ class _CloudyMenuState extends State<CloudyMenu>
     if (checked == null || run == null) return;
     cloudySelectionTick(row);
     node.requestFocus();
+    // The menu stays open, but a pop the toggle sends reaches the page.
+    _back.letGo();
     run(!checked);
   }
 
@@ -1050,7 +1079,21 @@ class _CloudyMenuState extends State<CloudyMenu>
     return KeyEventResult.handled;
   }
 
-  void _onOutside(PointerDownEvent event) {
+  // A screen reader's tap or long press reaches the tap region too, as a
+  // press at its node's centre, before the node's own handler runs: an
+  // anchor an app merges into a larger node would toggle the menu open again
+  // right after this close. The close runs once the event's handlers have; a
+  // pointer's tap lands on a later event, so it sees no difference.
+  void _onOutside(PointerDownEvent event) => scheduleMicrotask(() {
+    if (!mounted) return;
+    cloudyRunAppCallback(
+      'while closing the menu on a press outside it',
+      _closeOutside,
+    );
+  });
+
+  // A press outside, and Android back.
+  void _closeOutside() {
     if (!widget.open || _closing) return;
     final inRows = _focusInRows;
     _askClose();
@@ -1085,38 +1128,40 @@ class _CloudyMenuState extends State<CloudyMenu>
         rtl: Directionality.of(context) == TextDirection.rtl,
         onFlip: _setUp,
       ),
-      child: TapRegion(
-        groupId: this,
-        child: cloudyPanelMotion(
-          clock: _clock,
-          closing: _closing,
-          reduce: reduce,
-          entrance: _entrance,
-          enter: _up ? CloudyPanelMove.rise : CloudyPanelMove.popover,
-          exit: _up ? CloudyPanelMove.sink : CloudyPanelMove.popover,
-          origin: _up
-              ? AlignmentDirectional.bottomStart
-              : AlignmentDirectional.topStart,
-          child: Semantics(
-            key: const ValueKey('cloudyMenuPanel'),
-            role: SemanticsRole.menu,
-            label: widget.semanticLabel,
-            explicitChildNodes: true,
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: _onMenuKey,
-              child: CloudyPopover(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Padding(
-                    padding: const EdgeInsets.all(CloudySpace.s1),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 2,
-                        children: rows,
+      child: _back.inside(
+        TapRegion(
+          groupId: this,
+          child: cloudyPanelMotion(
+            clock: _clock,
+            closing: _closing,
+            reduce: reduce,
+            entrance: _entrance,
+            enter: _up ? CloudyPanelMove.rise : CloudyPanelMove.popover,
+            exit: _up ? CloudyPanelMove.sink : CloudyPanelMove.popover,
+            origin: _up
+                ? AlignmentDirectional.bottomStart
+                : AlignmentDirectional.topStart,
+            child: Semantics(
+              key: const ValueKey('cloudyMenuPanel'),
+              role: SemanticsRole.menu,
+              label: widget.semanticLabel,
+              explicitChildNodes: true,
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _onMenuKey,
+                child: CloudyPopover(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Padding(
+                      padding: const EdgeInsets.all(CloudySpace.s1),
+                      child: IntrinsicWidth(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 2,
+                          children: rows,
+                        ),
                       ),
                     ),
                   ),
@@ -1145,15 +1190,20 @@ class _CloudyMenuState extends State<CloudyMenu>
           child: OverlayPortal.overlayChildLayoutBuilder(
             controller: _portal,
             overlayChildBuilder: _overlay,
-            child: _AnchorSemantics(
-              expanded: widget.open,
-              natives: _natives,
-              child: CloudyMergedAdditions(
-                natives: _natives,
+            // A screen reader's tap on the open menu's anchor is no press
+            // outside: the anchor toggles the menu itself.
+            child: _back.inside(
+              active: widget.open,
+              _AnchorSemantics(
                 expanded: widget.open,
-                child: CloudyMenuAnchorKeys._(
-                  takes: _anchorTakes,
-                  child: widget.anchor,
+                natives: _natives,
+                child: CloudyMergedAdditions(
+                  natives: _natives,
+                  expanded: widget.open,
+                  child: CloudyMenuAnchorKeys._(
+                    takes: _anchorTakes,
+                    child: widget.anchor,
+                  ),
                 ),
               ),
             ),

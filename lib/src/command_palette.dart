@@ -9,16 +9,18 @@
 // query and the open state are the app's. The query field keeps focus for
 // the palette's whole life, with no ring: the arrows walk the active row and
 // wrap, Home / End jump, Tab steps, Enter runs the row and closes, Escape
-// closes, and focus goes back where it came from. Ctrl / Cmd + K opens it
-// from anywhere, as the web's controller does. The entrance is `popover-in`
-// from the top centre, the exit `lift-out`, the scrim fading with them;
-// reduced motion keeps the fades.
+// closes, Android back closes it ahead of the page under it
+// (panel_back.dart), and focus goes back where it came from. Ctrl / Cmd + K
+// opens it from anywhere, as the web's controller does. The entrance is
+// `popover-in` from the top centre, the exit `lift-out`, the scrim fading
+// with them; reduced motion keeps the fades.
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keycap.dart';
 import 'package:cloudy_xui/src/label.dart';
+import 'package:cloudy_xui/src/panel_back.dart';
 import 'package:cloudy_xui/src/popover.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -96,6 +98,18 @@ class CloudyPaletteGroup {
 ///
 /// It paints nothing where it stands; the open palette floats in the
 /// nearest [Overlay].
+///
+/// On Android, back (the button, or a committed back gesture) with the
+/// palette open asks the app to close it as Escape does, the query kept, and
+/// leaves the page under it. A screen reader's action on a control outside
+/// the palette is a scrim tap. A pop sent from a run, a screen reader's
+/// action on another control (after an await too), or a route pushed over
+/// the page leaves the page; any other pop of the palette's route while it
+/// is open (a timer's, a stream's) closes the palette the same way instead.
+/// A [PopScope] or `WillPopScope` vetoing that route's pop hears back first,
+/// and the palette stays open. While it is open, `Navigator.canPop` reads
+/// true on a first route. A palette mounted above the app's [Navigator], or
+/// kept open by the app after asking to close, leaves back to the navigator.
 class CloudyCommandPalette extends StatefulWidget {
   /// Constructs a [CloudyCommandPalette].
   // ignore: unnecessary_type_name_in_constructor
@@ -113,7 +127,7 @@ class CloudyCommandPalette extends StatefulWidget {
   final bool open;
 
   /// Asks the app to open (Ctrl / Cmd + K) or close (Escape, a scrim tap, a
-  /// run) the palette.
+  /// run, Android back) the palette.
   final ValueChanged<bool> onOpenChanged;
 
   /// What the field holds; the package filters the rows from it.
@@ -174,6 +188,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   final Map<CloudyPaletteItem, GlobalKey> _rowKeys = {};
   final Map<CloudyPaletteGroup, GlobalKey> _groupKeys = {};
   final Map<CloudyPaletteItem, FocusNode> _rowNodes = {};
+  late final CloudyPanelBack _back = CloudyPanelBack(_ask);
   bool _closing = false;
   bool _mounted = false;
   CloudyMove _entrance = const CloudyMove(
@@ -208,6 +223,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _back.sync();
     // The first open reads the platform and reduced motion, which initState
     // cannot.
     if (_mounted) return;
@@ -217,6 +233,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
 
   @override
   void dispose() {
+    _back.release();
     HardwareKeyboard.instance.removeHandler(_onShortcut);
     _scrimClock.dispose();
     _clock.dispose();
@@ -274,6 +291,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     _returnTo = FocusManager.instance.primaryFocus;
     _closing = false;
     if (!_portal.isShowing) _portal = OverlayPortalController()..show();
+    _back.hold(context);
     _active = 0;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     final reduce = cloudyReduceMotion(context);
@@ -295,6 +313,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   void _hide() {
     if (!_portal.isShowing || _closing) return;
     _closing = true;
+    _back.release();
     _scrimClock.curve = Curves.linear;
     _clock
       ..duration = CloudyMotion.outNear
@@ -399,6 +418,8 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   bool _ask() {
     if (!widget.open || _closing || _asked) return false;
     _asked = true;
+    // Before a run, so a pop the command sends reaches the page.
+    _back.release();
     widget.onOpenChanged(false);
     return true;
   }
@@ -464,50 +485,52 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     final noMatch = _noMatch();
     if (!_closing) _announce(_cue(noMatch));
     return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: CloudyScrim(
-              clock: _scrimClock,
-              closing: _closing,
-              entered: 0,
-              onTap: _ask,
+      child: _back.inside(
+        Stack(
+          children: [
+            Positioned.fill(
+              child: CloudyScrim(
+                clock: _scrimClock,
+                closing: _closing,
+                entered: 0,
+                onTap: _ask,
+              ),
             ),
-          ),
-          Positioned(
-            top: window.height * 0.10,
-            left: _inset,
-            right: _inset,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: 640,
-                  maxHeight: window.height * 0.60,
-                ),
-                child: Semantics(
-                  key: const ValueKey('cloudyPalettePanel'),
-                  role: SemanticsRole.dialog,
-                  label: 'Command palette',
-                  scopesRoute: true,
-                  namesRoute: true,
-                  explicitChildNodes: true,
-                  child: cloudyPanelMotion(
-                    clock: _clock,
-                    closing: _closing,
-                    reduce: reduce,
-                    entrance: _entrance,
-                    enter: CloudyPanelMove.popover,
-                    exit: CloudyPanelMove.lift,
-                    origin: Alignment.topCenter,
-                    child: Focus(
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      onKeyEvent: _onKey,
-                      child: CloudyPopover(
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: _Panel(state: this, noMatch: noMatch),
+            Positioned(
+              top: window.height * 0.10,
+              left: _inset,
+              right: _inset,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 640,
+                    maxHeight: window.height * 0.60,
+                  ),
+                  child: Semantics(
+                    key: const ValueKey('cloudyPalettePanel'),
+                    role: SemanticsRole.dialog,
+                    label: 'Command palette',
+                    scopesRoute: true,
+                    namesRoute: true,
+                    explicitChildNodes: true,
+                    child: cloudyPanelMotion(
+                      clock: _clock,
+                      closing: _closing,
+                      reduce: reduce,
+                      entrance: _entrance,
+                      enter: CloudyPanelMove.popover,
+                      exit: CloudyPanelMove.lift,
+                      origin: Alignment.topCenter,
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: _onKey,
+                        child: CloudyPopover(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: _Panel(state: this, noMatch: noMatch),
+                          ),
                         ),
                       ),
                     ),
@@ -515,8 +538,8 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

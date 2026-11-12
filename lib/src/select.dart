@@ -23,7 +23,8 @@
 // is announced, never focused. ArrowDown, ArrowUp, Enter and Space open on the
 // picked row; open, the arrows walk and wrap past disabled options, Home and
 // End jump, Enter and Space pick and close, Escape closes with no pick, Tab
-// closes and moves on. A press outside closes it; one select is open at a
+// closes and moves on. A press outside closes it, and so does Android back,
+// ahead of the page under it (panel_back.dart); one select is open at a
 // time. The select is as wide as its longest option, whatever is picked.
 import 'dart:async';
 import 'dart:math' as math;
@@ -33,6 +34,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/oklab.dart';
+import 'package:cloudy_xui/src/panel_back.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -100,6 +102,18 @@ class CloudySelectOption<T> {
 /// [value] is always one of the [options] (asserted in debug), as the web's
 /// select and Apple's pop-up button always hold one pick: a form that needs a
 /// "pick one" state adds an option for it.
+///
+/// On Android, back (the button, or a committed back gesture) with the
+/// options open closes them as a press outside does, with no pick, and
+/// leaves the page under it. A screen reader's action on a control outside
+/// the options and the trigger is a press outside too. A pop sent from a
+/// pick, a screen reader's action on another control (after an await too),
+/// or a route pushed over the page leaves the page; any other pop of the
+/// select's route while they are open (a timer's, a stream's) closes them
+/// the same way instead. A [PopScope] or `WillPopScope` vetoing that route's
+/// pop hears back first, and they stay open. While they are open,
+/// `Navigator.canPop` reads true on a first route. A select mounted above
+/// the app's [Navigator] leaves back to the navigator.
 class CloudySelect<T> extends StatefulWidget {
   /// Constructs a [CloudySelect].
   // ignore: unnecessary_type_name_in_constructor
@@ -177,6 +191,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   final ScrollController _scroll = ScrollController();
   final GlobalKey _viewport = GlobalKey();
   final List<GlobalKey> _rowKeys = [];
+  late final CloudyPanelBack _back = CloudyPanelBack(_close);
   bool _open = false;
   bool _up = false;
   // The side the panel opened on, decided at its first layout after each
@@ -213,6 +228,12 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _back.sync();
+  }
+
+  @override
   void didUpdateWidget(covariant CloudySelect<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
@@ -233,6 +254,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   @override
   void dispose() {
     if (identical(_openSelect, this)) _openSelect = null;
+    _back.release();
     _focusNode.removeListener(_onFocus);
     if (widget.focusNode == null) _focusNode.dispose();
     _touchesOutside.keys.toList().forEach(_forgetTouch);
@@ -302,6 +324,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
       _side = null;
       if (!_portal.isShowing) _portal = OverlayPortalController()..show();
     });
+    _back.hold(context);
     _driveFold();
     _announce();
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(_active));
@@ -310,6 +333,8 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   void _close({bool rebuild = true}) {
     if (!_open) return;
     if (identical(_openSelect, this)) _openSelect = null;
+    // Before a pick's onChanged, so a pop it sends reaches the page.
+    _back.release();
     if (rebuild) {
       setState(() => _open = false);
     } else {
@@ -579,20 +604,25 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
       child: OverlayPortal.overlayChildLayoutBuilder(
         controller: _portal,
         overlayChildBuilder: _overlay,
-        child: SizedBox(
-          width: width,
-          child: CloudySelectTrigger(
-            value: picked.label,
-            onPressed: _enabled ? (_open ? _close : _show) : null,
-            expanded: _open,
-            up: _up,
-            fold: _fold,
-            invalid: widget.invalid,
-            pressNode: _pressNode,
-            focusNode: _focusNode,
-            autofocus: widget.autofocus,
-            onKeyEvent: _onKey,
-            semanticLabel: widget.semanticLabel,
+        // A screen reader's tap on the open select's trigger is no press
+        // outside: the trigger closes it itself.
+        child: _back.inside(
+          active: _open,
+          SizedBox(
+            width: width,
+            child: CloudySelectTrigger(
+              value: picked.label,
+              onPressed: _enabled ? (_open ? _close : _show) : null,
+              expanded: _open,
+              up: _up,
+              fold: _fold,
+              invalid: widget.invalid,
+              pressNode: _pressNode,
+              focusNode: _focusNode,
+              autofocus: widget.autofocus,
+              onKeyEvent: _onKey,
+              semanticLabel: widget.semanticLabel,
+            ),
           ),
         ),
       ),
@@ -611,30 +641,32 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
         side: _side,
         onDecide: _latchSide,
       ),
-      child: TapRegion(
-        groupId: this,
-        child: _Panel(
-          fold: _fold,
-          fade: _fade,
-          open: _open,
-          up: _up,
-          invalid: widget.invalid,
-          scroll: _scroll,
-          viewport: _viewport,
-          rows: [
-            for (final (i, option) in widget.options.indexed)
-              KeyedSubtree(
-                key: _rowKeys[i],
-                child: _Option(
-                  label: option.label,
-                  enabled: option.enabled,
-                  picked: i == picked,
-                  active: i == _active,
-                  onPick: () => _pick(i),
-                  onHover: () => _activate(i, announce: false),
+      child: _back.inside(
+        TapRegion(
+          groupId: this,
+          child: _Panel(
+            fold: _fold,
+            fade: _fade,
+            open: _open,
+            up: _up,
+            invalid: widget.invalid,
+            scroll: _scroll,
+            viewport: _viewport,
+            rows: [
+              for (final (i, option) in widget.options.indexed)
+                KeyedSubtree(
+                  key: _rowKeys[i],
+                  child: _Option(
+                    label: option.label,
+                    enabled: option.enabled,
+                    picked: i == picked,
+                    active: i == _active,
+                    onPick: () => _pick(i),
+                    onHover: () => _activate(i, announce: false),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
