@@ -179,6 +179,10 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
     required this.min,
     required this.max,
     required this.enabled,
+    required this.text,
+    this.label,
+    this.snap,
+    this.nextStep,
   });
 
   /// The current value, inside [min]..[max].
@@ -192,6 +196,22 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
 
   /// Whether the user can move it.
   final bool enabled;
+
+  /// The string a value announces: the same text the slider draws, for the
+  /// current value and for each step's.
+  final String Function(double value) text;
+
+  /// The name VoiceOver reads; null for a slider nothing names.
+  final String? label;
+
+  /// The grid a step's value lands on, the drawn slider's step; null keeps
+  /// UIKit's own step.
+  final double Function(double value)? snap;
+
+  /// The first grid value past [value] in a direction (+1 up, -1 down), for
+  /// a grid coarser than UIKit's tenth of the range, which snaps back onto
+  /// the value there; null keeps the tenth's own value.
+  final double? Function(double value, int direction)? nextStep;
 
   @override
   String get name => 'slider';
@@ -220,25 +240,27 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
   @override
   Object? get valueDomain => (min, max);
 
-  /// Apple's announcement, kept on the native slider (cloudy's ruling,
-  /// 2026-10-13): the value as a whole percent of the range.
-  String _percent(double at) => _uikitPercent(at, min: min, max: max);
-
-  // A tenth of the range per step, clamped to it, as UIKit's own
-  // `accessibilityIncrement` / `accessibilityDecrement` step a `UISlider`
-  // (30 to 40 and 20 of 0..100, 3 to 3.5 of 0..5, 99.5 to 100, on the iOS
-  // 27.0 simulator). Only bounds whose difference overflows a double take
-  // the tenth of each bound instead, which can drift in the last bit on an
-  // ordinary range (1..8 would step to 1.7000000000000002). Null at the
-  // bound it would step past, and with no tenth to step (an infinite bound,
-  // which would hand the app an infinite value, or a subnormal range whose
-  // tenth is 0), so the node never sends a change that changes nothing.
+  // A tenth of the range per step, clamped to it and landed on the drawn
+  // slider's step grid, as UIKit's own `accessibilityIncrement` /
+  // `accessibilityDecrement` step a `UISlider` (30 to 40 and 20 of 0..100,
+  // 3 to 3.5 of 0..5, 99.5 to 100, on the iOS 27.0 simulator). Only bounds
+  // whose difference overflows a double take the tenth of each bound
+  // instead, which can drift in the last bit on an ordinary range (1..8
+  // would step to 1.7000000000000002). On a grid coarser than the tenth that
+  // tenth can snap back onto the value (five steps or fewer): the step is
+  // then one grid value in that direction, so the node keeps both actions
+  // wherever a step exists. Null at the bound it would step past, and with no
+  // tenth to step (an infinite bound, which would hand the app an infinite
+  // value, or a subnormal range whose tenth is 0), so the node never sends a
+  // change that changes nothing.
   double? _stepped(int direction) {
     final span = max - min;
     final step = span.isFinite ? span / 10 : max / 10 - min / 10;
     if (!step.isFinite || step <= 0) return null;
-    final next = (value + direction * step).clamp(min, max);
-    return next == value ? null : next;
+    final raw = (value + direction * step).clamp(min, max);
+    final next = snap?.call(raw) ?? raw;
+    if (next != value) return next;
+    return nextStep?.call(value, direction);
   }
 
   /// Each step and the value it announces are a pair: both, or neither.
@@ -255,12 +277,13 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
     final down = live ? _stepped(-1) : null;
     return SemanticsProperties(
       slider: true,
+      label: label,
       hint: hint,
       expanded: expanded,
       enabled: enabled,
-      value: _percent(value),
-      increasedValue: up == null ? null : _percent(up),
-      decreasedValue: down == null ? null : _percent(down),
+      value: text(value),
+      increasedValue: up == null ? null : text(up),
+      decreasedValue: down == null ? null : text(down),
       onIncrease: up == null ? null : () => onChanged!(up),
       onDecrease: down == null ? null : () => onChanged!(down),
     );

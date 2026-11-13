@@ -97,7 +97,9 @@ void main() {
     final native = _native(tester);
     final heard = <bool>[];
     await tester.pumpWidget(
-      _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
+      _app(
+        CloudyToggle(value: true, onChanged: heard.add, semanticLabel: 'Wi-Fi'),
+      ),
     );
     await tester.pumpAndSettle();
     final node = _only('Wi-Fi');
@@ -125,7 +127,13 @@ void main() {
     final semantics = tester.ensureSemantics();
     _native(tester);
     await tester.pumpWidget(
-      _app(const CloudyToggle(value: false, onChanged: null, label: 'Wi-Fi')),
+      _app(
+        const CloudyToggle(
+          value: false,
+          onChanged: null,
+          semanticLabel: 'Wi-Fi',
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(
@@ -141,47 +149,45 @@ void main() {
     semantics.dispose();
   }, variant: _iOS);
 
-  testWidgets(
-    "Apple's slider: a node reading the percent Apple reads, adjustable",
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      final native = _native(tester);
-      final heard = <double>[];
-      await tester.pumpWidget(
-        _app(
-          SizedBox(
-            width: 300,
-            child: CloudySlider(value: 30, onChanged: heard.add),
-          ),
+  testWidgets("Apple's slider: a node reading the value it draws, adjustable", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final native = _native(tester);
+    final heard = <double>[];
+    await tester.pumpWidget(
+      _app(
+        SizedBox(
+          width: 300,
+          child: CloudySlider(value: 30, onChanged: heard.add),
         ),
-      );
-      await tester.pumpAndSettle();
-      final nodes = find.semantics
-          .byFlag(SemanticsFlag.isSlider)
-          .evaluate()
-          .toList();
-      expect(nodes, hasLength(1));
-      expect(
-        nodes.single,
-        isSemantics(
-          value: '30%',
-          hasIncreaseAction: true,
-          hasDecreaseAction: true,
-        ),
-      );
-      expect(nodes.single.rect.size, tester.getSize(find.byType(UiKitView)));
-      expect(_views(native).single, containsPair('accessibilityHidden', true));
-      tester.semantics.increase(find.semantics.byFlag(SemanticsFlag.isSlider));
-      await tester.pump();
-      tester.semantics.decrease(find.semantics.byFlag(SemanticsFlag.isSlider));
-      await tester.pump();
-      expect(heard, hasLength(2));
-      expect(heard[0], inExclusiveRange(30, 100.0001));
-      expect(heard[1], inExclusiveRange(-0.0001, 30));
-      semantics.dispose();
-    },
-    variant: _iOS,
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    final nodes = find.semantics
+        .byFlag(SemanticsFlag.isSlider)
+        .evaluate()
+        .toList();
+    expect(nodes, hasLength(1));
+    expect(
+      nodes.single,
+      isSemantics(
+        value: '30',
+        hasIncreaseAction: true,
+        hasDecreaseAction: true,
+      ),
+    );
+    expect(nodes.single.rect.size, tester.getSize(find.byType(UiKitView)));
+    expect(_views(native).single, containsPair('accessibilityHidden', true));
+    tester.semantics.increase(find.semantics.byFlag(SemanticsFlag.isSlider));
+    await tester.pump();
+    tester.semantics.decrease(find.semantics.byFlag(SemanticsFlag.isSlider));
+    await tester.pump();
+    expect(heard, hasLength(2));
+    expect(heard[0], inExclusiveRange(30, 100.0001));
+    expect(heard[1], inExclusiveRange(-0.0001, 30));
+    semantics.dispose();
+  }, variant: _iOS);
 
   testWidgets("Apple's button: a button node on its rect that presses it", (
     tester,

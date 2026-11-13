@@ -68,7 +68,7 @@ void main() {
   final refused = <String, Widget Function()>{
     'a disabled button and a disabled toggle': () => _row(const [
       CloudyButton(label: 'Go', onPressed: null),
-      CloudyToggle(value: false, onChanged: null, label: 'Wi-Fi'),
+      CloudyToggle(value: false, onChanged: null, semanticLabel: 'Wi-Fi'),
     ]),
     'a segmented control and a disabled button': () => _row([
       CloudySegmented(

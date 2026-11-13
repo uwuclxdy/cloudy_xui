@@ -127,7 +127,7 @@ void main() {
                 child: CloudyToggle(
                   value: true,
                   onChanged: (_) {},
-                  label: 'Wi-Fi',
+                  semanticLabel: 'Wi-Fi',
                 ),
               ),
             ],

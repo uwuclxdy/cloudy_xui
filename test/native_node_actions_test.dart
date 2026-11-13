@@ -47,7 +47,7 @@ void main() {
           CloudyToggle(
             value: true,
             onChanged: (_) => throw error,
-            label: 'Wi-Fi',
+            semanticLabel: 'Wi-Fi',
           ),
         ),
       );

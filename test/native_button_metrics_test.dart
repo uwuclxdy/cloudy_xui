@@ -57,7 +57,7 @@ Widget _screen(String title, double font) => _app(
 
 /// A first screen showing no button, whose switch starts the probe.
 Widget _launch() =>
-    _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'));
+    _app(CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'));
 
 Size _button(WidgetTester tester) =>
     tester.getSize(find.byKey(const ValueKey('b')));

@@ -40,7 +40,9 @@ void main() {
     (tester) async {
       GlassNative(tester).install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(CloudyGlassSupport.instance.available, isTrue);

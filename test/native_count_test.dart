@@ -33,7 +33,10 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 Widget _toggle() =>
-    CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi');
+    CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi');
+
+/// A subnormal step's value spells itself, where `toStringAsFixed` cannot.
+String _subnormalText(double value) => value.toString();
 
 void main() {
   setUp(CloudyGlassSupport.debugReset);
@@ -125,17 +128,28 @@ void main() {
     }),
   );
 
-  for (final (value, min, max, percent) in [
-    (16777216.5, 16777216.0, 16777217.0, '50%'),
-    (1700000000500.0, 1700000000000.0, 1700000001000.0, '50%'),
-    (0.0, -1.7e308, 1.7e308, '50%'),
-    (1e38, 0.0, 1e39, '10%'),
-    (0.0, double.negativeInfinity, double.infinity, '0%'),
-    (5e-324, 0.0, 1e-323, '50%'),
-  ]) {
+  // A step that keeps each value on the slider's grid: a bound the grid
+  // cannot spell gets its own step, and a subnormal one a formatter.
+  final exotic =
+      <(double, double, double, double, String Function(double)?, String)>[
+        (16777216.5, 16777216.0, 16777217.0, 0.5, null, '16777216.5'),
+        (
+          1700000000500.0,
+          1700000000000.0,
+          1700000001000.0,
+          1.0,
+          null,
+          '1700000000500',
+        ),
+        (0.0, -1.7e308, 1.7e308, 1.0, null, '0'),
+        (1e38, 0.0, 1e39, 1.0, null, '1e+38'),
+        (0.0, double.negativeInfinity, double.infinity, 1.0, null, '0'),
+        (5e-324, 0.0, 1e-323, 5e-324, _subnormalText, '5e-324'),
+      ];
+  for (final (value, min, max, step, format, reads) in exotic) {
     testWidgets(
       'a native slider at $value of $min..$max, bounds float32 cannot hold '
-      'or tell apart, builds and reads $percent',
+      'or tell apart, builds and reads $reads',
       (tester) async {
         final semantics = tester.ensureSemantics();
         GlassNative(tester)
@@ -143,7 +157,14 @@ void main() {
           ..install();
         await tester.pumpWidget(
           _app(
-            CloudySlider(value: value, min: min, max: max, onChanged: (_) {}),
+            CloudySlider(
+              value: value,
+              min: min,
+              max: max,
+              step: step,
+              format: format,
+              onChanged: (_) {},
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -151,7 +172,7 @@ void main() {
         expect(find.byType(UiKitView), findsOneWidget);
         expect(
           find.semantics.byPredicate(
-            (n) => n.getSemanticsData().value == percent,
+            (n) => n.getSemanticsData().value == reads,
           ),
           findsOne,
         );
@@ -182,7 +203,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final slider = find.semantics.byPredicate(
-        (n) => n.getSemanticsData().value == '50%',
+        (n) => n.getSemanticsData().flagsCollection.isSlider,
       );
       tester.semantics.increase(slider);
       tester.semantics.decrease(slider);
@@ -203,11 +224,21 @@ void main() {
         ..install();
       final heard = <double>[];
       await tester.pumpWidget(
-        _app(CloudySlider(value: 1, min: 1, max: 8, onChanged: heard.add)),
+        _app(
+          CloudySlider(
+            value: 1,
+            min: 1,
+            max: 8,
+            step: 0.1,
+            onChanged: heard.add,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       tester.semantics.increase(
-        find.semantics.byPredicate((n) => n.getSemanticsData().value == '0%'),
+        find.semantics.byPredicate(
+          (n) => n.getSemanticsData().flagsCollection.isSlider,
+        ),
       );
       // 1 + 7 / 10, hand-computed; 8 / 10 - 1 / 10 would give
       // 1.7000000000000002.
@@ -240,7 +271,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final slider = find.semantics
-            .byPredicate((n) => n.getSemanticsData().value.endsWith('%'))
+            .byPredicate((n) => n.getSemanticsData().flagsCollection.isSlider)
             .evaluate()
             .single;
         expect(

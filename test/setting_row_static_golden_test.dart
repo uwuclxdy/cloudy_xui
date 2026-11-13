@@ -1,5 +1,6 @@
-// The setting rows at rest: the four-row card and the header/footer card,
-// beside the text on a fine pointer (macOS) and stacked under 768px, both
+// The setting rows at rest: the four-row card, the header/footer card and the
+// slider card, beside the text on a fine pointer (macOS) and under 768px (a
+// switch still trailing, the rest stacked), both
 // brightnesses, both text scales, on the page; one coarse (iOS) card shows the
 // 44x26 switch.
 //
@@ -18,6 +19,8 @@ Widget _both() => Column(
     settingRowsSample(),
     const SizedBox(height: 20),
     settingCardSample(),
+    const SizedBox(height: 20),
+    settingSliderSample(),
   ],
 );
 

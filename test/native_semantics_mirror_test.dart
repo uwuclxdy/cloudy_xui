@@ -1,7 +1,8 @@
-// What the iOS 26+ native controls' own Flutter nodes read, against what
-// UIKit's hidden elements read on the iOS 27.0 simulator (lldb on standalone
-// controls): a slider's and a progress bar's percent, scaled in float32 and
-// rounded half to even, a slider stepping a tenth of its range, and the
+// What the iOS 26+ native controls' own Flutter nodes read: a slider reads
+// the string it draws and steps a tenth of its range, on the slider's step
+// grid; a progress bar reads
+// the percent UIKit's hidden element reads on the iOS 27.0 simulator (lldb
+// on standalone controls), scaled in float32 and rounded half to even; the
 // segments' button trait with the picked one selected. The bar is no live
 // region (cloudy's 2026-10-19 round: neither the drawn bar nor Apple's
 // announces itself).
@@ -41,20 +42,20 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  // UIKit's readouts: value, range -> accessibilityValue, and the value after
+  // The readout the slider draws: the value, and the value after
   // accessibilityIncrement and accessibilityDecrement.
   for (final (value, min, max, reads, up, down) in [
-    (12.5, 0.0, 100.0, '12%', 22.5, 2.5),
-    (13.5, 0.0, 100.0, '14%', 23.5, 3.5),
-    (29.5, 0.0, 100.0, '29%', 39.5, 19.5),
-    (57.5, 0.0, 100.0, '58%', 67.5, 47.5),
-    (3.0, 0.0, 5.0, '60%', 3.5, 2.5),
-    (0.0, -10.0, 10.0, '50%', 2.0, -2.0),
-    (99.5, 0.0, 100.0, '100%', 100.0, 89.5),
+    (12.5, 0.0, 100.0, '12.5', 22.5, 2.5),
+    (13.5, 0.0, 100.0, '13.5', 23.5, 3.5),
+    (29.5, 0.0, 100.0, '29.5', 39.5, 19.5),
+    (57.5, 0.0, 100.0, '57.5', 67.5, 47.5),
+    (3.0, 0.0, 5.0, '3.0', 3.5, 2.5),
+    (0.0, -10.0, 10.0, '0.0', 2.0, -2.0),
+    (99.5, 0.0, 100.0, '99.5', 100.0, 89.5),
   ]) {
     testWidgets(
       "Apple's slider at $value of $min..$max reads $reads and steps to $up "
-      'and $down, as UIKit does',
+      'and $down',
       (tester) async {
         final semantics = tester.ensureSemantics();
         _native(tester);
@@ -65,6 +66,7 @@ void main() {
               value: value,
               min: min,
               max: max,
+              step: 0.5,
               onChanged: heard.add,
             ),
           ),
@@ -94,8 +96,8 @@ void main() {
       expect(
         _slider(),
         isSemantics(
-          value: '100%',
-          decreasedValue: '90%',
+          value: '100',
+          decreasedValue: '90',
           hasIncreaseAction: false,
           hasDecreaseAction: true,
         ),

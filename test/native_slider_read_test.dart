@@ -5,8 +5,13 @@
 import 'package:cloudy_xui/src/native_control.dart' show CloudyNativeSlider;
 import 'package:flutter_test/flutter_test.dart';
 
-CloudyNativeSlider _slider(double min, double max) =>
-    CloudyNativeSlider(value: min, min: min, max: max, enabled: true);
+CloudyNativeSlider _slider(double min, double max) => CloudyNativeSlider(
+  value: min,
+  min: min,
+  max: max,
+  enabled: true,
+  text: (value) => value.toString(),
+);
 
 void main() {
   test("a range of one point takes that point's float32 rounding", () {

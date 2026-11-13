@@ -108,8 +108,11 @@ final List<_Case> _cases = [
     native: true,
     link: false,
     focusOwn: false,
-    build: (fire) =>
-        CloudyToggle(value: false, onChanged: (_) => fire(), label: 'Wi-Fi'),
+    build: (fire) => CloudyToggle(
+      value: false,
+      onChanged: (_) => fire(),
+      semanticLabel: 'Wi-Fi',
+    ),
   ),
   (
     name: "Apple's CloudySegmented segment",

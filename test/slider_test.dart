@@ -1,6 +1,8 @@
 // CloudySlider behaviour pins: semantics, the coarse tap floor, the web
 // keyboard contract (arrow +-1, page +-10, home/end bounds), tap-to-jump,
-// drag tracking, bounds clamping, and the track/fill/thumb geometry.
+// drag tracking, bounds clamping, and the track/fill/thumb geometry. The
+// track's geometry is pinned with the value readout off, so the slider's box
+// is the track's; the readout's own pins: slider_value_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +36,7 @@ Widget _sample({
     child: CloudySlider(
       value: value,
       onChanged: onChanged ?? (_) {},
+      showValue: false,
       focusNode: focusNode,
       autofocus: autofocus,
     ),
@@ -86,6 +89,7 @@ void main() {
             child: CloudySlider(
               value: value,
               onChanged: (v) => setState(() => value = v),
+              showValue: false,
             ),
           ),
         ),
@@ -107,6 +111,7 @@ void main() {
             child: CloudySlider(
               value: value,
               onChanged: (v) => setState(() => value = v),
+              showValue: false,
             ),
           ),
         ),
@@ -332,7 +337,7 @@ void main() {
     // A tight 200px parent: only the router reaches past it.
     Widget slider() => SizedBox(
       width: 200,
-      child: CloudySlider(value: 0, onChanged: values.add),
+      child: CloudySlider(value: 0, onChanged: values.add, showValue: false),
     );
     await expectAndroidRing(
       tester,
@@ -361,7 +366,7 @@ void main() {
           ground: cloudyMocha.surface1,
           child: SizedBox(
             width: 200,
-            child: CloudySlider(value: 50, onChanged: (_) {}),
+            child: CloudySlider(value: 50, onChanged: (_) {}, showValue: false),
           ),
         ),
       ),

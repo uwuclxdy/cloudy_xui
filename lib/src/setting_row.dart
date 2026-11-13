@@ -6,13 +6,17 @@
 // for the rows because CSS can see a card's children; a Flutter row cannot see
 // its siblings, so the settings card owns the flush layout, the dividers and
 // the edge rows' corners.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/src/card.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/slider.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// A card holding setting rows flush: no inline padding, a `lineSoft` divider
@@ -100,7 +104,8 @@ class CloudySettingControlScope extends InheritedWidget {
     super.key,
   });
 
-  /// Whether the control sits beside the text (over 768px).
+  /// Whether the control sits beside the text: over 768px, and a switch at
+  /// every width.
   final bool beside;
 
   /// [width] in a row's control slot beside the text, null anywhere else.
@@ -109,6 +114,11 @@ class CloudySettingControlScope extends InheritedWidget {
         .dependOnInheritedWidgetOfExactType<CloudySettingControlScope>();
     return scope != null && scope.beside ? width : null;
   }
+
+  /// Whether a control at [context] sits in a row's control slot.
+  static bool inSlot(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudySettingControlScope>() !=
+      null;
 
   @override
   bool updateShouldNotify(CloudySettingControlScope oldWidget) =>
@@ -143,13 +153,25 @@ class _CloudySettingSlot extends InheritedWidget {
       divider != oldWidget.divider;
 }
 
-/// One setting: a [label] over an optional [description], and beside them
-/// either the row's own switch ([value] + [onChanged]) or a [control].
+/// One setting: a [label] over an optional [description], and with them
+/// exactly one of the row's own switch ([value] + [onChanged]), a [slider] or
+/// a [control].
 ///
 /// A switch row is one target: a tap anywhere on it, Enter or Space flips the
 /// switch, and it announces one switch node naming both lines; `onChanged:
-/// null` disables it. A [control] row hands taps to its control and reads
-/// [enabled] for its text, since the row cannot see a passed widget's state.
+/// null` disables it. The switch sits at the row's trailing end on every
+/// width, centred on the text, as a phone's own settings list draws it.
+///
+/// A slider row draws the slider's value at the label line's trailing end on
+/// a phone, when the slider draws one (its [CloudySlider.showValue]), and the
+/// track under the text. Over 768px the slider takes a 200px slot beside the
+/// text and draws its value beside its own track, so the label keeps the
+/// whole text column.
+///
+/// A [slider] or [control] row hands taps to its control and reads [enabled]
+/// for its text; a slider turned off on its own ([CloudySlider.enabled])
+/// reads as a disabled row too, and takes the row's [enabled] through the
+/// scope.
 class CloudySettingRow extends StatefulWidget {
   /// Constructs a [CloudySettingRow].
   // ignore: unnecessary_type_name_in_constructor
@@ -159,14 +181,23 @@ class CloudySettingRow extends StatefulWidget {
     this.description,
     this.value,
     this.onChanged,
+    this.slider,
     this.control,
     this.enabled = true,
     this.focusNode,
     this.autofocus = false,
   }) : assert(
-         (value == null) != (control == null),
-         'CloudySettingRow: a row takes a switch value or a control, '
-         'never both or neither',
+         (value == null ? 0 : 1) +
+                 (slider == null ? 0 : 1) +
+                 (control == null ? 0 : 1) ==
+             1,
+         'CloudySettingRow: a row takes exactly one of a switch value, a '
+         'slider or a control',
+       ),
+       assert(
+         control is! CloudySlider,
+         'CloudySettingRow: a slider goes in the slider slot, which draws its '
+         'value on the label line and sizes its track',
        ),
        assert(
          value == null || enabled,
@@ -179,11 +210,17 @@ class CloudySettingRow extends StatefulWidget {
   /// One line on what the setting does.
   final String? description;
 
-  /// The switch state of a switch row. Null selects a [control] row.
+  /// The switch state of a switch row. Null selects a [slider] or [control]
+  /// row.
   final bool? value;
 
   /// Invoked with the flipped value on a switch row. Null disables the row.
   final ValueChanged<bool>? onChanged;
+
+  /// The slider of a slider row. Its value, through its own
+  /// [CloudySlider.format] and [CloudySlider.showValue], draws once: at the
+  /// label line's trailing end on a phone, beside its track over 768px.
+  final CloudySlider? slider;
 
   /// The control of a non-switch row: a `CloudyInput` takes the web's 160px
   /// floor, a `CloudySelect` 200px (more for a longer option), wrapped or
@@ -193,8 +230,10 @@ class CloudySettingRow extends StatefulWidget {
   /// the label at its start stacked.
   final Widget? control;
 
-  /// Whether a [control] row's control can act. Off drops the hover and steps
-  /// both lines to `textDisabled`.
+  /// Whether a [slider] or [control] row's control can act. Off drops the
+  /// hover, steps the row's text to `textDisabled` and turns a hosted
+  /// [slider] off ([CloudySlider.enabled]). A slider off on its own reads the
+  /// row as off too.
   final bool enabled;
 
   /// The focus node a switch row wires keyboard activation onto. One is
@@ -218,7 +257,9 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
 
   bool get _switch => widget.value != null;
 
-  bool get _enabled => _switch ? widget.onChanged != null : widget.enabled;
+  bool get _enabled => _switch
+      ? widget.onChanged != null
+      : widget.enabled && (widget.slider?.enabled ?? true);
 
   FocusNode get _focusNode => widget.focusNode ?? (_ownNode ??= FocusNode());
 
@@ -305,35 +346,76 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     required bool hovered,
     Widget? control,
   }) {
-    // The web's `@media (max-width: 768px)`, inclusive.
-    final stacked = MediaQuery.sizeOf(context).width <= 768;
+    // The web's `@media (max-width: 768px)`, inclusive. A switch is as
+    // narrow on a phone as beside the text, so it trails there too.
+    final beside = _switch || MediaQuery.sizeOf(context).width > 768;
+    final slider = widget.slider;
+    final description = widget.description;
+    // One screen-reader element per row, as a switch row: the slider's own
+    // node names both lines, so the row's texts stay out of the tree.
     final slotted = CloudySettingControlScope(
       key: _control,
-      beside: !stacked,
-      child: control ?? widget.control!,
+      beside: beside,
+      child:
+          control ??
+          (slider == null
+              ? widget.control!
+              : CloudySliderRowScope(
+                  name: description == null
+                      ? widget.label
+                      : '${widget.label}\n$description',
+                  drawsValue: !beside,
+                  enabled: widget.enabled,
+                  child: slider,
+                )),
     );
-    // One tone for both lines when off: size and weight already carry the
+    // One tone for every line when off: size and weight already carry the
     // hierarchy, so the colour says only "off".
-    final label = Text(
-      widget.label,
-      style: CloudyType.base.copyWith(
-        fontWeight: CloudyType.w500,
-        height: 1.3,
-        color: _enabled ? p.text2 : p.textDisabled,
+    final labelStyle = CloudyType.base.copyWith(
+      height: 1.3,
+      color: _enabled ? p.text2 : p.textDisabled,
+    );
+    final name = ExcludeSemantics(
+      excluding: slider != null,
+      child: Text(
+        widget.label,
+        style: labelStyle.copyWith(fontWeight: CloudyType.w500),
       ),
     );
-    final description = widget.description;
+    // On a phone the value takes the label line's trailing end. A line too
+    // narrow for both (a long formatter at a large text scale) drops the
+    // value to its own line under the label instead of overflowing, still
+    // ending on the content's trailing edge. Over 768px the slider draws the
+    // value beside its own track and the label line is the label alone.
+    final value = slider == null || !slider.showValue
+        ? null
+        : CloudySliderValue(
+            slider: slider,
+            textKey: const ValueKey('cloudySettingValue'),
+            style: labelStyle.copyWith(fontFeatures: CloudyType.tnum),
+          );
+    final label = value == null || beside
+        ? name
+        : _SliderLabelLine(
+            spacing: CloudySpace.s3,
+            runSpacing: CloudySpace.s1,
+            textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+            children: [name, value],
+          );
     final desc = description == null
         ? null
-        : Text(
-            description,
-            style: CloudyType.sm.copyWith(
-              height: 1.55,
-              color: _enabled ? p.text3 : p.textDisabled,
+        : ExcludeSemantics(
+            excluding: slider != null,
+            child: Text(
+              description,
+              style: CloudyType.sm.copyWith(
+                height: 1.55,
+                color: _enabled ? p.text3 : p.textDisabled,
+              ),
             ),
           );
     final Widget content;
-    if (stacked) {
+    if (!beside) {
       content = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,7 +444,9 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
             ),
           ),
           const SizedBox(width: CloudySpace.s6),
-          slotted,
+          // A slider fills what it is given, so beside the text it takes the
+          // select's slot: a defined track, the rest left to the text.
+          if (slider == null) slotted else SizedBox(width: 200, child: slotted),
         ],
       );
     }
@@ -402,4 +486,248 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
       ],
     );
   }
+}
+
+/// A phone slider row's label line: the label at the leading end and the
+/// value at the trailing one while both fit on a line; a value too wide to
+/// sit beside the label drops under it and keeps the trailing end, where a
+/// [Wrap] would start a lone run at the leading one. A render object rather
+/// than a [Wrap] for that placement, and rather than a [Row] because the
+/// golden groups size a scenario by its intrinsics.
+class _SliderLabelLine extends MultiChildRenderObjectWidget {
+  /// Constructs the line: the label, then the value.
+  // ignore: unnecessary_type_name_in_constructor
+  const _SliderLabelLine({
+    required this.spacing,
+    required this.runSpacing,
+    required this.textDirection,
+    required super.children,
+  });
+
+  /// The gap between the label and the value on one line.
+  final double spacing;
+
+  /// The gap between the two lines a dropped value takes.
+  final double runSpacing;
+
+  /// Which visual end the label leads at: the value takes the other.
+  final TextDirection textDirection;
+
+  @override
+  _RenderSliderLabelLine createRenderObject(BuildContext context) =>
+      _RenderSliderLabelLine(spacing, runSpacing, textDirection);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSliderLabelLine renderObject,
+  ) {
+    renderObject
+      ..spacing = spacing
+      ..runSpacing = runSpacing
+      ..textDirection = textDirection;
+  }
+}
+
+class _SliderLabelLineParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderSliderLabelLine extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SliderLabelLineParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SliderLabelLineParentData> {
+  /// Constructs the line.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderSliderLabelLine(this._spacing, this._runSpacing, this._textDirection);
+
+  double _spacing;
+  double _runSpacing;
+  TextDirection _textDirection;
+
+  double get spacing => _spacing;
+
+  set spacing(double value) {
+    if (value == _spacing) return;
+    _spacing = value;
+    markNeedsLayout();
+  }
+
+  double get runSpacing => _runSpacing;
+
+  set runSpacing(double value) {
+    if (value == _runSpacing) return;
+    _runSpacing = value;
+    markNeedsLayout();
+  }
+
+  TextDirection get textDirection => _textDirection;
+
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SliderLabelLineParentData) {
+      child.parentData = _SliderLabelLineParentData();
+    }
+  }
+
+  RenderBox get _name => firstChild!;
+
+  RenderBox get _value => lastChild!;
+
+  @override
+  double computeMinIntrinsicWidth(double height) => math.max(
+    _name.getMinIntrinsicWidth(height),
+    _value.getMinIntrinsicWidth(height),
+  );
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _name.getMaxIntrinsicWidth(height) +
+      _spacing +
+      _value.getMaxIntrinsicWidth(height);
+
+  // Whether the value sits on the label's line at [width], as the Wrap put
+  // its runs: the label's and the value's natural widths, the value no wider
+  // than the line.
+  bool _beside(double width) =>
+      _name.getMaxIntrinsicWidth(double.infinity) +
+          _spacing +
+          math.min(_value.getMaxIntrinsicWidth(double.infinity), width) <=
+      width;
+
+  double _intrinsicHeight(double width, double Function(RenderBox, double) of) {
+    if (!width.isFinite || _beside(width)) {
+      return math.max(of(_name, width), of(_value, width));
+    }
+    return of(_name, width) + _runSpacing + of(_value, width);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, (child, w) => child.getMinIntrinsicHeight(w));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, (child, w) => child.getMaxIntrinsicHeight(w));
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    // A shrink-wrapping parent leaves no width to fill: the runs sit beside
+    // each other at their natural size, as `performLayout` lays them there.
+    if (!width.isFinite) {
+      return constraints.constrain(
+        Size(
+          _name.getMaxIntrinsicWidth(double.infinity) +
+              _spacing +
+              _value.getMaxIntrinsicWidth(double.infinity),
+          math.max(
+            _name.getMaxIntrinsicHeight(double.infinity),
+            _value.getMaxIntrinsicHeight(double.infinity),
+          ),
+        ),
+      );
+    }
+    return constraints.constrain(
+      Size(
+        width,
+        _intrinsicHeight(width, (child, w) => child.getMaxIntrinsicHeight(w)),
+      ),
+    );
+  }
+
+  // The line's baseline is its label's, at the place the layout put it, so a
+  // baseline-aligned parent lines up on the setting's name.
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final name = _name;
+    final distance = name.getDistanceToActualBaseline(baseline);
+    if (distance == null) return null;
+    return distance +
+        (name.parentData! as _SliderLabelLineParentData).offset.dy;
+  }
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final name = _name;
+    final width = constraints.maxWidth;
+    final nameBaseline = name.getDryBaseline(
+      width.isFinite
+          ? BoxConstraints(maxWidth: width, maxHeight: constraints.maxHeight)
+          : BoxConstraints(maxHeight: constraints.maxHeight),
+      baseline,
+    );
+    if (nameBaseline == null) return null;
+    if (width.isFinite && !_beside(width)) return nameBaseline;
+    final nameHeight = name.getMaxIntrinsicHeight(width);
+    final height = math.max(nameHeight, _value.getMaxIntrinsicHeight(width));
+    return nameBaseline + (height - nameHeight) / 2;
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final name = _name;
+    final value = _value;
+    final ltr = _textDirection == TextDirection.ltr;
+    // A shrink-wrapping parent leaves no width to fill: the runs sit beside
+    // each other and the line is their width.
+    if (!width.isFinite) {
+      name.layout(constraints.loosen(), parentUsesSize: true);
+      value.layout(constraints.loosen(), parentUsesSize: true);
+      size = constraints.constrain(
+        Size(
+          name.size.width + _spacing + value.size.width,
+          math.max(name.size.height, value.size.height),
+        ),
+      );
+      (name.parentData! as _SliderLabelLineParentData).offset = Offset(
+        ltr ? 0 : size.width - name.size.width,
+        (size.height - name.size.height) / 2,
+      );
+      (value.parentData! as _SliderLabelLineParentData).offset = Offset(
+        ltr ? size.width - value.size.width : 0,
+        (size.height - value.size.height) / 2,
+      );
+      return;
+    }
+    value.layout(
+      BoxConstraints(maxWidth: width, maxHeight: constraints.maxHeight),
+      parentUsesSize: true,
+    );
+    name.layout(
+      BoxConstraints(maxWidth: width, maxHeight: constraints.maxHeight),
+      parentUsesSize: true,
+    );
+    final beside = name.size.width + _spacing + value.size.width <= width;
+    final height = beside
+        ? math.max(name.size.height, value.size.height)
+        : name.size.height + _runSpacing + value.size.height;
+    size = constraints.constrain(Size(width, height));
+    (name.parentData! as _SliderLabelLineParentData).offset = Offset(
+      ltr ? 0 : size.width - name.size.width,
+      beside ? (size.height - name.size.height) / 2 : 0,
+    );
+    (value.parentData! as _SliderLabelLineParentData).offset = Offset(
+      ltr ? size.width - value.size.width : 0,
+      beside
+          ? (size.height - value.size.height) / 2
+          : name.size.height + _runSpacing,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }

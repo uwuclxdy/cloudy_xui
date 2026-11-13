@@ -11,9 +11,10 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/inert.dart';
 
 /// Every family the package's component map names that draws in the page.
+/// The bare CloudyToggle is not one: a labelled switch on a page is a
+/// CloudySettingRow, which draws the switch itself.
 const _families = <Type>[
   CloudyButton,
-  CloudyToggle,
   CloudySegmented,
   CloudySlider,
   CloudySelect,
@@ -196,6 +197,52 @@ void main() {
       _families.where((f) => !seen.contains(f)).toList(),
       isEmpty,
       reason: 'families on no gallery page',
+    );
+  });
+
+  testWidgets('the forms page holds no loose switch: health checks is a '
+      'setting row in a settings card', (tester) async {
+    await _home(tester);
+    await _open(tester, 'forms');
+    final row = find.ancestor(
+      of: find.text('Health checks', skipOffstage: false),
+      matching: find.byType(CloudySettingRow, skipOffstage: false),
+    );
+    expect(row, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: row,
+        matching: find.byType(CloudySettingsCard, skipOffstage: false),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(CloudyToggle, skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('the forms page holds no slider outside a setting row: the '
+      'instance ceiling is a card row', (tester) async {
+    await _home(tester);
+    await _open(tester, 'forms');
+    final slider = find.byType(CloudySlider, skipOffstage: false);
+    expect(slider, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: slider,
+        matching: find.byType(CloudyField, skipOffstage: false),
+      ),
+      findsNothing,
+    );
+    final row = find.ancestor(
+      of: slider,
+      matching: find.byType(CloudySettingRow, skipOffstage: false),
+    );
+    expect(row, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: row,
+        matching: find.byType(CloudySettingsCard, skipOffstage: false),
+      ),
+      findsOneWidget,
     );
   });
 

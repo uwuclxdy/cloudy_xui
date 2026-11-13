@@ -1,8 +1,6 @@
-// On iOS 26+ a labelled CloudyToggle is Apple's switch beside the package's
-// label, and that row wraps a long label the way the web's `.toggle-wrap`
-// does (components.css: `display: flex; align-items: center;
-// gap: var(--space-3)`): the switch keeps its size and sits centred on the
-// wrapped lines, the text 12px past it; a short label still hugs its text.
+// On iOS 26+ a switch setting row is Apple's switch beside the package's
+// text, and on a phone's width a long label wraps beside it: the switch
+// keeps its size at the row's trailing end, centred on the wrapped lines.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,30 +19,16 @@ const Map<String, Object?> _measured = {
   },
 };
 
-// Three lines at 390 wide, so the wrapped block outgrows the 44px floor and a
-// switch centred on the floor reads apart from one centred on the lines.
+// Three lines at 390 wide, so the wrapped block reads apart from one line.
 const _long =
     'Deploy every merged branch to the staging cluster before production, '
     'then to every canary region in turn, waiting for each one to report '
     'healthy';
 
 final Finder _switch = find.byType(UiKitView);
+final Finder _row = find.byType(CloudySettingRow);
 
 void _noop(bool value) {}
-
-/// [child] at the top left of a [width]-wide column, as in a phone's page:
-/// loose inside it, so the control may take up to the width, never forced
-/// to it.
-Widget _column(double width, Widget child) => MaterialApp(
-  theme: buildCloudyTheme(),
-  home: Align(
-    alignment: Alignment.topLeft,
-    child: SizedBox(
-      width: width,
-      child: Align(alignment: Alignment.topLeft, child: child),
-    ),
-  ),
-);
 
 /// The number of lines [text] lays out on: the distinct tops of its
 /// selection boxes.
@@ -62,61 +46,41 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   testWidgets(
-    "Apple's switch: a long label wraps in a 390px column, the switch centred "
-    'on the lines',
+    "Apple's switch: a long label wraps in a 390px window, the switch at the "
+    'row end, centred on the lines',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 900);
+      addTearDown(tester.view.reset);
       GlassNative(tester)
         ..support = _measured
         ..install();
       await tester.pumpWidget(
-        _column(
-          390,
-          const CloudyToggle(value: true, onChanged: _noop, label: _long),
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: const Align(
+            alignment: Alignment.topCenter,
+            child: CloudySettingsCard(
+              rows: [
+                CloudySettingRow(label: _long, value: true, onChanged: _noop),
+              ],
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(_switch, findsOneWidget);
+      final row = tester.getRect(_row);
       final text = tester.getRect(find.text(_long));
       final control = tester.getRect(_switch);
       expect(control.size, const Size(63, 28));
-      expect(text.right, lessThanOrEqualTo(390));
-      expect(text.left, control.right + 12);
+      expect(control.right, row.right - 20);
+      expect(text.left, row.left + 20);
+      expect(text.right, lessThanOrEqualTo(control.left - 24));
       expect(_lines(tester, _long), greaterThanOrEqualTo(3));
-      expect(text.height, greaterThan(44), reason: 'taller than the floor');
       expect(control.center.dy, closeTo(text.center.dy, 0.5));
     },
     variant: _iOS,
   );
-
-  testWidgets("Apple's switch: a short label still hugs its text", (
-    tester,
-  ) async {
-    GlassNative(tester)
-      ..support = _measured
-      ..install();
-    await tester.pumpWidget(
-      _column(
-        390,
-        const CloudyToggle(value: true, onChanged: _noop, label: 'Wi-Fi'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final text = tester.getRect(find.text('Wi-Fi'));
-    final control = tester.getRect(_switch);
-    expect(_lines(tester, 'Wi-Fi'), 1);
-    // As wide as the switch, the gap and the text's own width: an
-    // `Expanded` label stretches the text box with the row, so the text's
-    // laid-out rect alone cannot tell.
-    final natural = tester
-        .renderObject<RenderParagraph>(find.text('Wi-Fi'))
-        .getMaxIntrinsicWidth(double.infinity);
-    expect(
-      tester.getSize(find.byType(CloudyToggle)).width,
-      closeTo(control.width + 12 + natural, 0.01),
-    );
-    expect(text.left, control.right + 12);
-    expect(tester.getSize(find.byType(CloudyToggle)).height, 44);
-  }, variant: _iOS);
 }

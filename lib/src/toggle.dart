@@ -1,6 +1,7 @@
-// CloudyToggle: the toggle family (components.css "---- Toggle ----"): a
-// `.toggle-wrap` of a `.toggle` track and an optional `.toggle-label`, the wrap
-// one target. On iOS 26+ the track is Apple's UISwitch (native_control.dart).
+// CloudyToggle: the toggle family (components.css "---- Toggle ----"): the
+// bare `.toggle`, named for a screen reader only. A labelled switch is a
+// setting row (setting_row.dart), which draws this file's track itself. On
+// iOS 26+ the track is Apple's UISwitch (native_control.dart).
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
@@ -29,24 +30,21 @@ CloudyToggleColors cloudyToggleColors(
   return (track: on ? p.accent : p.surface3, knob: p.text);
 }
 
-/// One widget for the toggle family. A labelled toggle is a `.toggle-wrap`
-/// whose whole row is the target; a label-less toggle names itself through
-/// [semanticLabel] (the web's bare `.toggle` takes its `aria-label`).
+/// The bare switch, named through [semanticLabel] (the web's bare `.toggle`
+/// takes its `aria-label`). A switch with a visible label is a
+/// `CloudySettingRow`: its label and description on the left, the switch at
+/// the row's trailing end, the whole row one target.
 class CloudyToggle extends StatefulWidget {
   /// Constructs a [CloudyToggle].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyToggle({
     required this.value,
     required this.onChanged,
+    required this.semanticLabel,
     super.key,
-    this.label,
-    this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
-  }) : assert(
-         label != null || semanticLabel != null,
-         'CloudyToggle: an unlabelled toggle needs a semanticLabel',
-       );
+  });
 
   /// The switch state: true = on.
   final bool value;
@@ -55,15 +53,8 @@ class CloudyToggle extends StatefulWidget {
   /// disabled.
   final ValueChanged<bool>? onChanged;
 
-  /// The optional visible label, sentence case, beside the track. A label
-  /// longer than the width the toggle is given wraps, the track centred on
-  /// the wrapped lines; straight in a `Row`, which gives its children no
-  /// width limit, wrap the toggle in `Flexible` for that (`Expanded` would
-  /// stretch it to the row).
-  final String? label;
-
-  /// The semantics label. Defaults to [label]; required for the bare form.
-  final String? semanticLabel;
+  /// The name a screen reader reads.
+  final String semanticLabel;
 
   /// The focus node the toggle wires keyboard activation onto. One is created
   /// and disposed when null.
@@ -110,8 +101,6 @@ class _CloudyToggleState extends State<CloudyToggle> {
   );
 
   Widget _drawn(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final coarse = cloudyToggleCoarse(context);
     return CloudyPress(
       onPressed: _enabled
           ? () => cloudyToggleFlip(
@@ -122,53 +111,26 @@ class _CloudyToggleState extends State<CloudyToggle> {
           : null,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
-      semanticLabel: widget.semanticLabel ?? widget.label ?? '',
+      semanticLabel: widget.semanticLabel,
       // The web's press block names .btn and .tab-box only, so a switch gets no
       // jelly press; it announces its own state instead of a button role.
       squash: false,
       button: false,
       toggled: widget.value,
       builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final track = CloudyToggleTrack(
-              value: widget.value,
-              enabled: _enabled,
-              focused: focused,
-            );
-            final label = widget.label;
-            if (label == null) return track;
-            // A loose fit, as the web's anonymous flex item: a long label
-            // wraps beside the track, a short one still hugs its text.
-            final row = Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                track,
-                const SizedBox(width: CloudySpace.s3),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: CloudyType.base.copyWith(color: p.text2),
-                  ),
-                ),
-              ],
-            );
-            return coarse
-                ? ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: CloudyControls.minTarget,
-                    ),
-                    child: row,
-                  )
-                : row;
-          },
+          (context, {required hovered, required pressed, required focused}) =>
+              CloudyToggleTrack(
+                value: widget.value,
+                enabled: _enabled,
+                focused: focused,
+              ),
     );
   }
 }
 
 /// The toggle on iOS 26+: Apple's switch takes its own touches, and its own
 /// Flutter node reads its label and state and flips it; the toggle keeps its
-/// place in the focus order, the keys the drawn one answers, and its label
-/// inside the drawn row's coarse 44px floor as the rest of the target.
+/// place in the focus order and the keys the drawn one answers.
 class _AppleToggle extends StatefulWidget {
   /// Constructs the native toggle.
   // ignore: unnecessary_type_name_in_constructor
@@ -216,21 +178,7 @@ class _AppleToggleState extends State<_AppleToggle> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     final toggle = widget.toggle;
-    final label = toggle.label;
-    final control = CloudyNativeControl<bool>(
-      kind: CloudyNativeSwitch(
-        value: toggle.value,
-        enabled: _enabled,
-        label: toggle.semanticLabel ?? label ?? '',
-      ),
-      // No Dart tick: Apple documents its switch playing its own haptic
-      // (https://developer.apple.com/design/human-interface-guidelines/playing-haptics);
-      // unmeasured on a device.
-      onChanged: toggle.onChanged,
-      focused: _focused,
-    );
     return Focus(
       focusNode: widget.focusNode,
       autofocus: toggle.autofocus,
@@ -238,38 +186,18 @@ class _AppleToggleState extends State<_AppleToggle> {
       includeSemantics: false,
       onFocusChange: (_) => setState(() {}),
       onKeyEvent: _onKeyEvent,
-      child: label == null
-          ? control
-          // A tap on the switch is Apple's: the platform view joins the
-          // gesture arena first and wins it; a tap anywhere else in the row
-          // flips through Dart.
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: _enabled ? _flip : null,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: cloudyToggleCoarse(context)
-                      ? CloudyControls.minTarget
-                      : 0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    control,
-                    const SizedBox(width: CloudySpace.s3),
-                    Flexible(
-                      child: ExcludeSemantics(
-                        child: Text(
-                          label,
-                          style: CloudyType.base.copyWith(color: p.text2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      child: CloudyNativeControl<bool>(
+        kind: CloudyNativeSwitch(
+          value: toggle.value,
+          enabled: _enabled,
+          label: toggle.semanticLabel,
+        ),
+        // No Dart tick: Apple documents its switch playing its own haptic
+        // (https://developer.apple.com/design/human-interface-guidelines/playing-haptics);
+        // unmeasured on a device.
+        onChanged: toggle.onChanged,
+        focused: _focused,
+      ),
     );
   }
 }
@@ -286,15 +214,15 @@ void cloudyToggleFlip(
 }
 
 /// The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and
-/// Android the track grows to 44x26 (its proportions kept) and the row carries
-/// the 44px floor. Reads the theme's platform, as the button does.
+/// Android the track grows to 44x26 (its proportions kept). Reads the theme's
+/// platform, as the button does.
 bool cloudyToggleCoarse(BuildContext context) {
   final platform = Theme.of(context).platform;
   return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
 }
 
 /// The switch's track and knob, drawn for a control that owns the press: the
-/// toggle's own wrap, or a setting row that is one target. Internal: the
+/// bare toggle, or a setting row that is one target. Internal: the
 /// package exports the families, never this piece.
 class CloudyToggleTrack extends StatelessWidget {
   /// Constructs a [CloudyToggleTrack].

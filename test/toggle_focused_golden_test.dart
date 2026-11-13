@@ -1,4 +1,4 @@
-// The toggle's focused state (keyboard focus on the row, the ring on the
+// The toggle's focused state (keyboard focus on the switch, the ring on the
 // track). Focus is single-primary, so each golden holds one control on a fine
 // pointer (macOS); the corner (brightness x text scale) is part of the file
 // name. The on state also shows the page keyline separating the accent track
@@ -15,10 +15,9 @@ import 'helpers/golden_harness.dart';
 class _FocusedToggle extends StatefulWidget {
   /// Constructs the auto-focused sample.
   // ignore: unnecessary_type_name_in_constructor
-  const _FocusedToggle({required this.on, required this.labelled});
+  const _FocusedToggle({required this.on});
 
   final bool on;
-  final bool labelled;
 
   @override
   State<_FocusedToggle> createState() => _FocusedToggleState();
@@ -45,8 +44,7 @@ class _FocusedToggleState extends State<_FocusedToggle> {
     return CloudyToggle(
       value: widget.on,
       onChanged: (_) {},
-      label: widget.labelled ? 'Auto-scale' : null,
-      semanticLabel: widget.labelled ? null : 'Auto-scale',
+      semanticLabel: 'Auto-scale',
       focusNode: _node,
       autofocus: true,
     );
@@ -55,30 +53,27 @@ class _FocusedToggleState extends State<_FocusedToggle> {
 
 void main() {
   for (final on in [false, true]) {
-    for (final labelled in [false, true]) {
-      for (final brightness in Brightness.values) {
-        for (final (scaleLabel, scaler) in cloudyGoldenScales) {
-          goldenTest(
-            'toggle ${labelled ? 'labelled' : 'bare'} ${on ? 'on' : 'off'} '
-            'focused ${brightness.name} $scaleLabel',
-            fileName:
-                'toggle_focused_${labelled ? 'labelled' : 'bare'}_'
-                '${on ? 'on' : 'off'}_${brightness.name}_$scaleLabel',
-            builder: () => GoldenTestGroup(
-              children: [
-                cloudyScenario(
-                  name: 'focused',
-                  brightness: brightness,
-                  textScaler: scaler,
-                  platform: TargetPlatform.macOS,
-                  singleGround: true,
-                  childBuilder: () =>
-                      _FocusedToggle(on: on, labelled: labelled),
-                ),
-              ],
-            ),
-          );
-        }
+    for (final brightness in Brightness.values) {
+      for (final (scaleLabel, scaler) in cloudyGoldenScales) {
+        goldenTest(
+          'toggle bare ${on ? 'on' : 'off'} focused ${brightness.name} '
+          '$scaleLabel',
+          fileName:
+              'toggle_focused_bare_${on ? 'on' : 'off'}_${brightness.name}_'
+              '$scaleLabel',
+          builder: () => GoldenTestGroup(
+            children: [
+              cloudyScenario(
+                name: 'focused',
+                brightness: brightness,
+                textScaler: scaler,
+                platform: TargetPlatform.macOS,
+                singleGround: true,
+                childBuilder: () => _FocusedToggle(on: on),
+              ),
+            ],
+          ),
+        );
       }
     }
   }

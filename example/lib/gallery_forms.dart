@@ -1,8 +1,8 @@
 // The gallery's forms page: creating a service. Named fields over text,
-// multiline and number inputs, a region select, plan radios, checkboxes, a
-// toggle, a slider, a settings card and an advanced disclosure; Create
-// checks the fields, marks each bad one and sums them up in a callout at
-// the top, or confirms with a toast.
+// multiline and number inputs, a region select, plan radios, checkboxes,
+// settings cards (the instance ceiling among them) and an advanced
+// disclosure; Create checks the fields, marks each bad one and sums them up
+// in a callout at the top, or confirms with a toast.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
@@ -216,18 +216,18 @@ class _FormsPageState extends State<FormsPage> {
                 onChanged: (_) => _edited('instances'),
               ),
             ),
-            CloudyField(
-              label: 'Most instances in a spike',
-              hint: 'Up to ${_maxInstances.round()} instances.',
-              child: CloudySlider(
-                value: _maxInstances,
-                min: 1,
-                max: 20,
-                onChanged: (v) => setState(() => _maxInstances = v),
-              ),
-            ),
             CloudySettingsCard(
               rows: [
+                CloudySettingRow(
+                  label: 'Most instances in a spike',
+                  slider: CloudySlider(
+                    value: _maxInstances,
+                    min: 1,
+                    max: 20,
+                    format: (v) => '${v.round()} instances',
+                    onChanged: (v) => setState(() => _maxInstances = v),
+                  ),
+                ),
                 CloudySettingRow(
                   label: 'Auto-scale',
                   description:
@@ -267,10 +267,14 @@ class _FormsPageState extends State<FormsPage> {
               label: 'Email me on failure',
               onChanged: (v) => setState(() => _notify = v),
             ),
-            CloudyToggle(
-              value: _healthChecks,
-              label: 'Health checks',
-              onChanged: (v) => setState(() => _healthChecks = v),
+            CloudySettingsCard(
+              rows: [
+                CloudySettingRow(
+                  label: 'Health checks',
+                  value: _healthChecks,
+                  onChanged: (v) => setState(() => _healthChecks = v),
+                ),
+              ],
             ),
             CloudyDisclosure(
               title: 'Advanced',

@@ -78,7 +78,7 @@ void main() {
       SemanticsAction.tap,
     ),
     'switch': (
-      CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'),
+      CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
       SemanticsAction.tap,
     ),
   };

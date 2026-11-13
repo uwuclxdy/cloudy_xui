@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 Widget _app() => MaterialApp(
   theme: buildCloudyTheme(),
   home: Center(
-    child: CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'),
+    child: CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
   ),
 );
 
@@ -57,7 +57,11 @@ void main() {
                 ),
                 SizedBox(
                   width: 300,
-                  child: CloudySlider(value: 30, onChanged: (_) {}),
+                  child: CloudySlider(
+                    value: 30,
+                    onChanged: (_) {},
+                    showValue: false,
+                  ),
                 ),
               ],
             ),

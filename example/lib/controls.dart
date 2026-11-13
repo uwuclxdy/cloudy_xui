@@ -1,8 +1,9 @@
 // The controls' screen: six CloudySelects (one taking each pick, one refusing
 // every pick, one invalid, one disabled and invalid, two in setting rows),
-// CloudyButton in every tier, state, size and form, a pager, a
-// CloudySegmented of three segments, then CloudyToggle, CloudySlider and a
-// settings card's switch rows, and last a CloudySpinner and a CloudyProgress
+// CloudyButton in every tier, state, size and form, a pager, a bare
+// CloudyToggle (the switch's own surface, since a labelled one is a setting
+// row), a CloudySegmented of three segments, then settings cards of switch
+// rows and a slider row, and last a CloudySpinner and a CloudyProgress
 // on the page and on a card, in a scrolling list: the surface every control
 // with an Apple twin is checked on (Apple's own on iOS 26+, the package's
 // elsewhere). Shown when the launch config (see bars.dart: the environment
@@ -16,9 +17,10 @@
 // sets it to Staging itself (CONTROL_RESET), every how many seconds the
 // progress bars step on by a fifth (CONTROL_PROGRESS), and whether each move
 // of keyboard focus logs the focused node's window rect (CONTROL_FOCUS=1), so
-// a device run compares the Tab order across builds, and whether a select, a
-// slider and a button inside a CloudyField lead the list (CONTROL_FIELD=1), so
-// a device run reaches a control under a merging field. Each change the app
+// a device run compares the Tab order across builds, and whether a select and
+// a button inside a CloudyField, and a slider in a settings card, lead the
+// list (CONTROL_FIELD=1), so a device run reaches a control under a merging
+// field and the card's slider early. Each change the app
 // hears and each scroll's resting offset show as the receipt at the top and
 // land in the log (on iOS also `controls.log` in the app's temp directory),
 // for the iOS UI test and the host to read; the log also gets the control
@@ -183,6 +185,7 @@ class _ControlsPageState extends State<ControlsPage> {
     widget.on ? 80 : 30,
   );
   late final List<bool> _rows = List.filled(controlSets, widget.on);
+  late bool _bare = widget.on;
   int _segment = 0;
   String _environment = 'production';
   bool _reordered = false;
@@ -338,6 +341,21 @@ class _ControlsPageState extends State<ControlsPage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: CloudySpace.s8),
                       child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: CloudyToggle(
+                          key: const ValueKey('controlsBareToggle'),
+                          value: _bare,
+                          semanticLabel: 'Beta features',
+                          onChanged: (v) {
+                            setState(() => _bare = v);
+                            _hear('toggle bare ${v ? 'on' : 'off'}');
+                          },
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+                      child: Align(
                         alignment: Alignment.centerLeft,
                         child: CloudySegmented(
                           segments: const ['Day', 'Week', 'Month'],
@@ -455,8 +473,9 @@ class _ControlsPageState extends State<ControlsPage> {
     );
   }
 
-  /// A select, a slider and a button, each inside a CloudyField, which
-  /// merges its label, the control and its hint into one node.
+  /// A select and a button inside a CloudyField, which merges its label, the
+  /// control and its hint into one node, then the workers slider in a
+  /// settings card: a field holds inputs and selects, never a slider.
   Widget _fields() {
     return Padding(
       padding: const EdgeInsets.only(bottom: CloudySpace.s8),
@@ -480,17 +499,6 @@ class _ControlsPageState extends State<ControlsPage> {
             ),
           ),
           CloudyField(
-            label: 'Field slider',
-            hint: 'How many workers.',
-            child: CloudySlider(
-              value: _fieldSlider,
-              onChanged: (value) {
-                setState(() => _fieldSlider = value);
-                _hear('slider field ${value.toStringAsFixed(1)}');
-              },
-            ),
-          ),
-          CloudyField(
             label: 'Field button',
             hint: 'Ships the build.',
             child: Align(
@@ -500,6 +508,21 @@ class _ControlsPageState extends State<ControlsPage> {
                 onPressed: () => _hear('button field'),
               ),
             ),
+          ),
+          CloudySettingsCard(
+            rows: [
+              CloudySettingRow(
+                label: 'Workers',
+                description: 'How many run at once.',
+                slider: CloudySlider(
+                  value: _fieldSlider,
+                  onChanged: (value) {
+                    setState(() => _fieldSlider = value);
+                    _hear('slider workers ${value.toStringAsFixed(1)}');
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -615,21 +638,28 @@ class _ControlsPageState extends State<ControlsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CloudyToggle(
-            value: _toggles[i],
-            label: 'Wi-Fi $i',
-            onChanged: (v) {
-              _toggles[i] = v;
-              _hear('toggle $i ${v ? 'on' : 'off'}');
-            },
-          ),
-          const SizedBox(height: CloudySpace.s5),
-          CloudySlider(
-            value: _sliders[i],
-            onChanged: (v) {
-              _sliders[i] = v;
-              _hear('slider $i ${v.toStringAsFixed(1)}');
-            },
+          CloudySettingsCard(
+            rows: [
+              CloudySettingRow(
+                label: 'Wi-Fi $i',
+                value: _toggles[i],
+                onChanged: (v) {
+                  _toggles[i] = v;
+                  _hear('toggle $i ${v ? 'on' : 'off'}');
+                },
+              ),
+              CloudySettingRow(
+                label: 'Volume $i',
+                slider: CloudySlider(
+                  value: _sliders[i],
+                  format: (v) => '${v.round()}%',
+                  onChanged: (v) {
+                    _sliders[i] = v;
+                    _hear('slider $i ${v.toStringAsFixed(1)}');
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: CloudySpace.s5),
           CloudySettingsCard(

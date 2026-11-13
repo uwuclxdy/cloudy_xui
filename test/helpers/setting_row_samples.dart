@@ -1,6 +1,7 @@
 // The setting-row golden samples: the web reference's four rows (a switch, an
-// input, a select, a disabled switch) in one card, and a card with a header
-// and footer around two rows, at the 480px the Chrome measurement used.
+// input, a select, a disabled switch) in one card, a card with a header and
+// footer around two rows, and a card of slider rows, at the 480px the Chrome
+// measurement used.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -89,6 +90,35 @@ Widget settingCardSample() {
           ),
         ),
       ),
+    ),
+  );
+}
+
+void _noSlide(double value) {}
+
+/// A card of two slider rows: one with an app's formatter and a
+/// description, one with the plain number.
+Widget settingSliderSample() {
+  return SizedBox(
+    width: 480,
+    child: CloudySettingsCard(
+      rows: [
+        CloudySettingRow(
+          label: 'Most instances in a spike',
+          description: 'Workers added when traffic jumps.',
+          slider: CloudySlider(
+            value: 6,
+            min: 1,
+            max: 20,
+            format: (v) => '${v.round()} instances',
+            onChanged: _noSlide,
+          ),
+        ),
+        const CloudySettingRow(
+          label: 'Volume',
+          slider: CloudySlider(value: 40, onChanged: _noSlide),
+        ),
+      ],
     ),
   );
 }

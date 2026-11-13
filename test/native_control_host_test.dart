@@ -71,7 +71,7 @@ Widget _both() => _app(
   Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'),
+      CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
       SizedBox(width: 300, child: CloudySlider(value: 30, onChanged: (_) {})),
     ],
   ),
@@ -123,7 +123,7 @@ class _OwnedState extends State<_Owned> {
   @override
   Widget build(BuildContext context) => CloudyToggle(
     value: _on,
-    label: 'Wi-Fi',
+    semanticLabel: 'Wi-Fi',
     onChanged: (v) {
       widget.heard.add(v);
       setState(() => _on = v);
@@ -141,7 +141,9 @@ void main() {
     ) async {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsOneWidget);
@@ -198,29 +200,12 @@ void main() {
         ..install();
       await _later(
         tester,
-        SizedBox(width: 300, child: CloudySlider(value: 30, onChanged: (_) {})),
+        SizedBox(
+          width: 300,
+          child: CloudySlider(value: 30, onChanged: (_) {}, showValue: false),
+        ),
       );
       expect(tester.getSize(find.byType(UiKitView)), const Size(300, 34));
-    }, variant: _iOS);
-
-    testWidgets('the labelled native toggle keeps the 44px row floor', (
-      tester,
-    ) async {
-      final native = GlassNative(tester)..install();
-      final heard = <bool>[];
-      await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
-      );
-      await tester.pumpAndSettle();
-      await native.barEvent(_control, 'size', {'width': 63.0, 'height': 28.0});
-      await tester.pump();
-      expect(tester.getSize(find.byType(CloudyToggle)).height, 44);
-      expect(tester.getSize(find.byType(UiKitView)), const Size(63, 28));
-      // Inside the floor, just above the label's own box.
-      final label = tester.getRect(find.text('Wi-Fi'));
-      await tester.tapAt(Offset(label.center.dx, label.top - 2));
-      await tester.pump();
-      expect(heard, [false]);
     }, variant: _iOS);
 
     testWidgets("the slider fills its width at Apple's reported height", (
@@ -231,7 +216,7 @@ void main() {
         _app(
           SizedBox(
             width: 300,
-            child: CloudySlider(value: 30, onChanged: (_) {}),
+            child: CloudySlider(value: 30, onChanged: (_) {}, showValue: false),
           ),
         ),
       );
@@ -249,7 +234,9 @@ void main() {
     ) async {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 1);
@@ -272,7 +259,7 @@ void main() {
           CloudyToggle(
             value: true,
             onChanged: (_) => throw error,
-            label: 'Wi-Fi',
+            semanticLabel: 'Wi-Fi',
           ),
         ),
       );
@@ -326,7 +313,9 @@ void main() {
         'control', (tester) async {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 1);
@@ -415,6 +404,8 @@ void main() {
                   width: 300,
                   child: CloudySlider(
                     value: value,
+                    // A half grid keeps the 41.5 the drag reports.
+                    step: 0.5,
                     onChanged: (v) => setState(() => value = v),
                   ),
                 ),
@@ -481,7 +472,13 @@ void main() {
       final native = GlassNative(tester)..install();
       final heard = <bool>[];
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(
+            value: true,
+            onChanged: heard.add,
+            semanticLabel: 'Wi-Fi',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       final reported = <FlutterErrorDetails>[];
@@ -561,7 +558,9 @@ void main() {
       final handle = tester.ensureSemantics();
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsOneWidget);
@@ -685,7 +684,7 @@ void main() {
               CloudyToggle(
                 value: true,
                 onChanged: heard.add,
-                label: 'Wi-Fi',
+                semanticLabel: 'Wi-Fi',
                 focusNode: toggle,
               ),
             ],
@@ -723,7 +722,7 @@ void main() {
               CloudyToggle(
                 value: true,
                 onChanged: (_) {},
-                label: 'Wi-Fi',
+                semanticLabel: 'Wi-Fi',
                 focusNode: nodes[1],
               ),
               SizedBox(
@@ -824,7 +823,13 @@ void main() {
       final native = GlassNative(tester)..install();
       final heard = <bool>[];
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(
+            value: true,
+            onChanged: heard.add,
+            semanticLabel: 'Wi-Fi',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       final played = recordHaptics(tester);
@@ -846,7 +851,7 @@ void main() {
           CloudyToggle(
             value: true,
             onChanged: heard.add,
-            label: 'Wi-Fi',
+            semanticLabel: 'Wi-Fi',
             focusNode: node,
           ),
         ),
@@ -857,23 +862,6 @@ void main() {
       node.requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      await tester.pump();
-      expect(heard, [false]);
-      expect(played, [tick]);
-    }, variant: _iOS);
-
-    testWidgets("a tap on the native toggle's label flips it, one tick", (
-      tester,
-    ) async {
-      final native = GlassNative(tester)..install();
-      final heard = <bool>[];
-      await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
-      );
-      await tester.pumpAndSettle();
-      expect(_created(native), 1);
-      final played = recordHaptics(tester);
-      await tester.tap(find.text('Wi-Fi'));
       await tester.pump();
       expect(heard, [false]);
       expect(played, [tick]);
@@ -915,7 +903,9 @@ void main() {
         ..supportGate = gate
         ..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pump();
       expect(_track, findsOneWidget);
@@ -931,7 +921,9 @@ void main() {
         ..support = {'unexpected': true}
         ..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isFormatException);

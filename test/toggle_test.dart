@@ -1,18 +1,15 @@
-// CloudyToggle behaviour pins: semantics (a switch, not a button), the whole
-// wrap as one target, disabled, the knob's slide timing, reduced motion, the
-// fine/coarse track ladder, the tap floor, focus and keyboard activation.
+// CloudyToggle behaviour pins: semantics (a switch, not a button), the track
+// as its target, disabled, the knob's slide timing, reduced motion, the
+// fine/coarse track ladder, the Android ring, focus and keyboard activation.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
-import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
 import 'helpers/spring_oracle.dart';
 
@@ -49,7 +46,11 @@ void main() {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
       _app(
-        const CloudyToggle(value: true, onChanged: _noop, label: 'Auto-scale'),
+        const CloudyToggle(
+          value: true,
+          onChanged: _noop,
+          semanticLabel: 'Auto-scale',
+        ),
       ),
     );
     var data = tester.getSemantics(find.byType(CloudyToggle));
@@ -60,7 +61,11 @@ void main() {
 
     await tester.pumpWidget(
       _app(
-        const CloudyToggle(value: false, onChanged: null, label: 'Auto-scale'),
+        const CloudyToggle(
+          value: false,
+          onChanged: null,
+          semanticLabel: 'Auto-scale',
+        ),
       ),
     );
     data = tester.getSemantics(find.byType(CloudyToggle));
@@ -85,14 +90,14 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a tap anywhere on the wrap toggles', (tester) async {
+  testWidgets('a tap on the track toggles', (tester) async {
     var calls = 0;
     var last = false;
     await tester.pumpWidget(
       _app(
         CloudyToggle(
           value: false,
-          label: 'Auto-scale',
+          semanticLabel: 'Auto-scale',
           onChanged: (v) {
             calls++;
             last = v;
@@ -100,11 +105,11 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Auto-scale'));
+    await tester.tap(_track);
     expect(calls, 1);
     expect(last, isTrue);
-    // Tapping the track drives the same toggle (the value is controlled, so it
-    // stays false and the callback fires with true again).
+    // The value is controlled, so it stays false and a second tap fires
+    // with true again.
     await tester.tap(_track);
     expect(calls, 2);
     expect(last, isTrue);
@@ -118,17 +123,21 @@ void main() {
       _app(
         CloudyToggle(
           value: false,
-          label: 'Auto-scale',
+          semanticLabel: 'Auto-scale',
           onChanged: (v) => calls++,
         ),
       ),
     );
     await tester.pumpWidget(
       _app(
-        const CloudyToggle(value: false, onChanged: null, label: 'Auto-scale'),
+        const CloudyToggle(
+          value: false,
+          onChanged: null,
+          semanticLabel: 'Auto-scale',
+        ),
       ),
     );
-    await tester.tap(find.text('Auto-scale'));
+    await tester.tap(_track, warnIfMissed: false);
     expect(calls, 0);
   });
 
@@ -141,7 +150,7 @@ void main() {
         CloudyToggle(
           value: false,
           onChanged: (v) => calls++,
-          label: 'Auto-scale',
+          semanticLabel: 'Auto-scale',
           focusNode: node,
           autofocus: true,
         ),
@@ -299,60 +308,6 @@ void main() {
     expect(_knobDx(tester), 21);
   });
 
-  testWidgets('the labelled row carries the 44px floor on iOS and Android', (
-    tester,
-  ) async {
-    // The drawn toggle: on iOS the probe answers no Liquid Glass, so the
-    // native switch stays out.
-    await CloudyGlassSupport.debugReset();
-    GlassNative(tester)
-      ..support = {'available': false, 'reduceTransparency': false}
-      ..install();
-    final handle = tester.ensureSemantics();
-    // A failing assertion must not leak the override into the tests after it.
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      debugDefaultTargetPlatformOverride = platform;
-      await tester.pumpWidget(
-        _app(
-          const CloudyToggle(
-            value: false,
-            onChanged: _noop,
-            label: 'Auto-scale',
-          ),
-        ),
-      );
-      final reason = '${platform.name} labelled toggle';
-      await expectLater(
-        tester,
-        meetsGuideline(iOSTapTargetGuideline),
-        reason: reason,
-      );
-      expect(
-        tester.getSize(find.byType(CloudyToggle)).height,
-        44,
-        reason: '$reason row height',
-      );
-    }
-    debugDefaultTargetPlatformOverride = null;
-    handle.dispose();
-  });
-
-  testWidgets('the fine labelled row keeps its natural 22px height', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        const CloudyToggle(value: false, onChanged: _noop, label: 'Auto-scale'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    // The 22px track and the 14px label's 1.55 line (21.7, which the test
-    // font rounds to 22); the focus ring takes no layout.
-    expect(tester.getSize(find.byType(CloudyToggle)).height, 22);
-  });
-
   testWidgets('the focus ring is 2px at a 3px offset around the track', (
     tester,
   ) async {
@@ -415,19 +370,7 @@ void main() {
   testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
       'the box', (tester) async {
     var taps = 0;
-    // The labelled row carries the 44 floor; the bare switch is its 44x26
-    // track.
-    await expectAndroidRing(
-      tester,
-      build: () => CloudyToggle(
-        value: false,
-        onChanged: (_) => taps++,
-        label: 'Auto-scale',
-      ),
-      box: find.byType(CloudyToggle),
-      height: 44,
-      count: () => taps,
-    );
+    // The switch is its 44x26 track.
     await expectAndroidRing(
       tester,
       build: () => CloudyToggle(

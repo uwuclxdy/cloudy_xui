@@ -283,7 +283,11 @@ void main() {
         MaterialApp(
           theme: buildCloudyTheme(),
           home: Center(
-            child: CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi'),
+            child: CloudyToggle(
+              value: true,
+              onChanged: (_) {},
+              semanticLabel: 'Wi-Fi',
+            ),
           ),
         ),
       );

@@ -32,7 +32,11 @@ Widget _live<T>(
 void main() {
   group('the toggle', () {
     Widget toggle({required bool value, ValueChanged<bool>? onChanged}) =>
-        CloudyToggle(value: value, onChanged: onChanged, label: 'Auto-scale');
+        CloudyToggle(
+          value: value,
+          onChanged: onChanged,
+          semanticLabel: 'Auto-scale',
+        );
 
     for (final platform in [...touchPlatforms, ...quietPlatforms]) {
       final plays = touchPlatforms.contains(platform);

@@ -124,7 +124,9 @@ void main() {
     (tester) async {
       GlassNative(tester).install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       await _nativeSends(tester, 'metrics', {
@@ -150,7 +152,9 @@ void main() {
     (tester) async {
       GlassNative(tester).install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       final errors = <FlutterErrorDetails>[];
@@ -232,7 +236,9 @@ void main() {
       final previous = FlutterError.onError;
       FlutterError.onError = errors.add;
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       FlutterError.onError = previous;
@@ -255,7 +261,9 @@ void main() {
       final previous = FlutterError.onError;
       FlutterError.onError = errors.add;
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       errors.clear();

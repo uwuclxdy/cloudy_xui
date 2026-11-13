@@ -24,6 +24,8 @@ void _noop(bool value) {}
 
 void _noPick(String value) {}
 
+void _noSlide(double value) {}
+
 /// A select of [sampleRegions] picking [value], as a row's control.
 CloudySelect<String> _select({
   String value = 'eu-west-2',
@@ -417,10 +419,8 @@ void main() {
     expect(tester.getSize(_selectBox.at(1)).width, 480);
   });
 
-  testWidgets('under 768px the row stacks label, description and control 12px '
-      'apart, an input or select full width, a switch at the start', (
-    tester,
-  ) async {
+  testWidgets('under 768px an input or select row stacks label, description '
+      'and control 12px apart, the control full width', (tester) async {
     tester.view.physicalSize = const Size(700, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -450,11 +450,12 @@ void main() {
     expect(slot.width, row.width - 40);
     expect(tester.getSize(find.byType(CloudyInput)).width, row.width - 40);
     expect(tester.getSize(_selectBox).width, row.width - 40);
-
-    final toggleRow = tester.getRect(_row.at(1));
-    final toggleSlot = tester.getRect(_slot.at(1));
-    expect(toggleSlot.left - toggleRow.left, 20);
-    expect(tester.getSize(_track), const Size(38, 22));
+    final selectRow = tester.getRect(_row.at(2));
+    final region = tester.getRect(find.text('Region'));
+    final selectSlot = tester.getRect(_slot.at(2));
+    expect(selectSlot.top - region.bottom, closeTo(12, 0.001));
+    expect(selectSlot.left - selectRow.left, 20);
+    expect(selectSlot.width, selectRow.width - 40);
   });
 
   testWidgets('coarse: the switch grows to 44x26 and the row clears the 44px '
@@ -533,6 +534,36 @@ void main() {
       throwsAssertionError,
     );
     expect(() => CloudySettingRow(label: _label), throwsAssertionError);
+  });
+
+  test('a slider takes the slider slot alone, never a switch value or the '
+      'control slot', () {
+    const slider = CloudySlider(value: 4, onChanged: _noSlide);
+    expect(
+      () => CloudySettingRow(
+        label: _label,
+        value: true,
+        onChanged: _noop,
+        slider: slider,
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => CloudySettingRow(
+        label: _label,
+        slider: slider,
+        control: const SizedBox(),
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => CloudySettingRow(label: _label, control: slider),
+      throwsAssertionError,
+    );
+    expect(
+      const CloudySettingRow(label: _label, slider: slider).slider,
+      slider,
+    );
   });
 
   testWidgets('android: every control in a settings card meets the 48 '

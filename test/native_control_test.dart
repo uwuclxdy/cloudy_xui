@@ -42,7 +42,13 @@ void main() {
         final semantics = tester.ensureSemantics();
         final native = GlassNative(tester)..install();
         await tester.pumpWidget(
-          _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+          _app(
+            CloudyToggle(
+              value: true,
+              onChanged: (_) {},
+              semanticLabel: 'Wi-Fi',
+            ),
+          ),
         );
         await tester.pumpAndSettle();
         expect(_created(native), 1);
@@ -73,7 +79,9 @@ void main() {
         ..support = {'available': true, 'reduceTransparency': true}
         ..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: false, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: false, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 1);
@@ -87,7 +95,9 @@ void main() {
         ..support = {'available': false, 'reduceTransparency': false}
         ..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 0);
@@ -97,7 +107,9 @@ void main() {
     testWidgets('every other platform keeps the drawn switch', (tester) async {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: (_) {}, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(value: true, onChanged: (_) {}, semanticLabel: 'Wi-Fi'),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 0);
@@ -111,7 +123,11 @@ void main() {
         final native = GlassNative(tester)..install();
         Widget toggle({required bool value, required Brightness brightness}) =>
             _app(
-              CloudyToggle(value: value, onChanged: (_) {}, label: 'Wi-Fi'),
+              CloudyToggle(
+                value: value,
+                onChanged: (_) {},
+                semanticLabel: 'Wi-Fi',
+              ),
               brightness: brightness,
             );
         await tester.pumpWidget(
@@ -143,7 +159,13 @@ void main() {
       final native = GlassNative(tester)..install();
       final heard = <bool>[];
       await tester.pumpWidget(
-        _app(CloudyToggle(value: true, onChanged: heard.add, label: 'Wi-Fi')),
+        _app(
+          CloudyToggle(
+            value: true,
+            onChanged: heard.add,
+            semanticLabel: 'Wi-Fi',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       await native.barEvent(_control, 'changed', {'value': false});
@@ -154,7 +176,13 @@ void main() {
     testWidgets('onChanged null disables the native switch', (tester) async {
       final native = GlassNative(tester)..install();
       await tester.pumpWidget(
-        _app(const CloudyToggle(value: true, onChanged: null, label: 'Wi-Fi')),
+        _app(
+          const CloudyToggle(
+            value: true,
+            onChanged: null,
+            semanticLabel: 'Wi-Fi',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(_created(native), 1);
@@ -166,7 +194,8 @@ void main() {
     Widget slider(ValueChanged<double> onChanged) => _app(
       SizedBox(
         width: 300,
-        child: CloudySlider(value: 30, onChanged: onChanged),
+        // A quarter grid keeps the fractional drags below on their values.
+        child: CloudySlider(value: 30, step: 0.25, onChanged: onChanged),
       ),
     );
 
@@ -206,7 +235,12 @@ void main() {
         Widget ranged(double max) => _app(
           SizedBox(
             width: 300,
-            child: CloudySlider(value: 5, max: max, onChanged: heard.add),
+            child: CloudySlider(
+              value: 5,
+              max: max,
+              step: 0.5,
+              onChanged: heard.add,
+            ),
           ),
         );
         await tester.pumpWidget(ranged(100));
