@@ -228,7 +228,10 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
       disabled: !_enabled,
     );
     final size = coarse ? 20.0 : 16.0;
-    final markSize = size - 6;
+    // The web's mark lives in the ::after inset box (components.css,
+    // `.checkbox-label input[type="checkbox"]::after { inset: 3px }`): the
+    // 1px border and the 3px inset take 4 a side, so the mark is box - 8.
+    final markSize = size - 8;
     final pop = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.near,

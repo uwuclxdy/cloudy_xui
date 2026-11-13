@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,6 +145,22 @@ Future<void> _nativeSends(WidgetTester tester, String method, Object? args) =>
       (_) {},
     );
 
+/// The row's band: the row face's DecoratedBox.
+BoxDecoration _band(WidgetTester tester, String label) {
+  expect(_row(label), findsOneWidget);
+  return tester
+          .widget<DecoratedBox>(
+            find
+                .descendant(
+                  of: _row(label),
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          )
+          .decoration
+      as BoxDecoration;
+}
+
 void main() {
   group('the drawn menu', () {
     testWidgets('a checkable row is a menu item checkbox mirroring checked', (
@@ -246,6 +263,69 @@ void main() {
       expect(data.flagsCollection.isChecked, CheckedState.isTrue);
       expect(data.flagsCollection.isEnabled, Tristate.isFalse);
       handle.dispose();
+    });
+
+    testWidgets('a touch-toggled row paints its rest fill afterwards', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+          home: Scaffold(body: _Harness(log: log)),
+        ),
+      );
+      await _openMenu(tester);
+      log.clear();
+      await tester.tap(_row('pending'));
+      await tester.pumpAndSettle();
+      expect(log, ['toggle:pending:true']);
+      // Focus still lands on the row a pointer toggled, the band does not;
+      // the web's .focus class follows every focusin on a row (ui.js).
+      expect(_focused(), 'pending');
+      expect(_band(tester, 'pending').color, isNull);
+    });
+
+    testWidgets('the arrow-keyed row and the hovered row paint the '
+        'band', (tester) async {
+      await _mountDrawn(tester);
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_focused(), 'Status');
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focused(), 'live');
+      expect(_band(tester, 'live').color, cloudyMocha.surface2);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(_row('pending')));
+      await tester.pumpAndSettle();
+      // The hovered row bands beside the keyboard-focused one.
+      expect(_band(tester, 'pending').color, cloudyMocha.surface2);
+      expect(_band(tester, 'live').color, cloudyMocha.surface2);
+
+      await mouse.moveTo(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(_band(tester, 'pending').color, isNull);
+      expect(_band(tester, 'live').color, cloudyMocha.surface2);
+    });
+
+    testWidgets('arrow keys still move from a touch-toggled row', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+          home: Scaffold(body: _Harness(log: log)),
+        ),
+      );
+      await _openMenu(tester);
+      await tester.tap(_row('pending'));
+      await tester.pumpAndSettle();
+      expect(log, ['toggle:pending:true']);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focused(), 'failed');
     });
   });
 

@@ -310,6 +310,101 @@ void main() {
     }
   });
 
+  // The mark's painted box: the ColoredBox under the clip (the check) or the
+  // bar's own; a radio's dot is a DecoratedBox, not this finder.
+  Rect markBox(WidgetTester tester) => tester.getRect(
+    find.descendant(of: _box, matching: find.byType(ColoredBox)),
+  );
+
+  testWidgets('the checked coarse mark paints 12x12, 4 from each edge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.android,
+        const CloudyCheckbox(
+          value: true,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = tester.getRect(_box);
+    expect(box.size, const Size(20, 20));
+    final mark = markBox(tester);
+    // The web's inset box: 20 - 2 border - 2 x 3 inset (components.css,
+    // `.checkbox-label input[type="checkbox"]::after { inset: 3px }`).
+    expect(mark.size, const Size(12, 12));
+    expect(mark.center, box.center);
+    expect(mark.left - box.left, 4);
+    expect(box.right - mark.right, 4);
+    expect(mark.top - box.top, 4);
+    expect(box.bottom - mark.bottom, 4);
+  });
+
+  testWidgets('the checked fine mark paints 8x8, centred in the 16 box', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyCheckbox(
+          value: true,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = tester.getRect(_box);
+    expect(box.size, const Size(16, 16));
+    final mark = markBox(tester);
+    expect(mark.size, const Size(8, 8));
+    expect(mark.center, box.center);
+    expect(mark.left - box.left, 4);
+    expect(box.right - mark.right, 4);
+    expect(mark.top - box.top, 4);
+    expect(box.bottom - mark.bottom, 4);
+  });
+
+  testWidgets('the mixed bar keeps the web rule: box - 8 wide, 2 tall, '
+      'centred (components.css, the :indeterminate::after)', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.android,
+        const CloudyCheckbox(
+          value: null,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = tester.getRect(_box);
+    expect(box.size, const Size(20, 20));
+    final mark = markBox(tester);
+    expect(mark.size, const Size(12, 2));
+    expect(mark.center, box.center);
+
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyCheckbox(
+          value: null,
+          onChanged: _noop,
+          label: 'Auto-deploy',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fineBox = tester.getRect(_box);
+    expect(fineBox.size, const Size(16, 16));
+    final fineMark = markBox(tester);
+    expect(fineMark.size, const Size(8, 2));
+    expect(fineMark.center, fineBox.center);
+  });
+
   testWidgets(
     'the labelled checkbox carries the 44px floor on iOS and Android',
     (tester) async {

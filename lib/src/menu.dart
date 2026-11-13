@@ -1395,8 +1395,11 @@ class _Row extends StatelessWidget {
       checked: checked,
       builder:
           (context, {required hovered, required pressed, required focused}) {
-            // The band follows real focus, the ring keyboard focus alone.
-            final lit = enabled && (hovered || scope.node.hasFocus);
+            // The band follows hover and focus in the traditional highlight
+            // mode (the ring's `focused`: keys, or a mouse click); a touched
+            // row keeps focus for the arrows without the band, where the
+            // web's `.focus` class follows every focusin on a row (ui.js).
+            final lit = enabled && (hovered || focused);
             final Color? fill;
             final Color label;
             if (!enabled) {
