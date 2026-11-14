@@ -35,6 +35,11 @@ typedef CloudyPressBuilder = Widget Function(
 /// the one place every pressable reads it.
 Curve get cloudyPressCurve => CloudyMotion.pressSpring;
 
+/// The press state a consumer beneath the control paints: the transform the
+/// control itself wears this frame, and whether the pointer rests on it.
+/// Internal: it travels only through the press's own resolved hook.
+typedef CloudyPressResolved = ({Matrix4 transform, bool hovered});
+
 /// A reusable press container: hover grow, pointer squash, spring settle,
 /// keyboard activation, the control's semantics and its Android hit area
 /// ([CloudyHitArea]), nothing else. The widget
@@ -62,6 +67,7 @@ class CloudyPress extends StatefulWidget {
     this.cursor = SystemMouseCursors.click,
     this.role,
     this.touchBand = EdgeInsets.zero,
+    this.resolved,
   }) : assert(
          button ||
              role != null ||
@@ -140,6 +146,16 @@ class CloudyPress extends StatefulWidget {
   /// reach the coarse floor.
   final EdgeInsets touchBand;
 
+  /// A consumer that paints this control's own state beneath it (the tab
+  /// bar's hover fill) passes a notifier here: the press reports its
+  /// resolved transform and hover state on every change, once per animation
+  /// frame while the transform moves, so the consumer wears the exact
+  /// transform the control wears — hover grow, press squash, release spring
+  /// and a press dragged off past the slop — from the one source, its
+  /// colour included. Optional and internal: only the tab bar passes one;
+  /// every other consumer leaves it null and the press reports nothing.
+  final ValueNotifier<CloudyPressResolved>? resolved;
+
   @override
   State<CloudyPress> createState() => _CloudyPressState();
 }
@@ -147,6 +163,11 @@ class CloudyPress extends StatefulWidget {
 class _CloudyPressState extends State<CloudyPress> {
   bool _hovered = false;
   bool _pressed = false;
+
+  // The transform as last resolved by the tween builder: what [resolved]
+  // reports between frames, and what a hover change reports with (the
+  // pointer event fires before the next build retargets the tween).
+  Matrix4 _lastMatrix = Matrix4.identity();
 
   bool get _enabled => widget.onPressed != null;
 
@@ -184,7 +205,14 @@ class _CloudyPressState extends State<CloudyPress> {
   }
 
   void _setHovered(bool value) {
-    if (_hovered != value) setState(() => _hovered = value);
+    if (_hovered == value) return;
+    setState(() {
+      _hovered = value;
+      // The hover reports from the pointer event itself, so a consumer may
+      // rebuild on it; the transform it reports is the one on screen, which
+      // the next build's tween retarget takes over from.
+      widget.resolved?.value = (transform: _lastMatrix, hovered: value);
+    });
   }
 
   void _setPressed(bool value) {
@@ -305,11 +333,18 @@ class _CloudyPressState extends State<CloudyPress> {
                         ? Duration.zero
                         : CloudyMotion.press,
                     curve: _reduceMotion ? Curves.linear : cloudyPressCurve,
-                    builder: (context, matrix, child) => Transform(
-                      transform: matrix,
-                      alignment: Alignment.center,
-                      child: child,
-                    ),
+                    builder: (context, matrix, child) {
+                      _lastMatrix = matrix;
+                      widget.resolved?.value = (
+                        transform: matrix,
+                        hovered: _hovered,
+                      );
+                      return Transform(
+                        transform: matrix,
+                        alignment: Alignment.center,
+                        child: child,
+                      );
+                    },
                     child: widget.builder(
                       context,
                       hovered: _hovered,
