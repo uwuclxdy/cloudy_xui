@@ -4,7 +4,8 @@
 // text3; a status variant mixes 6 percent of its colour into surface1 and
 // paints its glyph in it. In flow it wears the card's drawn line on r2 with
 // 20px inline and 12px block padding (inside a card no line, and the bare one
-// on well), on a wrapping flex row: the status glyph, the text on a 200px
+// on well; seated as a table's full-width row, no corner either), on a
+// wrapping flex row: the status glyph, the text on a 200px
 // basis that grows, the actions, the dismiss. Under the width the row needs,
 // the actions drop to their own row and end at its right edge; the icon
 // centres on the text. Under RTL the port mirrors every role, as the web's
@@ -178,7 +179,8 @@ class _OwnerScope extends InheritedWidget {
 ///
 /// Disabled belongs to its actions. Only a [pageNotice] announces; an inline
 /// callout announces nothing of its own. Inside a `CloudyCard` the in-flow
-/// form drops its line and the neutral one sits on well.
+/// form drops its line and the neutral one sits on well; as a
+/// `CloudyDataTable`'s failure or empty row it also drops its corner.
 class CloudyCallout extends StatefulWidget {
   /// Constructs a [CloudyCallout].
   // ignore: unnecessary_type_name_in_constructor
@@ -257,15 +259,24 @@ class _CloudyCalloutState extends State<CloudyCallout> {
   @override
   Widget build(BuildContext context) {
     // The callout's own ground is inline: it passes the in-card marker
-    // through, so a callout nested in this one's actions is still in the card.
+    // through, so a callout nested in this one's actions is still in the card,
+    // and ends a table cell's fill, so that one keeps its corner.
     final inCard = CloudyCardGround.of(context);
+    final fillsCell = CloudyCardGround.fillsCell(context);
     return CloudyOpaqueGround(
-      child: Builder(builder: (context) => _buildOnGround(context, inCard)),
+      child: Builder(
+        builder: (context) =>
+            _buildOnGround(context, inCard: inCard, fillsCell: fillsCell),
+      ),
     );
   }
 
   // Everything the opaque ground holds mixes its tints onto that ground.
-  Widget _buildOnGround(BuildContext context, bool inCard) {
+  Widget _buildOnGround(
+    BuildContext context, {
+    required bool inCard,
+    required bool fillsCell,
+  }) {
     final p = CloudyTokens.of(context).palette;
     final reduce = cloudyReduceMotion(context);
     final title = widget.title;
@@ -380,7 +391,8 @@ class _CloudyCalloutState extends State<CloudyCallout> {
       );
     } else {
       // Inside a card the container already wears the line, so the notice
-      // drops its own, and the bare one sinks one step to well.
+      // drops its own, and the bare one sinks one step to well. Filling a
+      // table row, it runs edge to edge under the wrap's corners.
       callout = Container(
         key: const ValueKey('cloudyCalloutBody'),
         padding: const EdgeInsets.symmetric(
@@ -391,7 +403,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
           color: inCard && widget.variant == CloudyCalloutVariant.neutral
               ? p.well
               : ground,
-          borderRadius: CloudyRadii.allR2,
+          borderRadius: fillsCell ? BorderRadius.zero : CloudyRadii.allR2,
           boxShadow: inCard ? null : [p.cardLine],
         ),
         child: flow,

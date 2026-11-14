@@ -204,11 +204,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The box's own veil is above the keyed box; the mark's fade is in it.
       final scale = tester.widget<AnimatedScale>(
-        find.byType(AnimatedScalePreserved),
+        find.descendant(
+          of: _box,
+          matching: find.byType(AnimatedScalePreserved),
+        ),
       );
       final opacity = tester.widget<AnimatedOpacity>(
-        find.byType(AnimatedOpacityPreserved),
+        find.descendant(
+          of: _box,
+          matching: find.byType(AnimatedOpacityPreserved),
+        ),
       );
       final box = tester.widget<AnimatedContainer>(_box);
       expect(scale.duration, CloudyMotion.near);
@@ -231,7 +238,10 @@ void main() {
     await tester.pumpWidget(box(value: false));
     await tester.pumpAndSettle();
     final opacity = tester.widget<AnimatedOpacity>(
-      find.byType(AnimatedOpacityPreserved),
+      find.descendant(
+        of: _box,
+        matching: find.byType(AnimatedOpacityPreserved),
+      ),
     );
     expect(opacity.duration, CloudyMotion.near);
     expect(opacity.curve, CloudyMotion.easeOut);
@@ -274,7 +284,10 @@ void main() {
       find.byType(AnimatedScalePreserved),
     );
     final opacity = tester.widget<AnimatedOpacity>(
-      find.byType(AnimatedOpacityPreserved),
+      find.descendant(
+        of: _box,
+        matching: find.byType(AnimatedOpacityPreserved),
+      ),
     );
     expect(scale.duration, Duration.zero);
     expect(opacity.duration, CloudyMotion.near);

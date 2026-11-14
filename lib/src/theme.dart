@@ -520,8 +520,8 @@ class CloudyOpaqueGround extends StatelessWidget {
   /// The content painted on the opaque ground.
   final Widget child;
 
-  /// What the ground is: an inline ground inside its container, a card's, or
-  /// a new surface.
+  /// What the ground is: an inline ground inside its container, a card's, a
+  /// table row's cell, or a new surface.
   final CloudyGroundKind kind;
 
   @override
@@ -539,9 +539,18 @@ class CloudyOpaqueGround extends StatelessWidget {
       child: IconTheme(
         data: IconTheme.of(context),
         child: switch (kind) {
+          // The first ground in a cell is the one that fills it; a ground
+          // inside that one stays inside the card and fills nothing.
+          CloudyGroundKind.inline when CloudyCardGround.fillsCell(context) =>
+            CloudyCardGround._(inside: true, child: child),
           CloudyGroundKind.inline => child,
           CloudyGroundKind.card => CloudyCardGround._(
             inside: true,
+            child: child,
+          ),
+          CloudyGroundKind.cell => CloudyCardGround._(
+            inside: true,
+            cell: true,
             child: child,
           ),
           CloudyGroundKind.surface => CloudyCardGround._(
@@ -565,31 +574,53 @@ enum CloudyGroundKind {
   /// A card's ground: its content is inside the card.
   card,
 
+  /// A full-width table row's cell (the web's `tr.table-empty td`, padding
+  /// 0), inside the wrap's card line: its content is inside the card, and
+  /// the first ground in it fills the cell edge to edge, so it wears no line
+  /// and no corner of its own.
+  cell,
+
   /// A new surface (a panel, a sheet, a page): its content is off any card
   /// it opened over or sits in.
   surface,
 }
 
-/// Whether the content sits inside a card: set by a card's
-/// [CloudyOpaqueGround], cleared by a new surface's, passed through by every
-/// inline ground and by content that paints no ground of its own (a bare page
-/// on a navigator inside the card, an overlay child with no surface).
+/// Whether the content sits inside a card: set by a card's or a table row
+/// cell's [CloudyOpaqueGround], cleared by a new surface's, passed through by
+/// every inline ground and by content that paints no ground of its own (a
+/// bare page on a navigator inside the card, an overlay child with no
+/// surface). A cell's marker also says its first ground fills it, which the
+/// next ground down clears.
 class CloudyCardGround extends InheritedWidget {
   /// Constructs the marker; only [CloudyOpaqueGround] places one.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyCardGround._({required this.inside, required super.child});
+  const CloudyCardGround._({
+    required this.inside,
+    required super.child,
+    this.cell = false,
+  });
 
   /// Whether the subtree sits inside a card.
   final bool inside;
+
+  /// Whether the subtree fills a [CloudyGroundKind.cell] edge to edge, up to
+  /// the first ground in it.
+  final bool cell;
 
   /// Whether [context] sits inside a card; false with no card above.
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CloudyCardGround>()?.inside ??
       false;
 
+  /// Whether a ground built at [context] fills a table row's cell edge to
+  /// edge; false outside one, and inside any ground the cell holds.
+  static bool fillsCell(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyCardGround>()?.cell ??
+      false;
+
   @override
   bool updateShouldNotify(CloudyCardGround oldWidget) =>
-      inside != oldWidget.inside;
+      inside != oldWidget.inside || cell != oldWidget.cell;
 }
 
 TextSelectionThemeData _selection(CloudyPalette p) => TextSelectionThemeData(

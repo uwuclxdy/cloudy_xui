@@ -341,10 +341,59 @@ void main() {
       const ValueKey<(String, Object, int)>(('cloudyTableCell', 'b', 0)),
     );
 
-    Widget table(double width, {Widget nameB = const Text('billing-sync')}) =>
-        MaterialApp(
-          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
-          home: Align(
+    Widget table(
+      double width, {
+      Widget nameB = const Text('billing-sync'),
+      Brightness brightness = Brightness.dark,
+      TextDirection direction = TextDirection.ltr,
+      bool onCard = false,
+    }) {
+      final box = SizedBox(
+        width: width,
+        child: CloudyDataTable(
+          columns: const [
+            CloudyTableColumn(label: 'Service'),
+            CloudyTableColumn(label: 'Region'),
+            CloudyTableColumn(label: 'Owner'),
+            CloudyTableColumn(label: 'P50', numeric: true),
+          ],
+          rows: [
+            const CloudyTableRow(
+              key: 'a',
+              cells: [
+                Text('api-gateway'),
+                Text('us-east-1'),
+                Text('platform team'),
+                Text('12ms'),
+              ],
+            ),
+            CloudyTableRow(
+              key: 'b',
+              cells: [
+                nameB,
+                const Text('eu-central-1'),
+                const Text('payments team'),
+                const Text('44ms'),
+              ],
+            ),
+            const CloudyTableRow(
+              key: 'c',
+              cells: [
+                Text('indexer'),
+                Text('us-west-1'),
+                Text('search team'),
+                Text('301ms'),
+              ],
+            ),
+          ],
+        ),
+      );
+      return MaterialApp(
+        theme: buildCloudyTheme(brightness: brightness)
+            .copyWith(platform: TargetPlatform.macOS),
+        home: Directionality(
+          textDirection: direction,
+          child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
               key: _boundary,
@@ -353,51 +402,14 @@ void main() {
                 color: _red,
                 child: Padding(
                   padding: const EdgeInsets.all(40),
-                  child: SizedBox(
-                    width: width,
-                    child: CloudyDataTable(
-                      columns: const [
-                        CloudyTableColumn(label: 'Service'),
-                        CloudyTableColumn(label: 'Region'),
-                        CloudyTableColumn(label: 'Owner'),
-                        CloudyTableColumn(label: 'P50', numeric: true),
-                      ],
-                      rows: [
-                        const CloudyTableRow(
-                          key: 'a',
-                          cells: [
-                            Text('api-gateway'),
-                            Text('us-east-1'),
-                            Text('platform team'),
-                            Text('12ms'),
-                          ],
-                        ),
-                        CloudyTableRow(
-                          key: 'b',
-                          cells: [
-                            nameB,
-                            const Text('eu-central-1'),
-                            const Text('payments team'),
-                            const Text('44ms'),
-                          ],
-                        ),
-                        const CloudyTableRow(
-                          key: 'c',
-                          cells: [
-                            Text('indexer'),
-                            Text('us-west-1'),
-                            Text('search team'),
-                            Text('301ms'),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: onCard ? CloudyCard(child: box) : box,
                 ),
               ),
             ),
           ),
-        );
+        ),
+      );
+    }
 
     testWidgets('a wrap that scrolls fades its right edge and not its left; '
         'at the end, the left and not the right', (tester) async {
@@ -464,6 +476,201 @@ void main() {
         debugDisableShadows = shadows;
       }
     });
+
+    for (final (brightness, _) in [
+      (Brightness.dark, cloudyMocha),
+      (Brightness.light, cloudyLatte),
+    ]) {
+      for (final direction in TextDirection.values) {
+        for (final onCard in [false, true]) {
+          final ground = onCard ? 'a card' : 'the page';
+          testWidgets(
+            'a wrap scrolled to its start, middle or end fades inside its '
+            'rounded corners and keeps its card line whole on all four, '
+            '${brightness.name} ${direction.name} on $ground',
+            (tester) async {
+              final shadows = debugDisableShadows;
+              debugDisableShadows = false;
+              try {
+                await tester.pumpWidget(
+                  table(
+                    200,
+                    brightness: brightness,
+                    direction: direction,
+                    onCard: onCard,
+                  ),
+                );
+                await tester.pump();
+                final rect = tester.getRect(wrap);
+                const r = CloudyRadii.r2;
+                // Each corner: its arc's centre, and which way the corner
+                // lies from it.
+                final corners = {
+                  'top-left': (Offset(rect.left + r, rect.top + r), -1.0, -1.0),
+                  'top-right': (
+                    Offset(rect.right - r, rect.top + r),
+                    1.0,
+                    -1.0,
+                  ),
+                  'bottom-left': (
+                    Offset(rect.left + r, rect.bottom - r),
+                    -1.0,
+                    1.0,
+                  ),
+                  'bottom-right': (
+                    Offset(rect.right - r, rect.bottom - r),
+                    1.0,
+                    1.0,
+                  ),
+                };
+                // Pixel centres in each corner's square, 2px past the box:
+                // outside the radius (the card line's arc and the ground past
+                // it), and inside it on the rows' grounds, the band above or
+                // below any cell text.
+                final outside = <String, List<Offset>>{};
+                final inside = <String, List<Offset>>{};
+                for (final MapEntry(key: name, value: (c, sx, sy))
+                    in corners.entries) {
+                  outside[name] = [];
+                  inside[name] = [];
+                  for (var i = 0; i < r + 2; i++) {
+                    for (var j = 0; j < r + 2; j++) {
+                      // A pixel by its index, measured at its centre.
+                      final p = Offset(
+                        (sx < 0 ? c.dx - i : c.dx + i).floorToDouble(),
+                        (sy < 0 ? c.dy - j : c.dy + j).floorToDouble(),
+                      );
+                      final centre = p + const Offset(0.5, 0.5);
+                      final d = (centre - c).distance;
+                      final fromEdge = sy < 0
+                          ? centre.dy - rect.top
+                          : rect.bottom - centre.dy;
+                      // Half a pixel's diagonal past the radius: no part of
+                      // it is in the box.
+                      if (d >= r + 0.71) {
+                        outside[name]!.add(p);
+                      } else if (d <= r - 1.5 &&
+                          fromEdge >= 3 &&
+                          fromEdge <= 9) {
+                        inside[name]!.add(p);
+                      }
+                    }
+                  }
+                  expect(inside[name], isNotEmpty, reason: name);
+                }
+
+                // The state that closes each side: LTR starts with the left
+                // edge closed and ends with the right one; RTL starts at the
+                // right, so the two swap.
+                final leftClosedAtStart = direction == TextDirection.ltr;
+                final (startBytes, startWidth) = await _pixels(tester);
+                await _scrollTo(tester, wrap, end: true);
+                final (endBytes, endWidth) = await _pixels(tester);
+                final reference = <Offset, Color>{};
+                for (final name in corners.keys) {
+                  final left = name.endsWith('left');
+                  final closedAtStart = left == leftClosedAtStart;
+                  final (bytes, width) = closedAtStart
+                      ? (startBytes, startWidth)
+                      : (endBytes, endWidth);
+                  for (final p in [...outside[name]!, ...inside[name]!]) {
+                    reference[p] = _at(bytes, width, p);
+                  }
+                }
+                // The card line's arc is in each reference: over the page, or
+                // over the card's own surface.
+                final backdrop = onCard
+                    ? _at(
+                        startBytes,
+                        startWidth,
+                        Offset(rect.left - 10, rect.center.dy),
+                      )
+                    : _red;
+                for (final name in corners.keys) {
+                  expect(
+                    outside[name]!.any(
+                      (p) => _distance(reference[p]!, backdrop) >= 40,
+                    ),
+                    isTrue,
+                    reason: '$name: the card line arc',
+                  );
+                }
+
+                void expectOpen(
+                  String state,
+                  ByteData bytes,
+                  int width, {
+                  required bool leftOpen,
+                  required bool rightOpen,
+                }) {
+                  for (final name in corners.keys) {
+                    final open = name.endsWith('left') ? leftOpen : rightOpen;
+                    if (!open) continue;
+                    for (final p in outside[name]!) {
+                      expect(
+                        _distance(_at(bytes, width, p), reference[p]!),
+                        lessThanOrEqualTo(2),
+                        reason:
+                            '$name: $p, outside the radius, is not faded '
+                            '($state)',
+                      );
+                    }
+                    // The fade is invisible over a card's own surface, so the
+                    // open side's inside is pinned where the page shows
+                    // through.
+                    if (onCard) continue;
+                    for (final p in inside[name]!) {
+                      expect(
+                        _distance(_at(bytes, width, p), _red),
+                        lessThan(_distance(reference[p]!, _red) - 10),
+                        reason:
+                            '$name: $p, inside the radius, fades to the '
+                            'page ($state)',
+                      );
+                    }
+                  }
+                }
+
+                expectOpen(
+                  'start',
+                  startBytes,
+                  startWidth,
+                  leftOpen: !leftClosedAtStart,
+                  rightOpen: leftClosedAtStart,
+                );
+                expectOpen(
+                  'end',
+                  endBytes,
+                  endWidth,
+                  leftOpen: leftClosedAtStart,
+                  rightOpen: !leftClosedAtStart,
+                );
+                final position = tester
+                    .state<ScrollableState>(
+                      find.descendant(
+                        of: wrap,
+                        matching: find.byType(Scrollable),
+                      ),
+                    )
+                    .position;
+                position.jumpTo(position.maxScrollExtent / 2);
+                await tester.pump();
+                final (midBytes, midWidth) = await _pixels(tester);
+                expectOpen(
+                  'middle',
+                  midBytes,
+                  midWidth,
+                  leftOpen: true,
+                  rightOpen: true,
+                );
+              } finally {
+                debugDisableShadows = shadows;
+              }
+            },
+          );
+        }
+      }
+    }
 
     testWidgets('a wrap with nothing to scroll paints no fade', (tester) async {
       await tester.pumpWidget(table(760));

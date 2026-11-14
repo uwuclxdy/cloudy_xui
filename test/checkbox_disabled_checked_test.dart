@@ -3,8 +3,9 @@
 // `.checkbox-label input[type="checkbox"]:disabled:indeterminate`: the fill and
 // border step to --accent-quiet and the mark (`::after`) to --text-4, so the
 // check stays and reads as unable to act. An unchecked disabled box keeps the
-// well and line; an enabled checked box keeps the accent and onAccent. The
-// expected colours are the palette's fields, never the code under test.
+// well and line colours, painted at half opacity (the unchecked test pins
+// that); an enabled checked box keeps the accent and onAccent. The expected
+// colours are the palette's fields, never the code under test.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -11,6 +11,7 @@ import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,44 @@ import 'helpers/glass_native.dart';
 
 final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 
+const ValueKey<String> _boundary = ValueKey('menuBoundary');
+
 Finder _row(String label) => find.byKey(ValueKey('cloudyMenuRow:$label'));
+
+/// The painted RGBA of the scene, which sits at the view's origin.
+Future<(ByteData, int)> _pixels(WidgetTester tester) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_boundary),
+  );
+  final width = boundary.size.width.round();
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData();
+    image.dispose();
+    return data!;
+  });
+  return (bytes!, width);
+}
+
+Color _at(ByteData bytes, int width, Offset at) {
+  final i = (at.dy.floor() * width + at.dx.floor()) * 4;
+  return Color.fromARGB(
+    bytes.getUint8(i + 3),
+    bytes.getUint8(i),
+    bytes.getUint8(i + 1),
+    bytes.getUint8(i + 2),
+  );
+}
+
+/// The sRGB channel distance between two colours, 0..255.
+int _distance(Color a, Color b) {
+  int ch(double v) => (v * 255).round();
+  return [
+    (ch(a.r) - ch(b.r)).abs(),
+    (ch(a.g) - ch(b.g)).abs(),
+    (ch(a.b) - ch(b.b)).abs(),
+  ].reduce((m, v) => v > m ? v : m);
+}
 
 /// How the app takes a toggle it hears.
 enum _Take {
@@ -108,9 +146,12 @@ Future<List<String>> _mountDrawn(
 }) async {
   final log = <String>[];
   await tester.pumpWidget(
-    MaterialApp(
-      theme: buildCloudyTheme().copyWith(platform: platform),
-      home: Scaffold(body: _App(log: log, open: true)),
+    RepaintBoundary(
+      key: _boundary,
+      child: MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: platform),
+        home: Scaffold(body: _App(log: log, open: true)),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -253,6 +294,41 @@ void main() {
       final check = tester.getSize(_row('pending')).height;
       final plain = tester.getSize(_row('Clear all')).height;
       expect(check, plain - 4);
+    });
+
+    testWidgets('an unavailable checkbox row paints its box at half opacity '
+        'over the panel, a live one whole', (tester) async {
+      const p = cloudyMocha;
+      await _mountDrawn(tester);
+      Finder box(String label) => find.descendant(
+        of: _row(label),
+        matching: find.byKey(const ValueKey('cloudyCheckboxBox')),
+      );
+      final row = tester.getRect(_row('failed'));
+      final dead = tester.getRect(box('failed'));
+      final live = tester.getRect(box('pending'));
+      final (bytes, width) = await _pixels(tester);
+      expect(
+        _distance(
+          _at(bytes, width, Offset(row.right - 4, row.center.dy)),
+          p.surface1,
+        ),
+        lessThanOrEqualTo(1),
+        reason: "the panel's ground",
+      );
+      expect(
+        _distance(
+          _at(bytes, width, dead.center),
+          Color.alphaBlend(p.well.withValues(alpha: 0.5), p.surface1),
+        ),
+        lessThanOrEqualTo(1),
+        reason: 'the dead fill at half over the panel',
+      );
+      expect(
+        _distance(_at(bytes, width, live.center), p.well),
+        lessThanOrEqualTo(1),
+        reason: 'the live fill',
+      );
     });
 
     testWidgets('a toggle plays the selection tick on a touch platform', (

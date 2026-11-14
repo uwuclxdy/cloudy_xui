@@ -97,19 +97,32 @@ Future<Color> _pixel(WidgetTester t, Offset global) async {
 }
 
 /// The fade mask's alpha across the wrap's middle row, at each x (a negative
-/// x counts from the right edge).
+/// x counts from the right edge): an opaque box under the mask's shader and
+/// the cut a rounded fade paints over the box.
 Future<List<int>> _maskAlpha(WidgetTester t, List<double> at) async {
   final mask = find.ancestor(of: _wrap, matching: find.byType(ShaderMask));
   final render = t.renderObject<RenderShaderMask>(mask.first);
   final size = render.size;
   final w = size.width.ceil();
   final h = size.height.ceil();
+  final cut = switch (render.child) {
+    final RenderCustomPaint box => box.foregroundPainter,
+    _ => null,
+  };
   final bytes = await t.runAsync(() async {
     final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(
-      Offset.zero & size,
-      Paint()..shader = render.shaderCallback(Offset.zero & size),
-    );
+    final canvas = Canvas(recorder)
+      ..saveLayer(Offset.zero & size, Paint())
+      ..drawRect(Offset.zero & size, Paint()..color = const Color(0xFF000000));
+    cut?.paint(canvas, size);
+    canvas
+      ..drawRect(
+        Offset.zero & size,
+        Paint()
+          ..shader = render.shaderCallback(Offset.zero & size)
+          ..blendMode = render.blendMode,
+      )
+      ..restore();
     final image = await recorder.endRecording().toImage(w, h);
     final data = await image.toByteData();
     image.dispose();

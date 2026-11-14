@@ -19,7 +19,8 @@ typedef CloudyCheckboxColors = ({Color fill, Color border, Color mark});
 /// disabled on-toggle does: fill and border accentQuiet, mark text4 (the web's
 /// `:disabled:checked` / `:disabled:indeterminate` rule), so the box still
 /// reads checked and no longer reads live. Unchecked fill well, border line,
-/// disabled or not, its mark onAccent (it only shows when filled).
+/// disabled or not (a disabled one paints them at half opacity), its mark
+/// onAccent (it only shows when filled).
 CloudyCheckboxColors cloudyCheckboxColors(
   CloudyPalette p, {
   required bool filled,
@@ -237,37 +238,47 @@ class _CloudyCheckboxState extends State<CloudyCheckbox> {
       CloudyMotion.near,
       CloudyMotion.easeOut,
     );
-    final box = AnimatedContainerPreserved(
-      key: const ValueKey('cloudyCheckboxBox'),
-      width: size,
-      height: size,
+    // Unchecked and disabled, the box fades toward its ground as the live box
+    // at half: it rides the box's tint clock, so an enabled-to-disabled change
+    // fades rather than cutting, and it composites over whatever it sits on.
+    // A filled disabled box keeps its quiet costume whole; the label is
+    // outside this veil and keeps its full-strength colour.
+    final box = AnimatedOpacityPreserved(
+      opacity: _enabled || _filled ? 1 : 0.5,
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
-      decoration: BoxDecoration(
-        color: colors.fill,
-        border: Border.all(color: colors.border),
-        shape: widget.variant == CloudyCheckboxVariant.radio
-            ? BoxShape.circle
-            : BoxShape.rectangle,
-        borderRadius: widget.variant == CloudyCheckboxVariant.radio
-            ? null
-            : BorderRadius.circular(CloudyRadii.r1 / 2),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedOpacityPreserved(
-            opacity: _filled ? 1 : 0,
-            duration: CloudyMotion.near,
-            curve: CloudyMotion.easeOut,
-            child: AnimatedScalePreserved(
-              scale: _filled ? 1 : 0.4,
-              duration: reduce ? Duration.zero : pop.duration,
-              curve: pop.move,
-              child: _mark(colors.mark, markSize),
+      child: AnimatedContainerPreserved(
+        key: const ValueKey('cloudyCheckboxBox'),
+        width: size,
+        height: size,
+        duration: CloudyMotion.tint,
+        curve: CloudyMotion.standard,
+        decoration: BoxDecoration(
+          color: colors.fill,
+          border: Border.all(color: colors.border),
+          shape: widget.variant == CloudyCheckboxVariant.radio
+              ? BoxShape.circle
+              : BoxShape.rectangle,
+          borderRadius: widget.variant == CloudyCheckboxVariant.radio
+              ? null
+              : BorderRadius.circular(CloudyRadii.r1 / 2),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedOpacityPreserved(
+              opacity: _filled ? 1 : 0,
+              duration: CloudyMotion.near,
+              curve: CloudyMotion.easeOut,
+              child: AnimatedScalePreserved(
+                scale: _filled ? 1 : 0.4,
+                duration: reduce ? Duration.zero : pop.duration,
+                curve: pop.move,
+                child: _mark(colors.mark, markSize),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     return cloudyFocusRing(

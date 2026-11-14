@@ -9,14 +9,18 @@
 // row as one target. The app owns sort, selection and the load state; the
 // table runs the web's cycle and its select-all state machine and reports the
 // next value.
-// The wrap wears the scroll-edge fade.
+// The wrap wears the scroll-edge fade inside its card line, past ui.js's
+// selector (scroll_fade.dart says why).
 //
 // The body reads failure, then loading, then the rows, then empty: `failure`
 // seats under the header, held to the wrap outside its scroll and its fade so
-// a scrolled table never leaves it out of view, `loading` draws solid
-// `.skeleton` rows that are never rows of the page. `.rows-in` is one clock
-// on the state, each row reading its share; the delays stop at the sixth row,
-// the "capped at six" of components.md.
+// a scrolled table never leaves it out of view; it and `empty` are the web's
+// borderless full-width `tr.table-empty td`, a cell ground whose direct
+// callout drops its line and its corners (a callout a wrapper holds stays
+// inset and keeps its corners, on the wrap's card ground); `loading` draws
+// solid `.skeleton` rows that are never rows of the page. `.rows-in` is one
+// clock on the state, each row reading its share; the delays stop at the sixth
+// row, the "capped at six" of components.md.
 //
 // Heights: a row is its tallest cell, each cell 10px above and below its
 // content: the 11px caps line, the 14px sort glyph, the 16px select box, a
@@ -640,7 +644,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
               table,
               KeyedSubtree(
                 key: const ValueKey('cloudyTableEmpty'),
-                child: empty,
+                child: CloudyOpaqueGround(kind: _seatKind(empty), child: empty),
               ),
             ],
           )
@@ -655,10 +659,17 @@ class _CloudyDataTableState extends State<CloudyDataTable>
           ? null
           : KeyedSubtree(
               key: const ValueKey('cloudyTableFailure'),
-              child: _failureSeat(failure),
+              child: CloudyOpaqueGround(
+                kind: _seatKind(failure),
+                child: _failureSeat(failure),
+              ),
             ),
       wrap: CloudyScrollFade(
         axis: Axis.horizontal,
+        // The card line's arcs lie in the wrap's corners: the fade stays
+        // inside the radius, so the line keeps its corners as it keeps its
+        // straight edges.
+        borderRadius: CloudyRadii.allR2,
         child: Container(
           key: const ValueKey('cloudyTableWrap'),
           clipBehavior: Clip.antiAlias,
@@ -828,6 +839,12 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       ),
     );
   }
+
+  /// A row seat's ground: a bare callout fills the cell edge to edge, as the
+  /// web's borderless `tr.table-empty td` does, while content a wrapper holds
+  /// sits inside the wrap's card line and keeps its own corner.
+  CloudyGroundKind _seatKind(Widget seat) =>
+      seat is CloudyCallout ? CloudyGroundKind.cell : CloudyGroundKind.card;
 
   /// The rest ground: the wrap's own surface at alpha 0, so a tint fades in
   /// without passing through black.
