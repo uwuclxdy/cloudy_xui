@@ -1,4 +1,4 @@
-// CloudyPopover, the bare floating-panel surface (components.css `.popover`):
+// CloudyPopover, the floating-panel surface (components.css `.popover`):
 // native glass on one static panel pane at r2 on iOS 26+, the opaque
 // surface1 + elev-float + lit-2 surface everywhere else, the live swap
 // between the two, the content clipped to r2 and reading the panel's

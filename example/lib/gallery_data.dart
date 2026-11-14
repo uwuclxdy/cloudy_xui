@@ -159,7 +159,7 @@ class _DataPageState extends State<DataPage> {
   int _range = 1;
   int _tableState = 0;
   bool _actions = false;
-  final OverlayPortalController _tip = OverlayPortalController();
+  final CloudyPopoverController _tip = CloudyPopoverController();
   final LayerLink _tipLink = LayerLink();
   final Object _tipGroup = Object();
 
@@ -600,6 +600,7 @@ class _Tip extends StatelessWidget {
           groupId: group,
           onTapOutside: (_) => onDismiss(),
           child: CloudyPopover(
+            origin: AlignmentDirectional.topEnd,
             child: Padding(
               padding: const EdgeInsets.all(CloudySpace.s4),
               child: Column(

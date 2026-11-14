@@ -1150,7 +1150,7 @@ class _CloudyMenuState extends State<CloudyMenu>
                 canRequestFocus: false,
                 skipTraversal: true,
                 onKeyEvent: _onMenuKey,
-                child: CloudyPopover(
+                child: CloudyPopover.still(
                   child: Material(
                     type: MaterialType.transparency,
                     child: Padding(

@@ -38,7 +38,7 @@ class _SurfacesPageState extends State<SurfacesPage> {
   bool _groupByRegion = false;
   bool _palette = false;
   String _query = '';
-  final OverlayPortalController _popover = OverlayPortalController();
+  final CloudyPopoverController _popover = CloudyPopoverController();
   final LayerLink _popoverLink = LayerLink();
   final Object _popoverGroup = Object();
 

@@ -526,7 +526,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
                         canRequestFocus: false,
                         skipTraversal: true,
                         onKeyEvent: _onKey,
-                        child: CloudyPopover(
+                        child: CloudyPopover.still(
                           child: Material(
                             type: MaterialType.transparency,
                             child: _Panel(state: this, noMatch: noMatch),

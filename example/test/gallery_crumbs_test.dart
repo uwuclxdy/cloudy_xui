@@ -70,6 +70,11 @@ void main() {
       }
       Navigator.of(tester.element(find.byType(CloudyTopBar))).pop();
       await _settle(tester);
+      if (_entry(page).evaluate().isEmpty) {
+        // an open popover claimed the pop: the next back pops the page
+        Navigator.of(tester.element(find.byType(CloudyTopBar))).pop();
+        await _settle(tester);
+      }
     }
     expect(seen, _trails);
   });

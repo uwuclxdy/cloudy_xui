@@ -191,6 +191,10 @@ void main() {
         await _back(tester);
       }
       await _back(tester);
+      if (_entry(page).evaluate().isEmpty) {
+        // an open popover claimed the pop: the next back pops the page
+        await _back(tester);
+      }
       expect(_entry(page), findsOneWidget, reason: 'back home from $page');
     }
     expect(
@@ -275,6 +279,10 @@ void main() {
         await _settle(tester, const Duration(seconds: 8));
       }
       await _back(tester);
+      if (_entry(page).evaluate().isEmpty) {
+        // an open popover claimed the pop: the next back pops the page
+        await _back(tester);
+      }
     }
     expect(shown, {'toast', 'modal', 'alert', 'sheet'});
   });
@@ -298,6 +306,10 @@ void main() {
         reason: page,
       );
       await _back(tester);
+      if (_entry(page).evaluate().isEmpty) {
+        // an open popover claimed the pop: the next back pops the page
+        await _back(tester);
+      }
     }
   });
 

@@ -1,32 +1,66 @@
 // CloudyPopover: the floating-panel surface (components.css `.popover`,
-// overlays.md §Popover / menu). Bare, as the web's is: no position, no open
-// state, no motion; the consumer places it (in an OverlayPortal, as every
-// floating panel mounts) and runs its own clock. On iOS 26+ it is one
-// static glass pane at --r-2 on its own glass host, Apple's rim standing in
-// for --glass-edge; everywhere else, and under Reduce Transparency, the
+// overlays.md §Popover / menu). As the web's, it has no position and no open
+// state, and it owns its motion: popover-in on every mount, popover-out when
+// the CloudyPopoverController that shows it hides it (the web's shell, which
+// marks `.closing` and pulls the node at the exit's end). The consumer places
+// it, in an OverlayPortal as every floating panel mounts. On iOS 26+ it is
+// one static glass pane at --r-2 on its own glass host, Apple's rim standing
+// in for --glass-edge; everywhere else, and under Reduce Transparency, the
 // opaque surface-1 on --r-2 with --elev-float and its --lit-2 edge. The
 // content clips to --r-2 (the web's `overflow: hidden`): the native pane
 // rounds its own material but never the Flutter content above it.
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/panel_back.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The floating-panel surface the menu and the command palette wear.
+/// The floating-panel surface: a tip, a detail panel, anything an app hangs
+/// off a trigger; the menu and the command palette wear it too.
+///
+/// It enters on the web's popover-in whenever it mounts. It leaves on
+/// popover-out only when its [OverlayPortal] runs on a
+/// [CloudyPopoverController]: that controller's
+/// [CloudyPopoverController.hide] plays the exit and hides the portal at its
+/// end. A plain [OverlayPortalController.hide] unmounts the popover in the
+/// frame it hides, so nothing plays an exit; in debug that reports a
+/// [FlutterError] naming the fix.
+///
+/// On Android an open animated popover claims back like the drawn panels do
+/// (the menu, the select's panel, the command palette): a system back, a
+/// committed predictive back or an Escape's maybePop closes it with its exit
+/// and keeps the page, and the next back pops the page. A route pushed over
+/// the page takes the claim off until the page is on top again.
 ///
 /// ```dart
+/// final popover = CloudyPopoverController();
+/// final group = Object();
+///
 /// OverlayPortal(
-///   controller: portal,
+///   controller: popover,
 ///   overlayChildBuilder: (context) => Positioned(
 ///     left: 16,
 ///     top: 64,
 ///     width: 240,
-///     child: CloudyPopover(child: rows),
+///     child: TapRegion(
+///       groupId: group,
+///       onTapOutside: (_) => popover.hide(),
+///       child: CloudyPopover(child: rows),
+///     ),
 ///   ),
-///   child: trigger,
+///   child: TapRegion(
+///     groupId: group,
+///     child: CloudyButton(label: 'Build', onPressed: popover.toggle),
+///   ),
 /// )
 /// ```
+///
+/// The trigger and the popover share one [TapRegion] group, so a tap on the
+/// trigger is inside the popover's region and the tap toggles once instead
+/// of closing and reopening.
 ///
 /// Mount it through an [OverlayPortal]: glass never nests, so a popover
 /// painted inside another glass surface reports a [FlutterError] naming
@@ -34,17 +68,275 @@ import 'package:material_ui/material_ui.dart';
 class CloudyPopover extends StatefulWidget {
   /// Constructs a [CloudyPopover].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyPopover({required this.child, super.key});
+  const CloudyPopover({
+    required this.child,
+    super.key,
+    this.origin = AlignmentDirectional.topStart,
+  }) : _animated = true;
+
+  @internal
+  /// The bare surface, with no clock of its own, for a family that runs
+  /// [cloudyPanelMotion] around it (the menu, the command palette).
+  /// Internal.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyPopover.still({required this.child, super.key})
+    : origin = AlignmentDirectional.topStart,
+      _animated = false;
 
   /// The panel's content, clipped to the panel's corners.
   final Widget child;
+
+  /// The point the entrance and the exit scale about: the corner nearest the
+  /// trigger, the web's per-side `transform-origin`. The default suits a
+  /// panel hanging under its trigger's start edge; one hanging from the end
+  /// edge takes [AlignmentDirectional.topEnd].
+  final AlignmentGeometry origin;
+
+  final bool _animated;
 
   @override
   State<CloudyPopover> createState() => _CloudyPopoverState();
 }
 
-class _CloudyPopoverState extends State<CloudyPopover> {
+/// The [OverlayPortalController] for a portal holding a [CloudyPopover]:
+/// [hide] plays the popover's exit from the pose on screen and hides the
+/// portal at the exit's end, so the overlay child stays mounted for those
+/// 108ms. [isShowing] reads false from [hide] on, and [show] or [toggle]
+/// during the exit carries the popover back in from where it stands.
+///
+/// A portal whose overlay child holds no [CloudyPopover] hides at once, as
+/// a plain controller does.
+class CloudyPopoverController extends OverlayPortalController {
+  /// Constructs a [CloudyPopoverController].
+  // ignore: unnecessary_type_name_in_constructor
+  CloudyPopoverController({super.debugLabel});
+
+  _CloudyPopoverState? _popover;
+  bool _leaving = false;
+
+  @override
+  bool get isShowing => super.isShowing && !_leaving;
+
+  @override
+  void show() {
+    _leaving = false;
+    super.show();
+    _popover?._reopen();
+  }
+
+  @override
+  void hide() {
+    final popover = _popover;
+    if (popover == null || !super.isShowing) {
+      _leaving = false;
+      super.hide();
+      return;
+    }
+    if (_leaving) return;
+    _leaving = true;
+    popover._leave();
+  }
+
+  // The exit ended, or its popover left mid-exit: the hide the app asked for
+  // lands, on a portal still mounted.
+  void _left() {
+    _leaving = false;
+    if (super.isShowing) super.hide();
+  }
+}
+
+class _CloudyPopoverState extends State<CloudyPopover>
+    with SingleTickerProviderStateMixin {
   bool _reported = false;
+
+  // 0 to 1 over whichever phase plays; the still form builds none.
+  AnimationController? _clock;
+  bool _closing = false;
+  CloudyMove _entrance = const CloudyMove(
+    CloudyMotion.near,
+    CloudyMotion.easeOut,
+    CloudyMotion.easeOut,
+  );
+
+  // The controller of the portal the popover floats in, read at every build:
+  // a CloudyPopoverController plays the exit through it. The cut report
+  // reads the portal's current controller instead (`_reportCut`).
+  OverlayPortalController? _portal;
+
+  // The portal's element, cached by the same build walk and read once, at
+  // the popover's removal: the portal's widget names the controller the app
+  // has then.
+  Element? _portalElement;
+
+  // The claim an open animated popover holds on Android back, whose close is
+  // the one the app gave the portal.
+  late final CloudyPanelBack _back = CloudyPanelBack(_closeFromBack);
+
+  // Whether a frame has shown the exit _leave() started, and the
+  // interrupted phase's clock to resume it from: read by _reopen().
+  bool _exitShown = false;
+  (double, Duration)? _resume;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // An open animated popover claims back like the drawn panels: hold on
+    // mount, and again whenever the route's top state shows, so a route
+    // pushed over the page takes the claim off and the page back on top
+    // re-holds it.
+    if (widget._animated && !_closing) _back.hold(context);
+    // The entrance reads the platform and reduced motion, which initState
+    // cannot.
+    if (!widget._animated || _clock != null) return;
+    _clock = AnimationController(
+      vsync: this,
+      duration: CloudyMotion.near,
+      animationBehavior: AnimationBehavior.preserve,
+    )..addStatusListener(_onStatus);
+    _enter();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    if (_clock != null) _attach();
+  }
+
+  @override
+  void deactivate() {
+    _reportCut();
+    _detach();
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    if (widget._animated) _back.release();
+    _clock?.dispose();
+    super.dispose();
+  }
+
+  // The close Android back runs: the controller the portal runs on, whose
+  // CloudyPopoverController.hide() plays the exit; a plain one cuts and
+  // reports in debug.
+  void _closeFromBack() {
+    final portal = _portal;
+    if (portal == null) return;
+    portal.hide();
+  }
+
+  void _enter() {
+    _entrance = cloudyMove(
+      Theme.of(context).platform,
+      CloudyMotion.near,
+      CloudyMotion.easeOut,
+      reduce: cloudyReduceMotion(context),
+    );
+    _clock!
+      ..duration = _entrance.duration
+      ..forward(from: 0);
+  }
+
+  void _leave() {
+    setState(() => _closing = true);
+    _back.release();
+    // The pose on screen stands on this clock: a show() before any frame has
+    // shown the exit (a trackpad tap-to-click landing down and up in one
+    // frame) resumes the interrupted phase from here instead of replaying it.
+    _resume = (_clock!.value, _clock!.duration!);
+    _exitShown = false;
+    _clock!
+      ..duration = CloudyMotion.outNear
+      ..forward(from: 0);
+  }
+
+  // A show mid-exit, or after the exit ended and before the portal's rebuild
+  // drops the popover.
+  void _reopen() {
+    if (!_closing) return;
+    setState(() => _closing = false);
+    _back.hold(context);
+    final resume = _resume;
+    if (_exitShown || resume == null) {
+      _enter();
+      return;
+    }
+    // No frame has shown the exit: no pose was captured at a swap, so the
+    // clock resumes the interrupted phase where it stood and the pose on
+    // screen carries on.
+    _clock!
+      ..duration = resume.$2
+      ..forward(from: resume.$1);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    final portal = _portal;
+    if (_closing &&
+        status == AnimationStatus.completed &&
+        portal is CloudyPopoverController &&
+        identical(portal._popover, this)) {
+      portal._left();
+    }
+  }
+
+  void _attach() {
+    Element? element;
+    context.visitAncestorElements((candidate) {
+      if (candidate.widget is! OverlayPortal) return true;
+      element = candidate;
+      return false;
+    });
+    _portalElement = element;
+    final portal = (element?.widget as OverlayPortal?)?.controller;
+    if (identical(portal, _portal)) return;
+    _detach();
+    _portal = portal;
+    if (portal is CloudyPopoverController) portal._popover = this;
+  }
+
+  void _detach() {
+    final portal = _portal;
+    _portal = null;
+    if (portal is! CloudyPopoverController ||
+        !identical(portal._popover, this)) {
+      return;
+    }
+    portal._popover = null;
+    if (!portal._leaving) return;
+    // Gone mid-exit: a reparent reattaches by the frame's end and its exit
+    // runs on; otherwise the app's hide lands then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (portal._popover == null && portal._leaving) portal._left();
+    });
+  }
+
+  // A route pop or a portal leaving the tree takes the popover with its
+  // portal still showing; a plain controller reading hidden here hid it.
+  void _reportCut() {
+    final element = _portalElement;
+    _portalElement = null;
+    if (!kDebugMode || element == null) return;
+    // The portal's current controller, not the one cached at build: a swap
+    // between the build and this removal leaves the cache reading whatever
+    // it was last told, while the portal's widget names the controller the
+    // app has now, and isShowing reads the portal that controller is
+    // attached to.
+    final portal = (element.widget as OverlayPortal).controller;
+    if (portal is CloudyPopoverController || portal.isShowing) return;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: FlutterError(
+          'CloudyPopover hidden in the frame its portal hid.\n'
+          'OverlayPortalController.hide() unmounts the overlay child at '
+          "once, so the popover's exit never plays: give its OverlayPortal "
+          'a CloudyPopoverController, whose hide() plays the exit before '
+          'it hides.',
+        ),
+        library: 'cloudy_xui',
+        context: ErrorDescription('while removing a CloudyPopover'),
+      ),
+    );
+  }
 
   void _reportNested() {
     if (_reported) return;
@@ -67,11 +359,29 @@ class _CloudyPopoverState extends State<CloudyPopover> {
   Widget build(BuildContext context) {
     final nested = cloudyGlassNested(context);
     if (nested) _reportNested();
-    return CloudyPanelSurface(
+    final surface = CloudyPanelSurface(
       tonal: nested,
       shape: const CloudyGlassShape.radius(CloudyRadii.r2),
       tonalRadius: CloudyRadii.allR2,
       child: widget.child,
+    );
+    final clock = _clock;
+    if (clock == null) return surface;
+    if (_closing) _exitShown = true;
+    // _attach() writes the controller binding from build() on purpose: a
+    // portal rebuild is the only hook that sees a swap of the controller,
+    // and the binding is what the popover's exit and the claim's close run
+    // through.
+    _attach();
+    return cloudyPanelMotion(
+      clock: clock,
+      closing: _closing,
+      reduce: cloudyReduceMotion(context),
+      entrance: _entrance,
+      enter: CloudyPanelMove.popover,
+      exit: CloudyPanelMove.popover,
+      origin: widget.origin,
+      child: _back.inside(surface),
     );
   }
 }

@@ -56,7 +56,7 @@ export 'src/nav_rail.dart'
 export 'src/pagination.dart' show CloudyPagination;
 export 'src/plugin.dart' show CloudyXuiPlugin;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;
-export 'src/popover.dart' show CloudyPopover;
+export 'src/popover.dart' show CloudyPopover, CloudyPopoverController;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/reduce_motion.dart'
     show cloudyMaybeReduceMotion, cloudyReduceMotion;

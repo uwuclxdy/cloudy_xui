@@ -63,7 +63,7 @@ class PanelsPage extends StatefulWidget {
 class _PanelsPageState extends State<PanelsPage> {
   late bool _menu = widget.open == 'menu';
   late bool _palette = widget.open == 'palette';
-  final OverlayPortalController _popover = OverlayPortalController();
+  final CloudyPopoverController _popover = CloudyPopoverController();
   final LayerLink _popoverLink = LayerLink();
   final Object _popoverGroup = Object();
   String _query = '';
