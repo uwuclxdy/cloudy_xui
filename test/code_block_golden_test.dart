@@ -14,6 +14,14 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/button_samples.dart' show hoverAll;
 import 'helpers/golden_harness.dart';
 
+// The copy button's fade and the hover tints ride the tint clock: capture
+// the hover settled, never mid-run.
+Interaction _hoverSettled(Finder finder) => (tester) async {
+  final restore = await hoverAll(finder)(tester);
+  await tester.pump(CloudyMotion.tint);
+  return restore;
+};
+
 void main() {
   goldenTest(
     'code block rest',
@@ -61,7 +69,7 @@ void main() {
       goldenTest(
         'code block hover ${brightness.name} $scaleLabel',
         fileName: 'code_block_hover_${brightness.name}_$scaleLabel',
-        whilePerforming: hoverAll(find.byType(CloudyCodeBlock)),
+        whilePerforming: _hoverSettled(find.byType(CloudyCodeBlock)),
         builder: () => GoldenTestGroup(
           children: [
             cloudyScenario(

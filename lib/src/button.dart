@@ -513,62 +513,81 @@ class _CloudyButtonState extends State<CloudyButton> {
     );
   }
 
-  Widget _labeledContent(CloudyPalette p, Color label, bool loading) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Opacity(
-          opacity: loading ? 0 : 1,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                _icon(label, 14),
-                const SizedBox(width: CloudySpace.s2),
-              ],
-              if (_wraps)
-                Flexible(
-                  child: _WrapLabel(
-                    line: MediaQuery.textScalerOf(context)
-                        .scale(_labelStyle.fontSize! * _labelStyle.height!),
-                    child: Text(
-                      widget.label!,
-                      textAlign: TextAlign.center,
-                      style: _labelStyle.copyWith(color: label),
-                    ),
+  // The content and its busy ring share one clock: `.btn-loading` fades the
+  // label's colour out over `--dur-tint`, and the port fades the whole label
+  // while bringing the ring up on the same frames, so neither swaps in one
+  // frame. The ring stays mounted while its fade runs (`busy > 0`), so the
+  // reverse fades it out instead of cutting it.
+  Widget _busyContent(Widget content, CloudyPalette p, bool loading) {
+    return TweenAnimationBuilderPreserved<double>(
+      tween: Tween<double>(end: loading ? 1 : 0),
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
+      builder: (context, busy, _) => Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Opacity(opacity: 1 - busy, child: content),
+          // Out of the layout, as the web's absolute `.btn-loading::after` is:
+          // a label narrower than the ring's 12px keeps its box.
+          if (busy > 0)
+            Positioned.fill(
+              child: OverflowBox(
+                minWidth: 0,
+                minHeight: 0,
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: Opacity(
+                  opacity: busy,
+                  child: CloudySpinner(
+                    variant: CloudySpinnerVariant.button,
+                    color: _spinnerColor(p),
                   ),
-                )
-              else
-                Text(
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _labeledContent(CloudyPalette p, Color label, bool loading) {
+    return _busyContent(
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.icon != null) ...[
+            _icon(label, 14),
+            const SizedBox(width: CloudySpace.s2),
+          ],
+          if (_wraps)
+            Flexible(
+              child: _WrapLabel(
+                line: MediaQuery.textScalerOf(context)
+                    .scale(_labelStyle.fontSize! * _labelStyle.height!),
+                child: Text(
                   widget.label!,
-                  maxLines: 1,
-                  softWrap: false,
+                  textAlign: TextAlign.center,
                   style: _labelStyle.copyWith(color: label),
                 ),
-            ],
-          ),
-        ),
-        if (loading)
-          CloudySpinner(
-            variant: CloudySpinnerVariant.button,
-            color: _spinnerColor(p),
-          ),
-      ],
+              ),
+            )
+          else
+            Text(
+              widget.label!,
+              maxLines: 1,
+              softWrap: false,
+              style: _labelStyle.copyWith(color: label),
+            ),
+        ],
+      ),
+      p,
+      loading,
     );
   }
 
   Widget _iconOnlyContent(CloudyPalette p, Color label, bool loading) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Opacity(opacity: loading ? 0 : 1, child: _icon(label, 15)),
-        if (loading)
-          CloudySpinner(
-            variant: CloudySpinnerVariant.button,
-            color: _spinnerColor(p),
-          ),
-      ],
-    );
+    return _busyContent(_icon(label, 15), p, loading);
   }
 
   /// The glyph inherits the button's text colour and is sized to the web's

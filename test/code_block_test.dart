@@ -1,9 +1,10 @@
 // CloudyCodeBlock pins: the well label strip (11px mono 500 text4, file name
 // left and language right), the well pre (12px mono text2), and the 24px copy
-// button that stays hidden until hover, copies through the callback and swaps
-// the sprite's i-copy for its i-check on the check-pop keyframe. Its glyph
-// rests on text-3 and paints text with the surface-2 fill under keyboard
-// focus (`:focus-visible`), never under a touch focus.
+// button that stays hidden until hover or keyboard focus reveals it with an
+// opacity fade on the tint clock, copies through the callback and swaps the
+// sprite's i-copy for its i-check on the check-pop keyframe. Its glyph rests
+// on text-3 and paints text with the surface-2 fill under keyboard focus
+// (`:focus-visible`), never under a touch focus.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
 Widget _app(Widget child) => MaterialApp(
@@ -88,30 +90,25 @@ void main() {
         ),
       ),
     );
-    var opacity = tester.widget<Opacity>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('cloudyCodeCopy')),
-            matching: find.byType(Opacity),
-          )
-          .first,
-    );
-    expect(opacity.opacity, 0);
+    double copyOpacity() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('cloudyCodeCopy')),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(copyOpacity(), 0);
 
     final center = tester.getCenter(find.byType(CloudyCodeBlock));
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     await gesture.moveTo(center);
     await tester.pumpAndSettle();
-    opacity = tester.widget<Opacity>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('cloudyCodeCopy')),
-            matching: find.byType(Opacity),
-          )
-          .first,
-    );
-    expect(opacity.opacity, 1);
+    expect(copyOpacity(), 1);
 
     await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
     await tester.pump();
@@ -469,5 +466,278 @@ void main() {
     );
     // The copy waits out its 1200ms check before the test ends.
     await tester.pump(const Duration(milliseconds: 1200));
+  });
+
+  // Hover fades the copy button in and out on the tint clock, sampled on
+  // consecutive frames.
+  testWidgets('hover fades the copy button in and out', (tester) async {
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    double copyOpacity() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('cloudyCodeCopy')),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(copyOpacity(), 0);
+
+    final center = tester.getCenter(find.byType(CloudyCodeBlock));
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(center);
+    // The flip frame still holds the button hidden.
+    await tester.pump();
+    expect(copyOpacity(), 0);
+    var elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      expect(
+        copyOpacity(),
+        closeTo(
+          CloudyMotion.standard.transform(math.min(1, elapsed / 120)),
+          1e-9,
+        ),
+        reason: 'fade-in at ${elapsed}ms',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(copyOpacity(), 1);
+
+    await gesture.removePointer();
+    // The flip frame still holds the button shown.
+    await tester.pump();
+    expect(copyOpacity(), 1);
+    elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      expect(
+        copyOpacity(),
+        closeTo(
+          1 - CloudyMotion.standard.transform(math.min(1, elapsed / 120)),
+          1e-9,
+        ),
+        reason: 'fade-out at ${elapsed}ms',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(copyOpacity(), 0);
+  });
+
+  testWidgets(
+    'keyboard focus reaching the copy button fades it in, and Tab out fades '
+    'it out',
+    (tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      await tester.pumpWidget(
+        _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+      );
+      double copyOpacity() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.byKey(const ValueKey('cloudyCodeCopy')),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      final focus = tester.widget<Focus>(
+        find.descendant(
+          of: find.byType(CloudyCodeBlock),
+          matching: find.byType(Focus),
+        ),
+      );
+      // Real Tab traversal reaches the copy button on the second Tab (the
+      // block's selection focus goes first); the focus manager applies it in
+      // a microtask, so the rebuild and the fade's start frame land on the
+      // next pump.
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(
+        focus.focusNode!.hasFocus,
+        isTrue,
+        reason: 'the second Tab lands on the copy button',
+      );
+      expect(copyOpacity(), 0);
+      var elapsed = 0;
+      for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+        await tester.pump(Duration(milliseconds: step));
+        elapsed += step;
+        expect(
+          copyOpacity(),
+          closeTo(
+            CloudyMotion.standard.transform(math.min(1, elapsed / 120)),
+            1e-9,
+          ),
+          reason: 'fade-in at ${elapsed}ms',
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(copyOpacity(), 1);
+
+      // Tab out fades it back out on the same clock.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focus.focusNode!.hasFocus, isFalse);
+      expect(copyOpacity(), 1);
+      elapsed = 0;
+      for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+        await tester.pump(Duration(milliseconds: step));
+        elapsed += step;
+        expect(
+          copyOpacity(),
+          closeTo(
+            1 - CloudyMotion.standard.transform(math.min(1, elapsed / 120)),
+            1e-9,
+          ),
+          reason: 'fade-out at ${elapsed}ms',
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(copyOpacity(), 0);
+    },
+  );
+
+  // Leaving mid-fade carries the fade on from the pose on screen, never from
+  // rest.
+  testWidgets('leaving mid-fade carries the copy fade on from the pose', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    double copyOpacity() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('cloudyCodeCopy')),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await gesture.moveTo(tester.getCenter(find.byType(CloudyCodeBlock)));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final pose = copyOpacity();
+    expect(pose, closeTo(CloudyMotion.standard.transform(64 / 120), 1e-9));
+    await gesture.removePointer();
+    await tester.pump();
+    expect(copyOpacity(), pose, reason: 'the flip frame holds the pose');
+    var elapsed = 0;
+    for (final step in const [16, 32, 48]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        copyOpacity(),
+        closeTo(pose * (1 - t), 1e-9),
+        reason: '${elapsed}ms after leaving',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(copyOpacity(), 0);
+  });
+
+  // The package keeps fades under reduced motion, and under the OS
+  // remove-animations flag the preserved clock runs the fade's whole length —
+  // the second run, as an Android device with "remove animations" sets both.
+  for (final osFlag in [false, true]) {
+    testWidgets('the copy fade keeps its length under reduced motion'
+        '${osFlag ? ' and the OS remove-animations flag' : ''}', (
+      tester,
+    ) async {
+      if (osFlag) osRemoveAnimations(tester);
+      double copyOpacity() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.byKey(const ValueKey('cloudyCodeCopy')),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Center(
+              child: CloudyCodeBlock(code: _code, onCopy: () {}),
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      await gesture.moveTo(tester.getCenter(find.byType(CloudyCodeBlock)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(
+        copyOpacity(),
+        closeTo(CloudyMotion.standard.transform(25 / 120), 1e-9),
+        reason: 'fade 25ms in',
+      );
+      await gesture.removePointer();
+      await tester.pump(const Duration(milliseconds: 200));
+    });
+  }
+
+  // The fade changes nothing about the hidden copy's tap or its keyboard
+  // reach (measured on 2b08c7b: a hidden copy takes a tap and fires — opacity
+  // is paint-only — and focus, which reveals it, reaches it).
+  testWidgets('the hidden copy taps and takes focus', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _appFine(
+        CloudyCodeBlock(
+          code: _code,
+          onCopy: () {
+            calls++;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('cloudyCodeCopy')));
+    await tester.pump();
+    expect(calls, 1);
+    // The copy's 1200ms hold runs out before the focus leg.
+    await tester.pump(const Duration(milliseconds: 1300));
+    final focus = tester.widget<Focus>(
+      find.descendant(
+        of: find.byType(CloudyCodeBlock),
+        matching: find.byType(Focus),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    expect(focus.focusNode!.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 2);
+    await tester.pump(const Duration(milliseconds: 1300));
   });
 }

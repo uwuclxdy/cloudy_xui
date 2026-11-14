@@ -210,8 +210,14 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
       CloudyMotion.near,
       CloudyMotion.easeOut,
     );
-    return Opacity(
+    // `.code-copy`'s `transition: opacity var(--dur-tint) var(--ease)`: the
+    // button fades in on hover and keyboard focus and back out, never in one
+    // frame, and the kept fade runs its whole length under the OS
+    // remove-animations flag.
+    return AnimatedOpacityPreserved(
       opacity: visible ? 1 : 0,
+      duration: CloudyMotion.tint,
+      curve: CloudyMotion.standard,
       child: Focus(
         focusNode: _copyFocus,
         onKeyEvent: _onCopyKey,

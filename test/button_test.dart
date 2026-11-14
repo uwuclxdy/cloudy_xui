@@ -1,6 +1,8 @@
 // CloudyButton behaviour pins: semantics, the coarse tap floor, the jelly
-// press transform, reduced motion, disabled, keyboard activation, and the
-// label family.
+// press transform, reduced motion, disabled, keyboard activation, the label
+// family, and the busy fade (the label and the ring on one shared clock, the
+// ring out of the layout).
+import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -12,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
 import 'helpers/hit_ring.dart';
+import 'helpers/os_flags.dart';
 
 void _noop() {}
 
@@ -548,5 +551,531 @@ void main() {
     ]);
     expect(inside, cloudyArgb(cloudyMocha.surface1));
     expect(rim, cloudyArgb(cloudyMocha.bg));
+  });
+
+  // Going busy fades on the tint clock: the label runs 1 -> 0 and the ring
+  // 0 -> 1 on CloudyMotion.standard over CloudyMotion.tint, sampled on
+  // consecutive frames, and the box keeps its width throughout.
+  testWidgets('going busy fades the label out and the ring in', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    final width = tester.getSize(body).width;
+    double labelOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text('Deploy'), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    double ringOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudySpinner),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop, loading: true),
+      ),
+    );
+    // The flip frame holds the label whole and the ring still absent.
+    await tester.pump();
+    expect(labelOpacity(), 1);
+    var elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        labelOpacity(),
+        closeTo(1 - t, 1e-9),
+        reason: 'label at ${elapsed}ms',
+      );
+      expect(ringOpacity(), closeTo(t, 1e-9), reason: 'ring at ${elapsed}ms');
+      expect(
+        tester.getSize(body).width,
+        width,
+        reason: 'width at ${elapsed}ms',
+      );
+    }
+    // The fade lands: the label is gone, the ring whole.
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(labelOpacity(), 0);
+    expect(ringOpacity(), 1);
+  });
+
+  testWidgets('leaving busy fades the ring out and the label in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop, loading: true),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    double labelOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text('Deploy'), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    double ringOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudySpinner),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop),
+      ),
+    );
+    // The flip frame holds the ring whole and the label still gone.
+    await tester.pump();
+    expect(labelOpacity(), 0);
+    expect(ringOpacity(), 1);
+    var elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        ringOpacity(),
+        closeTo(1 - t, 1e-9),
+        reason: 'ring at ${elapsed}ms',
+      );
+      expect(labelOpacity(), closeTo(t, 1e-9), reason: 'label at ${elapsed}ms');
+    }
+    // The fade lands: the label is back, the ring gone with it.
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(labelOpacity(), 1);
+    expect(find.byType(CloudySpinner), findsNothing);
+  });
+
+  testWidgets('an icon-only button fades the same way', (tester) async {
+    Widget app({required bool loading}) => _appPlatform(
+      TargetPlatform.macOS,
+      CloudyButton(
+        onPressed: _noop,
+        icon: CloudyIcons.settings,
+        semanticLabel: 'Settings',
+        loading: loading,
+      ),
+    );
+    await tester.pumpWidget(app(loading: false));
+    await tester.pumpAndSettle();
+    double glyphOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudyIcon),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    double ringOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudySpinner),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    await tester.pumpWidget(app(loading: true));
+    await tester.pump();
+    expect(glyphOpacity(), 1);
+    var elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        glyphOpacity(),
+        closeTo(1 - t, 1e-9),
+        reason: 'glyph at ${elapsed}ms',
+      );
+      expect(ringOpacity(), closeTo(t, 1e-9), reason: 'ring at ${elapsed}ms');
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(glyphOpacity(), 0);
+    expect(ringOpacity(), 1);
+    // The reverse: the same shared clock fades the ring out and the glyph in.
+    await tester.pumpWidget(app(loading: false));
+    await tester.pump();
+    expect(glyphOpacity(), 0);
+    expect(ringOpacity(), 1);
+    elapsed = 0;
+    for (final step in const [16, 16, 16, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        ringOpacity(),
+        closeTo(1 - t, 1e-9),
+        reason: 'ring out at ${elapsed}ms',
+      );
+      expect(
+        glyphOpacity(),
+        closeTo(t, 1e-9),
+        reason: 'glyph in at ${elapsed}ms',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(glyphOpacity(), 1);
+    expect(find.byType(CloudySpinner), findsNothing);
+  });
+
+  // The busy ring overlays the content without sizing the box, so a label
+  // narrower than the ring's 12px keeps its exact width on every frame of
+  // both flips, on the icon-only frame and the coarse floor too.
+  testWidgets("the busy ring keeps a one-glyph label's width", (tester) async {
+    Future<void> pin({
+      required TargetPlatform platform,
+      required CloudyButtonSize size,
+      required CloudyButtonVariant variant,
+      required bool rtl,
+      String label = '+',
+      bool iconOnly = false,
+    }) async {
+      final desc =
+          '${iconOnly ? 'icon' : label} ${variant.name} ${size.name}'
+          '${rtl ? ' rtl' : ''} ${platform.name}';
+      Widget app({required bool loading}) => _appPlatform(
+        platform,
+        Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: iconOnly
+              ? CloudyButton(
+                  onPressed: _noop,
+                  icon: CloudyIcons.settings,
+                  semanticLabel: 'Settings',
+                  size: size,
+                  variant: variant,
+                  loading: loading,
+                )
+              : CloudyButton(
+                  label: label,
+                  onPressed: _noop,
+                  size: size,
+                  variant: variant,
+                  loading: loading,
+                ),
+        ),
+      );
+      await tester.pumpWidget(app(loading: false));
+      await tester.pumpAndSettle();
+      final body = find.byKey(const ValueKey('cloudyButtonBody'));
+      final width = tester.getSize(body).width;
+      for (final (loading, leg) in const [
+        (true, 'going busy'),
+        (false, 'leaving busy'),
+      ]) {
+        await tester.pumpWidget(app(loading: loading));
+        await tester.pump();
+        expect(
+          tester.getSize(body).width,
+          width,
+          reason: '$desc: width on the flip frame',
+        );
+        var elapsed = 0;
+        for (final step in const [16, 16, 16, 16, 16, 16, 16, 16]) {
+          await tester.pump(Duration(milliseconds: step));
+          elapsed += step;
+          expect(
+            tester.getSize(body).width,
+            width,
+            reason: '$desc: width at ${elapsed}ms $leg',
+          );
+        }
+      }
+    }
+
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      for (final size in CloudyButtonSize.values) {
+        for (final variant in CloudyButtonVariant.values) {
+          for (final rtl in [false, true]) {
+            await pin(
+              platform: platform,
+              size: size,
+              variant: variant,
+              rtl: rtl,
+            );
+          }
+        }
+      }
+      for (final glyph in const ['1', 'i', '×']) {
+        for (final size in CloudyButtonSize.values) {
+          for (final rtl in [false, true]) {
+            await pin(
+              platform: platform,
+              size: size,
+              variant: CloudyButtonVariant.primary,
+              rtl: rtl,
+              label: glyph,
+            );
+          }
+        }
+      }
+      for (final size in CloudyButtonSize.values) {
+        for (final rtl in [false, true]) {
+          await pin(
+            platform: platform,
+            size: size,
+            variant: CloudyButtonVariant.primary,
+            rtl: rtl,
+            iconOnly: true,
+          );
+        }
+      }
+    }
+  });
+
+  // A flip back mid-fade carries on from the pose on screen: the remaining
+  // distance fades on the tint clock from where the swap finds it, never from
+  // rest.
+  testWidgets('a busy flip back mid-fade carries on from the pose', (
+    tester,
+  ) async {
+    double labelOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text('Deploy'), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    double ringOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudySpinner),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop, loading: true),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final labelPose = labelOpacity();
+    final ringPose = ringOpacity();
+    expect(ringPose, closeTo(CloudyMotion.standard.transform(48 / 120), 1e-9));
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(label: 'Deploy', onPressed: _noop),
+      ),
+    );
+    await tester.pump();
+    expect(labelOpacity(), labelPose, reason: 'the flip frame holds the pose');
+    expect(ringOpacity(), ringPose, reason: 'the flip frame holds the pose');
+    var elapsed = 0;
+    for (final step in const [16, 32, 48]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        labelOpacity(),
+        closeTo(labelPose + (1 - labelPose) * t, 1e-9),
+        reason: 'label ${elapsed}ms after the flip back',
+      );
+      expect(
+        ringOpacity(),
+        closeTo(ringPose * (1 - t), 1e-9),
+        reason: 'ring ${elapsed}ms after the flip back',
+      );
+    }
+    // The fade lands: the label back, the ring unmounted.
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(labelOpacity(), 1);
+    expect(find.byType(CloudySpinner), findsNothing);
+  });
+
+  testWidgets('an icon-only flip back mid-fade carries on from the pose', (
+    tester,
+  ) async {
+    Widget app({required bool loading}) => _appPlatform(
+      TargetPlatform.macOS,
+      CloudyButton(
+        onPressed: _noop,
+        icon: CloudyIcons.settings,
+        semanticLabel: 'Settings',
+        loading: loading,
+      ),
+    );
+    double glyphOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudyIcon),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    double ringOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(CloudySpinner),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    await tester.pumpWidget(app(loading: false));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app(loading: true));
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final glyphPose = glyphOpacity();
+    final ringPose = ringOpacity();
+    expect(ringPose, closeTo(CloudyMotion.standard.transform(48 / 120), 1e-9));
+    await tester.pumpWidget(app(loading: false));
+    await tester.pump();
+    expect(glyphOpacity(), glyphPose, reason: 'the flip frame holds the pose');
+    expect(ringOpacity(), ringPose, reason: 'the flip frame holds the pose');
+    var elapsed = 0;
+    for (final step in const [16, 32, 48]) {
+      await tester.pump(Duration(milliseconds: step));
+      elapsed += step;
+      final t = CloudyMotion.standard.transform(math.min(1, elapsed / 120));
+      expect(
+        glyphOpacity(),
+        closeTo(glyphPose + (1 - glyphPose) * t, 1e-9),
+        reason: 'glyph ${elapsed}ms after the flip back',
+      );
+      expect(
+        ringOpacity(),
+        closeTo(ringPose * (1 - t), 1e-9),
+        reason: 'ring ${elapsed}ms after the flip back',
+      );
+    }
+    // The fade lands: the glyph back, the ring unmounted.
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(glyphOpacity(), 1);
+    expect(find.byType(CloudySpinner), findsNothing);
+  });
+
+  // The package keeps fades under reduced motion, and under the OS
+  // remove-animations flag the preserved clock runs the fade's whole length —
+  // the second run, as an Android device with "remove animations" sets both.
+  for (final osFlag in [false, true]) {
+    testWidgets('the busy fade keeps its length under reduced motion'
+        '${osFlag ? ' and the OS remove-animations flag' : ''}', (
+      tester,
+    ) async {
+      if (osFlag) osRemoveAnimations(tester);
+      double labelOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.text('Deploy'),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      double ringOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byType(CloudySpinner),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      Widget app({required bool loading}) => _appPlatform(
+        TargetPlatform.macOS,
+        Builder(
+          builder: (context) => MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: CloudyButton(
+              label: 'Deploy',
+              onPressed: _noop,
+              loading: loading,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(loading: false));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(loading: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      final t = CloudyMotion.standard.transform(25 / 120);
+      expect(ringOpacity(), closeTo(t, 1e-9), reason: 'ring 25ms in');
+      expect(labelOpacity(), closeTo(1 - t, 1e-9), reason: 'label 25ms in');
+      // Land the fade so no clock is left running.
+      await tester.pump(const Duration(milliseconds: 120));
+    });
+  }
+
+  // The busy swap changes no semantics and takes no press.
+  testWidgets('a busy button keeps its semantics and takes no press', (
+    tester,
+  ) async {
+    var calls = 0;
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        CloudyButton(
+          label: 'Deploy',
+          onPressed: () {
+            calls++;
+          },
+          loading: true,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    final data = tester.getSemantics(find.byType(CloudyButton));
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.label, 'Deploy');
+    await tester.tap(find.byType(CloudyButton));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(calls, 0);
+    handle.dispose();
   });
 }
