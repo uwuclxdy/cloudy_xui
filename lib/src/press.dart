@@ -6,14 +6,19 @@
 // pressScaleX x pressScaleY, and the press spring settles both over
 // press-dur. Only the transform moves on the spring (colour and border ride
 // the tint duration in the widget). Disabled = no transform and no callback;
-// reduced motion = no transform at all (the colour changes stay). A control
-// the web's press block does not name turns the transform off and keeps the
-// rest. Keyboard focus plus Enter or Space activate once per key press (a link
-// fires on Enter only; [cloudyActivationKey]); semantics carries the role (a
-// button, or the control's own state flag), label and enabled state.
-// The pointer shows the web's `cursor: pointer` over an enabled control; a
-// disabled one (`cursor: not-allowed; pointer-events: none` on the web)
-// takes whatever cursor sits beneath it.
+// busy = no callback and no new press: the hover grow follows the pointer and
+// a press already held keeps its squash until release (the web's
+// `.btn-loading`, a `<button>` with no `disabled`, still matches
+// `.btn:not(:disabled):hover` and `:active`), and the control keeps focus,
+// its ring and its enabled state; reduced motion = no transform at all (the
+// colour changes stay). A control the web's press block does not name turns
+// the transform off and keeps the rest. Keyboard focus plus Enter or Space
+// activate once per key press (a link fires on Enter only;
+// [cloudyActivationKey]); semantics carries the role (a button, or the
+// control's own state flag), label and enabled state. The pointer shows the
+// web's `cursor: pointer` over an enabled or busy control and its `:hover`
+// follows the mouse; a disabled one (`cursor: not-allowed; pointer-events:
+// none` on the web) takes whatever cursor sits beneath it and hears nothing.
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -55,6 +60,7 @@ class CloudyPress extends StatefulWidget {
     super.key,
     this.semanticValue,
     this.autofocus = false,
+    this.busy = false,
     this.squash = true,
     this.button = true,
     this.toggled,
@@ -80,8 +86,9 @@ class CloudyPress extends StatefulWidget {
        );
 
   /// Invoked on a tap release, Enter, or Space (Enter alone for a [link]),
-  /// once per key press. Null means disabled: no transform, no callback, no
-  /// focus (unless a [CloudyFocusWhileDisabled] sits above).
+  /// once per key press, never while [busy]. Null means disabled: no
+  /// transform, no callback, no focus (unless [busy], or a
+  /// [CloudyFocusWhileDisabled] sits above).
   final VoidCallback? onPressed;
 
   /// The focus node this press container wires keyboard activation onto.
@@ -99,6 +106,19 @@ class CloudyPress extends StatefulWidget {
 
   /// Whether the control requests focus on mount.
   final bool autofocus;
+
+  /// Whether the control is busy (the web's `.btn-loading`, a `<button>`
+  /// with no `disabled`): it runs nothing on a tap, a click, Enter, Space or
+  /// a screen reader's tap, and a new press neither squashes nor fires, yet
+  /// it keeps keyboard focus, its ring and its enabled state, so a keyboard
+  /// user keeps their place and Tab goes on to the control after it. Its
+  /// Enter and Space are its own, firing nothing. The pointer stays live
+  /// over it: the click cursor and the hover grow and tint follow the
+  /// mouse, and a press already held when it turns busy keeps its squash
+  /// until release, which fires nothing (the web's `.btn-loading` still
+  /// matches `.btn:not(:disabled):hover` and `:active`). Outranks a null
+  /// [onPressed].
+  final bool busy;
 
   /// Whether hover grows and a press squashes the control. Off for a control
   /// the web's press block does not name (a switch, a checkbox, a field
@@ -132,9 +152,9 @@ class CloudyPress extends StatefulWidget {
   /// with [button] off.
   final bool link;
 
-  /// The mouse cursor over the enabled control: the click hand, the web's
-  /// `cursor: pointer`, unless the control's own web rule names another. A
-  /// disabled control always defers to what sits beneath it.
+  /// The mouse cursor over an enabled or busy control: the click hand, the
+  /// web's `cursor: pointer`, unless the control's own web rule names
+  /// another. A disabled control always defers to what sits beneath it.
   final MouseCursor cursor;
 
   /// The node's role where a flag does not carry it (a menu's
@@ -169,7 +189,18 @@ class _CloudyPressState extends State<CloudyPress> {
   // pointer event fires before the next build retargets the tween).
   Matrix4 _lastMatrix = Matrix4.identity();
 
-  bool get _enabled => widget.onPressed != null;
+  bool get _enabled => widget.onPressed != null && !widget.busy;
+
+  // The pointer lives over a busy control as over an enabled one: the web's
+  // `.btn-loading` keeps `cursor: pointer`, its `:hover` and a held
+  // `:active`. A disabled control defers to what sits beneath it and hears
+  // nothing.
+  bool get _pointerLive => _enabled || widget.busy;
+
+  // Whether the control is a keyboard stop that takes its own activation
+  // keys: live, busy, or a disabled one held focusable.
+  bool get _focusable =>
+      _enabled || widget.busy || CloudyFocusWhileDisabled.holds(context);
 
   bool get _reduceMotion => cloudyReduceMotion(context);
 
@@ -245,11 +276,13 @@ class _CloudyPressState extends State<CloudyPress> {
     if (mounted) _setPressed(false);
   }
 
-  /// The target transform. Reduced motion, disabled and squash off collapse it
-  /// to identity; the pressed squash outranks the hover grow (the web's source
-  /// order hands a held press the squash).
+  /// The target transform. Reduced motion, a disabled control and squash off
+  /// collapse it to identity; the pressed squash outranks the hover grow (the
+  /// web's source order hands a held press the squash). A busy control keeps
+  /// the hover grow and a press already held, as the web's `.btn-loading`
+  /// still matches `:hover` and `:active`; no new pointer down lands on it.
   Matrix4 get _target {
-    if (!_enabled || _reduceMotion || !widget.squash) {
+    if (!_pointerLive || _reduceMotion || !widget.squash) {
       return Matrix4.identity();
     }
     if (_pressed) {
@@ -269,15 +302,15 @@ class _CloudyPressState extends State<CloudyPress> {
     return Matrix4.identity();
   }
 
-  // A focused disabled control takes its keys and fires nothing, as the web
-  // refuses the click on an `aria-disabled` one, so no ancestor shortcut
-  // acts on it.
+  // A focused busy or disabled control takes its keys and fires nothing, as
+  // the web refuses the click on an `aria-disabled` one, so no ancestor
+  // shortcut acts on it.
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
       cloudyActivationKey(
         event,
-        takes: _enabled || CloudyFocusWhileDisabled.holds(context),
+        takes: _focusable,
         link: widget.link,
-      ).apply(event, widget.onPressed);
+      ).apply(event, _enabled ? widget.onPressed : null);
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +322,7 @@ class _CloudyPressState extends State<CloudyPress> {
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
-        canRequestFocus: _enabled || CloudyFocusWhileDisabled.holds(context),
+        canRequestFocus: _focusable,
         onKeyEvent: _onKeyEvent,
         child: Semantics(
           role: widget.role,
@@ -301,7 +334,7 @@ class _CloudyPressState extends State<CloudyPress> {
           selected: widget.selected,
           expanded: widget.expanded,
           inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
-          enabled: _enabled,
+          enabled: _enabled || widget.busy,
           label: widget.semanticLabel,
           value: widget.semanticValue,
           // The tap action: screen readers activate the control through it, and
@@ -309,9 +342,9 @@ class _CloudyPressState extends State<CloudyPress> {
           onTap: _enabled ? () => widget.onPressed?.call() : null,
           child: ExcludeSemantics(
             child: MouseRegion(
-              cursor: _enabled ? widget.cursor : MouseCursor.defer,
-              onEnter: _enabled ? (_) => _setHovered(true) : null,
-              onExit: _enabled ? (_) => _setHovered(false) : null,
+              cursor: _pointerLive ? widget.cursor : MouseCursor.defer,
+              onEnter: _pointerLive ? (_) => _setHovered(true) : null,
+              onExit: _pointerLive ? (_) => _setHovered(false) : null,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _enabled ? () => widget.onPressed?.call() : null,
@@ -365,9 +398,10 @@ class _CloudyPressState extends State<CloudyPress> {
 /// Keeps a disabled [CloudyPress] under it a keyboard stop, the web's
 /// `aria-disabled` control: it takes and holds focus and shows its ring, and
 /// refuses Enter and Space with no callback. A `disabled` control on the web
-/// drops focus to the page, and a [CloudyPress] with no `onPressed` drops it
-/// the same way. Internal: the data table's select-all wears it, so focus
-/// resting there survives the page losing its last selectable row.
+/// drops focus to the page, and a [CloudyPress] with no `onPressed` and not
+/// busy drops it the same way. Internal: the data table's select-all wears
+/// it, so focus resting there survives the page losing its last selectable
+/// row.
 class CloudyFocusWhileDisabled extends InheritedWidget {
   /// Constructs the marker.
   // ignore: unnecessary_type_name_in_constructor
@@ -397,12 +431,12 @@ enum CloudyKeyVerdict {
   /// Runs [onFire] on [fire] and returns the focus result: only [pass]
   /// leaves the event to an ancestor. A press this keeps holds its key
   /// until the key's release: every repeat of it is swallowed wherever
-  /// focus sits by then, so a press that moves focus (the control turns
-  /// busy, leaves the tree, opens an alert) leaks none of its repeats to
-  /// the app. A null [onFire] fires nothing and still keeps the event: a
-  /// focused disabled control's refusal. A handler that acts on a key of
-  /// its own outside [cloudyActivationKey] (the palette's Enter, a select
-  /// opening on ArrowDown) holds it the same way, through
+  /// focus sits by then, so a press that turns the control busy or moves
+  /// focus (the control leaves the tree, opens an alert) leaks none of its
+  /// repeats to the app. A null [onFire] fires nothing and still keeps the
+  /// event: a focused busy or disabled control's refusal. A handler that
+  /// acts on a key of its own outside [cloudyActivationKey] (the palette's
+  /// Enter, a select opening on ArrowDown) holds it the same way, through
   /// `CloudyKeyVerdict.fire.apply` on the keydown.
   ///
   /// The hold stops the focus tree: every [Shortcuts], [Actions] and
@@ -420,7 +454,7 @@ enum CloudyKeyVerdict {
 }
 
 /// The one activation-key rule every control's key handler follows. A
-/// control that [takes] its keys (enabled, or a disabled one that holds
+/// control that [takes] its keys (enabled, busy, or a disabled one that holds
 /// focus) fires once on an Enter (the keypad's included) or Space press and
 /// swallows that press's repeats ([CloudyKeyVerdict.apply]), so a held key
 /// fires once and none of it reaches an ancestor shortcut; a browser repeats

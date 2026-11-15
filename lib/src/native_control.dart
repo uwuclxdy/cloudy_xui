@@ -359,8 +359,8 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
   @override
   bool get presses => true;
 
-  /// A loading button reads not enabled and takes no press, as the drawn one
-  /// does.
+  /// A loading button reads not enabled and takes no press; the drawn one
+  /// reads enabled with no tap action.
   @override
   SemanticsProperties semantics({
     required ValueChanged<Never>? onChanged,

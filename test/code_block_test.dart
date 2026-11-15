@@ -4,11 +4,14 @@
 // opacity fade on the tint clock, copies through the callback and swaps the
 // sprite's i-copy for its i-check on the check-pop keyframe. Its glyph rests
 // on text-3 and paints text with the surface-2 fill under keyboard focus
-// (`:focus-visible`), never under a touch focus.
+// (`:focus-visible`), never under a touch focus. Hidden, it stays a named
+// node a screen reader reaches, read right before its own block's code.
 import 'dart:math' as math;
+import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -740,4 +743,273 @@ void main() {
     expect(calls, 2);
     await tester.pump(const Duration(milliseconds: 1300));
   });
+
+  // The web's `opacity: 0` copy button stays in the accessibility tree, so a
+  // reader moving through a desktop page reaches it without hovering.
+  testWidgets('a reader reaches and activates the hidden copy', (tester) async {
+    final handle = tester.ensureSemantics();
+    var calls = 0;
+    await tester.pumpWidget(
+      _appFine(
+        CloudyCodeBlock(
+          code: _code,
+          onCopy: () {
+            calls++;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_copyOpacity(tester), 0, reason: 'hidden: no hover, no focus');
+    final copy = tester.semantics
+        .simulatedAccessibilityTraversal()
+        .where((n) => n.getSemanticsData().label == 'Copy code')
+        .toList();
+    expect(copy, hasLength(1));
+    expect(copy.single.getSemanticsData().flagsCollection.isButton, isTrue);
+    tester.binding.platformDispatcher.onSemanticsActionEvent!(
+      SemanticsActionEvent(
+        type: SemanticsAction.tap,
+        viewId: tester.view.viewId,
+        nodeId: copy.single.id,
+      ),
+    );
+    await tester.pump();
+    expect(calls, 1);
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pumpAndSettle();
+    handle.dispose();
+  });
+
+  // The web's DOM puts each block's `.code-copy` right before its own `pre`,
+  // so a reader meets every block's Copy code right before that block's code
+  // text, wherever the block sits: the block reads as one group, its head
+  // first, and never mixes into a sibling block or a list item.
+  final scenes = <String, (Widget Function(), List<String>)>{
+    'a lone block': (
+      () => Center(child: _block('alpha')),
+      ['Copy code', 'alpha'],
+    ),
+    'a lone block with a head': (
+      () => Center(child: _block('alpha', head: true)),
+      ['alpha.sh', 'bash', 'Copy code', 'alpha'],
+    ),
+    'two blocks in a column': (
+      () => _column([_block('alpha'), _block('beta')]),
+      ['Copy code', 'alpha', 'Copy code', 'beta'],
+    ),
+    'text, a block with a head, a block, text in a column': (
+      () => _column([
+        const Text('Intro'),
+        _block('alpha', head: true),
+        _block('beta'),
+        const Text('Outro'),
+      ]),
+      [
+        'Intro',
+        'alpha.sh',
+        'bash',
+        'Copy code',
+        'alpha',
+        'Copy code',
+        'beta',
+        'Outro',
+      ],
+    ),
+    'two blocks with heads in a column': (
+      () => _column([_block('alpha', head: true), _block('beta', head: true)]),
+      _twoWithHeads,
+    ),
+    'two blocks side by side in a row': (
+      () => _sideBySide(_block('alpha'), _block('beta')),
+      ['Copy code', 'alpha', 'Copy code', 'beta'],
+    ),
+    'two blocks with heads side by side in a row': (
+      () =>
+          _sideBySide(_block('alpha', head: true), _block('beta', head: true)),
+      _twoWithHeads,
+    ),
+    'one block in a list view': (
+      () => ListView(children: [_block('alpha')]),
+      ['Copy code', 'alpha'],
+    ),
+    'one block with a head in a list view': (
+      () => ListView(children: [_block('alpha', head: true)]),
+      ['alpha.sh', 'bash', 'Copy code', 'alpha'],
+    ),
+    'three blocks in a list view': (
+      () => ListView(
+        children: [_block('alpha'), _block('beta'), _block('gamma')],
+      ),
+      ['Copy code', 'alpha', 'Copy code', 'beta', 'Copy code', 'gamma'],
+    ),
+    'a list item holding a title over a block': (
+      () => ListView(
+        children: [
+          _column([const Text('Step 1'), _block('alpha')]),
+        ],
+      ),
+      ['Step 1', 'Copy code', 'alpha'],
+    ),
+    'a block in a scroll view': (
+      () => SingleChildScrollView(child: _column([_block('alpha')])),
+      ['Copy code', 'alpha'],
+    ),
+    'a block beside a sibling that carries a sort key': (
+      () => _column([
+        Semantics(
+          container: true,
+          sortKey: const OrdinalSortKey(0),
+          child: const Text('Keyed'),
+        ),
+        _block('alpha'),
+      ]),
+      ['Keyed', 'Copy code', 'alpha'],
+    ),
+    'blocks the app orders by sort keys': (
+      () => _column([
+        Semantics(
+          container: true,
+          sortKey: const OrdinalSortKey(2),
+          child: _block('alpha'),
+        ),
+        Semantics(
+          container: true,
+          sortKey: const OrdinalSortKey(1),
+          child: _block('beta'),
+        ),
+      ]),
+      ['Copy code', 'beta', 'Copy code', 'alpha'],
+    ),
+    'two blocks in a right-to-left column': (
+      () => Directionality(
+        textDirection: TextDirection.rtl,
+        child: _column([_block('alpha'), _block('beta')]),
+      ),
+      ['Copy code', 'alpha', 'Copy code', 'beta'],
+    ),
+  };
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    for (final MapEntry(key: name, value: (build, order)) in scenes.entries) {
+      testWidgets('a reader meets Copy code right before its own code: $name, '
+          '${platform.name}', (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(_page(platform, build()));
+        await tester.pumpAndSettle();
+        expect(_readingOrder(tester), order);
+        handle.dispose();
+      });
+    }
+  }
+
+  // A desktop reader's cursor landing on the hidden copy reveals it, as
+  // keyboard focus does: the engine reports reader focus as
+  // didGainAccessibilityFocus, and the copy hides again when it moves on.
+  testWidgets('a reader focusing the hidden copy reveals it, and the reader '
+      'focus leaving hides it again', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _appFine(CloudyCodeBlock(code: _code, onCopy: () {})),
+    );
+    await tester.pumpAndSettle();
+    expect(_copyOpacity(tester), 0, reason: 'hidden: no hover, no focus');
+    final copy = tester.semantics
+        .simulatedAccessibilityTraversal()
+        .where((n) => n.getSemanticsData().label == 'Copy code')
+        .toList();
+    expect(copy, hasLength(1));
+
+    tester.binding.platformDispatcher.onSemanticsActionEvent!(
+      SemanticsActionEvent(
+        type: SemanticsAction.didGainAccessibilityFocus,
+        viewId: tester.view.viewId,
+        nodeId: copy.single.id,
+      ),
+    );
+    await tester.pump();
+    expect(_copyOpacity(tester), 0, reason: 'the fade starts at hidden');
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = _copyOpacity(tester);
+    expect(mid, isNot(0), reason: 'the reveal runs while the reader is on it');
+    expect(mid, isNot(1), reason: 'still mid-fade');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(_copyOpacity(tester), 1, reason: 'revealed: the reader is on it');
+
+    // The reader's cursor moves on: the copy fades back out.
+    tester.binding.platformDispatcher.onSemanticsActionEvent!(
+      SemanticsActionEvent(
+        type: SemanticsAction.didLoseAccessibilityFocus,
+        viewId: tester.view.viewId,
+        nodeId: copy.single.id,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_copyOpacity(tester), isNot(1), reason: 'the hide runs');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(_copyOpacity(tester), 0, reason: 'hidden again');
+    handle.dispose();
+  });
 }
+
+/// The copy button's fade this frame.
+double _copyOpacity(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('cloudyCodeCopy')),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    )
+    .opacity
+    .value;
+
+/// A block with a copy button whose code reads [code]; a head names the
+/// file after it.
+CloudyCodeBlock _block(String code, {bool head = false}) => CloudyCodeBlock(
+  code: code,
+  fileName: head ? '$code.sh' : null,
+  language: head ? 'bash' : null,
+  onCopy: () {},
+);
+
+const _twoWithHeads = [
+  'alpha.sh',
+  'bash',
+  'Copy code',
+  'alpha',
+  'beta.sh',
+  'bash',
+  'Copy code',
+  'beta',
+];
+
+Widget _column(List<Widget> children) => Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  spacing: 12,
+  children: children,
+);
+
+Widget _sideBySide(Widget start, Widget end) => Row(
+  spacing: 12,
+  children: [
+    Expanded(child: start),
+    Expanded(child: end),
+  ],
+);
+
+Widget _page(TargetPlatform platform, Widget child) => MaterialApp(
+  theme: buildCloudyTheme().copyWith(platform: platform),
+  home: Scaffold(
+    body: Padding(padding: const EdgeInsets.all(16), child: child),
+  ),
+);
+
+/// The non-empty labels a screen reader meets, in its traversal order.
+List<String> _readingOrder(WidgetTester tester) => tester.semantics
+    .simulatedAccessibilityTraversal()
+    .map((n) => n.getSemanticsData().label)
+    .where((label) => label.isNotEmpty)
+    .toList();

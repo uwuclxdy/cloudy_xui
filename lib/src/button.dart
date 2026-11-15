@@ -333,7 +333,17 @@ class CloudyButton extends StatefulWidget {
   final String? semanticLabel;
 
   /// Whether the busy cue replaces the label. Keeps the button's width and its
-  /// enabled look; presses do nothing while loading.
+  /// enabled look. A busy drawn button keeps keyboard focus and its focus
+  /// ring and runs nothing on a tap, a click, Enter, Space or a screen
+  /// reader's tap, so a button the app turns busy from its own [onPressed]
+  /// holds the user's place and Tab goes on to the control after it; it
+  /// reads to a screen reader as an enabled button with no tap action. Under
+  /// a mouse it keeps the click cursor and its hover grow and tint follow
+  /// the pointer. A press already held when it turns busy keeps its squash
+  /// until release, which runs nothing; a new press never squashes. The
+  /// web's `.btn-loading` still matches `.btn:not(:disabled):hover` and
+  /// `:active`. On iOS 26+ Apple's button reads not enabled and gives up
+  /// focus while loading.
   final bool loading;
 
   /// The focus node the button wires keyboard activation onto. One is created
@@ -466,11 +476,11 @@ class _CloudyButtonState extends State<CloudyButton> {
     final brightness = Theme.of(context).brightness;
     final height = _height(context);
     final isDisabled = widget.onPressed == null && !widget.loading;
-    final isEnabled = widget.onPressed != null && !widget.loading;
     return CloudyPress(
-      onPressed: isEnabled ? widget.onPressed : null,
+      onPressed: widget.onPressed,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
+      busy: widget.loading,
       semanticLabel: widget.semanticLabel ?? widget.label ?? '',
       builder:
           (context, {required hovered, required pressed, required focused}) {

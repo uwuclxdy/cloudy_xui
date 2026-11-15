@@ -451,4 +451,47 @@ void main() {
       semantics.dispose();
     }, variant: _both);
   }
+
+  // A busy button's ring never settles, so these mount on fixed frames.
+  Future<Object?> thrownBusy(WidgetTester tester, Widget child) async {
+    GlassNative(tester)
+      ..support = Map.of(_measured)
+      ..install();
+    await tester.pumpWidget(_app(child));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    return tester.takeException();
+  }
+
+  testWidgets('a tooltip around a busy button alone is not refused', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    expect(
+      await thrownBusy(
+        tester,
+        CloudyButton(label: 'Go', loading: true, onPressed: () {}),
+      ),
+      isNull,
+    );
+    semantics.dispose();
+  }, variant: _both);
+
+  testWidgets('a tooltip around a busy and a disabled button counts 2 '
+      'controls', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final thrown = await thrownBusy(
+      tester,
+      _row([
+        CloudyButton(label: 'Go', loading: true, onPressed: () {}),
+        const CloudyButton(label: 'Stop', onPressed: null),
+      ]),
+    );
+    expect(thrown, _refusal);
+    expect(
+      (thrown! as FlutterError).message,
+      contains('Its child holds 2 controls,'),
+    );
+    semantics.dispose();
+  }, variant: _both);
 }

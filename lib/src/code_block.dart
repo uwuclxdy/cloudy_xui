@@ -2,9 +2,11 @@
 // the copy affordance). A label strip (file name, language pinned right) over
 // a pre on the well, with a bare 24px copy button floating at the code's
 // top-right corner. The pre wears the scroll-edge fade. The button is hidden
-// until the block is hovered or focused (always visible on touch), copies
-// through the onCopy callback, swaps the sprite's copy glyph for its check,
-// which pops in and holds 1200ms, and is keyboard-operable.
+// until the block is hovered or keyboard or screen-reader focus reaches it
+// (always visible on touch), reads to a screen reader right before the code
+// even while hidden, copies through the onCopy callback, swaps the sprite's
+// copy glyph for its check, which pops in and holds 1200ms, and is
+// keyboard-operable.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/code_head.dart';
@@ -17,12 +19,14 @@ import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
 /// One widget for the code block. The copy affordance stays hidden until the
-/// block is hovered or keyboard focus reaches it (always visible on a touch
-/// platform), and [onCopy] is the consumer's clipboard hook: the block only
-/// owns the check swap.
+/// block is hovered or keyboard or screen-reader focus reaches it (always
+/// visible on a touch platform); hidden, a screen reader still reaches it,
+/// right before the block's code. [onCopy] is the consumer's clipboard hook:
+/// the block only owns the check swap.
 ///
 /// ```dart
 /// CloudyCodeBlock(
@@ -63,6 +67,10 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   bool _hovered = false;
   bool _copyHovered = false;
   bool _copied = false;
+
+  // A desktop reader's cursor on the hidden copy reveals it, as keyboard
+  // focus does: the engine reports reader focus as didGainAccessibilityFocus.
+  bool _readerFocused = false;
   Timer? _hold;
   late final FocusNode _copyFocus = FocusNode();
 
@@ -105,6 +113,10 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     if (_copyHovered != value) setState(() => _copyHovered = value);
   }
 
+  void _setReaderFocused(bool value) {
+    if (_readerFocused != value) setState(() => _readerFocused = value);
+  }
+
   // ui.js `initCodeCopy` holds the check 1200ms and announces "Copied" for the
   // hold; the block mirrors that instead of a bare 180ms swap. A copy inside
   // the hold restarts it, as its `clearTimeout` does.
@@ -127,72 +139,95 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
   // Everything the opaque ground holds mixes its tints onto that ground.
   Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    return MouseRegion(
-      onEnter: (_) => _setHovered(true),
-      onExit: (_) => _setHovered(false),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_hasHead)
-            CloudyCodeHead(
-              fileName: widget.fileName,
-              language: widget.language,
-            ),
-          Stack(
-            children: [
-              // `pre` wears the scroll-edge fade; the head and the copy button
-              // stay outside the mask.
-              CloudyScrollFade(
-                axis: Axis.horizontal,
-                child: Container(
-                  key: const ValueKey('cloudyCodePre'),
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: p.well,
-                    border: Border.all(color: p.lineSoft),
-                    borderRadius: _hasHead
-                        ? const BorderRadius.vertical(
-                            bottom: Radius.circular(CloudyRadii.r1),
-                          )
-                        : BorderRadius.circular(CloudyRadii.r1),
-                  ),
-                  // `pre` is its own scroller: the padding scrolls with the
-                  // code, so the text runs up to the border and fades there.
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: CloudySpace.s4,
-                      vertical: CloudySpace.s3,
-                    ),
-                    child: SelectionArea(
-                      child: Text(
-                        widget.code,
-                        style: CloudyType.data.copyWith(
-                          height: 1.5,
-                          color: p.text2,
+    // A reader reads the block as one group, head first and then the copy
+    // right before the code, as the web's DOM puts `.code-copy` before the
+    // `pre`. The default traversal sorts the copy after the code (they share
+    // a band and the copy sits right), so the copy and the code carry sort
+    // keys. Sort keys order only siblings, and a key on a node that is no
+    // boundary lands on the nearest ancestor's node (an app's list item), so
+    // the block, the copy-and-code pair and the code are each their own
+    // node: no key leaves the block, no sibling block's keys join its group.
+    return Semantics(
+      container: true,
+      child: MouseRegion(
+        onEnter: (_) => _setHovered(true),
+        onExit: (_) => _setHovered(false),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_hasHead)
+              CloudyCodeHead(
+                fileName: widget.fileName,
+                language: widget.language,
+              ),
+            Semantics(
+              container: true,
+              child: Stack(
+                children: [
+                  // `pre` wears the scroll-edge fade; the head and the copy
+                  // button stay outside the mask.
+                  Semantics(
+                    container: true,
+                    sortKey: const OrdinalSortKey(1),
+                    child: CloudyScrollFade(
+                      axis: Axis.horizontal,
+                      child: Container(
+                        key: const ValueKey('cloudyCodePre'),
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: p.well,
+                          border: Border.all(color: p.lineSoft),
+                          borderRadius: _hasHead
+                              ? const BorderRadius.vertical(
+                                  bottom: Radius.circular(CloudyRadii.r1),
+                                )
+                              : BorderRadius.circular(CloudyRadii.r1),
+                        ),
+                        // `pre` is its own scroller: the padding scrolls with
+                        // the code, so the text runs up to the border and
+                        // fades there.
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: CloudySpace.s4,
+                            vertical: CloudySpace.s3,
+                          ),
+                          child: SelectionArea(
+                            child: Text(
+                              widget.code,
+                              style: CloudyType.data.copyWith(
+                                height: 1.5,
+                                color: p.text2,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  if (widget.onCopy != null)
+                    Positioned(
+                      top: CloudySpace.s2,
+                      right: CloudySpace.s2,
+                      child: CloudyHitArea(child: _copyButton(p)),
+                    ),
+                ],
               ),
-              if (widget.onCopy != null)
-                Positioned(
-                  top: CloudySpace.s2,
-                  right: CloudySpace.s2,
-                  child: CloudyHitArea(child: _copyButton(p)),
-                ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _copyButton(CloudyPalette p) {
     final visible =
-        _hovered || _copied || _copyFocus.hasFocus || _coarse(context);
+        _hovered ||
+        _copied ||
+        _copyFocus.hasFocus ||
+        _readerFocused ||
+        _coarse(context);
     // The web's `.code-copy:focus-visible` paints the text colour and the
     // surface-2 80% fill, the same costume as its `:hover`.
     final copyFocused =
@@ -213,11 +248,14 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
     // `.code-copy`'s `transition: opacity var(--dur-tint) var(--ease)`: the
     // button fades in on hover and keyboard focus and back out, never in one
     // frame, and the kept fade runs its whole length under the OS
-    // remove-animations flag.
+    // remove-animations flag. Hidden, it stays a named node a screen reader
+    // reaches, as the web's `opacity: 0` button stays in the accessibility
+    // tree.
     return AnimatedOpacityPreserved(
       opacity: visible ? 1 : 0,
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
+      alwaysIncludeSemantics: true,
       child: Focus(
         focusNode: _copyFocus,
         onKeyEvent: _onCopyKey,
@@ -225,6 +263,9 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
           button: true,
           label: _copied ? 'Copied' : 'Copy code',
           onTap: widget.onCopy == null ? null : _copy,
+          sortKey: const OrdinalSortKey(0),
+          onDidGainAccessibilityFocus: () => _setReaderFocused(true),
+          onDidLoseAccessibilityFocus: () => _setReaderFocused(false),
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             onEnter: (_) => _setCopyHovered(true),

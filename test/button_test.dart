@@ -1,18 +1,22 @@
 // CloudyButton behaviour pins: semantics, the coarse tap floor, the jelly
 // press transform, reduced motion, disabled, keyboard activation, the label
-// family, and the busy fade (the label and the ring on one shared clock, the
-// ring out of the layout).
+// family, the busy fade (the label and the ring on one shared clock, the
+// ring out of the layout), and the busy button keeping focus and its ring,
+// its click cursor, its hover grow and tint and a press already held, while
+// it refuses every new press.
 import 'dart:math' as math;
-import 'dart:ui' show Tristate;
+import 'dart:ui' show SemanticsAction, SemanticsActionEvent, Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/focus_probe.dart';
+import 'helpers/haptics.dart';
 import 'helpers/hit_ring.dart';
 import 'helpers/os_flags.dart';
 
@@ -97,6 +101,40 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
 
 Matrix4 _transform(WidgetTester tester) {
   return tester.widget<Transform>(find.byType(Transform)).transform;
+}
+
+/// The fill the button frame's decoration tween holds this frame.
+Color? _frameFill(WidgetTester tester) {
+  final decoration = tester
+      .widget<Container>(find.byKey(const ValueKey('cloudyButtonBody')))
+      .decoration!;
+  return (decoration as BoxDecoration).color;
+}
+
+/// The transform the press container holds this frame: the hover grow, the
+/// press squash and the rest all read off its matrix.
+Matrix4 _buttonTransform(WidgetTester tester, String label) => tester
+    .widget<Transform>(
+      find
+          .descendant(
+            of: find.widgetWithText(CloudyButton, label),
+            matching: find.byType(Transform),
+          )
+          .first,
+    )
+    .transform;
+
+/// Expects [label]'s button to wear [x] across and [y] down this frame.
+void _expectScale(
+  WidgetTester tester,
+  String label,
+  double x,
+  double y,
+  String reason,
+) {
+  final matrix = _buttonTransform(tester, label);
+  expect(matrix.storage[0], closeTo(x, 0.001), reason: '$reason, across');
+  expect(matrix.storage[5], closeTo(y, 0.001), reason: '$reason, down');
 }
 
 void main() {
@@ -1051,7 +1089,7 @@ void main() {
     });
   }
 
-  // The busy swap changes no semantics and takes no press.
+  // The busy swap keeps the role and the label and takes no press.
   testWidgets('a busy button keeps its semantics and takes no press', (
     tester,
   ) async {
@@ -1078,4 +1116,549 @@ void main() {
     expect(calls, 0);
     handle.dispose();
   });
+
+  // A busy button keeps focus and its ring, as the web's `.btn-loading`
+  // `<button>` with no `disabled` does: a keyboard user keeps their place
+  // while the app works, and Tab goes on to the control after it.
+  for (final (how, activate) in <(String, Future<void> Function(WidgetTester))>[
+    ('Enter', (t) => t.sendKeyEvent(LogicalKeyboardKey.enter)),
+    ('Space', (t) => t.sendKeyEvent(LogicalKeyboardKey.space)),
+    (
+      'click',
+      (t) => t.tap(
+        find.widgetWithText(CloudyButton, 'Save'),
+        kind: PointerDeviceKind.mouse,
+      ),
+    ),
+  ]) {
+    testWidgets('a button its own $how turns busy keeps focus and its ring, '
+        'and Tab moves on from it', (tester) async {
+      _drawnOnIos();
+      final row = _BusyRow();
+      await tester.pumpWidget(_app(row.build()));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(row.save.hasPrimaryFocus, isTrue, reason: 'Tab reaches Save');
+
+      await activate(tester);
+      await tester.pump();
+      expect(row.presses, 1);
+      expect(row.busy.value, isTrue);
+      // Across the busy fade and past it, frame by frame.
+      for (var frame = 0; frame < 12; frame++) {
+        expect(
+          row.save.hasPrimaryFocus,
+          isTrue,
+          reason: 'focus at frame $frame',
+        );
+        expect(_ringOf(tester, 'Save'), _paintsRing, reason: 'frame $frame');
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(row.after.hasPrimaryFocus, isTrue, reason: 'Tab goes on');
+      await _shiftTab(tester);
+      expect(row.save.hasPrimaryFocus, isTrue, reason: 'busy is a stop');
+      await _shiftTab(tester);
+      expect(row.before.hasPrimaryFocus, isTrue, reason: 'Shift+Tab goes back');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(row.save.hasPrimaryFocus, isTrue);
+      row.busy.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(row.save.hasPrimaryFocus, isTrue, reason: 'live again in place');
+      expect(_ringOf(tester, 'Save'), _paintsRing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(row.presses, 2, reason: 'the live button fires again');
+      row.busy.value = false;
+      await tester.pump(const Duration(milliseconds: 200));
+    }, variant: _drawnPlatforms);
+  }
+
+  testWidgets('a focused busy button runs nothing on a tap, a click, Enter, '
+      'Space or a reader tap, and plays no squash or haptic', (tester) async {
+    _drawnOnIos();
+    final haptics = recordHaptics(tester);
+    final handle = tester.ensureSemantics();
+    final save = FocusNode();
+    addTearDown(save.dispose);
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    var presses = 0;
+    var shortcuts = 0;
+    await tester.pumpWidget(
+      CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter): () => shortcuts++,
+          const SingleActivator(LogicalKeyboardKey.space): () => shortcuts++,
+        },
+        child: _app(
+          CloudyButton(
+            label: 'Save',
+            focusNode: save,
+            autofocus: true,
+            loading: true,
+            onPressed: () => presses++,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(save.hasPrimaryFocus, isTrue);
+
+    final button = find.byType(CloudyButton);
+    await tester.tap(button);
+    await tester.tap(button, kind: PointerDeviceKind.mouse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    tester.binding.platformDispatcher.onSemanticsActionEvent!(
+      SemanticsActionEvent(
+        type: SemanticsAction.tap,
+        viewId: tester.view.viewId,
+        nodeId: tester.getSemantics(button).id,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(presses, 0);
+    expect(shortcuts, 0, reason: "the refused keys stay the button's");
+    expect(haptics, isEmpty);
+    expect(save.hasPrimaryFocus, isTrue, reason: 'a refused press keeps it');
+
+    // The mouse click's hover grow settles before the press leg: a press on a
+    // busy button may not squash it off the grow.
+    await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+    final press = await tester.startGesture(tester.getCenter(button));
+    for (var frame = 0; frame < 4; frame++) {
+      _expectScale(
+        tester,
+        'Save',
+        CloudyMotion.hoverScale,
+        CloudyMotion.hoverScale,
+        'no squash at frame $frame',
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(presses, 0);
+    expect(haptics, isEmpty, reason: 'the held press plays none either');
+    handle.dispose();
+  }, variant: _drawnPlatforms);
+
+  testWidgets('a busy button reads an enabled, focusable button with no tap '
+      'action', (tester) async {
+    _drawnOnIos();
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(CloudyButton(label: 'Save', loading: true, onPressed: () {})),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      tester.getSemantics(find.byType(CloudyButton)),
+      isSemantics(
+        isButton: true,
+        label: 'Save',
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasTapAction: false,
+      ),
+    );
+    handle.dispose();
+  }, variant: _drawnPlatforms);
+
+  // The pointer stays live over a busy control: the web's `.btn-loading`
+  // keeps `cursor: pointer` and its `:hover` follows the mouse, only a new
+  // press dies. The secondary variant pins it on plain tokens: its rest fill
+  // is transparent, its hover fill surface2.
+  testWidgets('a busy button keeps hearing the pointer: a mouse that enters '
+      'while busy raises the hover tint', (tester) async {
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        const CloudyButton(
+          label: 'Deploy',
+          variant: CloudyButtonVariant.secondary,
+          onPressed: _noop,
+          loading: true,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      _frameFill(tester),
+      Colors.transparent,
+      reason: 'busy rests untinted',
+    );
+
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(body));
+    // The tint's clock: the enter frame holds rest, the fade runs, it lands.
+    await tester.pump();
+    expect(
+      _frameFill(tester),
+      Colors.transparent,
+      reason: 'the clock starts at rest',
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = _frameFill(tester);
+    expect(mid, isNot(Colors.transparent), reason: 'the tint runs while busy');
+    expect(mid, isNot(cloudyMocha.surface2), reason: 'still mid-fade');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      _frameFill(tester),
+      cloudyMocha.surface2,
+      reason: 'the hover tint lands while busy',
+    );
+  });
+
+  testWidgets('a busy button keeps hearing the pointer: a mouse that leaves '
+      'while busy runs the tint back to rest, and busy ending leaves none of '
+      'it behind', (tester) async {
+    Widget b({required bool loading}) => _appPlatform(
+      TargetPlatform.macOS,
+      CloudyButton(
+        label: 'Deploy',
+        variant: CloudyButtonVariant.secondary,
+        onPressed: _noop,
+        loading: loading,
+      ),
+    );
+    await tester.pumpWidget(b(loading: false));
+    await tester.pumpAndSettle();
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(body));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(_frameFill(tester), cloudyMocha.surface2, reason: 'hovered at rest');
+
+    // Busy under the pointer: the hover holds.
+    await tester.pumpWidget(b(loading: true));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      _frameFill(tester),
+      cloudyMocha.surface2,
+      reason: 'the hover holds while busy',
+    );
+
+    // The pointer leaves while busy: the tint's clock runs back to rest.
+    await gesture.moveTo(Offset.zero);
+    await tester.pump();
+    expect(
+      _frameFill(tester),
+      cloudyMocha.surface2,
+      reason: 'the clock starts on the hover',
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = _frameFill(tester);
+    expect(
+      mid,
+      isNot(cloudyMocha.surface2),
+      reason: 'the tint leaves while busy',
+    );
+    expect(mid, isNot(Colors.transparent), reason: 'the clock runs, no jump');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      _frameFill(tester),
+      Colors.transparent,
+      reason: 'back to rest while busy',
+    );
+
+    // Busy ends with the pointer gone: no hover tint behind.
+    await tester.pumpWidget(b(loading: false));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      _frameFill(tester),
+      Colors.transparent,
+      reason: 'no hover tint behind',
+    );
+  });
+
+  // The hover grow follows the pointer while busy, as the web's
+  // `.btn-loading` still matches `.btn:not(:disabled):hover`: the app turning
+  // a hovered button busy shrinks nothing, frame by frame, and busy ending
+  // under the pointer grows nothing.
+  testWidgets('a hovered button the app turns busy keeps the hover grow under '
+      'the pointer, with no shrink dip on the flip', (tester) async {
+    Widget b({required bool loading}) => _appPlatform(
+      TargetPlatform.macOS,
+      CloudyButton(
+        label: 'Deploy',
+        variant: CloudyButtonVariant.secondary,
+        loading: loading,
+        onPressed: _noop,
+      ),
+    );
+    await tester.pumpWidget(b(loading: false));
+    await tester.pumpAndSettle();
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(body));
+    await tester.pump();
+    await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+    const grow = CloudyMotion.hoverScale;
+    _expectScale(tester, 'Deploy', grow, grow, 'hovered at rest');
+    expect(
+      _frameFill(tester),
+      cloudyMocha.surface2,
+      reason: 'hover tint at rest',
+    );
+
+    // The app flips busy under the pointer: the grow and the tint hold, frame
+    // by frame across the flip.
+    await tester.pumpWidget(b(loading: true));
+    for (var frame = 0; frame < 8; frame++) {
+      _expectScale(tester, 'Deploy', grow, grow, 'grow at frame $frame');
+      expect(
+        _frameFill(tester),
+        cloudyMocha.surface2,
+        reason: 'tint at frame $frame',
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    // Busy ends with the pointer still there: the grow holds.
+    await tester.pumpWidget(b(loading: false));
+    for (var frame = 0; frame < 4; frame++) {
+      _expectScale(tester, 'Deploy', grow, grow, 'grow back at frame $frame');
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  });
+
+  testWidgets('a button its own click turns busy keeps the hover grow under '
+      'the pointer, with no shrink to rest', (tester) async {
+    final busy = ValueNotifier(false);
+    addTearDown(busy.dispose);
+    await tester.pumpWidget(
+      _appPlatform(
+        TargetPlatform.macOS,
+        ValueListenableBuilder<bool>(
+          valueListenable: busy,
+          builder: (context, loading, _) => CloudyButton(
+            label: 'Deploy',
+            variant: CloudyButtonVariant.secondary,
+            loading: loading,
+            onPressed: () => busy.value = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final body = find.byKey(const ValueKey('cloudyButtonBody'));
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(body));
+    await tester.pump();
+    await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+    const grow = CloudyMotion.hoverScale;
+    _expectScale(tester, 'Deploy', grow, grow, 'hovered at rest');
+
+    // The user's click: the press squashes live, the release fires the app's
+    // flip. Past the release spring the grow is back and holds while busy.
+    await gesture.down(tester.getCenter(body));
+    await tester.pump(const Duration(milliseconds: 60));
+    await gesture.up();
+    await tester.pump();
+    expect(busy.value, isTrue, reason: 'the click turned it busy');
+    await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+    _expectScale(tester, 'Deploy', grow, grow, 'the grow returns');
+    expect(
+      _frameFill(tester),
+      cloudyMocha.surface2,
+      reason: 'the tint holds while busy',
+    );
+
+    // Busy ends under the pointer: the grow holds, nothing dips.
+    busy.value = false;
+    await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+    _expectScale(tester, 'Deploy', grow, grow, 'the grow holds when busy ends');
+  });
+
+  // A press already held when the app turns the button busy keeps its squash
+  // until release, as the web's `.btn:not(:disabled):active` still matches a
+  // `.btn-loading` button; the release fires nothing, and a new press on the
+  // busy button never squashes.
+  const held = <(PointerDeviceKind, TargetPlatform, double)>[
+    (PointerDeviceKind.mouse, TargetPlatform.macOS, CloudyMotion.hoverScale),
+    (PointerDeviceKind.touch, TargetPlatform.android, 1),
+  ];
+  for (final (kind, platform, released) in held) {
+    testWidgets('a ${kind.name} press held when the app turns the button busy '
+        'keeps its squash until release and fires nothing', (tester) async {
+      var presses = 0;
+      Widget b({required bool loading}) => _appPlatform(
+        platform,
+        CloudyButton(
+          label: 'Deploy',
+          variant: CloudyButtonVariant.secondary,
+          loading: loading,
+          onPressed: () => presses++,
+        ),
+      );
+      await tester.pumpWidget(b(loading: false));
+      await tester.pumpAndSettle();
+      final center = tester.getCenter(find.byType(CloudyButton));
+      final gesture = await tester.createGesture(kind: kind, pointer: 1);
+      if (kind == PointerDeviceKind.mouse) {
+        await gesture.addPointer(location: center);
+        addTearDown(gesture.removePointer);
+      }
+      await gesture.down(center);
+      await tester.pump();
+      await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+      const squashX = CloudyMotion.pressScaleX;
+      const squashY = CloudyMotion.pressScaleY;
+      _expectScale(tester, 'Deploy', squashX, squashY, 'held live');
+
+      // The app flips busy under the held press: the squash holds, frame by
+      // frame across the flip.
+      await tester.pumpWidget(b(loading: true));
+      for (var frame = 0; frame < 8; frame++) {
+        _expectScale(
+          tester,
+          'Deploy',
+          squashX,
+          squashY,
+          'squash at frame $frame',
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      // The release springs off the squash and runs nothing.
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(CloudyMotion.press + const Duration(milliseconds: 100));
+      _expectScale(tester, 'Deploy', released, released, 'released');
+      expect(presses, 0, reason: 'a release on a busy button runs nothing');
+
+      // A new press on the busy button never squashes.
+      await gesture.down(center);
+      for (var frame = 0; frame < 4; frame++) {
+        _expectScale(
+          tester,
+          'Deploy',
+          released,
+          released,
+          'no new squash at frame $frame',
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(presses, 0);
+    });
+  }
+}
+
+/// Every platform the button draws itself on: iOS takes the drawn path with
+/// no Liquid Glass.
+const _drawnPlatforms = TargetPlatformVariant({
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+  TargetPlatform.macOS,
+  TargetPlatform.windows,
+  TargetPlatform.linux,
+});
+
+/// Answers the glass probe with no Liquid Glass, so iOS draws the button.
+void _drawnOnIos() {
+  CloudyGlassSupport.debugOverride(available: false);
+  addTearDown(CloudyGlassSupport.debugReset);
+}
+
+Future<void> _shiftTab(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+}
+
+/// The focus ring painter around [label]'s button body.
+RenderObject _ringOf(WidgetTester tester, String label) => tester.renderObject(
+  find
+      .ancestor(
+        of: find.descendant(
+          of: find.widgetWithText(CloudyButton, label),
+          matching: find.byKey(const ValueKey('cloudyButtonBody')),
+        ),
+        matching: find.byType(CustomPaint),
+      )
+      .first,
+);
+
+/// The keyline, then the accent ring.
+final PaintPattern _paintsRing = paints
+  ..drrect(color: cloudyMocha.bg)
+  ..drrect(color: cloudyMocha.accent);
+
+/// Before, Save and After in a row; Save's own press turns it busy. The
+/// test's tear-down disposes its nodes and its notifier.
+class _BusyRow {
+  /// Constructs the row.
+  // ignore: unnecessary_type_name_in_constructor
+  _BusyRow() {
+    addTearDown(before.dispose);
+    addTearDown(save.dispose);
+    addTearDown(after.dispose);
+    addTearDown(busy.dispose);
+  }
+
+  final FocusNode before = FocusNode();
+  final FocusNode save = FocusNode();
+  final FocusNode after = FocusNode();
+  final ValueNotifier<bool> busy = ValueNotifier(false);
+  int presses = 0;
+
+  Widget build() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      CloudyButton(label: 'Before', focusNode: before, onPressed: _noop),
+      ValueListenableBuilder<bool>(
+        valueListenable: busy,
+        builder: (context, loading, _) => CloudyButton(
+          label: 'Save',
+          focusNode: save,
+          loading: loading,
+          onPressed: () {
+            presses++;
+            busy.value = true;
+          },
+        ),
+      ),
+      CloudyButton(label: 'After', focusNode: after, onPressed: _noop),
+    ],
+  );
 }

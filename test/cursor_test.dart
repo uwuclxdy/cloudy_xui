@@ -1,5 +1,5 @@
-// The mouse cursor each family resolves under a mouse at its centre, enabled
-// and disabled, against the web rule it ports (components.css):
+// The mouse cursor each family resolves under a mouse at its centre, enabled,
+// busy and disabled, against the web rule it ports (components.css):
 //   clickable: `cursor: pointer` on .btn, .close, .toggle, .checkbox-label /
 //   .radio-label, .tab-box, .tab, .breadcrumb-item, .setting-row with an
 //   enabled toggle, .select-trigger, .legend-toggle, .nav-item,
@@ -7,6 +7,8 @@
 //   .card-interactive, a table row holding an enabled select box (the port
 //   keys the swatch, the card and the row off their tap callback: a static
 //   one defers);
+//   a busy `.btn-loading` (a `<button>` with no `disabled`) keeps the
+//   pointer, so a busy button resolves the click hand like an enabled one;
 //   `cursor: default` on `.pagination .btn[aria-current="page"]` and
 //   `.breadcrumb-item.current`;
 //   disabled: `cursor: not-allowed; pointer-events: none` on .btn:disabled,
@@ -81,6 +83,12 @@ void main() {
       const CloudyButton(label: 'Save', onPressed: null),
       find.byType(CloudyButton),
       _beneath,
+    ),
+    (
+      'button busy',
+      CloudyButton(label: 'Save', onPressed: () {}, loading: true),
+      find.byType(CloudyButton),
+      click,
     ),
     (
       'close (a removable tag)',

@@ -283,10 +283,12 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   }
 
-  // A press that moves focus away from its control (the button turns busy,
-  // leaves the tree, or opens an alert) keeps that key's remaining repeats:
-  // none reaches an app shortcut bound above the whole app. The next press
-  // of the key, once it is up, is the app's again.
+  // A press that turns its button busy, or moves focus away from it (the
+  // button leaves the tree, or opens an alert), keeps that key's remaining
+  // repeats: none reaches an app shortcut bound above the whole app. The
+  // busy button keeps focus and refuses its own key, so the hold swallows
+  // the repeats there; where focus left, the next press of the key, once it
+  // is up, is the app's again.
   for (final (label, key) in _keys) {
     for (final (how, act) in <(String, _FocusMove)>[
       ('turns busy', _FocusMove.busy),
@@ -445,7 +447,7 @@ void main() {
 
 enum _FocusMove { busy, leave, alert }
 
-/// A button whose press moves focus off it, as [act] names.
+/// A button whose press turns it busy or moves focus off it, as [act] names.
 class _MovingButton extends StatefulWidget {
   /// Constructs the button.
   // ignore: unnecessary_type_name_in_constructor
