@@ -1,6 +1,8 @@
 // CloudyTopBar pins. The data API (cloudy's ruling, 2026-10-11): an item
 // with an icon shows the icon and is named by its label, one without shows
-// its label, a null onPressed disables it, a null onBack shows no back.
+// its label, a null onPressed disables it. onBack draws `< Back` at the
+// bar's start on macOS, Windows and Linux only: Android and iOS draw no
+// top-bar back, Apple's bar included.
 // Package-drawn (every platform but iOS 26+): the web's slab,
 // `.mobile-topbar` at 768px and under (16px padding) and `.navbar` over it
 // (32px), surface-1 with a line-soft bottom hairline, the title centred in
@@ -11,6 +13,7 @@
 // colour solid through the OS inset, clear at the bar's bottom edge. The
 // numbers are the web's and the OS inset's,
 // worked by hand.
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
 
@@ -30,9 +33,19 @@ import 'helpers/hit_ring.dart';
 const String _navbar = 'cloudy_xui/navbar';
 
 Finder _button(String label) => find.byWidgetPredicate(
-  (w) => w is CloudyButton && w.semanticLabel == label,
+  (w) => w is CloudyButton && (w.semanticLabel ?? w.label) == label,
 );
 final Finder _save = _button('Save');
+
+/// The scaffold's drawer menu at the bar's start.
+final Finder _menu = find.byWidgetPredicate(
+  (w) => w is CloudyButton && w.icon == CloudyIcons.menu,
+);
+
+/// The desktop's `< Back`.
+final Finder _back = find.byWidgetPredicate(
+  (w) => w is CloudyButton && w.icon == CloudyIcons.chevronLeft,
+);
 
 Finder _slab(CloudyPalette p) => find.descendant(
   of: find.byType(CloudyTopBar),
@@ -49,6 +62,13 @@ Finder _slab(CloudyPalette p) => find.descendant(
 
 Widget _page(CloudyTopBar bar, [BodyProbe? probe]) =>
     CloudyScaffold(topBar: bar, body: probeBody(probe ?? BodyProbe()));
+
+/// [bar] on a page with a drawer, so the bar's start holds the menu.
+Widget _drawerPage(CloudyTopBar bar) => CloudyScaffold(
+  topBar: bar,
+  drawer: const Drawer(),
+  body: probeBody(BodyProbe()),
+);
 
 /// Renders the sample bar's glyphs, which the native bar waits for.
 Future<void> _glyphs(WidgetTester tester) => tester.runAsync(
@@ -81,17 +101,16 @@ void main() {
       tester,
     ) async {
       sizeWindow(tester, width: 768);
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
       expect(
         tester.getRect(_slab(cloudyMocha)),
         const Rect.fromLTWH(0, 0, 768, 99),
       );
       // Android is coarse: 44px controls, centred in the slab's 51px content
-      // box (52 less its hairline) under the 47px inset.
-      expect(
-        tester.getRect(_button('Back')),
-        const Rect.fromLTWH(16, 50.5, 44, 44),
-      );
+      // box (52 less its hairline) under the 47px inset. The start holds the
+      // drawer's menu, and Android draws no top-bar back.
+      expect(tester.getRect(_menu), const Rect.fromLTWH(16, 50.5, 44, 44));
+      expect(_back, findsNothing);
       final save = tester.getRect(_save);
       expect(save.right, 768 - 16);
       expect(save.top, 50.5);
@@ -111,15 +130,13 @@ void main() {
 
     testWidgets('769px: the 56px slab, 32px in', (tester) async {
       sizeWindow(tester, width: 769);
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
       expect(
         tester.getRect(_slab(cloudyMocha)),
         const Rect.fromLTWH(0, 0, 769, 103),
       );
-      expect(
-        tester.getRect(_button('Back')),
-        const Rect.fromLTWH(32, 52.5, 44, 44),
-      );
+      expect(tester.getRect(_menu), const Rect.fromLTWH(32, 52.5, 44, 44));
+      expect(_back, findsNothing);
       expect(tester.getRect(_save).right, 769 - 32);
     });
 
@@ -186,13 +203,17 @@ void main() {
       handle.dispose();
     });
 
+    // A desktop draws back, so it shows both sides of a null onBack.
     testWidgets('a null onPressed disables, a null onBack shows no back; '
         'the rest fire', (tester) async {
       sizeWindow(tester);
       final handle = tester.ensureSemantics();
       final taps = BarTaps();
       await tester.pumpWidget(
-        barApp(_page(fullTopBar(taps: taps, alertsEnabled: false))),
+        barApp(
+          _page(fullTopBar(taps: taps, alertsEnabled: false)),
+          platform: TargetPlatform.macOS,
+        ),
       );
       expect(tester.widget<CloudyButton>(_button('Alerts')).onPressed, isNull);
       expect(
@@ -212,7 +233,9 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(taps.taps, ['back', 'search', 'save']);
-      await tester.pumpWidget(barApp(_page(fullTopBar(back: false))));
+      await tester.pumpWidget(
+        barApp(_page(fullTopBar(back: false)), platform: TargetPlatform.macOS),
+      );
       expect(_button('Back'), findsNothing);
       handle.dispose();
     });
@@ -232,10 +255,11 @@ void main() {
       GlassNative(tester)
         ..support = {'available': false, 'reduceTransparency': false}
         ..install();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsNothing);
-      expect(tester.getSize(_button('Back')), const Size(44, 44));
+      expect(tester.getSize(_menu), const Size(44, 44));
+      expect(_back, findsNothing);
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       handle.dispose();
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
@@ -246,8 +270,18 @@ void main() {
       var presses = 0;
       await expectAndroidRing(
         tester,
-        build: () =>
-            SizedBox(width: 390, child: CloudyTopBar(onBack: () => presses++)),
+        build: () => SizedBox(
+          width: 390,
+          child: CloudyTopBar(
+            actions: [
+              CloudyBarItem(
+                icon: CloudyIcons.search,
+                label: 'Search',
+                onPressed: () => presses++,
+              ),
+            ],
+          ),
+        ),
         box: find.byKey(const ValueKey('cloudyButtonBody')),
         height: 44,
         width: 44,
@@ -256,9 +290,156 @@ void main() {
     });
   });
 
+  group('the start: back on desktop only', () {
+    CloudyTopBar deploys() => CloudyTopBar(
+      title: 'Deploys',
+      onBack: () {},
+      actions: [
+        CloudyBarItem(
+          label: 'Search',
+          icon: CloudyIcons.search,
+          onPressed: () {},
+        ),
+        CloudyBarItem(
+          label: 'Filter',
+          icon: CloudyIcons.search,
+          onPressed: () {},
+        ),
+      ],
+      cta: CloudyBarItem(label: 'Save', onPressed: () {}),
+    );
+
+    Future<void> expectNoBack(WidgetTester tester) async {
+      final handle = tester.ensureSemantics();
+      final bare = deploys();
+      await tester.pumpWidget(
+        barApp(
+          _page(
+            CloudyTopBar(
+              title: bare.title,
+              actions: bare.actions,
+              cta: bare.cta,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final title = tester.getRect(find.text('Deploys'));
+      await tester.pumpWidget(barApp(_page(deploys())));
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsNothing);
+      final back = MaterialLocalizations.of(
+        tester.element(find.byType(CloudyTopBar)),
+      ).backButtonTooltip;
+      expect(find.bySemanticsLabel(back), findsNothing);
+      expect(_back, findsNothing);
+      // Nothing at the start: the first control is the first action.
+      final first = find.descendant(
+        of: find.byType(CloudyTopBar),
+        matching: find.byType(CloudyButton),
+      );
+      expect(tester.widget<CloudyButton>(first.first).semanticLabel, 'Search');
+      // Where the same bar with no onBack puts it.
+      expect(tester.getRect(find.text('Deploys')), title);
+      await tester.pumpWidget(
+        barApp(_page(CloudyTopBar(title: 'Library', onBack: () {}))),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Library')).center.dx, 390 / 2);
+      handle.dispose();
+    }
+
+    testWidgets('Android: onBack draws no back, nothing at the start, the '
+        'title where the bar with none puts it', (tester) async {
+      sizeWindow(tester);
+      await expectNoBack(tester);
+    });
+
+    testWidgets('iOS with glass unavailable: onBack draws no back, nothing at '
+        'the start, the title where the bar with none puts it', (tester) async {
+      sizeWindow(tester);
+      GlassNative(tester)
+        ..support = {'available': false, 'reduceTransparency': false}
+        ..install();
+      await expectNoBack(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    ]) {
+      testWidgets('${platform.name}: onBack draws `< Back` at the start, after '
+          'the menu with a drawer', (tester) async {
+        sizeWindow(tester);
+        final handle = tester.ensureSemantics();
+        var backs = 0;
+        final bar = CloudyTopBar(title: 'Deploys', onBack: () => backs++);
+        await tester.pumpWidget(barApp(_page(bar), platform: platform));
+        await tester.pumpAndSettle();
+        expect(_back, findsOneWidget);
+        expect(
+          find.descendant(of: _back, matching: find.text('Back')),
+          findsOneWidget,
+          reason: 'the visible label beside the chevron',
+        );
+        expect(find.bySemanticsLabel('Back'), findsOneWidget);
+        expect(tester.getRect(_back).left, 16);
+        await tester.tap(_back);
+        expect(backs, 1);
+
+        await tester.pumpWidget(barApp(_drawerPage(bar), platform: platform));
+        await tester.pumpAndSettle();
+        final menu = tester.getRect(_menu);
+        expect(menu.left, 16);
+        expect(tester.getRect(_back).left, menu.right + 8);
+        expect(tester.getRect(find.text('Deploys')).center.dx, 390 / 2);
+        handle.dispose();
+      });
+    }
+
+    testWidgets('under rtl the menu and back mirror to the right edge', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      await tester.pumpWidget(
+        barApp(
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: _drawerPage(deploys()),
+          ),
+          platform: TargetPlatform.macOS,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final menu = tester.getRect(_menu);
+      expect(menu.right, 390 - 16);
+      expect(tester.getRect(_back).right, menu.left - 8);
+    });
+
+    testWidgets('a screen reader reads menu, back, title, actions', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        barApp(_drawerPage(deploys()), platform: TargetPlatform.macOS),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        [
+          for (final node in tester.semantics.simulatedAccessibilityTraversal())
+            if (node.label.isNotEmpty) node.label,
+        ],
+        ['Menu', 'Back', 'Deploys', 'Search', 'Filter', 'Save'],
+      );
+      handle.dispose();
+    });
+  });
+
   group("iOS 26+: Apple's UINavigationBar", () {
-    testWidgets('the bar goes to native as data: title, subtitle, back, '
-        'items, CTA, the sapphire', (tester) async {
+    testWidgets('the bar goes to native as data: title, subtitle, items, '
+        'CTA, the sapphire, and no back', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -269,7 +450,8 @@ void main() {
       final bar = native.bar(_navbar);
       expect(bar['title'], 'Library');
       expect(bar['subtitle'], 'Synced');
-      expect(bar['back'], isTrue);
+      // The sample has an onBack; iOS goes back by the edge swipe.
+      expect(bar.containsKey('back'), isFalse);
       expect(bar['accent'], 0xFF68BBEF);
       expect(bar['dark'], isTrue);
       final actions = (bar['actions']! as List<Object?>)
@@ -333,8 +515,8 @@ void main() {
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
 
-    testWidgets('a change goes out as an update: a disabled item, no back, '
-        'no subtitle', (tester) async {
+    testWidgets('a change goes out as an update: a disabled item, no '
+        'subtitle; a dropped onBack sends nothing new', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -353,6 +535,11 @@ void main() {
         [true, false],
       );
       await tester.pumpWidget(
+        barApp(_page(fullTopBar(alertsEnabled: false, back: false))),
+      );
+      await tester.pumpAndSettle();
+      expect(native.barUpdates[_navbar], hasLength(1), reason: 'no back');
+      await tester.pumpWidget(
         barApp(
           _page(fullTopBar(alertsEnabled: false, back: false, subtitle: null)),
         ),
@@ -360,7 +547,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(native.barUpdates[_navbar], hasLength(2));
       final bar = native.barUpdates[_navbar]!.last;
-      expect(bar['back'], isFalse);
+      expect(bar.containsKey('back'), isFalse);
       expect(bar['subtitle'], isNull);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -371,11 +558,10 @@ void main() {
       await _glyphs(tester);
       await tester.pumpWidget(barApp(_page(fullTopBar(taps: taps))));
       await tester.pumpAndSettle();
-      await native.barEvent(_navbar, 'back');
       await native.barEvent(_navbar, 'action', {'index': 1});
       await native.barEvent(_navbar, 'action', {'index': 0});
       await native.barEvent(_navbar, 'cta');
-      expect(taps.taps, ['back', 'alerts', 'search', 'save']);
+      expect(taps.taps, ['alerts', 'search', 'save']);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets("the page's padding is the bar's reported extent", (
@@ -446,6 +632,10 @@ void main() {
       ('action', {'index': 9}, '{"index": 9}'),
       ('action', {'index': '0'}, '{"index": "0"}'),
       ('swipe', null, 'null'),
+      // Apple's bar shows no back, so a back report is no bar event, nor a
+      // menu report from a bar with no drawer behind it.
+      ('back', null, 'null'),
+      ('menu', null, 'null'),
     ]) {
       testWidgets('a malformed $method event $quoted reports one error and '
           'calls nothing', (tester) async {
@@ -519,7 +709,6 @@ void main() {
     // recognizer reports a throwing onTap, and native gets a success reply.
     // The ArgumentError family is the malformed reports' own error type.
     for (final (method, arguments, error, message) in [
-      ('back', null, StateError('back failed'), 'Bad state: back failed'),
       ('cta', null, StateError('cta failed'), 'Bad state: cta failed'),
       (
         'action',
@@ -528,10 +717,10 @@ void main() {
         'Bad state: action failed',
       ),
       (
-        'back',
+        'cta',
         null,
-        ArgumentError('back failed'),
-        'Invalid argument(s): back failed',
+        ArgumentError('cta failed'),
+        'Invalid argument(s): cta failed',
       ),
       (
         'action',
@@ -638,6 +827,74 @@ void main() {
       expect(native.barCreated[_navbar], hasLength(1));
       expect(find.byType(UiKitView), findsOneWidget);
       expect(_slab(cloudyMocha), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets("a new action's glyph keeps Apple's bar mounted on every "
+        'frame, the shown items live, then the action goes out', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      final taps = BarTaps();
+      final bell = Completer<Uint8List>();
+      debugCloudyGlyphsReset();
+      debugCloudyGlyphRenderer = (icon) => icon == CloudyIcons.bell
+          ? bell.future
+          : Future.value(Uint8List.fromList([icon.index]));
+      addTearDown(() {
+        debugCloudyGlyphRenderer = null;
+        debugCloudyGlyphsReset();
+      });
+      CloudyBarItem search() => CloudyBarItem(
+        icon: CloudyIcons.search,
+        label: 'Search',
+        onPressed: () => taps.taps.add('search'),
+      );
+      await tester.pumpWidget(
+        barApp(_page(CloudyTopBar(title: 'Library', actions: [search()]))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsOneWidget);
+      await tester.pumpWidget(
+        barApp(
+          _page(
+            CloudyTopBar(
+              title: 'Library',
+              actions: [
+                CloudyBarItem(
+                  icon: CloudyIcons.bell,
+                  label: 'Alerts',
+                  onPressed: () => taps.taps.add('alerts'),
+                ),
+                search(),
+              ],
+            ),
+          ),
+        ),
+      );
+      final views = [find.byType(UiKitView).evaluate().length];
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        views.add(find.byType(UiKitView).evaluate().length);
+      }
+      // The bar still shows Search alone: its press runs Search.
+      await native.barEvent(_navbar, 'action', {'index': 0});
+      expect(taps.taps, ['search']);
+      bell.complete(Uint8List.fromList(const [7]));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        views.add(find.byType(UiKitView).evaluate().length);
+      }
+      expect(views, everyElement(1), reason: 'one view on every frame');
+      final calls = native.viewCalls.map((call) => call.method);
+      expect(calls.where((m) => m == 'create'), hasLength(1));
+      expect(calls.where((m) => m == 'dispose'), isEmpty);
+      final actions = (native.bar(_navbar)['actions']! as List<Object?>)
+          .cast<Map<Object?, Object?>>();
+      expect(actions.map((a) => a['label']), ['Alerts', 'Search']);
+      expect(actions.first['icon'], Uint8List.fromList(const [7]));
+      await native.barEvent(_navbar, 'action', {'index': 0});
+      expect(taps.taps, ['search', 'alerts']);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 

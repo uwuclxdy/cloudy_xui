@@ -23,6 +23,7 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
@@ -448,7 +449,15 @@ enum CloudyKeyVerdict {
   KeyEventResult apply(KeyEvent event, VoidCallback? onFire) {
     if (this == pass) return KeyEventResult.ignored;
     if (event is KeyDownEvent) _holdKey(event.physicalKey);
-    if (this == fire) onFire?.call();
+    if (this == fire && onFire != null) {
+      final outer = _keyFiring;
+      _keyFiring = true;
+      try {
+        onFire();
+      } finally {
+        _keyFiring = outer;
+      }
+    }
     return KeyEventResult.handled;
   }
 }
@@ -490,6 +499,14 @@ CloudyKeyVerdict cloudyActivationKey(
 // with it.
 final Set<PhysicalKeyboardKey> _heldKeys = {};
 FocusManager? _holdManager;
+
+bool _keyFiring = false;
+
+@internal
+/// Whether the action running now was fired by a key: true only inside the
+/// call [CloudyKeyVerdict.apply] makes, so an action tells Enter or Space
+/// from a tap, a click or a screen reader's tap, whatever keys are held.
+bool get cloudyKeyFiring => _keyFiring;
 
 void _holdKey(PhysicalKeyboardKey key) {
   final manager = FocusManager.instance;

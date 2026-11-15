@@ -48,11 +48,12 @@ bool cloudyBarGlyphSettled(CloudyIcons icon) =>
     _glyphs.containsKey(icon) || _failed.contains(icon);
 
 /// Renders every glyph of [icons] not rendered yet: a black stroke on clear,
-/// 20pt at 3x, the sprite's own stroke scaled to the box. Never fails: a
-/// render that throws is reported (library `cloudy_xui`, the glyph named)
-/// and settles without its image.
+/// 20pt at 3x, the sprite's own stroke scaled to the box. Never fails, over
+/// any mix of settled and pending glyphs in any order: a render that throws
+/// is reported (library `cloudy_xui`, the glyph named) and settles without
+/// its image.
 Future<void> cloudyBarGlyphs(Iterable<CloudyIcons> icons) =>
-    Future.wait([for (final icon in icons) _render(icon)]);
+    Future.wait([for (final icon in icons) ?_render(icon)]);
 
 /// Stands in for the glyph renderer in a test. Internal.
 @visibleForTesting
@@ -66,8 +67,10 @@ void debugCloudyGlyphsReset() {
   _failed.clear();
 }
 
-Future<void> _render(CloudyIcons icon) {
-  if (cloudyBarGlyphSettled(icon)) return SynchronousFuture(null);
+/// [icon]'s render, or null once it has settled, so a settled glyph joins
+/// no `Future.wait`.
+Future<void>? _render(CloudyIcons icon) {
+  if (cloudyBarGlyphSettled(icon)) return null;
   return _pending[icon] ??= () async {
     try {
       _glyphs[icon] = await (debugCloudyGlyphRenderer ?? _draw)(icon);

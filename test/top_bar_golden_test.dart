@@ -1,8 +1,8 @@
 // The top bar off glass (Android and Linux here, and everywhere native glass
 // is off): the web's slab at 52 (a 390px window) and 56 (a 900px window), the
-// back control, the title, two actions and the filled CTA on its row. Coarse
-// (Android, 44px controls) and fine (Linux, 36px), both brightnesses, both
-// text scales.
+// title, two actions and the filled CTA on its row, and `< Back` at its start
+// on Linux only (Android goes back by the system back). Coarse (Android, 44px
+// controls) and fine (Linux, 36px), both brightnesses, both text scales.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.

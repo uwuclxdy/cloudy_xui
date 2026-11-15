@@ -8,12 +8,16 @@
 // On iOS with Liquid Glass (26+) it is a UINavigationBar in a platform view
 // (native_bar.dart): Apple's glass and adaptive item colours, Onest, the
 // sprite glyphs and the sapphire CTA, over the 1a fade. Everywhere else the
-// package draws it in the row of cloudy's reference shots: the back control
-// leading, the title (and the subtitle under it) centred on the bar, the
-// actions and the CTA trailing, on the web's slab: surface-1 under a
-// line-soft bottom hairline, the title in `.logo-name`, the subtitle the
-// caption (`.prose figcaption`: `--t-2`, `--text-3`), the actions
-// `.navbar-actions`' 8px apart.
+// package draws it in the row of cloudy's reference shots: the start holding
+// a scaffold's drawer menu and `< Back` after it, the title (and the subtitle
+// under it) centred on the bar, the actions and the CTA trailing, on the
+// web's slab: surface-1 under a line-soft bottom hairline, the title in
+// `.logo-name`, the subtitle the caption (`.prose figcaption`: `--t-2`,
+// `--text-3`), the actions `.navbar-actions`' 8px apart.
+//
+// Back draws on macOS, Windows and Linux only. Android and iOS draw no
+// top-bar back, Apple's bar included: Android's system back and the iOS edge
+// swipe go back there.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/bar_item.dart';
@@ -24,6 +28,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The web's `max-width: 768px` boundary, inclusive.
@@ -49,10 +54,56 @@ double _inlinePadding(BuildContext context) =>
     ? CloudySpace.s4
     : CloudySpace.s8;
 
-/// One widget for the top bar: a back control, a title and a subtitle, the
+/// Whether the bar draws `< Back` on [platform]: the desktops.
+bool _drawsBack(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.macOS ||
+  TargetPlatform.windows ||
+  TargetPlatform.linux => true,
+  TargetPlatform.android ||
+  TargetPlatform.iOS ||
+  TargetPlatform.fuchsia => false,
+};
+
+@internal
+/// The menu a scaffold with a drawer hands the top bar it mounts, for the
+/// bar's start: [item] (null for none), drawn as a button and sent as
+/// Apple's leading item, and [focusNode], the drawn button's, which the
+/// scaffold hands focus back to. Internal.
+class CloudyTopBarMenu extends InheritedWidget {
+  @internal
+  /// Constructs a [CloudyTopBarMenu].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyTopBarMenu({
+    required this.item,
+    required this.focusNode,
+    required super.child,
+    super.key,
+  });
+
+  /// The menu: its glyph, its name and what a press does.
+  final CloudyBarItem? item;
+
+  /// The drawn menu button's focus node.
+  final FocusNode focusNode;
+
+  /// The nearest scaffold's menu; null outside one.
+  static CloudyTopBarMenu? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyTopBarMenu>();
+
+  @override
+  bool updateShouldNotify(CloudyTopBarMenu oldWidget) =>
+      focusNode != oldWidget.focusNode ||
+      item?.label != oldWidget.item?.label ||
+      item?.icon != oldWidget.item?.icon ||
+      item?.onPressed != oldWidget.item?.onPressed;
+}
+
+/// One widget for the top bar: the start, a title and a subtitle, the
 /// actions and the one filled CTA, every one optional. Mount it through
-/// `CloudyScaffold`, which lays the page under it and hands the page its
-/// height.
+/// `CloudyScaffold`, which lays the page under it, hands the page its height
+/// and puts its drawer's menu button at the bar's start. The back control,
+/// `< Back` after the menu, draws on macOS, Windows and Linux; Android and
+/// iOS draw no top-bar back, Apple's bar included.
 ///
 /// ```dart
 /// CloudyTopBar(
@@ -87,7 +138,13 @@ class CloudyTopBar extends StatefulWidget {
   /// A second line under the title.
   final String? subtitle;
 
-  /// Invoked by the back control; null shows none.
+  /// Invoked by `< Back` (the chevron and the localized back label), which
+  /// draws at the bar's start, after a scaffold's drawer menu, on macOS,
+  /// Windows and Linux by the theme's platform. Android and iOS draw no
+  /// top-bar back, Apple's bar included, and the bar never calls it on
+  /// Android or iOS: the system back and the iOS edge swipe pop the route
+  /// there, so work beyond the pop (a save, a discard confirm) belongs in a
+  /// `PopScope`. Null shows no back anywhere.
   final VoidCallback? onBack;
 
   /// The trailing actions: one shared capsule on Apple's bar, 8px apart on
@@ -149,41 +206,61 @@ class _NativeTopBar extends StatefulWidget {
   State<_NativeTopBar> createState() => _NativeTopBarState();
 }
 
+/// The items Apple's bar shows: the scaffold's menu, the actions, the CTA.
+typedef _BarItems = ({
+  CloudyBarItem? menu,
+  List<CloudyBarItem> actions,
+  CloudyBarItem? cta,
+});
+
 class _NativeTopBarState extends State<_NativeTopBar> {
   double? _extent;
-  bool _glyphsReady = false;
   CloudyBarExtents? _extents;
+  CloudyBarItem? _menu;
+
+  // What Apple's bar shows: the bar's items once every glyph they carry has
+  // settled, until then the ones it showed last, so a new glyph never takes
+  // the bar off screen. Null until the first set settles: no view before.
+  _BarItems? _shown;
+
+  // The glyph load in flight; its end syncs again.
+  Future<void>? _loading;
 
   Iterable<CloudyIcons> get _icons => [
-    for (final item in [...widget.bar.actions, ?widget.bar.cta]) ?item.icon,
+    for (final item in [?_menu, ...widget.bar.actions, ?widget.bar.cta])
+      ?item.icon,
   ];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadGlyphs();
-  }
 
   @override
   void didUpdateWidget(_NativeTopBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_icons.every(cloudyBarGlyphSettled)) _loadGlyphs();
+    _sync();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _extents = CloudyBarExtentsScope.maybeOf(context);
+    _menu = CloudyTopBarMenu.maybeOf(context)?.item;
+    _sync();
   }
 
-  void _loadGlyphs() {
-    _glyphsReady = _icons.every(cloudyBarGlyphSettled);
-    if (_glyphsReady) return;
+  /// Shows the bar's items once every glyph they carry has settled, and
+  /// loads the ones that have not.
+  void _sync() {
+    if (_icons.every(cloudyBarGlyphSettled)) {
+      final bar = widget.bar;
+      _shown = (menu: _menu, actions: bar.actions, cta: bar.cta);
+      return;
+    }
+    if (_loading != null) return;
     // A glyph that fails to render is reported there and its item shows
     // without it.
+    final loading = _loading = cloudyBarGlyphs(_icons);
     unawaited(
-      cloudyBarGlyphs(_icons).then((_) {
-        if (mounted) setState(() => _glyphsReady = true);
+      loading.then((_) {
+        _loading = null;
+        if (mounted) setState(_sync);
       }),
     );
   }
@@ -198,14 +275,16 @@ class _NativeTopBarState extends State<_NativeTopBar> {
       ? '-'
       : '${item.label}|${item.icon?.name}|${item.onPressed != null}';
 
+  // A press runs the item the bar showed under it.
   VoidCallback? _onEvent(String method, Object? arguments) {
-    final bar = widget.bar;
+    final shown = _shown!;
+    final menu = shown.menu;
     return switch ((method, arguments)) {
-      ('back', _) => () => bar.onBack?.call(),
-      ('cta', _) => () => bar.cta?.onPressed?.call(),
+      ('menu', _) when menu != null => () => menu.onPressed?.call(),
+      ('cta', _) => () => shown.cta?.onPressed?.call(),
       ('action', {'index': final int index})
-          when index >= 0 && index < bar.actions.length =>
-        () => bar.actions[index].onPressed?.call(),
+          when index >= 0 && index < shown.actions.length =>
+        () => shown.actions[index].onPressed?.call(),
       _ => null,
     };
   }
@@ -223,22 +302,24 @@ class _NativeTopBarState extends State<_NativeTopBar> {
     final inset = MediaQuery.paddingOf(context).top;
     final extent = _extent ?? inset + cloudyNativeTopBarHeight;
     final bar = widget.bar;
+    final shown = _shown;
     return SizedBox(
       height: extent,
       child: Stack(
         fit: StackFit.expand,
         children: [
           _fade(p.bg, inset: inset, extent: extent),
-          if (_glyphsReady)
+          if (shown != null)
             CloudyNativeBar(
               name: 'top bar',
               viewType: 'cloudy_xui/navbar',
+              // No back goes out: iOS goes back by the edge swipe.
               payload: {
                 'title': bar.title,
                 'subtitle': bar.subtitle,
-                'back': bar.onBack != null,
-                'actions': [for (final item in bar.actions) _item(item)],
-                'cta': bar.cta == null ? null : _item(bar.cta!),
+                'menu': shown.menu == null ? null : _item(shown.menu!),
+                'actions': [for (final item in shown.actions) _item(item)],
+                'cta': shown.cta == null ? null : _item(shown.cta!),
                 'accent': p.accent.toARGB32(),
                 'onAccent': p.onAccent.toARGB32(),
                 'textDisabled': p.textDisabled.toARGB32(),
@@ -247,9 +328,9 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               signature: [
                 bar.title,
                 bar.subtitle,
-                bar.onBack != null,
-                for (final item in bar.actions) _signature(item),
-                _signature(bar.cta),
+                _signature(shown.menu),
+                for (final item in shown.actions) _signature(item),
+                _signature(shown.cta),
                 p.accent.toARGB32(),
                 p.onAccent.toARGB32(),
                 p.textDisabled.toARGB32(),
@@ -335,20 +416,37 @@ class _PackageTopBar extends StatelessWidget {
     final height = cloudyTopBarHeight(context);
     final pad = _inlinePadding(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final onBack = bar.onBack;
+    final menu = CloudyTopBarMenu.maybeOf(context);
+    final menuItem = menu?.item;
+    final onBack = _drawsBack(Theme.of(context).platform) ? bar.onBack : null;
     final cta = bar.cta;
+    final start = [
+      if (menu != null && menuItem != null)
+        CloudyButton(
+          icon: menuItem.icon,
+          semanticLabel: menuItem.label,
+          onPressed: menuItem.onPressed,
+          focusNode: menu.focusNode,
+        ),
+      if (onBack != null)
+        CloudyButton(
+          icon: CloudyIcons.chevronLeft,
+          label: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: onBack,
+        ),
+    ];
     final row = NavigationToolbar(
       // The title centres on the bar while it fits between the two ends.
       middleSpacing: CloudySpace.s3,
-      leading: onBack == null
+      leading: start.isEmpty
           ? null
           : Center(
               widthFactor: 1,
-              child: CloudyButton(
-                icon: CloudyIcons.chevronLeft,
-                semanticLabel: MaterialLocalizations.of(context)
-                    .backButtonTooltip,
-                onPressed: onBack,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                // The trailing end's `.navbar-actions { gap: 8px }`.
+                spacing: CloudySpace.s2,
+                children: start,
               ),
             ),
       middle: _title(p, scaler),

@@ -344,6 +344,55 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(segmented.semanticContentAttribute, .forceLeftToRight, "and changes nothing")
   }
 
+  @MainActor
+  func testTheTopBarLeadsWithTheMenuAndShowsNoBack() throws {
+    let messenger = RecordingMessenger()
+    let channel = "cloudy_xui/navbar/9"
+    // A `back` from an older Dart side changes nothing: iOS shows no back.
+    func spec(menu: Bool) -> [String: Any] {
+      [
+        "title": "Library", "subtitle": NSNull(), "back": true,
+        "menu": menu ? ["label": "Menu", "enabled": true, "icon": NSNull()] : NSNull(),
+        "actions": [Any](), "cta": NSNull(), "accent": 0xFF68_BBEF, "onAccent": 0xFF19_1A24,
+        "textDisabled": 0xFF85_889C, "dark": true,
+      ]
+    }
+    let host = NavBarHost(viewId: 9, args: spec(menu: true), messenger: messenger)
+    let bar = try XCTUnwrap(host.view().subviews.first as? UINavigationBar)
+    let page = try XCTUnwrap(bar.topItem)
+    func expectNoBack(_ when: String) {
+      XCTAssertEqual(bar.items?.count, 1, "one item, so no back item \(when)")
+      XCTAssertNil(bar.backItem, when)
+      if #available(iOS 16.0, *) { XCTAssertNil(page.backAction, "no back chevron \(when)") }
+    }
+    expectNoBack("with a menu")
+    XCTAssertEqual(page.leftBarButtonItems?.count, 1, "the menu leads the bar")
+    let menu = try XCTUnwrap(page.leftBarButtonItems?.first)
+    XCTAssertEqual(menu.accessibilityLabel, "Menu")
+    XCTAssertTrue(menu.isEnabled)
+    let action = try XCTUnwrap(menu.action)
+    UIApplication.shared.sendAction(action, to: menu.target, from: menu, for: nil)
+    let calls = messenger.sent.filter { $0.channel == channel }.compactMap {
+      FlutterStandardMethodCodec.sharedInstance().decodeMethodCall($0.message)
+    }
+    XCTAssertEqual(calls.map(\.method), ["menu"], "the press goes to Dart, which opens the drawer")
+
+    let handler = try XCTUnwrap(messenger.handlers[channel])
+    func update(menu: Bool) {
+      let call = FlutterMethodCall(methodName: "update", arguments: spec(menu: menu))
+      handler(FlutterStandardMethodCodec.sharedInstance().encode(call)) { _ in }
+    }
+    update(menu: false)
+    XCTAssertEqual(page.leftBarButtonItems ?? [], [], "no drawer, no menu")
+    expectNoBack("without a menu")
+    // A drawer added later reaches the same bar and item: no new view.
+    update(menu: true)
+    XCTAssertTrue(host.view().subviews.first === bar, "the same bar")
+    XCTAssertTrue(bar.topItem === page, "the same item")
+    XCTAssertEqual(page.leftBarButtonItems?.first?.accessibilityLabel, "Menu", "the menu leads again")
+    expectNoBack("with a menu added")
+  }
+
   private var hosts: [UIWindow] = []
 
   /// A view in a window that is never shown, kept for the test's length.

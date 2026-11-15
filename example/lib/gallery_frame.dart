@@ -1,6 +1,7 @@
 // The gallery's shared frame: the app-level theme switch every route reads,
 // and the page every gallery screen is built on, a CloudyScaffold whose top
-// bar goes back and flips the theme over one eagerly built scroll column.
+// bar flips the theme (and goes back on desktop) over one eagerly built
+// scroll column.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -33,10 +34,10 @@ class GalleryTheme extends InheritedWidget {
       dark != oldWidget.dark || onToggle != oldWidget.onToggle;
 }
 
-/// One gallery screen: the top bar (back, title, a menu when the page has a
-/// drawer, the theme switch, an optional CTA), an optional tab bar, an
-/// optional start drawer, and [children] in one scroll column, every child
-/// built when the page opens.
+/// One gallery screen: the top bar (the scaffold's menu when the page has a
+/// drawer, back on desktop, title, the theme switch, an optional CTA), an
+/// optional tab bar, an optional start drawer, and [children] in one scroll
+/// column, every child built when the page opens.
 class GalleryPage extends StatefulWidget {
   /// Constructs the page.
   const GalleryPage({
@@ -61,7 +62,7 @@ class GalleryPage extends StatefulWidget {
   /// The top bar's filled action.
   final CloudyBarItem? cta;
 
-  /// Whether the top bar shows back.
+  /// Whether the top bar shows back, which it draws on desktop only.
   final bool back;
 
   /// Whether the top bar carries the theme switch.
@@ -74,8 +75,9 @@ class GalleryPage extends StatefulWidget {
   final CloudyTabBar? tabBar;
 
   /// The start drawer's column (a nav rail of sections nothing else on the
-  /// page reaches), opened by the top bar's menu; the page shows no other
-  /// side column, as one screen carries one navigation set.
+  /// page reaches), opened by the scaffold's menu at the top bar's start,
+  /// which takes focus back when it closes; the page shows no other side
+  /// column, as one screen carries one navigation set.
   final Widget? drawer;
 
   /// The page content, top to bottom.
@@ -88,59 +90,10 @@ class GalleryPage extends StatefulWidget {
 class _GalleryPageState extends State<GalleryPage> {
   final ScrollController _scroll = ScrollController();
 
-  /// The body, under the scaffold, whose context reaches the drawer.
-  final GlobalKey _body = GlobalKey();
-
-  /// The top bar, under which the Menu button's focus node is found.
-  final GlobalKey _bar = GlobalKey();
-
-  static const String _menuLabel = 'Menu';
-
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
-  }
-
-  /// The drawn Menu button's focus node; null under Apple's bar, which draws
-  /// no Flutter button. `CloudyBarItem` takes no focus node, so it is found
-  /// under the bar: the `CloudyButton` named Menu, then its own `Focus`.
-  FocusNode? _menuFocus() {
-    Element? button;
-    void findButton(Element element) {
-      if (button != null) return;
-      final widget = element.widget;
-      if (widget is CloudyButton && widget.semanticLabel == _menuLabel) {
-        button = element;
-        return;
-      }
-      element.visitChildren(findButton);
-    }
-
-    FocusNode? node;
-    void findFocus(Element element) {
-      if (node != null) return;
-      final widget = element.widget;
-      if (widget is Focus && widget.focusNode != null) {
-        node = widget.focusNode;
-        return;
-      }
-      element.visitChildren(findFocus);
-    }
-
-    _bar.currentContext?.visitChildElements(findButton);
-    button?.visitChildren(findFocus);
-    return node;
-  }
-
-  /// The drawer has closed (it unmounts its column once shut): focus goes
-  /// back to the Menu that opened it, as the web drawer hands it back to its
-  /// hamburger, once the frame has dropped the drawer's own focus.
-  void _drawerClosed() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
-      _menuFocus()?.requestFocus();
-    });
   }
 
   @override
@@ -155,19 +108,10 @@ class _GalleryPageState extends State<GalleryPage> {
       data: DrawerTheme.of(context).copyWith(scrimColor: p.backdrop),
       child: CloudyScaffold(
         topBar: CloudyTopBar(
-          key: _bar,
           title: widget.title,
           subtitle: widget.subtitle,
           onBack: widget.back ? () => Navigator.maybePop(context) : null,
           actions: [
-            // The bar's start holds only back, so the menu leads the actions.
-            if (drawer != null)
-              CloudyBarItem(
-                icon: CloudyIcons.menu,
-                label: _menuLabel,
-                onPressed: () =>
-                    Scaffold.of(_body.currentContext!).openDrawer(),
-              ),
             if (widget.themeAction)
               CloudyBarItem(
                 icon: theme.dark ? CloudyIcons.sun : CloudyIcons.moon,
@@ -190,15 +134,10 @@ class _GalleryPageState extends State<GalleryPage> {
                   shape: const RoundedRectangleBorder(),
                   // The start drawer keeps the OS inset on its outer edge,
                   // which is the right one in a right-to-left page.
-                  child: SafeArea(
-                    left: !rtl,
-                    right: rtl,
-                    child: _OnUnmount(onUnmount: _drawerClosed, child: drawer),
-                  ),
+                  child: SafeArea(left: !rtl, right: rtl, child: drawer),
                 ),
               ),
         body: _PageBody(
-          key: _body,
           controller: _scroll,
           sky: widget.sky,
           children: widget.children,
@@ -206,28 +145,6 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
     );
   }
-}
-
-/// [child], calling [onUnmount] when it leaves the tree.
-class _OnUnmount extends StatefulWidget {
-  const _OnUnmount({required this.onUnmount, required this.child});
-
-  final VoidCallback onUnmount;
-  final Widget child;
-
-  @override
-  State<_OnUnmount> createState() => _OnUnmountState();
-}
-
-class _OnUnmountState extends State<_OnUnmount> {
-  @override
-  void dispose() {
-    widget.onUnmount();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// The page under the bars. The scroll column's viewport starts under the
@@ -239,7 +156,6 @@ class _PageBody extends StatelessWidget {
     required this.controller,
     required this.sky,
     required this.children,
-    super.key,
   });
 
   final ScrollController controller;

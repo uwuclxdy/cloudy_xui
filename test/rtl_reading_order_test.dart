@@ -115,6 +115,25 @@ final _families = <String, (Widget Function(), List<String>)>{
     ),
     ['Back', 'Deploys', 'Search', 'Filter', 'Save'],
   ),
+  "the drawn top bar after its drawer's menu": (
+    () => CloudyScaffold(
+      topBar: CloudyTopBar(
+        title: 'Deploys',
+        onBack: () {},
+        actions: [
+          CloudyBarItem(
+            label: 'Search',
+            icon: CloudyIcons.search,
+            onPressed: () {},
+          ),
+        ],
+        cta: CloudyBarItem(label: 'Save', onPressed: () {}),
+      ),
+      drawer: const Drawer(),
+      body: const SizedBox.expand(),
+    ),
+    ['Menu', 'Back', 'Deploys', 'Search', 'Save'],
+  ),
   "the modal's actions": (
     () => CloudyModal(
       body: const Text('Body'),

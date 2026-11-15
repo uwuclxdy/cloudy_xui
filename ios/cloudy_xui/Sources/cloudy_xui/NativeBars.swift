@@ -192,12 +192,15 @@ final class ChannelViewFactory: NSObject, FlutterPlatformViewFactory {
 
 // MARK: the top bar
 
-/// A standalone UINavigationBar: the back item when Dart has a back, the
+/// A standalone UINavigationBar holding one item and never a back: iOS goes
+/// back by the edge swipe. The menu of a scaffold with a drawer leading, the
 /// title and subtitle, the actions as one trailing group sharing a capsule,
 /// the CTA as its own prominent sapphire item.
 final class NavBarHost: BarHost, UINavigationBarDelegate {
+  private static let ctaTag = -1
+  private static let menuTag = -2
+
   private let bar = UINavigationBar()
-  private let root = UINavigationItem(title: "")
   private let page = UINavigationItem(title: "")
   private var lastArgs: Any?
   private var sizeObserver: NSObjectProtocol?
@@ -212,12 +215,7 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
       bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
       bar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
     ])
-    page.backButtonDisplayMode = .minimal
-    if #available(iOS 16.0, *) {
-      page.backAction = UIAction { [weak self] _ in
-        self?.channel.invokeMethod("back", arguments: nil)
-      }
-    }
+    bar.setItems([page], animated: false)
     apply(args)
     sizeObserver = NotificationCenter.default.addObserver(
       forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
@@ -242,9 +240,8 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
     if #available(iOS 26.0, *) {
       page.subtitle = map["subtitle"] as? String
     }
+    page.leftBarButtonItems = BarItemSpec(map["menu"]).map { [barItem($0, tag: Self.menuTag)] }
     page.rightBarButtonItems = trailingItems(map)
-    let back = map["back"] as? Bool ?? false
-    bar.setItems(back ? [root, page] : [page], animated: false)
   }
 
   /// Apple's default bar with Onest at the web's sizes: the title
@@ -291,7 +288,7 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
   private func trailingItems(_ map: [String: Any]) -> [UIBarButtonItem] {
     var items: [UIBarButtonItem] = []
     if let cta = BarItemSpec(map["cta"]) {
-      let item = barItem(cta, tag: -1)
+      let item = barItem(cta, tag: Self.ctaTag)
       if #available(iOS 26.0, *) { item.style = .prominent }
       item.tintColor = barColor(map, "accent")
       // A disabled CTA's label reads `--text-disabled`, as the web's
@@ -349,17 +346,11 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
   }
 
   @objc private func tapped(_ sender: UIBarButtonItem) {
-    if sender.tag < 0 {
-      channel.invokeMethod("cta", arguments: nil)
-    } else {
-      channel.invokeMethod("action", arguments: ["index": sender.tag])
+    switch sender.tag {
+    case Self.menuTag: channel.invokeMethod("menu", arguments: nil)
+    case Self.ctaTag: channel.invokeMethod("cta", arguments: nil)
+    default: channel.invokeMethod("action", arguments: ["index": sender.tag])
     }
-  }
-
-  // A pop is Dart's to make (onBack); the bar keeps its items.
-  func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
-    channel.invokeMethod("back", arguments: nil)
-    return false
   }
 
   func position(for bar: UIBarPositioning) -> UIBarPosition { .topAttached }

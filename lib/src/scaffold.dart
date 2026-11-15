@@ -8,8 +8,14 @@
 // and report how far they reach; the scaffold pads the page by that. The
 // tab bar also goes to the toast stack, so toasts clear the bar. The
 // system bars stay clear over the page, their icons against the theme.
+// With a drawer the top bar's start holds the menu button that opens it, and
+// focus moves as the web drawer moves it: into the drawer on a keyboard
+// open, back to the menu once it closes from inside.
+import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
 import 'package:cloudy_xui/src/tab_bar.dart';
 import 'package:cloudy_xui/src/theme.dart'
     show CloudyGroundKind, CloudyOpaqueGround;
@@ -19,7 +25,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One widget for the page frame: the body under a [CloudyTopBar] and over a
-/// [CloudyTabBar].
+/// [CloudyTabBar], with an optional [drawer] the top bar's menu opens.
 ///
 /// ```dart
 /// CloudyScaffold(
@@ -45,6 +51,7 @@ class CloudyScaffold extends StatefulWidget {
     this.tabBar,
     this.floatingActionButton,
     this.drawer,
+    this.drawerLabel = 'Menu',
     this.endDrawer,
     this.bottomSheet,
     this.backgroundColor,
@@ -63,8 +70,20 @@ class CloudyScaffold extends StatefulWidget {
   /// Material's floating action button, lifted above the tab bar.
   final Widget? floatingActionButton;
 
-  /// Material's start drawer.
+  /// Material's start drawer. With a [topBar], a menu button at the bar's
+  /// start opens it (Apple's leading bar item on iOS 26+). Opened by Enter
+  /// or Space on the menu, focus moves to the drawer's first control; a tap
+  /// or a click moves none. Once the drawer has closed and its content left
+  /// the screen, focus that was inside it, or on no control, goes back to
+  /// the menu button, after the page is current again when the close pushed
+  /// a route; focus a control outside the drawer took stays there. With no
+  /// [topBar] no button is drawn and Material's own ways open it:
+  /// `Scaffold.of(context).openDrawer()`, and the edge swipe on a phone.
   final Widget? drawer;
+
+  /// The name a screen reader reads for the menu button [drawer] puts at
+  /// the top bar's start, which shows only its glyph.
+  final String drawerLabel;
 
   /// Material's end drawer.
   final Widget? endDrawer;
@@ -82,28 +101,154 @@ class CloudyScaffold extends StatefulWidget {
 class _CloudyScaffoldState extends State<CloudyScaffold> {
   final CloudyBarExtents _extents = CloudyBarExtents();
   late final CloudyGlassSupport _support;
+  final GlobalKey<ScaffoldState> _scaffold = GlobalKey();
+  final FocusNode _menuFocus = FocusNode(debugLabel: 'CloudyScaffold menu');
+
+  // A keyboard open: focus moves into the drawer once its content shows.
+  bool _focusIntoDrawer = false;
+
+  // The drawer closed while a route over this page was current: focus goes
+  // back to the menu once the page is current again.
+  bool _returnPending = false;
+
+  // The control holding focus just before the drawer took it, whichever way
+  // the drawer opened: a FocusManager listener keeps the primary focus one
+  // change behind while no drawer content is mounted, and the drawer host
+  // freezes that record when it mounts, so the open's own focus move, which
+  // Material makes before the host mounts, is never the record. A different
+  // control at the return is the app's or the user's, which the return must
+  // not take.
+  FocusNode? _preOpenFocus;
+  FocusNode? _lastPrimary;
+  bool _preOpenKnown = false;
+  bool _recording = true;
 
   @override
   void initState() {
     super.initState();
     _support = CloudyGlassSupport.instance..addListener(_rebuild);
     _extents.addListener(_rebuild);
+    FocusManager.instance.addListener(_recordPrimary);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Read here so a return the drawer's close left pending runs once the
+    // page is current again.
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (_returnPending && current) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _returnFocus());
+    }
   }
 
   @override
   void dispose() {
     _support.removeListener(_rebuild);
     _extents.dispose();
+    _menuFocus.dispose();
+    FocusManager.instance.removeListener(_recordPrimary);
     super.dispose();
   }
 
   void _rebuild() => setState(() {});
+
+  /// The menu's press. Only Enter or Space moves focus into the drawer, as
+  /// the web's keyboard open does: a tap, a click, a screen reader's tap and
+  /// Apple's bar item move none.
+  void _openDrawer() {
+    _focusIntoDrawer = cloudyKeyFiring;
+    _scaffold.currentState?.openDrawer();
+  }
+
+  /// Keeps the pre-open record one focus change behind the primary while no
+  /// drawer content is mounted, so when the drawer takes focus, the record
+  /// is what it took it from.
+  void _recordPrimary() {
+    if (!_recording || _returnPending) return;
+    _preOpenFocus = _lastPrimary;
+    _lastPrimary = FocusManager.instance.primaryFocus;
+  }
+
+  /// The drawer's content is mounting, after the open's focus move: the
+  /// record is done.
+  void _drawerOpened() {
+    _recording = false;
+    _preOpenKnown = true;
+  }
+
+  /// The drawer's content is on screen, [context] inside it.
+  void _drawerShown(BuildContext context, FocusScopeNode drawer) {
+    if (!_focusIntoDrawer) return;
+    _focusIntoDrawer = false;
+    FocusTraversalGroup.maybeOf(context)
+        ?.findFirstFocus(drawer, ignoreCurrentFocus: true)
+        ?.requestFocus();
+  }
+
+  /// Whether focus at [primary] is the drawer's to hand back: inside the
+  /// [drawer], or on no control (nothing, or a node above the menu).
+  bool _focusHeld(FocusNode? primary, FocusScopeNode drawer) =>
+      primary == null ||
+      primary == drawer ||
+      primary.ancestors.contains(drawer) ||
+      _menuFocus.ancestors.contains(primary);
+
+  /// The drawer's content left the screen: Material drops it once the
+  /// drawer's controller is dismissed, the one event every real close
+  /// reaches and a drag's halfway crossing does not. [held] is whether
+  /// focus was the drawer's to hand back up to then.
+  void _drawerClosed({required bool held}) {
+    _focusIntoDrawer = false;
+    _recording = true;
+    _lastPrimary = FocusManager.instance.primaryFocus;
+    if (!held) {
+      // No return is armed, so the open's snapshot dies with the close.
+      _preOpenFocus = null;
+      _preOpenKnown = false;
+      return;
+    }
+    _returnPending = true;
+    // After the frame the content left on, which detaches the drawer's
+    // focus nodes; a pop that takes this page along leaves it unmounted.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _returnFocus());
+  }
+
+  void _returnFocus() {
+    if (!mounted || !_returnPending) return;
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+    _returnPending = false;
+    // The close restores the control the open took focus from; a different
+    // control at the return is one the app or the user focused since, and it
+    // keeps focus.
+    final focus = FocusManager.instance.primaryFocus;
+    final known = _preOpenKnown;
+    final preOpen = _preOpenFocus;
+    _preOpenFocus = null;
+    _preOpenKnown = false;
+    _lastPrimary = focus;
+    if (known &&
+        focus != null &&
+        focus != preOpen &&
+        focus is! FocusScopeNode) {
+      return;
+    }
+    if (_menuFocus.context?.mounted ?? false) _menuFocus.requestFocus();
+  }
 
   @override
   Widget build(BuildContext context) {
     final topBar = widget.topBar;
     final tabBar = widget.tabBar;
     final fab = widget.floatingActionButton;
+    final drawer = widget.drawer;
+    final menu = drawer == null || topBar == null
+        ? null
+        : CloudyBarItem(
+            icon: CloudyIcons.menu,
+            label: widget.drawerLabel,
+            onPressed: _openDrawer,
+          );
     // Android names the icons, iOS the bar's ground: a light page asks for
     // dark icons and a light ground. The OS's contrast scrims stay its own.
     final theme = Theme.of(context).brightness;
@@ -137,6 +282,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                 ? _extents.bottom ?? inset.bottom + cloudyNativeTabBarHeight
                 : inset.bottom + cloudyTabBarHeight(context) + cloudyTabBarGap;
             return Scaffold(
+              key: _scaffold,
               backgroundColor: widget.backgroundColor,
               // Material places the button over the OS inset; the floating tab
               // bar sits there too, so the button rides above it.
@@ -146,7 +292,15 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                       padding: EdgeInsets.only(bottom: bottom - inset.bottom),
                       child: fab,
                     ),
-              drawer: widget.drawer,
+              drawer: drawer == null
+                  ? null
+                  : _DrawerHost(
+                      focusHeld: _focusHeld,
+                      onOpened: _drawerOpened,
+                      onShown: _drawerShown,
+                      onClosed: _drawerClosed,
+                      child: drawer,
+                    ),
               endDrawer: widget.endDrawer,
               bottomSheet: widget.bottomSheet,
               // The page is a new surface on its own ground: its content is
@@ -170,7 +324,18 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                           ),
                         ),
                         if (topBar != null)
-                          Positioned(top: 0, left: 0, right: 0, child: topBar),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            // There with no drawer too: a drawer added later
+                            // keeps the bar's state.
+                            child: CloudyTopBarMenu(
+                              item: menu,
+                              focusNode: _menuFocus,
+                              child: topBar,
+                            ),
+                          ),
                         if (tabBar != null)
                           Positioned(
                             left: 0,
@@ -189,4 +354,82 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
       ),
     );
   }
+}
+
+/// The scaffold's start drawer as Material mounts it: on screen from the
+/// open's first frame until the drawer's controller is dismissed. It
+/// records, on each focus change while its route is current, whether focus
+/// is the drawer's to hand back, and reports that record when its content
+/// leaves, so a focus move the close itself makes (the drawer's nodes
+/// detaching, a pushed route taking focus) never counts.
+class _DrawerHost extends StatefulWidget {
+  /// Constructs the drawer host.
+  // ignore: unnecessary_type_name_in_constructor
+  const _DrawerHost({
+    required this.focusHeld,
+    required this.onOpened,
+    required this.onShown,
+    required this.onClosed,
+    required this.child,
+  });
+
+  /// Whether focus at a node is the drawer's to hand back, given Material's
+  /// scope around the drawer.
+  final bool Function(FocusNode? primary, FocusScopeNode drawer) focusHeld;
+
+  /// Runs when the host mounts, after the open's focus move: the open's
+  /// record is done.
+  final VoidCallback onOpened;
+
+  /// Runs after the frame the content first showed on.
+  final void Function(BuildContext context, FocusScopeNode drawer) onShown;
+
+  /// Runs when the content leaves, with the last record.
+  final void Function({required bool held}) onClosed;
+
+  /// The drawer the app handed the scaffold.
+  final Widget child;
+
+  @override
+  State<_DrawerHost> createState() => _DrawerHostState();
+}
+
+class _DrawerHostState extends State<_DrawerHost> {
+  late FocusScopeNode _drawer;
+  ModalRoute<Object?>? _route;
+  bool _held = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_record);
+    widget.onOpened();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onShown(context, _drawer);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Material's own scope around the drawer.
+    _drawer = FocusScope.of(context);
+    _route = ModalRoute.of(context);
+    _record();
+  }
+
+  void _record() {
+    if (!(_route?.isCurrent ?? true)) return;
+    _held = widget.focusHeld(FocusManager.instance.primaryFocus, _drawer);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_record);
+    widget.onClosed(held: _held);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

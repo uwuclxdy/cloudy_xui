@@ -1,14 +1,14 @@
-// The bars' screen: CloudyScaffold with a top bar (back, title and subtitle,
-// two actions, a Save CTA) and a four-item tab bar over a scrolling body of
-// three plates (colour stripes, white, black). Shown when the launch config
-// or the BARS dart-define asks for it. The launch config is the process
-// environment plus `bars.env` (KEY=VALUE lines) in the app's temp directory,
-// which a simulator run writes into the app container: the iOS app's Dart
-// side reads no environment `simctl launch` hands it. It picks the theme
-// (BAR_THEME dark | light), the plate scrolled under both bars (BAR_PLATE
-// stripes | white | black, or none for the page at rest), and on macOS the
-// window size (BAR_WIN_W, BAR_WIN_H) and a capture of the app's own window to
-// BAR_SHOT, after which it quits.
+// The bars' screen: CloudyScaffold with a top bar (an onBack, drawn as back on
+// desktop only; title and subtitle, two actions, a Save CTA) and a four-item
+// tab bar over a scrolling body of three plates (colour stripes, white,
+// black). Shown when the launch config or the BARS dart-define asks for it.
+// The launch config is the process environment plus `bars.env` (KEY=VALUE
+// lines) in the app's temp directory, which a simulator run writes into the
+// app container: the iOS app's Dart side reads no environment `simctl launch`
+// hands it. It picks the theme (BAR_THEME dark | light), the plate scrolled
+// under both bars (BAR_PLATE stripes | white | black, or none for the page
+// at rest), and on macOS the window size (BAR_WIN_W, BAR_WIN_H) and a capture
+// of the app's own window to BAR_SHOT, after which it quits.
 import 'dart:async';
 import 'dart:io';
 
