@@ -109,21 +109,12 @@ class _CloudySegmentedState extends State<CloudySegmented>
       CloudyType.sm.copyWith(fontWeight: CloudyType.w500, height: 1.2);
 
   // The web's segment grows with its label: the 6px vertical padding holds at
-  // every text scale, and the coarse floor (44) is a minimum, never a fixed
-  // box (components.css `.tab-box { padding: 6px 12px; min-height: 44 }`).
-  double _segmentHeight(bool coarse) {
+  // every text scale (components.css `.tab-box { padding: 6px 12px }`). A
+  // touch platform keeps that size, and a finger reaches a segment through
+  // the touch floor around it.
+  double get _segmentHeight {
     final scale = MediaQuery.textScalerOf(context).scale(_labelStyle.fontSize!);
-    final natural = scale * _labelStyle.height! + _padY * 2;
-    return coarse
-        ? natural < CloudyControls.minTarget
-              ? CloudyControls.minTarget
-              : natural
-        : natural;
-  }
-
-  bool _coarsePointer(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    return scale * _labelStyle.height! + _padY * 2;
   }
 
   // The titles as last built, so a list the app edits in place still reads
@@ -329,21 +320,24 @@ class _CloudySegmentedState extends State<CloudySegmented>
 
   Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = _coarsePointer(context);
-    return Container(
-      key: const ValueKey('cloudySegmentedTrack'),
-      padding: const EdgeInsets.all(_trackPad),
-      decoration: BoxDecoration(color: p.well, borderRadius: CloudyRadii.allR2),
-      child: _SegmentedLayout(
-        segmentCount: _segments.length,
-        selectedIndex: widget.selectedIndex,
-        slide: _slideCurve,
-        gap: _gap,
-        children: [
-          _inkPill(p),
-          for (var i = 0; i < _segments.length; i++)
-            _segment(p, i, coarse: coarse),
-        ],
+    return CloudySmallTargets(
+      child: Container(
+        key: const ValueKey('cloudySegmentedTrack'),
+        padding: const EdgeInsets.all(_trackPad),
+        decoration: BoxDecoration(
+          color: p.well,
+          borderRadius: CloudyRadii.allR2,
+        ),
+        child: _SegmentedLayout(
+          segmentCount: _segments.length,
+          selectedIndex: widget.selectedIndex,
+          slide: _slideCurve,
+          gap: _gap,
+          children: [
+            _inkPill(p),
+            for (var i = 0; i < _segments.length; i++) _segment(p, i),
+          ],
+        ),
       ),
     );
   }
@@ -362,7 +356,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
     );
   }
 
-  Widget _segment(CloudyPalette p, int i, {required bool coarse}) {
+  Widget _segment(CloudyPalette p, int i) {
     return CloudyPress(
       onPressed: () => _select(i),
       focusNode: _focusNodes[i],
@@ -378,7 +372,6 @@ class _CloudySegmentedState extends State<CloudySegmented>
                 selected: i == widget.selectedIndex,
                 hovered: hovered,
                 focused: focused,
-                coarse: coarse,
               ),
     );
   }
@@ -389,10 +382,9 @@ class _CloudySegmentedState extends State<CloudySegmented>
     required bool selected,
     required bool hovered,
     required bool focused,
-    required bool coarse,
   }) {
     final colors = cloudySegmentColors(p, selected: selected, hovered: hovered);
-    final height = _segmentHeight(coarse);
+    final height = _segmentHeight;
     // The ring takes no layout, or the 2px segment gaps would read as 12px.
     return cloudyFocusRing(
       focused: focused,

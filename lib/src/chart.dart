@@ -1362,30 +1362,32 @@ class _ChartLegend extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final line = variant == CloudyChartVariant.line;
     return CloudyReadingOrder(
-      child: Wrap(
-        spacing: CloudySpace.s3,
-        runSpacing: CloudySpace.s3,
-        children: [
-          for (var i = 0; i < series.length; i++)
-            if (interactive)
-              _LegendToggle(
-                key: ValueKey('cloudyChartLegend.${series[i].name}'),
-                name: series[i].name,
-                color: p.chartSeries[i],
-                line: line,
-                on: !off.contains(i),
-                onPressed: () => onToggle(i),
-              )
-            else
-              _LegendItem(
-                key: ValueKey('cloudyChartLegend.${series[i].name}'),
-                name: series[i].name,
-                color: p.chartSeries[i],
-                line: line,
-                textColor: p.text3,
-                on: true,
-              ),
-        ],
+      child: CloudySmallTargets(
+        child: Wrap(
+          spacing: CloudySpace.s3,
+          runSpacing: CloudySpace.s3,
+          children: [
+            for (var i = 0; i < series.length; i++)
+              if (interactive)
+                _LegendToggle(
+                  key: ValueKey('cloudyChartLegend.${series[i].name}'),
+                  name: series[i].name,
+                  color: p.chartSeries[i],
+                  line: line,
+                  on: !off.contains(i),
+                  onPressed: () => onToggle(i),
+                )
+              else
+                _LegendItem(
+                  key: ValueKey('cloudyChartLegend.${series[i].name}'),
+                  name: series[i].name,
+                  color: p.chartSeries[i],
+                  line: line,
+                  textColor: p.text3,
+                  on: true,
+                ),
+          ],
+        ),
       ),
     );
   }
@@ -1466,7 +1468,8 @@ class _LegendMark extends StatelessWidget {
 
 /// `.legend-toggle`: a real button whose pressed state is its series being on.
 /// --text-3 at rest, --text on hover; off steps to --text-4 and still answers
-/// the pointer at --text-3. A coarse pointer gives the row the 44px floor.
+/// the pointer at --text-3. A touch platform keeps the item at its line, and
+/// a finger reaches it through the touch floor around it.
 class _LegendToggle extends StatefulWidget {
   /// Constructs a legend toggle.
   // ignore: unnecessary_type_name_in_constructor
@@ -1498,15 +1501,9 @@ class _LegendToggleState extends State<_LegendToggle> {
     super.dispose();
   }
 
-  bool _coarse(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = _coarse(context);
     return CloudyPress(
       onPressed: widget.onPressed,
       focusNode: _focusNode,
@@ -1529,12 +1526,7 @@ class _LegendToggleState extends State<_LegendToggle> {
             return Stack(
               clipBehavior: Clip.none,
               children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: coarse ? CloudyControls.minTarget : 0,
-                  ),
-                  child: Align(widthFactor: 1, heightFactor: 1, child: item),
-                ),
+                item,
                 // The ring is the web's outline: it takes no layout.
                 if (focused)
                   Positioned.fill(

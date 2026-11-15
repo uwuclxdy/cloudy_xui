@@ -6,6 +6,7 @@
 // CloudyMix: the fill 14 percent of the status over the ground, the text 80/20
 // toward `text` (70/30 in light). Info folds into the accent.
 import 'package:cloudy_xui/src/close.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -69,9 +70,10 @@ CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) {
 /// ```
 ///
 /// With [onRemove] it is the filter chip: a remove control at chip scale whose
-/// accessible name is [removeLabel] (`Remove live filter`). On a coarse pointer
-/// the chip row carries the 44px floor and the whole chip is the remove target;
-/// the remove glyph keeps its own 22px box.
+/// accessible name is [removeLabel] (`Remove live filter`). On a touch
+/// platform the chip keeps its desktop size and the whole chip is the remove
+/// target, which a finger reaches through the platform's touch floor around
+/// it.
 class CloudyTag extends StatelessWidget {
   /// Constructs a [CloudyTag].
   // ignore: unnecessary_type_name_in_constructor
@@ -103,9 +105,8 @@ class CloudyTag extends StatelessWidget {
   /// The remove control's accessible name; required with [onRemove].
   final String? removeLabel;
 
-  // The web's coarse-pointer block, read off the theme's platform as the
-  // button does.
-  bool _coarse(BuildContext context) {
+  // Read off the theme's platform as the button does.
+  bool _touch(BuildContext context) {
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
   }
@@ -115,8 +116,8 @@ class CloudyTag extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final colors = cloudyTagColors(p, variant);
     final onRemove = this.onRemove;
-    if (onRemove == null) return _pill(colors, coarse: false);
-    final coarse = _coarse(context);
+    if (onRemove == null) return _pill(colors);
+    final touch = _touch(context);
     final remove = CloudyClose(
       label: removeLabel!,
       onPressed: onRemove,
@@ -126,27 +127,24 @@ class CloudyTag extends StatelessWidget {
       colors: (p, {required hovered}) => hovered
           ? (glyph: p.danger, fill: p.well)
           : (glyph: colors.text, fill: p.well.withValues(alpha: 0)),
-      side: coarse ? 22 : 16,
+      side: 16,
       radius: CloudyRadii.pill,
       glyphSize: 8,
-      // The coarse chip is the target: the row carries the floor, so the
-      // press wraps the whole pill and the glyph box keeps its 22px.
-      frame: coarse
-          ? (close) => _pill(colors, coarse: true, remove: close)
-          : null,
+      // A finger takes the whole chip: the press wraps the pill, whose touch
+      // floor centres on the chip rather than on the 16px glyph.
+      frame: touch ? (close) => _pill(colors, remove: close) : null,
       boxKey: const ValueKey('cloudyTagClose'),
     );
-    return coarse ? remove : _pill(colors, coarse: false, remove: remove);
+    return touch
+        ? CloudySmallTargets(child: remove)
+        : _pill(colors, remove: remove);
   }
 
-  Widget _pill(CloudyTagColors colors, {required bool coarse, Widget? remove}) {
+  Widget _pill(CloudyTagColors colors, {Widget? remove}) {
     final chip = remove != null;
     return Container(
       key: const ValueKey('cloudyTagBody'),
-      constraints: coarse
-          ? const BoxConstraints(minHeight: CloudyControls.minTarget)
-          : null,
-      padding: EdgeInsets.fromLTRB(coarse ? 10 : 8, 3, chip ? 4 : 8, 3),
+      padding: EdgeInsets.fromLTRB(8, 3, chip ? 4 : 8, 3),
       decoration: BoxDecoration(
         color: colors.fill,
         border: Border.all(color: colors.border),

@@ -4,9 +4,11 @@
 // text under the pointer over --dur-tint, the current page is text with no
 // hover, and between each pair the family draws the `›` glyph on text-4, out
 // of the semantics tree (the web's `.breadcrumb-sep::before { content: '\203A'
-// / '' }`). The coarse block floors every item at 44 and centres its label.
-// The trail is the web's `<nav class="breadcrumb" aria-label="Breadcrumb">`:
-// one navigation landmark, each crumb its own node under it.
+// / '' }`). A touch platform keeps the trail at its line, and a finger
+// reaches each link through the touch floor around it. The trail is the
+// web's `<nav class="breadcrumb" aria-label="Breadcrumb">`: one navigation
+// landmark, each crumb its own node under it.
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -92,20 +94,12 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
     super.dispose();
   }
 
-  bool _coarse(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final line =
         MediaQuery.textScalerOf(context).scale(_style.fontSize!) *
         _style.height!;
-    final height = _coarse(context) && line < CloudyControls.minTarget
-        ? CloudyControls.minTarget
-        : line;
     final last = widget.items.length - 1;
     // The trail is a navigation landmark; each crumb keeps its own node, so
     // no crumb's name merges into the landmark's.
@@ -121,50 +115,55 @@ class _CloudyBreadcrumbState extends State<CloudyBreadcrumb> {
           for (var i = 0; i <= last; i++) ...[
             if (i > 0)
               // The separator's own line box, the 18.6px the web's `::before`
-              // lays out, whatever line a face rounds its glyph to.
+              // lays out, whatever line a face rounds its glyph to. It takes
+              // no pointer, so a short crumb's touch ring reaches across it.
               SizedBox(
                 height: line,
-                child: ExcludeSemantics(
-                  child: Text('›', style: _style.copyWith(color: p.text4)),
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Text('›', style: _style.copyWith(color: p.text4)),
+                  ),
                 ),
               ),
             if (i == last)
               // `.breadcrumb-item.current { cursor: default }`.
               MouseRegion(
                 cursor: SystemMouseCursors.basic,
-                child: _box(i, height, color: p.text),
+                child: _box(i, line, color: p.text),
               )
             else
-              CloudyPress(
-                onPressed: () => widget.onSelected(i),
-                focusNode: _focusNodes[i],
-                // No jelly press: the web's press block names `.btn` and
-                // `.tab-box`.
-                squash: false,
-                button: false,
-                link: true,
-                semanticLabel: widget.items[i],
-                builder:
-                    (
-                      context, {
-                      required hovered,
-                      required pressed,
-                      required focused,
-                    }) => cloudyFocusRing(
-                      focused: focused,
-                      accent: p.accent,
-                      radius: 0,
-                      keyline: p.bg,
-                      child: _box(
-                        i,
-                        height,
-                        color: cloudyBreadcrumbItemColor(
-                          p,
-                          current: false,
-                          hovered: hovered,
+              CloudySmallTargets(
+                child: CloudyPress(
+                  onPressed: () => widget.onSelected(i),
+                  focusNode: _focusNodes[i],
+                  // No jelly press: the web's press block names `.btn` and
+                  // `.tab-box`.
+                  squash: false,
+                  button: false,
+                  link: true,
+                  semanticLabel: widget.items[i],
+                  builder:
+                      (
+                        context, {
+                        required hovered,
+                        required pressed,
+                        required focused,
+                      }) => cloudyFocusRing(
+                        focused: focused,
+                        accent: p.accent,
+                        radius: 0,
+                        keyline: p.bg,
+                        child: _box(
+                          i,
+                          line,
+                          color: cloudyBreadcrumbItemColor(
+                            p,
+                            current: false,
+                            hovered: hovered,
+                          ),
                         ),
                       ),
-                    ),
+                ),
               ),
           ],
         ],

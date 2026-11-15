@@ -1,11 +1,10 @@
 // CloudyBreadcrumb behaviour pins: the trail as a navigation landmark named
 // `Breadcrumb` (an app's own name, never empty) with each crumb its own node
 // in traversal order, link semantics with the separators out of
-// the tree, the trail's geometry (fine, coarse, text scale), the drawn `›`
+// the tree, the trail's geometry (every platform, text scale), the drawn `›`
 // separator, the item colours and their hover, activation, the focus ring and
-// the Android hit ring. Every expected number is the web's (components.css
-// "---- Breadcrumb ----" and the coarse block's `.breadcrumb-item`, body
-// line-height 1.55), never read off the widget.
+// the touch hit ring. Every expected number is the web's (components.css
+// "---- Breadcrumb ----", body line-height 1.55), never read off the widget.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -144,24 +143,19 @@ void main() {
     expect(item.fontFamily, CloudyType.sansFamily);
   });
 
-  testWidgets('the items floor at 44 on a coarse pointer', (tester) async {
-    final handle = tester.ensureSemantics();
+  testWidgets('the items keep their 18.6 line on a touch platform', (
+    tester,
+  ) async {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       await tester.pumpWidget(_app(_sample(), platform: platform));
       for (final i in [0, 1, 2]) {
         expect(
           tester.getSize(_item(i)).height,
-          44,
+          closeTo(12 * 1.55, 0.01),
           reason: '${platform.name} $i',
         );
       }
-      await expectLater(
-        tester,
-        meetsGuideline(iOSTapTargetGuideline),
-        reason: platform.name,
-      );
     }
-    handle.dispose();
   });
 
   testWidgets('the trail grows with the text scale', (tester) async {
@@ -255,21 +249,28 @@ void main() {
     expect(tester.widget<Container>(_item(0)).decoration, isNull);
   });
 
-  testWidgets('android: an item takes a tap in its 48 ring under the router; '
-      'iOS keeps the box', (tester) async {
-    final picked = <int>[];
-    await expectAndroidRing(
-      tester,
-      // A short first item, under 48 on both axes, so the ring reaches past
-      // every side (the helper probes 1px out, past a 47px box's 0.5px ring).
-      build: () => CloudyBreadcrumb(
-        items: const ['Home', 'api-service', 'Deployments'],
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('${platform.name}: an item takes a tap in its touch ring '
+        'under the router', (tester) async {
+      final picked = <int>[];
+      // A short first item, under 44 on both axes, so the ring reaches past
+      // every side on both platforms.
+      Widget sample() => CloudyBreadcrumb(
+        items: const ['Hq', 'api-service', 'Deployments'],
         onSelected: picked.add,
-      ),
-      box: _item(0),
-      height: CloudyControls.minTarget,
-      count: () => picked.length,
-    );
-    expect(picked, everyElement(0));
-  });
+      );
+      await tester.pumpWidget(_app(sample()));
+      final desktop = tester.getSize(_item(0));
+      expect(desktop.width, lessThan(iosTarget));
+      await expectTouchRing(
+        tester,
+        platform: platform,
+        build: sample,
+        box: _item(0),
+        size: desktop,
+        count: () => picked.length,
+      );
+      expect(picked, everyElement(0));
+    });
+  }
 }

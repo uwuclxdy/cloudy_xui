@@ -1,7 +1,18 @@
-// The Android touch target ("44 look, 48 hit on Android"): a control keeps its
-// 44px look and layout everywhere, and on Android a tap in the 48x48 rect
-// centred on it reaches it, from every pointer but a mouse and a trackpad,
-// which keep the box. Internal except the root layer an app installs.
+// The touch target: a control keeps its layout, and on Android a tap in the
+// 48x48 rect centred on it reaches it, from every pointer but a mouse and a
+// trackpad, which keep the box. Most controls lay out at the 44 floor on a
+// touch platform; the small ones (the filter chip, the drawn segmented
+// control, the breadcrumb, the chart's legend toggle) keep their desktop size
+// under [CloudySmallTargets], which grows their ring to 44x44 on iOS too. A
+// ring takes a tap over plain ground and over a tappable around the control
+// (a card, a list row); over a neighbouring tappable's own pixels (a control
+// box, a platform view, a tap handler, a linked text span with a
+// recognizer) the tap stays there. Three surfaces escape it: a slider track
+// that handles its own pointer still gives the ring's tap to the control
+// whose ring holds it, a raw Listener surface taking pointer-down stops the
+// ring so the tap reaches nothing, and a span whose recognizer takes no
+// quick tap (a long-press or drag one, or a disabled link) fires nothing.
+// Internal except the root layer an app installs.
 //
 // Each control's box is a [CloudyHitArea]; the ring around it is real only
 // under a [CloudyHitAreaRouter] at the app root, because a tight parent (a
@@ -17,6 +28,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show CheckedState, SemanticsFlags, Tristate;
 
+import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart'
     show
         ChangeNotifier,
@@ -38,7 +50,8 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart'
     show Theme, kMinInteractiveDimension;
 
-/// A control's touch target: its box, grown on Android to the 48dp ring a
+/// A control's touch target: its box, grown on Android to the 48dp ring, and
+/// on iOS under [CloudySmallTargets] to the 44pt ring, that a
 /// [CloudyHitAreaRouter] above it routes taps from. Layout and paint stay the
 /// child's.
 class CloudyHitArea extends SingleChildRenderObjectWidget {
@@ -56,9 +69,12 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
   final EdgeInsets touchBand;
 
   static Size _minSize(BuildContext context) =>
-      Theme.of(context).platform == TargetPlatform.android
-      ? const Size.square(kMinInteractiveDimension)
-      : Size.zero;
+      switch (Theme.of(context).platform) {
+        TargetPlatform.android => const Size.square(kMinInteractiveDimension),
+        TargetPlatform.iOS when CloudySmallTargets.holds(context) =>
+          const Size.square(CloudyControls.minTarget),
+        _ => Size.zero,
+      };
 
   @override
   RenderCloudyHitArea createRenderObject(BuildContext context) =>
@@ -75,6 +91,26 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
   }
 }
 
+/// Marks the controls under it as drawn below the touch floor at their
+/// desktop size (the filter chip, the drawn segmented control, the
+/// breadcrumb, the chart's legend toggle): on iOS their [CloudyHitArea] ring
+/// reaches the 44pt floor, as every control's reaches 48dp on Android.
+/// Internal.
+class CloudySmallTargets extends InheritedWidget {
+  /// Constructs the marker.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudySmallTargets({required super.child, super.key});
+
+  /// Whether a [CloudySmallTargets] sits above [context]. Registers no
+  /// dependency: a family builds the marker on every build, so it never
+  /// changes under a mounted area.
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudySmallTargets>() != null;
+
+  @override
+  bool updateShouldNotify(CloudySmallTargets oldWidget) => false;
+}
+
 /// The render box behind [CloudyHitArea]: its layout is its child's; its
 /// ring reaches [minSize] around the child's centre.
 class RenderCloudyHitArea extends RenderProxyBox {
@@ -82,7 +118,8 @@ class RenderCloudyHitArea extends RenderProxyBox {
   // ignore: unnecessary_type_name_in_constructor
   RenderCloudyHitArea(this._minSize);
 
-  /// The target floor: 48x48 on Android, zero (the child's box) elsewhere.
+  /// The target floor: 48x48 on Android, 44x44 on iOS under
+  /// [CloudySmallTargets], zero (the child's box) elsewhere.
   Size get minSize => _minSize;
   Size _minSize;
   set minSize(Size value) {
@@ -204,7 +241,7 @@ class RenderCloudyHitArea extends RenderProxyBox {
 
 // A target a ring routed to, reached by every pointer but a mouse and a
 // trackpad (a touch, a stylus either end, an unknown tool), and never by a
-// hover: the 48 is a finger's floor, and a cursor device keeps the control's
+// hover: the ring is a finger's floor, and a cursor device keeps the control's
 // own box. A hover would reach it with no enter, since it is no annotation.
 final class _TouchTarget implements HitTestTarget {
   /// Guards [_entry]'s target.
@@ -228,8 +265,8 @@ final class _TouchTarget implements HitTestTarget {
 /// One semantics node for a control and the widget around it that adds to
 /// it (a tooltip's description, a menu's expanded state). Every package
 /// control is a node of its own ([RenderCloudyHitArea]), so the control's
-/// node merges into this one, and this node keeps the control's Android 48dp
-/// ring as its rect. A subclass adds its state in
+/// node merges into this one, and this node keeps the control's touch ring
+/// as its rect. A subclass adds its state in
 /// [describeSemanticsConfiguration] and names the misuse in
 /// [describeExtraControls].
 ///
@@ -434,12 +471,21 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
   }
 }
 
-/// The root layer that makes every Android [CloudyHitArea] ring real. A tap
+/// The root layer that makes every [CloudyHitArea] ring real: 48dp on
+/// Android, and 44pt on iOS for the small controls. A tap
 /// that lands on no control goes to the control whose ring holds it, nearest
 /// first; a tap on a control's own box always stays that control's, and a
-/// ring never reaches past anything painted over it, as far as the router
-/// can tell paint order. It reads that order from child order everywhere but
-/// a viewport and a main-axis sliver group, so a parent that paints in
+/// ring never takes a tap that lands on a neighbouring tappable's own pixels
+/// (another control's, a platform view's, a tap handler's, or a linked text
+/// span's), nor reaches past anything painted over it, as far as the router
+/// can tell paint order; a tappable around the control (a card, a list row)
+/// stays under the ring. A slider track that handles its own pointer still
+/// gives the ring's tap to the control whose ring holds it, a raw Listener
+/// surface taking pointer-down stops the ring so the tap reaches nothing,
+/// and a span whose recognizer takes no quick tap (a long-press or drag
+/// one, or a disabled link) fires nothing. It reads paint order from child
+/// order everywhere but a viewport and a main-axis sliver group, so a parent
+/// that paints in
 /// another order than it holds its children (a `Flow`, Material's input
 /// decorator and chip) can let a ring reach past what it paints over. Every
 /// pointer but a mouse and a trackpad (a touch, a stylus either end, an
@@ -510,7 +556,7 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
 
   // The tap hit nothing above the area: each render object it hit is an
   // ancestor of the area or painted before it (a surface the control sits
-  // on), and none is another control's own box. A route, a barrier, a label
+  // on), and none is another tappable's own box. A route, a barrier, a label
   // or a box painted over the ring stops it.
   bool _landsUnder(List<HitTestTarget> targets, RenderCloudyHitArea area) {
     // Each ancestor of the area, mapped to its child on the way down to it.
@@ -520,19 +566,64 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
       towardArea[up] = node;
     }
     for (final target in targets) {
+      // A linked text span with a recognizer is another tappable's own
+      // pixels and hits as no render object: its glyphs keep the tap.
+      if (target is TextSpan && target.recognizer != null) return false;
       if (target is! RenderObject || towardArea.containsKey(target)) continue;
-      if (target is RenderCloudyHitArea) return false;
       var branch = target;
-      var fork = target.parent;
-      while (fork != null && !towardArea.containsKey(fork)) {
-        branch = fork;
-        fork = fork.parent;
+      RenderObject? up = target;
+      while (up != null && !towardArea.containsKey(up)) {
+        if (_takesOwnTap(up)) return false;
+        branch = up;
+        up = up.parent;
       }
-      if (fork == null || !_paintsFirst(fork, branch, towardArea[fork]!)) {
+      if (up == null || !_paintsFirst(up, branch, towardArea[up]!)) {
         return false;
       }
     }
     return true;
+  }
+
+  // A box that takes a tap on its own: another control's box, a platform
+  // view (every iOS 26+ native control's host), or a tap handler — a
+  // detector holding a tap recognizer (a Material control, the package's
+  // interactive card and press) or a semantics tap annotation (a native
+  // control family's tap action, or any region a Semantics names
+  // tappable). A linked text span with a recognizer keeps its own tap too:
+  // _landsUnder stops at it first, because a span hits as no render
+  // object and this walk would never see it. A drag-only detector (a
+  // scrollable) and plain ground take no tap and stay under the ring. A
+  // raw Listener takes input on its own too, unless the semantics handler
+  // a non-excluded detector builds sits directly above it — that handler
+  // already answers for it, and a drag-only detector's answers null.
+  //
+  // Three surfaces sit outside the rule: a slider track that runs its own
+  // recognizers in handleEvent (Material's Slider, RangeSlider,
+  // CupertinoSlider) matches no branch here, so a ring tap on it still
+  // routes to the control whose ring holds it; a raw Listener surface that
+  // takes only pointer-down (a reorderable item's drag starter, a Material
+  // Tooltip's label, a static Material Chip, a SelectableText or a
+  // SelectionArea beside the control) counts as its own tap, so the ring
+  // stops and the tap reaches nothing; and a span whose recognizer takes no
+  // quick tap (a long-press or drag one, or a disabled link) takes the
+  // ring's yield and fires nothing.
+  static bool _takesOwnTap(RenderObject node) {
+    if (node is RenderCloudyHitArea ||
+        node is PlatformViewRenderBox ||
+        node is RenderAndroidView ||
+        node is RenderDarwinPlatformView) {
+      return true;
+    }
+    if (node is RenderSemanticsGestureHandler) return node.onTap != null;
+    if (node is RenderSemanticsAnnotations) {
+      return node.properties.onTap != null;
+    }
+    if (node is RenderPointerListener &&
+        node.onPointerDown != null &&
+        node.parent is! RenderSemanticsGestureHandler) {
+      return true;
+    }
+    return false;
   }
 
   // Whether [first] paints before [second] among [parent]'s children, so

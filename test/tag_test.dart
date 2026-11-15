@@ -3,8 +3,8 @@
 // 6px `.tag-dot` in the tag's own text colour, each variant's text, fill and
 // edge against the colours Chrome paints for the web skill's reference sheet,
 // and the chip form (`.filter-chip` + its `.close`: a 16px pill remove with an
-// 8px glyph and a 4px end padding on a fine pointer; on a coarse one the chip
-// row carries the 44px floor with a 22px remove and a 10px start padding).
+// 8px glyph and a 4px end padding; on a touch platform the same chip is the
+// remove target, reached through the platform's touch floor around it).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +259,7 @@ void main() {
     handle.dispose();
   });
 
-  group('coarse pointer', () {
+  group('touch platform', () {
     Widget chip({VoidCallback? onRemove}) => CloudyTag(
       'live',
       variant: CloudyTagVariant.info,
@@ -268,43 +268,45 @@ void main() {
       removeLabel: 'Remove live filter',
     );
 
-    testWidgets('the chip row carries 44, the remove is 22, start pad 10', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(chip(), platform: TargetPlatform.iOS));
-      expect(tester.getSize(_body).height, CloudyControls.minTarget);
-      expect(tester.getSize(_close), const Size(22, 22));
-      // 10px start padding plus the 1px edge.
-      expect(tester.getRect(_dot).left - tester.getRect(_body).left, 11);
-      expect(tester.getRect(_body).right - tester.getRect(_close).right, 5);
-    });
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testWidgets('${platform.name}: the chip keeps 24, a 16px remove and '
+          'the 8px start pad', (tester) async {
+        await tester.pumpWidget(_app(chip(), platform: platform));
+        expect(tester.getSize(_body).height, 24);
+        expect(tester.getSize(_close), const Size(16, 16));
+        // 8px start padding plus the 1px edge.
+        expect(tester.getRect(_dot).left - tester.getRect(_body).left, 9);
+        expect(tester.getRect(_body).right - tester.getRect(_close).right, 5);
+      });
 
-    testWidgets('the whole chip is the remove target, at the iOS floor', (
-      tester,
-    ) async {
-      var removed = 0;
-      await tester.pumpWidget(
-        _app(chip(onRemove: () => removed++), platform: TargetPlatform.iOS),
-      );
-      await tester.tap(find.text('live'));
-      expect(removed, 1);
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-    });
-
-    testWidgets('the remove reaches 48 on Android only under the router', (
-      tester,
-    ) async {
-      var removed = 0;
-      await expectAndroidRing(
+      testWidgets('${platform.name}: the whole chip is the remove target', (
         tester,
-        build: () => chip(onRemove: () => removed++),
-        box: _body,
-        height: CloudyControls.minTarget,
-        count: () => removed,
-      );
-    });
+      ) async {
+        var removed = 0;
+        await tester.pumpWidget(
+          _app(chip(onRemove: () => removed++), platform: platform),
+        );
+        await tester.tap(find.text('live'));
+        expect(removed, 1);
+      });
 
-    testWidgets('a plain tag keeps 19 on a coarse pointer', (tester) async {
+      testWidgets('${platform.name}: the chip takes a tap in its touch ring '
+          'under the router', (tester) async {
+        await tester.pumpWidget(_app(chip()));
+        final desktop = tester.getSize(_body);
+        var removed = 0;
+        await expectTouchRing(
+          tester,
+          platform: platform,
+          build: () => chip(onRemove: () => removed++),
+          box: _body,
+          size: desktop,
+          count: () => removed,
+        );
+      });
+    }
+
+    testWidgets('a plain tag keeps 19 on a touch platform', (tester) async {
       await tester.pumpWidget(
         _app(const CloudyTag('live'), platform: TargetPlatform.iOS),
       );

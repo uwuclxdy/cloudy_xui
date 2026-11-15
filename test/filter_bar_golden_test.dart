@@ -1,7 +1,7 @@
 // The filter bar: the search field and three chips on one line (the search
 // grown to its 320 cap), the bar at 330 where a chip wraps to the next line
 // and the search grows into what its line has left, an empty bar, and the
-// coarse bar (44 search, 44 chips) on iOS. The chips' hover and focus are the
+// coarse bar (44 search, 24 chips) on iOS. The chips' hover and focus are the
 // tag family's goldens. Fine pointer (macOS) unless named; both brightnesses,
 // both text scales, on the page and card grounds.
 //

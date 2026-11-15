@@ -6,7 +6,7 @@
 // borders, the 0.16 area, the 7px point, 11px active point), tokens.css's
 // motion (--dur-far 260ms, --dur-out 72ms, --stagger 40ms, --ease-out
 // cubic-bezier(0.16, 1, 0.3, 1), --ease cubic-bezier(0.2, 0, 0, 1)) and the
-// `(pointer: coarse)` legend floor (--ctl-lg 44px). The package fonts load in
+// legend toggle's line, which no pointer floors. The package fonts load in
 // tests; JetBrains Mono advances 0.6em, so an 11px tick of n characters is
 // 6.6n wide and the "40.0" column is 26.4 + 7 + 8 = 41.4.
 import 'dart:math' as math;
@@ -663,35 +663,29 @@ void main() {
       );
     });
 
-    testWidgets('a coarse row carries the 44px floor; a fine one its line', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
+    testWidgets('a row is its own text line on every platform', (tester) async {
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      ]) {
         debugDefaultTargetPlatformOverride = platform;
         await tester.pumpWidget(_app(chartLineSample()));
-        final key = find.byKey(const ValueKey('cloudyChartLegend.requests'));
-        expect(tester.getSize(key).height, 44, reason: platform.name);
-        await expectLater(
-          tester,
-          meetsGuideline(iOSTapTargetGuideline),
+        // the item is its own text line (12px at the body's 1.55)
+        final row = find.byKey(const ValueKey('cloudyChartLegend.requests'));
+        expect(
+          tester.getSize(row).height,
+          tester
+              .getSize(
+                find.descendant(of: row, matching: find.text('requests')),
+              )
+              .height,
           reason: platform.name,
         );
+        expect(tester.getSize(row).height, lessThan(44), reason: '$platform');
       }
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      await tester.pumpWidget(_app(chartLineSample()));
-      // no floor: the item is its own text line (12px at the body's 1.55)
-      final fine = find.byKey(const ValueKey('cloudyChartLegend.requests'));
-      expect(
-        tester.getSize(fine).height,
-        tester
-            .getSize(find.descendant(of: fine, matching: find.text('requests')))
-            .height,
-      );
-      expect(tester.getSize(fine).height, lessThan(44));
       debugDefaultTargetPlatformOverride = null;
-      handle.dispose();
     });
   });
 
@@ -2230,22 +2224,30 @@ void main() {
     });
   });
 
-  testWidgets('android: a legend toggle takes a tap in its 48 ring under the '
-      'router; iOS keeps the row', (tester) async {
-    final legend = find.byKey(const ValueKey('cloudyChartLegend.requests'));
-    // One per fresh chart: the series starts on and a landed tap turns it off.
-    int off() =>
-        tester.getSemantics(legend).flagsCollection.isToggled == Tristate.isTrue
-        ? 0
-        : 1;
-    await expectAndroidRing(
-      tester,
-      build: () => SizedBox(width: 480, child: chartLineSample()),
-      box: legend,
-      height: 44,
-      count: off,
-    );
-  });
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('${platform.name}: a legend toggle takes a tap in its touch '
+        'ring under the router', (tester) async {
+      final legend = find.byKey(const ValueKey('cloudyChartLegend.requests'));
+      // One per fresh chart: the series starts on and a landed tap turns it
+      // off.
+      int off() =>
+          tester.getSemantics(legend).flagsCollection.isToggled ==
+              Tristate.isTrue
+          ? 0
+          : 1;
+      Widget sample() => SizedBox(width: 480, child: chartLineSample());
+      await tester.pumpWidget(_app(sample(), platform: TargetPlatform.macOS));
+      final desktop = tester.getSize(legend);
+      await expectTouchRing(
+        tester,
+        platform: platform,
+        build: sample,
+        box: legend,
+        size: desktop,
+        count: off,
+      );
+    });
+  }
 
   testWidgets('the focused plot shows the card through it, bg only on the 1px '
       'rim', (tester) async {

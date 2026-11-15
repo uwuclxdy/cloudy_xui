@@ -1,6 +1,6 @@
-// CloudySegmented behaviour pins: semantics, the coarse tap floor, the ink
-// pill's first-frame placement and its slide, keyboard activation, reduced
-// motion, and the label family.
+// CloudySegmented behaviour pins: semantics, one height on every platform and
+// the touch ring around it, the ink pill's first-frame placement and its
+// slide, keyboard activation, reduced motion, and the label family.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -58,48 +58,28 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('segments floor at 44 on coarse and 26.4 on fine', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    // Wide labels so every segment clears the 44 width too; the web's short
-    // labels (7d) stay under 44 wide by design, which the web accepts.
-    Widget wideSample() => CloudySegmented(
-      segments: const ['Daily', 'Weekly', 'Monthly'],
-      selectedIndex: 0,
-      onSelected: (_) {},
-    );
+  testWidgets('segments are 26.4 tall on every platform', (tester) async {
     final body = find.byType(CloudyPress).first;
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(_appPlatform(platform, wideSample()));
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    ]) {
+      await tester.pumpWidget(_appPlatform(platform, _sample()));
       await tester.pumpAndSettle();
       expect(
         tester.getSize(body).height,
-        CloudyControls.minTarget,
-        reason: platform.name,
-      );
-      await expectLater(
-        tester,
-        meetsGuideline(iOSTapTargetGuideline),
+        closeTo(26.4, 0.01),
         reason: platform.name,
       );
     }
-    await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, wideSample()));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(body).height, closeTo(26.4, 0.01));
-    handle.dispose();
   });
 
   testWidgets('the segment grows with the text scale and never clips', (
     tester,
   ) async {
     final body = find.byType(CloudyPress).first;
-    double expected(double scale, {required bool coarse}) {
-      final natural = 12 * scale * 1.2 + 12;
-      return coarse && natural < CloudyControls.minTarget
-          ? CloudyControls.minTarget
-          : natural;
-    }
+    double expected(double scale) => 12 * scale * 1.2 + 12;
 
     Future<void> pump(TargetPlatform platform, TextScaler scaler) async {
       await tester.pumpWidget(
@@ -116,28 +96,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    for (final scale in [1.0, 1.3]) {
-      await pump(TargetPlatform.macOS, TextScaler.linear(scale));
-      expect(
-        tester.getSize(body).height,
-        closeTo(expected(scale, coarse: false), 0.01),
-        reason: 'macOS ${scale}x',
-      );
-    }
-    for (final scale in [1.0, 1.3]) {
-      await pump(TargetPlatform.iOS, TextScaler.linear(scale));
-      expect(
-        tester.getSize(body).height,
-        closeTo(expected(scale, coarse: true), 0.01),
-        reason: 'iOS ${scale}x',
-      );
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+      for (final scale in [1.0, 1.3]) {
+        await pump(platform, TextScaler.linear(scale));
+        expect(
+          tester.getSize(body).height,
+          closeTo(expected(scale), 0.01),
+          reason: '${platform.name} ${scale}x',
+        );
+      }
     }
     // No clip at 2.5x: the box grows to the label line box plus 12.
     for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
-      final coarse = platform != TargetPlatform.macOS;
       await pump(platform, const TextScaler.linear(2.5));
       final box = tester.getSize(body).height;
-      expect(box, closeTo(expected(2.5, coarse: coarse), 0.01));
+      expect(box, closeTo(expected(2.5), 0.01));
       expect(
         tester.getSize(find.text('7d')).height,
         lessThanOrEqualTo(box),
@@ -503,22 +476,30 @@ void main() {
     );
   });
 
-  testWidgets('android: a segment takes a tap in its 48 ring under the '
-      'router; iOS keeps the box', (tester) async {
-    final picked = <int>[];
-    await expectAndroidRing(
-      tester,
-      build: () => CloudySegmented(
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('${platform.name}: a segment takes a tap in its touch ring '
+        'under the router', (tester) async {
+      final picked = <int>[];
+      Widget sample() => CloudySegmented(
         segments: const ['Daily', 'Weekly', 'Monthly'],
         selectedIndex: 1,
         onSelected: picked.add,
-      ),
-      box: find.byType(CloudyPress).first,
-      height: CloudyControls.minTarget,
-      count: () => picked.length,
-    );
-    expect(picked, everyElement(0));
-  });
+      );
+      final box = find.byType(CloudyPress).first;
+      await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, sample()));
+      await tester.pumpAndSettle();
+      final desktop = tester.getSize(box);
+      await expectTouchRing(
+        tester,
+        platform: platform,
+        build: sample,
+        box: box,
+        size: desktop,
+        count: () => picked.length,
+      );
+      expect(picked, everyElement(0));
+    });
+  }
 
   testWidgets("android: a short segment's ring never takes its neighbour's "
       'box', (tester) async {

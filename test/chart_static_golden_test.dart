@@ -3,7 +3,7 @@
 // the 480px container rule, so every second band label drops), and the empty,
 // loading and error plots. Both brightnesses, both text scales, page and card
 // grounds, under a fine pointer (macOS); one coarse row (iOS) shows the legend
-// toggle's 44px floor.
+// toggle at its own line, the card's 20px padding below it.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.

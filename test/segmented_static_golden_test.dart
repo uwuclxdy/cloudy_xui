@@ -1,6 +1,6 @@
 // The rest state (one selected segment, the ink pill resting on it): both
 // brightnesses, both text scales, on the page and card grounds, plus one
-// coarse row (iOS) at the 48px floor.
+// coarse row (iOS) at the same height.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.

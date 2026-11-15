@@ -1,5 +1,5 @@
 // The tag family: every variant (the status ones with their dot), the chip
-// form beside it, and the coarse chip (the 44px row, the 22px remove) on iOS;
+// form beside it, and the coarse chip (the desktop chip, whole) on iOS;
 // then the chip's remove hovered (held past the tint clock) and keyboard
 // focused, one golden per corner. Fine pointer (macOS) for every corner;
 // both brightnesses, both text scales, on the page and card grounds.

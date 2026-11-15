@@ -859,8 +859,9 @@ TextTheme _textTheme(CloudyPalette p) {
 /// role (each tier re-derived at that hue with the sapphire ladder's lightness
 /// and chroma). Everywhere else — switch off, a non-Android platform, or no
 /// palette — the accent stays sapphire. It also installs the
-/// [CloudyHitAreaRouter] that gives Android controls their 48dp target, and
-/// the [CloudyPointerTrail] that draws the comet and halo behind a mouse.
+/// [CloudyHitAreaRouter] that makes every control's touch ring real: 48dp on
+/// Android, and 44pt on iOS for the small controls, and the
+/// [CloudyPointerTrail] that draws the comet and halo behind a mouse.
 class CloudyThemeBuilder extends StatefulWidget {
   /// Constructs a [CloudyThemeBuilder].
   // ignore: unnecessary_type_name_in_constructor

@@ -23,8 +23,12 @@ Widget _app(
   TargetPlatform platform = TargetPlatform.macOS,
   double width = 760,
   bool reduceMotion = false,
+  bool router = false,
 }) => MaterialApp(
   theme: buildCloudyTheme().copyWith(platform: platform),
+  builder: router
+      ? (context, child) => CloudyHitAreaRouter(child: child!)
+      : null,
   home: Builder(
     builder: (context) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
@@ -178,16 +182,19 @@ void main() {
       expect(failed.left - pending.right, 8);
     });
 
-    testWidgets('coarse: 44 chips beside a 44 search, at the iOS floor', (
-      tester,
-    ) async {
+    testWidgets('touch: 24 chips centred beside a 44 search', (tester) async {
+      final handle = tester.ensureSemantics();
       await tester.pumpWidget(
-        _app(_bar(const [_live]), platform: TargetPlatform.iOS),
+        _app(_bar(const [_live]), platform: TargetPlatform.iOS, router: true),
       );
       await tester.pumpAndSettle();
-      expect(tester.getSize(_chipBody('live')).height, 44);
-      expect(tester.getSize(_search).height, 44);
+      final chip = tester.getRect(_chipBody('live'));
+      final search = tester.getRect(_search);
+      expect(chip.height, 24);
+      expect(search.height, 44);
+      expect(chip.center.dy, closeTo(search.center.dy, 0.01));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      handle.dispose();
     });
   });
 

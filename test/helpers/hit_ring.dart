@@ -1,7 +1,7 @@
-// The Android 48dp ring probes ("44 look, 48 hit"): a control keeps its box,
-// and on Android, under the root hit area router, a tap anywhere in the 48x48
-// rect centred on that box lands on it. The 48 is the Android guideline's own
-// number, never the code's.
+// The touch ring probes: a control keeps its box, and under the root hit area
+// router a tap anywhere in the rect a touch floor grows that box to, centred
+// on it, lands on it: 48x48 on Android, 44x44 on iOS. Each floor is its
+// guideline's own number, never the code's.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -11,6 +11,69 @@ import 'package:material_ui/material_ui.dart';
 
 /// The Android touch target floor (`androidTapTargetGuideline`'s size).
 const double androidTarget = 48;
+
+/// The iOS touch target floor (`iOSTapTargetGuideline`'s size).
+const double iosTarget = 44;
+
+/// The rect a touch floor of [target] grows [box] to: centred on it, each
+/// axis at least [target].
+Rect targetRect(Rect box, double target) => Rect.fromCenter(
+  center: box.center,
+  width: math.max(box.width, target),
+  height: math.max(box.height, target),
+);
+
+/// Points in the [target] rect around [box] and outside the box, on the axes
+/// where the rect outgrows it: each edge's middle and each corner 0.5px in
+/// (halfway, where it outgrows the box by under 1px a side), halfway
+/// between the box and the rect's edge, and on an axis under 43 the band a
+/// 44px box held around it.
+List<Offset> insideTargetPoints(Rect box, double target) {
+  final ring = targetRect(box, target);
+  final c = box.center;
+  double inset(double growth) => growth > 0 && growth < 1 ? growth / 2 : 0.5;
+  final dy = inset(box.top - ring.top);
+  final dx = inset(box.left - ring.left);
+  return [
+    if (ring.height > box.height) ...[
+      Offset(c.dx, ring.top + dy),
+      Offset(c.dx, ring.bottom - dy),
+      Offset(c.dx, (ring.top + box.top) / 2),
+      Offset(c.dx, (ring.bottom + box.bottom) / 2),
+      if (box.height < 43) ...[
+        Offset(c.dx, c.dy - 21.5),
+        Offset(c.dx, c.dy + 21.5),
+      ],
+      for (final x in [ring.left + dx, ring.right - dx])
+        for (final y in [ring.top + dy, ring.bottom - dy]) Offset(x, y),
+    ],
+    if (ring.width > box.width) ...[
+      Offset(ring.left + dx, c.dy),
+      Offset(ring.right - dx, c.dy),
+      Offset((ring.left + box.left) / 2, c.dy),
+      Offset((ring.right + box.right) / 2, c.dy),
+    ],
+  ];
+}
+
+/// One point 0.5px past each edge's middle and each corner of the [target]
+/// rect around [box], on the axes where it outgrows the box.
+List<Offset> pastTargetPoints(Rect box, double target) {
+  final ring = targetRect(box, target);
+  final c = box.center;
+  return [
+    if (ring.height > box.height) ...[
+      Offset(c.dx, ring.top - 0.5),
+      Offset(c.dx, ring.bottom + 0.5),
+      for (final x in [ring.left - 0.5, ring.right + 0.5])
+        for (final y in [ring.top - 0.5, ring.bottom + 0.5]) Offset(x, y),
+    ],
+    if (ring.width > box.width) ...[
+      Offset(ring.left - 0.5, c.dy),
+      Offset(ring.right + 0.5, c.dy),
+    ],
+  ];
+}
 
 /// One point 1px past each edge of [box] on an axis under [androidTarget]:
 /// inside the ring.
@@ -141,6 +204,57 @@ Future<void> expectAndroidRing(
     await countTaps(tester, ring, pump: iOS, count: count),
     0,
     reason: 'iOS ring',
+  );
+  handle.dispose();
+}
+
+/// Pins one control drawn under a touch floor, under the router on
+/// [platform] (Android, 48, or iOS, 44): its [box] keeps [size] within a
+/// hundredth, the platform's tap-target guideline passes, every point of
+/// [insideTargetPoints] fires it once and none of [pastTargetPoints] fires
+/// it. [build] makes a fresh control per pump.
+Future<void> expectTouchRing(
+  WidgetTester tester, {
+  required TargetPlatform platform,
+  required Widget Function() build,
+  required Finder box,
+  required Size size,
+  required int Function() count,
+}) async {
+  final handle = tester.ensureSemantics();
+  final (target, guideline) = platform == TargetPlatform.android
+      ? (androidTarget, androidTapTargetGuideline)
+      : (iosTarget, iOSTapTargetGuideline);
+  Future<void> pump() async {
+    await tester.pumpWidget(
+      routedApp(platform, KeyedSubtree(key: UniqueKey(), child: build())),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  await pump();
+  final rect = tester.getRect(box);
+  expect(rect.width, closeTo(size.width, 0.01), reason: platform.name);
+  expect(rect.height, closeTo(size.height, 0.01), reason: platform.name);
+  await expectLater(tester, meetsGuideline(guideline), reason: platform.name);
+  final inside = insideTargetPoints(rect, target);
+  expect(inside, isNotEmpty, reason: 'the box is under $target on an axis');
+  for (final point in inside) {
+    await pump();
+    final before = count();
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+    expect(count(), before + 1, reason: '${platform.name} $point');
+  }
+  expect(
+    await countTaps(
+      tester,
+      pastTargetPoints(rect, target),
+      pump: pump,
+      count: count,
+    ),
+    0,
+    reason: '${platform.name} past the ring',
   );
   handle.dispose();
 }
