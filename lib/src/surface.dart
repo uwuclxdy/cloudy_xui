@@ -13,6 +13,8 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/toast.dart'
+    show CloudyToastHold, cloudyToastHold;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart'
     show DiagnosticPropertiesBuilder, DiagnosticsProperty;
@@ -452,6 +454,47 @@ Widget cloudyRouteBarrier(CloudyOverlayRouteMixin<Object?> route) => Stack(
   ],
 );
 
+/// A route's [page], reporting to the route's hold on the toasts whether the
+/// route sits on screen.
+Widget cloudyRoutePage(CloudyOverlayRouteMixin<Object?> route, Widget page) =>
+    _RouteOnScreen(route: route, child: page);
+
+/// Reports to [route]'s hold whether the route sits on screen, read off the
+/// visibility scopes above it: an offstage tab (an `IndexedStack` child, a
+/// `Visibility`) hides the surface with no route event, and its hold counts
+/// nothing while hidden. It lives in the route's page, which the overlay
+/// keeps mounted under an opaque page pushed over it (`maintainState`), so a
+/// cover on the route's own navigator neither removes it nor reads as off
+/// screen: the overlay mutes the covered page's tickers but adds no
+/// visibility scope, and a covered surface still holds the toasts. Every
+/// read goes to the hold, which keeps the last, so a page built again
+/// reports against the hold's own state. A subtree hidden by a raw
+/// `TickerMode` with no visibility scope is the shape this misses.
+class _RouteOnScreen extends StatefulWidget {
+  /// Constructs the reporter around [route]'s page.
+  // ignore: unnecessary_type_name_in_constructor
+  const _RouteOnScreen({required this.route, required this.child});
+
+  final CloudyOverlayRouteMixin<Object?> route;
+
+  /// The page.
+  final Widget child;
+
+  @override
+  State<_RouteOnScreen> createState() => _RouteOnScreenState();
+}
+
+class _RouteOnScreenState extends State<_RouteOnScreen> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.route._toasts?.onScreen(on: Visibility.of(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The exit's share of a route animation: 0 where the pop interrupted the
 /// entrance (the raw route value [from]), 1 where the pop ends ([value] 0).
 double cloudyExitShare(double from, double value) {
@@ -475,8 +518,41 @@ class _ExitShareAnimatable extends Animatable<double> {
 /// back closes them only when the barrier dismisses (a local history entry
 /// still comes first), and a pop runs the exit over the full reverse duration
 /// whatever the entrance's remaining fraction, under the OS
-/// disable-animations flag too.
+/// disable-animations flag too. While the route is on its navigator it holds
+/// the toasts ([cloudyToastHold]), until its exit has played — its page
+/// ([cloudyRoutePage]) reports whether the route sits in an offstage
+/// subtree, which the hold counts nothing by.
 mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
+  CloudyToastHold? _toasts;
+  bool _popped = false;
+
+  @override
+  void install() {
+    super.install();
+    _toasts = cloudyToastHold(
+      navigator!.context,
+      // The barrier's scrim: in over --dur-near of the push, out across the
+      // whole pop.
+      open: () => transitionDuration * cloudyNearShare(transitionDuration),
+      close: () => reverseTransitionDuration,
+      leaving: () => _popped,
+    );
+    animation!.addStatusListener(_onToastStatus);
+  }
+
+  // The scrim's fade is over once the pop's exit has played: the toasts'
+  // lives run again from that frame.
+  void _onToastStatus(AnimationStatus status) {
+    if (_popped && status.isDismissed) _toasts?.release();
+  }
+
+  @override
+  void dispose() {
+    animation?.removeStatusListener(_onToastStatus);
+    _toasts?.release();
+    super.dispose();
+  }
+
   @override
   RoutePopDisposition get popDisposition =>
       !barrierDismissible && !willHandlePopInternally
@@ -517,7 +593,11 @@ mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
       controller!.reverseDuration = reverseTransitionDuration * (1.0 / value);
     }
     final popped = super.didPop(result);
-    if (popped) _exitFrom = value;
+    if (popped) {
+      _exitFrom = value;
+      _popped = true;
+      _toasts?.changed();
+    }
     return popped;
   }
 }

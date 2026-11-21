@@ -594,7 +594,10 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => themes.wrap(_CloudyModalFrame(child: Builder(builder: builder)));
+  ) => cloudyRoutePage(
+    this,
+    themes.wrap(_CloudyModalFrame(child: Builder(builder: builder))),
+  );
 
   @override
   Widget buildTransitions(

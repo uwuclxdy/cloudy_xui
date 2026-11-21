@@ -220,12 +220,15 @@ class CloudySheetRoute<T> extends PopupRoute<T>
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => themes.wrap(
-    CloudySheet(
-      animation: animation,
-      entrance: _entrance,
-      dismissible: barrierDismissible,
-      builder: builder,
+  ) => cloudyRoutePage(
+    this,
+    themes.wrap(
+      CloudySheet(
+        animation: animation,
+        entrance: _entrance,
+        dismissible: barrierDismissible,
+        builder: builder,
+      ),
     ),
   );
 }

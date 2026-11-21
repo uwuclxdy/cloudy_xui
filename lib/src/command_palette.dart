@@ -28,6 +28,8 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/toast.dart'
+    show CloudyToastHold, cloudyToastHold;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -204,6 +206,15 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   );
   // A run or a close asked the app already; set until the next open.
   bool _asked = false;
+  // Set by an ask until the frame ends, so a toast the command's own run
+  // shows waits out the close the app sends this frame; an app that keeps
+  // the palette open lets toasts join, unseen, again.
+  bool _askedThisFrame = false;
+  // The palette's hold on the toasts from the open until its exit has played.
+  CloudyToastHold? _toasts;
+  // Whether the palette's subtree is on screen, as its last dependency
+  // change read it.
+  bool _onScreen = true;
   int _active = 0;
   FocusNode? _returnTo;
 
@@ -224,6 +235,10 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _back.sync();
+    // An offstage tab hides the palette with no close: its hold counts
+    // nothing while hidden.
+    _onScreen = Visibility.of(context);
+    _toasts?.onScreen(on: _onScreen);
     // The first open reads the platform and reduced motion, which initState
     // cannot.
     if (_mounted) return;
@@ -234,6 +249,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   @override
   void dispose() {
     _back.release();
+    _toasts?.release();
     HardwareKeyboard.instance.removeHandler(_onShortcut);
     _scrimClock.dispose();
     _clock.dispose();
@@ -305,6 +321,15 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     _clock
       ..duration = _entrance.duration
       ..forward(from: 0);
+    _toasts?.changed();
+    _toasts ??= cloudyToastHold(
+      context,
+      // The scrim's clock: in over --dur-near of the open, out over the close.
+      open: () => _entrance.duration * cloudyNearShare(_entrance.duration),
+      close: () => CloudyMotion.outNear,
+      leaving: () => _closing || _askedThisFrame,
+      onScreen: _onScreen,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.open) _field.requestFocus();
     });
@@ -318,6 +343,7 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
     _clock
       ..duration = CloudyMotion.outNear
       ..forward(from: 0);
+    _toasts?.changed();
     // Focus goes back where it came from, unless the run already moved it.
     if (_field.hasFocus) {
       final back = _returnTo;
@@ -333,6 +359,8 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   void _onStatus(AnimationStatus status) {
     if (_closing && status == AnimationStatus.completed) {
       _portal.hide();
+      _toasts?.release();
+      _toasts = null;
       setState(() => _closing = false);
     }
   }
@@ -418,6 +446,11 @@ class _CloudyCommandPaletteState extends State<CloudyCommandPalette>
   bool _ask() {
     if (!widget.open || _closing || _asked) return false;
     _asked = true;
+    _askedThisFrame = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _askedThisFrame = false;
+      _toasts?.changed();
+    });
     // Before a run, so a pop the command sends reaches the page.
     _back.release();
     widget.onOpenChanged(false);

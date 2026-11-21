@@ -10,12 +10,19 @@
 // platform: the toast is not one of the native glass surfaces.
 //
 // CloudyToastStack is `.toast-stack`: installed by one `MaterialApp.builder`
-// line, so it sits over every route and dialog, as the web's stack (z 1000)
-// sits over the modal (540). It hangs 24px up from the bottom of the safe area
-// plus the keyboard, centred, not in the web's bottom-right corner: in a
-// window under 600px wide (Material's compact window class) the safe area
-// less 24px on each side, from 600px 340px wide; newest last, 8px apart; each
-// toast `CloudyToast.show` adds leaves after 5000ms. The web has no floating
+// line, so it sits over every route. Unlike the web's stack (z 1000 over the
+// modal's 540), its toasts never cover a surface the package opens: as a
+// modal, a sheet, a drawn alert or a command palette opens, every toast fades
+// out on the surface's scrim fade in, and stays out, its life waiting and
+// taking no tap, until the last such surface closes, when they fade back in
+// on its scrim's fade out; one on an offstage tab holds nothing. A toast
+// shown while such a surface leaves on screen joins once it is gone. At most
+// three show at a time: a fourth sends the oldest out on its exit. It hangs
+// 24px up from the bottom of the safe area plus the keyboard, centred, not
+// in the web's bottom-right corner: in a window under 600px wide (Material's
+// compact window class) the safe area less 24px on each side, from 600px
+// 340px wide; newest last, 8px apart; each toast `CloudyToast.show` adds
+// leaves after 5000ms. The web has no floating
 // tab bar to clear: here each `CloudyScaffold` hands the stack its tab bar
 // (`CloudyToastClearance`), and the stack hangs 24px above the top edge of
 // every bar the user can see instead, read off the bars' boxes in the lift's
@@ -38,6 +45,7 @@ import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -128,11 +136,19 @@ class CloudyToast extends StatefulWidget {
   final String dismissLabel;
 
   /// Adds a toast to the [CloudyToastStack] above [context], newest last; it
-  /// leaves on its own after 5000ms. Returns the early dismiss, which plays the
-  /// same exit; a dismiss before the toast has shown removes it with no exit,
-  /// and calling it again, or after the toast has left, does nothing. Called
+  /// leaves on its own after 5000ms. At most three show at a time: a fourth
+  /// sends the oldest out through its exit. While a modal, a sheet, a drawn
+  /// alert or a command palette the package opens is up, the toasts' 5000ms
+  /// wait and the toasts fade out, taking no tap, until the last such surface
+  /// closes; a toast shown while one is up joins unseen, and one shown while
+  /// such a surface leaves on screen joins once it is gone. A surface on an
+  /// offstage tab holds nothing. Apple's alert holds them the same way until
+  /// its reply. Returns the early dismiss, which plays the same
+  /// exit; a dismiss before the toast has shown removes it with no exit, and
+  /// calling it again, or after the toast has left, does nothing. Called
   /// mid-frame (from a page's `dispose`, say), the show and the dismiss each
-  /// act once the frame ends.
+  /// act once the frame ends; with such a surface up, the show joins at the
+  /// next frame's start.
   ///
   /// [onLeave] runs once, when the toast is gone: after its exit has played,
   /// whether its 5000ms ran out, its close was pressed or the dismiss was
@@ -341,6 +357,27 @@ class _CloudyToastState extends State<CloudyToast>
 /// tab bar arriving, moves as a lone arrival does. A toast's own height change
 /// (a text size change) moves no toast. Only a painted toast takes a tap.
 /// Under reduced motion each move snaps and the fades stay.
+///
+/// At most three toasts show: a fourth arriving sends the oldest out through
+/// its exit. While a modal, a sheet, a drawn alert or a command palette the
+/// package opens is up, on any navigator, every toast's 5000ms waits, each
+/// keeping what it had left; a surface sitting in an offstage subtree (an
+/// offstage tab), covered by a page or not, holds nothing while it is
+/// hidden, and its tab's flips fade the toasts on the tint's clock. As the
+/// first such surface
+/// opens, every toast fades out on its scrim's fade in, from the fade on
+/// screen; a toast leaving then still plays its exit. They stay out,
+/// painting nothing, taking no tap and out of the semantics tree, whatever
+/// opens, closes or is pushed over the surfaces, until the last of them
+/// closes; then they fade back in where they rest, on that surface's scrim
+/// fade out — keeping, through the hold and the fade back in, the tab-bar
+/// clearance the first hold opened with, a clearance change owed while held
+/// gliding after. A toast shown while a surface is up joins unseen, its life
+/// not started, and with no toast shown before it, fades in at its rest
+/// place above the bars seen as the last surface closes; one shown while a
+/// surface leaves on screen joins once it is gone.
+/// Apple's alert fades them out and back in over `CloudyMotion.tint`, around
+/// its reply.
 class CloudyToastStack extends StatefulWidget {
   /// Constructs a [CloudyToastStack].
   // ignore: unnecessary_type_name_in_constructor
@@ -373,13 +410,62 @@ class _Entry {
 
   /// The toast's slot in the column, which holds the gap under it.
   final GlobalKey<_SlotState> slot = GlobalKey();
-  Timer? timer;
+
+  /// The early dismiss [CloudyToast.show] returns.
+  late final VoidCallback dismiss;
 
   /// Set by the first dismiss or the toast's own leaving, so an early dismiss
   /// that lands before the toast mounts still holds.
   bool dismissed = false;
 
+  /// The toast's slot while attached.
+  _RenderSlot? box;
+
+  /// The toast's fade where the stack's running fade started.
+  double fadeFrom = 1;
+
+  /// The toast's fade as last painted, where a turn of the fade starts: a
+  /// turn mid-frame (a palette reopened in a build) comes after this frame's
+  /// tick, which no paint has shown yet, and the scrim turns from its last
+  /// built share (measured 2026-11-14).
+  double shown = 1;
+
+  /// Whether the toast is in the semantics tree.
+  bool inSemantics = true;
+
+  /// What is left of the toast's 5000ms.
+  Duration _life = _CloudyToastStackState._life;
+  Timer? _timer;
+
+  /// Started by each [live], read once its timer is paused.
+  late Stopwatch _since;
+
   bool _left = false;
+
+  /// Runs out the life left, then dismisses; does nothing while it runs or
+  /// once dismissed.
+  void live() {
+    if (dismissed || _timer != null) return;
+    // The binding's sampling clock is the one fake time drives under test.
+    _since = GestureBinding.instance.samplingClock.stopwatch()..start();
+    _timer = Timer(_life, dismiss);
+  }
+
+  /// Holds the life left until the next [live].
+  void pause() {
+    final timer = _timer;
+    if (timer == null) return;
+    timer.cancel();
+    _timer = null;
+    final left = _life - _since.elapsed;
+    _life = left.isNegative ? Duration.zero : left;
+  }
+
+  /// Ends the life for good.
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
 
   /// Runs [onLeave], the first time only.
   void leave() {
@@ -396,7 +482,7 @@ class _Entry {
 }
 
 class _CloudyToastStackState extends State<CloudyToastStack>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// ui.js `showToast`: `setTimeout(() => removeToast(t), 5000)`.
   static const Duration _life = Duration(milliseconds: 5000);
 
@@ -408,8 +494,42 @@ class _CloudyToastStackState extends State<CloudyToastStack>
   /// safe area too narrow to keep [CloudySpace.s6] beside it narrows it.
   static const double _wideToastWidth = 340;
 
+  /// The most toasts that show at a time.
+  static const int _most = 3;
+
   final List<_Entry> _entries = [];
+
+  /// Toasts shown while a surface leaves on screen, oldest first: each joins
+  /// once none does.
+  final List<_Entry> _waiting = [];
+
+  /// Every toast shown and not yet gone, joined or not.
+  final Set<_Entry> _alive = {};
+
+  /// The holds up now, oldest first.
+  final List<CloudyToastHold> _holds = [];
+
+  /// Whether the toasts fade out, or stay out: a surface is open.
+  bool _hidden = false;
+
+  /// The toasts' fade toward [_hidden], 0 to 1 on the standard curve, as the
+  /// scrim it follows runs; kept under the OS remove-animations flag, as the
+  /// scrim's is.
+  late final AnimationController _fade =
+      AnimationController(
+          vsync: this,
+          value: 1,
+          animationBehavior: AnimationBehavior.preserve,
+        )
+        ..addListener(() => _column?.markNeedsPaint())
+        ..addStatusListener(_onFadeStatus);
   final _Clearance _clearance = _Clearance();
+
+  /// Whether the lift holds the bar clearance the first hold opened with:
+  /// set as the first hold opens, kept until the fade back in ends, so no
+  /// toast moves onto or off a bar while it fades either way, and a
+  /// clearance change owed while held plays its glide after.
+  bool _liftFrozen = false;
   // The lift keeps its clock under the OS remove-animations flag: reduced
   // motion snaps it instead, as the toast's own fades are kept.
   late final AnimationController _liftClock = AnimationController(
@@ -447,30 +567,157 @@ class _CloudyToastStackState extends State<CloudyToastStack>
       }
     }
 
-    void dismiss() {
+    entry.dismiss = () {
       if (entry.dismissed) return;
       entry
         ..dismissed = true
-        ..timer?.cancel();
+        ..stop();
       _atFrameEnd(leave);
+    };
+    _alive.add(entry);
+    if (_holds.any((hold) => hold._onScreen)) {
+      _joinNextFrame(entry);
+    } else {
+      entry.live();
+      _atFrameEnd(() => _join(entry));
     }
+    return entry.dismiss;
+  }
 
-    void add() {
-      // Dismissed before it joined: the dismiss already took it out unshown.
-      if (entry.dismissed) return;
-      if (!mounted) {
-        entry.timer?.cancel();
-        entry.leave();
-        return;
+  /// Joins [entry] at the next frame's start, once the handler that showed
+  /// it has run: a surface the same handler closes reads as leaving by then,
+  /// whichever came first.
+  void _joinNextFrame(_Entry entry) {
+    SchedulerBinding.instance.scheduleFrameCallback((_) => _join(entry));
+  }
+
+  void _join(_Entry entry) {
+    // Dismissed before it joined: the dismiss already took it out unshown.
+    if (entry.dismissed) return;
+    if (!mounted) {
+      entry.stop();
+      _alive.remove(entry);
+      entry.leave();
+      return;
+    }
+    if (_holds.any((hold) => hold._delays)) {
+      _waiting.add(entry);
+      return;
+    }
+    if (_entries.isEmpty) _lift.unplace();
+    // A toast joining while a surface is open stays out with the others.
+    entry
+      ..fadeFrom = _hidden ? 0 : 1
+      ..shown = entry.fadeFrom
+      ..inSemantics = !_hidden;
+    setState(() => _entries.add(entry));
+    final up = [
+      for (final shown in _entries)
+        if (!shown.dismissed) shown,
+    ];
+    for (var i = 0; i < up.length - _most; i++) {
+      up[i].dismiss();
+    }
+    _track();
+  }
+
+  CloudyToastHold _hold({
+    required Duration Function() open,
+    required Duration Function() close,
+    required bool Function()? leaving,
+    required bool onScreen,
+  }) {
+    final hold = CloudyToastHold._(
+      this,
+      open: open,
+      close: close,
+      leaving: leaving,
+    ).._onScreen = onScreen;
+    _holds.add(hold);
+    _holdsChanged(hold);
+    return hold;
+  }
+
+  void _release(CloudyToastHold hold) {
+    if (_holds.remove(hold)) _holdsChanged(hold);
+  }
+
+  /// A surface came up or went ([by]): the lives run only while no surface
+  /// on screen holds the toasts.
+  void _holdsChanged(CloudyToastHold by) => _turn(by, scrim: true);
+
+  /// A hold's surface went off screen or came back ([by]): no scrim moving,
+  /// the toasts fade on the tint's clock.
+  void _screenTurned(CloudyToastHold by) => _turn(by, scrim: false);
+
+  /// A surface came up, went, or turned toward or away from leaving, or its
+  /// route left or came back on screen ([by]): the toasts fade out on its
+  /// scrim's fade in as the first opens, and back in on its scrim's fade out
+  /// as the last stops being open; a hold that turned with its tab, no scrim
+  /// moving, fades them on the tint's clock. The lives run only while no
+  /// surface on screen holds the toasts, and the waiting ones join once none
+  /// leaves on screen.
+  void _turn(CloudyToastHold by, {required bool scrim}) {
+    if (!mounted) return;
+    final lives = _holds.any((hold) => hold._holdsLife);
+    for (final entry in _alive) {
+      lives ? entry.pause() : entry.live();
+    }
+    final open = _holds.any((hold) => hold._counts);
+    if (open != _hidden) {
+      if (open) {
+        // The lift keeps the clearance the first hold opened with until the
+        // fade back in ends (_onFadeStatus): no toast moves while it fades.
+        _liftFrozen = true;
+        _clearance.frozen = true;
       }
-      if (_entries.isEmpty) _lift.unplace();
-      setState(() => _entries.add(entry));
-      _track();
+      _fadeOver(scrim ? (open ? by._open() : by._close()) : CloudyMotion.tint);
     }
+    if (_waiting.isEmpty || _holds.any((hold) => hold._delays)) return;
+    final waiting = List.of(_waiting);
+    _waiting.clear();
+    waiting.forEach(_joinNextFrame);
+  }
 
-    entry.timer = Timer(_life, dismiss);
-    _atFrameEnd(add);
-    return dismiss;
+  /// The fade back in ended: the lift reads the bars again, where a
+  /// clearance change owed while held plays its glide.
+  void _onFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _hidden || !_liftFrozen) return;
+    _liftFrozen = false;
+    _clearance.frozen = false;
+    _clearance.markLift();
+  }
+
+  /// Turns the fade the other way over [duration], each toast from the fade
+  /// on screen.
+  void _fadeOver(Duration duration) {
+    for (final entry in _entries) {
+      entry.fadeFrom = entry.shown;
+    }
+    _hidden = !_hidden;
+    for (final entry in _entries) {
+      if (entry.inSemantics == !_hidden) continue;
+      entry.inSemantics = !_hidden;
+      entry.box?.markNeedsSemanticsUpdate();
+    }
+    _fade
+      ..duration = duration
+      ..forward(from: 0);
+  }
+
+  /// [entry]'s share of its own paint on screen now: 0 paints nothing and
+  /// takes no tap.
+  double _opacityOf(_Entry entry) {
+    final to = _hidden ? 0.0 : 1.0;
+    return entry.fadeFrom +
+        (to - entry.fadeFrom) * CloudyMotion.standard.transform(_fade.value);
+  }
+
+  _RenderToastLift? get _liftBox => _clearance.lift;
+
+  _RenderToastColumn? get _column {
+    final column = _liftBox?.child;
+    return column is _RenderToastColumn ? column : null;
   }
 
   /// Runs [action] now, or mid-frame (a page's dispose, a build, a layout)
@@ -487,6 +734,8 @@ class _CloudyToastStackState extends State<CloudyToastStack>
   /// Checks the bars after each frame while a toast is up. A bar moved by a
   /// transform alone (a page transition, a swipe) lays nothing out, so no
   /// bar marks the lift for that frame; this repaints it on the next one.
+  /// While a hold freezes the clearance the bars are read again only once
+  /// the fade back in ends, so no mark while frozen.
   void _track() {
     if (_tracking) return;
     _tracking = true;
@@ -494,7 +743,10 @@ class _CloudyToastStackState extends State<CloudyToastStack>
       _tracking = false;
       if (!mounted || _entries.isEmpty) return;
       final box = _liftKey.currentContext?.findRenderObject();
-      if (box is _RenderToastLift && box.hasSize && box.target() != box.aim) {
+      if (box is _RenderToastLift &&
+          box.hasSize &&
+          !_liftFrozen &&
+          box.target() != box.aim) {
         box.markNeedsPaint();
       }
       _track();
@@ -518,7 +770,9 @@ class _CloudyToastStackState extends State<CloudyToastStack>
   void _remove(_Entry entry) {
     entry
       ..dismissed = true
-      ..timer?.cancel();
+      ..stop();
+    _alive.remove(entry);
+    _waiting.remove(entry);
     if (mounted) {
       _openGap(entry);
       setState(() => _entries.remove(entry));
@@ -548,9 +802,9 @@ class _CloudyToastStackState extends State<CloudyToastStack>
 
   @override
   void dispose() {
-    final up = List.of(_entries);
+    final up = List.of(_alive);
     for (final entry in up) {
-      entry.timer?.cancel();
+      entry.stop();
     }
     // The tree is locked while the stack unmounts, so an onLeave that sets
     // state would throw here: each toast still up leaves once it unlocks.
@@ -563,6 +817,7 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     }
     _lift.dispose();
     _liftClock.dispose();
+    _fade.dispose();
     super.dispose();
   }
 
@@ -586,7 +841,11 @@ class _CloudyToastStackState extends State<CloudyToastStack>
     return Stack(
       textDirection: TextDirection.ltr,
       children: [
-        _ClearanceScope(clearance: _clearance, child: widget.child),
+        _ClearanceScope(
+          clearance: _clearance,
+          stack: this,
+          child: widget.child,
+        ),
         if (_entries.isNotEmpty)
           Positioned(
             left: padding.left + CloudySpace.s6 + (slot - width) / 2,
@@ -597,11 +856,13 @@ class _CloudyToastStackState extends State<CloudyToastStack>
               clearance: _clearance,
               motion: _lift,
               child: _ToastColumn(
+                stack: this,
                 lift: _lift,
                 children: [
                   for (final entry in _entries)
                     _Slot(
                       key: entry.slot,
+                      entry: entry,
                       moveFor: _moveFor,
                       child: CloudyToast(
                         key: entry.key,
@@ -634,6 +895,11 @@ final class _Clearance {
   /// The stack's lift while a toast is up.
   _RenderToastLift? lift;
 
+  /// Whether the lift keeps the bar clearance the first hold opened with:
+  /// no toast moves onto or off a bar while it fades, and a clearance change
+  /// owed while held plays its glide once the fade back in ends.
+  bool frozen = false;
+
   void report(_CloudyToastClearanceState bar, {required bool mounted}) {
     mounted ? _bars.add(bar) : _bars.remove(bar);
     markLift();
@@ -656,12 +922,106 @@ final class _Clearance {
 class _ClearanceScope extends InheritedWidget {
   /// Constructs the scope.
   // ignore: unnecessary_type_name_in_constructor
-  const _ClearanceScope({required this.clearance, required super.child});
+  const _ClearanceScope({
+    required this.clearance,
+    required this.stack,
+    required super.child,
+  });
 
   final _Clearance clearance;
 
+  /// The stack, which a surface holds the toasts of.
+  final _CloudyToastStackState stack;
+
   @override
   bool updateShouldNotify(_ClearanceScope oldWidget) => false;
+}
+
+/// Holds the toasts of the [CloudyToastStack] above [context] until the
+/// returned hold's release; null with no stack above. Internal: each surface
+/// the package opens takes one while it is up.
+///
+/// While any hold is up the toasts' lives wait. While any hold is open (not
+/// [leaving]) the toasts are out: the hold that opens first fades them out
+/// over its [open], its scrim's fade in, and the last to stop being open
+/// fades them back in over its [close], its scrim's fade out, each on the
+/// standard curve the scrim runs. A toast shown while a hold leaves on
+/// screen joins once none does. A hold whose surface sits in an offstage
+/// subtree (an `IndexedStack` child, a `Visibility`) counts nothing while it
+/// is hidden, its lives and its leaving included: its owner reads
+/// `Visibility.of` at the surface, passes the read as [onScreen] and reports
+/// each flip ([CloudyToastHold.onScreen]), and the flips fade the toasts on
+/// the tint's clock, no scrim moving.
+CloudyToastHold? cloudyToastHold(
+  BuildContext context, {
+  required Duration Function() open,
+  required Duration Function() close,
+  bool Function()? leaving,
+  bool onScreen = true,
+}) => context.getInheritedWidgetOfExactType<_ClearanceScope>()?.stack._hold(
+  open: open,
+  close: close,
+  leaving: leaving,
+  onScreen: onScreen,
+);
+
+/// One surface's hold on the toasts ([cloudyToastHold]). Internal.
+final class CloudyToastHold {
+  /// Constructs the hold on [_stack].
+  // ignore: unnecessary_type_name_in_constructor
+  CloudyToastHold._(
+    this._stack, {
+    required this._open,
+    required this._close,
+    required bool Function()? leaving,
+  }) : _leavingOf = leaving;
+
+  final _CloudyToastStackState _stack;
+  final Duration Function() _open;
+  final Duration Function() _close;
+  final bool Function()? _leavingOf;
+  bool _released = false;
+
+  /// Whether the surface is on screen now; false only while its owner
+  /// reports it inside an offstage subtree.
+  bool _onScreen = true;
+
+  bool get _leaving => _leavingOf?.call() ?? false;
+
+  /// Whether the hold keeps the toasts out now: open, not leaving, and on
+  /// screen.
+  bool get _counts => !_leaving && _onScreen;
+
+  /// Whether the hold keeps the toasts' lives waiting now: on screen. A
+  /// surface's exit plays out its leaving while its route is still on
+  /// screen, so the lives wait until its release.
+  bool get _holdsLife => _onScreen;
+
+  /// Whether a toast shown now waits for the hold's release: its surface
+  /// leaves on screen. One leaving off screen may never end its exit (a
+  /// hidden tab's tickers stand still), and the user sees the other tab.
+  bool get _delays => _leaving && _onScreen;
+
+  /// The surface may have turned toward or away from leaving.
+  void changed() {
+    if (!_released) _stack._holdsChanged(this);
+  }
+
+  /// The surface left the screen or came back: the hold counts
+  /// nothing while it is off, and the toasts fade on the tint's clock, no
+  /// scrim moving.
+  void onScreen({required bool on}) {
+    if (_onScreen == on) return;
+    _onScreen = on;
+    _stack._screenTurned(this);
+  }
+
+  /// Lets the toasts go; once only.
+  void release() {
+    if (_released) return;
+    _released = true;
+    _stack._release(this);
+  }
 }
 
 /// Hands the [CloudyToastStack] above the tab bar [child], whose top edge on
@@ -852,6 +1212,10 @@ final class _Glide extends ChangeNotifier {
 
   /// The offset on screen.
   double get pose => _at(_clock.value, _curve.transform);
+
+  /// Whether a pose is placed: the next [follow] before the first pose, or
+  /// after [unplace], holds the target where it stands.
+  bool get placed => _placed;
 
   /// The offset at clock [t], reading the curve through [share].
   double _at(double t, double Function(double) share) {
@@ -1111,6 +1475,9 @@ class _RenderToastLift extends RenderProxyBox {
 
   bool _painting = false;
 
+  /// Whether a toast has painted at the pose since it was placed.
+  bool _seen = false;
+
   /// How far the toasts must rise for their bottom to sit 24px above the top
   /// of every shown bar overlapping the screen; 0 with none.
   double target() {
@@ -1170,8 +1537,18 @@ class _RenderToastLift extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // Every layout has run by now, the bars' included.
-    aim = target();
+    // Every layout has run by now, the bars' included. While a hold freezes
+    // the clearance (_Clearance.frozen), the bars are read again only once
+    // the fade back in ends, so no toast moves onto or off a bar while it
+    // fades. A pose no toast has painted at yet holds nothing the user saw:
+    // under the freeze it follows the bars each paint, snapping, until a
+    // toast paints, so toasts that joined while held fade in above the bars
+    // seen as the hold ends.
+    if (!_motion.placed) _seen = false;
+    if (_clearance.frozen && !_seen) _motion.unplace();
+    if (!_clearance.frozen || !_motion.placed) {
+      aim = target();
+    }
     _painting = true;
     _motion.follow(aim);
     _painting = false;
@@ -1181,6 +1558,7 @@ class _RenderToastLift extends RenderProxyBox {
       markNeedsSemanticsUpdate();
     }
     super.paint(context, offset.translate(0, -_shift));
+    if (child case _RenderToastColumn(painted: true)) _seen = true;
   }
 
   @override
@@ -1208,7 +1586,15 @@ class _RenderToastLift extends RenderProxyBox {
 class _Slot extends StatefulWidget {
   /// Constructs the slot.
   // ignore: unnecessary_type_name_in_constructor
-  const _Slot({required this.moveFor, required this.child, super.key});
+  const _Slot({
+    required this.entry,
+    required this.moveFor,
+    required this.child,
+    super.key,
+  });
+
+  /// The toast's record.
+  final _Entry entry;
 
   /// The stack's timing for a move of a distance.
   final CloudyMove? Function(double distance) moveFor;
@@ -1238,28 +1624,44 @@ class _SlotState extends State<_Slot> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) =>
-      _SlotBox(glide: _glide, child: widget.child);
+      _SlotBox(glide: _glide, entry: widget.entry, child: widget.child);
 }
 
-/// Hands the [_ToastColumn] its slot's gap glide.
+/// Hands the [_ToastColumn] its slot's gap glide and the toast's record.
 class _SlotBox extends SingleChildRenderObjectWidget {
   /// Constructs the slot's box.
   // ignore: unnecessary_type_name_in_constructor
-  const _SlotBox({required this.glide, required super.child});
+  const _SlotBox({
+    required this.glide,
+    required this.entry,
+    required super.child,
+  });
 
   final _Glide glide;
+  final _Entry entry;
 
   @override
-  _RenderSlot createRenderObject(BuildContext context) => _RenderSlot(glide);
+  _RenderSlot createRenderObject(BuildContext context) =>
+      _RenderSlot(glide, entry);
 }
 
 class _RenderSlot extends RenderProxyBox {
   /// Constructs the slot's render object on its [glide].
   // ignore: unnecessary_type_name_in_constructor
-  _RenderSlot(this.glide);
+  _RenderSlot(this.glide, this.entry);
 
   /// The space this toast's gap holds past 8px while it closes.
   final _Glide glide;
+
+  /// The toast's record: its fade, whether it is in the semantics tree.
+  final _Entry entry;
+
+  // Out of the semantics tree while a surface holds the toasts out, as the
+  // page under the surface is.
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (entry.inSemantics) super.visitChildrenForSemantics(visitor);
+  }
 
   void _moved() {
     final column = parent;
@@ -1271,11 +1673,13 @@ class _RenderSlot extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     glide.addListener(_moved);
+    entry.box = this;
   }
 
   @override
   void detach() {
     glide.removeListener(_moved);
+    if (identical(entry.box, this)) entry.box = null;
     super.detach();
   }
 }
@@ -1290,13 +1694,18 @@ class _RenderSlot extends RenderProxyBox {
 class _ToastColumn extends MultiChildRenderObjectWidget {
   /// Constructs the column on the stack's [lift].
   // ignore: unnecessary_type_name_in_constructor
-  const _ToastColumn({required this.lift, required super.children});
+  const _ToastColumn({
+    required this.stack,
+    required this.lift,
+    required super.children,
+  });
 
+  final _CloudyToastStackState stack;
   final _Glide lift;
 
   @override
   _RenderToastColumn createRenderObject(BuildContext context) =>
-      _RenderToastColumn(lift);
+      _RenderToastColumn(lift, stack);
 }
 
 class _ToastColumnData extends ContainerBoxParentData<RenderBox> {
@@ -1311,11 +1720,19 @@ class _RenderToastColumn extends RenderBox
     with ContainerRenderObjectMixin<RenderBox, _ToastColumnData> {
   /// Constructs the column on the stack's [_lift].
   // ignore: unnecessary_type_name_in_constructor
-  _RenderToastColumn(this._lift);
+  _RenderToastColumn(this._lift, this._stack);
 
   final _Glide _lift;
 
+  /// The stack, which holds each toast's fade.
+  final _CloudyToastStackState _stack;
+
+  static _Entry _entryOf(RenderBox child) => (child as _RenderSlot).entry;
+
   bool _painting = false;
+
+  /// Whether the last paint painted a toast.
+  bool painted = false;
 
   static const double _gap = CloudySpace.s2;
 
@@ -1423,9 +1840,24 @@ class _RenderToastColumn extends RenderBox
       }
     }
     _painting = false;
+    painted = false;
     for (var child = firstChild; child != null; child = childAfter(child)) {
+      final entry = _entryOf(child);
+      final opacity = entry.shown = _stack._opacityOf(entry);
+      if (opacity <= 0) continue;
+      painted = true;
       final data = _data(child);
-      context.paintChild(child, offset + data.offset.translate(0, -data.raise));
+      final at = offset + data.offset.translate(0, -data.raise);
+      final toast = child;
+      if (opacity >= 1) {
+        context.paintChild(toast, at);
+      } else {
+        context.pushOpacity(
+          at,
+          Color.getAlphaFromOpacity(opacity),
+          (context, offset) => context.paintChild(toast, offset),
+        );
+      }
     }
     if (moved) markNeedsSemanticsUpdate();
   }
@@ -1434,8 +1866,9 @@ class _RenderToastColumn extends RenderBox
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     // No check against the column's own box: a toast mid-move paints past
     // it and still takes its taps. Newest first, the reverse of the paint:
-    // the toast painted on top takes the tap.
+    // the toast painted on top takes the tap; a toast faded out takes none.
     for (var child = lastChild; child != null; child = childBefore(child)) {
+      if (_stack._opacityOf(_entryOf(child)) <= 0) continue;
       final data = _data(child);
       final hit = result.addWithPaintOffset(
         offset: data.offset.translate(0, -data.raise),

@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/modal.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/toast.dart' show cloudyToastHold;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -145,17 +146,29 @@ Future<T?> _show<T>({
     await cloudyGlassProbed();
     if (!context.mounted) return null;
     if (cloudyNativeApple()) {
-      return await _presentApple(
-        title: title,
-        message: message,
-        actions: actions,
-        dark: Theme.of(context).brightness == Brightness.dark,
-        // The light theme's deeper sapphire in both themes, as the native
-        // fill button (cloudy's ruling, 2026-10-17): iOS 27 paints the tint
-        // as the preferred action's fill under Apple's white title, 1.73:1 on
-        // the dark theme's accentText on the iOS 27.0 simulator.
-        tint: cloudyLatte.accentHover,
+      // Apple's alert covers the whole Flutter view and pushes no route, its
+      // dimming UIKit's own: the toasts fade out and back in on the tint's
+      // clock around its reply.
+      final toasts = cloudyToastHold(
+        context,
+        open: () => CloudyMotion.tint,
+        close: () => CloudyMotion.tint,
       );
+      try {
+        return await _presentApple(
+          title: title,
+          message: message,
+          actions: actions,
+          dark: Theme.of(context).brightness == Brightness.dark,
+          // The light theme's deeper sapphire in both themes, as the native
+          // fill button: iOS 27 paints the tint as the preferred action's
+          // fill under Apple's white title, 1.73:1 on the dark theme's
+          // accentText on the iOS 27.0 simulator.
+          tint: cloudyLatte.accentHover,
+        );
+      } finally {
+        toasts?.release();
+      }
     }
   }
   return await showCloudyModal<T>(

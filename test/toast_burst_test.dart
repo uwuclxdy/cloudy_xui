@@ -155,10 +155,16 @@ void main() {
             reason: '$t comes into view already opaque',
           );
         }
-        for (var i = 1; i < titles.length; i++) {
+        // At most three show: the three oldest left through their exits.
+        final up = [
+          for (final t in titles)
+            if (_slot(t).evaluate().isNotEmpty) t,
+        ];
+        expect(up, titles.sublist(3));
+        for (var i = 1; i < up.length; i++) {
           expect(
-            tester.getRect(_slot(titles[i])).top -
-                tester.getRect(_slot(titles[i - 1])).bottom,
+            tester.getRect(_slot(up[i])).top -
+                tester.getRect(_slot(up[i - 1])).bottom,
             8,
           );
         }
