@@ -1,15 +1,17 @@
 // CloudyDisclosure: the disclosure (components.css "---- Disclosure (native
 // details/summary) ----", references/components.md "Disclosure"). A summary
 // row (8px padding, r1, 500 14/1.2 in text-2, text once open) leads with the
-// 14px `i-chevron-right`, which turns a quarter on open over --dur-tint; under
-// the pointer the row takes the system's neutral hover, surface-2 under text,
-// and like the web it declares no fade for it. The body lines up with the
-// label (8 / 8 / 12 / 30) and shows or hides at once: a bare `.disclosure` is
-// native `details`, and the animated fold is the `.accordion`'s. Like
-// `details`, a shut body keeps its state. Open by
-// default, as the web says to author it. Focus rings the row 2px inside its
-// own corners with no keyline (`.disclosure summary:focus-visible`); the
-// coarse block floors the row at 44. Reduced motion snaps the turn.
+// 14px `i-chevron-right`, which turns a quarter on open over --dur-tint;
+// under the pointer the row takes the system's neutral hover, surface-2 under
+// text, and like the web it declares no fade for it. The body lines up with
+// the label (8 / 8 / 12 / 30), or with the disclosure's own edges when
+// `flush` drops its left and right insets (8 / 0 / 12 / 0); it shows and
+// hides at once, because a bare `.disclosure` is native `details` and the
+// animated fold is the `.accordion`'s. Like `details`, a shut body keeps its
+// state. Open by default, as the web says to author it. Focus rings the row
+// 2px inside its own corners with no keyline (`.disclosure
+// summary:focus-visible`); the coarse block floors the row at 44. Reduced
+// motion snaps the turn.
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -47,6 +49,7 @@ class CloudyDisclosure extends StatefulWidget {
     required this.child,
     super.key,
     this.initiallyOpen = true,
+    this.flush = false,
     this.autofocus = false,
   });
 
@@ -60,6 +63,11 @@ class CloudyDisclosure extends StatefulWidget {
   /// is the reader's choice, and a reader who never expands it still gets
   /// the content.
   final bool initiallyOpen;
+
+  /// Whether the body drops its left and right insets, so its content runs
+  /// flush with the disclosure's own edges. The 8 above and the 12 below
+  /// stay.
+  final bool flush;
 
   /// Whether the summary requests focus on mount.
   final bool autofocus;
@@ -77,6 +85,12 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
     _pad * 2 + _glyph,
     CloudySpace.s2,
     CloudySpace.s2,
+    CloudySpace.s3,
+  );
+  static const EdgeInsets _bodyPadFlush = EdgeInsets.fromLTRB(
+    0,
+    CloudySpace.s2,
+    0,
     CloudySpace.s3,
   );
 
@@ -182,7 +196,7 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
           visible: _open,
           maintainState: true,
           child: Padding(
-            padding: _bodyPad,
+            padding: widget.flush ? _bodyPadFlush : _bodyPad,
             child: DefaultTextStyle(
               style: CloudyType.base.copyWith(color: p.text),
               child: widget.child,
