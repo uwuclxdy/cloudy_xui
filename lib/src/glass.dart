@@ -86,7 +86,9 @@ Map<String, CloudyControlSize> get cloudyControlSizes =>
 /// The button's metrics as native's probe measured them on the iOS 27.0
 /// simulator (iPhone 18 Pro), to the thousandth of a point: for each of
 /// Apple's sizes the title font and each shape's extent, its width less the
-/// title. An answered probe ([CloudyGlassSupport.debugOverride]) and the
+/// title; under the small size, `plain` holds Apple's plain button, a notice
+/// strip's action, measured the same way (2026-11-22, the default text
+/// size). An answered probe ([CloudyGlassSupport.debugOverride]) and the
 /// tests' fake native seed it. Internal.
 const Map<String, Object?> cloudyMeasuredButtonMetrics = {
   'small': {
@@ -95,6 +97,13 @@ const Map<String, Object?> cloudyMeasuredButtonMetrics = {
     'glyphTitle': {'width': 48.239, 'height': 30.0},
     'spinnerTitle': {'width': 46.239, 'height': 28.0},
     'glyph': {'width': 40.0, 'height': 40.0},
+    'plain': {
+      'font': 12.0,
+      'title': {'width': 20.239, 'height': 25.333},
+      'glyphTitle': {'width': 48.239, 'height': 30.0},
+      'spinnerTitle': {'width': 46.239, 'height': 28.0},
+      'glyph': {'width': 40.0, 'height': 30.0},
+    },
   },
   'medium': {
     'font': 14.0,

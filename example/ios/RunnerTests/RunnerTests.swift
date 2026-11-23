@@ -345,6 +345,52 @@ class RunnerTests: XCTestCase {
   }
 
   @MainActor
+  func testAPlainButtonIsApplesPlainConfigurationInTheTint() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("glass buttons are iOS 26+") }
+    let messenger = RecordingMessenger()
+    let tint: UInt32 = 0xFF02_5478
+    let spec: [String: Any] = [
+      "kind": "button", "style": "plain", "size": "small", "title": "Retry",
+      "icon": NSNull(), "enabled": true, "loading": false, "tint": Int(tint), "dark": false,
+      "accessibilityHidden": true,
+    ]
+    let host = try XCTUnwrap(
+      ControlHost(
+        viewId: 42, args: spec, messenger: messenger,
+        cover: LaunchCover(
+          screen: { nil }, shows: LaunchCover<FlutterViewController>.displaying,
+          launchScreen: { _ in nil })),
+      "a plain button spec builds a control")
+    let button = try XCTUnwrap(host.view().subviews.first as? UIButton)
+    let config = try XCTUnwrap(button.configuration)
+    XCTAssertEqual(config.title, "Retry")
+    XCTAssertEqual(config.buttonSize, .small)
+    XCTAssertEqual(
+      config.background.backgroundColor?.cgColor.alpha ?? 0, 0, "no background")
+    XCTAssertNil(config.background.customView, "no glass")
+    XCTAssertNil(config.baseForegroundColor, "the title takes the tint")
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    XCTAssertTrue(button.tintColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
+    XCTAssertEqual(Int((red * 255).rounded()), 0x02)
+    XCTAssertEqual(Int((green * 255).rounded()), 0x54)
+    XCTAssertEqual(Int((blue * 255).rounded()), 0x78)
+    button.layoutIfNeeded()
+    XCTAssertEqual(button.titleLabel?.font.pointSize, 12, "the small title size")
+
+    let small = try XCTUnwrap(buttonMetrics()["small"] as? [String: Any])
+    let plain = try XCTUnwrap(small["plain"] as? [String: Any], "the plain tier is measured")
+    let plainGlyph = try XCTUnwrap(plain["glyph"] as? [String: Any])
+    let glassGlyph = try XCTUnwrap(small["glyph"] as? [String: Any])
+    let plainHeight = try XCTUnwrap(plainGlyph["height"] as? Double)
+    let glassHeight = try XCTUnwrap(glassGlyph["height"] as? Double)
+    XCTAssertLessThan(plainHeight, glassHeight, "plain draws a glyph in a shorter box than glass")
+    NSLog("cloudy_xui plain metrics %@", String(describing: plain))
+  }
+
+  @MainActor
   func testTheTopBarLeadsWithTheMenuAndShowsNoBack() throws {
     let messenger = RecordingMessenger()
     let channel = "cloudy_xui/navbar/9"

@@ -585,11 +585,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final before = _snapshot(tester, 'callout');
       await tester.tap(find.bySemanticsLabel('Dismiss the notice'));
       await tester.pump();
       await tester.pump(_probe);
-      _expectWhole(tester, 'callout', before, allWhole: false);
+      // The exit rides the callout's own leave clock, no implicit one: its
+      // fade is read off the pose, and a clock cut to 5% would have ended it.
+      final fade = tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byKey(const ValueKey('cloudyCalloutBody')),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(fade, inExclusiveRange(0, 1), reason: 'mid-flight $_probe in');
       await tester.pumpAndSettle();
     });
   });

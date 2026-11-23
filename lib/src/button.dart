@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
@@ -209,6 +210,39 @@ CloudyButtonColors _icon(CloudyPalette p, bool hovered) {
   return (fill: Colors.transparent, label: p.text3, border: p.line);
 }
 
+/// Marks the buttons under it as a notice strip's actions: each is a ghost
+/// small button (`--ctl-sm` tall, 0/12 padding, 500 `--t-2`, the drawn
+/// `.btn-primary` rest label, no fill and no edge), and on iOS 26+ with
+/// glass Apple's plain button. Internal: only `CloudyCallout`'s strip places
+/// it.
+class CloudyStripActions extends InheritedWidget {
+  /// Constructs the marker.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyStripActions({required super.child, super.key});
+
+  /// Whether a [CloudyStripActions] sits above [context]. Registers no
+  /// dependency: the strip builds the marker on every build.
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudyStripActions>() != null;
+
+  @override
+  bool updateShouldNotify(CloudyStripActions oldWidget) => false;
+}
+
+/// A strip action's colours: the drawn `.btn-primary` rest label (the
+/// disabled label when off) on no fill and no edge, in every state.
+CloudyButtonColors _ghostColors(
+  CloudyPalette p,
+  Brightness brightness, {
+  required bool disabled,
+}) => (
+  fill: Colors.transparent,
+  label: disabled
+      ? p.textDisabled
+      : _primary(p, brightness, false, false).label,
+  border: Colors.transparent,
+);
+
 /// The button box every `.btn` paints: the fill, the 1px edge, the r1
 /// corners, and on focus the page keyline under the ring (the web's
 /// `:focus-visible`, painted outside the box with no layout). With [grows]
@@ -400,21 +434,31 @@ class _CloudyButtonState extends State<CloudyButton> {
     };
   }
 
-  double _height(BuildContext context) =>
-      _coarsePointer(context) ? CloudyControls.minTarget : _baseHeight;
+  // A strip's action ([CloudyStripActions]): the ghost small button, drawn
+  // under the touch floor with the small controls' ring.
+  bool _ghost = false;
+
+  CloudyButtonSize get _size => _ghost ? CloudyButtonSize.sm : widget.size;
+
+  double _height(BuildContext context) => _ghost
+      ? CloudyControls.sm
+      : _coarsePointer(context)
+      ? CloudyControls.minTarget
+      : _baseHeight;
 
   // `.btn-icon { width: var(--ctl) }`, the coarse block's `.btn-icon` 44.
-  double _iconWidth(BuildContext context) =>
-      _coarsePointer(context) ? CloudyControls.minTarget : CloudyControls.md;
+  double _iconWidth(BuildContext context) => _coarsePointer(context) && !_ghost
+      ? CloudyControls.minTarget
+      : CloudyControls.md;
 
-  double get _horizontalPadding => switch (widget.size) {
+  double get _horizontalPadding => switch (_size) {
     CloudyButtonSize.sm => 12,
     CloudyButtonSize.md => 16,
     CloudyButtonSize.lg => 20,
   };
 
   /// The web label is `500 var(--t-N)/1.2 var(--font-sans)`.
-  TextStyle get _labelStyle => switch (widget.size) {
+  TextStyle get _labelStyle => switch (_size) {
     CloudyButtonSize.sm => CloudyType.sm.copyWith(
       fontWeight: CloudyType.w500,
       height: 1.2,
@@ -465,11 +509,14 @@ class _CloudyButtonState extends State<CloudyButton> {
   }
 
   @override
-  Widget build(BuildContext context) => CloudyNativeSwitchover(
-    builder: (context, {required native}) => native
-        ? _AppleButton(button: widget, focusNode: _focusNode)
-        : _drawn(context),
-  );
+  Widget build(BuildContext context) {
+    _ghost = CloudyStripActions.holds(context);
+    return CloudyNativeSwitchover(
+      builder: (context, {required native}) => native
+          ? _AppleButton(button: widget, focusNode: _focusNode, plain: _ghost)
+          : _drawn(context),
+    );
+  }
 
   Widget _drawn(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -484,14 +531,16 @@ class _CloudyButtonState extends State<CloudyButton> {
       semanticLabel: widget.semanticLabel ?? widget.label ?? '',
       builder:
           (context, {required hovered, required pressed, required focused}) {
-            final colors = cloudyButtonColors(
-              p,
-              _appearance,
-              brightness: brightness,
-              hovered: hovered,
-              pressed: pressed,
-              disabled: isDisabled,
-            );
+            final colors = _ghost
+                ? _ghostColors(p, brightness, disabled: isDisabled)
+                : cloudyButtonColors(
+                    p,
+                    _appearance,
+                    brightness: brightness,
+                    hovered: hovered,
+                    pressed: pressed,
+                    disabled: isDisabled,
+                  );
             return cloudyButtonFrame(
               p: p,
               colors: colors,
@@ -713,10 +762,18 @@ class _RenderWrapLabel extends RenderShiftedBox {
 class _AppleButton extends StatefulWidget {
   /// Constructs the native button.
   // ignore: unnecessary_type_name_in_constructor
-  const _AppleButton({required this.button, required this.focusNode});
+  const _AppleButton({
+    required this.button,
+    required this.focusNode,
+    required this.plain,
+  });
 
   final CloudyButton button;
   final FocusNode focusNode;
+
+  /// A strip's action: Apple's plain button at the small size, tinted the
+  /// drawn ghost's label, with the small controls' ring around it.
+  final bool plain;
 
   @override
   State<_AppleButton> createState() => _AppleButtonState();
@@ -806,11 +863,12 @@ class _AppleButtonState extends State<_AppleButton> {
         takes: _enabled,
       ).apply(event, widget.button.onPressed);
 
-  CloudyNativeButton _kind() {
+  CloudyNativeButton _kind(BuildContext context) {
     final button = widget.button;
+    final plain = widget.plain;
     return CloudyNativeButton(
-      style: button.variant.name,
-      size: switch (button.size) {
+      style: plain ? CloudyNativeButton.plain : button.variant.name,
+      size: switch (plain ? CloudyButtonSize.sm : button.size) {
         CloudyButtonSize.sm => 'small',
         CloudyButtonSize.md => 'medium',
         CloudyButtonSize.lg => 'large',
@@ -822,10 +880,19 @@ class _AppleButtonState extends State<_AppleButton> {
       enabled: button.onPressed != null,
       loading: button.loading,
       selected: button is CloudySelectableButton && button.selected,
-      // The light theme's deeper sapphire in both themes (cloudy's ruling,
-      // 2026-10-14): Apple's white title on the dark theme's accent measured
-      // 2.06:1 on the iOS 27.0 simulator.
-      tint: button.variant == CloudyButtonVariant.fill
+      // A strip's action wears the drawn ghost's label: the light theme's
+      // accent reads under 4.5:1 on the light strip tints (4.19 on danger,
+      // measured 2026-11-22). The fill takes the light theme's deeper
+      // sapphire in both themes (cloudy's ruling, 2026-10-14): Apple's white
+      // title on the dark theme's accent measured 2.06:1 on the iOS 27.0
+      // simulator.
+      tint: plain
+          ? _ghostColors(
+              CloudyTokens.of(context).palette,
+              Theme.of(context).brightness,
+              disabled: false,
+            ).label
+          : button.variant == CloudyButtonVariant.fill
           ? cloudyLatte.accentHover
           : null,
     );
@@ -834,7 +901,7 @@ class _AppleButtonState extends State<_AppleButton> {
   @override
   Widget build(BuildContext context) {
     final button = widget.button;
-    final kind = _kind();
+    final kind = _kind(context);
     final Widget child;
     if (kind.icon != null && kind.glyph == null) {
       // The glyph renders first; the box already holds the button's size.
@@ -856,7 +923,19 @@ class _AppleButtonState extends State<_AppleButton> {
       includeSemantics: false,
       onFocusChange: (_) => setState(() {}),
       onKeyEvent: _onKeyEvent,
-      child: child,
+      child: widget.plain ? _ring(child) : child,
     );
   }
+
+  // A strip action's ring is Flutter's: a routed ring tap lands half a pixel
+  // inside the area's box (hit_area.dart), so the 1px margin around the view
+  // takes it here, while a touch on the view itself stays native's.
+  Widget _ring(Widget view) => CloudyHitArea(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: _enabled ? widget.button.onPressed : null,
+      child: Padding(padding: const EdgeInsets.all(1), child: view),
+    ),
+  );
 }

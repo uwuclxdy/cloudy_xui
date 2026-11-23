@@ -1,5 +1,7 @@
 // The gallery's content page: one release mid-rollout. A maintenance page
-// notice, the release head with its tags and approvers, the rollout's
+// notice, the release head with its tags and approvers, the notice strips
+// (one alone, a stacked pair of page notices, one a switch row shows and
+// folds away), the rollout's
 // spinner and progress, its details, a zoomable screenshot slot, the config
 // diff, the rollback script, the edge log with its annotations, and an
 // activity feed still loading its older rows.
@@ -44,10 +46,17 @@ class ContentPage extends StatefulWidget {
 
 class _ContentPageState extends State<ContentPage> {
   bool _notice = true;
+  bool _canaryUp = false;
 
   void _copy(String text) {
     Clipboard.setData(ClipboardData(text: text));
   }
+
+  void _toast(String title) => CloudyToast.show(
+    context,
+    title: title,
+    message: 'The strip leaves once its cause clears.',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +128,76 @@ class _ContentPageState extends State<ContentPage> {
                 Text(
                   'Approved by 4',
                   style: CloudyType.sm.copyWith(color: p.text3),
+                ),
+              ],
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Notice strips',
+          lede: 'One line each; the detail is read aloud, never drawn.',
+          children: [
+            CloudyCallout(
+              strip: true,
+              variant: CloudyCalloutVariant.warning,
+              body: 'Could not check for missed messages',
+              detail: 'eu-west-1 did not answer in time. Try again.',
+              actions: [
+                CloudyButton(
+                  label: 'Retry',
+                  onPressed: () => _toast('Checking for missed messages'),
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CloudyCallout(
+                  strip: true,
+                  pageNotice: true,
+                  variant: CloudyCalloutVariant.danger,
+                  body: 'The log stream dropped',
+                  detail: 'The runner closed the connection. Reconnect.',
+                  actions: [
+                    CloudyButton(
+                      label: 'Reconnect',
+                      onPressed: () => _toast('Reconnecting the log stream'),
+                    ),
+                  ],
+                ),
+                CloudyCallout(
+                  strip: true,
+                  pageNotice: true,
+                  variant: CloudyCalloutVariant.warning,
+                  body: 'A long build log did not load',
+                  actions: [
+                    CloudyButton(
+                      label: 'Reload',
+                      onPressed: () => _toast('Reloading the build log'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            CloudySettingsCard(
+              rows: [
+                CloudySettingRow(
+                  label: 'Canary reachable',
+                  description: 'Off shows the strip; on folds it away.',
+                  value: _canaryUp,
+                  onChanged: (v) => setState(() => _canaryUp = v),
+                ),
+              ],
+            ),
+            CloudyCallout(
+              strip: true,
+              shown: !_canaryUp,
+              variant: CloudyCalloutVariant.danger,
+              body: 'The canary stopped answering',
+              actions: [
+                CloudyButton(
+                  label: 'Ping',
+                  onPressed: () => setState(() => _canaryUp = true),
                 ),
               ],
             ),

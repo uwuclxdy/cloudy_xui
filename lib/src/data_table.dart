@@ -212,8 +212,9 @@ class CloudyTableRow {
 /// The table announces its load states to a screen reader itself, once per
 /// change: [loading] posts a status named [loadingLabel] over the whole
 /// table, read ahead of its header, and [failure] posts as an alert speaking
-/// a `CloudyCallout` failure's own non-blank title and body, else
-/// [failureLabel]. Pass the failure as a danger `CloudyCallout`, as above;
+/// a `CloudyCallout` failure's own non-blank title and body (a strip's body
+/// and its detail), else [failureLabel]. Pass the failure as a danger
+/// `CloudyCallout`, as above;
 /// any other widget, or a callout with neither text, passes [failureLabel],
 /// and one without it reports an error in a debug build.
 /// Under the alert a `pageNotice` callout, and a labelled `CloudySpinner`
@@ -300,8 +301,9 @@ class CloudyDataTable extends StatefulWidget {
   ///
   /// A `CloudyCallout` failure with a non-blank title or body ignores it,
   /// blank or not: the alert always speaks the callout's non-blank title and
-  /// body, each trimmed, a newline between them, once, and the callout keeps
-  /// that text out of the walk.
+  /// body, then its detail after a body, each trimmed, a newline between
+  /// them, once, and the callout keeps that text out of the walk. A strip
+  /// has no title, so a strip with a blank body needs the label.
   final String? failureLabel;
 
   /// A value whose change fades the rows in, 40ms apart: `(sort, pageIndex)`,
@@ -768,14 +770,10 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   /// table meets the callout's text once.
   Widget _failureSeat(Widget failure) {
     final callout = failure is CloudyCallout ? failure : null;
-    // A callout's title and body, each trimmed and dropped when blank; a
-    // callout with neither counts as text-less, as any other widget does.
-    final own = callout == null
-        ? ''
-        : [
-            callout.title ?? '',
-            callout.body,
-          ].map((s) => s.trim()).where((s) => s.isNotEmpty).join('\n');
+    // What the callout reads as its text: its title (never a strip's), its
+    // body and the detail after it, each trimmed and dropped when blank; a
+    // callout with none counts as text-less, as any other widget does.
+    final own = callout?.spokenLines.join('\n') ?? '';
     // A blank label is a missing one, as a blank callout is text-less.
     final label = widget.failureLabel?.trim();
     final spoken = own.isNotEmpty
@@ -803,6 +801,16 @@ class _CloudyDataTableState extends State<CloudyDataTable>
                 ErrorHint(
                   'Pass failureLabel, the text the failure alert speaks, or '
                   'pass the failure as a CloudyCallout.',
+                ),
+              ] else if (callout.strip) ...[
+                // A strip refuses a title, so its body is all it can say.
+                ErrorDescription(
+                  "The table reads a strip failure's alert text from its "
+                  'body, then its detail; this strip has a blank body.',
+                ),
+                ErrorHint(
+                  'Pass failureLabel, the text the failure alert speaks, or '
+                  'give the strip a body.',
                 ),
               ] else ...[
                 ErrorDescription(

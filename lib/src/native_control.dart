@@ -308,8 +308,13 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     this.tint,
   });
 
-  /// The tier's glass: `fill`, `primary`, `secondary` or `danger`.
+  /// The tier's glass: `fill`, `primary`, `secondary` or `danger`; or
+  /// [plain], a strip action's Apple plain button.
   final String style;
+
+  /// The style of Apple's plain button, no glass and no background: a
+  /// notice strip's action, never a tier of its own.
+  static const String plain = 'plain';
 
   /// Apple's button size: `small`, `medium` or `large`.
   final String size;
@@ -402,11 +407,13 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
 
   /// Native measured each shape at each of Apple's sizes, with its
   /// title's own width taken out, and the title's font: the title's width in
-  /// that font goes back in. One tier stands for all four, which UIKit
-  /// draws alike.
+  /// that font goes back in. One tier stands for the four glass ones, which
+  /// UIKit draws alike; the plain button has its own (`plain` under the
+  /// size), which draws a glyph alone in a shorter box.
   @override
   CloudyControlSize? measuredSize(double scale) {
-    final metrics = _at(cloudyControlMetrics['button'], [size]);
+    final sized = _at(cloudyControlMetrics['button'], [size]);
+    final metrics = style == plain ? _at(sized, [plain]) : sized;
     final shape = cloudyControlSize(_at(metrics, [_shape]));
     final title = this.title;
     if (shape == null || title == null) return shape;

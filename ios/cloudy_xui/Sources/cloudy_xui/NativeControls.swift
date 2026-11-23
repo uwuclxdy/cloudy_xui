@@ -17,9 +17,10 @@ import UIKit
 /// A button as Dart sends it: its tier, Apple's size, and its content.
 struct ButtonSpec: Equatable {
   /// The four tiers, each its own glass (cloudy's ruling, 2026-10-13, "4
-  /// distinct").
+  /// distinct"), and Apple's plain button, a notice strip's action: tinted
+  /// text, no background and no glass.
   enum Style: String {
-    case fill, primary, secondary, danger
+    case fill, primary, secondary, danger, plain
   }
 
   let style: Style
@@ -231,7 +232,8 @@ private func scaledOnest(_ apple: UIFont?, _ points: CGFloat, weight: CGFloat) -
 }
 
 /// Dresses `button` as `spec`: fill is prominent glass tinted `tint`, primary
-/// glass, secondary clear glass, danger glass in Apple's destructive role.
+/// glass, secondary clear glass, danger glass in Apple's destructive role,
+/// plain Apple's plain button, its title in `tint`.
 @available(iOS 26.0, *)
 func configureButton(_ button: UIButton, _ spec: ButtonSpec, tint: UIColor) {
   var config: UIButton.Configuration
@@ -239,6 +241,7 @@ func configureButton(_ button: UIButton, _ spec: ButtonSpec, tint: UIColor) {
   case .fill: config = .prominentGlass()
   case .primary, .danger: config = .glass()
   case .secondary: config = .clearGlass()
+  case .plain: config = .plain()
   }
   config.buttonSize = spec.size
   // The destructive role alone leaves a glass title in the label colour
@@ -269,41 +272,54 @@ func configureButton(_ button: UIButton, _ spec: ButtonSpec, tint: UIColor) {
 /// indicator and a title, a glyph alone. The indicator takes a glyph's place
 /// in the glyph's box (measured on the iOS 27.0 simulator), so a loading
 /// button with a glyph takes the glyph's shape. The glyph stands in at the
-/// bar glyphs' 20pt box. One tier stands for all four: on the iOS 27.0
-/// simulator every shape of every tier measured alike, and measuring all
-/// four took 137 to 174 ms; a view's own report corrects any tier that ever
-/// draws otherwise.
+/// bar glyphs' 20pt box. One tier stands for all four glass ones: on the iOS
+/// 27.0 simulator every shape of every glass tier measured alike, and
+/// measuring all four took 137 to 174 ms; a view's own report corrects any
+/// tier that ever draws otherwise. The plain button (`plain` under each
+/// size) draws a glyph alone in a shorter box than glass (40x30 against
+/// 40x40 at the small size), so it is measured on its own.
 @available(iOS 26.0, *)
 func buttonMetrics() -> [String: Any] {
+  var sizes: [String: Any] = [:]
+  for (name, size) in ButtonSpec.sizes {
+    var tier = buttonShapes(.primary, size)
+    tier["plain"] = buttonShapes(.plain, size)
+    sizes[name] = tier
+  }
+  return sizes
+}
+
+/// What UIKit draws a button of `style` at at `size`, each shape's width
+/// less its title, and the title font.
+@available(iOS 26.0, *)
+private func buttonShapes(_ style: ButtonSpec.Style, _ size: UIButton.Configuration.Size)
+  -> [String: Any]
+{
   let glyph = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in }
     .withRenderingMode(.alwaysTemplate)
   let reference = "Measure"
-  var sizes: [String: Any] = [:]
-  for (name, size) in ButtonSpec.sizes {
-    func drawn(_ title: String?, _ image: UIImage?, loading: Bool) -> UIButton {
-      let button = UIButton(type: .system)
-      configureButton(
-        button, ButtonSpec(style: .primary, size: size, title: title, image: image, loading: loading),
-        tint: .tintColor)
-      button.layoutIfNeeded()
-      return button
-    }
-    let titled = drawn(reference, nil, loading: false)
-    let font = titled.titleLabel?.font ?? buttonFont(nil, size)
-    let titleWidth = (reference as NSString).size(withAttributes: [.font: font]).width
-    func lessTitle(_ button: UIButton) -> [String: Any] {
-      let own = ownSize(button)
-      return ["width": Double(own.width - titleWidth), "height": Double(own.height)]
-    }
-    sizes[name] = [
-      "font": Double(font.pointSize),
-      "title": lessTitle(titled),
-      "glyphTitle": lessTitle(drawn(reference, glyph, loading: false)),
-      "spinnerTitle": lessTitle(drawn(reference, nil, loading: true)),
-      "glyph": sizeReport(ownSize(drawn(nil, glyph, loading: false))),
-    ]
+  func drawn(_ title: String?, _ image: UIImage?, loading: Bool) -> UIButton {
+    let button = UIButton(type: .system)
+    configureButton(
+      button, ButtonSpec(style: style, size: size, title: title, image: image, loading: loading),
+      tint: .tintColor)
+    button.layoutIfNeeded()
+    return button
   }
-  return sizes
+  let titled = drawn(reference, nil, loading: false)
+  let font = titled.titleLabel?.font ?? buttonFont(nil, size)
+  let titleWidth = (reference as NSString).size(withAttributes: [.font: font]).width
+  func lessTitle(_ button: UIButton) -> [String: Any] {
+    let own = ownSize(button)
+    return ["width": Double(own.width - titleWidth), "height": Double(own.height)]
+  }
+  return [
+    "font": Double(font.pointSize),
+    "title": lessTitle(titled),
+    "glyphTitle": lessTitle(drawn(reference, glyph, loading: false)),
+    "spinnerTitle": lessTitle(drawn(reference, nil, loading: true)),
+    "glyph": sizeReport(ownSize(drawn(nil, glyph, loading: false))),
+  ]
 }
 
 /// Apple's segmented control with Onest on its titles at Apple's own sizes
@@ -452,7 +468,7 @@ func controlMetrics() -> [String: Any] {
 /// The wire shape every `update` must take, for the error naming a bad one.
 private let controlShape =
   "{kind: switch, value: bool | kind: slider, finite value, min < max"
-  + " | kind: button, style: fill|primary|secondary|danger, size: small|medium|large,"
+  + " | kind: button, style: fill|primary|secondary|danger|plain, size: small|medium|large,"
   + " title: string?, icon: PNG bytes?, loading: bool"
   + " | kind: segmented, segments: [string], value: an index into them, rtl: bool"
   + " | kind: select, options: [string], optionsEnabled: [bool] as many,"
