@@ -18,9 +18,9 @@ void main() {
           namePrefix: 'rows',
           childBuilder: () => const CloudyInfoTable(
             rows: [
-              (key: 'Branch', value: 'main'),
-              (key: 'Commit', value: '3f8a2c1'),
-              (key: 'Region', value: 'us-east-1'),
+              CloudyInfoRow(key: 'Branch', value: 'main'),
+              CloudyInfoRow(key: 'Commit', value: '3f8a2c1'),
+              CloudyInfoRow(key: 'Region', value: 'us-east-1'),
             ],
           ),
         ),

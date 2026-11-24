@@ -1,5 +1,5 @@
 {
-  "source": "e2ba62a: test/helpers/rtl_scenes.dart under left-to-right text, each scene's traversal labels",
+  "source": "e2ba62a: test/helpers/rtl_scenes.dart under left-to-right text, each scene's traversal labels; info table trailing, which e2ba62a lacks: the same traversal on 6e108dd plus the trailing layout",
   "scenes": {
     "tabs": [
       "Overview",
@@ -134,6 +134,14 @@
       "eu-west-1",
       "Owner",
       "platform"
+    ],
+    "info table trailing": [
+      "Region",
+      "eu-west-1",
+      "Access",
+      "Reads sessions only",
+      "Computer",
+      "Copy"
     ],
     "code block": [
       "main.ts",

@@ -39,7 +39,10 @@ List<PaintedText> paintedTexts(
   final out = <PaintedText>[];
   for (final element
       in find
-          .descendant(of: root, matching: find.byType(RichText))
+          .descendant(
+            of: root,
+            matching: find.byWidgetPredicate((widget) => widget is RichText),
+          )
           .evaluate()) {
     final paragraph = element.renderObject! as RenderParagraph;
     final span = paragraph.text;

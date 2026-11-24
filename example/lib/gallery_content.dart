@@ -2,7 +2,8 @@
 // notice, the release head with its tags and approvers, the notice strips
 // (one alone, a stacked pair of page notices, one a switch row shows and
 // folds away), the rollout's
-// spinner and progress, its details, a zoomable screenshot slot, the config
+// spinner and progress, its details, its canary runner with a copyable host,
+// a zoomable screenshot slot, the config
 // diff, the rollback script, the edge log with its annotations, and an
 // activity feed still loading its older rows.
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -24,6 +25,9 @@ const String _log = '''
 14:05:10 canary passed, p99 171 ms
 14:05:12 rollout started, batch size 2
 14:06:40 6 of 12 nodes on v3.2.1''';
+
+/// The canary runner's address, long enough to wrap at a dot on a phone.
+const String _runnerHost = 'runner-eu-7.checkout.tail1234abcd.ts.net:8443';
 
 /// The config diff: each line and whether it was added, removed or kept.
 const List<(String, CloudyDiffVariant?)> _diff = [
@@ -239,12 +243,55 @@ class _ContentPageState extends State<ContentPage> {
               children: [
                 CloudyInfoTable(
                   rows: [
-                    (key: 'Commit', value: '4f2a9c1'),
-                    (key: 'Branch', value: 'main'),
-                    (key: 'Author', value: 'Mia Chen'),
-                    (key: 'Started', value: '14:02 UTC'),
-                    (key: 'Build time', value: '3 min 41 s'),
+                    CloudyInfoRow(key: 'Commit', value: '4f2a9c1'),
+                    CloudyInfoRow(key: 'Branch', value: 'main'),
+                    CloudyInfoRow(key: 'Author', value: 'Mia Chen'),
+                    CloudyInfoRow(key: 'Started', value: '14:02 UTC'),
+                    CloudyInfoRow(key: 'Build time', value: '3 min 41 s'),
                   ],
+                ),
+              ],
+            ),
+            GallerySection(
+              title: 'Trailing info table',
+              children: [
+                CloudyCard(
+                  // The app's shape: a card with no inset of its own, its
+                  // title and the space under the table the sample's; the
+                  // table's content 20 in, its hairlines to the card's edges.
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          CloudySpace.s5,
+                          CloudySpace.s5,
+                          CloudySpace.s5,
+                          0,
+                        ),
+                        child: GalleryCardHead('Canary runner'),
+                      ),
+                      CloudyInfoTable(
+                        layout: CloudyInfoLayout.trailing,
+                        rows: [
+                          const CloudyInfoRow(key: 'Name', value: 'eu-7'),
+                          const CloudyInfoRow.text(
+                            key: 'Access',
+                            text: 'Pulls images and drains nodes in eu-west-1',
+                          ),
+                          CloudyInfoRow.child(
+                            key: 'Host',
+                            child: CloudyCopyChip(
+                              value: _runnerHost,
+                              onCopy: () => _copy(_runnerHost),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: CloudySpace.s5),
+                    ],
+                  ),
                 ),
               ],
             ),

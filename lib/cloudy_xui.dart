@@ -25,6 +25,7 @@ export 'src/code_block.dart' show CloudyCodeBlock;
 export 'src/code_head.dart' show CloudyCodeHead;
 export 'src/command_palette.dart'
     show CloudyCommandPalette, CloudyPaletteGroup, CloudyPaletteItem;
+export 'src/copy_chip.dart' show CloudyCopyChip;
 export 'src/data_table.dart'
     show
         CloudyDataTable,
@@ -42,7 +43,8 @@ export 'src/hit_area.dart' show CloudyHitAreaRouter;
 export 'src/icon.dart' show CloudyIcon, CloudyIconSize, CloudyIcons;
 export 'src/icon_tile.dart' show CloudyIconTile, CloudyIconTileVariant;
 export 'src/img_placeholder.dart' show CloudyImagePlaceholder;
-export 'src/info_table.dart' show CloudyInfoTable;
+export 'src/info_table.dart'
+    show CloudyInfoLayout, CloudyInfoRow, CloudyInfoTable;
 export 'src/input.dart' show CloudyInput, CloudyInputVariant;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/label.dart' show CloudyLabel, CloudyLabelTone;

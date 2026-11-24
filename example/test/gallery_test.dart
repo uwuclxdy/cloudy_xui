@@ -51,6 +51,7 @@ const _families = <Type>[
   CloudySkeleton,
   CloudyKeycap,
   CloudyInfoTable,
+  CloudyCopyChip,
   CloudyCodeBlock,
   CloudyCodeHead,
   CloudyLogView,
@@ -247,6 +248,50 @@ void main() {
         matching: find.byType(CloudySettingsCard, skipOffstage: false),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('the trailing info table sample sits in a zero-padded card', (
+    tester,
+  ) async {
+    await _home(tester);
+    await _open(tester, 'content');
+    final table = find.byWidgetPredicate(
+      (w) => w is CloudyInfoTable && w.layout == CloudyInfoLayout.trailing,
+      skipOffstage: false,
+    );
+    expect(table, findsOneWidget);
+    final card = tester.widget<CloudyCard>(
+      find
+          .ancestor(
+            of: table,
+            matching: find.byType(CloudyCard, skipOffstage: false),
+          )
+          .first,
+    );
+    expect(
+      card.padding,
+      EdgeInsets.zero,
+      reason: 'the app\'s shape: the rows bleed to the card\'s edges',
+    );
+    // The inset the table no longer carries lives on the sample's own title.
+    expect(
+      tester
+          .widget<Padding>(
+            find
+                .ancestor(
+                  of: find.text('Canary runner', skipOffstage: false),
+                  matching: find.byType(Padding, skipOffstage: false),
+                )
+                .first,
+          )
+          .padding,
+      const EdgeInsets.fromLTRB(
+        CloudySpace.s5,
+        CloudySpace.s5,
+        CloudySpace.s5,
+        0,
+      ),
     );
   });
 

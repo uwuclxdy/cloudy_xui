@@ -2,8 +2,9 @@
 // 48x48 rect centred on it reaches it, from every pointer but a mouse and a
 // trackpad, which keep the box. Most controls lay out at the 44 floor on a
 // touch platform; the small ones (the filter chip, the drawn segmented
-// control, the breadcrumb, the chart's legend toggle) keep their desktop size
-// under [CloudySmallTargets], which grows their ring to 44x44 on iOS too. A
+// control, the breadcrumb, the chart's legend toggle, the notice strip's
+// action, the copy chip) keep their desktop size under [CloudySmallTargets],
+// which grows their ring to 44x44 on iOS too. A
 // ring takes a tap over plain ground and over a tappable around the control
 // (a card, a list row); over a neighbouring tappable's own pixels (a control
 // box, a platform view, a tap handler, a linked text span with a
@@ -93,8 +94,9 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
 
 /// Marks the controls under it as drawn below the touch floor at their
 /// desktop size (the filter chip, the drawn segmented control, the
-/// breadcrumb, the chart's legend toggle): on iOS their [CloudyHitArea] ring
-/// reaches the 44pt floor, as every control's reaches 48dp on Android.
+/// breadcrumb, the chart's legend toggle, the notice strip's action, the copy
+/// chip): on iOS their [CloudyHitArea] ring reaches the 44pt floor, as every
+/// control's reaches 48dp on Android.
 /// Internal.
 class CloudySmallTargets extends InheritedWidget {
   /// Constructs the marker.

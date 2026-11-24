@@ -215,9 +215,12 @@ class _NavigationPageState extends State<NavigationPage> {
         1 => [
           CloudyInfoTable(
             rows: [
-              (key: 'Plan', value: 'Team, €$_seatPrice a seat a month'),
-              (key: 'Seats', value: '${_members.length}'),
-              (
+              CloudyInfoRow(
+                key: 'Plan',
+                value: 'Team, €$_seatPrice a seat a month',
+              ),
+              CloudyInfoRow(key: 'Seats', value: '${_members.length}'),
+              CloudyInfoRow(
                 key: 'Next invoice',
                 value: '€${_members.length * _seatPrice} on Dec 1',
               ),

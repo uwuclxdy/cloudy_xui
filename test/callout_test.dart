@@ -43,6 +43,16 @@ Widget _app(
   ),
 );
 
+/// The view y of the first alphabetic baseline [text] draws.
+double _baselineOfText(WidgetTester tester, String text) {
+  final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+  final baseline = paragraph.getDryBaseline(
+    paragraph.constraints,
+    TextBaseline.alphabetic,
+  )!;
+  return paragraph.localToGlobal(Offset(0, baseline)).dy;
+}
+
 /// The colours the `boundary` repaint boundary paints at column [x], one per
 /// row in [ys], at 1x.
 Future<List<Color>> _rows(
@@ -1430,5 +1440,60 @@ void main() {
             .left,
       ),
     );
+  });
+
+  testWidgets('the callout answers its glyph box bottom as its baseline', (
+    tester,
+  ) async {
+    // The callout's first flow child is its status glyph, which answers its
+    // box's bottom as the SDK `Icon` does, so a baseline `Row` beside a `Ref`
+    // text aligns the callout on the glyph's bottom.
+    for (final scale in const [1.0, 2.0]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: const Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 600,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text('Ref'),
+                      Flexible(
+                        child: SizedBox(
+                          width: 300,
+                          child: CloudyCallout(
+                            body: 'Could not check for missed messages',
+                            variant: CloudyCalloutVariant.warning,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: '${scale}x');
+      final callout = find.byType(CloudyCallout);
+      expect(
+        _baselineOfText(tester, 'Ref') - tester.getRect(callout).top,
+        closeTo(
+          tester.getRect(find.byType(CloudyIcon)).bottom -
+              tester.getRect(callout).top,
+          0.01,
+        ),
+        reason: '${scale}x: the glyph box bottom',
+      );
+    }
   });
 }

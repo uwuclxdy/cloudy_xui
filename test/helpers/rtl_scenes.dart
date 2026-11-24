@@ -135,8 +135,19 @@ final Map<String, Widget Function()> readingOrderScenes = {
   ),
   'info table': () => const CloudyInfoTable(
     rows: [
-      (key: 'Region', value: 'eu-west-1'),
-      (key: 'Owner', value: 'platform'),
+      CloudyInfoRow(key: 'Region', value: 'eu-west-1'),
+      CloudyInfoRow(key: 'Owner', value: 'platform'),
+    ],
+  ),
+  'info table trailing': () => CloudyInfoTable(
+    layout: CloudyInfoLayout.trailing,
+    rows: [
+      const CloudyInfoRow(key: 'Region', value: 'eu-west-1'),
+      const CloudyInfoRow.text(key: 'Access', text: 'Reads sessions only'),
+      CloudyInfoRow.child(
+        key: 'Computer',
+        child: CloudyCopyChip(value: 'box.example.ts.net:8443', onCopy: () {}),
+      ),
     ],
   ),
   'code block': () => const CloudyCodeBlock(

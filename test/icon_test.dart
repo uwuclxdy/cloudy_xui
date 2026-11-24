@@ -29,6 +29,111 @@ List<Paint> _strokes(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  testWidgets('an icon answers its box bottom on the baseline', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [Text('Cloudy'), CloudyIcon(CloudyIcons.plus)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final icon = tester.renderObject<RenderBox>(find.byType(CloudyIcon));
+    expect(
+      icon.getDryBaseline(
+        BoxConstraints.tightFor(
+          width: tester.getSize(find.byType(CloudyIcon)).width,
+        ),
+        TextBaseline.alphabetic,
+      ),
+      16,
+      reason: 'the square glyph box is its own em box',
+    );
+    final row = tester.renderObject<RenderBox>(find.byType(Row));
+    expect(
+      row.getDryBaseline(
+        BoxConstraints.tightFor(width: tester.getSize(find.byType(Row)).width),
+        TextBaseline.alphabetic,
+      ),
+      isNotNull,
+      reason: 'the row walks the icon for a dry baseline',
+    );
+  });
+
+  testWidgets('a Semantics and an Opacity over an icon lay out on a baseline', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              const Text('Cloudy'),
+              Semantics(
+                key: const ValueKey('semantics over an icon'),
+                label: 'Plus',
+                child: const CloudyIcon(CloudyIcons.plus),
+              ),
+              const Opacity(
+                key: ValueKey('opacity over an icon'),
+                opacity: 0.5,
+                child: CloudyIcon(CloudyIcons.plus),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    for (final key in ['semantics over an icon', 'opacity over an icon']) {
+      final proxy = tester.renderObject<RenderBox>(find.byKey(ValueKey(key)));
+      expect(
+        proxy.getDryBaseline(
+          BoxConstraints.tightFor(
+            width: tester.getSize(find.byKey(ValueKey(key))).width,
+          ),
+          TextBaseline.alphabetic,
+        ),
+        16,
+        reason: '$key answers the icon baseline',
+      );
+    }
+  });
+
+  testWidgets('an icon answers its actual baseline when a row lays it out', (
+    tester,
+  ) async {
+    // No IntrinsicHeight: the row's own layout asks each child's actual
+    // baseline, the path a dry pass never reaches.
+    await tester.pumpWidget(
+      _app(
+        const Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [Text('Cloudy'), CloudyIcon(CloudyIcons.plus)],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final text = tester.renderObject<RenderParagraph>(find.text('Cloudy'));
+    final baseline = text.getDryBaseline(
+      text.constraints,
+      TextBaseline.alphabetic,
+    )!;
+    // The glyph box's bottom edge sits on the text's baseline.
+    expect(
+      tester.getRect(find.byType(CloudyIcon)).bottom,
+      closeTo(text.localToGlobal(Offset(0, baseline)).dy, 0.01),
+      reason: 'the icon answers its box bottom as its actual baseline',
+    );
+  });
+
   testWidgets('each rung sizes its box', (tester) async {
     for (final (rung, px) in [
       (CloudyIconSize.sm, 14.0),

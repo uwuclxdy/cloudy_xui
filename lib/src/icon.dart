@@ -9,6 +9,7 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The glyph data's small const classes take plain positional constructors.
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 part 'icons.dart';
@@ -63,11 +64,39 @@ class CloudyIcon extends StatelessWidget {
     var color = theme.color!;
     final opacity = theme.opacity ?? 1;
     if (opacity != 1) color = color.withValues(alpha: color.a * opacity);
+    // The glyph box answers a real baseline: an ancestor's proxy (an Opacity,
+    // a Semantics) asserts when its child answers none, as a baseline row and a
+    // dry pass ask.
     return SizedBox.square(
       dimension: px,
-      child: CustomPaint(painter: _IconPainter(icon, color)),
+      child: _IconBaseline(
+        child: CustomPaint(painter: _IconPainter(icon, color)),
+      ),
     );
   }
+}
+
+/// Answers the glyph box's bottom edge as the icon's baseline. A square glyph
+/// box is its own em box, and the icon font's em is all ascent (measured
+/// 2026-11-23: MaterialIcons ascent 512 of 512, descent 0), so its bottom edge
+/// is where the SDK `Icon` puts its glyph on the baseline.
+class _IconBaseline extends SingleChildRenderObjectWidget {
+  const _IconBaseline({required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderIconBaseline();
+}
+
+class _RenderIconBaseline extends RenderProxyBox {
+  @override
+  double computeDistanceToActualBaseline(TextBaseline baseline) => size.height;
+
+  @override
+  double computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => getDryLayout(constraints).height;
 }
 
 /// The glyph's elements as paths in viewBox units, in sprite order. Each is
