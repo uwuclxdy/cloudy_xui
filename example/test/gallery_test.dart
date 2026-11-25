@@ -54,6 +54,11 @@ const _families = <Type>[
   CloudyCopyChip,
   CloudyCodeBlock,
   CloudyCodeHead,
+  CloudyProse,
+  CloudyProseHeading,
+  CloudyProseParagraph,
+  CloudyProseList,
+  CloudyProseQuote,
   CloudyLogView,
   CloudyDiffMark,
   CloudyAnnot,
@@ -356,6 +361,19 @@ void main() {
         await _back(tester);
       }
     }
+  });
+
+  test('the prose row\'s five families are in the gallery list', () {
+    expect(
+      _families,
+      containsAll(<Type>[
+        CloudyProse,
+        CloudyProseHeading,
+        CloudyProseParagraph,
+        CloudyProseList,
+        CloudyProseQuote,
+      ]),
+    );
   });
 
   test('every family is constructed in a gallery source', () {

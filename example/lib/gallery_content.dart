@@ -4,8 +4,8 @@
 // folds away), the rollout's
 // spinner and progress, its details, its canary runner with a copyable host,
 // a zoomable screenshot slot, the config
-// diff, the rollback script, the edge log with its annotations, and an
-// activity feed still loading its older rows.
+// diff, the rollback script, the rollout's write-up, the edge log with its
+// annotations, and an activity feed still loading its older rows.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +25,13 @@ const String _log = '''
 14:05:10 canary passed, p99 171 ms
 14:05:12 rollout started, batch size 2
 14:06:40 6 of 12 nodes on v3.2.1''';
+
+/// The write-up's fix: wait for the drain before the health check reads.
+const String _drainWait = r'''
+until xui drain status checkout | rg -q done; do
+  sleep 2
+done
+curl -fsS "$canary/healthz"''';
 
 /// The canary runner's address, long enough to wrap at a dot on a phone.
 const String _runnerHost = 'runner-eu-7.checkout.tail1234abcd.ts.net:8443';
@@ -354,6 +361,122 @@ class _ContentPageState extends State<ContentPage> {
                 language: 'bash',
                 onCopy: () => _copy(_rollback),
               ),
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Write-up',
+          children: [
+            CloudyProse(
+              children: [
+                const CloudyProseHeading(
+                  level: 1,
+                  text: 'Why the canary stalled',
+                ),
+                CloudyProseParagraph(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'The rollout drained with '),
+                      CloudyProse.code('--drain 30s'),
+                      const TextSpan(text: ', so the '),
+                      TextSpan(
+                        text: 'first',
+                        style: TextStyle(
+                          fontWeight: CloudyType.w600,
+                          color: p.text,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: ' node kept its old pods for one more pass.',
+                      ),
+                    ],
+                  ),
+                ),
+                const CloudyProseHeading(
+                  level: 2,
+                  text: 'The health check ran too early',
+                ),
+                CloudyProseList(
+                  items: [
+                    CloudyProseParagraph(
+                      const TextSpan(
+                        text: 'it read the status before the drain finished',
+                      ),
+                    ),
+                    CloudyProse(
+                      children: [
+                        CloudyProseParagraph(
+                          const TextSpan(text: 'it retried on a fixed sleep'),
+                        ),
+                        CloudyProseList(
+                          items: [
+                            CloudyProseParagraph(
+                              const TextSpan(text: 'no backoff'),
+                            ),
+                            CloudyProseParagraph(
+                              const TextSpan(text: 'no jitter'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const CloudyProseHeading(level: 3, text: 'The fix'),
+                CloudyProseList(
+                  ordered: true,
+                  items: [
+                    CloudyProseParagraph(
+                      const TextSpan(text: 'wait for the drain to report done'),
+                    ),
+                    CloudyProseParagraph(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'read '),
+                          CloudyProse.code('/healthz'),
+                          const TextSpan(text: ' once the pods are ready'),
+                        ],
+                      ),
+                    ),
+                    CloudyProseParagraph(
+                      const TextSpan(text: 'retry with backoff'),
+                    ),
+                  ],
+                ),
+                CloudyCodeBlock(
+                  code: _drainWait,
+                  fileName: 'drain.sh',
+                  language: 'bash',
+                  onCopy: () => _copy(_drainWait),
+                ),
+                const CloudyProseHeading(
+                  level: 4,
+                  text: 'What each health check returns',
+                ),
+                const CloudyDataTable(
+                  columns: [
+                    CloudyTableColumn(label: 'Check'),
+                    CloudyTableColumn(label: 'Result'),
+                  ],
+                  rows: [
+                    CloudyTableRow(
+                      key: 'early',
+                      cells: [Text('before the drain'), Text('503 draining')],
+                    ),
+                    CloudyTableRow(
+                      key: 'ready',
+                      cells: [Text('pods ready'), Text('200 ok')],
+                    ),
+                  ],
+                ),
+                CloudyProseQuote(
+                  child: CloudyProseParagraph(
+                    const TextSpan(
+                      text: 'Never promote while a drain is still running.',
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

@@ -16,6 +16,7 @@
 // the ambient direction, aligned to the ambient direction's side.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/balanced_text.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -170,7 +171,7 @@ class CloudyInfoTable extends StatelessWidget {
     String text, {
     required TextAlign row,
     required TextAlign stacked,
-  }) => _BalancedText(
+  }) => CloudyBalancedText(
     child: _InfoText(
       text,
       key: ValueKey('cloudyInfoValue$i'),
@@ -938,72 +939,6 @@ class RenderCloudyInfoRows extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
-}
-
-/// A text value wrapped balanced, the web's `text-wrap: balance`: laid out
-/// at the narrowest width that keeps the line count its full width gives,
-/// never narrower than its widest word, so a balanced value breaks only where
-/// a plain wrap could and runs to as many lines.
-class _BalancedText extends SingleChildRenderObjectWidget {
-  /// Constructs the balanced box.
-  // ignore: unnecessary_type_name_in_constructor
-  const _BalancedText({required Widget super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBalanced();
-}
-
-class _RenderBalanced extends RenderProxyBox {
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final child = this.child;
-    if (child == null) return constraints.smallest;
-    return constraints.constrain(child.getDryLayout(_balanced(constraints)));
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(_balanced(constraints), parentUsesSize: true);
-    size = constraints.constrain(child.size);
-  }
-
-  // The child's box protocol alone (its widest word, its dry height at a
-  // width), so it holds whatever the child builds under it.
-  BoxConstraints _balanced(BoxConstraints constraints) {
-    final child = this.child!;
-    final max = constraints.maxWidth;
-    if (!max.isFinite || child.getMaxIntrinsicWidth(double.infinity) <= max) {
-      return constraints.loosen();
-    }
-    double height(double width) => child
-        .getDryLayout(
-          BoxConstraints(maxWidth: width, maxHeight: constraints.maxHeight),
-        )
-        .height;
-    final full = height(max);
-    bool keeps(double width) => (height(width) - full).abs() < 0.5;
-    var low = child.getMinIntrinsicWidth(double.infinity).clamp(0.0, max);
-    var high = max;
-    if (keeps(low)) {
-      high = low;
-    } else {
-      // `keeps` fails at low and holds at high: halve until a quarter pixel.
-      while (high - low > 0.25) {
-        final mid = (low + high) / 2;
-        if (keeps(mid)) {
-          high = mid;
-        } else {
-          low = mid;
-        }
-      }
-    }
-    return BoxConstraints(maxWidth: high, maxHeight: constraints.maxHeight);
-  }
 }
 
 /// A mono or text value: a [Text] whose lines take [textAlign] while its row
