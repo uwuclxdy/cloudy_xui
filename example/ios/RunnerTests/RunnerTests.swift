@@ -449,6 +449,59 @@ class RunnerTests: XCTestCase {
     NSLog("cloudy_xui plain metrics %@", String(describing: plain))
   }
 
+  /// A button of [title] through the host's own spec path, as Dart sends it.
+  @MainActor
+  private func hostedButton(title: String, viewId: Int64) throws -> UIButton {
+    let spec: [String: Any] = [
+      "kind": "button", "style": "primary", "size": "medium", "title": title,
+      "icon": NSNull(), "enabled": true, "loading": false,
+      "tint": Int(0xFF02_5478), "dark": false, "accessibilityHidden": true,
+    ]
+    let host = try XCTUnwrap(
+      ControlHost(
+        viewId: viewId, args: spec, messenger: RecordingMessenger(),
+        cover: LaunchCover(
+          screen: { nil }, shows: LaunchCover<FlutterViewController>.displaying,
+          launchScreen: { _ in nil })),
+      "a button spec builds a control")
+    return try XCTUnwrap(host.view().subviews.first as? UIButton)
+  }
+
+  @MainActor
+  func testAButtonTitleTruncatesOnItsOneLine() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("glass buttons are iOS 26+") }
+    let button = try hostedButton(title: "Save every change", viewId: 51)
+    let config = try XCTUnwrap(button.configuration)
+    XCTAssertEqual(
+      config.titleLineBreakMode, .byTruncatingTail,
+      "a title wider than its slot ends in … on one line, never wrapped")
+  }
+
+  @MainActor
+  func testALongButtonTitleDrawsOneLine() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("glass buttons are iOS 26+") }
+    let button = try hostedButton(
+      title: "Switch to production-eu-west-1", viewId: 52)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+    button.traitOverrides.preferredContentSizeCategory =
+      .accessibilityExtraExtraExtraLarge
+    window.addSubview(button)
+    button.frame = CGRect(x: 16, y: 16, width: 132, height: 44)
+    window.makeKeyAndVisible()
+    button.setNeedsUpdateConfiguration()
+    button.updateConfiguration()
+    button.layoutIfNeeded()
+    let renderer = UIGraphicsImageRenderer(bounds: button.bounds)
+    let image = renderer.image { _ in
+      button.drawHierarchy(in: button.bounds, afterScreenUpdates: true)
+    }
+    let url = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("button-title-one-line.png")
+    try XCTUnwrap(image.pngData()).write(to: url)
+    NSLog("cloudy_xui capture %@", url.path)
+    XCTAssertEqual(button.titleLabel?.numberOfLines, 1)
+  }
+
   @MainActor
   func testTheTopBarLeadsWithTheMenuAndShowsNoBack() throws {
     let messenger = RecordingMessenger()

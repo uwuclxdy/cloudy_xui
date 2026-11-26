@@ -1,7 +1,7 @@
 // The code block family: the label strip over the pre, at rest (copy hidden)
 // and hovered (copy visible), plus a file name too wide for a 280px strip
-// wrapping beside the language. Both brightnesses, both text scales, on the
-// page and card grounds, pinned to a fine pointer so the copy affordance
+// ending in … beside the language. Both brightnesses, both text scales, on
+// the page and card grounds, pinned to a fine pointer so the copy affordance
 // follows hover.
 //
 // ignore_for_file: discarded_futures

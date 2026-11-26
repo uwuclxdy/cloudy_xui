@@ -344,7 +344,11 @@ class CloudyButton extends StatefulWidget {
 
   final bool _wraps;
 
-  /// The visible label, sentence case. Null selects the icon-only form.
+  /// The visible label, sentence case. Null selects the icon-only form. The
+  /// public constructor keeps it on one line: wider than the room the button
+  /// is given (a `Flexible` slot in a row, a column's width), it ends in `…`
+  /// and the button keeps its height, while a screen reader hears the whole
+  /// label. A box too tight for that one ellipsized line shows no text.
   final String? label;
 
   /// Invoked on a tap release, Enter, or Space. Null means disabled: no
@@ -632,11 +636,14 @@ class _CloudyButtonState extends State<CloudyButton> {
               ),
             )
           else
-            Text(
-              widget.label!,
-              maxLines: 1,
-              softWrap: false,
-              style: _labelStyle.copyWith(color: label),
+            Flexible(
+              child: Text(
+                widget.label!,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: _labelStyle.copyWith(color: label),
+              ),
             ),
         ],
       ),

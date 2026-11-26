@@ -248,6 +248,10 @@ func configureButton(_ button: UIButton, _ spec: ButtonSpec, tint: UIColor) {
   // (measured on the iOS 27 simulator), so its red goes on as well.
   if spec.style == .danger { config.baseForegroundColor = .systemRed }
   config.title = spec.title
+  // UIKit wraps a configuration title whose box falls short of the intrinsic
+  // size (measured on the iOS 27.0 simulator); the slot keeps the label on
+  // one line ending in `…` instead.
+  config.titleLineBreakMode = .byTruncatingTail
   config.image = spec.image
   // The web's `.btn { gap: var(--space-2) }`, 8: Apple's glass sets the
   // image, or the activity indicator in its place, flush to the title.
