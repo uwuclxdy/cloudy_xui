@@ -17,7 +17,7 @@ import 'package:cloudy_xui/src/toast.dart'
     show CloudyToastHold, cloudyToastHold;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart'
-    show DiagnosticPropertiesBuilder, DiagnosticsProperty;
+    show DiagnosticPropertiesBuilder, DiagnosticsProperty, protected;
 import 'package:material_ui/material_ui.dart';
 
 /// The decoration of a surface wearing a --lit-* edge, which on the web is an
@@ -199,13 +199,23 @@ class CloudyPanelSurface extends StatelessWidget {
   }
 }
 
+/// The share a scrim paints at [clock] for a phase whose starting share is
+/// [from]: a fade out keeps that share less the clock's run, a fade in brings
+/// it back to one. [CloudyScrim] paints it; a route reads it for the share a
+/// remounted barrier has to resume.
+double cloudyScrimShare(double from, double clock, {required bool closing}) {
+  final t = CloudyMotion.standard.transform(clock);
+  return closing ? from * (1 - t) : from + (1 - from) * t;
+}
+
 /// The `.modal-backdrop` scrim: the flat --backdrop, faded on its colour as
 /// the web's `backdrop-in` / `backdrop-out` do, never on an opacity.
 /// [clock] runs 0 to 1 for whichever fade plays, on the standard curve; a
 /// [closing] scrim fades out. A swap of the direction carries on from the
 /// fade the scrim left on screen at the swap, whatever phase produced it; a
 /// scrim mounted [closing] fades out from the share its fade in, from none,
-/// reached at [entered]. [onTap] makes it a tap target.
+/// reached at [entered]. A scrim mounted opening starts at [openFrom], none
+/// by default. [onTap] makes it a tap target.
 class CloudyScrim extends StatefulWidget {
   /// Constructs a [CloudyScrim].
   // ignore: unnecessary_type_name_in_constructor
@@ -214,6 +224,8 @@ class CloudyScrim extends StatefulWidget {
     required this.closing,
     required this.entered,
     super.key,
+    this.openFrom = 0,
+    this.closingFrom,
     this.onTap,
   });
 
@@ -227,6 +239,15 @@ class CloudyScrim extends StatefulWidget {
   /// only by a scrim mounted [closing] (a route barrier remounted mid-exit);
   /// 0 for a scrim that always mounts opening.
   final double entered;
+
+  /// The share the fade in starts from, none by default: a barrier mounted
+  /// mid-spring-back starts at the share the cancel left on screen, its
+  /// clock already part-way.
+  final double openFrom;
+
+  /// The share the fade out starts from when this scrim mounts [closing];
+  /// null reads it from [entered], the plain fade in's clock.
+  final double? closingFrom;
 
   /// Called on a tap; null leaves taps to whatever sits above.
   final VoidCallback? onTap;
@@ -247,7 +268,11 @@ class _CloudyScrimState extends State<CloudyScrim> {
   void initState() {
     super.initState();
     if (widget.closing) {
-      _fromShare = _shareAt(0, widget.entered, closing: false);
+      _fromShare =
+          widget.closingFrom ??
+          cloudyScrimShare(0, widget.entered, closing: false);
+    } else {
+      _fromShare = widget.openFrom;
     }
   }
 
@@ -257,19 +282,13 @@ class _CloudyScrimState extends State<CloudyScrim> {
     if (oldWidget.closing != widget.closing) _fromShare = _share;
   }
 
-  // The share a phase starting from [from] shows at [clock].
-  static double _shareAt(double from, double clock, {required bool closing}) {
-    final t = CloudyMotion.standard.transform(clock);
-    return closing ? from * (1 - t) : from + (1 - from) * t;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scrim = AnimatedBuilder(
       animation: widget.clock,
       builder: (context, _) {
-        _share = _shareAt(
+        _share = cloudyScrimShare(
           _fromShare,
           widget.clock.value,
           closing: widget.closing,
@@ -298,6 +317,24 @@ class _CloudyScrimState extends State<CloudyScrim> {
 /// `backdrop-in`, and reduced motion's `fade-in`.
 double cloudyNearShare(Duration push) =>
     math.min(1, CloudyMotion.near.inMicroseconds / push.inMicroseconds);
+
+/// The entrance clock a push runs at [value] over [span]: 0 at the push's
+/// start, 1 where the entrance's share ends. One mapping for the route clock
+/// and for a route reading the pose's share.
+double cloudyEnterClock(double value, double span) =>
+    (value / math.min(1, span)).clamp(0.0, 1.0);
+
+/// Maps the raw route value to the entrance clock (see [cloudyEnterClock]).
+class _EnterClock extends Animatable<double> {
+  /// Constructs it.
+  // ignore: unnecessary_type_name_in_constructor
+  _EnterClock(this._span);
+
+  final double _span;
+
+  @override
+  double transform(double t) => cloudyEnterClock(t, _span);
+}
 
 /// A route's [animation] (0 to 1 on push, 1 to 0 on pop) read as the clock
 /// the overlay motion runs on: 0 to 1 over the first [span] of the push, then
@@ -341,7 +378,7 @@ class CloudyRouteClock extends StatefulWidget {
 }
 
 class _CloudyRouteClockState extends State<CloudyRouteClock> {
-  late Interval _enterCurve;
+  late double _span;
   late Animation<double> _enter;
   late Animation<double> _exit;
   late bool _closing;
@@ -374,10 +411,8 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
 
   void _bind() {
     final animation = widget.animation..addStatusListener(_onStatus);
-    _enterCurve = Interval(0, math.min(1, widget.span));
-    _enter = widget.span >= 1
-        ? animation
-        : animation.drive(CurveTween(curve: _enterCurve));
+    _span = widget.span;
+    _enter = animation.drive(_EnterClock(_span));
     _closing = animation.status == AnimationStatus.reverse;
     // A rebind mid-exit (a span change) keeps the exit anchored where the pop
     // left it, a mount mid-exit where [CloudyRouteClock.exitFrom] says; only
@@ -410,7 +445,7 @@ class _CloudyRouteClockState extends State<CloudyRouteClock> {
     context,
     _closing ? _exit : _enter,
     closing: _closing,
-    entered: _enterCurve.transform(_exitRawFrom),
+    entered: cloudyEnterClock(_exitRawFrom, _span),
   );
 }
 
@@ -435,16 +470,29 @@ CloudyMove cloudyRouteEntrance(
 /// push and out across the pop, under the route's own
 /// [ModalBarrier], which owns the dismiss tap and its semantics. A barrier
 /// remounted mid-exit (an opaque route pushed over the leaving route and
-/// removed) carries on with the exit the pop started.
-Widget cloudyRouteBarrier(CloudyOverlayRouteMixin<Object?> route) => Stack(
+/// removed) carries on with the exit the pop started. [animation] is the
+/// clock the route's panel reads, the route's own by default; [openFrom]
+/// and [closingFrom] carry a remounted scrim's start share ([CloudyScrim]).
+Widget cloudyRouteBarrier(
+  CloudyOverlayRouteMixin<Object?> route, {
+  Animation<double>? animation,
+  double openFrom = 0,
+  double? closingFrom,
+}) => Stack(
   fit: StackFit.expand,
   children: [
     CloudyRouteClock(
-      animation: route.animation!,
+      animation: animation ?? route.animation!,
       span: cloudyNearShare(route.transitionDuration),
-      exitFrom: route._exitFrom,
+      exitFrom: route.exitAnchor ?? route._exitFrom,
       builder: (context, clock, {required closing, required entered}) =>
-          CloudyScrim(clock: clock, closing: closing, entered: entered),
+          CloudyScrim(
+            clock: clock,
+            closing: closing,
+            entered: entered,
+            openFrom: openFrom,
+            closingFrom: closingFrom,
+          ),
     ),
     ModalBarrier(
       dismissible: route.barrierDismissible,
@@ -532,9 +580,9 @@ mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
     _toasts = cloudyToastHold(
       navigator!.context,
       // The barrier's scrim: in over --dur-near of the push, out across the
-      // whole pop.
+      // pop from the pose it starts at.
       open: () => transitionDuration * cloudyNearShare(transitionDuration),
-      close: () => reverseTransitionDuration,
+      close: () => reverseTransitionDuration * _exitRemaining,
       leaving: () => _popped,
     );
     animation!.addStatusListener(_onToastStatus);
@@ -583,9 +631,31 @@ mixin CloudyOverlayRouteMixin<T> on ModalRoute<T> {
   // barrier remounted mid-exit.
   double _exitFrom = 1;
 
+  /// The route value the exit runs from, set while a back drag scrubs the
+  /// route's own exit (null otherwise): the drag moves the value off the
+  /// pose it took, and a pop it commits finishes that exit from where the
+  /// drag left it, at the exit's own rate.
+  @protected
+  double? exitAnchor;
+
+  // The exit's remaining share where a pop leaves it: 1 for a pop that runs
+  // the whole exit, less after a back drag committed part of it, which the
+  // toast fade back matches.
+  double _exitRemaining = 1;
+
   @override
   bool didPop(T? result) {
-    final value = controller!.value;
+    final anchor = exitAnchor;
+    // What the exit runs from: the drag's own pose, or the value on screen.
+    final value = anchor ?? controller!.value;
+    // What the drag left of that pose, and so of the scrim's fade out.
+    final left = controller!.value;
+    exitAnchor = null;
+    // A drag commit leaves the exit as short as the drag left it: the toast
+    // fade back runs over what remains of the scrim's fade out.
+    _exitRemaining = anchor == null || anchor <= 0
+        ? 1
+        : (left / anchor).clamp(0.0, 1.0);
     if (value > 0) {
       // reverse() shrinks its duration by the fraction of the range the
       // entrance still had left; undo that so the exit runs the full reverse

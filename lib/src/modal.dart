@@ -24,6 +24,7 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 
 /// Apple's alert corner on iOS 26+, its own setting read in-app on the iOS
@@ -526,6 +527,24 @@ Future<T?> showCloudyModal<T>({
   bool barrierDismissible = true,
   bool useRootNavigator = true,
   RouteSettings? routeSettings,
+}) => cloudyPushModal<T>(
+  context: context,
+  builder: builder,
+  barrierDismissible: barrierDismissible,
+  useRootNavigator: useRootNavigator,
+  routeSettings: routeSettings,
+);
+
+/// Pushes the modal route [showCloudyModal] pushes; [backValue] is the value
+/// a back closes a non-dismissible modal with (the alert's cancel action).
+/// Internal.
+Future<T?> cloudyPushModal<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  required bool barrierDismissible,
+  bool useRootNavigator = true,
+  RouteSettings? routeSettings,
+  ({T value})? backValue,
 }) {
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   return navigator.push(
@@ -535,12 +554,23 @@ Future<T?> showCloudyModal<T>({
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       settings: routeSettings,
+      backValue: backValue,
     ),
   );
 }
 
 /// The modal's route: the --backdrop scrim as its barrier, the panel centred
 /// in the window's 16px gutter. Internal; [showCloudyModal] pushes it.
+///
+/// On Android a predictive back drag over a modal a back would close scrubs
+/// the exit the back button plays, from the pose on screen: the drag moves
+/// the route's own value, which the panel and the scrim read as the pop. A
+/// commit pops, the exit finishing from where the drag left it; a cancel
+/// springs back from the pose as an entrance. A modal a back would not close
+/// takes no drag, and the back the binding then runs asks the route as the
+/// button does. A holder route vetoing its own pop reads as forwarding the
+/// back, as the page scrub reads it: the drag then pops the modal the
+/// button's callback leaves unresolved, named in [_backReaches].
 class CloudyModalRoute<T> extends PopupRoute<T>
     with CloudyOverlayRouteMixin<T> {
   /// Constructs the route.
@@ -551,6 +581,7 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     required this.barrierLabel,
     required this.themes,
     super.settings,
+    this.backValue,
   });
 
   /// The panel's content.
@@ -558,6 +589,11 @@ class CloudyModalRoute<T> extends PopupRoute<T>
 
   /// The opener's inherited themes, carried over the navigator's.
   final CapturedThemes themes;
+
+  /// What a back closes a non-dismissible route with: the route never pops
+  /// itself on a back, which pops it with this value instead, so a pop from
+  /// outside alone reads null. Null keeps the back's veto.
+  final ({T value})? backValue;
 
   @override
   final bool barrierDismissible;
@@ -580,6 +616,31 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     token: CloudyMotion.near,
   );
 
+  /// The route's value as the panel and the scrim read it.
+  late final _BackPose _pose = _BackPose(animation!);
+
+  /// The route value a back drag under way took the pose at; null with no
+  /// drag.
+  double? _scrubFrom;
+
+  /// The share a cancelled drag's spring back starts from; null with none.
+  /// A barrier remounted mid-spring-back opens its scrim there.
+  double? _springFromShare;
+
+  /// The scrim's share at the pose on screen: what a barrier mounted now
+  /// opens at, and where a drag's or a pop's fade out starts. A barrier
+  /// reports no share of its own, since an opaque route over this one
+  /// unmounts it and a report would freeze while the pose's clock runs on.
+  double get _openingShare => cloudyScrimShare(
+    _springFromShare ?? 0,
+    cloudyEnterClock(_pose.value, cloudyNearShare(transitionDuration)),
+    closing: false,
+  );
+
+  /// The scrim's share where the route's exit began, a pop's or a scrub's: a
+  /// barrier remounted mid-exit starts its fade out there.
+  double? _exitFromShare;
+
   @override
   Duration get transitionDuration => _entrance.duration;
 
@@ -587,7 +648,138 @@ class CloudyModalRoute<T> extends PopupRoute<T>
   Duration get reverseTransitionDuration => CloudyMotion.outNear;
 
   @override
-  Widget buildModalBarrier() => cloudyRouteBarrier(this);
+  void onPopInvokedWithResult(bool didPop, T? result) {
+    super.onPopInvokedWithResult(didPop, result);
+    if (didPop) return;
+    if (backValue case (:final value)?) navigator?.pop(value);
+  }
+
+  @override
+  bool didPop(T? result) {
+    // A scrub's fade already began at the share its start left on screen;
+    // the commit's share would fade the drag's own run a second time in a
+    // barrier remounted mid-exit.
+    if (exitAnchor == null) _exitFromShare = _openingShare;
+    return super.didPop(result);
+  }
+
+  /// Whether a back closes the route: it pops it, or [backValue] answers it,
+  /// with no local history entry taking the back first.
+  bool get _backCloses =>
+      !willHandlePopInternally &&
+      (backValue != null || popDisposition == RoutePopDisposition.pop);
+
+  /// Whether the back reaches this route's navigator: it is the root, or
+  /// every route holding it is current and keeps the back for the navigator
+  /// inside it ([RoutePopDisposition.doNotPop], the shape a
+  /// `NavigatorPopHandler` leaves while that navigator can pop). Otherwise
+  /// the back pops a route around it, and the drag is that route's.
+  ///
+  /// Where drag and button still part, as on the page transition's scrub
+  /// (`theme.dart`): a holder vetoing its pop for its own reason (a
+  /// `PopScope` guarding unsaved input) reads as that pop handler, so the
+  /// drag previews and pops this surface while the button runs the holder's
+  /// callback and leaves the back unresolved; and unmeasured, an app whose
+  /// Router hands the back to the innermost navigator with no such veto
+  /// declines the drag while its button pops the nested surface.
+  bool get _backReaches {
+    var around = navigator;
+    while (around != null) {
+      final holder = ModalRoute.of(around.context);
+      if (holder == null) return true;
+      if (!holder.isCurrent ||
+          holder.popDisposition != RoutePopDisposition.doNotPop) {
+        return false;
+      }
+      around = holder.navigator;
+    }
+    return true;
+  }
+
+  /// Whether the route is popped (or gone): its exit runs on its own.
+  bool get _leaving =>
+      !isActive || controller!.status == AnimationStatus.reverse;
+
+  /// Whether a back drag starting now scrubs the route's exit.
+  bool get _takesBackDrag =>
+      !_leaving && isCurrent && _backCloses && _backReaches;
+
+  void _startScrub(double progress) {
+    // A drag mid-entrance, or mid-way through a cancelled drag's spring back,
+    // takes the pose on screen: the value stops where it was drawn.
+    controller!.stop();
+    _scrubFrom = exitAnchor = controller!.value;
+    // The fade out starts from the pose on screen: read it before the scrub
+    // clears the spring back it may be running from.
+    _exitFromShare = _openingShare;
+    _pose.scrub();
+    _scrubTo(progress);
+  }
+
+  /// Moves the exit to the drag's [progress]: the exit's share of its run.
+  void _scrubTo(double progress) {
+    final from = _scrubFrom;
+    if (from == null || _leaving) return;
+    controller!.value = from * (1 - progress.clamp(0.0, 1.0));
+  }
+
+  void _commitScrub() {
+    if (_scrubFrom == null) return;
+    // A modal something else popped mid-drag is already leaving, from the
+    // drag's pose.
+    if (_leaving) {
+      _scrubFrom = null;
+      return;
+    }
+    if (isCurrent && _backCloses && _backReaches) {
+      _scrubFrom = null;
+      // The exit runs on from the drag's pose at its own rate: the pop
+      // reads the anchor.
+      switch (backValue) {
+        case (:final value)?:
+          navigator!.pop(value);
+        case null:
+          navigator!.pop();
+      }
+      return;
+    }
+    // A veto, or a route pushed over this modal or over a holder of its
+    // navigator, arrived mid-drag: the back runs as an unclaimed one would
+    // from the navigator the button's does, and the panel springs back.
+    final nav = navigator;
+    if (nav != null) {
+      (Navigator.maybeOf(nav.context, rootNavigator: true) ?? nav).maybePop();
+    }
+    _cancelScrub();
+  }
+
+  void _cancelScrub() {
+    if (_scrubFrom == null) return;
+    if (_leaving) {
+      _scrubFrom = null;
+      return;
+    }
+    // The spring back starts from the share the scrub shows at the pose on
+    // screen, which a barrier remounted mid-spring-back then opens at.
+    _springFromShare = cloudyScrimShare(
+      _exitFromShare!,
+      cloudyExitShare(exitAnchor!, controller!.value),
+      closing: true,
+    );
+    _scrubFrom = exitAnchor = null;
+    _pose.springBack();
+    // The spring back is an entrance from the pose on screen, over the
+    // entrance's own clock.
+    controller!.animateTo(1, duration: transitionDuration);
+  }
+
+  @override
+  Widget buildModalBarrier() => cloudyRouteBarrier(
+    this,
+    animation: _pose,
+    openFrom: _springFromShare ?? 0,
+    closingFrom: _exitFromShare,
+  );
 
   @override
   Widget buildPage(
@@ -609,23 +801,170 @@ class CloudyModalRoute<T> extends PopupRoute<T>
     final reduce = cloudyReduceMotion(context);
     // Reduced motion swaps `popover-in` for `fade-in` over --dur-near, which a
     // push on Android's spring outlasts.
-    return CloudyRouteClock(
+    return _ModalBackDrag(
       key: _clockKey,
-      animation: animation,
-      span: reduce ? cloudyNearShare(transitionDuration) : 1,
-      builder: (context, clock, {required closing, required entered}) =>
-          cloudyPanelMotion(
-            clock: clock,
-            closing: closing,
-            reduce: reduce,
-            entrance: _entrance,
-            enter: CloudyPanelMove.popover,
-            exit: CloudyPanelMove.popover,
-            origin: Alignment.center,
-            child: child,
-          ),
+      route: this,
+      child: CloudyRouteClock(
+        animation: _pose,
+        span: reduce ? cloudyNearShare(transitionDuration) : 1,
+        builder: (context, clock, {required closing, required entered}) =>
+            cloudyPanelMotion(
+              clock: clock,
+              closing: closing,
+              reduce: reduce,
+              entrance: _entrance,
+              enter: CloudyPanelMove.popover,
+              exit: CloudyPanelMove.popover,
+              origin: Alignment.center,
+              child: child,
+            ),
+      ),
     );
   }
+}
+
+/// Claims the OS back drag for [route] where a back would close it, on
+/// Android, and hands the drag's events to the route.
+class _ModalBackDrag extends StatefulWidget {
+  /// Constructs the claim.
+  // ignore: unnecessary_type_name_in_constructor
+  const _ModalBackDrag({required this.route, required this.child, super.key});
+
+  final CloudyModalRoute<Object?> route;
+  final Widget child;
+
+  @override
+  State<_ModalBackDrag> createState() => _ModalBackDragState();
+}
+
+class _ModalBackDragState extends State<_ModalBackDrag>
+    with WidgetsBindingObserver {
+  bool _held = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    _held = false;
+    // Off Android the back pops on the commit, as the button's does; under
+    // reduced motion the drag keeps the exit's fade, as the route's own exit
+    // does.
+    if (!mounted ||
+        backEvent.isButtonEvent ||
+        Theme.of(context).platform != TargetPlatform.android ||
+        !widget.route._takesBackDrag) {
+      return false;
+    }
+    _held = true;
+    widget.route._startScrub(backEvent.progress);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_held) widget.route._scrubTo(backEvent.progress);
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_held) return;
+    _held = false;
+    widget.route._commitScrub();
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_held) return;
+    _held = false;
+    widget.route._cancelScrub();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The modal route's [parent] value as its panel and scrim read it. While a
+/// back drag scrubs the route it reads as the pop ([AnimationStatus.reverse])
+/// whatever the drag does to the value, so the clocks run the exit from the
+/// pose the drag took; that holds through the pop the drag commits. A
+/// cancelled drag's spring back reads as an entrance from 0 at the value the
+/// drag left, so the clocks run the entrance from the pose on screen, until
+/// the run ends or a pop interrupts it.
+class _BackPose extends Animation<double>
+    with AnimationLazyListenerMixin, AnimationLocalStatusListenersMixin {
+  /// Constructs the pose of [parent].
+  // ignore: unnecessary_type_name_in_constructor
+  _BackPose(this.parent);
+
+  final Animation<double> parent;
+
+  bool _scrubbing = false;
+
+  /// The value the spring back started at; null with none running.
+  double? _springFrom;
+
+  /// Reads the value as the pop from now on.
+  void scrub() {
+    _springFrom = null;
+    _scrubbing = true;
+    notifyStatusListeners(status);
+  }
+
+  /// Reads the value as an entrance from the value now.
+  void springBack() {
+    _scrubbing = false;
+    _springFrom = parent.value;
+    notifyStatusListeners(status);
+  }
+
+  @override
+  double get value {
+    final from = _springFrom;
+    final value = parent.value;
+    if (from == null) return value;
+    // A spring back from the rest pose: no denominator to divide by.
+    if (from >= 1) return 1;
+    return ((value - from) / (1 - from)).clamp(0.0, 1.0);
+  }
+
+  @override
+  AnimationStatus get status =>
+      _scrubbing ? AnimationStatus.reverse : parent.status;
+
+  void _onStatus(AnimationStatus status) {
+    // The spring back ends at rest, where both readings meet, or at a pop,
+    // whose exit runs from the raw value.
+    if (status != AnimationStatus.forward) _springFrom = null;
+    if (!_scrubbing) notifyStatusListeners(status);
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    didRegisterListener();
+    parent.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    parent.removeListener(listener);
+    didUnregisterListener();
+  }
+
+  @override
+  void didStartListening() => parent.addStatusListener(_onStatus);
+
+  @override
+  void didStopListening() => parent.removeStatusListener(_onStatus);
 }
 
 /// The panel centred in the safe area's 16px gutter, above the keyboard:

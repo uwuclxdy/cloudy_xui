@@ -13,6 +13,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/back_gesture.dart';
 import 'helpers/toast_hold.dart';
 
 /// One run's films, one per phase.
@@ -198,6 +199,48 @@ void main() {
       expect(left, {for (final t in titles) t: 1});
     });
   }
+
+  testWidgets('B4, 13 (modal): a drag commit fades the toasts back in over '
+      'the exit the drag left, back as the scrim goes', (tester) async {
+    tallWindow(tester);
+    await mountApp(tester, app: holdApp(platform: TargetPlatform.android));
+    showToast(tester, 'T');
+    await tester.pumpAndSettle();
+    final spots = toastSpots(tester, 'T');
+    final restShot = await captureFrame(tester);
+    final rest = [for (final spot in spots) colorAt(restShot, spot)];
+    unawaited(openSurface(tester, HoldSurface.modal));
+    await tester.pumpAndSettle();
+    await backGesture(tester, 'startBackGesture');
+    await backGesture(tester, 'updateBackGestureProgress', progress: 0.5);
+    await backGesture(tester, 'commitBackGesture');
+    var restFrame = -1;
+    var goneFrame = -1;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(holdFrame);
+      final shot = Shot(await captureFrame(tester), scrimShares(tester));
+      var back = true;
+      for (var s = 0; s < spots.length; s++) {
+        if (levelsApart(colorAt(shot.image, spots[s]), rest[s]) > 2) {
+          back = false;
+        }
+      }
+      if (restFrame < 0 && back) restFrame = frame;
+      if (goneFrame < 0 && shot.shares.isEmpty) goneFrame = frame;
+      if (restFrame >= 0 && goneFrame >= 0) break;
+    }
+    expect(
+      restFrame,
+      greaterThanOrEqualTo(0),
+      reason: 'the toast never came back',
+    );
+    expect(goneFrame, greaterThanOrEqualTo(0), reason: 'the scrim never went');
+    expect(
+      (restFrame - goneFrame).abs(),
+      lessThanOrEqualTo(1),
+      reason: 'toast at $restFrame, scrim gone at $goneFrame',
+    );
+  });
 
   testWidgets('B1, 13 (modal): opened mid-entrance or mid-glide, the toast '
       "fades on the scrim's clock from the pose on screen", (tester) async {

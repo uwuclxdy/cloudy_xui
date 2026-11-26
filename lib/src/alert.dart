@@ -12,7 +12,8 @@
 // leads a row and ends a stack, as on Apple's alert, whatever order the app
 // passes; past its height cap the alert scrolls. Dismissal is Apple's rule
 // on every platform: no scrim tap; Escape and back run the cancel action; an
-// alert with no cancel action stays up until a pick.
+// alert with no cancel action stays up until a pick. On Android a back drag
+// over an alert with a cancel action scrubs the modal's exit (modal.dart).
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/modal.dart';
@@ -171,9 +172,15 @@ Future<T?> _show<T>({
       }
     }
   }
-  return await showCloudyModal<T>(
+  final cancel = actions
+      .where((action) => action.role == CloudyAlertRole.cancel)
+      .firstOrNull;
+  // The route never pops itself on back: back pops it with the cancel
+  // action's value, so a pop from outside the alert alone reads null.
+  return await cloudyPushModal<T>(
     context: context,
     barrierDismissible: false,
+    backValue: cancel == null ? null : (value: cancel.value),
     builder: (context) =>
         CloudyAlertPanel<T>(title: title, message: message, actions: actions),
   );
@@ -229,7 +236,8 @@ Future<T?> _presentApple<T>({
 
 /// The drawn alert: a [CloudyModal] with the title as its head, the message
 /// as its body and the actions as buttons by role, the cancel one leading a
-/// row and ending a stack. Back and Escape run the cancel action, or nothing
+/// row and ending a stack. Escape runs as back does, which the route
+/// [showCloudyAlert] pushes answers with the cancel action, or nothing
 /// without one. Internal; [showCloudyAlert] shows it.
 class CloudyAlertPanel<T> extends StatelessWidget {
   /// Constructs the panel.
@@ -268,39 +276,31 @@ class CloudyAlertPanel<T> extends StatelessWidget {
         .where((action) => action.role == CloudyAlertRole.cancel)
         .firstOrNull;
     final message = this.message;
-    // The route never pops itself on back: back pops it with the cancel
-    // action's value, so a pop from outside the alert alone reads null.
-    return PopScope<T>(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && cancel != null) Navigator.pop(context, cancel.value);
+    return Actions(
+      // Escape runs as back does; the route's own Escape is the scrim's.
+      actions: {
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) => Navigator.maybePop(context),
+        ),
       },
-      child: Actions(
-        // Escape runs as back does; the route's own Escape is the scrim's.
-        actions: {
-          DismissIntent: CallbackAction<DismissIntent>(
-            onInvoke: (_) => Navigator.maybePop(context),
-          ),
-        },
-        // Holds focus inside the alert, so Escape reaches the action above
-        // before the first Tab.
-        child: Focus(
-          autofocus: true,
-          skipTraversal: true,
-          includeSemantics: false,
-          child: CloudyModal.alert(
-            head: Text(title),
-            body: message == null ? null : Text(message),
-            cancelLeads: cancel != null,
-            actions: [
-              for (final action in [?cancel, ...actions.where(_notCancel)])
-                CloudyButton.wrapping(
-                  label: action.label,
-                  variant: _variant(action),
-                  onPressed: () => Navigator.pop(context, action.value),
-                ),
-            ],
-          ),
+      // Holds focus inside the alert, so Escape reaches the action above
+      // before the first Tab.
+      child: Focus(
+        autofocus: true,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: CloudyModal.alert(
+          head: Text(title),
+          body: message == null ? null : Text(message),
+          cancelLeads: cancel != null,
+          actions: [
+            for (final action in [?cancel, ...actions.where(_notCancel)])
+              CloudyButton.wrapping(
+                label: action.label,
+                variant: _variant(action),
+                onPressed: () => Navigator.pop(context, action.value),
+              ),
+          ],
         ),
       ),
     );
