@@ -5,6 +5,8 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/native_control.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -189,6 +191,29 @@ void main() {
       expect(native.bar(_control), containsPair('enabled', false));
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
+
+  test(
+    'a busy native switch node exposes no tap even with a live onChanged',
+    () {
+      CloudyNativeSwitch spec({required bool busy}) => CloudyNativeSwitch(
+        value: true,
+        enabled: true,
+        busy: busy,
+        label: 'Wi-Fi',
+      );
+      var taps = 0;
+      SemanticsProperties node(CloudyNativeSwitch spec) => spec.semantics(
+        onChanged: (_) => taps++,
+        onPressed: null,
+        open: () {},
+        hint: null,
+        expanded: null,
+      );
+      expect(node(spec(busy: true)).onTap, isNull);
+      node(spec(busy: false)).onTap!();
+      expect(taps, 1);
+    },
+  );
 
   group('CloudySlider', () {
     Widget slider(ValueChanged<double> onChanged) => _app(

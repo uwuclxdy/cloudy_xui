@@ -4,7 +4,8 @@
 // CloudyToggle (the switch's own surface, since a labelled one is a setting
 // row), a CloudySegmented of three segments, then settings cards of switch
 // rows and a slider row, and last a CloudySpinner and a CloudyProgress
-// on the page and on a card, in a scrolling list: the surface every control
+// on the page and on a card and a bare CloudyToggle held busy, in a
+// scrolling list: the surface every control
 // with an Apple twin is checked on (Apple's own on iOS 26+, the package's
 // elsewhere). Shown when the launch config (see bars.dart: the environment
 // plus `bars.env` in the app's temp directory) sets CONTROLS=1. It picks the
@@ -552,6 +553,18 @@ class _ControlsPageState extends State<ControlsPage> {
         children: [
           pair('page'),
           CloudyCard(child: pair('card')),
+          // Held busy for good: a device run taps it and the receipt hears
+          // nothing.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CloudyToggle(
+              key: const ValueKey('controlsBusyToggle'),
+              value: true,
+              busy: true,
+              semanticLabel: 'Syncing',
+              onChanged: (v) => _hear('toggle busy ${v ? 'on' : 'off'}'),
+            ),
+          ),
         ],
       ),
     );

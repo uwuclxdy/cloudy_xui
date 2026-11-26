@@ -44,14 +44,23 @@ class CloudyToggle extends StatefulWidget {
     super.key,
     this.focusNode,
     this.autofocus = false,
+    this.busy = false,
   });
 
   /// The switch state: true = on.
   final bool value;
 
   /// Invoked with the toggled value on a tap, Enter, or Space. Null means
-  /// disabled.
+  /// disabled, unless [busy].
   final ValueChanged<bool>? onChanged;
+
+  /// Whether a request the switch started is still running, as a busy
+  /// `CloudyButton(loading:)`: a tap, a drag, Enter, Space and a screen
+  /// reader's tap flip nothing and call no [onChanged], while the switch
+  /// keeps its Tab stop, the focus it holds, its enabled colours, the click
+  /// cursor and an enabled node reading its current [value]. A new [value]
+  /// from the app still moves the knob. Outranks a null [onChanged].
+  final bool busy;
 
   /// The name a screen reader reads.
   final String semanticLabel;
@@ -70,7 +79,8 @@ class CloudyToggle extends StatefulWidget {
 class _CloudyToggleState extends State<CloudyToggle> {
   late FocusNode _focusNode;
 
-  bool get _enabled => widget.onChanged != null;
+  // A busy switch looks and reads enabled, as a busy button does.
+  bool get _enabled => widget.onChanged != null || widget.busy;
 
   @override
   void initState() {
@@ -101,14 +111,12 @@ class _CloudyToggleState extends State<CloudyToggle> {
   );
 
   Widget _drawn(BuildContext context) {
+    final onChanged = widget.onChanged;
     return CloudyPress(
-      onPressed: _enabled
-          ? () => cloudyToggleFlip(
-              context,
-              widget.onChanged!,
-              value: widget.value,
-            )
-          : null,
+      onPressed: onChanged == null
+          ? null
+          : () => cloudyToggleFlip(context, onChanged, value: widget.value),
+      busy: widget.busy,
       focusNode: _focusNode,
       autofocus: widget.autofocus,
       semanticLabel: widget.semanticLabel,
@@ -144,7 +152,10 @@ class _AppleToggle extends StatefulWidget {
 }
 
 class _AppleToggleState extends State<_AppleToggle> {
-  bool get _enabled => widget.toggle.onChanged != null;
+  // A busy switch keeps its stop and its keys, and flips nothing.
+  bool get _enabled => widget.toggle.onChanged != null || widget.toggle.busy;
+
+  bool get _live => widget.toggle.onChanged != null && !widget.toggle.busy;
 
   // The press container tracks its own ring on the drawn path.
   bool get _focused =>
@@ -174,7 +185,10 @@ class _AppleToggleState extends State<_AppleToggle> {
   );
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
-      cloudyActivationKey(event, takes: _enabled).apply(event, _flip);
+      cloudyActivationKey(
+        event,
+        takes: _enabled,
+      ).apply(event, _live ? _flip : null);
 
   @override
   Widget build(BuildContext context) {
@@ -190,12 +204,14 @@ class _AppleToggleState extends State<_AppleToggle> {
         kind: CloudyNativeSwitch(
           value: toggle.value,
           enabled: _enabled,
+          busy: toggle.busy,
           label: toggle.semanticLabel,
         ),
         // No Dart tick: Apple documents its switch playing its own haptic
         // (https://developer.apple.com/design/human-interface-guidelines/playing-haptics);
-        // unmeasured on a device.
-        onChanged: toggle.onChanged,
+        // unmeasured on a device. A flip native reports while busy reaches
+        // no app callback, and the control is set back to [toggle]'s value.
+        onChanged: _live ? toggle.onChanged : null,
         focused: _focused,
       ),
     );
@@ -244,10 +260,10 @@ class CloudyToggleTrack extends StatelessWidget {
   final bool focused;
 
   // The track: 38x22 fine / 44x26 coarse, radius pill, the knob 16px fine /
-  // 20px coarse at a 3px inset. The track colour rides --dur-tint / --ease, the
-  // knob's slide --dur-near / --ease, on Android the fast spring (reduced
-  // motion snaps the slide and keeps the track fade, the web's "fades stay,
-  // transforms go").
+  // 20px coarse at a 3px inset. The track colour and the knob's colour ride
+  // --dur-tint / --ease, the knob's slide --dur-near / --ease, on Android the
+  // fast spring (reduced motion snaps the slide and keeps the fades, the web's
+  // "fades stay, transforms go").
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -278,13 +294,18 @@ class CloudyToggleTrack extends StatelessWidget {
         curve: slide.move,
         child: Padding(
           padding: const EdgeInsets.all(3),
-          child: Container(
-            key: const ValueKey('cloudyToggleKnob'),
-            width: knob,
-            height: knob,
-            decoration: BoxDecoration(
-              color: colors.knob,
-              shape: BoxShape.circle,
+          child: TweenAnimationBuilderPreserved<Color?>(
+            tween: ColorTween(end: colors.knob),
+            duration: CloudyMotion.tint,
+            curve: CloudyMotion.standard,
+            builder: (context, knobColour, _) => Container(
+              key: const ValueKey('cloudyToggleKnob'),
+              width: knob,
+              height: knob,
+              decoration: BoxDecoration(
+                color: knobColour,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),

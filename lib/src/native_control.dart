@@ -132,14 +132,20 @@ final class CloudyNativeSwitch extends CloudyNativeKind<bool> {
   const CloudyNativeSwitch({
     required this.value,
     required this.enabled,
+    required this.busy,
     required this.label,
   });
 
   /// The switch state: true = on.
   final bool value;
 
-  /// Whether the user can flip it.
+  /// Whether the switch shows and reads enabled.
   final bool enabled;
+
+  /// Whether the app's request is running: Apple's switch keeps its enabled
+  /// look and refuses the user's flip itself, and the node reads enabled
+  /// with no tap, as a busy drawn switch does.
+  final bool busy;
 
   /// The name VoiceOver reads.
   final String label;
@@ -148,7 +154,11 @@ final class CloudyNativeSwitch extends CloudyNativeKind<bool> {
   String get name => 'switch';
 
   @override
-  Map<String, Object?> get fields => {'value': value, 'enabled': enabled};
+  Map<String, Object?> get fields => {
+    'value': value,
+    'enabled': enabled,
+    'busy': busy,
+  };
 
   @override
   bool? read(Object? value) => value is bool ? value : null;
@@ -166,7 +176,9 @@ final class CloudyNativeSwitch extends CloudyNativeKind<bool> {
     expanded: expanded,
     toggled: value,
     enabled: enabled,
-    onTap: enabled && onChanged != null ? () => onChanged(!value) : null,
+    onTap: enabled && !busy && onChanged != null
+        ? () => onChanged(!value)
+        : null,
   );
 }
 

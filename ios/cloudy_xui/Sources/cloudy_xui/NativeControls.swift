@@ -104,7 +104,7 @@ final class SelectButton: UIButton {
 /// A control as Dart sends it.
 struct ControlSpec {
   enum Kind: Equatable {
-    case toggle(isOn: Bool)
+    case toggle(isOn: Bool, busy: Bool)
     case slider(value: Double, min: Double, max: Double)
     case button(ButtonSpec)
     case segmented(titles: [String], selected: Int, rtl: Bool)
@@ -132,8 +132,8 @@ struct ControlSpec {
     else { return nil }
     switch map["kind"] as? String {
     case "switch":
-      guard let isOn = map["value"] as? Bool else { return nil }
-      kind = .toggle(isOn: isOn)
+      guard let isOn = map["value"] as? Bool, let busy = map["busy"] as? Bool else { return nil }
+      kind = .toggle(isOn: isOn, busy: busy)
     case "slider":
       guard
         let value = map["value"] as? Double, let min = map["min"] as? Double,
@@ -467,7 +467,7 @@ func controlMetrics() -> [String: Any] {
 
 /// The wire shape every `update` must take, for the error naming a bad one.
 private let controlShape =
-  "{kind: switch, value: bool | kind: slider, finite value, min < max"
+  "{kind: switch, value: bool, busy: bool | kind: slider, finite value, min < max"
   + " | kind: button, style: fill|primary|secondary|danger|plain, size: small|medium|large,"
   + " title: string?, icon: PNG bytes?, loading: bool"
   + " | kind: segmented, segments: [string], value: an index into them, rtl: bool"
@@ -615,6 +615,8 @@ final class ControlHost: NSObject, FlutterPlatformView {
   private let control: UIView
   private let channel: FlutterMethodChannel
   private var reported: CGSize?
+  /// Whether a switch refuses the user's flips: the app's request runs.
+  private var busy = false
 
   /// Nil, logged, for creation params naming no control this host builds.
   init?(
@@ -762,8 +764,12 @@ final class ControlHost: NSObject, FlutterPlatformView {
     container.accessibilityElements = spec.accessibilityHidden ? [] : nil
     (control as? UIControl)?.isEnabled = spec.enabled
     switch (spec.kind, control) {
-    case (.toggle(let isOn), let toggle as UISwitch):
+    case (.toggle(let isOn, let busy), let toggle as UISwitch):
       toggle.onTintColor = spec.tint
+      // A busy switch keeps its enabled look (`isEnabled`) and takes no new
+      // touch, as a loading button does.
+      self.busy = busy
+      toggle.isUserInteractionEnabled = !busy
       if toggle.isOn != isOn { toggle.setOn(isOn, animated: container.window != nil) }
     case (.slider(let value, let min, let max), let slider as UISlider):
       slider.tintColor = spec.tint
@@ -818,6 +824,13 @@ final class ControlHost: NSObject, FlutterPlatformView {
   @objc private func changed() {
     switch control {
     case let toggle as UISwitch:
+      // Busy refuses a flip whatever brought it (a touch that began before
+      // busy landed): the switch goes back on its own animation, and the app
+      // hears nothing.
+      guard !busy else {
+        toggle.setOn(!toggle.isOn, animated: true)
+        return
+      }
       channel.invokeMethod("changed", arguments: ["value": toggle.isOn])
     case let slider as UISlider:
       channel.invokeMethod("changed", arguments: ["value": Double(slider.value)])

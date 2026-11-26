@@ -186,6 +186,7 @@ class CloudySettingRow extends StatefulWidget {
     this.enabled = true,
     this.focusNode,
     this.autofocus = false,
+    this.busy = false,
   }) : assert(
          (value == null ? 0 : 1) +
                  (slider == null ? 0 : 1) +
@@ -202,6 +203,11 @@ class CloudySettingRow extends StatefulWidget {
        assert(
          value == null || enabled,
          'CloudySettingRow: a switch row disables through onChanged: null',
+       ),
+       assert(
+         !busy || value != null,
+         "CloudySettingRow: busy is a switch row's; a slider or control row "
+         'holds its own',
        );
 
   /// The setting's name, sentence case.
@@ -214,7 +220,8 @@ class CloudySettingRow extends StatefulWidget {
   /// row.
   final bool? value;
 
-  /// Invoked with the flipped value on a switch row. Null disables the row.
+  /// Invoked with the flipped value on a switch row. Null disables the row,
+  /// unless [busy].
   final ValueChanged<bool>? onChanged;
 
   /// The slider of a slider row. Its value, through its own
@@ -243,6 +250,13 @@ class CloudySettingRow extends StatefulWidget {
   /// Whether a switch row requests focus on mount.
   final bool autofocus;
 
+  /// Whether a switch row's request is still running, as
+  /// [CloudyToggle.busy]: a tap anywhere on the row, Enter, Space and a
+  /// screen reader's tap flip nothing, while the row keeps its Tab stop, its
+  /// focus, its enabled colours (the switch, the label and the description)
+  /// and an enabled node. A switch row's alone. Outranks a null [onChanged].
+  final bool busy;
+
   @override
   State<CloudySettingRow> createState() => _CloudySettingRowState();
 }
@@ -257,8 +271,9 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
 
   bool get _switch => widget.value != null;
 
+  // A busy switch row looks and reads enabled, as a busy button does.
   bool get _enabled => _switch
-      ? widget.onChanged != null
+      ? widget.onChanged != null || widget.busy
       : widget.enabled && (widget.slider?.enabled ?? true);
 
   FocusNode get _focusNode => widget.focusNode ?? (_ownNode ??= FocusNode());
@@ -290,15 +305,13 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     final semanticLabel = description == null
         ? widget.label
         : '${widget.label}\n$description';
+    final onChanged = widget.onChanged;
     return CloudyNativeSwitchover(
       builder: (context, {required native}) => CloudyPress(
-        onPressed: _enabled
-            ? () => cloudyToggleFlip(
-                context,
-                widget.onChanged!,
-                value: widget.value!,
-              )
-            : null,
+        onPressed: onChanged == null
+            ? null
+            : () => cloudyToggleFlip(context, onChanged, value: widget.value!),
+        busy: widget.busy,
         focusNode: _focusNode,
         autofocus: widget.autofocus,
         semanticLabel: semanticLabel,
@@ -314,6 +327,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
                   p,
                   slot,
                   hovered: hovered,
+                  fadeText: true,
                   // Apple's switch shows the row's state; the row stays the
                   // one target and the one screen-reader element, so the
                   // switch takes no touch of its own.
@@ -323,6 +337,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
                             kind: CloudyNativeSwitch(
                               value: widget.value!,
                               enabled: _enabled,
+                              busy: widget.busy,
                               label: semanticLabel,
                             ),
                             onChanged: null,
@@ -344,6 +359,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     CloudyPalette p,
     _CloudySettingSlot? slot, {
     required bool hovered,
+    bool fadeText = false,
     Widget? control,
   }) {
     // The web's `@media (max-width: 768px)`, inclusive. A switch is as
@@ -375,11 +391,20 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
       height: 1.3,
       color: _enabled ? p.text2 : p.textDisabled,
     );
+    // A switch row's state change fades every colour it moves; a control or
+    // slider row keeps its lines as the web draws them.
+    Widget line(String text, TextStyle style) => fadeText
+        ? _TintText(
+            colour: style.color!,
+            builder: (colour) =>
+                Text(text, style: style.copyWith(color: colour)),
+          )
+        : Text(text, style: style);
     final name = ExcludeSemantics(
       excluding: slider != null,
-      child: Text(
+      child: line(
         widget.label,
-        style: labelStyle.copyWith(fontWeight: CloudyType.w500),
+        labelStyle.copyWith(fontWeight: CloudyType.w500),
       ),
     );
     // On a phone the value takes the label line's trailing end. A line too
@@ -406,9 +431,9 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
         ? null
         : ExcludeSemantics(
             excluding: slider != null,
-            child: Text(
+            child: line(
               description,
-              style: CloudyType.sm.copyWith(
+              CloudyType.sm.copyWith(
                 height: 1.55,
                 color: _enabled ? p.text3 : p.textDisabled,
               ),
@@ -486,6 +511,29 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
       ],
     );
   }
+}
+
+/// A row's line colour on the tint clock: a state change that moves the line
+/// (disabled to enabled, or across a busy spell) fades as the track's fill
+/// does, never cutting.
+class _TintText extends StatelessWidget {
+  /// Constructs the fade: [builder] receives the colour this frame holds.
+  // ignore: unnecessary_type_name_in_constructor
+  const _TintText({required this.colour, required this.builder});
+
+  /// The colour the line rests at once the fade lands.
+  final Color colour;
+
+  /// Builds the line in the colour this frame holds.
+  final Widget Function(Color colour) builder;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilderPreserved<Color?>(
+    tween: ColorTween(end: colour),
+    duration: CloudyMotion.tint,
+    curve: CloudyMotion.standard,
+    builder: (context, value, _) => builder(value!),
+  );
 }
 
 /// A phone slider row's label line: the label at the leading end and the

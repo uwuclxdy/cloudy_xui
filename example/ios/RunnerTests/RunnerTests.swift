@@ -345,6 +345,65 @@ class RunnerTests: XCTestCase {
   }
 
   @MainActor
+  func testABusySwitchLooksEnabledAndRefusesAFlipItself() throws {
+    let messenger = RecordingMessenger()
+    func spec(busy: Bool) -> [String: Any] {
+      [
+        "kind": "switch", "value": true, "enabled": true, "busy": busy,
+        "tint": 0xFF7C_C5F0, "dark": true, "accessibilityHidden": true,
+      ]
+    }
+    let host = try XCTUnwrap(
+      ControlHost(
+        viewId: 43, args: spec(busy: true), messenger: messenger,
+        cover: LaunchCover(
+          screen: { nil }, shows: LaunchCover<FlutterViewController>.displaying,
+          launchScreen: { _ in nil })),
+      "a busy switch spec builds a control")
+    let toggle = try XCTUnwrap(host.view().subviews.first as? UISwitch)
+    XCTAssertTrue(toggle.isEnabled, "busy keeps the enabled look")
+    XCTAssertFalse(toggle.isUserInteractionEnabled, "and takes no new touch")
+
+    let codec = FlutterStandardMethodCodec.sharedInstance()
+    func changes() -> [Any?] {
+      messenger.sent
+        .filter { $0.channel == "cloudy_xui/control/43" }
+        .map { codec.decodeMethodCall($0.message) }
+        .filter { $0.method == "changed" }
+        .map(\.arguments)
+    }
+    // A flip that reached the switch anyway, as from a touch that began
+    // before busy landed.
+    toggle.isOn = false
+    toggle.sendActions(for: .valueChanged)
+    XCTAssertTrue(toggle.isOn, "the switch goes back")
+    XCTAssertEqual(changes().count, 0, "and Dart hears nothing")
+
+    let handler = try XCTUnwrap(messenger.handlers["cloudy_xui/control/43"])
+    var errors: [FlutterError?] = []
+    func update(_ arguments: [String: Any]) {
+      let call = FlutterMethodCall(methodName: "update", arguments: arguments)
+      handler(codec.encode(call)) { reply in
+        errors.append(reply.flatMap { codec.decodeEnvelope($0) } as? FlutterError)
+      }
+    }
+    update(spec(busy: false))
+    XCTAssertNil(errors.last ?? nil, "the update succeeds")
+    XCTAssertTrue(toggle.isUserInteractionEnabled, "live again")
+    toggle.isOn = false
+    toggle.sendActions(for: .valueChanged)
+    XCTAssertFalse(toggle.isOn, "a live flip stays")
+    XCTAssertEqual(changes().count, 1, "and reaches Dart")
+    XCTAssertEqual((changes().first ?? nil) as? [String: Bool], ["value": false])
+
+    var missing = spec(busy: true)
+    missing["busy"] = nil
+    update(missing)
+    XCTAssertEqual(errors.last??.code, "bad-control", "a switch update without busy is refused")
+    XCTAssertTrue(toggle.isUserInteractionEnabled, "and changes nothing")
+  }
+
+  @MainActor
   func testAPlainButtonIsApplesPlainConfigurationInTheTint() throws {
     guard #available(iOS 26.0, *) else { throw XCTSkip("glass buttons are iOS 26+") }
     let messenger = RecordingMessenger()
