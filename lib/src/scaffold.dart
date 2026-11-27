@@ -15,11 +15,15 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
+import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/tab_bar.dart';
 import 'package:cloudy_xui/src/theme.dart'
     show CloudyGroundKind, CloudyOpaqueGround;
 import 'package:cloudy_xui/src/toast.dart' show CloudyToastClearance;
+import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +110,11 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
 
   // A keyboard open: focus moves into the drawer once its content shows.
   bool _focusIntoDrawer = false;
+
+  // Whether the frame before this one drew a package top bar: only then is
+  // the page's padding moving between two bar heights, and only that move
+  // rides the fold clock.
+  bool _hadPackageTop = false;
 
   // The drawer closed while a route over this page was current: focus goes
   // back to the menu once the page is current again.
@@ -275,7 +284,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                 ? inset.top
                 : native
                 ? _extents.top ?? inset.top + cloudyNativeTopBarHeight
-                : inset.top + cloudyTopBarHeight(context);
+                : inset.top + cloudyTopBarHeight(context, topBar);
             final bottom = tabBar == null
                 ? inset.bottom
                 : native
@@ -310,21 +319,57 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                 child: Builder(
                   builder: (context) {
                     final media = MediaQuery.of(context);
+                    // The package bar's own height, which the page follows: a
+                    // live text-size change moves it on the fold steps' clock,
+                    // the bar's box with it.
+                    final packageTop = topBar != null && !native;
+                    // How far the page's top padding reaches: the package
+                    // bar's height under the OS inset, else what the OS and a
+                    // native bar reach.
+                    final target = packageTop
+                        ? inset.top + cloudyTopBarHeight(context, topBar)
+                        : top;
+                    final reduce = cloudyReduceMotion(context);
+                    final move = cloudyMove(
+                      Theme.of(context).platform,
+                      CloudyMotion.near,
+                      CloudyMotion.standard,
+                      reduce: reduce,
+                    );
+                    // Only a move between two package bars' heights rides
+                    // the fold clock: a bar arriving or leaving lands the
+                    // page's padding in that frame, as it does without one.
+                    final animate = packageTop && _hadPackageTop && !reduce;
+                    _hadPackageTop = packageTop;
+                    Widget page(double animatedTop, Widget child) => MediaQuery(
+                      data: media.copyWith(
+                        padding: media.padding.copyWith(
+                          top: animatedTop,
+                          bottom: bottom,
+                        ),
+                      ),
+                      child: child,
+                    );
                     return Stack(
+                      // One tree shape with a bar and without one, so the
+                      // page keeps its State when a bar comes or goes and
+                      // when the native switchover flips; keyed, so the tab
+                      // bar keeps its State whatever the bar does.
                       children: [
                         Positioned.fill(
-                          child: MediaQuery(
-                            data: media.copyWith(
-                              padding: media.padding.copyWith(
-                                top: top,
-                                bottom: bottom,
-                              ),
-                            ),
+                          key: const ValueKey('cloudyScaffoldPage'),
+                          child: TweenAnimationBuilderPreserved<double>(
+                            tween: Tween<double>(begin: target, end: target),
+                            duration: animate ? move.duration : Duration.zero,
+                            curve: move.move,
+                            builder: (context, padded, child) =>
+                                page(padded, child!),
                             child: widget.body,
                           ),
                         ),
                         if (topBar != null)
                           Positioned(
+                            key: const ValueKey('cloudyScaffoldTopBar'),
                             top: 0,
                             left: 0,
                             right: 0,
@@ -338,6 +383,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                           ),
                         if (tabBar != null)
                           Positioned(
+                            key: const ValueKey('cloudyScaffoldTabBar'),
                             left: 0,
                             right: 0,
                             bottom: 0,

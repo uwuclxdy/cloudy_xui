@@ -127,6 +127,8 @@ void main() {
     await tester.pumpWidget(
       barApp(CloudyScaffold(topBar: fullTopBar(), body: probeBody(probe))),
     );
+    // The bar's height runs to its new base on the fold steps' clock.
+    await tester.pumpAndSettle();
     expect(probe.data!.padding, const EdgeInsets.only(top: 56));
     expect(tester.getSize(find.byType(CloudyTopBar)).height, 56);
   });
@@ -248,4 +250,145 @@ void main() {
       isFalse,
     );
   });
+
+  group('a page keeps its body State while the top bar comes and goes', () {
+    testWidgets('the drawn bar added, removed and added again: one mount', (
+      tester,
+    ) async {
+      final log = <String>[];
+      sizeWindow(tester);
+      Widget page({required bool bar}) => barApp(
+        CloudyScaffold(
+          topBar: bar ? fullTopBar() : null,
+          body: _LoggingBody(log: log),
+        ),
+      );
+      await tester.pumpWidget(page(bar: false));
+      expect(log, ['init']);
+      await tester.pumpWidget(page(bar: true));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(page(bar: false));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(page(bar: true));
+      await tester.pumpAndSettle();
+      expect(log, ['init'], reason: 'one mount, no unmount');
+    });
+
+    testWidgets('the native switchover flipping: one mount', (tester) async {
+      final log = <String>[];
+      GlassNative(tester).install();
+      sizeWindow(tester);
+      CloudyGlassSupport.debugOverride(available: false);
+      // A fresh bar each pump, as an app's build makes one: an identical
+      // const widget is not rebuilt when the flag flips.
+      Widget page() => barApp(
+        CloudyScaffold(
+          topBar: CloudyTopBar(key: UniqueKey(), title: 'Library'),
+          body: _LoggingBody(log: log),
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(log, ['init']);
+      CloudyGlassSupport.debugOverride(available: true);
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.byType(UiKitView), findsOneWidget, reason: 'the native bar');
+      CloudyGlassSupport.debugOverride(available: false);
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(log, ['init'], reason: 'one mount through the flip and back');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
+
+  group('a top bar comes and goes at runtime', () {
+    testWidgets('its padding lands in the frame it arrives and the frame it '
+        'leaves, never on the fold clock', (tester) async {
+      sizeWindow(tester);
+      final probe = BodyProbe();
+      Widget page({required bool bar}) => barApp(
+        CloudyScaffold(
+          topBar: bar ? fullTopBar() : null,
+          body: probeBody(probe),
+        ),
+      );
+      await tester.pumpWidget(page(bar: false));
+      await tester.pumpAndSettle();
+      expect(probe.data!.padding.top, 47, reason: 'the OS inset alone');
+      await tester.pumpWidget(page(bar: true));
+      // The frame the bar arrives in: the page is already padded for it.
+      expect(probe.data!.padding.top, 99);
+      await tester.pumpAndSettle();
+      expect(probe.data!.padding.top, 99);
+      await tester.pumpWidget(page(bar: false));
+      expect(
+        probe.data!.padding.top,
+        47,
+        reason: 'the OS inset alone again, in that frame',
+      );
+    });
+
+    testWidgets('the tab bar keeps its State through the bar coming and '
+        'going', (tester) async {
+      sizeWindow(tester);
+      Widget page({required bool bar}) => barApp(
+        CloudyScaffold(
+          topBar: bar ? fullTopBar() : null,
+          tabBar: CloudyTabBar(
+            items: tabItems,
+            selectedIndex: 0,
+            onSelected: (_) {},
+          ),
+          body: probeBody(BodyProbe()),
+        ),
+      );
+      await tester.pumpWidget(page(bar: true));
+      await tester.pumpAndSettle();
+      final tabBar = tester.element(find.byType(CloudyTabBar));
+      await tester.pumpWidget(page(bar: false));
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(find.byType(CloudyTabBar)),
+        same(tabBar),
+        reason: 'the bar leaves, the tab bar keeps its element and state',
+      );
+      await tester.pumpWidget(page(bar: true));
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(find.byType(CloudyTabBar)),
+        same(tabBar),
+        reason: 'and keeps it through the bar arriving again',
+      );
+    });
+  });
+}
+
+/// A body that records its own mount and unmount: a page's state must
+/// survive the bars coming and going.
+class _LoggingBody extends StatefulWidget {
+  /// Constructs the body.
+  // ignore: unnecessary_type_name_in_constructor
+  const _LoggingBody({required this.log});
+
+  final List<String> log;
+
+  @override
+  State<_LoggingBody> createState() => _LoggingBodyState();
+}
+
+class _LoggingBodyState extends State<_LoggingBody> {
+  @override
+  void initState() {
+    super.initState();
+    widget.log.add('init');
+  }
+
+  @override
+  void dispose() {
+    widget.log.add('dispose');
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

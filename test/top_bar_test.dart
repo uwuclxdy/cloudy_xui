@@ -228,7 +228,9 @@ void main() {
             .isEnabled,
         Tristate.isFalse,
       );
-      for (final label in ['Back', 'Search', 'Alerts', 'Save']) {
+      await tester.tap(_back);
+      await tester.pumpAndSettle();
+      for (final label in ['Search', 'Alerts', 'Save']) {
         await tester.tap(_button(label));
         await tester.pumpAndSettle();
       }
@@ -426,10 +428,17 @@ void main() {
         barApp(_drawerPage(deploys()), platform: TargetPlatform.macOS),
       );
       await tester.pumpAndSettle();
+      // At 390 the bar gives `< Back` its chevron alone: its tip names it,
+      // so a reader hears each node's label, else its tip.
       expect(
         [
           for (final node in tester.semantics.simulatedAccessibilityTraversal())
-            if (node.label.isNotEmpty) node.label,
+            if (node.getSemanticsData().label case final label
+                when label.isNotEmpty)
+              label
+            else if (node.getSemanticsData().tooltip case final tip
+                when tip.isNotEmpty)
+              tip,
         ],
         ['Menu', 'Back', 'Deploys', 'Search', 'Filter', 'Save'],
       );

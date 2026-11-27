@@ -43,20 +43,24 @@ Widget probeBody(BodyProbe probe) => Builder(
   },
 );
 
-/// [home] in the cloudy theme for [brightness], on [platform].
+/// [home] in the cloudy theme for [brightness], on [platform]. A [scaler]
+/// overrides the OS's text scale; null leaves the platform's own (the route
+/// `SystemTextScaler` reads, as a real device's setting reaches it).
 Widget barApp(
   Widget home, {
   Brightness brightness = Brightness.dark,
   TargetPlatform? platform,
-  TextScaler scaler = TextScaler.noScaling,
+  TextScaler? scaler = TextScaler.noScaling,
 }) {
   final theme = buildCloudyTheme(brightness: brightness);
   return MaterialApp(
     theme: platform == null ? theme : theme.copyWith(platform: platform),
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: scaler),
-      child: child!,
-    ),
+    builder: scaler == null
+        ? null
+        : (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: scaler),
+            child: child!,
+          ),
     home: home,
   );
 }
