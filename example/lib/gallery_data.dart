@@ -4,6 +4,10 @@
 // paged, and a quiet incidents card. A popover on the filter bar opens once
 // per app run, the way a one-time tip does.
 import 'package:cloudy_xui/cloudy_xui.dart';
+// The reading-order node is internal; the card's hand-built row needs it so
+// a reader meets the text before the ring under a right-to-left direction.
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/hit_area.dart' show CloudyReadingOrder;
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -230,6 +234,7 @@ class _DataPageState extends State<DataPage> {
     final visible = _visible();
     final pages = (visible.length / _pageSize).ceil().clamp(1, 1 << 20);
     final page = _page.clamp(1, pages);
+    final loaded = _tableState == 0;
     final onPage = visible.skip((page - 1) * _pageSize).take(_pageSize);
     final (_, xLabels, production, staging) = _ranges[_range];
     return GalleryPage(
@@ -367,33 +372,35 @@ class _DataPageState extends State<DataPage> {
               ),
             ),
             CloudyCard(
-              child: Row(
-                spacing: CloudySpace.s5,
-                children: [
-                  const CloudyRing(
-                    value: 0.62,
-                    semanticLabel: 'Build minutes',
-                    semanticValue: '62 percent used',
-                    valueText: '62%',
-                    label: 'used',
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: CloudySpace.s2,
-                      children: [
-                        const GalleryCardHead(
-                          'Build minutes',
-                          detail: '1,860 of 3,000 this cycle',
-                        ),
-                        Text(
-                          'Resets on Dec 1.',
-                          style: CloudyType.sm.copyWith(color: p.text3),
-                        ),
-                      ],
+              child: CloudyReadingOrder(
+                child: Row(
+                  spacing: CloudySpace.s5,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: CloudySpace.s2,
+                        children: [
+                          const GalleryCardHead(
+                            'Build minutes',
+                            detail: '1,860 of 3,000 this cycle',
+                          ),
+                          Text(
+                            'Resets on Dec 1.',
+                            style: CloudyType.sm.copyWith(color: p.text3),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    const CloudyRing(
+                      value: 0.62,
+                      semanticLabel: 'Build minutes',
+                      semanticValue: '62 percent used',
+                      valueText: '62%',
+                      label: 'used',
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -443,13 +450,21 @@ class _DataPageState extends State<DataPage> {
             Wrap(
               spacing: CloudySpace.s3,
               runSpacing: CloudySpace.s3,
-              alignment: WrapAlignment.spaceBetween,
+              alignment: WrapAlignment.start,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 CloudySegmented(
                   segments: const ['Loaded', 'Loading', 'Failed'],
                   selectedIndex: _tableState,
-                  onSelected: (i) => setState(() => _tableState = i),
+                  onSelected: (i) => setState(() {
+                    _tableState = i;
+                    // No rows to act on: nothing stays selected behind the
+                    // load state, and the Actions menu has nothing to open on.
+                    if (i != 0) {
+                      _selected = {};
+                      _actions = false;
+                    }
+                  }),
                 ),
                 CloudyMenu(
                   open: _actions,
@@ -527,11 +542,16 @@ class _DataPageState extends State<DataPage> {
               rowsIn: (_sort.key, _sort.direction, page),
             ),
             CloudyPagination(
-              page: page,
+              // The pager stays mounted while the table loads or fails, on
+              // the one page the table shows: none of its rows.
+              page: loaded ? page : 1,
               pageSize: _pageSize,
-              total: visible.length,
+              total: loaded ? visible.length : 0,
               noun: 'services',
-              onPageChanged: (next) => setState(() => _page = next),
+              onPageChanged: (next) {
+                if (!loaded) return;
+                setState(() => _page = next);
+              },
             ),
           ],
         ),

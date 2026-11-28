@@ -1,11 +1,11 @@
 // The controls' screen: six CloudySelects (one taking each pick, one refusing
 // every pick, one invalid, one disabled and invalid, two in setting rows),
-// CloudyButton in every tier, state, size and form, a pager, a bare
-// CloudyToggle (the switch's own surface, since a labelled one is a setting
-// row), a CloudySegmented of three segments, then settings cards of switch
-// rows and a slider row, and last a CloudySpinner and a CloudyProgress
-// on the page and on a card and a bare CloudyToggle held busy, in a
-// scrolling list: the surface every control
+// CloudyButton in every tier, state, size and form, a pager, a settings card
+// holding the Beta features switch (a switch on a page or a card alone is a
+// setting row), a CloudySegmented of three segments, then settings cards of
+// switch rows and a slider row, and last a CloudySpinner and a CloudyProgress
+// on the page and on a card and a settings card holding the Syncing switch
+// busy, in a scrolling list: the surface every control
 // with an Apple twin is checked on (Apple's own on iOS 26+, the package's
 // elsewhere). Shown when the launch config (see bars.dart: the environment
 // plus `bars.env` in the app's temp directory) sets CONTROLS=1. It picks the
@@ -341,17 +341,18 @@ class _ControlsPageState extends State<ControlsPage> {
                     _buttons(),
                     Padding(
                       padding: const EdgeInsets.only(bottom: CloudySpace.s8),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: CloudyToggle(
-                          key: const ValueKey('controlsBareToggle'),
-                          value: _bare,
-                          semanticLabel: 'Beta features',
-                          onChanged: (v) {
-                            setState(() => _bare = v);
-                            _hear('toggle bare ${v ? 'on' : 'off'}');
-                          },
-                        ),
+                      child: CloudySettingsCard(
+                        rows: [
+                          CloudySettingRow(
+                            key: const ValueKey('controlsBareToggle'),
+                            label: 'Beta features',
+                            value: _bare,
+                            onChanged: (v) {
+                              setState(() => _bare = v);
+                              _hear('toggle bare ${v ? 'on' : 'off'}');
+                            },
+                          ),
+                        ],
                       ),
                     ),
                     Padding(
@@ -555,15 +556,16 @@ class _ControlsPageState extends State<ControlsPage> {
           CloudyCard(child: pair('card')),
           // Held busy for good: a device run taps it and the receipt hears
           // nothing.
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: CloudyToggle(
-              key: const ValueKey('controlsBusyToggle'),
-              value: true,
-              busy: true,
-              semanticLabel: 'Syncing',
-              onChanged: (v) => _hear('toggle busy ${v ? 'on' : 'off'}'),
-            ),
+          CloudySettingsCard(
+            rows: [
+              CloudySettingRow(
+                key: const ValueKey('controlsBusyToggle'),
+                label: 'Syncing',
+                value: true,
+                busy: true,
+                onChanged: (v) => _hear('toggle busy ${v ? 'on' : 'off'}'),
+              ),
+            ],
           ),
         ],
       ),

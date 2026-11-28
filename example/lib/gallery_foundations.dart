@@ -2,6 +2,7 @@
 // palette as tappable swatches that copy their value, the type ladder, the
 // tag and icon tile tones, and the whole icon set.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/copy_confirmation.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,6 +87,9 @@ class FoundationsPage extends StatelessWidget {
                     semanticLabel: 'Copy $name',
                     onTap: () async {
                       await Clipboard.setData(ClipboardData(text: _hex(color)));
+                      if (!context.mounted) return;
+                      // Android 13 and later show their own confirmation.
+                      if (await platformConfirmsCopy()) return;
                       if (!context.mounted) return;
                       CloudyToast.show(
                         context,

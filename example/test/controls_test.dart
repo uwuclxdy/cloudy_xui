@@ -4,6 +4,8 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/controls.dart';
 import 'package:flutter/foundation.dart' show ValueKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show Focus, FocusNode, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable;
 
@@ -118,22 +120,71 @@ void main() {
     expect(looseChecked, greaterThanOrEqualTo(controlSets));
   });
 
-  testWidgets('the rig draws the bare switch: one CloudyToggle, named, '
-      'flipping on tap', (tester) async {
+  testWidgets('the rig cards its bare switch: a named setting row in a '
+      'settings card, flipping on tap', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(const ControlsApp());
     await _settle(tester);
     final toggle = find.byKey(const ValueKey('controlsBareToggle'));
     await _reach(tester, toggle);
-    expect(find.byType(CloudyToggle), findsOneWidget);
+    expect(tester.widget(toggle), isA<CloudySettingRow>());
     expect(find.bySemanticsLabel('Beta features'), findsOneWidget);
     expect(
       find.ancestor(of: toggle, matching: find.byType(CloudySettingsCard)),
-      findsNothing,
+      findsOneWidget,
     );
     await _tap(tester, toggle);
     await _settle(tester);
     expect(find.text('Last: toggle bare on'), findsOneWidget);
+    // Focus the row's own press node and flip it back from the keyboard.
+    _focusOf(tester, toggle).requestFocus();
+    await _settle(tester);
+    expect(_focusOf(tester, toggle).hasFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await _settle(tester);
+    expect(find.text('Last: toggle bare off'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('the busy switch is a setting row in a settings card that '
+      'flips nothing, by tap, Enter or Space', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(const ControlsApp());
+    await _settle(tester);
+    final toggle = find.byKey(const ValueKey('controlsBusyToggle'));
+    await _reach(tester, toggle);
+    final row = tester.widget<CloudySettingRow>(toggle);
+    expect(row.busy, isTrue, reason: 'the rig holds it busy');
+    expect(row.value, isTrue);
+    expect(
+      find.ancestor(of: toggle, matching: find.byType(CloudySettingsCard)),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Syncing'), findsOneWidget);
+    final before = tester.widget<Text>(find.textContaining('Last: ')).data;
+    await _tap(tester, toggle);
+    expect(
+      tester.widget<Text>(find.textContaining('Last: ')).data,
+      before,
+      reason: 'a busy switch flips nothing on tap',
+    );
+    // A busy switch keeps its Tab stop and its keys, and flips nothing.
+    _focusOf(tester, toggle).requestFocus();
+    await _settle(tester);
+    expect(_focusOf(tester, toggle).hasFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await _settle(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await _settle(tester);
+    expect(
+      tester.widget<Text>(find.textContaining('Last: ')).data,
+      before,
+      reason: 'a busy switch flips nothing on Enter or Space',
+    );
+    expect(find.textContaining('toggle busy'), findsNothing);
     handle.dispose();
   });
 
@@ -164,6 +215,11 @@ void main() {
     );
   });
 }
+
+/// The focus node the row's own press listens on.
+FocusNode _focusOf(WidgetTester tester, Finder row) => tester
+    .widget<Focus>(find.descendant(of: row, matching: find.byType(Focus)).first)
+    .focusNode!;
 
 /// The setting row holding [of].
 Finder _rowOf(Finder of) =>
