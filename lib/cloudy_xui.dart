@@ -45,7 +45,7 @@ export 'src/icon_tile.dart' show CloudyIconTile, CloudyIconTileVariant;
 export 'src/img_placeholder.dart' show CloudyImagePlaceholder;
 export 'src/info_table.dart'
     show CloudyInfoLayout, CloudyInfoRow, CloudyInfoTable;
-export 'src/input.dart' show CloudyInput, CloudyInputVariant;
+export 'src/input.dart' show CloudyInput, CloudyInputVariant, CloudySubmitOn;
 export 'src/keycap.dart' show CloudyKeycap;
 export 'src/label.dart' show CloudyLabel, CloudyLabelTone;
 export 'src/log_view.dart' show CloudyLogView;
@@ -71,6 +71,7 @@ export 'src/reduce_motion.dart'
     show cloudyMaybeReduceMotion, cloudyReduceMotion;
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/scaffold.dart' show CloudyScaffold;
+export 'src/scroll_fade.dart' show CloudyScrollFade;
 export 'src/segmented.dart' show CloudySegmented;
 export 'src/select.dart' show CloudySelect, CloudySelectOption;
 export 'src/setting_row.dart' show CloudySettingRow, CloudySettingsCard;

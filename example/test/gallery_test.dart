@@ -5,12 +5,16 @@ import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/inert.dart';
 
-/// Every family the package's component map names that draws in the page.
+/// Every family the package's component map names that draws in the page,
+/// plus the package's own public helpers that draw (the scroll-edge fade).
 /// The bare CloudyToggle is not one: a labelled switch on a page is a
 /// CloudySettingRow, which draws the switch itself.
 const _families = <Type>[
@@ -31,6 +35,7 @@ const _families = <Type>[
   CloudyCommandPalette,
   CloudyField,
   CloudyInput,
+  CloudyScrollFade,
   CloudyCheckbox,
   CloudyTabs,
   CloudyTooltip,
@@ -255,6 +260,70 @@ void main() {
       findsOneWidget,
     );
   });
+
+  // The composer's own send button sends on every platform and leaves the
+  // field focused, whether a mouse, a stylus or a touch presses it: a press
+  // outside the field drops its focus (a mouse or stylus press on every
+  // platform, a touch on a desktop or the web), so the sample's button sits
+  // in the field's tap region.
+  for (final kind in [
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.touch,
+  ]) {
+    testWidgets(
+      'a ${kind.name} press on the Send button sends with the field still '
+      'focused',
+      (tester) async {
+        tester.view.physicalSize = const Size(1290, 2796);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await _home(tester);
+        await _open(tester, 'forms');
+
+        final send = find.widgetWithText(CloudyButton, 'Send');
+        final composer = find.byWidgetPredicate(
+          (w) => w is CloudyInput && w.minLines == 1 && w.maxLines == 6,
+        );
+        final field = find.descendant(
+          of: composer,
+          matching: find.byType(EditableText),
+        );
+        await tester.ensureVisible(send);
+        await tester.pump();
+
+        await tester.enterText(field, 'The deploy is paused until 14:00.');
+        await tester.pump();
+        final editable = tester.widget<EditableText>(field);
+        expect(editable.focusNode.hasFocus, isTrue, reason: 'focused first');
+
+        await tester.tap(send, kind: kind);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('Note sent'), findsOneWidget, reason: 'the send ran');
+        expect(
+          editable.controller.text,
+          isEmpty,
+          reason: 'the send cleared it',
+        );
+        expect(
+          editable.focusNode.hasFocus,
+          isTrue,
+          reason: 'the composer keeps focus on ${defaultTargetPlatform.name}',
+        );
+        // The toast's own 5000ms runs out before the test ends.
+        await _settle(tester, const Duration(seconds: 6));
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
+        TargetPlatform.windows,
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+  }
 
   testWidgets('the trailing info table sample sits in a zero-padded card', (
     tester,

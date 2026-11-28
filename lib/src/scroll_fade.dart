@@ -4,7 +4,7 @@
 // ui.js wears it, and past its selector by the log view, the code block's pre
 // and the table wrap, which ui.js leaves to its drawn scrollbar: that bar
 // shows only on a scroll or a pointer's move, so on a touch screen at rest
-// the fade is the only cue. Internal.
+// the fade is the only cue. Public, so an app's own scroller wears it too.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/tokens.dart';
@@ -15,6 +15,22 @@ import 'package:material_ui/material_ui.dart';
 /// Off at rest: both windows stay closed until that scroller's own metrics
 /// open one. The scroller is the nearest one below on [axis]; one nested
 /// inside it drives nothing.
+///
+/// It is the web's `initScrollFade` for a box that scrolls: a modal body, a
+/// table wrap, a code block's lines, a pagination strip, a nav list, and an
+/// app's own list or log in the same kind of bounded box. The package's
+/// families wear it already, the multiline `CloudyInput` composer included;
+/// wrap a scroller of your own:
+///
+/// ```dart
+/// SizedBox(
+///   height: 240,
+///   child: CloudyScrollFade(
+///     axis: Axis.vertical,
+///     child: ListView(children: [for (final line in log) Text(line)]),
+///   ),
+/// )
+/// ```
 class CloudyScrollFade extends StatefulWidget {
   /// Constructs a [CloudyScrollFade].
   // ignore: unnecessary_type_name_in_constructor

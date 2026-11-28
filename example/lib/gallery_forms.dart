@@ -1,7 +1,8 @@
 // The gallery's forms page: creating a service. Named fields over text,
 // multiline and number inputs, a region select, plan radios, checkboxes,
 // settings cards (the instance ceiling among them) and an advanced
-// disclosure; Create checks the fields, marks each bad one and sums them up
+// disclosure, and a handoff note's chat composer beside its send button;
+// Create checks the fields, marks each bad one and sums them up
 // in a callout at the top, or confirms with a toast.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
@@ -49,6 +50,7 @@ class _FormsPageState extends State<FormsPage> {
   final TextEditingController _healthPath = TextEditingController(
     text: '/healthz',
   );
+  final TextEditingController _note = TextEditingController();
   String _region = 'eu-west-1';
   String _plan = 'standard';
   String _logLevel = 'info';
@@ -64,7 +66,7 @@ class _FormsPageState extends State<FormsPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _repo, _about, _instances, _healthPath]) {
+    for (final c in [_name, _repo, _about, _instances, _healthPath, _note]) {
       c.dispose();
     }
     _summaryFocus.dispose();
@@ -111,6 +113,20 @@ class _FormsPageState extends State<FormsPage> {
       variant: CloudyToastVariant.success,
       title: 'Service created',
       message: '${_name.text.trim()} is building in $region.',
+    );
+  }
+
+  // The composer's send: a blank note sends nothing, and the field keeps
+  // focus for the next one.
+  void _sendNote() {
+    final note = _note.text.trim();
+    if (note.isEmpty) return;
+    _note.clear();
+    CloudyToast.show(
+      context,
+      variant: CloudyToastVariant.success,
+      title: 'Note sent',
+      message: note,
     );
   }
 
@@ -284,6 +300,73 @@ class _FormsPageState extends State<FormsPage> {
                 hint: 'A 200 here marks an instance ready.',
                 child: CloudyInput(controller: _healthPath),
               ),
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Handoff',
+          children: [
+            // The notes already sent: a bounded scroll box wearing the
+            // package's scroll-edge fade, as the composer does past its cap.
+            SizedBox(
+              height: 66,
+              child: CloudyScrollFade(
+                axis: Axis.vertical,
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final note in const [
+                      '14:02 Deploy paused until the cache warms.',
+                      '13:40 Rollback finished; checkout-api is on 1.18.2.',
+                      '13:05 Canary at 5% is clean.',
+                      '12:50 Deploy started from main.',
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: CloudySpace.s1,
+                        ),
+                        child: Text(
+                          note,
+                          style: CloudyType.base.copyWith(color: p.text2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            // A chat composer: one row that grows to six lines, Enter sends
+            // from an iOS or desktop hardware keyboard, and the button sends
+            // on every platform (Android's Enter types a newline).
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: CloudySpace.s2,
+              children: [
+                Expanded(
+                  child: CloudyField(
+                    label: 'Note for whoever is on call',
+                    child: CloudyInput(
+                      controller: _note,
+                      variant: CloudyInputVariant.multiline,
+                      minLines: 1,
+                      maxLines: 6,
+                      textInputAction: TextInputAction.send,
+                      textCapitalization: TextCapitalization.sentences,
+                      placeholder: 'The deploy is paused until 14:00.',
+                      onSubmitted: (_) => _sendNote(),
+                    ),
+                  ),
+                ),
+                // A press outside the field drops its focus (a mouse or
+                // stylus press on every platform, a touch on a desktop or the
+                // web), so the button joins the field's tap region.
+                TextFieldTapRegion(
+                  child: CloudyButton(
+                    label: 'Send',
+                    variant: CloudyButtonVariant.secondary,
+                    onPressed: _sendNote,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
