@@ -22,6 +22,7 @@ export 'src/chart.dart'
         CloudyChartVariant;
 export 'src/checkbox.dart' show CloudyCheckbox, CloudyCheckboxVariant;
 export 'src/code_block.dart' show CloudyCodeBlock;
+export 'src/code_field.dart' show CloudyCodeField;
 export 'src/code_head.dart' show CloudyCodeHead;
 export 'src/command_palette.dart'
     show CloudyCommandPalette, CloudyPaletteGroup, CloudyPaletteItem;

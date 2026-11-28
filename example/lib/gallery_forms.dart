@@ -3,7 +3,8 @@
 // settings cards (the instance ceiling among them) and an advanced
 // disclosure, and a handoff note's chat composer beside its send button;
 // Create checks the fields, marks each bad one and sums them up
-// in a callout at the top, or confirms with a toast.
+// in a callout at the top, or confirms with a toast. Below it, a pairing
+// code field with switches for its error and busy states.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +34,33 @@ const List<(String, String)> _plans = [
 
 final RegExp _serviceName = RegExp(r'^[a-z][a-z0-9-]*$');
 
+final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
+
+final RegExp _space = RegExp(r'\s');
+
+/// A pairing code character as the code reads it, rune by rune: a `-` rune
+/// or a rune whitespace matches is dropped, then any other non-ASCII rune
+/// refuses the character, then the rest are case folded, `O` as `0`, `I`
+/// and `L` as `1`, then anything outside Crockford's base32 refused; the
+/// mapped runes join.
+String? _pairChar(String char) {
+  final code = StringBuffer();
+  for (final rune in char.runes) {
+    final raw = String.fromCharCode(rune);
+    if (raw == '-' || _space.hasMatch(raw)) continue;
+    if (rune > 0x7f) return null;
+    final upper = raw.toUpperCase();
+    final mapped = switch (upper) {
+      'O' => '0',
+      'I' || 'L' => '1',
+      _ => upper,
+    };
+    if (!_crockford.hasMatch(mapped)) return null;
+    code.write(mapped);
+  }
+  return code.toString();
+}
+
 /// The forms page.
 class FormsPage extends StatefulWidget {
   /// Constructs the page.
@@ -60,6 +88,8 @@ class _FormsPageState extends State<FormsPage> {
   bool _autoscale = true;
   bool _zeroDowntime = true;
   double _maxInstances = 6;
+  bool _pairExpired = false;
+  bool _pairing = false;
   Map<String, String> _errors = const {};
   final GlobalKey _summaryKey = GlobalKey();
   final FocusNode _summaryFocus = FocusNode(skipTraversal: true);
@@ -384,6 +414,49 @@ class _FormsPageState extends State<FormsPage> {
               label: 'Create service',
               variant: CloudyButtonVariant.fill,
               onPressed: _create,
+            ),
+          ],
+        ),
+        GallerySection(
+          title: 'Pairing',
+          lede: 'Dashes and lowercase are fine.',
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: CloudySpace.s2,
+              children: [
+                // The field names itself to a screen reader.
+                ExcludeSemantics(
+                  child: Text(
+                    'Pairing code',
+                    style: CloudyType.fieldLabel.copyWith(color: p.text3),
+                  ),
+                ),
+                CloudyCodeField(
+                  length: 8,
+                  groups: const [4, 4],
+                  normalize: _pairChar,
+                  semanticLabel: 'Pairing code',
+                  errorText: _pairExpired
+                      ? 'That code expired. Ask the computer for a new one.'
+                      : null,
+                  busy: _pairing,
+                ),
+              ],
+            ),
+            CloudySettingsCard(
+              rows: [
+                CloudySettingRow(
+                  label: 'Expired code',
+                  value: _pairExpired,
+                  onChanged: (v) => setState(() => _pairExpired = v),
+                ),
+                CloudySettingRow(
+                  label: 'Pairing in progress',
+                  value: _pairing,
+                  onChanged: (v) => setState(() => _pairing = v),
+                ),
+              ],
             ),
           ],
         ),

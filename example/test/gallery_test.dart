@@ -8,6 +8,7 @@ import 'package:cloudy_xui_example/gallery.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +36,7 @@ const _families = <Type>[
   CloudyCommandPalette,
   CloudyField,
   CloudyInput,
+  CloudyCodeField,
   CloudyScrollFade,
   CloudyCheckbox,
   CloudyTabs,
@@ -79,6 +81,32 @@ const _families = <Type>[
 
 /// The check screens the launch config picks today, each reachable from home.
 const _rigs = ['check', 'bars', 'overlays', 'panels', 'controls', 'alert'];
+
+final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
+final RegExp _space = RegExp(r'\s');
+
+/// clauth-app's pairing code rule (`app/lib/features/pairing/domain/
+/// pair_code.dart`) run over the runes of one character: `-` and whitespace
+/// runes skipped, any other non-ASCII rune refused, case folded, `O` as
+/// `0`, `I` and `L` as `1`, anything else outside Crockford's base32
+/// refused; the mapped runes join.
+String? _clauthChar(String char) {
+  final code = StringBuffer();
+  for (final rune in char.runes) {
+    final raw = String.fromCharCode(rune);
+    if (raw == '-' || _space.hasMatch(raw)) continue;
+    if (rune > 0x7f) return null;
+    final upper = raw.toUpperCase();
+    final mapped = switch (upper) {
+      'O' => '0',
+      'I' || 'L' => '1',
+      _ => upper,
+    };
+    if (!_crockford.hasMatch(mapped)) return null;
+    code.write(mapped);
+  }
+  return code.toString();
+}
 
 Finder _entry(String id) => find.byKey(ValueKey(('galleryEntry', id)));
 
@@ -125,6 +153,73 @@ Future<void> _back(WidgetTester tester) async {
   navigator.pop();
   await _settle(tester);
 }
+
+/// Types [chars] one at a time through the IME, as a soft keyboard does: each
+/// replaces the selection and lands the caret after it.
+Future<void> _typeInto(
+  WidgetTester tester,
+  Finder editable,
+  String chars,
+) async {
+  for (final char in chars.characters) {
+    final value = tester.widget<EditableText>(editable).controller.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: value.text.replaceRange(selection.start, selection.end, char),
+        selection: TextSelection.collapsed(
+          offset: selection.start + char.length,
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+}
+
+/// Serves [text] as the clipboard's content for one test.
+void _clipboard(WidgetTester tester, String text) {
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      switch (call.method) {
+        case 'Clipboard.getData':
+          return <String, Object?>{'text': text};
+        case 'Clipboard.hasStrings':
+          return <String, Object?>{'value': true};
+      }
+      return null;
+    });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}
+
+/// Ctrl+V, the paste shortcut on Android, Linux and Windows; the clipboard
+/// read resolves on the next frames.
+Future<void> _paste(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+/// The forms page's pairing code field, focused.
+Future<Finder> _pairField(WidgetTester tester) async {
+  await _home(tester);
+  await _open(tester, 'forms');
+  final editable = find.descendant(
+    of: find.byType(CloudyCodeField),
+    matching: find.byType(EditableText),
+  );
+  await tester.showKeyboard(editable);
+  await tester.pump();
+  return editable;
+}
+
+String _code(WidgetTester tester, Finder editable) =>
+    tester.widget<EditableText>(editable).controller.text;
 
 /// The families no gallery source constructs: a family the package builds
 /// inside another one (the sona in the nav rail's brand) is on screen without
@@ -324,6 +419,116 @@ void main() {
       }),
     );
   }
+
+  testWidgets('the pairing sample refuses non-ASCII look-alikes and keeps the '
+      'ASCII mappings', (tester) async {
+    final editable = await _pairField(tester);
+    String code() => _code(tester, editable);
+    final nel = String.fromCharCode(0x85);
+    await _typeInto(tester, editable, 'ıſ$nel');
+    expect(code(), '');
+    await _typeInto(tester, editable, 'o');
+    expect(code(), '0');
+    await _typeInto(tester, editable, 'i');
+    expect(code(), '01');
+    await _typeInto(tester, editable, 'l');
+    expect(code(), '011');
+    await _typeInto(tester, editable, '-');
+    expect(code(), '011');
+    await _typeInto(tester, editable, ' ');
+    expect(code(), '011');
+    _clipboard(tester, 'abſcd');
+    await _paste(tester);
+    expect(code(), '011');
+    _clipboard(tester, 'abıcd');
+    await _paste(tester);
+    expect(code(), '011');
+    _clipboard(tester, 'ab${nel}cd');
+    await _paste(tester);
+    expect(code(), '011');
+  });
+
+  testWidgets('the pairing sample drops a dash in a paste into an empty '
+      'field', (tester) async {
+    final editable = await _pairField(tester);
+    _clipboard(tester, 'abcd-efgh');
+    await _paste(tester);
+    expect(_code(tester, editable), 'ABCDEFGH');
+  });
+
+  testWidgets('the pairing sample drops spaces in a paste into an empty '
+      'field', (tester) async {
+    final editable = await _pairField(tester);
+    _clipboard(tester, ' abcd efgh ');
+    await _paste(tester);
+    expect(_code(tester, editable), 'ABCDEFGH');
+  });
+
+  testWidgets('a paste holding a space beside a combining mark changes '
+      'nothing', (tester) async {
+    final editable = await _pairField(tester);
+    _clipboard(tester, ' \u{301}abcd-efgh');
+    await _paste(tester);
+    expect(_code(tester, editable), '');
+  });
+
+  testWidgets('the pairing sample drops a space or dash typed over a cell', (
+    tester,
+  ) async {
+    final editable = await _pairField(tester);
+    final controller = tester.widget<EditableText>(editable).controller;
+    await _typeInto(tester, editable, 'k7');
+    expect(_code(tester, editable), 'K7');
+    controller.selection = const TextSelection(baseOffset: 1, extentOffset: 2);
+    await tester.pump();
+    await _typeInto(tester, editable, ' ');
+    expect(_code(tester, editable), 'K');
+    controller.selection = const TextSelection(baseOffset: 0, extentOffset: 1);
+    await tester.pump();
+    await _typeInto(tester, editable, '-');
+    expect(_code(tester, editable), '');
+  });
+
+  testWidgets("the pairing sample's per-character rule matches clauth-app's "
+      'over every code point', (tester) async {
+    await _pairField(tester);
+    final rule = tester
+        .widget<CloudyCodeField>(find.byType(CloudyCodeField))
+        .normalize!;
+    final divergences = <String>[];
+    for (var cp = 0; cp <= 0x10ffff; cp++) {
+      final char = String.fromCharCode(cp);
+      final sample = rule(char);
+      final clauth = _clauthChar(char);
+      if (sample != clauth) {
+        divergences.add(
+          'U+${cp.toRadixString(16).toUpperCase().padLeft(4, '0')}: '
+          'sample ${sample ?? 'null'}, clauth ${clauth ?? 'null'}',
+        );
+      }
+    }
+    expect(divergences, isEmpty);
+  });
+
+  testWidgets("the pairing sample's rule runs clauth-app's loop over a "
+      "cluster's runes", (tester) async {
+    await _pairField(tester);
+    final rule = tester
+        .widget<CloudyCodeField>(find.byType(CloudyCodeField))
+        .normalize!;
+    final cases = <(String, String?, String)>[
+      (String.fromCharCodes([0x20, 0x301]), null, 'space + U+0301'),
+      (String.fromCharCodes([0x2d, 0x301]), null, 'dash + U+0301'),
+      ('\r\n', '', 'CRLF'),
+      (String.fromCharCodes([0x41, 0x301]), null, 'A + U+0301'),
+      (String.fromCharCodes([0x1f44d, 0x1f3fd]), null, 'emoji + skin tone'),
+      (String.fromCharCodes([0x1f1fa, 0x1f1f8]), null, 'regional flag'),
+    ];
+    for (final (cluster, mapped, name) in cases) {
+      expect(rule(cluster), mapped, reason: 'sample, $name');
+      expect(_clauthChar(cluster), mapped, reason: 'clauth, $name');
+    }
+  });
 
   testWidgets('the trailing info table sample sits in a zero-padded card', (
     tester,
