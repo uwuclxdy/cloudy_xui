@@ -1,15 +1,17 @@
 // CloudyInfoTable pins. The key column layout (the default): the 140px
-// sentence-case key column (11px 500 sans text4) and the mono value column
-// (12px text), the 8/12 row padding, and the line-soft hairline that drops on
-// the last row; a child row floors the value column so the key column gives
-// way and clips, and every row stacks once the floor leaves it no room. The
-// trailing layout: each row's content 20 in while its hairline runs the
-// table's whole width, the key column the widest key's own width (or the room
-// the value floor leaves), values end-aligned 24 past it, mirrored under
-// right-to-left text, every key's and value's node on its drawn box. Both:
-// the three row kinds, the key on the value's first baseline, the balanced
-// text value, mono values in their own left-to-right order, and a select-all
-// copy holding only the values' own characters.
+// sentence-case key column (11px 500 sans text4) grown to the widest key plus
+// the web cell's 24px of padding, and the mono value column (12px text), the
+// 8/12 row padding, and the line-soft hairline that drops on the last row;
+// the value column's floor (42, or a child row's minimum width) narrows the
+// 140 down to the widest key plus that padding. The trailing layout: each
+// row's content 20 in while its hairline runs the table's whole width, the
+// key column the widest key's own width, values end-aligned 24 past it,
+// mirrored under right-to-left text, every key's and value's node on its
+// drawn box. Both: every row stacks once a key would be cut, the value column
+// would fall under its floor, or a text value would hold one word a line; the
+// three row kinds, the key on the value's first baseline, the balanced text
+// value, mono values in their own left-to-right order, and a select-all copy
+// holding only the values' own characters.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -106,34 +108,38 @@ double _widestPiece(String value, TextScaler scale) {
 double _chipFloor(String value, TextScaler scale) =>
     2 + 2 * CloudySpace.s2 + 24 + _widestPiece(value, scale);
 
-/// The trailing layout's value column at [width] (checks 21 and 24): the
-/// widest [keys] entry's own width, unless the chip row's floor needs the
-/// room; when the floor leaves no room for the key column the table stacks
-/// and the value takes the whole room.
+/// The trailing layout's value column at [width] (checks 21 and 24): past
+/// the widest [keys] entry's own width while the rows stand beside their
+/// keys, the whole room once they [stacked].
 double _trailingColumn(
   double width,
   List<String> keys,
-  String chipValue,
-  TextScaler scale,
-) {
+  TextScaler scale, {
+  required bool stacked,
+}) {
   var key = 0.0;
   for (final text in keys) {
     key = math.max(key, _width(text, _keyStyle, scale: scale));
   }
   final room = width - 2 * CloudySpace.s5;
-  final keyRoom = room - CloudySpace.s6 - _chipFloor(chipValue, scale);
-  if (keyRoom <= 0) return room;
-  return room - math.min(key, keyRoom) - CloudySpace.s6;
+  return stacked ? room : room - key - CloudySpace.s6;
 }
 
 /// The key column layout's key column at [width] while its child value's floor
-/// still leaves it room: the fixed 140, clipped to what the room leaves past
-/// the floor.
-double _keyColumnRoom(double width, String chipValue, TextScaler scale) =>
-    math.min<double>(
-      140,
-      width - 2 * CloudySpace.s3 - _chipFloor(chipValue, scale),
-    );
+/// still leaves its key whole: the 140 grown to [key] plus its 24 of padding,
+/// narrowed to what the room leaves past the floor.
+double _keyColumnRoom(
+  double width,
+  String chipValue,
+  String key,
+  TextScaler scale,
+) {
+  final own = math.max<double>(140, _width(key, _keyStyle, scale: scale) + 24);
+  return math.min<double>(
+    own,
+    width - 2 * CloudySpace.s3 - _chipFloor(chipValue, scale),
+  );
+}
 
 /// Every character of the chip in an info table draws at its own width, inside
 /// the chip's value area, and no two characters overlap (check 21). The
@@ -294,9 +300,7 @@ double _baselineOfText(WidgetTester tester, String text) =>
 
 /// A pumped keyColumn table's geometry, in table-local pixels: each row's top
 /// and height, the hairline under every row but the last, and each row's key
-/// and value boxes. The routed table (one holding a child row) reads its
-/// render object; the plain one reads its row [Container]s, whose bottom
-/// border is the hairline's pixel.
+/// and value boxes, read off its render object.
 class _TableGeometry {
   /// Records one pumped table's geometry.
   // ignore: unnecessary_type_name_in_constructor
@@ -321,37 +325,20 @@ _TableGeometry _geometry(
   WidgetTester tester, {
   required List<String> keys,
   required List<Finder> values,
-  required bool routed,
 }) {
   final table = tester.getRect(find.byType(CloudyInfoTable));
   final tops = <double>[];
   final heights = <double>[];
-  final lines = <double>[];
-  if (routed) {
-    final rows = tester.renderObject<RenderCloudyInfoRows>(
-      find.byKey(const ValueKey('cloudyInfoRows')),
-    );
-    var top = 0.0;
-    for (final height in rows.debugRowHeights) {
-      tops.add(top);
-      heights.add(height);
-      top += height;
-    }
-    lines.addAll([for (final line in rows.debugHairlines) line.top]);
-  } else {
-    final containers = find.descendant(
-      of: find.byType(CloudyInfoTable),
-      matching: find.byType(Container),
-    );
-    for (var i = 0; i < keys.length; i++) {
-      final rect = tester.getRect(containers.at(i)).shift(-table.topLeft);
-      tops.add(rect.top);
-      heights.add(rect.height);
-      // The row's bottom border draws its one pixel inside the box.
-      lines.add(rect.bottom - 1);
-    }
-    lines.removeLast();
+  final rows = tester.renderObject<RenderCloudyInfoRows>(
+    find.byKey(const ValueKey('cloudyInfoRows')),
+  );
+  var top = 0.0;
+  for (final height in rows.debugRowHeights) {
+    tops.add(top);
+    heights.add(height);
+    top += height;
   }
+  final lines = [for (final line in rows.debugHairlines) line.top];
   return _TableGeometry(
     size: table.size,
     tops: tops,
@@ -369,8 +356,8 @@ _TableGeometry _geometry(
 
 /// The rows of the two tables the parity pins compare: a child row whose
 /// value takes the value column at the height of the mono row it stands in
-/// for. Its own minimum intrinsic width is zero, so no floor, clip or stacked
-/// state applies.
+/// for. Its own minimum intrinsic width is zero, so it floors nothing past the
+/// 42 value column.
 List<CloudyInfoRow> _parityRows({
   required bool baselineFirstRow,
   required bool child,
@@ -446,23 +433,28 @@ void main() {
         ),
       ),
     );
-    final rows = tester
-        .widgetList<Container>(
-          find.descendant(
-            of: find.byType(CloudyInfoTable),
-            matching: find.byType(Container),
-          ),
-        )
-        .toList();
-    expect(rows, hasLength(2));
-    final first = rows.first.decoration! as BoxDecoration;
-    expect((first.border! as Border).bottom.color, cloudyMocha.lineSoft);
-    expect((first.border! as Border).bottom.width, 1);
-    expect(rows.last.decoration, isNull);
-    expect(
-      rows.first.padding,
-      const EdgeInsets.symmetric(horizontal: CloudySpace.s3, vertical: 8),
+    final rows = tester.renderObject<RenderCloudyInfoRows>(
+      find.byKey(const ValueKey('cloudyInfoRows')),
     );
+    expect(rows.debugRowHeights, hasLength(2));
+    expect(rows.lineColor, cloudyMocha.lineSoft);
+    // One 1px line, on the first row's last pixel row; none under the last.
+    expect(rows.debugHairlines, [
+      Rect.fromLTWH(0, rows.debugRowHeights.first - 1, rows.size.width, 1),
+    ]);
+    final table = tester.getRect(_table);
+    for (final (key, top) in [
+      ('Branch', 0.0),
+      ('Commit', rows.debugRowHeights.first),
+    ]) {
+      final rect = tester.getRect(find.text(key));
+      expect(
+        rect.left,
+        closeTo(table.left + CloudySpace.s3, 0.01),
+        reason: key,
+      );
+      expect(rect.top, closeTo(table.top + top + 8, 0.01), reason: key);
+    }
   });
 
   testWidgets('the key column is 140px wide', (tester) async {
@@ -473,17 +465,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      tester
-          .getSize(
-            find.descendant(
-              of: find.byType(CloudyInfoTable),
-              matching: find.byType(SizedBox),
-            ),
-          )
-          .width,
-      140,
-    );
+    expect(tester.getSize(find.text('Branch')).width, 140);
   });
 
   testWidgets('a long unbroken token wraps inside the box', (tester) async {
@@ -559,21 +541,19 @@ void main() {
   ) async {
     const scale = TextScaler.linear(2);
     const text = 'Reads sessions only';
+    // Stacked at 200 (beside its key, a three-word value that wraps leaves a
+    // word alone), the value takes the whole 160 room, where no two of its
+    // words fit one line.
+    final rows = _v2Rows(access: text);
     await tester.pumpWidget(
       _scene(
-        CloudyInfoTable(
-          layout: CloudyInfoLayout.trailing,
-          rows: _v2Rows(access: text),
-        ),
-        width: 300,
+        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
+        width: 200,
         scale: scale,
       ),
     );
-    final column =
-        300 -
-        2 * CloudySpace.s5 -
-        _width('Computer', _keyStyle, scale: scale) -
-        24;
+    expect(_rowsStacked(tester, rows, 'stacked'), isTrue);
+    const column = 200 - 2 * CloudySpace.s5;
     final greedy = _greedyLines(text, _bodyStyle, column, scale: scale);
     final lines = _lines(tester, text);
     expect(lines, ['Reads', 'sessions', 'only']);
@@ -584,22 +564,22 @@ void main() {
     const long =
         'Reads every session on the chain and switches the active account '
         'when the owner asks for it from the phone';
-    for (final scale in [1.0, 1.3, 2.0]) {
+    // At 2.0x the chip floor would cut `Computer`, so the rows stack.
+    for (final (scale, stacked) in [(1.0, false), (1.3, false), (2.0, true)]) {
       final scaler = TextScaler.linear(scale);
+      final rows = _v2Rows(access: long);
       await tester.pumpWidget(
         _scene(
-          CloudyInfoTable(
-            layout: CloudyInfoLayout.trailing,
-            rows: _v2Rows(access: long),
-          ),
+          CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
           scale: scaler,
         ),
       );
+      expect(_rowsStacked(tester, rows, '$scale'), stacked, reason: '$scale');
       final column = _trailingColumn(
         319,
         ['Name', 'Access', 'Computer'],
-        _host,
         scaler,
+        stacked: stacked,
       );
       final greedy = _greedyLines(long, _bodyStyle, column, scale: scaler);
       final lines = _lines(tester, long);
@@ -977,9 +957,11 @@ void main() {
     }
   });
 
-  testWidgets('a 200-wide table at 2.0x keeps the value column 42 wide', (
+  testWidgets('a 2.0x table stacks rather than squeeze its values under 42', (
     tester,
   ) async {
+    const scale = TextScaler.linear(2);
+    final keyWidth = _width('Account email', _keyStyle, scale: scale);
     for (final row in const [
       CloudyInfoRow(key: 'Account email', value: 'phone'),
       CloudyInfoRow.text(key: 'Account email', text: 'Reads sessions only'),
@@ -988,20 +970,41 @@ void main() {
         _scene(
           CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: [row]),
           width: 200,
-          scale: const TextScaler.linear(2),
+          scale: scale,
         ),
       );
       expect(tester.takeException(), isNull);
-      final keyWidth = tester.getRect(find.text('Account email')).width;
+      expect(_rowsStacked(tester, [row], '200'), isTrue);
       expect(
-        200 - 2 * CloudySpace.s5 - CloudySpace.s6 - keyWidth,
-        greaterThanOrEqualTo(42 - 0.01),
-        reason: 'the key column gives way to a 42 value column',
+        tester.getRect(find.text('Account email')).width,
+        closeTo(keyWidth, 0.01),
+        reason: 'the stacked key is whole',
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('cloudyInfoValue0'))).width,
         greaterThan(0),
         reason: 'the value lays out',
+      );
+    }
+    // The mono row stands beside its whole key while that leaves a 42 value
+    // column, and stacks a pixel short of it.
+    const row = CloudyInfoRow(key: 'Account email', value: 'phone');
+    final threshold = 2 * CloudySpace.s5 + keyWidth + CloudySpace.s6 + 42;
+    for (final (width, stacked) in [
+      (threshold + 1, false),
+      (threshold - 1, true),
+    ]) {
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: [row]),
+          width: width,
+          scale: scale,
+        ),
+      );
+      expect(
+        _rowsStacked(tester, const [row], '$width'),
+        stacked,
+        reason: '$width',
       );
     }
   });
@@ -1040,52 +1043,106 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull, reason: reason);
-      final keyWidth = tester.getSize(find.text('Computer')).width;
+      // The floor leaves the long key no room beside its value: the rows
+      // stack, and the key keeps one line, clipped only past the content
+      // width.
       expect(
-        width - 2 * CloudySpace.s5 - keyWidth - CloudySpace.s6,
-        closeTo(floor, 0.01),
-        reason: '$reason: the value column is the chip floor',
+        _rowsStacked(tester, [
+          CloudyInfoRow(key: longKey, value: 'phone'),
+        ], reason),
+        isTrue,
+        reason: reason,
+      );
+      const room = 280 - 2 * CloudySpace.s5;
+      expect(
+        tester.getSize(find.text(longKey)).width,
+        closeTo(math.min(room, _width(longKey, _keyStyle, scale: scale)), 0.01),
+        reason: '$reason: the stacked key',
       );
       expect(drawnLines(tester, find.text(longKey)), [
         longKey,
-      ], reason: '$reason: the key is one clipped line');
+      ], reason: '$reason: the key is one line');
       _expectChipPiecesFit(tester, value, scale, reason);
+      // Short keys stand beside their values while the floor leaves the
+      // widest key whole, and stack a pixel short of it.
+      final keyWidth = _width('Computer', _keyStyle, scale: scale);
+      final threshold = 2 * CloudySpace.s5 + keyWidth + CloudySpace.s6 + floor;
+      for (final (at, stacked) in [
+        (threshold + 1, false),
+        (threshold - 1, true),
+      ]) {
+        final rows = [
+          const CloudyInfoRow(key: 'Name', value: 'phone'),
+          CloudyInfoRow.child(
+            key: 'Computer',
+            child: CloudyCopyChip(value: value, onCopy: () {}),
+          ),
+        ];
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
+            width: at,
+            scale: scale,
+          ),
+        );
+        expect(
+          _rowsStacked(tester, rows, '$reason at $at'),
+          stacked,
+          reason: '$reason at $at',
+        );
+        if (!stacked) {
+          expect(
+            at -
+                2 * CloudySpace.s5 -
+                tester.getSize(find.text('Computer')).width -
+                CloudySpace.s6,
+            closeTo(floor + 1, 0.01),
+            reason: '$reason: the value column is past the whole key',
+          );
+          _expectChipPiecesFit(tester, value, scale, reason);
+        }
+      }
     }
     // Two chip rows of different widths pin the floor as the largest child
-    // floor, never the first row's: here the short chip leads.
-    const longKey = 'Notification preferences for this computer';
-    await tester.pumpWidget(
-      _scene(
-        CloudyInfoTable(
-          layout: CloudyInfoLayout.trailing,
-          rows: [
-            const CloudyInfoRow(key: longKey, value: 'phone'),
-            CloudyInfoRow.child(
-              key: 'Computer',
-              child: CloudyCopyChip(value: 'a.b', onCopy: () {}),
-            ),
-            CloudyInfoRow.child(
-              key: 'Host',
-              child: CloudyCopyChip(value: value, onCopy: () {}),
-            ),
-          ],
-        ),
-        width: 280,
-      ),
-    );
-    expect(tester.takeException(), isNull);
+    // floor, never the first row's: here the short chip leads, and its floor
+    // alone would leave `Computer` whole a pixel under the threshold.
     final floor = cost + _widestPiece(value, TextScaler.noScaling);
-    final keyRoom = 280 - 2 * CloudySpace.s5 - CloudySpace.s6 - floor;
+    final keyWidth = _width('Computer', _keyStyle);
+    final threshold = 2 * CloudySpace.s5 + keyWidth + CloudySpace.s6 + floor;
     expect(
-      tester.getSize(find.text(longKey)).width,
-      closeTo(keyRoom, 0.01),
-      reason: 'the widest key clips to the room the floor leaves',
+      2 * CloudySpace.s5 +
+          keyWidth +
+          CloudySpace.s6 +
+          _chipFloor('a.b', TextScaler.noScaling),
+      lessThan(threshold - 1),
     );
-    expect(
-      280 - 2 * CloudySpace.s5 - keyRoom - CloudySpace.s6,
-      closeTo(floor, 0.01),
-      reason: 'the floor is the largest chip floor, not the first row',
-    );
+    for (final (at, stacked) in [
+      (threshold + 1, false),
+      (threshold - 1, true),
+    ]) {
+      final rows = [
+        CloudyInfoRow.child(
+          key: 'Computer',
+          child: CloudyCopyChip(value: 'a.b', onCopy: () {}),
+        ),
+        CloudyInfoRow.child(
+          key: 'Host',
+          child: CloudyCopyChip(value: value, onCopy: () {}),
+        ),
+      ];
+      await tester.pumpWidget(
+        _scene(
+          CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
+          width: at,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        _rowsStacked(tester, rows, '$at'),
+        stacked,
+        reason: 'the floor is the largest chip floor, not the first row',
+      );
+    }
     await tester.pumpWidget(
       _scene(
         const CloudyInfoTable(
@@ -1192,23 +1249,26 @@ void main() {
       );
       expectStacked('fresh ${direction.name}', direction);
     }
-    // A live width change across the threshold and back: 280 at 2.0x leaves
-    // the key column its own room, so the rows stand side by side again.
+    // A live width change across the threshold and back: 400 at 2.0x leaves
+    // the floor the room past the whole key, so the rows stand side by side
+    // again.
     await tester.pumpWidget(_scene(table(), width: 200, scale: scale));
-    await tester.pumpWidget(_scene(table(), width: 280, scale: scale));
+    await tester.pumpWidget(_scene(table(), width: 400, scale: scale));
     final keyAlone = tester.getRect(find.text('Account email'));
     final phoneAlone = tester.getRect(find.text('phone'));
     expect(
+      400 -
+          2 * CloudySpace.s5 -
+          CloudySpace.s6 -
+          cost -
+          _widestPiece(value, scale),
+      greaterThanOrEqualTo(_width('Account email', _keyStyle, scale: scale)),
+      reason: 'the floor leaves the key whole',
+    );
+    expect(
       keyAlone.width,
-      closeTo(
-        280 -
-            2 * CloudySpace.s5 -
-            CloudySpace.s6 -
-            cost -
-            _widestPiece(value, scale),
-        0.01,
-      ),
-      reason: 'the key column keeps what the floor leaves',
+      closeTo(_width('Account email', _keyStyle, scale: scale), 0.01),
+      reason: "the key column is the key's own width",
     );
     expect(keyAlone.top, lessThan(phoneAlone.bottom), reason: 'side by side');
     expect(phoneAlone.top, lessThan(keyAlone.bottom), reason: 'side by side');
@@ -1234,46 +1294,40 @@ void main() {
     expect(drawnLines(tester, find.text(longKey)), [
       longKey,
     ], reason: 'one drawn line');
-    // Pins (a) and (b) do not stack: the key column gives way and clips while
-    // the floor still leaves it room, and its node stays non-empty.
+    // Pins (a) and (b) stack: the floor leaves the key column less than the
+    // key, so every row stacks rather than cut it; the key takes its own
+    // width up to the content width, and its node stays non-empty.
     for (final (width, scaler, key) in [
       (280.0, TextScaler.noScaling, longKey),
       (280.0, scale, 'Notification preferences'),
     ]) {
       final reason = '${width}px at ${scaler.scale(1)}x';
-      final floor = cost + _widestPiece(value, scaler);
+      final rows = [
+        CloudyInfoRow(key: key, value: 'phone'),
+        CloudyInfoRow.child(
+          key: 'Computer',
+          child: CloudyCopyChip(value: value, onCopy: () {}),
+        ),
+      ];
       await tester.pumpWidget(
         _scene(
-          CloudyInfoTable(
-            layout: CloudyInfoLayout.trailing,
-            rows: [
-              CloudyInfoRow(key: key, value: 'phone'),
-              CloudyInfoRow.child(
-                key: 'Computer',
-                child: CloudyCopyChip(value: value, onCopy: () {}),
-              ),
-            ],
-          ),
+          CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
           width: width,
           scale: scaler,
         ),
       );
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
       final keyRect = tester.getRect(find.text(key));
-      final phone = tester.getRect(find.text('phone'));
       expect(
         keyRect.width,
-        closeTo(width - 2 * CloudySpace.s5 - CloudySpace.s6 - floor, 0.01),
+        closeTo(
+          math.min(
+            width - 2 * CloudySpace.s5,
+            _width(key, _keyStyle, scale: scaler),
+          ),
+          0.01,
+        ),
         reason: '$reason: the key column',
-      );
-      expect(
-        keyRect.top,
-        lessThan(phone.bottom),
-        reason: '$reason: side by side',
-      );
-      expect(
-        phone.top,
-        lessThan(keyRect.bottom),
-        reason: '$reason: side by side',
       );
       expect(
         semanticsRectInView(tester, tester.getSemantics(find.text(key))).width,
@@ -1281,9 +1335,17 @@ void main() {
         reason: '$reason: the key node is not empty',
       );
       expect(
-        width - 2 * CloudySpace.s5 - keyRect.width - CloudySpace.s6,
-        closeTo(floor, 0.01),
-        reason: '$reason: the value column is the floor',
+        tester.getSize(find.byType(CloudyCopyChip)).width,
+        closeTo(
+          tester
+              .renderObject<RenderBox>(find.byType(CloudyCopyChip))
+              .getDryLayout(
+                BoxConstraints(maxWidth: width - 2 * CloudySpace.s5),
+              )
+              .width,
+          0.01,
+        ),
+        reason: '$reason: the value lays out in the whole room',
       );
     }
     handle.dispose();
@@ -1294,13 +1356,20 @@ void main() {
   ) async {
     const value = 'box.tail1234.ts.net:8443';
     final handle = tester.ensureSemantics();
+    // Each width leaves the room past the floor the key plus its 24 of padding
+    // and 3 more, under the 140, and the key still whole.
     for (final direction in TextDirection.values) {
-      for (final (width, scale) in [
-        (200.0, TextScaler.noScaling),
-        (200.0, const TextScaler.linear(1.3)),
-        (200.0, const TextScaler.linear(2)),
-        (220.0, const TextScaler.linear(2)),
+      for (final scale in const [
+        TextScaler.noScaling,
+        TextScaler.linear(1.3),
+        TextScaler.linear(2),
       ]) {
+        final width =
+            2 * CloudySpace.s3 +
+            _chipFloor(value, scale) +
+            _width('Computer', _keyStyle, scale: scale) +
+            24 +
+            3;
         final reason = '${width}px at ${scale.scale(1)}x ${direction.name}';
         final floor = _chipFloor(value, scale);
         await tester.pumpWidget(
@@ -1328,12 +1397,18 @@ void main() {
         final keyRect = tester.getRect(find.text('Computer'));
         expect(
           keyRect.width,
-          closeTo(_keyColumnRoom(width, value, scale), 0.01),
+          closeTo(_keyColumnRoom(width, value, 'Computer', scale), 0.01),
           reason: '$reason: the 140 key column gives way',
         );
+        expect(
+          keyRect.width,
+          lessThan(140),
+          reason: '$reason: the 140 gives way',
+        );
+        _expectKeysWhole(tester, const ['Computer'], reason);
         expect(drawnLines(tester, find.text('Computer')), [
           'Computer',
-        ], reason: '$reason: the key is one clipped line');
+        ], reason: '$reason: the key is one line');
         for (final finder in [
           find.text('Computer'),
           find.byType(CloudyCopyChip),
@@ -1387,11 +1462,27 @@ void main() {
         closeTo(startOf(), 0.01),
         reason: '$reason: the value starts the row',
       );
+      // The chip lays out in the whole room: at 190 it fills it.
       expect(
         chip.width,
-        closeTo(width - 2 * CloudySpace.s3, 0.01),
+        closeTo(
+          tester
+              .renderObject<RenderBox>(find.byType(CloudyCopyChip))
+              .getDryLayout(
+                BoxConstraints(maxWidth: width - 2 * CloudySpace.s3),
+              )
+              .width,
+          0.01,
+        ),
         reason: '$reason: the value keeps the whole room',
       );
+      if (width == 190) {
+        expect(
+          chip.width,
+          closeTo(width - 2 * CloudySpace.s3, 0.01),
+          reason: '$reason: the value fills the whole room',
+        );
+      }
       _expectChipPiecesFit(tester, value, scale, reason);
       expect(drawnLines(tester, find.text('Computer')), [
         'Computer',
@@ -1414,82 +1505,91 @@ void main() {
       final chip = tester.getRect(find.byType(CloudyCopyChip));
       expect(
         key.width,
-        closeTo(_keyColumnRoom(width, value, scaler), 0.01),
+        closeTo(_keyColumnRoom(width, value, 'Computer', scaler), 0.01),
         reason: '$reason: the key column is the room past the floor',
       );
       expect(key.top, lessThan(chip.bottom), reason: '$reason: side by side');
       expect(chip.top, lessThan(key.bottom), reason: '$reason: side by side');
     }
 
-    // 1.0x: 300 keeps the 140 key column, 200 gives it way, back.
+    // 1.0x: 300 keeps the 140 key column, a width that leaves it 27 over
+    // `Computer` and its 24 of padding gives it way, back.
     await tester.pumpWidget(_scene(table(), width: 300));
     expect(
       tester.getRect(find.text('Computer')).width,
       closeTo(140, 0.01),
       reason: '1.0x 300: the key column keeps its 140',
     );
-    await tester.pumpWidget(_scene(table(), width: 200));
-    expectTwoColumn('1.0x 200', 200, TextScaler.noScaling);
+    final narrow =
+        2 * CloudySpace.s3 +
+        _chipFloor(value, TextScaler.noScaling) +
+        _width('Computer', _keyStyle) +
+        24 +
+        3;
+    await tester.pumpWidget(_scene(table(), width: narrow));
+    expectTwoColumn('1.0x $narrow', narrow, TextScaler.noScaling);
     await tester.pumpWidget(_scene(table(), width: 300));
     expect(
       tester.getRect(find.text('Computer')).width,
       closeTo(140, 0.01),
       reason: '1.0x back at 300: the 140 returns',
     );
-    // 2.0x: 200 is two columns with the last few points of key room; 190
-    // stacks; back, then a direction flip while stacked.
-    await tester.pumpWidget(_scene(table(), width: 200, scale: scale));
-    expectTwoColumn('2.0x 200', 200, scale);
+    // 2.0x: the same 27-over-padding width is two columns with the 140
+    // narrowed to the room past the floor; four less stacks, the room past
+    // the floor narrower than `Computer` and its padding though not gone;
+    // 190 stacks; back, then a direction flip while stacked.
+    final twoColumn =
+        2 * CloudySpace.s3 +
+        _chipFloor(value, scale) +
+        _width('Computer', _keyStyle, scale: scale) +
+        24 +
+        3;
+    await tester.pumpWidget(_scene(table(), width: twoColumn, scale: scale));
+    expectTwoColumn('2.0x $twoColumn', twoColumn, scale);
+    final computer = _width('Computer', _keyStyle, scale: scale);
     expect(
-      _keyColumnRoom(200, value, scale),
-      greaterThan(0),
-      reason: 'the stacked state waits for no room',
+      _keyColumnRoom(twoColumn - 4, value, 'Computer', scale),
+      allOf(greaterThan(0), lessThan(computer + 24 - 0.5)),
+      reason: 'the stacked state waits for no cut key, never for no room',
+    );
+    await tester.pumpWidget(
+      _scene(table(), width: twoColumn - 4, scale: scale),
+    );
+    expectStacked(
+      '2.0x ${twoColumn - 4} from a two-column $twoColumn',
+      TextDirection.ltr,
+      twoColumn - 4,
     );
     await tester.pumpWidget(_scene(table(), width: 190, scale: scale));
-    expectStacked('2.0x 190 from a two-column 200', TextDirection.ltr, 190);
+    expectStacked('2.0x 190', TextDirection.ltr, 190);
     await tester.pumpWidget(
       _scene(table(), width: 190, scale: scale, direction: TextDirection.rtl),
     );
     expectStacked('flipped to rtl while stacked', TextDirection.rtl, 190);
-    await tester.pumpWidget(_scene(table(), width: 200, scale: scale));
-    expectTwoColumn('2.0x back at 200', 200, scale);
-    // A table of plain values keeps today's fixed 140 key column at a width
-    // the chip floor would have taken room from.
+    await tester.pumpWidget(_scene(table(), width: twoColumn, scale: scale));
+    expectTwoColumn('2.0x back at $twoColumn', twoColumn, scale);
+    // A table of plain values stacks rather than cut a key the 140 would
+    // clip: no child row, and the key wider than 140.
+    const plain = [CloudyInfoRow(key: 'Account email', value: 'phone')];
     await tester.pumpWidget(
-      _scene(
-        const CloudyInfoTable(
-          rows: [CloudyInfoRow(key: 'Account email', value: 'phone')],
-        ),
-        width: 200,
-        scale: scale,
-      ),
+      _scene(const CloudyInfoTable(rows: plain), width: 200, scale: scale),
     );
-    expect(
-      tester
-          .getSize(
-            find.descendant(
-              of: find.byType(CloudyInfoTable),
-              matching: find.byType(SizedBox),
-            ),
-          )
-          .width,
-      140,
-      reason: 'a keyColumn table with no child row keeps the 140 key column',
-    );
+    expect(_rowsStacked(tester, plain, 'plain 200'), isTrue);
+    _expectKeysWhole(tester, const ['Account email'], 'plain 200');
     handle.dispose();
   });
 
   // Check 26: a piece with a break opportunity inside it (an ideograph, a
   // space) still answers its own width as its minimum intrinsic width, so the
   // value column floors at the chip's fixed cost plus its widest dot-ended
-  // piece, the key column takes the room past that floor, and every piece
-  // that fits the value area draws whole, in both layouts and directions and
-  // under a dry pass.
+  // piece: at the width that leaves the whole key column the room past that
+  // floor exactly the rows stand side by side, the chip at its floor, a pixel
+  // narrower they stack; every piece that fits the value area draws whole, in
+  // both layouts and directions and under a dry pass.
   testWidgets('a chip piece with an inner break opportunity floors the value '
       'column', (tester) async {
     const ideographs = '例例例例例例例例例例例例.例例.jp:8443';
     const spaced = 'ssh cloudy@box.example.ts.net';
-    const longKey = 'Notification preferences for this computer';
     const cost = 2 + 2 * CloudySpace.s2 + 24;
     final handle = tester.ensureSemantics();
     void expectDry(double width, String reason) {
@@ -1520,32 +1620,48 @@ void main() {
               '${value.runes.length} runes at '
               '${scale.scale(1)}x ${direction.name}';
           final floor = cost + _widestPiece(value, scale);
+          final keyWidth = _width('Computer', _keyStyle, scale: scale);
+          final width = 2 * CloudySpace.s5 + keyWidth + CloudySpace.s6 + floor;
+          final rows = [
+            const CloudyInfoRow(key: 'Name', value: 'phone'),
+            CloudyInfoRow.child(
+              key: 'Computer',
+              child: CloudyCopyChip(value: value, onCopy: () {}),
+            ),
+          ];
           await tester.pumpWidget(
             _scene(
-              CloudyInfoTable(
-                layout: CloudyInfoLayout.trailing,
-                rows: [
-                  const CloudyInfoRow(key: longKey, value: 'phone'),
-                  CloudyInfoRow.child(
-                    key: 'Computer',
-                    child: CloudyCopyChip(value: value, onCopy: () {}),
-                  ),
-                ],
-              ),
-              width: 360,
+              CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
+              width: width - 1,
               scale: scale,
               direction: direction,
             ),
           );
           expect(tester.takeException(), isNull, reason: reason);
-          final keyRect = tester.getRect(find.text(longKey));
+          expect(
+            _rowsStacked(tester, rows, reason),
+            isTrue,
+            reason: '$reason: a pixel short of the floor, the rows stack',
+          );
+          expectDry(width - 1, reason);
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
+              width: width,
+              scale: scale,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+          final keyRect = tester.getRect(find.text('Computer'));
           expect(
             keyRect.width,
-            closeTo(360 - 2 * CloudySpace.s5 - CloudySpace.s6 - floor, 0.01),
-            reason: '$reason: the key column is the room past the floor',
+            closeTo(keyWidth, 0.01),
+            reason: '$reason: the key column is the whole key',
           );
           expect(
-            360 - 2 * CloudySpace.s5 - keyRect.width - CloudySpace.s6,
+            width - 2 * CloudySpace.s5 - keyRect.width - CloudySpace.s6,
             closeTo(floor, 0.01),
             reason: '$reason: the value column is the chip floor',
           );
@@ -1554,9 +1670,6 @@ void main() {
             closeTo(floor, 0.01),
             reason: '$reason: the chip keeps its floor',
           );
-          expect(drawnLines(tester, find.text(longKey)), [
-            longKey,
-          ], reason: '$reason: the key is one clipped line');
           _expectChipPiecesFit(tester, value, scale, reason);
           expect(
             semanticsRectInView(
@@ -1570,12 +1683,12 @@ void main() {
             reason: '$reason: the chip node sits on its box',
           );
           expect(readOrder(tester), [
-            longKey,
+            'Name',
             'phone',
             'Computer',
             'Copy',
           ], reason: reason);
-          expectDry(360, reason);
+          expectDry(width, reason);
 
           await tester.pumpWidget(
             _scene(
@@ -1596,7 +1709,8 @@ void main() {
           final keyRoom = 280 - 2 * CloudySpace.s3 - floor;
           final key = tester.getRect(find.text('Computer'));
           final chip = tester.getRect(find.byType(CloudyCopyChip));
-          if (keyRoom > 0) {
+          // Side by side while the room past the floor holds the whole key.
+          if (keyRoom >= keyWidth - 0.5) {
             expect(
               key.width,
               closeTo(keyRoom, 0.01),
@@ -1620,12 +1734,21 @@ void main() {
             );
             expect(
               chip.width,
-              closeTo(280 - 2 * CloudySpace.s3, 0.01),
+              closeTo(
+                tester
+                    .renderObject<RenderBox>(find.byType(CloudyCopyChip))
+                    .getDryLayout(
+                      const BoxConstraints(maxWidth: 280 - 2 * CloudySpace.s3),
+                    )
+                    .width,
+                0.01,
+              ),
               reason: '$reason: the value keeps the whole room',
             );
           }
           _expectChipPiecesFit(tester, value, scale, reason);
           expect(key.width, greaterThan(0), reason: '$reason: the key draws');
+          _expectKeysWhole(tester, const ['Computer'], reason);
           expect(readOrder(tester), ['Computer', 'Copy'], reason: reason);
           expectDry(280, reason);
         }
@@ -1650,14 +1773,20 @@ void main() {
           ),
         ],
       );
+      // 400 at 2.0x stands the rows beside their whole keys.
       Future<double?> baselineAfterDry(double dryWidth) async {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           _scene(
             _DryBaselineProbe(dryWidth: dryWidth, child: table()),
-            width: 280,
+            width: 400,
             scale: const TextScaler.linear(2),
           ),
+        );
+        expect(
+          tester.getRect(find.text('Account email')).bottom,
+          greaterThan(tester.getRect(find.text('phone')).top),
+          reason: 'side by side',
         );
         return tester
             .renderObject<_RenderDryBaselineProbe>(
@@ -1666,7 +1795,7 @@ void main() {
             .baseline;
       }
 
-      final laidOut = await baselineAfterDry(280);
+      final laidOut = await baselineAfterDry(400);
       expect(laidOut, isNotNull);
       // The same layout, with a dry pass at a width that stacks run between the
       // table's layout and the baseline the parent asks for.
@@ -2000,8 +2129,10 @@ void main() {
       final trailing = layout == CloudyInfoLayout.trailing;
       final inline = trailing ? CloudySpace.s5 : CloudySpace.s3;
       // The chip's floor fills the room at 2.0x: the trailing layout stacks at
-      // 200, the key column one (a 12 inset, no gap) at 190.
+      // 200, the key column one (a 12 inset, no gap) at 190. At 600 every key
+      // is whole and the text value wraps two words or more a line.
       final stackedWidth = trailing ? 200.0 : 190.0;
+      const sideWidth = 600.0;
       late StateSetter rebuild;
       var brightness = Brightness.dark;
       var selection = const Color(0x40000000);
@@ -2096,7 +2227,10 @@ void main() {
         }
       }
 
-      for (final (width, stacked) in [(stackedWidth, true), (393.0, false)]) {
+      for (final (width, stacked) in [
+        (stackedWidth, true),
+        (sideWidth, false),
+      ]) {
         for (final direction in TextDirection.values) {
           final reason = '${width}px ${direction.name}';
           brightness = Brightness.dark;
@@ -2136,9 +2270,9 @@ void main() {
       // A live width change across the threshold and back.
       held = null;
       for (final (width, stacked) in [
-        (393.0, false),
+        (sideWidth, false),
         (stackedWidth, true),
-        (393.0, false),
+        (sideWidth, false),
       ]) {
         await tester.pumpWidget(_scene(host(), width: width, scale: scale));
         expectEdges('live to ${width}px', TextDirection.ltr, stacked: stacked);
@@ -2147,13 +2281,15 @@ void main() {
   }
 
   // The balanced text value holds the same width on both sides of the stack
-  // threshold, so a flip at this width leaves its constraints untouched: the
-  // table's own relay of the stacked state is all that moves its lines from
-  // the row's end to its start.
+  // threshold (the stacked width leaves the value the same room the side by
+  // side one does), so a flip at this width leaves its constraints untouched:
+  // the table's own relay of the stacked state is all that moves its lines
+  // from the row's end to its start. Each wrapped line holds two words, so the
+  // lone-word rule leaves the rows beside their keys on both sides.
   testWidgets('a stacked flip at an unchanged value width starts the lines', (
     tester,
   ) async {
-    const text = 'Notifications prefs';
+    const text = 'one two three four';
     final value = find.byKey(const ValueKey('cloudyInfoValue1'));
     final table = CloudyInfoTable(
       layout: CloudyInfoLayout.trailing,
@@ -2212,13 +2348,22 @@ void main() {
       }
     }
 
+    // The stacked width leaves the value the same room the side-by-side width
+    // does: the 220 table's room past the widest key and the 24 gap.
+    const sideWidth = 220.0;
+    final valueWidth =
+        sideWidth -
+        2 * CloudySpace.s5 -
+        _width('Computer', _keyStyle) -
+        CloudySpace.s6;
+    final stackedWidth = 2 * CloudySpace.s5 + valueWidth;
     for (final direction in TextDirection.values) {
       final reason = direction.name;
-      final loose = await pump(220, direction);
+      final loose = await pump(sideWidth, direction);
       final looseSize = loose.size;
       final looseConstraints = loose.constraints;
       expectLines('$reason unstacked', direction, stacked: false);
-      final tight = await pump(160, direction);
+      final tight = await pump(stackedWidth, direction);
       expect(
         tight.constraints,
         looseConstraints,
@@ -2287,14 +2432,19 @@ void main() {
   // The rows of the two tables: a child row standing in for a mono row of its
   // own height and width, so every row's geometry can be compared. The
   // stand-in answers no baseline, as the mono row it replaces top-aligns; its
-  // own minimum intrinsic width is zero, so no floor, clip or stacked state
-  // applies at the widths below.
+  // own minimum intrinsic width is zero, so it floors nothing past the 42
+  // value column at the widths below. A stacked table lays the stand-in out
+  // at the whole room, so every width keeps the rows beside their keys: the
+  // two-word text row needs its one line at 2.0x.
   for (final baselineFirstRow in [false, true]) {
+    final widths = baselineFirstRow
+        ? const [600.0, 440.0]
+        : const [393.0, 300.0];
     testWidgets(
-      'a keyColumn child row lays out every row as the plain path does '
+      'a keyColumn child row lays out every row as the mono row it replaces '
       '(${baselineFirstRow ? 'baseline' : 'top'}-aligned first row)',
       (tester) async {
-        for (final width in [393.0, 300.0]) {
+        for (final width in widths) {
           for (final scale in const [
             TextScaler.noScaling,
             TextScaler.linear(2),
@@ -2316,7 +2466,7 @@ void main() {
                   direction: direction,
                 ),
               );
-              final plain = _geometry(
+              final monoRow = _geometry(
                 tester,
                 keys: _parityKeys(baselineFirstRow: baselineFirstRow),
                 values: [
@@ -2324,7 +2474,6 @@ void main() {
                   find.byKey(const ValueKey('cloudyInfoValue1')),
                   find.byKey(const ValueKey('cloudyInfoValue2')),
                 ],
-                routed: false,
               );
               await tester.pumpWidget(const SizedBox());
               await tester.pumpWidget(
@@ -2333,7 +2482,7 @@ void main() {
                     rows: _parityRows(
                       baselineFirstRow: baselineFirstRow,
                       child: true,
-                      standInHeight: plain.values[1].height,
+                      standInHeight: monoRow.values[1].height,
                     ),
                   ),
                   width: width,
@@ -2342,7 +2491,7 @@ void main() {
                 ),
               );
               expect(tester.takeException(), isNull, reason: reason);
-              final routed = _geometry(
+              final childRow = _geometry(
                 tester,
                 keys: _parityKeys(baselineFirstRow: baselineFirstRow),
                 values: [
@@ -2350,35 +2499,34 @@ void main() {
                   find.byKey(const ValueKey('standIn')),
                   find.byKey(const ValueKey('cloudyInfoValue2')),
                 ],
-                routed: true,
               );
-              expect(routed.size, plain.size, reason: reason);
+              expect(childRow.size, monoRow.size, reason: reason);
               for (var i = 0; i < 3; i++) {
                 expect(
-                  routed.tops[i],
-                  closeTo(plain.tops[i], 0.01),
+                  childRow.tops[i],
+                  closeTo(monoRow.tops[i], 0.01),
                   reason: '$reason: row $i top',
                 );
                 expect(
-                  routed.heights[i],
-                  closeTo(plain.heights[i], 0.01),
+                  childRow.heights[i],
+                  closeTo(monoRow.heights[i], 0.01),
                   reason: '$reason: row $i height',
                 );
                 expect(
-                  routed.keys[i],
-                  rectMoreOrLessEquals(plain.keys[i], epsilon: 0.01),
+                  childRow.keys[i],
+                  rectMoreOrLessEquals(monoRow.keys[i], epsilon: 0.01),
                   reason: '$reason: row $i key box',
                 );
                 expect(
-                  routed.values[i],
-                  rectMoreOrLessEquals(plain.values[i], epsilon: 0.01),
+                  childRow.values[i],
+                  rectMoreOrLessEquals(monoRow.values[i], epsilon: 0.01),
                   reason: '$reason: row $i value box',
                 );
               }
               for (var i = 0; i < 2; i++) {
                 expect(
-                  routed.lines[i],
-                  closeTo(plain.lines[i], 0.01),
+                  childRow.lines[i],
+                  closeTo(monoRow.lines[i], 0.01),
                   reason: '$reason: hairline $i',
                 );
               }
@@ -2389,7 +2537,7 @@ void main() {
     );
 
     testWidgets(
-      'a keyColumn child row answers the baseline the plain path does '
+      'a keyColumn child row answers the baseline of the mono row it replaces '
       '(${baselineFirstRow ? 'baseline' : 'top'}-aligned first row)',
       (tester) async {
         // A `Ref` text beside the table in a baseline `Row`: the table's top
@@ -2433,7 +2581,7 @@ void main() {
           );
         }
 
-        for (final width in [393.0, 300.0]) {
+        for (final width in widths) {
           for (final scale in const [
             TextScaler.noScaling,
             TextScaler.linear(2),
@@ -2441,7 +2589,7 @@ void main() {
             for (final direction in TextDirection.values) {
               final reason =
                   '${width}px at ${scale.scale(1)}x ${direction.name}';
-              final plain = await measure(
+              final monoRow = await measure(
                 CloudyInfoTable(
                   rows: _parityRows(
                     baselineFirstRow: baselineFirstRow,
@@ -2453,12 +2601,12 @@ void main() {
                 direction: direction,
                 monoRow: true,
               );
-              final routed = await measure(
+              final childRow = await measure(
                 CloudyInfoTable(
                   rows: _parityRows(
                     baselineFirstRow: baselineFirstRow,
                     child: true,
-                    standInHeight: plain.monoHeight,
+                    standInHeight: monoRow.monoHeight,
                   ),
                 ),
                 width: width,
@@ -2467,9 +2615,9 @@ void main() {
                 monoRow: false,
               );
               expect(
-                routed.offset,
-                closeTo(plain.offset, 0.01),
-                reason: '$reason: the table answers the plain path baseline',
+                childRow.offset,
+                closeTo(monoRow.offset, 0.01),
+                reason: '$reason: the table answers the mono row baseline',
               );
             }
           }
@@ -2481,10 +2629,10 @@ void main() {
         '(${baselineFirstRow ? 'baseline' : 'top'}-aligned first row)', (
       tester,
     ) async {
-      // The plain rows plus a chip row, which routes the table through its
-      // own layout and answers a dry baseline (the stand-in above answers
-      // none, which its semantics wrapper cannot pass on in a dry pass).
-      for (final width in [393.0, 300.0]) {
+      // The mono-row table's rows plus a chip row, which answers a dry
+      // baseline (the stand-in above answers none, which its semantics
+      // wrapper cannot pass on in a dry pass).
+      for (final width in widths) {
         for (final scale in const [
           TextScaler.noScaling,
           TextScaler.linear(2),
@@ -2567,6 +2715,1468 @@ void main() {
         }
       }
     });
+  }
+
+  // Clauth's phone card: a mono name, a text value and a copy chip in the
+  // trailing layout, 20 in from a card that fills a page with a 16 gutter.
+  for (final (view, scale) in const [
+    (Size(360, 640), 2.0),
+    (Size(393, 852), 2.0),
+  ]) {
+    testWidgets('the phone card at ${view.width.toInt()} wide, ${scale}x '
+        'never cuts a key or leaves a word alone', (tester) async {
+      for (final host in [_tailnetHost, _host]) {
+        for (final direction in TextDirection.values) {
+          final reason = '$host ${direction.name}';
+          await _pumpCard(
+            tester,
+            view: view,
+            scale: scale,
+            host: host,
+            layout: CloudyInfoLayout.trailing,
+            direction: direction,
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(
+            tester.getSize(_table).width,
+            view.width - 2 * 16,
+            reason: '$reason: the table fills the card',
+          );
+          _expectKeysWhole(tester, const [
+            'Name',
+            'Access',
+            'Computer',
+          ], reason);
+          _expectNoLoneWord(tester, _access, reason);
+        }
+      }
+    });
+  }
+
+  // A sweep from side by side down to stacked: at every width the table either
+  // stacks every row or stands every row beside its key with every key whole
+  // and no text line holding one word alone, in either direction.
+  for (final layout in CloudyInfoLayout.values) {
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('a ${layout.name} table at ${scale}x stacks before it cuts '
+          'a key or leaves a word alone', (tester) async {
+        for (final MapEntry(key: kind, value: rows) in _sweepTables.entries) {
+          for (final direction in TextDirection.values) {
+            final seen = <bool>{};
+            for (var width = 600.0; width >= 100; width -= 2) {
+              final reason = '$kind ${width}px ${direction.name}';
+              await tester.pumpWidget(
+                _scene(
+                  CloudyInfoTable(layout: layout, rows: rows),
+                  width: width,
+                  scale: TextScaler.linear(scale),
+                  direction: direction,
+                ),
+              );
+              expect(tester.takeException(), isNull, reason: reason);
+              final stacked = _rowsStacked(tester, rows, reason);
+              seen.add(stacked);
+              if (!stacked) {
+                _expectKeysWhole(tester, [
+                  for (final row in rows) row.key,
+                ], reason);
+                for (final row in rows) {
+                  if (row.text != null) {
+                    _expectNoLoneWord(tester, row.text!, reason);
+                  }
+                }
+              }
+            }
+            expect(seen, {
+              false,
+              true,
+            }, reason: '$kind ${direction.name}: the sweep meets both states');
+          }
+        }
+      });
+    }
+  }
+
+  testWidgets('a keyColumn key wider than 140 widens its column', (
+    tester,
+  ) async {
+    const scale = TextScaler.linear(2);
+    const key = 'Account email';
+    final keyWidth = _width(key, _keyStyle, scale: scale);
+    expect(keyWidth, greaterThan(140), reason: 'the key outgrows the 140');
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          CloudyInfoTable(
+            rows: [
+              const CloudyInfoRow(key: key, value: 'phone'),
+              const CloudyInfoRow.text(key: 'Access', text: _access),
+              CloudyInfoRow.child(
+                key: 'Computer',
+                child: CloudyCopyChip(value: _host, onCopy: () {}),
+              ),
+            ],
+          ),
+          width: 780,
+          scale: scale,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      final ltr = direction == TextDirection.ltr;
+      final table = tester.getRect(_table);
+      final keyRect = tester.getRect(find.text(key));
+      expect(
+        keyRect.width,
+        closeTo(keyWidth + 24, 0.01),
+        reason: '$reason: the key column is the key plus its padding',
+      );
+      expect(drawnLines(tester, find.text(key)), [key], reason: reason);
+      // The mono value fills the column past the key column.
+      final mono = tester.getRect(
+        find.byKey(const ValueKey('cloudyInfoValue0')),
+      );
+      expect(
+        ltr ? mono.left : mono.right,
+        closeTo(
+          ltr
+              ? table.left + CloudySpace.s3 + keyWidth + 24
+              : table.right - CloudySpace.s3 - keyWidth - 24,
+          0.01,
+        ),
+        reason: '$reason: the value starts past the key and its padding',
+      );
+      expect(
+        mono.width,
+        closeTo(780 - 2 * CloudySpace.s3 - keyWidth - 24, 0.01),
+        reason: '$reason: the value column',
+      );
+      expect(
+        _rowsStacked(tester, [
+          const CloudyInfoRow(key: key, value: 'phone'),
+        ], reason),
+        isFalse,
+      );
+      _expectKeysWhole(tester, const [key, 'Access', 'Computer'], reason);
+    }
+  });
+
+  // The near misses: tables that hold every key whole and no lone word stand
+  // side by side.
+  for (final layout in CloudyInfoLayout.values) {
+    testWidgets('the phone card at 1.0x stands side by side as a '
+        '${layout.name} table', (tester) async {
+      for (final view in const [Size(393, 852), Size(360, 640)]) {
+        for (final host in [_tailnetHost, _host]) {
+          for (final direction in TextDirection.values) {
+            final reason = '${view.width} $host ${direction.name}';
+            final rows = await _pumpCard(
+              tester,
+              view: view,
+              scale: 1,
+              host: host,
+              layout: layout,
+              direction: direction,
+            );
+            expect(tester.takeException(), isNull, reason: reason);
+            expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+            _expectKeysWhole(tester, const [
+              'Name',
+              'Access',
+              'Computer',
+            ], reason);
+            _expectNoLoneWord(tester, _access, reason);
+          }
+        }
+      }
+    });
+
+    testWidgets('a ${layout.name} key within half a pixel of its room stands '
+        'beside its value', (tester) async {
+      const scale = TextScaler.linear(2);
+      final inline = layout == CloudyInfoLayout.trailing
+          ? CloudySpace.s5
+          : CloudySpace.s3;
+      final gap = layout == CloudyInfoLayout.trailing ? CloudySpace.s6 : 0.0;
+      final padding = layout == CloudyInfoLayout.trailing ? 0.0 : 24.0;
+      final keyWidth = _width('Computer', _keyStyle, scale: scale);
+      final rows = [
+        CloudyInfoRow.child(
+          key: 'Computer',
+          child: CloudyCopyChip(value: _host, onCopy: () {}),
+        ),
+      ];
+      // The width at which the chip floor leaves the key column exactly the
+      // key's own width plus its padding, then less by a sub-pixel, then by
+      // more than the slack.
+      final exact =
+          2 * inline + gap + padding + _chipFloor(_host, scale) + keyWidth;
+      for (final direction in TextDirection.values) {
+        for (final (short, stacked) in [
+          (0.0, false),
+          (0.3, false),
+          (0.7, true),
+        ]) {
+          final reason = '$short short ${direction.name}';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: layout, rows: rows),
+              width: exact - short,
+              scale: scale,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), stacked, reason: reason);
+          if (!stacked) {
+            expect(
+              tester.getSize(find.text('Computer')).width,
+              closeTo(keyWidth + padding - short, 0.02),
+              reason: '$reason: the key column is the room',
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('a one-word or mono value never stacks a ${layout.name} '
+        'table', (tester) async {
+      const hash = '3f8a2c1e9b7d4a6f0c2e8b1d5a7f3c9e3f8a2c1e9b7d4a6f';
+      for (final (rows, scale, width) in [
+        // A one-word text value that fits its column.
+        (
+          const [CloudyInfoRow.text(key: 'Access', text: 'Notifications')],
+          1.0,
+          319.0,
+        ),
+        // A one-word text value wider than its column breaks inside the word,
+        // and a one-word value is exempt.
+        (
+          const [CloudyInfoRow.text(key: 'Access', text: 'Notifications')],
+          2.0,
+          layout == CloudyInfoLayout.trailing ? 200.0 : 240.0,
+        ),
+        // A mono value wraps at any character.
+        (const [CloudyInfoRow(key: 'Commit', value: hash)], 2.0, 260.0),
+      ]) {
+        for (final direction in TextDirection.values) {
+          final reason = '${rows.single.key} ${scale}x ${direction.name}';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: layout, rows: rows),
+              width: width,
+              scale: TextScaler.linear(scale),
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+          _expectKeysWhole(tester, [rows.single.key], reason);
+          if (scale == 2.0) {
+            expect(
+              _lines(tester, rows.single.text ?? rows.single.value!).length,
+              greaterThan(1),
+              reason: '$reason: the value wraps',
+            );
+          }
+        }
+      }
+    });
+  }
+
+  // A mono value wraps at any character, so a two-word mono value that wraps
+  // one word a line is exempt from the lone-word rule.
+  testWidgets('a keyColumn two-word mono value that wraps one word a line '
+      'never stacks', (tester) async {
+    const value = 'us east 1';
+    const rows = [CloudyInfoRow(key: 'Commit', value: value)];
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: 200,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+      expect(
+        _lines(tester, value).length,
+        greaterThan(1),
+        reason: '$reason: the mono value wraps',
+      );
+      _expectKeysWhole(tester, const ['Commit'], reason);
+    }
+  });
+
+  // Check 11: the key column never narrows for a text value. Beside the 140,
+  // a text value that would hold one word alone on a line stacks every row,
+  // even where the widest key's own column would hold the whole text.
+  testWidgets('a keyColumn 140 never narrows for a text value: a 250px table '
+      'stacks', (tester) async {
+    const rows = [
+      CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: _access),
+    ];
+    const width = 250.0;
+    const room = width - 2 * CloudySpace.s3;
+    expect(
+      _greedyLines(_access, _bodyStyle, room - 140).any((l) => _words(l) < 2),
+      isTrue,
+      reason: 'beside the 140, a plain wrap leaves a word alone',
+    );
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: width,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      _expectKeysWhole(tester, const ['Name', 'Access'], reason);
+      _expectNoLoneWord(tester, _access, reason);
+    }
+  });
+
+  // A text value that fits beside the 140 keeps the key column at its own
+  // 140, the web's held width.
+  testWidgets('a keyColumn text value that fits beside the 140 keeps the key '
+      'column 140', (tester) async {
+    const rows = [
+      CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: _access),
+    ];
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: 600,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+      expect(
+        tester.getSize(find.text('Name')).width,
+        closeTo(140, 0.01),
+        reason: '$reason: the key column is the 140',
+      );
+      _expectKeysWhole(tester, const ['Name', 'Access'], reason);
+      _expectNoLoneWord(tester, _access, reason);
+    }
+  });
+
+  // A child value's floor still narrows the 140, down to the widest key plus
+  // its 24 of padding; a pixel less stacks the rows.
+  testWidgets('a keyColumn chip floor narrows the 140 to the widest key plus '
+      'the cell padding, then stacks', (tester) async {
+    final rows = [
+      const CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.child(
+        key: 'Computer',
+        child: CloudyCopyChip(value: _host, onCopy: () {}),
+      ),
+    ];
+    final widest = math.max(
+      _width('Name', _keyStyle),
+      _width('Computer', _keyStyle),
+    );
+    expect(widest + 24, lessThan(140), reason: 'the key and padding fit 140');
+    final exact =
+        2 * CloudySpace.s3 +
+        24 +
+        _chipFloor(_host, TextScaler.noScaling) +
+        widest;
+    for (final direction in TextDirection.values) {
+      for (final (width, stacked) in [(exact, false), (exact - 1, true)]) {
+        final reason = '${width}px ${direction.name}';
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), stacked, reason: reason);
+        if (!stacked) {
+          expect(
+            tester.getRect(find.text('Computer')).width,
+            closeTo(widest + 24, 0.01),
+            reason: '$reason: the column is the widest key plus its padding',
+          );
+        }
+        _expectKeysWhole(tester, const ['Name', 'Computer'], reason);
+      }
+    }
+  });
+
+  // A text value of two words that would hold one word a line beside the
+  // 140 stacks every row: the boundary is two words, not six.
+  testWidgets('a keyColumn two-word text value that would hold one word a '
+      'line stacks', (tester) async {
+    const text = 'Switches accounts';
+    const rows = [
+      CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: text),
+    ];
+    const valueMax = 250.0 - 2 * CloudySpace.s3 - 140;
+    expect(
+      _greedyLines(text, _bodyStyle, valueMax).any((l) => _words(l) < 2),
+      isTrue,
+      reason: 'beside the 140, a plain wrap leaves a word alone',
+    );
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: 250,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      _expectKeysWhole(tester, const ['Name', 'Access'], reason);
+      _expectNoLoneWord(tester, text, reason);
+    }
+  });
+
+  // Check 12: the value column's floor is 42, or a child value's minimum
+  // width when larger. With no child row the key column narrows only for the
+  // 42: at 200 the value column keeps 42 and the key column is 134.
+  testWidgets('a keyColumn plain table at 200 keeps a 42 value column', (
+    tester,
+  ) async {
+    const rows = [CloudyInfoRow(key: 'Name', value: 'phone')];
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: 200,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+      expect(
+        tester.getSize(find.text('Name')).width,
+        closeTo(134, 0.01),
+        reason: '$reason: the key column is the room past the 42',
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('cloudyInfoValue0'))).width,
+        closeTo(42, 0.01),
+        reason: '$reason: the value column keeps its 42',
+      );
+      _expectKeysWhole(tester, const ['Name'], reason);
+    }
+  });
+
+  // A widest key the 42 floor can no longer hold whole beside its 24 of
+  // padding stacks the rows: the key column narrows to the widest key plus
+  // that padding at the exact width, a pixel under it stacks.
+  testWidgets('a keyColumn plain table stacks once the 42 floor would cut '
+      'its key', (tester) async {
+    const key = 'Computer';
+    final widest = _width(key, _keyStyle);
+    expect(widest, lessThan(140), reason: 'the widest key fits the 140');
+    const rows = [CloudyInfoRow(key: key, value: 'phone')];
+    final exact = 2 * CloudySpace.s3 + 24 + 42 + widest;
+    for (final direction in TextDirection.values) {
+      for (final (width, stacked) in [(exact, false), (exact - 1, true)]) {
+        final reason = '${width}px ${direction.name}';
+        await tester.pumpWidget(
+          _scene(
+            const CloudyInfoTable(rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), stacked, reason: reason);
+        if (!stacked) {
+          expect(
+            tester.getSize(find.text(key)).width,
+            closeTo(widest + 24, 0.02),
+            reason: '$reason: the column is the widest key plus its padding',
+          );
+        }
+        _expectKeysWhole(tester, const [key], reason);
+      }
+    }
+  });
+
+  // Check 13: a key exactly 0.5 short of its own width plus its 24 of padding
+  // counts as whole beside its value; 0.51 short stacks.
+  testWidgets('a key exactly half a pixel short stands beside its value, '
+      '0.51 short stacks', (tester) async {
+    const key = 'Computer';
+    const rows = [CloudyInfoRow(key: key, value: 'phone')];
+    for (final layout in CloudyInfoLayout.values) {
+      final inline = layout == CloudyInfoLayout.trailing
+          ? CloudySpace.s5
+          : CloudySpace.s3;
+      final gap = layout == CloudyInfoLayout.trailing ? CloudySpace.s6 : 0.0;
+      final padding = layout == CloudyInfoLayout.trailing ? 0.0 : 24.0;
+      // The key's own max intrinsic width, as the table's paragraph answers
+      // it, so the deficit is that paragraph's own.
+      await tester.pumpWidget(
+        _scene(CloudyInfoTable(layout: layout, rows: rows), width: 600),
+      );
+      final widest = tester
+          .renderObject<RenderParagraph>(find.text(key))
+          .getMaxIntrinsicWidth(double.infinity);
+      final exact = 2 * inline + gap + padding + 42 + widest;
+      for (final direction in TextDirection.values) {
+        for (final (deficit, stacked) in [(0.5, false), (0.51, true)]) {
+          final reason = '${layout.name} $deficit ${direction.name}';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: layout, rows: rows),
+              width: exact - deficit,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), stacked, reason: reason);
+          if (!stacked) {
+            expect(
+              tester.getSize(find.text(key)).width,
+              closeTo(widest + padding - deficit, 0.02),
+              reason: '$reason: the key column is the room',
+            );
+          }
+          _expectKeysWhole(tester, const [key], reason);
+        }
+      }
+    }
+  });
+
+  // Check 14: the web's key cell holds 24px of padding (`2 * CloudySpace.s3`)
+  // past its key; the key column layout keeps the same 24 between the widest
+  // key's painted end and the value at every side-by-side width, and never
+  // narrows its column past the widest key plus that padding.
+  testWidgets('a keyColumn table keeps 24 past its widest key at every '
+      'side-by-side width', (tester) async {
+    const padding = 2 * CloudySpace.s3;
+    final rows = [
+      const CloudyInfoRow(key: 'Notification preferences', value: 'phone'),
+      const CloudyInfoRow(key: 'Name', value: 'phone'),
+      const CloudyInfoRow.text(key: 'Access', text: _access),
+      CloudyInfoRow.child(
+        key: 'Computer',
+        child: CloudyCopyChip(value: _host, onCopy: () {}),
+      ),
+    ];
+    for (final scale in const [1.0, 2.0]) {
+      final scaler = TextScaler.linear(scale);
+      final widest = rows
+          .map((row) => _width(row.key, _keyStyle, scale: scaler))
+          .reduce(math.max);
+      for (final direction in TextDirection.values) {
+        final ltr = direction == TextDirection.ltr;
+        final seen = <bool>{};
+        for (var width = 600.0; width >= 100; width -= 2) {
+          final reason = '${scale}x ${width}px ${direction.name}';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(rows: rows),
+              width: width,
+              scale: scaler,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          final stacked = _rowsStacked(tester, rows, reason);
+          seen.add(stacked);
+          if (stacked) continue;
+          _expectKeysWhole(tester, [for (final row in rows) row.key], reason);
+          final table = tester.getRect(_table);
+          final keyStart = ltr
+              ? table.left + CloudySpace.s3
+              : table.right - CloudySpace.s3;
+          final paintedEnd = keyStart + (ltr ? widest : -widest);
+          for (var i = 0; i < rows.length; i++) {
+            final value = tester.getRect(_valueOf(rows, i));
+            final start = ltr ? value.left : value.right;
+            expect(
+              ltr ? start - paintedEnd : paintedEnd - start,
+              greaterThanOrEqualTo(padding - 0.5),
+              reason: '$reason: ${rows[i].key} keeps 24 past the widest key',
+            );
+          }
+        }
+        expect(seen, {
+          false,
+          true,
+        }, reason: '${scale}x ${direction.name}: the sweep meets both states');
+      }
+    }
+  });
+
+  testWidgets('a keyColumn key between 116 and 140 grows the column by the '
+      'cell padding', (tester) async {
+    const key = 'Notification preferences';
+    final widest = _width(key, _keyStyle);
+    expect(widest, greaterThan(116), reason: 'the key outgrows 116');
+    expect(widest, lessThan(140), reason: 'the key fits the 140');
+    const rows = [CloudyInfoRow(key: key, value: 'phone')];
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: 600,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      final ltr = direction == TextDirection.ltr;
+      final table = tester.getRect(_table);
+      expect(
+        tester.getRect(find.text(key)).width,
+        closeTo(widest + 24, 0.01),
+        reason: '$reason: the column is the key plus its padding',
+      );
+      final value = tester.getRect(
+        find.byKey(const ValueKey('cloudyInfoValue0')),
+      );
+      expect(
+        ltr
+            ? value.left - (table.left + CloudySpace.s3 + widest)
+            : (table.right - CloudySpace.s3 - widest) - value.right,
+        closeTo(24, 0.01),
+        reason: '$reason: the value starts 24 past the key',
+      );
+      _expectKeysWhole(tester, const [key], reason);
+    }
+  });
+
+  // Check 16'': a word is a run of non-whitespace characters, so a line
+  // holding one word, or one fragment of a word, alone beside its key stacks
+  // every row, in both layouts; a punctured word such as `delete.` or
+  // `(admin)` is one word.
+  for (final (layout, width) in [
+    (CloudyInfoLayout.keyColumn, 294.0),
+    (CloudyInfoLayout.trailing, 220.0),
+  ]) {
+    testWidgets('a ${layout.name} table stacks where a punctuated word stands '
+        'alone beside its key', (tester) async {
+      const value = 'Read, write, delete.';
+      const rows = [
+        CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  for (final (layout, width) in [
+    (CloudyInfoLayout.keyColumn, 280.0),
+    (CloudyInfoLayout.trailing, 200.0),
+  ]) {
+    testWidgets('a ${layout.name} table stacks where a parenthesised word '
+        'stands alone beside its key', (tester) async {
+      const value = 'Signed in (admin)';
+      const rows = [
+        CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  // Check 16''s named limit: a run of CJK characters with no space between
+  // them is one word, so a CJK-only value never stacks on the lone-word rule,
+  // however its run wraps; a mixed English and CJK value stacks sooner than
+  // its lines need, where the CJK run wraps alone onto a line.
+  for (final (name, run) in [
+    ('kana', 'カ'),
+    ('Hangul', '한'),
+    ('ideograph', '例'),
+  ]) {
+    testWidgets('a keyColumn $name-only value never stacks on the lone-word '
+        'rule', (tester) async {
+      final value = run * 24;
+      final rows = [CloudyInfoRow.text(key: 'Access', text: value)];
+      // The value's full width, read off the table's own paragraph at a wide
+      // slot; the value column holds 23.5 of the run's characters, wrapping
+      // the last one alone.
+      await tester.pumpWidget(_scene(CloudyInfoTable(rows: rows), width: 600));
+      final full = tester
+          .renderObject<RenderParagraph>(_paragraph(value))
+          .getMaxIntrinsicWidth(double.infinity);
+      final valueColumn = full * 23.5 / 24;
+      final width = 2 * CloudySpace.s3 + 140 + valueColumn;
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+        expect(
+          _lines(tester, value).length,
+          greaterThan(1),
+          reason: '$reason: the value wraps',
+        );
+      }
+    });
+
+    for (final (layout, width) in [
+      (CloudyInfoLayout.keyColumn, name == 'ideograph' ? 400.0 : 284.0),
+      (CloudyInfoLayout.trailing, name == 'ideograph' ? 300.0 : 284.0),
+    ]) {
+      testWidgets('a ${layout.name} mixed Latin and $name value stacks where '
+          'its run wraps alone', (tester) async {
+        final value = 'Switches ${run * 24}';
+        final rows = [
+          const CloudyInfoRow(key: 'Name', value: 'phone'),
+          CloudyInfoRow.text(key: 'Access', text: value),
+        ];
+        for (final direction in TextDirection.values) {
+          final reason = '${direction.name} narrow';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: layout, rows: rows),
+              width: width,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+        }
+        // The same value at a width holding it on one line stands beside its
+        // key: the line the run wraps alone stacks it.
+        for (final direction in TextDirection.values) {
+          final reason = '${direction.name} wide';
+          await tester.pumpWidget(
+            _scene(
+              CloudyInfoTable(layout: layout, rows: rows),
+              width: 800,
+              direction: direction,
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+        }
+      });
+    }
+  }
+
+  // Check 16'': the line breaker ends a line at a hyphen, and the line
+  // `Notifications-` then holds one word, so the table stacks (measured: the
+  // lines at the value column are `Notifications-` and `prefs and more`).
+  for (final (layout, width) in [
+    (CloudyInfoLayout.keyColumn, 338.0),
+    (CloudyInfoLayout.trailing, 240.0),
+  ]) {
+    testWidgets('a ${layout.name} value whose hyphen break holds one word '
+        'stacks', (tester) async {
+      const value = 'Notifications-prefs and more';
+      const rows = [
+        CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  // Check 16'': a lone symbol or emoji is one word, so a line holding it alone
+  // beside the long word of a two-word value stacks the table.
+  for (final (name, unit) in [('symbol', '!'), ('emoji', '😀')]) {
+    testWidgets('a keyColumn text value with a lone $name line stacks', (
+      tester,
+    ) async {
+      final value = '$unit ${'a' * 10}';
+      final rows = [
+        const CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      // The balanced width is the long word's own, so the unit wraps alone on
+      // its line beside it.
+      final column = _width('a' * 10, _bodyStyle) + 5;
+      final width = 2 * CloudySpace.s3 + 140 + column;
+      for (final direction in TextDirection.values) {
+        final reason = '$name ${direction.name}';
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  // Every text row is checked, never only the first: a first row that wraps
+  // with two units a line never hides a later row's lone line (the `break
+  // after the first checked row` mutant reds this).
+  testWidgets('a keyColumn table checks every text row for a lone line', (
+    tester,
+  ) async {
+    const first = CloudyInfoRow.text(key: 'Name', text: 'aa bb cc dd');
+    const second = CloudyInfoRow.text(key: 'Access', text: 'one two !');
+    const rows = [first, second];
+    const width = 2 * CloudySpace.s3 + 140 + 60;
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      // The first row wraps and passes the check on its own.
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: [first]),
+          width: width,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(
+        _rowsStacked(tester, const [first], reason),
+        isFalse,
+        reason: reason,
+      );
+      // The first row is wider than its 60px column, so it takes the full
+      // check rather than the fits-on-one-line shortcut.
+      expect(
+        tester
+            .renderObject<RenderParagraph>(_paragraph('aa bb cc dd'))
+            .getMaxIntrinsicWidth(double.infinity),
+        greaterThan(60),
+        reason: '$reason: the first row wraps past its column',
+      );
+      // The second row wraps one word alone, so the table stacks.
+      await tester.pumpWidget(
+        _scene(
+          const CloudyInfoTable(rows: rows),
+          width: width,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+    }
+  });
+
+  // Every hard-line run is checked, never only the first: a later run that
+  // wraps a word alone stacks the table (the `first run only` mutant reds
+  // this).
+  testWidgets('a keyColumn table checks every hard-line run for a lone line', (
+    tester,
+  ) async {
+    final value = 'one two\n${'a' * 10} b';
+    final rows = [
+      const CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: value),
+    ];
+    final column = _width('a' * 10, _bodyStyle) + 5;
+    final width = 2 * CloudySpace.s3 + 140 + column;
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          CloudyInfoTable(rows: rows),
+          width: width,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+    }
+  });
+
+  // Check 16'': a soft hyphen is a break the line breaker takes without
+  // painting a character; a fragment line holding one word part alone,
+  // `Notifi­` here,
+  // is one word, so the table stacks (measured: the lines at the value column
+  // are `Notifi­`, `cations` and `and more`).
+  testWidgets('a keyColumn soft-hyphenated value whose fragment line holds '
+      'one word stacks', (tester) async {
+    final shy = String.fromCharCode(0xAD);
+    final value = 'Notifi${shy}cations and more';
+    final rows = [
+      const CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: value),
+    ];
+    const width = 240.0;
+    for (final direction in TextDirection.values) {
+      final reason = direction.name;
+      await tester.pumpWidget(
+        _scene(
+          CloudyInfoTable(rows: rows),
+          width: width,
+          direction: direction,
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+    }
+  });
+
+  // Check 16'': every line of a hard-break run is judged, the last one before
+  // the break included: `delete.` alone there stacks the table (red on the
+  // bytes that skipped a run's last line).
+  for (final (layout, width) in [
+    (CloudyInfoLayout.keyColumn, 270.0),
+    (CloudyInfoLayout.trailing, 200.0),
+  ]) {
+    testWidgets('a ${layout.name} table stacks where a hard-break run wraps a '
+        'word alone', (tester) async {
+      const value = 'Read, write, delete.\nnext';
+      const rows = [
+        CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  // Check 16'': the last line of a multi-word run is judged before the hard
+  // break that ends it: `three` alone there stacks the table at every width
+  // that wraps it alone.
+  testWidgets('a keyColumn table stacks where the line before a hard break '
+      'holds one word', (tester) async {
+    const value = 'one two three\nAdmin';
+    const rows = [
+      CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: value),
+    ];
+    for (final width in [220.0, 240.0, 258.0]) {
+      for (final direction in TextDirection.values) {
+        final reason = '$width ${direction.name}';
+        await tester.pumpWidget(
+          _scene(
+            const CloudyInfoTable(rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    }
+  });
+
+  // Check 21: U+0085 draws no line break, so it stays inside a run: a line it
+  // ends over a two-word run holds one word alone and stacks the table (red
+  // on the bytes that split the run at U+0085).
+  for (final (layout, width) in [
+    (CloudyInfoLayout.keyColumn, 240.0),
+    (CloudyInfoLayout.trailing, 180.0),
+  ]) {
+    testWidgets('a ${layout.name} table treats a next-line character as part '
+        'of its run', (tester) async {
+      final nel = String.fromCharCode(0x85);
+      final value = 'one two${nel}three';
+      final rows = [
+        const CloudyInfoRow(key: 'Name', value: 'phone'),
+        CloudyInfoRow.text(key: 'Access', text: value),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isTrue, reason: reason);
+      }
+    });
+  }
+
+  // Check 21: the engine draws `aa bb` and `cc dd` joined by U+0085 on one
+  // line, so the value is not split there and the rows stand beside their
+  // keys.
+  testWidgets('a keyColumn value joined by a next-line character stays on '
+      'its one line', (tester) async {
+    final nel = String.fromCharCode(0x85);
+    final value = 'aa bb${nel}cc dd';
+    final rows = [
+      const CloudyInfoRow(key: 'Name', value: 'phone'),
+      CloudyInfoRow.text(key: 'Access', text: value),
+    ];
+    await tester.pumpWidget(_scene(CloudyInfoTable(rows: rows), width: 600));
+    expect(tester.takeException(), isNull);
+    expect(_rowsStacked(tester, rows, 'one line'), isFalse);
+    expect(
+      _greedyLines(value, _bodyStyle, 600),
+      hasLength(1),
+      reason: 'the engine draws the value on one line',
+    );
+  });
+
+  // Check 17: the `keyRoom > 0` guard: an empty key a quarter pixel under the
+  // value column's 42 lays out without an exception, in either layout.
+  testWidgets('an empty key at the 42 floor threshold lays out without an '
+      'exception', (tester) async {
+    for (final (layout, width) in [
+      (CloudyInfoLayout.keyColumn, 2 * CloudySpace.s3 + 42 - 0.25),
+      (
+        CloudyInfoLayout.trailing,
+        2 * CloudySpace.s5 + CloudySpace.s6 + 42 - 0.25,
+      ),
+    ]) {
+      for (final direction in TextDirection.values) {
+        final reason = '${layout.name} ${width}px ${direction.name}';
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(
+              layout: layout,
+              rows: const [CloudyInfoRow(key: '', value: 'phone')],
+            ),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(find.text('phone'), findsOneWidget, reason: reason);
+      }
+    }
+  });
+
+  // Check 16'': a hard-break run of one word never counts, so `Admin` alone on
+  // its own line leaves the rows beside their keys while the multi-word run
+  // before it wraps two words or more a line.
+  for (final layout in CloudyInfoLayout.values) {
+    testWidgets('a ${layout.name} one-word hard-break run stands beside its '
+        'key', (tester) async {
+      const text = '$_access\nAdmin';
+      const rows = [CloudyInfoRow.text(key: 'Access', text: text)];
+      final width = layout == CloudyInfoLayout.trailing ? 319.0 : 400.0;
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            CloudyInfoTable(layout: layout, rows: rows),
+            width: width,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+        final lines = _lines(tester, text);
+        expect(lines.last, 'Admin', reason: '$reason: $lines');
+        expect(lines, hasLength(3), reason: '$reason: the run wraps once');
+        for (final line in lines.take(2)) {
+          expect(_words(line), greaterThan(1), reason: '$reason: $lines');
+        }
+      }
+    });
+  }
+
+  // Across both stacking reasons, a cut key and a lone word: a dry pass at one
+  // width answers the layout at that width, whatever width the table last
+  // laid out at, and the baseline beside a neighbour is the dry one.
+  for (final layout in CloudyInfoLayout.values) {
+    testWidgets('a ${layout.name} table answers a dry pass across a cut key '
+        'and a lone word', (tester) async {
+      const scale = TextScaler.linear(2);
+      final cases = <String, (List<CloudyInfoRow>, double, double)>{
+        // A key the floor would cut.
+        'a cut key': (
+          [
+            const CloudyInfoRow(key: 'Name', value: 'phone'),
+            CloudyInfoRow.child(
+              key: 'Computer',
+              child: CloudyCopyChip(value: _tailnetHost, onCopy: () {}),
+            ),
+          ],
+          330,
+          420,
+        ),
+        // A text value that would hold one word a line.
+        'a lone word': (
+          [
+            const CloudyInfoRow.text(key: 'Access', text: _access),
+            const CloudyInfoRow(key: 'Name', value: 'phone'),
+          ],
+          300,
+          600,
+        ),
+      };
+      for (final MapEntry(key: name, value: (rows, stackW, sideW))
+          in cases.entries) {
+        for (final direction in TextDirection.values) {
+          final sizes = <double, Size>{};
+          final drys = <double, Size>{};
+          for (final (width, other) in [(sideW, stackW), (stackW, sideW)]) {
+            final reason = '$name ${width}px ${direction.name}';
+            await tester.pumpWidget(const SizedBox());
+            await tester.pumpWidget(
+              _scene(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Ref'),
+                    SizedBox(
+                      width: width,
+                      child: _DryBaselineProbe(
+                        dryWidth: other,
+                        child: CloudyInfoTable(layout: layout, rows: rows),
+                      ),
+                    ),
+                  ],
+                ),
+                width: 800,
+                scale: scale,
+                direction: direction,
+              ),
+            );
+            expect(tester.takeException(), isNull, reason: reason);
+            expect(
+              _rowsStacked(tester, rows, reason),
+              width == stackW,
+              reason: '$reason: the rows stack at the narrow width only',
+            );
+            final rows0 = tester.renderObject<RenderCloudyInfoRows>(
+              find.byKey(const ValueKey('cloudyInfoRows')),
+            );
+            final size = rows0.size;
+            sizes[width] = size;
+            drys[other] = rows0.getDryLayout(
+              BoxConstraints.tightFor(width: other),
+            );
+            expect(
+              rows0.getDryLayout(rows0.constraints),
+              size,
+              reason: '$reason: a dry pass makes the laid-out box',
+            );
+            expect(
+              rows0.getMinIntrinsicHeight(width),
+              closeTo(size.height, 0.01),
+              reason: '$reason: min intrinsic height',
+            );
+            expect(
+              rows0.getMaxIntrinsicHeight(width),
+              closeTo(size.height, 0.01),
+              reason: '$reason: max intrinsic height',
+            );
+            final actual =
+                _baselineOfText(tester, 'Ref') -
+                rows0.localToGlobal(Offset.zero).dy;
+            expect(
+              tester
+                  .renderObject<_RenderDryBaselineProbe>(
+                    find.byType(_DryBaselineProbe),
+                  )
+                  .baseline,
+              closeTo(actual, 0.01),
+              reason: '$reason: a dry pass leaves the actual baseline alone',
+            );
+            expect(
+              rows0.getDryBaseline(rows0.constraints, TextBaseline.alphabetic),
+              closeTo(actual, 0.01),
+              reason: '$reason: the dry baseline is the actual one',
+            );
+          }
+          for (final width in [sideW, stackW]) {
+            expect(
+              drys[width],
+              sizes[width],
+              reason:
+                  '$name ${direction.name}: a dry pass at ${width}px from '
+                  'the other state makes the box its layout made',
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('a ${layout.name} table at its own max intrinsic width '
+        'stands side by side', (tester) async {
+      // Both values stay under the 42 value column, so the floored max
+      // intrinsic width is the value floor's, not the value's own. The
+      // keyColumn case at 2.0x holds a key past the 140 and a one-character
+      // value: without the floor its max intrinsic width would be a stacking
+      // width.
+      const rows = [
+        CloudyInfoRow(key: 'Account email', value: '1'),
+        CloudyInfoRow(key: 'Name', value: '1'),
+      ];
+      for (final direction in TextDirection.values) {
+        final reason = direction.name;
+        await tester.pumpWidget(
+          _scene(
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: IntrinsicWidth(
+                child: CloudyInfoTable(layout: layout, rows: rows),
+              ),
+            ),
+            width: 600,
+            scale: layout == CloudyInfoLayout.keyColumn
+                ? const TextScaler.linear(2)
+                : TextScaler.noScaling,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: reason);
+        final box = tester.renderObject<RenderCloudyInfoRows>(
+          find.byKey(const ValueKey('cloudyInfoRows')),
+        );
+        expect(
+          box.size.width,
+          closeTo(box.getMaxIntrinsicWidth(double.infinity), 0.01),
+          reason: '$reason: laid out at its max intrinsic width',
+        );
+        expect(_rowsStacked(tester, rows, reason), isFalse, reason: reason);
+        _expectKeysWhole(tester, const ['Account email', 'Name'], reason);
+      }
+    });
+  }
+
+  // Check 18: the rows' exported constructor takes its text-row flags as a
+  // named input with a default, so a caller written before them still builds.
+  testWidgets('the rows constructor takes its text rows as a named input', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const _LegacyInfoRows(children: [Text('Name'), Text('phone')])),
+    );
+    expect(tester.takeException(), isNull);
+    final rows = tester.renderObject<RenderCloudyInfoRows>(
+      find.byType(_LegacyInfoRows),
+    );
+    expect(rows.size.width, greaterThan(0));
+    expect(rows.debugRowHeights, hasLength(1));
+  });
+}
+
+const String _tailnetHost = 'my-boxx.tail1a2b3c.ts.net:8443';
+
+/// The sweep's tables: one of each value kind, and the three together.
+final Map<String, List<CloudyInfoRow>> _sweepTables = {
+  'mono': const [
+    CloudyInfoRow(key: 'Fingerprint', value: 'SHA256:9f2c4e1a'),
+    CloudyInfoRow(key: 'Name', value: 'phone'),
+  ],
+  'text': const [
+    CloudyInfoRow(key: 'Name', value: 'phone'),
+    CloudyInfoRow.text(key: 'Access', text: _access),
+  ],
+  'child': [
+    CloudyInfoRow.child(
+      key: 'Computer',
+      child: CloudyCopyChip(value: _host, onCopy: () {}),
+    ),
+  ],
+  'all three': _v2Rows(),
+};
+
+/// Clauth's phone card in a [view]-sized window at [scale]: a page with a 16
+/// gutter holding a card with no side padding, its title, then the table.
+/// Answers the table's rows.
+Future<List<CloudyInfoRow>> _pumpCard(
+  WidgetTester tester, {
+  required Size view,
+  required double scale,
+  required String host,
+  required CloudyInfoLayout layout,
+  required TextDirection direction,
+}) async {
+  tester.view
+    ..physicalSize = view
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final rows = [
+    const CloudyInfoRow(key: 'Name', value: 'phone'),
+    const CloudyInfoRow.text(key: 'Access', text: _access),
+    CloudyInfoRow.child(
+      key: 'Computer',
+      child: CloudyCopyChip(value: host, onCopy: () {}),
+    ),
+  ];
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+      home: Scaffold(
+        body: Directionality(
+          textDirection: direction,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              CloudyCard(
+                padding: const EdgeInsets.symmetric(vertical: CloudySpace.s5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: CloudySpace.s5),
+                      child: Text('This device'),
+                    ),
+                    CloudyInfoTable(layout: layout, rows: rows),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return rows;
+}
+
+/// The value box of each of [rows], by its kind.
+Finder _valueOf(List<CloudyInfoRow> rows, int i) => rows[i].child != null
+    ? find.byWidget(rows[i].child!)
+    : find.byKey(ValueKey('cloudyInfoValue$i'));
+
+/// Whether every row of [rows] stacks (its key on its own line above its
+/// value) or every row stands its key beside its value; fails on a mix.
+bool _rowsStacked(
+  WidgetTester tester,
+  List<CloudyInfoRow> rows,
+  String reason,
+) {
+  final states = <bool>{};
+  for (var i = 0; i < rows.length; i++) {
+    final key = tester.getRect(find.text(rows[i].key));
+    final value = tester.getRect(_valueOf(rows, i));
+    final stacked = key.bottom <= value.top + 0.01;
+    if (!stacked) {
+      expect(
+        key.top < value.bottom && value.top < key.bottom,
+        isTrue,
+        reason: '$reason: ${rows[i].key} stands beside its value',
+      );
+    }
+    states.add(stacked);
+  }
+  expect(states, hasLength(1), reason: '$reason: every row takes one state');
+  return states.single;
+}
+
+/// Every key in [keys] paints whole: its painted line at least its own
+/// maximum intrinsic width less half a pixel.
+void _expectKeysWhole(WidgetTester tester, List<String> keys, String reason) {
+  for (final key in keys) {
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(key));
+    expect(
+      paragraph.size.width,
+      greaterThanOrEqualTo(
+        paragraph.getMaxIntrinsicWidth(double.infinity) - 0.5,
+      ),
+      reason: '$reason: $key paints whole',
+    );
+  }
+}
+
+/// No drawn line of the text value [text] holds one word alone, unless the
+/// value is one word.
+void _expectNoLoneWord(WidgetTester tester, String text, String reason) {
+  final lines = _lines(tester, text);
+  expect(lines.join(' '), text, reason: '$reason: $lines');
+  if (_words(text) < 2) return;
+  for (final line in lines) {
+    expect(
+      _words(line),
+      greaterThan(1),
+      reason: '$reason: "$line" holds one word in $lines',
+    );
+  }
+}
+
+int _words(String text) => RegExp(r'\S+').allMatches(text).length;
+
+/// A caller's rows built without the text-row input: the constructor's named
+/// parameter takes its default.
+class _LegacyInfoRows extends MultiChildRenderObjectWidget {
+  /// Constructs the rows.
+  // ignore: unnecessary_type_name_in_constructor
+  const _LegacyInfoRows({super.children});
+
+  @override
+  RenderCloudyInfoRows createRenderObject(BuildContext context) =>
+      RenderCloudyInfoRows(
+        CloudyInfoLayout.keyColumn,
+        0,
+        CloudySpace.s3,
+        const Color(0x00000000),
+        TextDirection.ltr,
+        const [false],
+        const [false],
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderCloudyInfoRows renderObject,
+  ) {
+    renderObject
+      ..infoLayout = CloudyInfoLayout.keyColumn
+      ..gap = 0
+      ..inline = CloudySpace.s3
+      ..lineColor = const Color(0x00000000)
+      ..textDirection = TextDirection.ltr
+      ..childRows = const [false]
+      ..baselineRows = const [false];
   }
 }
 

@@ -1,16 +1,21 @@
 // CloudyInfoTable: the key-value / metadata table (components.css
 // "---- Key-value / metadata table ----"), rows divided by a line-soft
-// hairline that drops on the last row. Two layouts: the key column (a fixed
-// 140px sentence-case key column beside the value, the web's own; when the
-// table holds a child row its value floor widens the value column, so the 140
-// gives way and clips, and the rows stack once it has no room left) and the
-// trailing one (each row's content a --space-5 inset in from the table's
-// edges while its hairline runs the full width, the key column the widest
-// key's own width unless the values' floor needs the room, values ending the
-// row a --space-6 gap past it; when the floor leaves the key column no room
-// at all, every row stacks, the key over the value). A row holds a mono
-// value, a body-face text value wrapped balanced, or any widget (a
-// `CloudyCopyChip`); the key sits on the value's first baseline
+// hairline that drops on the last row. Two layouts: the key column (a 140px
+// sentence-case key column beside the value, the web's own, grown to the
+// widest key plus the web cell's 24px of padding as that nowrap cell grows;
+// the value column's floor (42, or a child value's minimum width when larger)
+// narrows it down to the widest key plus that padding, never for a text
+// value) and the trailing one (each row's content a --space-5 inset in from
+// the table's edges while its hairline runs the full width, the key column
+// the widest key's own width, values ending the row a --space-6 gap past it).
+// In either, every row stacks when a key would be cut, when the value column
+// would fall under its floor, or when a text value of two or more words would
+// wrap to a line holding one: the key over the value at the full width. A
+// hard-break run of one word never counts. A word is a run of non-whitespace
+// characters: a run of CJK characters with no space between them is one
+// word, so a mixed English and CJK value stacks sooner than its lines need.
+// A row holds a mono value, a body-face text value wrapped balanced, or any
+// widget (a `CloudyCopyChip`); the key sits on the value's first baseline
 // (`.copy-chip-fill`'s baseline rule), the key column layout's mono rows
 // keeping their top alignment. Mono values lay out left to right whatever
 // the ambient direction, aligned to the ambient direction's side.
@@ -25,14 +30,29 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Where a [CloudyInfoTable] puts its values.
+///
+/// In either layout, a row stands beside its key only while every key paints
+/// whole, the value column keeps its floor, and no text value of two or more
+/// words wraps to a line holding one word; otherwise every row stacks, the key
+/// over the value at the full width. A hard-break run of one word never counts.
 enum CloudyInfoLayout {
-  /// The web's table: a 140px key column, each value starting beside it.
+  /// The web's table: a 140px key column, grown to the widest key plus the web
+  /// cell's 24px of padding, each value starting beside it. The value column's
+  /// floor (42, or a child value's minimum width when larger) narrows the
+  /// column down to the widest key plus that padding, never past it; a text
+  /// value never narrows it. In either layout the rows stack when a key would
+  /// be cut, when the value column would fall under its floor, or when a text
+  /// value would hold a lone-word line; a hard-break run of one word never
+  /// counts.
   keyColumn,
 
   /// Each row's content inset from the table's edges while its hairline runs
-  /// the full width, the key column the widest key's own width unless the
-  /// values' floor needs the room, values ending the row; mirrored under
-  /// right-to-left text.
+  /// the full width, the key column the widest key's own width, values ending
+  /// the row; mirrored under right-to-left text. In either layout the rows
+  /// stack when a key would be cut, when the value column would fall under its
+  /// floor (42, or the widest child value's minimum width), or when a text
+  /// value would hold a lone-word line; a hard-break run of one word never
+  /// counts.
   trailing,
 }
 
@@ -47,19 +67,36 @@ class CloudyInfoRow {
       child = null;
 
   /// A row whose [text] draws in the body face, wrapped balanced: a value
-  /// running to two lines never leaves one word alone on the last.
+  /// running to two lines never leaves one word alone on the last. Beside its
+  /// key, a [text] of two or more words never wraps to a line holding one
+  /// word: the table stacks its rows instead (a hard-break run of one word
+  /// never counts). A word is a run of non-whitespace characters, so a run of
+  /// CJK characters with no space between them is one word and a mixed
+  /// English and CJK value stacks sooner than its lines need. In either
+  /// layout the rows stack when a key would be cut, when the value column
+  /// would fall under its floor (42, or the widest child value's minimum
+  /// width), or when a text value would hold a lone-word line.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyInfoRow.text({required this.key, required String this.text})
     : value = null,
       child = null;
 
-  /// A row whose value is [child], laid out at its own size.
+  /// A row whose value is [child], laid out at its own size. The child's
+  /// minimum intrinsic width is part of the value column's floor (42, or a
+  /// child value's minimum when larger): the key column gives way to it down
+  /// to the widest key plus the web cell's 24px of padding, and past that
+  /// every row stacks. In either layout the rows stack when a key would be
+  /// cut, when the value column would fall under its floor, or when a text
+  /// value would hold a lone-word line; a hard-break run of one word never
+  /// counts.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyInfoRow.child({required this.key, required Widget this.child})
     : value = null,
       text = null;
 
-  /// The row's key, sentence case; it never wraps.
+  /// The row's key, sentence case; it never wraps. It paints whole while its
+  /// row stands beside it; stacked, a key wider than the table's content
+  /// width clips on its one line.
   final String key;
 
   /// The mono value; null unless built by the default constructor.
@@ -87,6 +124,15 @@ class CloudyInfoRow {
 ///   ],
 /// )
 /// ```
+///
+/// The rows stand beside their keys while every key paints whole, the value
+/// column keeps its floor (42, or the widest child value's minimum width), and
+/// no [CloudyInfoRow.text] value of two or more words wraps to a line holding
+/// one word, judged on the lines that value paints (a hard-break run of one
+/// word never counts); otherwise every row stacks, the key over the value at
+/// the full width. A word is a run of non-whitespace characters. A window,
+/// text-size or rotation change can flip the table between the two in one
+/// frame.
 ///
 /// The mono and text values are drawn by a [Text] subclass over a [RichText]
 /// subclass: an app's test finds them with `find.text` (or `find.byKey`);
@@ -129,12 +175,6 @@ class CloudyInfoTable extends StatelessWidget {
       ),
     );
   }
-
-  BoxDecoration? _hairline(CloudyPalette p, int i) => i < rows.length - 1
-      ? BoxDecoration(
-          border: Border(bottom: BorderSide(color: p.lineSoft)),
-        )
-      : null;
 
   Widget _key(CloudyPalette p, CloudyInfoRow row) => Text(
     row.key,
@@ -181,14 +221,13 @@ class CloudyInfoTable extends StatelessWidget {
     ),
   );
 
-  // A table of mono or text values only keeps the web's fixed 140px key
-  // column. A child row floors the value column the way the trailing layout
-  // does, so the key column gives way and clips, and the rows stack once the
-  // floor leaves it no room.
+  // The web's 140px key column, grown to the widest key plus the web cell's
+  // 24px of padding; the value column's floor (42, or a child value's minimum
+  // width) narrows it down to the widest key plus that padding, never for a
+  // text value, and the rows stack once a key or a text value has no room
+  // left. The rows share the trailing layout's render object, so both layouts
+  // take one stacking decision.
   Widget _keyColumn(CloudyPalette p, {required bool rtl}) {
-    if (!rows.any((row) => row.child != null)) {
-      return _keyColumnPlain(p, rtl: rtl);
-    }
     final monoAlign = rtl ? TextAlign.right : TextAlign.left;
     return _InfoRows(
       key: const ValueKey('cloudyInfoRows'),
@@ -198,6 +237,7 @@ class CloudyInfoTable extends StatelessWidget {
       lineColor: p.lineSoft,
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       childRows: [for (final row in rows) row.child != null],
+      textRows: [for (final row in rows) row.text != null],
       baselineRows: [for (final row in rows) row.value == null],
       children: [
         for (final (i, row) in rows.indexed) ...[
@@ -233,60 +273,6 @@ class CloudyInfoTable extends StatelessWidget {
     );
   }
 
-  Widget _keyColumnPlain(CloudyPalette p, {required bool rtl}) {
-    final monoAlign = rtl ? TextAlign.right : TextAlign.left;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, row) in rows.indexed)
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CloudySpace.s3,
-              vertical: 8,
-            ),
-            decoration: _hairline(p, i),
-            child: Row(
-              // A mono row keeps the web table's top alignment; a text or
-              // widget value takes the key onto its first baseline.
-              crossAxisAlignment: row.value != null
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                SizedBox(width: 140, child: _key(p, row)),
-                Expanded(
-                  child: switch (row) {
-                    CloudyInfoRow(:final String value) => _mono(
-                      p,
-                      i,
-                      value,
-                      row: monoAlign,
-                      stacked: monoAlign,
-                    ),
-                    CloudyInfoRow(:final String text) => Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: _text(
-                        p,
-                        i,
-                        text,
-                        row: TextAlign.start,
-                        stacked: TextAlign.start,
-                      ),
-                    ),
-                    _ => Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: row.child,
-                    ),
-                  },
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
   // Every row's key and value are two children of one two-column layout the
   // package owns: each row sits its content `--space-5` in from the table's
   // edges while its hairline runs the full width; the key column is the widest
@@ -308,6 +294,7 @@ class CloudyInfoTable extends StatelessWidget {
       lineColor: p.lineSoft,
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       childRows: [for (final row in rows) row.child != null],
+      textRows: [for (final row in rows) row.text != null],
       baselineRows: List<bool>.filled(rows.length, true),
       children: [
         for (final (i, row) in rows.indexed) ...[
@@ -346,13 +333,16 @@ class CloudyInfoTable extends StatelessWidget {
 
 /// The layout's rows: two children per row, key then value. Each row sits its
 /// content [inline] in from the table's edges while its hairline runs the full
-/// width; the key column is the layout's own (140 in the key column layout,
-/// the widest key's width in the trailing one) unless the values' floor needs
-/// the room, and when the floor leaves it none every row stacks, the key over
-/// the value at the full content width; the trailing layout ends each value
-/// [gap] past the key and aligns every row on its first baseline, the key
-/// column layout starts its values and top-aligns the rows its [baselineRows]
-/// flags leave off; a hairline [lineColor] runs under every row but the last.
+/// width; the key column is the layout's own (140 grown to the widest key plus
+/// the web cell's 24px of padding in the key column layout, the widest key's
+/// width in the trailing one), giving way to the value column's floor (42, or
+/// a child value's minimum width) down to the widest key plus that padding;
+/// when a key or a text value would have no room beside it, every row stacks,
+/// the key over the value at the full content width; the trailing layout ends
+/// each value [gap] past the key and aligns every row on its first baseline,
+/// the key column layout starts its values and top-aligns the rows its
+/// [baselineRows] flags leave off; a hairline [lineColor] runs under every row
+/// but the last.
 class _InfoRows extends MultiChildRenderObjectWidget {
   /// Constructs the rows.
   // ignore: unnecessary_type_name_in_constructor
@@ -363,6 +353,7 @@ class _InfoRows extends MultiChildRenderObjectWidget {
     required this.lineColor,
     required this.textDirection,
     required this.childRows,
+    required this.textRows,
     required this.baselineRows,
     required super.children,
     super.key,
@@ -388,6 +379,10 @@ class _InfoRows extends MultiChildRenderObjectWidget {
   /// intrinsic width floors the value column.
   final List<bool> childRows;
 
+  /// One flag per row: its value is a body-face text, whose lines beside its
+  /// key never hold one word alone, a hard-break run of one word aside.
+  final List<bool> textRows;
+
   /// One flag per row: its key and value share the row's first baseline
   /// rather than top-aligning.
   final List<bool> baselineRows;
@@ -402,6 +397,7 @@ class _InfoRows extends MultiChildRenderObjectWidget {
         textDirection,
         childRows,
         baselineRows,
+        textRows: textRows,
       );
 
   @override
@@ -416,6 +412,7 @@ class _InfoRows extends MultiChildRenderObjectWidget {
       ..lineColor = lineColor
       ..textDirection = textDirection
       ..childRows = childRows
+      ..textRows = textRows
       ..baselineRows = baselineRows;
   }
 }
@@ -424,19 +421,27 @@ class _InfoRowParentData extends ContainerBoxParentData<RenderBox>;
 
 /// Lays out one of the info table's layouts: each row inset inline while its
 /// hairline runs the table's full width; the key column the layout's own
-/// (140 in the key column layout, the widest key's width in the trailing one,
-/// clipped rather than grown past the value column's floor), the trailing
-/// layout ending each value a gap past it, the key column layout starting its
-/// values, and a row sharing its first baseline where its flag says so. When
-/// the floor leaves the key column no room, every row stacks instead: the key
-/// on its own line at the row's start, the value below it at the full content
-/// width. Answers the intrinsic sizes, dry layout, dry baseline and actual
-/// baseline an ancestor asks for. Internal.
+/// (140 grown to the widest key plus the web cell's 24px of padding in the key
+/// column layout, the widest key's width in the trailing one), giving way to
+/// the value column's floor (42, or a child value's minimum width) down to the
+/// widest key plus that padding, the trailing layout ending each value a gap
+/// past it, the key column layout starting its values, and a row sharing its
+/// first baseline where its flag says so. When the floor would cut a key, or
+/// a text value would wrap to a line holding one word, every row stacks
+/// instead: the key on its own line at the row's start, the value below it at
+/// the full content width. The laid-out decision lays each text value out at
+/// the width the row would give it, then breaks the whole text once more to
+/// count the words of a line; a dry pass or a baseline lays the value out dry
+/// and answers the same decision. Answers the intrinsic sizes, dry layout,
+/// dry baseline and actual baseline an ancestor asks for.
+/// Internal.
 class RenderCloudyInfoRows extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _InfoRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _InfoRowParentData> {
-  /// Constructs the layout.
+  /// Constructs the layout. [textRows] is a named input with a default so a
+  /// caller written before the text rows still builds; an entry missing from
+  /// it reads as no text row.
   // ignore: unnecessary_type_name_in_constructor
   RenderCloudyInfoRows(
     this._layout,
@@ -445,8 +450,12 @@ class RenderCloudyInfoRows extends RenderBox
     this._lineColor,
     this._textDirection,
     this._childRows,
-    this._baselineRows,
-  );
+    this._baselineRows, {
+    List<bool> textRows = const [],
+    // The parameter's name is the caller's: a private initializing formal
+    // cannot be passed from outside the library.
+    // ignore: prefer_initializing_formals
+  }) : _textRows = textRows;
 
   CloudyInfoLayout _layout;
 
@@ -497,6 +506,19 @@ class RenderCloudyInfoRows extends RenderBox
     markNeedsLayout();
   }
 
+  List<bool> _textRows;
+
+  /// One flag per row: its value is a body-face text, whose lines beside its
+  /// key never hold one word alone, a hard-break run of one word aside.
+  List<bool> get textRows => _textRows;
+
+  /// Sets the text-row flags.
+  set textRows(List<bool> value) {
+    if (listEquals(value, _textRows)) return;
+    _textRows = value;
+    markNeedsLayout();
+  }
+
   List<bool> _baselineRows;
 
   /// One flag per row: its key and value share the row's first baseline
@@ -540,6 +562,9 @@ class RenderCloudyInfoRows extends RenderBox
 
   // Each row's height in the last layout.
   final List<double> _rowHeights = <double>[];
+
+  // Whether the last layout stacked the rows.
+  bool _stacked = false;
 
   /// Each row's laid-out height, for the tests that pin the render's row
   /// heights.
@@ -606,17 +631,22 @@ class RenderCloudyInfoRows extends RenderBox
     return paragraph;
   }
 
-  // The key column layout's fixed key column while the values need no more
-  // room than it leaves.
+  // The web's 140px key column before its widest key or its 24px of padding
+  // grows it.
   static const double _keyColumnWidth = 140;
 
-  // The narrowest value column the table keeps: the key column clips its keys
-  // rather than squeeze the values further.
+  // The narrowest value column the table keeps beside its keys: narrower, the
+  // rows stack.
   static const double _minValueColumn = 42;
+
+  // How far a key's column may fall short of the key's own width and the key
+  // still count as whole: sub-pixel, half a logical pixel or less.
+  static const double _keySlack = 0.5;
 
   // The value column's floor: the widest minimum intrinsic width among the
   // child values, and never under [_minValueColumn]. A mono or text value
-  // wraps, so it floors nothing.
+  // wraps, so it floors nothing; a text value's lines are checked whole
+  // instead.
   double _valueFloor(List<(RenderBox, RenderBox)> pairs) {
     assert(
       _childRows.length == pairs.length,
@@ -633,33 +663,129 @@ class RenderCloudyInfoRows extends RenderBox
     return floor;
   }
 
+  // The widest key's painted width.
+  double _widestKey(List<(RenderBox, RenderBox)> pairs) {
+    var widest = 0.0;
+    for (final (k, _) in pairs) {
+      widest = math.max(k.getMaxIntrinsicWidth(double.infinity), widest);
+    }
+    return widest;
+  }
+
+  // The web's key cell keeps 12px of padding on each side of its key; its
+  // nowrap cell is the key plus that 24. The trailing layout keeps its own
+  // `s6` gap between the widest key and the values instead.
+  double get _keyPadding =>
+      _layout == CloudyInfoLayout.keyColumn ? 2 * CloudySpace.s3 : 0.0;
+
+  // The key column's own width: the web's 140, grown to the widest key plus
+  // the cell padding in the key column layout, or the widest key's own width
+  // in the trailing one.
+  double _ownColumn(List<(RenderBox, RenderBox)> pairs) {
+    final widest = _widestKey(pairs);
+    return _layout == CloudyInfoLayout.keyColumn
+        ? math.max(_keyColumnWidth, widest + _keyPadding)
+        : widest;
+  }
+
+  // The side-by-side key column's width and the values' room at [maxWidth],
+  // or null when the value column's floor (42, or a child value's minimum
+  // width) leaves the key column less than the widest key plus its padding:
+  // every row stacks.
+  (double, double)? _rooms(
+    List<(RenderBox, RenderBox)> pairs,
+    double maxWidth,
+  ) {
+    final widest = _widestKey(pairs);
+    final room = math.max<double>(0, maxWidth - 2 * _inline);
+    final keyRoom = room - _gap - _valueFloor(pairs);
+    if (keyRoom <= 0 || keyRoom < widest + _keyPadding - _keySlack) {
+      return null;
+    }
+    final key = math.min(_ownColumn(pairs), keyRoom);
+    return (key, room - key - _gap);
+  }
+
   // The key column's width, the values' room and whether the rows stack at
-  // [maxWidth]: the layout's own key column, but never so wide that the value
-  // column falls under its floor; when the floor alone leaves the key column
-  // no room, every row stacks instead and the value takes the whole room.
+  // [maxWidth], for a dry pass or a baseline: the rooms above, then a text
+  // value that would hold one word a line beside its key stacks every row.
+  // Stacked, the value takes the whole room.
   (double, double, bool) _columns(
     List<(RenderBox, RenderBox)> pairs,
     double maxWidth,
   ) {
-    var key = _keyColumnWidth;
-    if (_layout == CloudyInfoLayout.trailing) {
-      key = 0.0;
-      for (final (k, _) in pairs) {
-        key = math.max(k.getMaxIntrinsicWidth(double.infinity), key);
+    if (!maxWidth.isFinite) {
+      return (_ownColumn(pairs), double.infinity, false);
+    }
+    final room = math.max<double>(0, maxWidth - 2 * _inline);
+    final rooms = _rooms(pairs, maxWidth);
+    if (rooms == null) return (0, room, true);
+    final (key, valueMax) = rooms;
+    if (_breaksTextValue(pairs, valueMax)) return (0, room, true);
+    return (key, valueMax, false);
+  }
+
+  // Whether a text value of two or more words would paint a line holding one
+  // word beside its key in a [valueMax] value column, read without laying the
+  // row out: the value is laid out dry at its balanced width, and its own
+  // paragraph answers for the lines at that width.
+  bool _breaksTextValue(List<(RenderBox, RenderBox)> pairs, double valueMax) {
+    for (var i = 0; i < pairs.length; i++) {
+      if (i >= _textRows.length || !_textRows[i]) continue;
+      final value = pairs[i].$2;
+      // A value that fits the column lays out on its one line.
+      if (value.getMaxIntrinsicWidth(double.infinity) <= valueMax) continue;
+      final paragraph = _valueParagraph(value);
+      if (paragraph == null) continue;
+      final width = value
+          .getDryLayout(_valueConstraints(i, valueMax, stacked: false))
+          .width;
+      if (paragraph.holdsLoneWord(width)) return true;
+    }
+    return false;
+  }
+
+  // The layout's own decision at [maxWidth], for a laid-out table: the rooms
+  // above, then each text value laid out beside its key at the width the
+  // decision gives it, its own paragraph answering whether a line holds one
+  // word. A value that fits its column on one line is not checked; any other
+  // is broken over its whole text once more at that width, one line-breaking
+  // pass and no per-word or per-unit layout.
+  (double, double, bool) _layoutDecision(
+    List<(RenderBox, RenderBox)> pairs,
+    double maxWidth,
+  ) {
+    if (!maxWidth.isFinite) {
+      return (_ownColumn(pairs), double.infinity, false);
+    }
+    final room = math.max<double>(0, maxWidth - 2 * _inline);
+    final rooms = _rooms(pairs, maxWidth);
+    if (rooms == null) return (0, room, true);
+    final (key, valueMax) = rooms;
+    _tellValues(pairs, stacked: false);
+    for (var i = 0; i < pairs.length; i++) {
+      if (i >= _textRows.length || !_textRows[i]) continue;
+      pairs[i].$2.layout(
+        _valueConstraints(i, valueMax, stacked: false),
+        parentUsesSize: true,
+      );
+    }
+    for (var i = 0; i < pairs.length; i++) {
+      if (i >= _textRows.length || !_textRows[i]) continue;
+      final value = pairs[i].$2;
+      // A value that fits the column lays out on its one line.
+      if (value.getMaxIntrinsicWidth(double.infinity) <= valueMax) continue;
+      final paragraph = _valueParagraph(value);
+      if (paragraph != null && (paragraph.loneWordAtLastLayout ?? false)) {
+        return (0, room, true);
       }
     }
-    if (!maxWidth.isFinite) return (key, double.infinity, false);
-    final room = math.max<double>(0, maxWidth - 2 * _inline);
-    final keyRoom = room - _gap - _valueFloor(pairs);
-    if (keyRoom <= 0) return (0, room, true);
-    key = math.min(key, keyRoom);
-    return (key, room - key - _gap, false);
+    return (key, valueMax, false);
   }
 
   // The constraints row [i]'s value lays out under: the key column layout
-  // gives a mono value the whole value column, as its plain rows' Expanded
-  // does, so the rows read alike on both paths; the trailing layout leaves
-  // every value at its own width.
+  // gives a mono value the whole value column, as the web's value cell does;
+  // the trailing layout leaves every value at its own width.
   BoxConstraints _valueConstraints(
     int i,
     double valueMax, {
@@ -674,8 +800,8 @@ class RenderCloudyInfoRows extends RenderBox
     return BoxConstraints(maxWidth: valueMax);
   }
 
-  // The pixel the key column layout's plain rows give their hairline: the row
-  // container's own bottom border, on every row but the last.
+  // The pixel the key column layout keeps for its hairline inside the row, on
+  // every row but the last.
   double _border(int i, int count) =>
       _layout == CloudyInfoLayout.keyColumn && i < count - 1 ? 1 : 0;
 
@@ -705,9 +831,10 @@ class RenderCloudyInfoRows extends RenderBox
       return;
     }
     final maxWidth = constraints.maxWidth;
-    final (keyWidth, valueMax, stacked) = _columns(pairs, maxWidth);
+    final (keyWidth, valueMax, stacked) = _layoutDecision(pairs, maxWidth);
+    _stacked = stacked;
     _tellValues(pairs, stacked: stacked);
-    var widestValue = 0.0;
+    var widestValue = _valueFloor(pairs);
     for (var i = 0; i < pairs.length; i++) {
       final (key, value) = pairs[i];
       key.layout(
@@ -782,9 +909,9 @@ class RenderCloudyInfoRows extends RenderBox
         valueDx,
         rowTop + valueDy,
       );
-      // The key column layout's plain rows keep the hairline's pixel in the
-      // row they draw it in, so both paths read alike: the row's box grows by
-      // that pixel and the line sits on its last row of pixels.
+      // The key column layout keeps the hairline's pixel in the row it draws
+      // it in: the row's box grows by that pixel and the line sits on its
+      // last row of pixels.
       final height = rowHeight + _border(i, pairs.length);
       _rowHeights.add(height);
       rowTop += height;
@@ -799,7 +926,7 @@ class RenderCloudyInfoRows extends RenderBox
     if (pairs.isEmpty) return constraints.constrain(Size.zero);
     final maxWidth = constraints.maxWidth;
     final (keyWidth, valueMax, stacked) = _columns(pairs, maxWidth);
-    var widestValue = 0.0;
+    var widestValue = _valueFloor(pairs);
     var height = 0.0;
     for (var i = 0; i < pairs.length; i++) {
       final (key, value) = pairs[i];
@@ -841,23 +968,32 @@ class RenderCloudyInfoRows extends RenderBox
       _drySize(constraints);
 
   @override
-  double computeMinIntrinsicWidth(double height) =>
-      _intrinsicWidth(height, (child, h) => child.getMinIntrinsicWidth(h));
+  double computeMinIntrinsicWidth(double height) => _intrinsicWidth(
+    height,
+    (child, h) => child.getMinIntrinsicWidth(h),
+    floored: false,
+  );
 
+  // The width an unbounded layout takes, at which the rows stand side by
+  // side: the value column never under its floor.
   @override
-  double computeMaxIntrinsicWidth(double height) =>
-      _intrinsicWidth(height, (child, h) => child.getMaxIntrinsicWidth(h));
+  double computeMaxIntrinsicWidth(double height) => _intrinsicWidth(
+    height,
+    (child, h) => child.getMaxIntrinsicWidth(h),
+    floored: true,
+  );
 
   // The inline insets, the key column, the gap, and the widest value's
-  // [measure].
+  // [measure], [floored] at the value column's floor.
   double _intrinsicWidth(
     double height,
-    double Function(RenderBox child, double height) measure,
-  ) {
+    double Function(RenderBox child, double height) measure, {
+    required bool floored,
+  }) {
     final pairs = _pairs();
     if (pairs.isEmpty) return 0;
     final (keyWidth, _, _) = _columns(pairs, double.infinity);
-    var value = 0.0;
+    var value = floored ? _valueFloor(pairs) : 0.0;
     for (final (_, v) in pairs) {
       value = math.max(value, measure(v, height));
     }
@@ -879,15 +1015,15 @@ class RenderCloudyInfoRows extends RenderBox
   // where that row takes the key onto its value, the higher of its cells'
   // baselines where the row top-aligns (a horizontal `Flex` answers the
   // smallest offset of its children), the one cell's own where only one
-  // answers, and its key's own when the rows stack. Read off the current
-  // constraints, never off a dry pass.
+  // answers, and its key's own when the rows stack. Read off the last layout's
+  // decision, never off a dry pass.
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) {
     final pairs = _pairs();
     if (pairs.isEmpty) return null;
     final (key, value) = pairs.first;
     final keyBaseline = key.getDistanceToActualBaseline(baseline);
-    if (_columns(pairs, constraints.maxWidth).$3) return keyBaseline;
+    if (_stacked) return keyBaseline;
     final valueBaseline = value.getDistanceToActualBaseline(baseline);
     return _rowBaseline(keyBaseline, valueBaseline);
   }
@@ -1091,5 +1227,98 @@ class _RenderInfoParagraph extends RenderParagraph {
     if (align == super.textAlign) return;
     super.textAlign = align;
     markNeedsLayout();
+  }
+
+  // The max width the last layout wrapped at.
+  double? _laidOutWidth;
+
+  // The answer [holdsLoneWord] gave for [_laidOutWidth], once asked.
+  bool? _loneAtLaidOutWidth;
+
+  /// Whether the lines the last layout painted hold one word alone by
+  /// [holdsLoneWord]'s rule; null before the paragraph lays out. The table's
+  /// layout reads this right after it lays a text value out beside its key;
+  /// the first read breaks the whole text out once more at that width and
+  /// keeps the answer.
+  bool? get loneWordAtLastLayout {
+    final width = _laidOutWidth;
+    if (width == null) return null;
+    return _loneAtLaidOutWidth ??= holdsLoneWord(width);
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _laidOutWidth = constraints.maxWidth;
+    _loneAtLaidOutWidth = null;
+  }
+
+  // A run between the text's own hard line breaks; U+0085 is not one, the
+  // engine drawing no break there (`aa bb`, U+0085, `cc dd` on one line,
+  // measured).
+  static final RegExp _hardLine = RegExp(
+    r'[^\n\r\v\f\u{2028}\u{2029}]+',
+    unicode: true,
+  );
+
+  // A word: a run of non-whitespace characters. A run of CJK characters with
+  // no space between them is one word, so a mixed English and CJK value
+  // stacks sooner than its lines need.
+  static final RegExp _word = RegExp(r'\S+', unicode: true);
+
+  /// Whether the lines this paragraph lays out at [maxWidth] hold one word
+  /// alone on a line of a hard-break run of two or more words: a line with no
+  /// whitespace between two visible characters. The line breaker's own lines
+  /// ([TextPainter.getLineBoundary]) decide where a run wraps, and the painter
+  /// is set as this paragraph sets its own, so its lines are the lines the
+  /// paragraph paints at that width. A hard-break run of one word never
+  /// counts. One pass lays out the value's whole text: no word or unit gets a
+  /// painter of its own.
+  bool holdsLoneWord(double maxWidth) {
+    // The table's `DefaultTextStyle` and `_InfoText` fix these three; an
+    // ambient text setting never reaches a value's paragraph.
+    assert(
+      overflow == TextOverflow.visible,
+      'the info table forces its values visible overflow',
+    );
+    assert(softWrap, 'the info table soft-wraps its values');
+    assert(maxLines == null, 'the info table caps no value line count');
+    final plain = text.toPlainText(includeSemanticsLabels: false);
+    final painter = (_lonePainter ??= TextPainter())
+      ..text = text
+      ..textAlign = textAlign
+      ..textDirection = textDirection
+      ..textScaler = textScaler
+      ..locale = locale
+      ..strutStyle = strutStyle
+      ..textWidthBasis = textWidthBasis
+      ..textHeightBehavior = textHeightBehavior
+      ..layout(maxWidth: maxWidth);
+    for (final run in _hardLine.allMatches(plain)) {
+      if (_words(plain, run.start, run.end) < 2) continue;
+      var start = run.start;
+      while (start < run.end) {
+        final line = painter.getLineBoundary(TextPosition(offset: start));
+        final end = math.min(math.max(line.end, start + 1), run.end);
+        if (_words(plain, start, end) < 2) return true;
+        start = end;
+      }
+    }
+    return false;
+  }
+
+  // The check's painter, kept across checks so its paragraph keeps the
+  // shaping; set from the paragraph's own text and style before each layout.
+  TextPainter? _lonePainter;
+
+  // The words of [plain] between [start] and [end]: runs of non-whitespace
+  // characters.
+  static int _words(String plain, int start, int end) =>
+      _word.allMatches(plain.substring(start, end)).length;
+
+  @override
+  void dispose() {
+    _lonePainter?.dispose();
+    super.dispose();
   }
 }
