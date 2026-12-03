@@ -52,6 +52,12 @@ flutter:
       fonts:
         - asset: fonts/JetBrainsMono-wght.ttf
 
+  # Flutter collects a dependency's notices only from its root LICENSE and
+  # this list, and an app's licence page reads each block's first paragraph
+  # as the package name, so the three notices live in one composed file.
+  licenses:
+    - third_party/NOTICES
+
   # To add assets to your plugin package, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

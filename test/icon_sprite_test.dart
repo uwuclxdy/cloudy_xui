@@ -8,15 +8,19 @@
 // the web skill on disk. Re-porting the sprite: run the generator over it and
 // copy it here.
 //
-// The Chrome table: headless Google Chrome 154.0.8037.97, measured
-// 2026-10-08 on the sprite at sha256 d3ec617b..., each element's
-// getTotalLength() and getBBox() in viewBox units, rounded to 4 places.
+// The Chrome table: headless Google Chrome 157.0.8103.78, measured
+// 2026-12-02 on the sprite at sha256 e8d2a400..., each element's
+// getTotalLength() and getBBox() in viewBox units, rounded to 4 places. The
+// 2026-10-08 run (Chrome 154.0.8037.97, sprite d3ec617b...) reads the same
+// numbers on every element of the symbols the two sprites share.
 // Chrome's circle length is not 2 * pi * r (it reads 39.7991 for r 6.5, the
 // same flattening Skia's measure shows below), so a circle's expected length
 // is pi times the diameter of its Chrome box.
 //
 // ignore_for_file: missing_whitespace_between_adjacent_strings
-// The generator fixtures join markup, where a space between tags is not data.
+// ignore_for_file: no_adjacent_strings_in_list
+// The generator fixtures join markup, where a space between tags is not data,
+// and the picked bodies join a command line the generator emits whole.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -48,6 +52,34 @@ String _refusal(String svg) {
   }
   fail('the generator converted ${jsonEncode(svg)}');
 }
+
+/// The four picked glyphs' bodies from AD10's picked-forms table, in the
+/// generator's own spelling: the drawing source, never the rendered geometry.
+const _pickedBodies = [
+  // i-settings: knobbed sliders whose lower row ends in a short right stub.
+  "_Path([_Cmd('M', [2.5, 5.5]), _Cmd('H', [3.25]), _Cmd('M', [8.75, 5.5]), "
+      "_Cmd('H', [13.5]), _Cmd('M', [2.5, 10.5]), _Cmd('H', [7.25]), "
+      "_Cmd('M', [12.75, 10.5]), _Cmd('H', [13.5])]),",
+  '_Circle(6, 5.5, 2),',
+  '_Circle(10, 10.5, 2),',
+  // i-lock: the rounded shackle over a plain body.
+  "_Path([_Cmd('M', [3.5, 7]), _Cmd('h', [9]), _Cmd('v', [6.5]), "
+      "_Cmd('h', [-9]), _Cmd('z', [])]),",
+  "_Path([_Cmd('M', [4.5, 7]), _Cmd('V', [5]), "
+      "_Cmd('a', [3.5, 3.5, 0, 0, 1, 7, 0]), _Cmd('v', [2])]),",
+  // i-refresh: Lucide refresh-cw at 0.667.
+  "_Path([_Cmd('M', [2, 8]), _Cmd('A', [6, 6, 0, 0, 1, 12, 3.53]), "
+      "_Cmd('L', [14, 5.33])]),",
+  "_Path([_Cmd('M', [14, 2]), _Cmd('V', [5.33]), _Cmd('H', [10.67])]),",
+  "_Path([_Cmd('M', [14, 8]), _Cmd('A', [6, 6, 0, 0, 1, 4, 12.47]), "
+      "_Cmd('L', [2, 10.67])]),",
+  "_Path([_Cmd('M', [2, 14]), _Cmd('V', [10.67]), _Cmd('H', [5.33])]),",
+  // i-undo: Lucide undo-2 at 0.75 with the smaller arrowhead arms.
+  "_Path([_Cmd('M', [4.75, 8.5]), _Cmd('L', [2, 5.75]), "
+      "_Cmd('l', [2.75, -2.75])]),",
+  "_Path([_Cmd('M', [2, 5.75]), _Cmd('h', [7.875]), "
+      "_Cmd('a', [4.125, 4.125, 0, 0, 1, 0, 8.25]), _Cmd('H', [6.5])]),",
+];
 
 // Skia's path measure flattens a curve to a fixed tolerance in path units,
 // which at a 16-unit glyph under-reads an arc by up to 0.2 units (a 6.5
@@ -113,6 +145,50 @@ void main() {
           sha: sha256.convert(fixture).toString(),
         ),
         generated,
+      );
+    });
+  });
+
+  group('the four picked glyphs', () {
+    final out = generateIcons(
+      utf8.decode(File('test/fixtures/icons.svg').readAsBytesSync()),
+      sourcePath: 'icons.svg',
+      sha: '0' * 64,
+    );
+
+    test('draw the bodies the web skill installed', () {
+      for (final line in _pickedBodies) {
+        expect(out, contains(line), reason: line);
+      }
+    });
+
+    test('name the two Lucide-derived icons in the header', () {
+      expect(
+        out,
+        contains(
+          '// Lucide-derived glyphs (ISC licence, notice at '
+          'third_party/lucide/LICENSE):\n'
+          '// i-refresh (Lucide refresh-cw), i-undo (Lucide undo-2).',
+        ),
+      );
+    });
+
+    test('leave no candidate symbol in the fixture or the generated file', () {
+      expect(out, isNot(contains('i-cand')));
+      expect(
+        File('test/fixtures/icons.svg').readAsStringSync(),
+        isNot(contains('i-cand')),
+      );
+    });
+  });
+
+  group('the notice', () {
+    test("ships Lucide's ISC licence byte for byte", () {
+      expect(
+        sha256
+            .convert(File('third_party/lucide/LICENSE').readAsBytesSync())
+            .toString(),
+        'b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57',
       );
     });
   });
@@ -249,6 +325,161 @@ void main() {
         'stroke="red": the glyph takes the ambient colour, stroke currentColor',
       );
     });
+
+    test('names the Lucide-derived symbols the sprite comments mark', () {
+      final out = _generate(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<!-- i-a derives from Lucide arrow-x; '
+        'notice: third_party/lucide/LICENSE -->'
+        '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+      );
+      expect(
+        out,
+        contains(
+          '// Lucide-derived glyphs (ISC licence, notice at '
+          'third_party/lucide/LICENSE):\n// i-a (Lucide arrow-x).',
+        ),
+      );
+    });
+
+    test('lists the marked symbols in sprite order', () {
+      // The comments and the ids both sort i-a first; only the sprite's own
+      // order answers i-b, so an id-keyed or comment-keyed sort reds here.
+      final out = _generate(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<!-- i-a derives from Lucide arrow-x; '
+        'notice: third_party/lucide/LICENSE -->'
+        '<!-- i-b derives from Lucide arrow-y; '
+        'notice: third_party/lucide/LICENSE -->'
+        '<symbol id="i-b" $_contract><path d="M3 8h10"/></symbol>'
+        '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+      );
+      expect(
+        out,
+        contains(
+          '// Lucide-derived glyphs (ISC licence, notice at '
+          'third_party/lucide/LICENSE):\n'
+          '// i-b (Lucide arrow-y), i-a (Lucide arrow-x).',
+        ),
+      );
+    });
+
+    test('adds no Lucide line when the sprite marks none', () {
+      expect(
+        _generate(_sprite('<path d="M3 8h10"/>')),
+        isNot(contains('Lucide')),
+      );
+    });
+
+    test('refuses a Lucide comment that names no symbol', () {
+      for (final id in ['i-b', 'i-q']) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<!-- $id derives from Lucide arrow-x; '
+            'notice: third_party/lucide/LICENSE -->'
+            '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+          ),
+          'the Lucide comment names $id, which no <symbol> declares',
+        );
+      }
+    });
+
+    test('refuses a Lucide mark it cannot read', () {
+      for (final text in [
+        '<!-- i-a derives from Lucide arrow-x -->',
+        '<!-- i-9 derives from Lucide -->',
+      ]) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">$text'
+            '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+          ),
+          'unreadable Lucide mark, want "<i-id> derives from Lucide <icon>; '
+          'notice: <path>": ${jsonEncode(text)}',
+        );
+      }
+    });
+
+    test('quotes an unreadable mark as one escaped line', () {
+      const text =
+          '<!-- i-a derived from Lucide arrow-x;\n'
+          '     notice: third_party/lucide/LICENSE -->';
+      expect(
+        _refusal(
+          '<svg xmlns="http://www.w3.org/2000/svg">$text'
+          '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+        ),
+        'unreadable Lucide mark, want "<i-id> derives from Lucide <icon>; '
+        'notice: <path>": ${jsonEncode(text)}',
+      );
+    });
+
+    test('refuses a Lucide comment worded another way, naming it', () {
+      for (final text in [
+        '<!-- i-refresh derived from Lucide refresh-cw; '
+            'notice: third_party/lucide/LICENSE -->',
+        '<!-- i-refresh: Lucide refresh-cw x0.667, ISC -->',
+      ]) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">$text'
+            '<symbol id="i-refresh" $_contract>'
+            '<path d="M3 8h10"/></symbol></svg>',
+          ),
+          'unreadable Lucide mark, want "<i-id> derives from Lucide <icon>; '
+          'notice: <path>": ${jsonEncode(text)}',
+        );
+      }
+    });
+
+    test('refuses a Lucide mark in another case, naming it', () {
+      for (final text in [
+        '<!-- i-a derives from lucide arrow-x; '
+            'notice: third_party/lucide/LICENSE -->',
+        '<!-- I-A DERIVES FROM LUCIDE ARROW-X; '
+            'NOTICE: THIRD_PARTY/LUCIDE/LICENSE -->',
+      ]) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">$text'
+            '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+          ),
+          'unreadable Lucide mark, want "<i-id> derives from Lucide <icon>; '
+          'notice: <path>": ${jsonEncode(text)}',
+        );
+      }
+    });
+
+    test('refuses two Lucide comments on one symbol', () {
+      for (final id in ['i-a', 'i-c']) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<!-- $id derives from Lucide arrow-x; '
+            'notice: third_party/lucide/LICENSE -->'
+            '<!-- $id derives from Lucide arrow-y; '
+            'notice: third_party/lucide/LICENSE -->'
+            '<symbol id="$id" $_contract><path d="M3 8h10"/></symbol></svg>',
+          ),
+          '$id carries two Lucide comments',
+        );
+      }
+    });
+
+    test('refuses a Lucide mark naming another notice', () {
+      for (final at in ['third_party/other', 'third_party/x']) {
+        expect(
+          _refusal(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<!-- i-a derives from Lucide arrow-x; notice: $at -->'
+            '<symbol id="i-a" $_contract><path d="M3 8h10"/></symbol></svg>',
+          ),
+          'the Lucide mark names "$at"; the package ships '
+          'third_party/lucide/LICENSE',
+        );
+      }
+    });
   });
 }
 
@@ -270,9 +501,9 @@ const _chrome = <String, List<(String, double, Rect)>>{
     ('path', 4.9497, Rect.fromLTRB(10.5, 10.5, 14, 14)),
   ],
   'i-settings': [
-    ('path', 22, Rect.fromLTRB(2.5, 5.5, 13.5, 10.5)),
-    ('circle', 9.8995, Rect.fromLTRB(4.25, 3.75, 7.75, 7.25)),
-    ('circle', 9.8995, Rect.fromLTRB(8.25, 8.75, 11.75, 12.25)),
+    ('path', 11, Rect.fromLTRB(2.5, 5.5, 13.5, 10.5)),
+    ('circle', 11.3137, Rect.fromLTRB(4, 3.5, 8, 7.5)),
+    ('circle', 11.3137, Rect.fromLTRB(8, 8.5, 12, 12.5)),
   ],
   'i-bell': [
     ('path', 31.9971, Rect.fromLTRB(3, 4, 13, 12.5)),
@@ -283,8 +514,8 @@ const _chrome = <String, List<(String, double, Rect)>>{
     ('path', 14.9247, Rect.fromLTRB(3.25, 9, 12.75, 13.75)),
   ],
   'i-lock': [
-    ('path', 35, Rect.fromLTRB(2.5, 7, 13.5, 13.5)),
-    ('path', 12.9261, Rect.fromLTRB(5, 2.25, 11, 7)),
+    ('path', 31, Rect.fromLTRB(3.5, 7, 12.5, 13.5)),
+    ('path', 14.9971, Rect.fromLTRB(4.5, 1.5, 11.5, 7)),
   ],
   'i-menu': [('path', 33, Rect.fromLTRB(2.5, 4.5, 13.5, 11.5))],
   'i-grid': [('path', 64, Rect.fromLTRB(2, 2, 14, 14))],
@@ -327,14 +558,14 @@ const _chrome = <String, List<(String, double, Rect)>>{
     ('circle', 5.6569, Rect.fromLTRB(7, 11.5, 9, 13.5)),
   ],
   'i-refresh': [
-    ('path', 14.1392, Rect.fromLTRB(3.5, 3.5, 12.5, 8)),
-    ('path', 4.2426, Rect.fromLTRB(11, 6.5, 14, 8)),
-    ('path', 14.1392, Rect.fromLTRB(3.5, 8, 12.5, 12.5)),
-    ('path', 4.2426, Rect.fromLTRB(2, 8, 5, 9.5)),
+    ('path', 16.492, Rect.fromLTRB(2, 2.0021, 14, 8)),
+    ('path', 6.66, Rect.fromLTRB(10.67, 2, 14, 5.33)),
+    ('path', 16.492, Rect.fromLTRB(2, 8, 14, 13.9979)),
+    ('path', 6.66, Rect.fromLTRB(2, 10.67, 5.33, 14)),
   ],
   'i-undo': [
-    ('path', 22.1679, Rect.fromLTRB(2.4998, 3.8, 13.4998, 13.5425)),
-    ('path', 3.85, Rect.fromLTRB(9.2, 2.25, 11.5, 3.8)),
+    ('path', 7.7782, Rect.fromLTRB(2, 3, 4.75, 8.5)),
+    ('path', 24.2109, Rect.fromLTRB(2, 5.75, 14, 14)),
   ],
   'i-external': [
     ('path', 31, Rect.fromLTRB(2.5, 2.5, 13.5, 13.5)),
