@@ -553,31 +553,34 @@ void main() {
   });
 
   test('a failed write is logged through dart:developer in both paths', () {
-    final source = File('lib/src/copy_chip.dart')
-        .readAsStringSync()
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty && !line.startsWith('//'))
-        .join(' ');
-    // The chip owns the outcome and the UI shows only "Couldn't copy": the
-    // error and its stack go to the developer log from each failure path.
-    final log = RegExp(
-      r"developer\.log\( 'onCopy failed', "
-      r"name: 'cloudy_xui\.CloudyCopyChip', "
-      r'error: error, stackTrace: stack,? \)',
-    );
-    for (final path in [
-      r'on Object catch \(error, stack\) \{ ',
-      r'onError: \(Object error, StackTrace stack\) \{ ',
+    String code(String path) =>
+        File(path)
+            .readAsStringSync()
+            .split('\n')
+            .map((line) => line.trim())
+            .where((line) => line.isNotEmpty && !line.startsWith('//'))
+            .join(' ');
+    // The UI shows only "Couldn't copy": the error and its stack go to the
+    // developer log from the shared beat's one failure path, which both the
+    // throw and the failed future reach, under the chip's own name.
+    final beat = code('lib/src/copy_beat.dart');
+    const log =
+        "developer.log( 'onCopy failed', name: logName, error: error, "
+        'stackTrace: stack, );';
+    for (final line in [
+      'on Object catch (error, stack) { _fail(error, stack); return; }',
+      'onError: _fail)',
+      '(Object error, StackTrace stack) { $log _settle(failed: true); }',
     ]) {
-      expect(
-        RegExp('$path${log.pattern}').allMatches(source),
-        hasLength(1),
-        reason: '$path logs the failure first',
-      );
+      expect(line.allMatches(beat), hasLength(1), reason: line);
     }
-    expect(source, isNot(contains('FlutterError.reportError')));
-    expect(source, isNot(contains('print(')));
+    expect('developer.log('.allMatches(beat), hasLength(1));
+    final chip = code('lib/src/copy_chip.dart');
+    expect(chip, contains("logName: 'cloudy_xui.CloudyCopyChip'"));
+    for (final source in [beat, chip]) {
+      expect(source, isNot(contains('FlutterError.reportError')));
+      expect(source, isNot(contains('print(')));
+    }
   });
 
   testWidgets('danger on well clears 3:1 in both themes', (tester) async {

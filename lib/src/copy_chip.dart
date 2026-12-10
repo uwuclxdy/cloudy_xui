@@ -12,14 +12,11 @@
 // inside itself, keeping every character. The pieces lay out left to right
 // whatever the ambient direction, so an address reads in its own order.
 import 'dart:async';
-import 'dart:developer' as developer;
 
+import 'package:cloudy_xui/src/copy_beat.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
-import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
@@ -78,69 +75,29 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
   final FocusNode _focus = FocusNode();
   final StaticSelectionContainerDelegate _selection =
       StaticSelectionContainerDelegate();
-  Timer? _hold;
-  _Beat _beat = _Beat.rest;
-  bool _pending = false;
+  final CloudyCopyBeat _beat = CloudyCopyBeat(
+    logName: 'cloudy_xui.CloudyCopyChip',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _beat.addListener(_handleBeat);
+  }
 
   @override
   void dispose() {
-    _hold?.cancel();
+    _beat.dispose();
     _focus.dispose();
     _selection.dispose();
     super.dispose();
   }
 
-  // The code block's hold (ui.js `initCodeCopy`): the check or the failed
-  // glyph and its label stand 1200ms from the write's outcome, and a copy
-  // inside the hold restarts it.
-  void _copy() {
-    final copy = widget.onCopy;
-    if (copy == null || _pending) return;
-    _pending = true;
-    FutureOr<void>? outcome;
-    try {
-      outcome = copy();
-    } on Object catch (error, stack) {
-      developer.log(
-        'onCopy failed',
-        name: 'cloudy_xui.CloudyCopyChip',
-        error: error,
-        stackTrace: stack,
-      );
-      _settle(failed: true);
-      return;
-    }
-    if (outcome is Future) {
-      unawaited(
-        outcome.then<void>(
-          (_) => _settle(failed: false),
-          onError: (Object error, StackTrace stack) {
-            developer.log(
-              'onCopy failed',
-              name: 'cloudy_xui.CloudyCopyChip',
-              error: error,
-              stackTrace: stack,
-            );
-            _settle(failed: true);
-          },
-        ),
-      );
-    } else {
-      _settle(failed: false);
-    }
+  void _handleBeat() {
+    if (mounted) setState(() {});
   }
 
-  // The outcome stands for the hold, then the copy glyph fades back in.
-  void _settle({required bool failed}) {
-    if (!mounted) return;
-    _pending = false;
-    _hold?.cancel();
-    _hold = Timer(const Duration(milliseconds: 1200), () {
-      if (!mounted) return;
-      setState(() => _beat = _Beat.returning);
-    });
-    setState(() => _beat = failed ? _Beat.failed : _Beat.copied);
-  }
+  void _copy() => _beat.copy(widget.onCopy);
 
   @override
   Widget build(BuildContext context) {
@@ -151,9 +108,9 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
         focusNode: _focus,
         // No jelly press: the web's press block names `.btn` and `.tab-box`.
         squash: false,
-        semanticLabel: switch (_beat) {
-          _Beat.copied => 'Copied',
-          _Beat.failed => "Couldn't copy",
+        semanticLabel: switch (_beat.state) {
+          CloudyCopyBeatState.copied => 'Copied',
+          CloudyCopyBeatState.failed => "Couldn't copy",
           _ => widget.copyLabel,
         },
         semanticValue: widget.value,
@@ -251,9 +208,9 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
     // `.copy-chip-btn`'s rest --text-3, the neutral hover's --text on
     // --surface-2, `.copy-chip.is-copied`'s --success, and
     // `.copy-chip.is-failed`'s --danger.
-    final color = switch (_beat) {
-      _Beat.copied => p.success,
-      _Beat.failed => p.danger,
+    final color = switch (_beat.state) {
+      CloudyCopyBeatState.copied => p.success,
+      CloudyCopyBeatState.failed => p.danger,
       _ => emphasized ? p.text : p.text3,
     };
     final fill = emphasized ? p.surface2 : p.surface2.withValues(alpha: 0);
@@ -284,53 +241,12 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
         curve: CloudyMotion.standard,
         builder: (context, tint, _) => IconTheme(
           data: IconThemeData(color: tint ?? color, size: 14),
-          child: _glyph(context),
+          child: CloudyCopyGlyph(state: _beat.state),
         ),
       ),
     );
   }
-
-  // The check or the failed glyph pops in on `.code-copy`'s check-pop (scale
-  // 0.6 and opacity 0 up to rest; on Android the scale on the fast spring),
-  // and the copy glyph fades back in when the hold ends. Reduced motion drops
-  // both, as the web's `animation: none` does.
-  Widget _glyph(BuildContext context) {
-    final reduce = cloudyReduceMotion(context);
-    if (_beat == _Beat.rest) return const CloudyIcon(CloudyIcons.copy);
-    final pop = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.near,
-      CloudyMotion.easeOut,
-    );
-    final glyph = switch (_beat) {
-      _Beat.copied => CloudyIcons.check,
-      _Beat.failed => CloudyIcons.error,
-      _ => null,
-    };
-    final icon = glyph == null
-        ? const CloudyIcon(CloudyIcons.copy)
-        : TweenAnimationBuilderPreserved<double>(
-            tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
-            duration: reduce ? Duration.zero : pop.duration,
-            curve: reduce ? Curves.linear : pop.move,
-            builder: (context, t, child) =>
-                Transform.scale(scale: 0.6 + 0.4 * t, child: child),
-            child: CloudyIcon(glyph),
-          );
-    return TweenAnimationBuilderPreserved<double>(
-      key: ValueKey(_beat),
-      tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
-      duration: reduce ? Duration.zero : CloudyMotion.near,
-      curve: reduce ? Curves.linear : CloudyMotion.easeOut,
-      builder: (context, t, child) => Opacity(opacity: t, child: child),
-      child: icon,
-    );
-  }
 }
-
-/// The chip's glyph and label: its rest look, the hold's check or failed
-/// glyph, or the copy glyph fading back in.
-enum _Beat { rest, copied, failed, returning }
 
 /// One dot-ended piece of the chip's value, laid out whole: its minimum
 /// intrinsic width is its full width, so the chip's own minimum holds the
