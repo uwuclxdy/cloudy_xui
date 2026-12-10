@@ -3,7 +3,8 @@
 // the well, 1px line-soft border, --r-1, the --space-2 start padding and gap,
 // and a bare 24px copy button stretched to the chip's height at its end. The
 // whole chip is one press target: a tap anywhere on it copies through onCopy,
-// and the glyph swaps to its check for the code block's 1200ms hold.
+// and the glyph swaps to its check, or to its error glyph in danger when the
+// write fails, for the code block's 1200ms hold.
 //
 // The value wraps only between its dot-ended segments (`.copy-chip-fill`'s
 // wrap at a dot): each segment, its dot included, is one piece that never
@@ -11,6 +12,7 @@
 // inside itself, keeping every character. The pieces lay out left to right
 // whatever the ambient direction, so an address reads in its own order.
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
@@ -25,7 +27,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// One widget for the copy chip: a machine value (a host, a commit, a token)
 /// with its copy button, the whole chip one press target. [onCopy] is the
-/// consumer's clipboard write; the chip owns only the check swap.
+/// consumer's clipboard write; the chip shows its outcome, the check or the
+/// failed glyph, for the code block's 1200ms beat.
 ///
 /// ```dart
 /// CloudyCopyChip(value: 'box.example.ts.net:8443', onCopy: copyHost)
@@ -43,12 +46,28 @@ class CloudyCopyChip extends StatefulWidget {
   /// The value the chip shows and a screen reader reads as the chip's value.
   final String value;
 
-  /// The clipboard write, run once per press; the chip shows the check after
-  /// it runs. Null disables the chip.
-  final VoidCallback? onCopy;
+  /// The clipboard write, run once per press.
+  ///
+  /// The chip awaits a returned future and shows the outcome for the code
+  /// block's 1200ms beat: the check and `Copied` when the write returns or
+  /// completes normally, the error glyph and `Couldn't copy` when it throws or
+  /// completes with an error. That error goes to the developer log, never to
+  /// `FlutterError.onError`; a write that catches its own error reads as
+  /// copied. A press while a write is pending runs nothing. Null disables the
+  /// chip.
+  ///
+  /// ```dart
+  /// CloudyCopyChip(
+  ///   value: 'box.example.ts.net:8443',
+  ///   onCopy: () => Clipboard.setData(
+  ///     const ClipboardData(text: 'box.example.ts.net:8443'),
+  ///   ),
+  /// )
+  /// ```
+  final FutureOr<void> Function()? onCopy;
 
   /// The chip's accessible name, `Copy` by default; it reads `Copied` for
-  /// the hold after a copy.
+  /// the hold after a successful copy and `Couldn't copy` after a failed one.
   final String copyLabel;
 
   @override
@@ -60,11 +79,8 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
   final StaticSelectionContainerDelegate _selection =
       StaticSelectionContainerDelegate();
   Timer? _hold;
-  bool _copied = false;
-
-  // The copy glyph came back from a check, so it fades in instead of
-  // standing at rest from its first frame.
-  bool _returned = false;
+  _Beat _beat = _Beat.rest;
+  bool _pending = false;
 
   @override
   void dispose() {
@@ -74,19 +90,56 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
     super.dispose();
   }
 
-  // The code block's hold (ui.js `initCodeCopy`): the check and `Copied`
-  // stand 1200ms, and a copy inside the hold restarts it.
+  // The code block's hold (ui.js `initCodeCopy`): the check or the failed
+  // glyph and its label stand 1200ms from the write's outcome, and a copy
+  // inside the hold restarts it.
   void _copy() {
-    widget.onCopy?.call();
+    final copy = widget.onCopy;
+    if (copy == null || _pending) return;
+    _pending = true;
+    FutureOr<void>? outcome;
+    try {
+      outcome = copy();
+    } on Object catch (error, stack) {
+      developer.log(
+        'onCopy failed',
+        name: 'cloudy_xui.CloudyCopyChip',
+        error: error,
+        stackTrace: stack,
+      );
+      _settle(failed: true);
+      return;
+    }
+    if (outcome is Future) {
+      unawaited(
+        outcome.then<void>(
+          (_) => _settle(failed: false),
+          onError: (Object error, StackTrace stack) {
+            developer.log(
+              'onCopy failed',
+              name: 'cloudy_xui.CloudyCopyChip',
+              error: error,
+              stackTrace: stack,
+            );
+            _settle(failed: true);
+          },
+        ),
+      );
+    } else {
+      _settle(failed: false);
+    }
+  }
+
+  // The outcome stands for the hold, then the copy glyph fades back in.
+  void _settle({required bool failed}) {
+    if (!mounted) return;
+    _pending = false;
     _hold?.cancel();
     _hold = Timer(const Duration(milliseconds: 1200), () {
       if (!mounted) return;
-      setState(() {
-        _copied = false;
-        _returned = true;
-      });
+      setState(() => _beat = _Beat.returning);
     });
-    setState(() => _copied = true);
+    setState(() => _beat = failed ? _Beat.failed : _Beat.copied);
   }
 
   @override
@@ -98,7 +151,11 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
         focusNode: _focus,
         // No jelly press: the web's press block names `.btn` and `.tab-box`.
         squash: false,
-        semanticLabel: _copied ? 'Copied' : widget.copyLabel,
+        semanticLabel: switch (_beat) {
+          _Beat.copied => 'Copied',
+          _Beat.failed => "Couldn't copy",
+          _ => widget.copyLabel,
+        },
         semanticValue: widget.value,
         builder:
             (context, {required hovered, required pressed, required focused}) =>
@@ -192,12 +249,13 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
     required bool emphasized,
   }) {
     // `.copy-chip-btn`'s rest --text-3, the neutral hover's --text on
-    // --surface-2, and `.copy-chip.is-copied`'s --success.
-    final color = _copied
-        ? p.success
-        : emphasized
-        ? p.text
-        : p.text3;
+    // --surface-2, `.copy-chip.is-copied`'s --success, and
+    // `.copy-chip.is-failed`'s --danger.
+    final color = switch (_beat) {
+      _Beat.copied => p.success,
+      _Beat.failed => p.danger,
+      _ => emphasized ? p.text : p.text3,
+    };
     final fill = emphasized ? p.surface2 : p.surface2.withValues(alpha: 0);
     return TweenAnimationBuilderPreserved<Decoration>(
       tween: DecorationTween(
@@ -232,30 +290,35 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
     );
   }
 
-  // The check pops in on `.code-copy`'s check-pop (scale 0.6 and opacity 0
-  // up to rest; on Android the scale on the fast spring), and the copy glyph
-  // fades back in when the hold ends. Reduced motion drops both, as the web's
-  // `animation: none` does.
+  // The check or the failed glyph pops in on `.code-copy`'s check-pop (scale
+  // 0.6 and opacity 0 up to rest; on Android the scale on the fast spring),
+  // and the copy glyph fades back in when the hold ends. Reduced motion drops
+  // both, as the web's `animation: none` does.
   Widget _glyph(BuildContext context) {
     final reduce = cloudyReduceMotion(context);
-    if (!_copied && !_returned) return const CloudyIcon(CloudyIcons.copy);
+    if (_beat == _Beat.rest) return const CloudyIcon(CloudyIcons.copy);
     final pop = cloudyMove(
       Theme.of(context).platform,
       CloudyMotion.near,
       CloudyMotion.easeOut,
     );
-    final icon = _copied
-        ? TweenAnimationBuilderPreserved<double>(
+    final glyph = switch (_beat) {
+      _Beat.copied => CloudyIcons.check,
+      _Beat.failed => CloudyIcons.error,
+      _ => null,
+    };
+    final icon = glyph == null
+        ? const CloudyIcon(CloudyIcons.copy)
+        : TweenAnimationBuilderPreserved<double>(
             tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
             duration: reduce ? Duration.zero : pop.duration,
             curve: reduce ? Curves.linear : pop.move,
             builder: (context, t, child) =>
                 Transform.scale(scale: 0.6 + 0.4 * t, child: child),
-            child: const CloudyIcon(CloudyIcons.check),
-          )
-        : const CloudyIcon(CloudyIcons.copy);
+            child: CloudyIcon(glyph),
+          );
     return TweenAnimationBuilderPreserved<double>(
-      key: ValueKey(_copied),
+      key: ValueKey(_beat),
       tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
       duration: reduce ? Duration.zero : CloudyMotion.near,
       curve: reduce ? Curves.linear : CloudyMotion.easeOut,
@@ -264,6 +327,10 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
     );
   }
 }
+
+/// The chip's glyph and label: its rest look, the hold's check or failed
+/// glyph, or the copy glyph fading back in.
+enum _Beat { rest, copied, failed, returning }
 
 /// One dot-ended piece of the chip's value, laid out whole: its minimum
 /// intrinsic width is its full width, so the chip's own minimum holds the

@@ -15,6 +15,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/copy_chip.dart';
 import 'helpers/hit_ring.dart';
 import 'helpers/text_lines.dart';
 
@@ -90,8 +91,6 @@ double _chipAround(double text) => 1 + 8 + text + 8 + 24 + 1;
 List<String> _segments(String value) =>
     RegExp(r'[^.]*\.|[^.]+$').allMatches(value).map((m) => m[0]!).toList();
 
-final Finder _chip = find.byType(CloudyCopyChip);
-
 /// Every line the chip draws, every character kept and read left to right,
 /// each line but the last ending directly after a dot.
 void _expectDotBreaks(
@@ -99,27 +98,11 @@ void _expectDotBreaks(
   String value, {
   required String reason,
 }) {
-  final lines = drawnLines(tester, _chip);
+  final lines = drawnLines(tester, copyChipFinder);
   expect(lines.join(), value, reason: '$reason: every character, in order');
   for (final line in lines.take(lines.length - 1)) {
     expect(line, endsWith('.'), reason: '$reason: $lines breaks after a dot');
   }
-}
-
-Finder _icon(CloudyIcons icon) => find.descendant(
-  of: _chip,
-  matching: find.byWidgetPredicate((w) => w is CloudyIcon && w.icon == icon),
-);
-
-/// [icon]'s drawn opacity: every [Opacity] above it, multiplied.
-double _opacityOver(WidgetTester tester, CloudyIcons icon) {
-  var opacity = 1.0;
-  for (final o in tester.widgetList<Opacity>(
-    find.ancestor(of: _icon(icon), matching: find.byType(Opacity)),
-  )) {
-    opacity *= o.opacity;
-  }
-  return opacity;
 }
 
 void main() {
@@ -127,7 +110,7 @@ void main() {
     await tester.pumpWidget(
       _chipApp(CloudyCopyChip(value: _host, onCopy: () {})),
     );
-    final chip = tester.getRect(_chip);
+    final chip = tester.getRect(copyChipFinder);
     const wellKey = ValueKey('cloudyCopyChipBox');
     final box = tester.widget<DecoratedBox>(find.byKey(wellKey));
     final decoration = box.decoration as BoxDecoration;
@@ -137,7 +120,9 @@ void main() {
     expect(tester.getRect(find.byKey(wellKey)), chip);
 
     final value = tester.renderObject<RenderParagraph>(
-      find.descendant(of: _chip, matching: find.byType(RichText)).first,
+      find
+          .descendant(of: copyChipFinder, matching: find.byType(RichText))
+          .first,
     );
     final style = value.text.style!;
     expect(style.fontFamily, CloudyType.monoFamily);
@@ -146,7 +131,10 @@ void main() {
     expect(style.fontWeight, CloudyType.w400);
     expect(style.color, cloudyMocha.text2);
 
-    final pieces = find.descendant(of: _chip, matching: find.byType(RichText));
+    final pieces = find.descendant(
+      of: copyChipFinder,
+      matching: find.byType(RichText),
+    );
     final textLeft = tester.getRect(pieces.first).left;
     final textRight = tester.getRect(pieces.last).right;
     expect(textLeft - chip.left, 1 + CloudySpace.s2, reason: 'start pad');
@@ -165,7 +153,10 @@ void main() {
     );
     expect(chip.height, 26, reason: 'the 24 floor and the 1px borders');
     expect(chip.width, closeTo(_chipAround(_textWidth(_host)), 0.01));
-    expect(tester.getSize(_icon(CloudyIcons.copy)), const Size.square(14));
+    expect(
+      tester.getSize(copyChipIcon(CloudyIcons.copy)),
+      const Size.square(14),
+    );
   });
 
   testWidgets('a wrapping value stretches the button with the chip', (
@@ -180,7 +171,7 @@ void main() {
         width: 200,
       ),
     );
-    final chip = tester.getRect(_chip);
+    final chip = tester.getRect(copyChipFinder);
     final button = tester.getRect(
       find.byKey(const ValueKey('cloudyCopyChipButton')),
     );
@@ -198,7 +189,7 @@ void main() {
       _chipApp(CloudyCopyChip(value: _host, onCopy: () => copies++)),
     );
     final nodes = <SemanticsNode>[];
-    final root = tester.getSemantics(_chip);
+    final root = tester.getSemantics(copyChipFinder);
     void visit(SemanticsNode node) {
       if (node.getSemanticsData().hasAction(SemanticsAction.tap)) {
         nodes.add(node);
@@ -216,12 +207,12 @@ void main() {
     expect(data.label, 'Copy');
     expect(data.value, _host);
     expect(data.flagsCollection.isButton, isTrue);
-    expect(semanticsRectInView(tester, root), tester.getRect(_chip));
+    expect(semanticsRectInView(tester, root), tester.getRect(copyChipFinder));
     // The value's text is no node of its own.
     expect(find.bySemanticsLabel(_host), findsNothing);
 
     // A tap on the value, away from the glyph, copies.
-    await tester.tapAt(drawnClusters(tester, _chip).first.rect.center);
+    await tester.tapAt(drawnClusters(tester, copyChipFinder).first.rect.center);
     await tester.pump();
     expect(copies, 1);
     await tester.pump(const Duration(seconds: 2));
@@ -231,7 +222,7 @@ void main() {
         CloudyCopyChip(value: _host, onCopy: () {}, copyLabel: 'Copy host'),
       ),
     );
-    expect(tester.getSemantics(_chip).label, 'Copy host');
+    expect(tester.getSemantics(copyChipFinder).label, 'Copy host');
     handle.dispose();
   });
 
@@ -259,7 +250,7 @@ void main() {
         tester,
         platform: platform,
         build: () => CloudyCopyChip(value: 'nas.lan', onCopy: () => copies++),
-        box: _chip,
+        box: copyChipFinder,
         // The ring's app has no page under the chip: the token style alone.
         size: Size(
           _chipAround(
@@ -285,43 +276,43 @@ void main() {
     await tester.pumpWidget(
       _chipApp(CloudyCopyChip(value: _host, onCopy: () => copies++)),
     );
-    expect(_icon(CloudyIcons.copy), findsOneWidget);
-    await tester.tap(_chip);
+    expect(copyChipIcon(CloudyIcons.copy), findsOneWidget);
+    await tester.tap(copyChipFinder);
     await tester.pump();
     expect(copies, 1);
-    expect(_icon(CloudyIcons.check), findsOneWidget);
-    expect(_icon(CloudyIcons.copy), findsNothing);
-    expect(tester.getSemantics(_chip).label, 'Copied');
+    expect(copyChipIcon(CloudyIcons.check), findsOneWidget);
+    expect(copyChipIcon(CloudyIcons.copy), findsNothing);
+    expect(tester.getSemantics(copyChipFinder).label, 'Copied');
 
     // The check pops in: on its first frame it is neither whole nor opaque.
-    expect(_opacityOver(tester, CloudyIcons.check), lessThan(1));
+    expect(copyChipOpacity(tester, CloudyIcons.check), lessThan(1));
     var elapsed = CloudyMotion.near ~/ 2;
     await tester.pump(elapsed);
-    final mid = _opacityOver(tester, CloudyIcons.check);
+    final mid = copyChipOpacity(tester, CloudyIcons.check);
     expect(mid, greaterThan(0));
     expect(mid, lessThan(1));
 
     // The glyph turns the success colour.
     await tester.pump(const Duration(milliseconds: 400));
     elapsed += const Duration(milliseconds: 400);
-    expect(_opacityOver(tester, CloudyIcons.check), 1);
+    expect(copyChipOpacity(tester, CloudyIcons.check), 1);
     expect(
-      IconTheme.of(tester.element(_icon(CloudyIcons.check))).color,
+      IconTheme.of(tester.element(copyChipIcon(CloudyIcons.check))).color,
       cloudyMocha.success,
     );
 
     // 1200ms after the copy the copy glyph comes back, fading in.
     const hold = Duration(milliseconds: 1200);
     await tester.pump(hold - elapsed - const Duration(milliseconds: 1));
-    expect(_icon(CloudyIcons.check), findsOneWidget);
+    expect(copyChipIcon(CloudyIcons.check), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2));
     await tester.pump(const Duration(milliseconds: 16));
-    expect(_icon(CloudyIcons.copy), findsOneWidget);
-    expect(_opacityOver(tester, CloudyIcons.copy), greaterThan(0));
-    expect(_opacityOver(tester, CloudyIcons.copy), lessThan(1));
+    expect(copyChipIcon(CloudyIcons.copy), findsOneWidget);
+    expect(copyChipOpacity(tester, CloudyIcons.copy), greaterThan(0));
+    expect(copyChipOpacity(tester, CloudyIcons.copy), lessThan(1));
     await tester.pumpAndSettle();
-    expect(_opacityOver(tester, CloudyIcons.copy), 1);
-    expect(tester.getSemantics(_chip).label, 'Copy');
+    expect(copyChipOpacity(tester, CloudyIcons.copy), 1);
+    expect(tester.getSemantics(copyChipFinder).label, 'Copy');
     handle.dispose();
   });
 
@@ -336,21 +327,21 @@ void main() {
     await tester.pumpWidget(
       _chipApp(CloudyCopyChip(value: _host, onCopy: () => copies++)),
     );
-    await tester.tap(_chip);
+    await tester.tap(copyChipFinder);
     await tester.pump();
     expect(copies, 1);
     // No fade or pop: the check stands whole on its first frame (the web's
     // `animation: none`).
-    expect(_icon(CloudyIcons.check), findsOneWidget);
-    expect(_opacityOver(tester, CloudyIcons.check), 1);
-    expect(tester.getSemantics(_chip).label, 'Copied');
+    expect(copyChipIcon(CloudyIcons.check), findsOneWidget);
+    expect(copyChipOpacity(tester, CloudyIcons.check), 1);
+    expect(tester.getSemantics(copyChipFinder).label, 'Copied');
     // The hold is the same 1200ms, and the returning glyph fades in whole.
     await tester.pump(const Duration(milliseconds: 1199));
-    expect(_icon(CloudyIcons.check), findsOneWidget);
+    expect(copyChipIcon(CloudyIcons.check), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2));
-    expect(_icon(CloudyIcons.copy), findsOneWidget);
-    expect(_opacityOver(tester, CloudyIcons.copy), 1);
-    expect(tester.getSemantics(_chip).label, 'Copy');
+    expect(copyChipIcon(CloudyIcons.copy), findsOneWidget);
+    expect(copyChipOpacity(tester, CloudyIcons.copy), 1);
+    expect(tester.getSemantics(copyChipFinder).label, 'Copy');
     handle.dispose();
   });
 
@@ -358,7 +349,7 @@ void main() {
     await tester.pumpWidget(
       _chipApp(CloudyCopyChip(value: _host, onCopy: () {})),
     );
-    await tester.tap(_chip);
+    await tester.tap(copyChipFinder);
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpWidget(const SizedBox());
   });
@@ -370,8 +361,8 @@ void main() {
     await tester.pumpWidget(
       _chipApp(CloudyCopyChip(value: value, onCopy: () {}), width: 200),
     );
-    expect(tester.getSize(_chip).width, lessThanOrEqualTo(200));
-    expect(drawnLines(tester, _chip), [
+    expect(tester.getSize(copyChipFinder).width, lessThanOrEqualTo(200));
+    expect(drawnLines(tester, copyChipFinder), [
       'aaaaaaaaaaaaaaaa.',
       'tail1234abcd.ts.',
       'net:8443',
@@ -385,7 +376,7 @@ void main() {
         width: 200,
       ),
     );
-    expect(drawnLines(tester, _chip), ['nas.lan:8443']);
+    expect(drawnLines(tester, copyChipFinder), ['nas.lan:8443']);
   });
 
   const ideograph = '\u{4F8B}';
@@ -426,7 +417,7 @@ void main() {
             expect(tester.takeException(), isNull);
             _expectDotBreaks(tester, value, reason: '$value $scale');
             if (segments.length > 1) {
-              expect(drawnLines(tester, _chip).length, greaterThan(1));
+              expect(drawnLines(tester, copyChipFinder).length, greaterThan(1));
             }
           },
         );
@@ -448,7 +439,7 @@ void main() {
       expect(tester.takeException(), isNull);
       _expectDotBreaks(tester, value, reason: '$value at ${scale}x');
       expect(
-        drawnLines(tester, _chip).length,
+        drawnLines(tester, copyChipFinder).length,
         greaterThan(1),
         reason: '$value at ${scale}x wraps',
       );
@@ -469,7 +460,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(
-      drawnLines(tester, _chip).join(),
+      drawnLines(tester, copyChipFinder).join(),
       value,
       reason: 'every character kept under maxLines 1',
     );
@@ -503,7 +494,7 @@ void main() {
       );
       expect(tester.takeException(), isNull, reason: name);
       expect(
-        drawnLines(tester, _chip).join(),
+        drawnLines(tester, copyChipFinder).join(),
         value,
         reason: '$name keeps every character',
       );
@@ -546,7 +537,7 @@ void main() {
       _chipApp(CloudyCopyChip(value: 'box.example.', onCopy: () {})),
     );
     expect(tester.takeException(), isNull);
-    expect(drawnLines(tester, _chip), ['box.example.']);
+    expect(drawnLines(tester, copyChipFinder), ['box.example.']);
   });
 
   testWidgets('no grapheme cluster splits, at a dot or inside a segment', (
@@ -571,7 +562,7 @@ void main() {
       expect(tester.takeException(), isNull);
       // drawnClusters fails on a cluster whose boxes sit on two lines; a
       // cluster cut between two pieces reads back as two clusters.
-      final clusters = drawnClusters(tester, _chip);
+      final clusters = drawnClusters(tester, copyChipFinder);
       expect(
         clusters.map((c) => c.text).toList(),
         value.characters.toList(),
@@ -594,8 +585,8 @@ void main() {
             direction: direction,
           ),
         );
-        expect(drawnLines(tester, _chip), [value]);
-        expect(tester.getSemantics(_chip).value, value);
+        expect(drawnLines(tester, copyChipFinder), [value]);
+        expect(tester.getSemantics(copyChipFinder).value, value);
       }
       handle.dispose();
     });
@@ -633,7 +624,7 @@ void main() {
           final width = _textWidth(piece, scale);
           if (width > widest) widest = width;
         }
-        final chip = tester.renderObject<RenderBox>(_chip);
+        final chip = tester.renderObject<RenderBox>(copyChipFinder);
         expect(
           chip.getMinIntrinsicWidth(double.infinity),
           closeTo(_chipAround(widest), 0.01),

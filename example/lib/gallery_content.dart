@@ -59,9 +59,8 @@ class _ContentPageState extends State<ContentPage> {
   bool _notice = true;
   bool _canaryUp = false;
 
-  void _copy(String text) {
-    Clipboard.setData(ClipboardData(text: text));
-  }
+  Future<void> _copy(String text) =>
+      Clipboard.setData(ClipboardData(text: text));
 
   void _toast(String title) => CloudyToast.show(
     context,
