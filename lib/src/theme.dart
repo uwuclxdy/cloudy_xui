@@ -146,6 +146,18 @@ class _PageBackScrubBuilder extends PageTransitionsBuilder {
   );
 }
 
+/// The start of the last back gesture a page's drag claimed. The binding
+/// builds one event per gesture and hands that same object to every observer
+/// (Flutter 3.47 `widgets/binding.dart`, `_handleStartBackGesture`), so
+/// another claimer of a gesture learns whether a page's drag holds it too by
+/// identity, at any point of the gesture and in any observer order.
+PredictiveBackEvent? _claimedStart;
+
+/// Whether a page's predictive back drag claimed the gesture that began with
+/// [start], and so pops the page at its commit. Internal.
+bool cloudyPageDragClaimed(PredictiveBackEvent start) =>
+    identical(_claimedStart, start);
+
 /// Claims the OS back gesture for [route] where material_ui's detector would,
 /// moves and cancels the route through its own `handle*BackGesture`, commits
 /// by popping it, and draws [FadeForwardsPageTransitionsBuilder] on
@@ -228,6 +240,9 @@ class _PageBackScrubState extends State<_PageBackScrub>
         cancelling,
       ?_held,
     ];
+    // Removing the observer drops it from the gesture's claimers, so the
+    // gesture it held no longer counts as a page drag's.
+    if (_held != null) _claimedStart = null;
     _cancelling = null;
     _held = null;
     if (unreleased.isNotEmpty) {
@@ -288,6 +303,7 @@ class _PageBackScrubState extends State<_PageBackScrub>
     }
     final route = widget.route;
     _held = route.navigator;
+    _claimedStart = backEvent;
     // Claimed before the value moves, so the first move reads as the pop.
     _PopPose.claim(widget.animation);
     route.handleStartBackGesture(progress: 1 - backEvent.progress);

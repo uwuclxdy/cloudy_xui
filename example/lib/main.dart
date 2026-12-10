@@ -78,6 +78,8 @@ Widget launchApp(Map<String, String> config) {
     return BarsApp(
       dark: config['BAR_THEME'] != 'light',
       plate: plate == null || plate == 'none' ? null : plate,
+      drawer: config['BAR_DRAWER'] == '1',
+      edgeProbe: config['BAR_EDGE_PROBE'] == '1',
     );
   }
   return checkWanted(config) ? const CheckApp() : const GalleryApp();

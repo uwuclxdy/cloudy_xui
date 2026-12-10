@@ -7,8 +7,10 @@
 // app container: the iOS app's Dart side reads no environment `simctl launch`
 // hands it. It picks the theme (BAR_THEME dark | light), the plate scrolled
 // under both bars (BAR_PLATE stripes | white | black, or none for the page
-// at rest), and on macOS the window size (BAR_WIN_W, BAR_WIN_H) and a capture
-// of the app's own window to BAR_SHOT, after which it quits.
+// at rest), a drawer on this first route (BAR_DRAWER=1), on Android a probe
+// sending the plugin a malformed edge strip (BAR_EDGE_PROBE=1), and on macOS
+// the window size (BAR_WIN_W, BAR_WIN_H) and a capture of the app's own
+// window to BAR_SHOT, after which it quits.
 import 'dart:async';
 import 'dart:io';
 
@@ -47,13 +49,26 @@ const double barPlateHeight = 1200;
 /// The bars' app.
 class BarsApp extends StatelessWidget {
   /// Constructs the app.
-  const BarsApp({super.key, this.dark = true, this.plate});
+  const BarsApp({
+    super.key,
+    this.dark = true,
+    this.plate,
+    this.drawer = false,
+    this.edgeProbe = false,
+  });
 
   /// Whether the app runs dark.
   final bool dark;
 
   /// The plate scrolled under both bars; null leaves the page at rest.
   final String? plate;
+
+  /// Whether the screen, the app's first route, holds a drawer (BAR_DRAWER).
+  final bool drawer;
+
+  /// Whether the launch sends the plugin a malformed edge strip and logs
+  /// the error it answers (BAR_EDGE_PROBE, Android only).
+  final bool edgeProbe;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +78,7 @@ class BarsApp extends StatelessWidget {
       theme: buildCloudyTheme(
         brightness: dark ? Brightness.dark : Brightness.light,
       ),
-      home: BarsScreen(plate: plate),
+      home: BarsScreen(plate: plate, drawer: drawer, edgeProbe: edgeProbe),
     );
   }
 }
@@ -71,10 +86,21 @@ class BarsApp extends StatelessWidget {
 /// The bars' screen.
 class BarsScreen extends StatefulWidget {
   /// Constructs the screen.
-  const BarsScreen({super.key, this.plate});
+  const BarsScreen({
+    super.key,
+    this.plate,
+    this.drawer = false,
+    this.edgeProbe = false,
+  });
 
   /// The plate scrolled under both bars; null leaves the page at rest.
   final String? plate;
+
+  /// Whether the screen holds a drawer.
+  final bool drawer;
+
+  /// Whether the launch sends the plugin a malformed edge strip.
+  final bool edgeProbe;
 
   @override
   State<BarsScreen> createState() => _BarsScreenState();
@@ -91,6 +117,28 @@ class _BarsScreenState extends State<BarsScreen> {
     super.initState();
     debugPrint('XUI bars plate=${widget.plate}');
     if (Platform.isMacOS) unawaited(_macShot());
+    if (widget.edgeProbe && Platform.isAndroid) unawaited(_edgeProbe());
+  }
+
+  /// Sends the plugin a strip with a missing side and an empty message,
+  /// logging what each answers.
+  Future<void> _edgeProbe() async {
+    const channel = MethodChannel('cloudy_xui');
+    for (final arguments in <Object?>[
+      {
+        'rects': [
+          [0.0, 10.0, 20.0],
+        ],
+      },
+      null,
+    ]) {
+      try {
+        await channel.invokeMethod<Object?>('setGestureExclusion', arguments);
+        debugPrint('XUI edge probe $arguments: accepted');
+      } on PlatformException catch (error) {
+        debugPrint('XUI edge probe $arguments: ${error.code} ${error.message}');
+      }
+    }
   }
 
   /// Sizes the window, lets the glass settle, captures it, quits.
@@ -117,6 +165,15 @@ class _BarsScreenState extends State<BarsScreen> {
   @override
   Widget build(BuildContext context) {
     return CloudyScaffold(
+      drawer: widget.drawer
+          ? const SizedBox(
+              width: 280,
+              child: ColoredBox(
+                color: Color(0xFF2B2D3A),
+                child: Center(child: Text('Drawer')),
+              ),
+            )
+          : null,
       topBar: CloudyTopBar(
         title: 'Library',
         subtitle: 'Synced just now',

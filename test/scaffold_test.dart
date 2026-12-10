@@ -229,16 +229,22 @@ void main() {
       (scaffold.floatingActionButton! as SizedBox).key,
       const ValueKey('fab'),
     );
-    expect((scaffold.endDrawer! as SizedBox).key, const ValueKey('endDrawer'));
     expect((scaffold.bottomSheet! as SizedBox).key, const ValueKey('sheet'));
-    // The start drawer reaches Material inside the scaffold's own close
-    // watch, which Material mounts with the app's drawer on each open.
+    // Each drawer reaches Material inside the scaffold's own watch, which
+    // Material mounts with the app's drawer on each open.
     expect(scaffold.drawer, isNotNull);
     expect(find.byKey(const ValueKey('drawer')), findsNothing);
     tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('drawer')), findsOneWidget);
     tester.state<ScaffoldState>(find.byType(Scaffold)).closeDrawer();
+    await tester.pumpAndSettle();
+    expect(scaffold.endDrawer, isNotNull);
+    expect(find.byKey(const ValueKey('endDrawer')), findsNothing);
+    tester.state<ScaffoldState>(find.byType(Scaffold)).openEndDrawer();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('endDrawer')), findsOneWidget);
+    tester.state<ScaffoldState>(find.byType(Scaffold)).closeEndDrawer();
     await tester.pumpAndSettle();
     // A tap on the bar lands on the bar, never on the body under it.
     final bar = tester.getRect(find.byType(CloudyTopBar));

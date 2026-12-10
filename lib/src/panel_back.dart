@@ -41,6 +41,20 @@ final class CloudyPanelBack {
 
   final VoidCallback _close;
 
+  // The claims held now, so a page's drawer strip can leave the back to the
+  // panel instead of reading its route's local history, which Material's
+  // drawer also writes while its edge drag moves.
+  static final Set<CloudyPanelBack> _claims = {};
+
+  /// Whether an open panel holds the back on [route] now: a page's edge strip
+  /// under it leaves the swipe to the panel. Internal.
+  static bool claimsBackOn(ModalRoute<Object?> route) {
+    for (final panel in _claims) {
+      if (panel._held?.route == route) return true;
+    }
+    return false;
+  }
+
   // The open panel's context, while it wants the claim.
   BuildContext? _panel;
   // Set while the claim lets go for one event.
@@ -196,6 +210,11 @@ final class CloudyPanelBack {
       _held = (entry: entry, route: target);
       target.addLocalHistoryEntry(entry);
     }
+    if (_held == null) {
+      _claims.remove(this);
+    } else {
+      _claims.add(this);
+    }
     // A letting-go event keeps the engine's handoff as it was: the claim is
     // back before the frame, or the route's pop re-sends it anyway.
     if (_waiting) return;
@@ -217,6 +236,7 @@ final class CloudyPanelBack {
     // A claim the panel took off removes its own entry with nothing to run.
     if (_held == null || context == null) return;
     _held = null;
+    _claims.remove(this);
     // A back removes the entry inside the navigator's pop, which is locked
     // and reads the route as leaving until it returns: the release (and the
     // engine's handoff it re-sends), the close and the app's answer run

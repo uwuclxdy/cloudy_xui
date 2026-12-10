@@ -10,8 +10,11 @@
 // system bars stay clear over the page, their icons against the theme.
 // With a drawer the top bar's start holds the menu button that opens it, and
 // focus moves as the web drawer moves it: into the drawer on a keyboard
-// open, back to the menu once it closes from inside.
+// open, back to the menu once it closes from inside. On Android the
+// drawer's edge keeps a strip from the system back gesture, which glows
+// while a back swipe runs from that edge (edge_strip.dart).
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/edge_strip.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
@@ -83,6 +86,21 @@ class CloudyScaffold extends StatefulWidget {
   /// a route; focus a control outside the drawer took stays there. With no
   /// [topBar] no button is drawn and Material's own ways open it:
   /// `Scaffold.of(context).openDrawer()`, and the edge swipe on a phone.
+  ///
+  /// On Android with gesture navigation, the drawer's edge (left, or right
+  /// under right-to-left text) keeps a 200dp strip from the system back
+  /// gesture, as wide as Material's edge drag and centred on the lower half
+  /// of the body between the bars: a swipe starting there opens the drawer,
+  /// and the rest of that edge still goes back. The strip holds while the
+  /// page is current at every navigator level, on screen, with neither
+  /// drawer on screen and no drawn panel ahead of it taking the back first.
+  /// While a back swipe runs from that edge, the strip glows in the accent
+  /// colour, fading in with the swipe and out when it ends, even when the
+  /// same touch dragged the start drawer part way first; a swipe that starts
+  /// with the drawer open or opening, an end drawer on screen, or a route or
+  /// an open drawn panel over the page shows no glow. On the app's first
+  /// route, where back has nothing to pop, Android sends the app no back
+  /// swipe, so no glow shows there; the strip still holds.
   final Widget? drawer;
 
   /// The name a screen reader reads for the menu button [drawer] puts at
@@ -107,6 +125,15 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
   late final CloudyGlassSupport _support;
   final GlobalKey<ScaffoldState> _scaffold = GlobalKey();
   final FocusNode _menuFocus = FocusNode(debugLabel: 'CloudyScaffold menu');
+
+  // Whether each drawer's content is on screen: Material's edge drag is gone
+  // for that span, so the edge strip lets go of the edge.
+  final ValueNotifier<bool> _drawerOnScreen = ValueNotifier(false);
+  final ValueNotifier<bool> _endDrawerOnScreen = ValueNotifier(false);
+
+  // Whether the start drawer is open or opening past Material's threshold:
+  // the strip leaves such a drawer's swipe its own, instead of glowing.
+  final ValueNotifier<bool> _drawerOpen = ValueNotifier(false);
 
   // A keyboard open: focus moves into the drawer once its content shows.
   bool _focusIntoDrawer = false;
@@ -156,6 +183,9 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
     _support.removeListener(_rebuild);
     _extents.dispose();
     _menuFocus.dispose();
+    _drawerOnScreen.dispose();
+    _endDrawerOnScreen.dispose();
+    _drawerOpen.dispose();
     FocusManager.instance.removeListener(_recordPrimary);
     super.dispose();
   }
@@ -184,6 +214,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
   void _drawerOpened() {
     _recording = false;
     _preOpenKnown = true;
+    _drawerOnScreen.value = true;
   }
 
   /// The drawer's content is on screen, [context] inside it.
@@ -208,6 +239,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
   /// reaches and a drag's halfway crossing does not. [held] is whether
   /// focus was the drawer's to hand back up to then.
   void _drawerClosed({required bool held}) {
+    _drawerOnScreen.value = false;
     _focusIntoDrawer = false;
     _recording = true;
     _lastPrimary = FocusManager.instance.primaryFocus;
@@ -278,6 +310,8 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
           builder: (context) {
             final native = cloudyNativeApple();
             final inset = MediaQuery.paddingOf(context);
+            // The start drawer's edge: the right one under right-to-left.
+            final end = Directionality.of(context) == TextDirection.rtl;
             // How far each bar reaches into the screen, the OS inset included:
             // Apple's bars as they report it, the package's from its own sizes.
             final top = topBar == null
@@ -292,6 +326,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                 : inset.bottom + cloudyTabBarHeight(context) + cloudyTabBarGap;
             return Scaffold(
               key: _scaffold,
+              onDrawerChanged: (isOpened) => _drawerOpen.value = isOpened,
               backgroundColor: widget.backgroundColor,
               // Material places the button over the OS inset; the floating tab
               // bar sits there too, so the button rides above it.
@@ -310,7 +345,13 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                       onClosed: _drawerClosed,
                       child: drawer,
                     ),
-              endDrawer: widget.endDrawer,
+              endDrawer: widget.endDrawer == null
+                  ? null
+                  : _DrawerPresence(
+                      onChanged: (onScreen) =>
+                          _endDrawerOnScreen.value = onScreen,
+                      child: widget.endDrawer!,
+                    ),
               bottomSheet: widget.bottomSheet,
               // The page is a new surface on its own ground: its content is
               // off any card the page sits in.
@@ -367,6 +408,21 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
                             child: widget.body,
                           ),
                         ),
+                        if (drawer != null)
+                          Positioned.fill(
+                            key: const ValueKey('cloudyScaffoldEdgeStrip'),
+                            child: CloudyEdgeStrip(
+                              top: target,
+                              bottom: bottom,
+                              width: cloudyEdgeStripWidth(
+                                end ? inset.right : inset.left,
+                              ),
+                              end: end,
+                              drawerShown: _drawerOnScreen,
+                              endDrawerShown: _endDrawerOnScreen,
+                              drawerOpen: _drawerOpen,
+                            ),
+                          ),
                         if (topBar != null)
                           Positioned(
                             key: const ValueKey('cloudyScaffoldTopBar'),
@@ -473,6 +529,41 @@ class _DrawerHostState extends State<_DrawerHost> {
   void dispose() {
     FocusManager.instance.removeListener(_record);
     widget.onClosed(held: _held);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Reports whether Material has the drawer's content on screen, for a drawer
+/// whose host does no other work: mounted from the open's first frame until
+/// its controller is dismissed, however the drawer was opened or closed.
+class _DrawerPresence extends StatefulWidget {
+  /// Constructs the presence host.
+  // ignore: unnecessary_type_name_in_constructor
+  const _DrawerPresence({required this.onChanged, required this.child});
+
+  /// Runs with true when the content mounts and false when it leaves.
+  final ValueChanged<bool> onChanged;
+
+  /// The drawer the app handed the scaffold.
+  final Widget child;
+
+  @override
+  State<_DrawerPresence> createState() => _DrawerPresenceState();
+}
+
+class _DrawerPresenceState extends State<_DrawerPresence> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onChanged(true);
+  }
+
+  @override
+  void dispose() {
+    widget.onChanged(false);
     super.dispose();
   }
 
