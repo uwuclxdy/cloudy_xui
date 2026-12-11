@@ -4,18 +4,18 @@ A design language for Flutter, one identity on every platform: on iOS 26+ Apple'
 
 - Only the chrome material, the native controls on iOS 26+, the motion curves and the haptics change per platform.
 - An app learns whether glass is drawn from `CloudyGlassSupport.instance`, a `ValueListenable<bool>`: `value` is glass now, `available` whether the device can. Off iOS both always read false; on iOS both read false until the probe answers and `value` can settle a moment later, so listen rather than read once at launch.
-- No license yet: all rights reserved.
+- Licensed under [Apache-2.0](LICENSE). The bundled fonts keep the SIL Open Font License, and two icons keep Lucide's ISC licence: see [third_party/NOTICES](third_party/NOTICES).
 
 ## Quickstart
 
-The package is not on pub.dev, so an app takes it as a git dependency pinned to a commit: `url` is the repo (its absolute path on disk while it has no remote), `ref` the sha, and `pubspec.lock` records the resolved sha. It needs Flutter 3.47 or newer (Dart 3.13).
+The package is not on pub.dev, so an app takes it as a git dependency pinned to a commit: `ref` is the sha, and `pubspec.lock` records the resolved one. It needs Flutter 3.47 or newer (Dart 3.13).
 
 Add to the app's `dependencies:`:
 
 ```yaml
   cloudy_xui:
     git:
-      url: /absolute/path/to/cloudy_xui
+      url: https://github.com/uwuclxdy/cloudy_xui
       ref: <sha>
   material_ui: ^1.5.0
 ```
