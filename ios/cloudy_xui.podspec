@@ -5,12 +5,14 @@
 Pod::Spec.new do |s|
   s.name             = 'cloudy_xui'
   s.version          = '0.0.1'
-  s.summary          = 'A new Flutter plugin project.'
+  s.summary          = 'The iOS side of cloudy_xui: native controls and Liquid Glass.'
   s.description      = <<-DESC
-A new Flutter plugin project.
+The iOS plugin of the cloudy_xui Flutter package: UIKit controls, bars and
+Liquid Glass surfaces hosted as platform views.
                        DESC
-  s.homepage         = 'http://example.com'
-  s.author           = { 'Your Company' => 'email@example.com' }
+  s.homepage         = 'https://github.com/uwuclxdy/cloudy_xui'
+  s.license          = { :type => 'Apache-2.0', :file => '../LICENSE' }
+  s.author           = 'uwuclxdy'
   s.source           = { :path => '.' }
   s.source_files = 'cloudy_xui/Sources/cloudy_xui/**/*'
   s.dependency 'Flutter'

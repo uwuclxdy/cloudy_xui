@@ -1,9 +1,9 @@
 // The top bar's give-way probes: fixture bars, the controls a bar draws read
 // back off the tree, each control's natural width measured on its own, and
-// the give-way order as the spec states it (cloudy's pick 2026-11-25): a
-// labelled action shows only its icon, then trailing actions fold into one
-// overflow menu, the last ones first, then the title cuts. Every width here
-// is measured off a laid-out widget, never taken from the bar's own code.
+// the give-way order: a labelled action shows only its icon, then trailing
+// actions fold into one overflow menu, the last ones first, then the title
+// cuts. Every width here is measured off a laid-out widget, never taken from
+// the bar's own code.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -269,9 +269,9 @@ typedef FitConfig = ({bool backLabelled, int shown, bool ctaShown});
 bool fitFolds(FitShape shape, FitConfig c) =>
     c.shown < shape.actions.length || (shape.cta != null && !c.ctaShown);
 
-/// The give-way's states in cloudy's order, from nothing given way to all of
-/// it: the back's label, then each action from the last, then the CTA. A step
-/// that frees no room is left out: the bar keeps its direct control.
+/// The give-way's states in order, from nothing given way to all of it: the
+/// back's label, then each action from the last, then the CTA. A step that
+/// frees no room is left out: the bar keeps its direct control.
 List<FitConfig> giveWayOrder(
   FitShape shape, {
   required bool backDrawn,

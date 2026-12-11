@@ -1,5 +1,5 @@
 // The `.sona` slot, both brightnesses, both text scales, on the page and card
-// grounds. Renders the striped placeholder (the brand art is cloudy's, never
+// grounds. Renders the striped placeholder (the brand art is the app's, never
 // drawn here).
 //
 // ignore_for_file: discarded_futures

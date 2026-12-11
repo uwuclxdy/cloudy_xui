@@ -1,6 +1,5 @@
-// CloudySelect's review round 1 (2026-10-15): each case reproduced a defect
-// on the first build. A pointer open or pick focuses the select as the web's
-// click does; the panel keeps the side it opened on; the picked value reaches
+// CloudySelect: a pointer open or pick focuses the select as the web's click
+// does; the panel keeps the side it opened on; the picked value reaches
 // a screen reader beside the field label on both paths; Apple's button keeps
 // its own width in a setting row; a pick racing a reorder of the options is
 // dropped.

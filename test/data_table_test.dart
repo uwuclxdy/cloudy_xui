@@ -1,10 +1,10 @@
-// CloudyDataTable pins, each against the installed web skill
+// CloudyDataTable pins, each against the installed web kit
 // (components.css "---- Table ----" and "---- Table patterns ----", ui.js
 // `initTables`, components.md §Tables / §Table patterns):
 //  - the sort cycle: the same column steps none, ascending, descending, none;
 //    a new column starts ascending
 //  - the heights Chrome 157 lays out at 1280 (measured 2026-11-10 on the
-//    installed skill's components.css): each cell pads 10 above and below its
+//    web kit's components.css): each cell pads 10 above and below its
 //    content, so a header row is 31.5 plain (the 11px caps line), 34.5 with a
 //    sortable column (the 14px sort glyph), 36.5 with the select column (the
 //    16px box), 64.5 coarse wherever a control floors at 44; a body row
@@ -308,9 +308,8 @@ void main() {
     });
   });
 
-  // Chrome's paint of `thead tr` and `tr.row-selected` (x3d-data probe
-  // `colours.py`); light mixes the out-of-gamut accent (red -39.6 of 255)
-  // before the clip.
+  // Chrome's paint of `thead tr` and `tr.row-selected`; light mixes the
+  // out-of-gamut accent (red -39.6 of 255) before the clip.
   for (final (brightness, p, webHead, webSelected) in [
     (Brightness.dark, cloudyMocha, 0xFF171923, 0xFF232F3F),
     (Brightness.light, cloudyLatte, 0xFFE8E9EF, 0xFFDAEEF7),

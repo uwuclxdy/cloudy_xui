@@ -1,24 +1,22 @@
 import Flutter
 import UIKit
 
-// The iOS 26+ controls (cloudy's ruling, 2026-10-13): Apple's own UISwitch,
-// UISlider, UIButton, UISegmentedControl, pop-up menu button (the select),
-// UIProgressView and medium UIActivityIndicatorView (the spinner), one per
-// platform view, in Apple's colours, shape and motion, the sapphire Dart
-// sends where cloudy picked it (the switch's on-track, the filled button's
-// glass, the spinner, 2026-10-18) and where Apple shows its tint (the
-// slider's filled track, the progress view's fill), the danger Dart sends on
-// an invalid select's title and chevrons, Onest on the titles. Dart sends the
-// control as data at creation and in each `update`, and asks a select to
-// open its menu (`primaryAction`); native reports each user change
-// (`changed`) or press (`pressed`) and the control's own size (`size`),
-// which Dart lays the view out at.
+// The iOS 26+ controls: Apple's own UISwitch, UISlider, UIButton,
+// UISegmentedControl, pop-up menu button (the select), UIProgressView and
+// medium UIActivityIndicatorView (the spinner), one per platform view, in
+// Apple's colours, shape and motion, the sapphire Dart sends where the design
+// puts it (the switch's on-track, the filled button's glass, the spinner) and
+// where Apple shows its tint (the slider's filled track, the progress view's
+// fill), the danger Dart sends on an invalid select's title and chevrons, Onest
+// on the titles. Dart sends the control as data at creation and in each
+// `update`, and asks a select to open its menu (`primaryAction`); native
+// reports each user change (`changed`) or press (`pressed`) and the control's
+// own size (`size`), which Dart lays the view out at.
 
 /// A button as Dart sends it: its tier, Apple's size, and its content.
 struct ButtonSpec: Equatable {
-  /// The four tiers, each its own glass (cloudy's ruling, 2026-10-13, "4
-  /// distinct"), and Apple's plain button, a notice strip's action: tinted
-  /// text, no background and no glass.
+  /// The four tiers, each its own glass, and Apple's plain button, a notice
+  /// strip's action: tinted text, no background and no glass.
   enum Style: String {
     case fill, primary, secondary, danger, plain
   }
@@ -380,15 +378,14 @@ func segmentedMetrics() -> [String: Any] {
   ]
 }
 
-/// Dresses `button` as Apple's pop-up menu button on glass (cloudy's pick,
-/// 2026-10-18) showing `spec`: its title the picked option's in Onest at the
-/// web select's 14 / 400 (grown with the user's text size), set on every
-/// call, Apple's chevrons beside it, both in Apple's label colour, or in
-/// `danger` when Dart sends one (an invalid select), and the options as a
-/// single-selection menu with the picked row checked and the disabled ones
-/// greyed. A pick calls `pick` with the option's index. The menu is rebuilt
-/// only when the options or the pick it shows change, so an update of
-/// anything else leaves an open menu up.
+/// Dresses `button` as Apple's pop-up menu button on glass showing `spec`:
+/// its title the picked option's in Onest at the web select's 14 / 400 (grown
+/// with the user's text size), set on every call, Apple's chevrons beside it,
+/// both in Apple's label colour, or in `danger` when Dart sends one (an invalid
+/// select), and the options as a single-selection menu with the picked row
+/// checked and the disabled ones greyed. A pick calls `pick` with the option's
+/// index. The menu is rebuilt only when the options or the pick it shows
+/// change, so an update of anything else leaves an open menu up.
 @available(iOS 26.0, *)
 func configureSelect(
   _ button: SelectButton, _ spec: SelectSpec, danger: UIColor?, pick: @escaping (Int) -> Void
@@ -801,8 +798,7 @@ final class ControlHost: NSObject, FlutterPlatformView {
       setTitles(segmented, titles)
       if segmented.selectedSegmentIndex != selected { segmented.selectedSegmentIndex = selected }
     case (.progress(let value), let bar as UIProgressView):
-      // The fill takes the tint; the track stays Apple's (cloudy's pick,
-      // 2026-10-18).
+      // The fill takes the tint; the track stays Apple's.
       bar.progressTintColor = spec.tint
       if bar.progress != Float(value) { bar.setProgress(Float(value), animated: animated) }
     case (.spinner, let spinner as UIActivityIndicatorView):

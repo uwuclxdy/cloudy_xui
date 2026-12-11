@@ -1,7 +1,7 @@
 // CloudyTag pins: the pill (components.css "---- Tag / Pill ----" `.tag`:
 // 500 11px/1, 3px 8px padding, a 1px border, pill corners, a 5px gap), the
 // 6px `.tag-dot` in the tag's own text colour, each variant's text, fill and
-// edge against the colours Chrome paints for the web skill's reference sheet,
+// edge against the colours Chrome paints for the web kit's reference sheet,
 // and the chip form (`.filter-chip` + its `.close`: a 16px pill remove with an
 // 8px glyph and a 4px end padding; on a touch platform the same chip is the
 // remove target, reached through the platform's touch floor around it).
@@ -27,8 +27,8 @@ final Finder _dot = find.byKey(const ValueKey('cloudyTagDot'));
 final Finder _close = find.byKey(const ValueKey('cloudyTagClose'));
 
 /// The colours Chrome paints for `.tag.tag-<variant>` on the installed web
-/// skill's reference sheet (computed style through a 1x1 canvas, 2026-10-08,
-/// x3d-data lane probe `colours.py`), as 0xAARRGGBB: text, fill.
+/// kit's reference sheet (computed style through a 1x1 canvas, 2026-10-08),
+/// as 0xAARRGGBB: text, fill.
 const _webDark = <CloudyTagVariant, (int, int)>{
   CloudyTagVariant.standard: (0xFFA0A3B8, 0xFF363847),
   CloudyTagVariant.accent: (0xFF77CFFF, 0x296ABBEC),

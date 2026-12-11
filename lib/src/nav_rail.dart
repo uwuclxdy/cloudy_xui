@@ -151,7 +151,7 @@ class CloudyNavGroup {
 ///
 /// ```dart
 /// CloudyNavRail(
-///   brand: CloudyNavBrand(name: 'cloudy-ui', onPressed: goHome),
+///   brand: CloudyNavBrand(name: 'Acme', onPressed: goHome),
 ///   groups: const [
 ///     CloudyNavGroup(
 ///       label: 'Foundation',

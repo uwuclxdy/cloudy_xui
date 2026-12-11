@@ -1,12 +1,11 @@
 // Every iOS 26+ native control is reached by VoiceOver through a Flutter
-// node of its own (cloudy's pick "F2 every kind", 2026-10-18): inside a
-// scrolling list the engine's accessibility hit test skips a label-less
-// platform-view node and returns the nearest focusable ancestor (the list's
-// scroll view, or a list child a Text merged its label into), so UIKit's own
-// element is never reached there. Each control's node sits on the control's
-// own rect and carries its label, value, state and actions, which drive the
-// native control as a touch on it would; UIKit's element is hidden so
-// VoiceOver stops once per control.
+// node of its own: inside a scrolling list the engine's accessibility hit test
+// skips a label-less platform-view node and returns the nearest focusable
+// ancestor (the list's scroll view, or a list child a Text merged its label
+// into), so UIKit's own element is never reached there. Each control's node
+// sits on the control's own rect and carries its label, value, state and
+// actions, which drive the native control as a touch on it would; UIKit's
+// element is hidden so VoiceOver stops once per control.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

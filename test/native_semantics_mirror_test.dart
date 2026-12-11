@@ -4,8 +4,7 @@
 // the percent UIKit's hidden element reads on the iOS 27.0 simulator (lldb
 // on standalone controls), scaled in float32 and rounded half to even; the
 // segments' button trait with the picked one selected. The bar is no live
-// region (cloudy's 2026-10-19 round: neither the drawn bar nor Apple's
-// announces itself).
+// region: neither the drawn bar nor Apple's announces itself.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';

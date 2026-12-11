@@ -1,7 +1,7 @@
-// The iOS 26+ pager (cloudy's pick 2026-10-14, "all native"): prev, next and
-// every page are Apple's buttons; prev and next at Apple's medium size, the
-// current page the fill tier and selected for VoiceOver, the rest primary.
-// Everywhere else the pager stays the package's own.
+// The iOS 26+ pager: prev, next and every page are Apple's buttons; prev and
+// next at Apple's medium size, the current page the fill tier and selected for
+// VoiceOver, the rest primary. Everywhere else the pager stays the package's
+// own.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';

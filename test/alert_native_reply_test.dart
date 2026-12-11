@@ -1,8 +1,8 @@
-// showCloudyAlert's review round 1 (2026-10-15): a null reply from Apple's
-// alert resolves null with no error; a probe reset while the call waits still
-// decides on the live answer; an empty action list or a second cancel fails
-// in every build mode, as native refuses both; Apple's alert takes the light
-// theme's deeper sapphire in both themes.
+// showCloudyAlert: a null reply from Apple's alert resolves null with no
+// error; a probe reset while the call waits still decides on the live answer;
+// an empty action list or a second cancel fails in every build mode, as
+// native refuses both; Apple's alert takes the light theme's deeper sapphire
+// in both themes.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -143,7 +143,7 @@ void main() {
 
   // Apple's iOS 27 alert paints the tint as the preferred action's fill under
   // its own white title: the light theme's deeper sapphire in both themes,
-  // the native fill button's rule (cloudy, 2026-10-17).
+  // the native fill button's rule.
   for (final brightness in Brightness.values) {
     testWidgets("Apple's alert tints the light theme's deeper sapphire "
         '(${brightness.name})', (tester) async {

@@ -2,10 +2,10 @@
 // under a merging ancestor (`CloudyField`, an app's `MergeSemantics`): a
 // merged node that also carries the platform view's id is built by the iOS
 // engine as the platform view's container, which hands VoiceOver the hidden
-// UIKit control instead of the merged label and actions. And the native
-// progress bar's node follows cloudy's picks (2026-10-19): UIKit's 24pt
-// touch target around the 4pt bar, the percent alone when unlabelled, and no
-// announcement on appearing, as neither the drawn bar nor Apple's makes one.
+// UIKit control instead of the merged label and actions. The native
+// progress bar's own node is pinned beside it: UIKit's 24pt touch target around
+// the 4pt bar, the percent alone when unlabelled, and no announcement on
+// appearing, as neither the drawn bar nor Apple's makes one.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';

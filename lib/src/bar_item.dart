@@ -1,8 +1,7 @@
-// CloudyBarItem: one item of the top bar (cloudy's ruling, docs/decisions.md
-// 2026-10-11, "Data items"): the bars take data, not widgets, so iOS 26+ can
-// hand them to Apple's own UIKit bars and every other platform builds the
-// package's controls from the same data. Also the glyph images the native
-// bars take: each sprite glyph rendered once to a template PNG.
+// CloudyBarItem: one item of the top bar: the bars take data, not widgets, so
+// iOS 26+ can hand them to Apple's own UIKit bars and every other platform
+// builds the package's controls from the same data. Also the glyph images the
+// native bars take: each sprite glyph rendered once to a template PNG.
 import 'dart:async';
 import 'dart:ui' as ui;
 

@@ -1,6 +1,6 @@
-// showCloudyAlert's review round 2 (2026-10-15): an alert taller than its
-// cap scrolls, so Cancel stays reachable on a landscape phone at a large text
-// size; right-to-left mirrors the row and keeps the stack's cancel last.
+// showCloudyAlert: an alert taller than its cap scrolls, so Cancel stays
+// reachable on a landscape phone at a large text size; right-to-left mirrors
+// the row and keeps the stack's cancel last.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

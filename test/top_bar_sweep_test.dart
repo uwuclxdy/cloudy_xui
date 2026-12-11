@@ -1,11 +1,10 @@
 // The top bar never overflows and never lays a control over another, at
-// every width and text scale the clauth-app gaps named: 320, 360 and 393 dp
-// wide, text at 1.0, 1.3, 1.5, 2.0, 2.25, 2.5 and 3.0, on Android (coarse,
-// no back), macOS and Windows (fine, `< Back` drawn), both directions, over
-// fifteen bar shapes: 1890 cases. Each case checks what the bar draws on its
-// first frame against the give-way order cloudy picked (2026-11-25): a
-// labelled action shows only its icon, then the trailing actions fold into
-// one overflow menu, the last ones first, the CTA after every action, and
+// every width and text scale: 320, 360 and 393 dp wide, text at 1.0, 1.3, 1.5,
+// 2.0, 2.25, 2.5 and 3.0, on Android (coarse, no back), macOS and Windows
+// (fine, `< Back` drawn), both directions, over fifteen bar shapes: 1890 cases.
+// Each case checks what the bar draws on its first frame against the give-way
+// order: a labelled action shows only its icon, then the trailing actions fold
+// into one overflow menu, the last ones first, the CTA after every action, and
 // only then does the title cut, each step taken only while the rest still
 // does not fit. Every width the order is judged by is measured off a control
 // laid out on its own (`helpers/top_bar_fit.dart`).

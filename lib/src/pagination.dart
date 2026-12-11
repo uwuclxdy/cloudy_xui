@@ -6,7 +6,7 @@
 // and next disable at the ends and never hide, so the strip never reflows.
 // One line when both fit, the count on the start edge and the strip on the
 // end; otherwise the count wraps above and the strip scrolls inside itself,
-// under the scroll-edge fade. The app owns the page (her ruling, option A).
+// under the scroll-edge fade. The app owns the page.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/button.dart';
@@ -85,11 +85,10 @@ class CloudyPagination extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final count = pageCount;
-    // On iOS 26+ every button in the strip is Apple's (cloudy's pick,
-    // 2026-10-14, "all native"): prev and next at its `.medium`, the current
-    // page the fill tier and selected for VoiceOver, the rest primary.
-    // `.pagination-pages` wears the scroll-edge fade; the count stays outside
-    // the mask.
+    // On iOS 26+ every button in the strip is Apple's: prev and next at its
+    // `.medium`, the current page the fill tier and selected for VoiceOver, the
+    // rest primary. `.pagination-pages` wears the scroll-edge fade; the count
+    // stays outside the mask.
     final strip = CloudyNativeSwitchover(
       builder: (context, {required native}) => CloudyScrollFade(
         axis: Axis.horizontal,

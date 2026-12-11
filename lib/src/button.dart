@@ -1,13 +1,12 @@
-// CloudyButton: the button family, one widget plus a variant enum (cloudy's
-// ruling, docs/decisions.md 2026-10-07). Ports the web .btn family
-// (components.css, "---- Buttons ----"): primary is outlined, fill is the one
-// filled CTA, secondary and danger are outlined, and a label-less form is the
-// .btn-icon (36 wide at the size's height; 44 x 44 coarse). Every colour,
-// radius, height and duration comes from the token table; a color-mix the web
-// writes is computed by CloudyMix, never a raw hex. On iOS 26+ the button is
-// Apple's UIButton (native_control.dart), each tier its own glass (cloudy's
-// ruling, 2026-10-13, "4 distinct"), at Apple's own size with no tap floor
-// (her ruling, 2026-10-14, "Apple's size, no floor").
+// CloudyButton: the button family, one widget plus a variant enum. Ports the
+// web .btn family (components.css, "---- Buttons ----"): primary is outlined,
+// fill is the one filled CTA, secondary and danger are outlined, and a
+// label-less form is the .btn-icon (36 wide at the size's height; 44 x 44
+// coarse). Every colour, radius, height and duration comes from the token
+// table; a color-mix the web writes is computed by CloudyMix, never a raw hex.
+// On iOS 26+ the button is Apple's UIButton (native_control.dart), each tier
+// its own glass, at Apple's own size, with no 44 floor: UIKit draws and
+// hit-tests that box.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/bar_item.dart';
@@ -890,9 +889,8 @@ class _AppleButtonState extends State<_AppleButton> {
       // A strip's action wears the drawn ghost's label: the light theme's
       // accent reads under 4.5:1 on the light strip tints (4.19 on danger,
       // measured 2026-11-22). The fill takes the light theme's deeper
-      // sapphire in both themes (cloudy's ruling, 2026-10-14): Apple's white
-      // title on the dark theme's accent measured 2.06:1 on the iOS 27.0
-      // simulator.
+      // sapphire in both themes: Apple's white title on the dark theme's accent
+      // measured 2.06:1 on the iOS 27.0 simulator.
       tint: plain
           ? _ghostColors(
               CloudyTokens.of(context).palette,

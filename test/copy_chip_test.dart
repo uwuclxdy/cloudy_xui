@@ -592,7 +592,7 @@ void main() {
     });
   }
 
-  // Check 26: a piece answers its own width as its minimum intrinsic width,
+  // A piece answers its own width as its minimum intrinsic width,
   // so a host with a break opportunity inside a piece (an ideograph, a space)
   // floors a table at its fixed cost plus its widest dot-ended piece, never at
   // the longest run the piece could break at.

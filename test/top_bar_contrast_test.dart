@@ -23,13 +23,12 @@ void main() {
     });
   }
 
-  // The title on the 1a fade (cloudy's pick "1a as shot", 2026-10-11): the
-  // fade is the page colour solid through the OS inset, clear at the bar's
-  // bottom edge, so at the title's row (the bar's middle) it is the page
-  // colour at 0.5. Over matching content the title holds; over the opposite
-  // plate it falls under the floor, the tradeoff she accepted: 2.32:1 dark
-  // over white, 3.10:1 light over black here (the iOS 27 simulator's painted
-  // pixels read 2.38:1 and 2.98:1).
+  // The title on the page-colour fade: the fade is the page colour solid
+  // through the OS inset, clear at the bar's bottom edge, so at the title's row
+  // (the bar's middle) it is the page colour at 0.5. Over matching content the
+  // title holds; over the opposite plate it falls under the floor, the accepted
+  // tradeoff: 2.32:1 dark over white, 3.10:1 light over black here (the iOS 27
+  // simulator's painted pixels read 2.38:1 and 2.98:1).
   test(
     'the title on the fade: the accepted exception over opposite content',
     () {

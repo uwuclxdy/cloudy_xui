@@ -1,10 +1,9 @@
-// The iOS 26+ native progress bar and spinner (cloudy's picks, 2026-10-18):
-// on iOS with Liquid Glass, CloudyProgress is Apple's UIProgressView with the
-// theme's accent fill on Apple's own track, and the standalone CloudySpinner
-// is Apple's medium UIActivityIndicatorView tinted the accent; both ride a
-// `cloudy_xui/control` platform view, sized as UIKit measured them at launch.
-// Everywhere else, and for the busy button's ring, they stay the package's
-// own.
+// The iOS 26+ native progress bar and spinner: on iOS with Liquid Glass,
+// CloudyProgress is Apple's UIProgressView with the theme's accent fill on
+// Apple's own track, and the standalone CloudySpinner is Apple's medium
+// UIActivityIndicatorView tinted the accent; both ride a `cloudy_xui/control`
+// platform view, sized as UIKit measured them at launch. Everywhere else, and
+// for the busy button's ring, they stay the package's own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,8 +15,8 @@ const _control = 'cloudy_xui/control';
 
 /// The probe's reply on an iOS 27 simulator that measured both kinds at
 /// launch: UIActivityIndicatorView's `.medium` intrinsic size, and
-/// UIProgressView's height with no intrinsic width (N7 look round, iPhone 18
-/// Pro).
+/// UIProgressView's height with no intrinsic width (measured on an iPhone 18
+/// Pro simulator).
 const Map<String, Object?> _measured = {
   'available': true,
   'reduceTransparency': false,
@@ -220,9 +219,8 @@ void main() {
       expect(native.bar(_control), containsPair('tint', host.toARGB32()));
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    // Her pick 2026-10-18: Apple's spinner dims its lead spoke to 2.94:1 on
-    // the light page between frames at the accent, so light takes the
-    // palette's deeper sapphire.
+    // Apple's spinner dims its lead spoke to 2.94:1 on the light page between
+    // frames at the accent, so light takes the palette's deeper sapphire.
     testWidgets(
       'a switch to light reaches the live view with the deeper sapphire, '
       'never a new view',

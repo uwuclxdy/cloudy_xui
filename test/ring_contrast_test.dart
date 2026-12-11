@@ -4,8 +4,8 @@
 // the pulsing arc lands on the 3:1 floor over the track: 0.50 dark and 0.84
 // light in components.css, measured 3.03 and 3.02 there.
 //
-// Expected ratios are `node ~/repos/claude-design/tools/contrast.mjs "<fg>"
-// "<bg>"` over the palette's painted hexes (tokens_test.dart pins them).
+// Expected ratios are the web kit's `tools/contrast.mjs "<fg>" "<bg>"` over
+// the palette's painted hexes (tokens_test.dart pins them).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/meter.dart' show cloudyQuietShare;
 import 'package:cloudy_xui/src/ring.dart' show cloudyRingColors;

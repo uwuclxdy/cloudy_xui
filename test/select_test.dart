@@ -1,8 +1,8 @@
-// CloudySelect (cloudy's rulings 2026-10-15): one whole select taking typed
-// options. On iOS with Liquid Glass it is Apple's menu button, a `select` kind
-// in a `cloudy_xui/control` platform view fed the options as data; everywhere
-// else it is the package's trigger over the ported web `.select-menu` panel.
-// The value is always one of the options; `onChanged: null` disables it.
+// CloudySelect: one whole select taking typed options. On iOS with Liquid Glass
+// it is Apple's menu button, a `select` kind in a `cloudy_xui/control` platform
+// view fed the options as data; everywhere else it is the package's trigger
+// over the ported web `.select-menu` panel. The value is always one of the
+// options; `onChanged: null` disables it.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

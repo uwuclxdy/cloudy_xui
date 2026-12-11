@@ -1,9 +1,8 @@
-// showCloudyAlert's final review (2026-10-18): a hardware PageDown on a drawn
-// alert whose message outgrows the height cap scrolls the message and reports
-// nothing, as on CloudyModal, on Android and on iOS without Liquid Glass; an
-// empty message is no message on both paths ("with no message the alert shows
-// the title, one hairline and the actions"); an empty title fails in every
-// build mode (cloudy, 2026-10-18).
+// showCloudyAlert: a hardware PageDown on a drawn alert whose message
+// outgrows the height cap scrolls the message and reports nothing, as on
+// CloudyModal, on Android and on iOS without Liquid Glass; an empty message
+// is no message on both paths ("with no message the alert shows the title,
+// one hairline and the actions"); an empty title fails in every build mode.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

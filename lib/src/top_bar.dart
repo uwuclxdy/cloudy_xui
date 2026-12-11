@@ -1,24 +1,23 @@
-// CloudyTopBar: the top bar (cloudy's rulings, docs/decisions.md 2026-10-11:
-// the bar takes data, and on iOS 26+ it is Apple's own UIKit bar). Its height
-// off iOS follows the window as the web's bars do: `.mobile-topbar` at 768px
-// and under (`--topbar-h` 52, 16px padding), `.navbar` over it (`--navbar-h`
-// 56, `--space-8` padding), read through the web's inclusive
-// `max-width: 768px` the way the callout and the setting row read it. At
-// large text it grows to hold its title's and subtitle's lines.
+// CloudyTopBar: the top bar (the bar takes data, and on iOS 26+ it is
+// Apple's own UIKit bar). Its height off iOS follows the window as the web's
+// bars do: `.mobile-topbar` at 768px and under (`--topbar-h` 52, 16px padding),
+// `.navbar` over it (`--navbar-h` 56, `--space-8` padding), read through the
+// web's inclusive `max-width: 768px` the way the callout and the setting row
+// read it. At large text it grows to hold its title's and subtitle's lines.
 //
 // When its controls do not fit its own width, the drawn bar gives way in
-// cloudy's order (2026-11-25), each step only while the rest still does not
-// fit: a labelled control shows only its icon (the desktop `< Back`), then
-// the trailing actions fold into one overflow menu, the last ones first and
-// the CTA after every action, and only then does the title cut to `…`, the
-// subtitle before it. A step a live resize changes lands in that frame: no
-// cell's width animates, and the content the step takes off the bar fades out
-// where it stood while the content it brings on fades in (2026-11-26).
+// this order, each step only while the rest still does not fit: a labelled
+// control shows only its icon (the desktop `< Back`), then the trailing actions
+// fold into one overflow menu, the last ones first and the CTA after every
+// action, and only then does the title cut to `…`, the subtitle before it. A
+// step a live resize changes lands in that frame: no cell's width animates, and
+// the content the step takes off the bar fades out where it stood while the
+// content it brings on fades in.
 //
 // On iOS with Liquid Glass (26+) it is a UINavigationBar in a platform view
 // (native_bar.dart): Apple's glass and adaptive item colours, Onest, the
-// sprite glyphs and the sapphire CTA, over the 1a fade. Everywhere else the
-// package draws it in the row of cloudy's reference shots: the start holding
+// sprite glyphs and the sapphire CTA, over the page-colour fade. Everywhere
+// else the package draws it like the reference shots: the start holding
 // a scaffold's drawer menu and `< Back` after it, the title (and the subtitle
 // under it) centred on the bar, the actions and the CTA trailing, on the
 // web's slab: surface-1 under a line-soft bottom hairline, the title in

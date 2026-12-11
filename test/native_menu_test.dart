@@ -1,4 +1,4 @@
-// CloudyMenu as Apple's UIMenu on iOS 26+ (N5a): opening it asks the plugin's
+// CloudyMenu as Apple's UIMenu on iOS 26+: opening it asks the plugin's
 // channel to present Apple's menu from the anchor's rect with the rows as
 // data, and the call's reply is the pick (`{index, version}`: the row's index
 // in the rows native showed, version 0 at the present and one more per

@@ -72,7 +72,7 @@ const List<CloudyNavGroup> cloudyNavOverflowFixture = [
 Widget cloudyNavRailHeadSample({
   bool collapsed = false,
   bool chevron = true,
-  String name = 'cloudy-ui',
+  String name = 'Acme',
   List<CloudyNavGroup> groups = cloudyNavBadgeFixture,
   double height = 300,
 }) {

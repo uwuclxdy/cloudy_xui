@@ -1,4 +1,4 @@
-// Apple's menu while the app's rows change under it (N5a): native replies the
+// Apple's menu while the app's rows change under it: native replies the
 // pick as `{index, version}`, the version the rows had when the user tapped
 // (0 at the present, one more per `updateMenu`); a pick from any version but
 // the last one sent runs nothing and closes the menu without an error, since

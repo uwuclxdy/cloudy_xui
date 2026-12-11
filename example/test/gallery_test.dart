@@ -85,12 +85,11 @@ const _rigs = ['check', 'bars', 'overlays', 'panels', 'controls', 'alert'];
 final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
 final RegExp _space = RegExp(r'\s');
 
-/// clauth-app's pairing code rule (`app/lib/features/pairing/domain/
-/// pair_code.dart`) run over the runes of one character: `-` and whitespace
-/// runes skipped, any other non-ASCII rune refused, case folded, `O` as
-/// `0`, `I` and `L` as `1`, anything else outside Crockford's base32
+/// The pairing code rule run over the runes of one character: `-` and
+/// whitespace runes skipped, any other non-ASCII rune refused, case folded,
+/// `O` as `0`, `I` and `L` as `1`, anything else outside Crockford's base32
 /// refused; the mapped runes join.
-String? _clauthChar(String char) {
+String? _pairingChar(String char) {
   final code = StringBuffer();
   for (final rune in char.runes) {
     final raw = String.fromCharCode(rune);
@@ -489,8 +488,8 @@ void main() {
     expect(_code(tester, editable), '');
   });
 
-  testWidgets("the pairing sample's per-character rule matches clauth-app's "
-      'over every code point', (tester) async {
+  testWidgets("the pairing sample's per-character rule matches the pairing "
+      'rule over every code point', (tester) async {
     await _pairField(tester);
     final rule = tester
         .widget<CloudyCodeField>(find.byType(CloudyCodeField))
@@ -499,18 +498,18 @@ void main() {
     for (var cp = 0; cp <= 0x10ffff; cp++) {
       final char = String.fromCharCode(cp);
       final sample = rule(char);
-      final clauth = _clauthChar(char);
-      if (sample != clauth) {
+      final expected = _pairingChar(char);
+      if (sample != expected) {
         divergences.add(
           'U+${cp.toRadixString(16).toUpperCase().padLeft(4, '0')}: '
-          'sample ${sample ?? 'null'}, clauth ${clauth ?? 'null'}',
+          'sample ${sample ?? 'null'}, expected ${expected ?? 'null'}',
         );
       }
     }
     expect(divergences, isEmpty);
   });
 
-  testWidgets("the pairing sample's rule runs clauth-app's loop over a "
+  testWidgets("the pairing sample's rule runs the pairing loop over a "
       "cluster's runes", (tester) async {
     await _pairField(tester);
     final rule = tester
@@ -526,7 +525,7 @@ void main() {
     ];
     for (final (cluster, mapped, name) in cases) {
       expect(rule(cluster), mapped, reason: 'sample, $name');
-      expect(_clauthChar(cluster), mapped, reason: 'clauth, $name');
+      expect(_pairingChar(cluster), mapped, reason: 'expected, $name');
     }
   });
 

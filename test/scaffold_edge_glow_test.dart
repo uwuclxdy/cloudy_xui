@@ -260,7 +260,7 @@ Future<void> _fadesOut(
 }
 
 void main() {
-  group('the glow (check 5a)', () {
+  group('the glow', () {
     testWidgets('fades in with the drag and out on the commit, in the '
         'accent colour', (tester) async {
       _window(tester);
@@ -348,9 +348,7 @@ void main() {
       expect(await _edgeAlpha(tester), _near(_alpha(1)));
     });
 
-    testWidgets('under RTL the glow lights the right edge (check 4)', (
-      tester,
-    ) async {
+    testWidgets('under RTL the glow lights the right edge', (tester) async {
       _window(tester);
       await _open(tester, _page(), direction: TextDirection.rtl);
       await _gesture(tester, 'startBackGesture', edge: 1);
@@ -435,9 +433,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a drawer page on iOS paints nothing (check 6)', (
-      tester,
-    ) async {
+    testWidgets('a drawer page on iOS paints nothing', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       _window(tester);
@@ -451,7 +447,7 @@ void main() {
   });
 
   testWidgets("with motion on, the page's own back drag plays as on a "
-      'page without a drawer while the glow shows (check 5b)', (tester) async {
+      'page without a drawer while the glow shows', (tester) async {
     Future<List<Rect>> run({required bool drawer}) async {
       _window(tester);
       await _open(tester, _page(drawer: drawer));
@@ -479,7 +475,7 @@ void main() {
   });
 
   testWidgets('the drawer edge drag the swipe starts with covers nothing: '
-      'the glow paints (check 14)', (tester) async {
+      'the glow paints', (tester) async {
     _window(tester);
     final pops = await _open(tester, _page());
     // A finger on the drawer's edge moves Material's edge drag first, which
@@ -501,7 +497,7 @@ void main() {
   });
 
   testWidgets("an open menu the swipe's own touch closes covers nothing: "
-      'the glow paints (check 13)', (tester) async {
+      'the glow paints', (tester) async {
     _window(tester);
     final asked = <bool>[];
     final pops = await _open(tester, _page(child: _Menu(asked)));
@@ -527,7 +523,7 @@ void main() {
     expect(_topName(tester), 'A');
   });
 
-  group('an end drawer keeps the edge (check 17)', () {
+  group('an end drawer keeps the edge', () {
     testWidgets('an end drawer on screen paints nothing: the back dismisses '
         'it and the page stays', (tester) async {
       _window(tester);
@@ -579,7 +575,7 @@ void main() {
     });
   });
 
-  group("a slow finger's drawer drag before the back start (check 18)", () {
+  group("a slow finger's drawer drag before the back start", () {
     for (final reduce in [false, true]) {
       final mode = reduce ? 'under reduced motion' : 'with motion on';
       for (final frames in [1, 2, 4]) {
@@ -695,7 +691,7 @@ void main() {
     });
   });
 
-  group('exactly one back per committed swipe (check 11)', () {
+  group('exactly one back per committed swipe', () {
     for (final reduce in [false, true]) {
       final mode = reduce ? 'under reduced motion' : 'with motion on';
 
@@ -748,8 +744,8 @@ void main() {
         expect(find.text('Rename'), findsOneWidget);
         await _gesture(tester, 'startBackGesture', progress: 0.1);
         await _gesture(tester, 'updateBackGestureProgress', progress: 0.6);
-        // The menu holds the back, so the strip leaves the swipe to it
-        // (check 13): no glow, and the menu's close is the one back.
+        // The menu holds the back, so the strip leaves the swipe to it.
+        // No glow, and the menu's close is the one back.
         expect(_glow, findsNothing);
         expect(await _edgeAlpha(tester), 0);
         await _gesture(tester, 'commitBackGesture');
@@ -929,7 +925,7 @@ void main() {
     });
   });
 
-  group('any other swipe is left to the claimers of today (check 12)', () {
+  group('any other swipe is left to the claimers of today', () {
     testWidgets('a swipe from the other edge under reduced motion runs the '
         "binding's back, unglowing", (tester) async {
       osRemoveAnimations(tester);

@@ -76,7 +76,7 @@ class CloudyIconTile extends StatelessWidget {
   /// The tile's level.
   final CloudyIconTileVariant variant;
 
-  // The web's box: 32 is the size SKILL.md names for it and no token holds;
+  // The web's box: 32 is the size the web kit gives it, and no token holds it;
   // the tile sizes its own glyph to the `.icon` rung.
   static const double _box = 32;
 

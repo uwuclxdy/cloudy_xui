@@ -29,7 +29,7 @@ Widget _rail({required bool collapsed}) => CloudyNavRail(
   selectedIndex: 0,
   onSelected: (_) {},
   collapsed: collapsed,
-  brand: CloudyNavBrand(name: 'cloudy-ui', onPressed: () {}),
+  brand: CloudyNavBrand(name: 'Acme', onPressed: () {}),
   onCollapsedChanged: (_) {},
 );
 
@@ -62,7 +62,7 @@ void _expectReadOrder(WidgetTester tester, {required bool collapsed}) {
       .simulatedAccessibilityTraversal()
       .map((n) => n.label)
       .toList();
-  final link = labels.indexOf('cloudy-ui');
+  final link = labels.indexOf('Acme');
   final chevron = labels.indexOf(
     collapsed ? 'Expand sidebar' : 'Collapse sidebar',
   );
@@ -274,7 +274,7 @@ void main() {
         final chevron = labels.indexOf(
           collapsed ? 'Expand sidebar' : 'Collapse sidebar',
         );
-        expect(chevron, labels.indexOf('cloudy-ui') + 1, reason: '$labels');
+        expect(chevron, labels.indexOf('Acme') + 1, reason: '$labels');
         handle.dispose();
       });
     });
@@ -301,7 +301,7 @@ void main() {
 
         final open = await tabs(collapsed: false);
         expect(open, [
-          'cloudy-ui',
+          'Acme',
           'Collapse sidebar',
           'Colors',
           'Inputs',
@@ -311,7 +311,7 @@ void main() {
         ]);
         final folded = await tabs(collapsed: true);
         expect(folded, [
-          'cloudy-ui',
+          'Acme',
           'Expand sidebar',
           'Colors',
           'Inputs',
@@ -383,7 +383,7 @@ void main() {
             n.getSemanticsData().label,
         ];
         expect(labels.where(page.contains).toList(), page, reason: '$labels');
-        final link = labels.indexOf('cloudy-ui');
+        final link = labels.indexOf('Acme');
         expect(link, isNonNegative, reason: '$labels');
         expect(
           labels[link + 1],
@@ -402,7 +402,7 @@ void main() {
             groups: _groups,
             selectedIndex: 0,
             onSelected: (_) {},
-            brand: const CloudyNavBrand(name: 'cloudy-ui'),
+            brand: const CloudyNavBrand(name: 'Acme'),
             onCollapsedChanged: (_) {},
           ),
         ),
@@ -410,12 +410,15 @@ void main() {
       await tester.pumpAndSettle();
       final wordmark = tester.semantics
           .simulatedAccessibilityTraversal()
-          .firstWhere((n) => n.getSemanticsData().label == 'cloudy-ui');
-      // Measured on f0b8437: the wordmark's own text box (68.96 wide), clear
-      // of the chevron.
+          .firstWhere((n) => n.getSemanticsData().label == 'Acme');
+      // Measured: the Acme wordmark's own text box (41.5 wide), clear of the
+      // chevron.
       expect(
         semanticsRectInView(tester, wordmark),
-        rectMoreOrLessEquals(const Rect.fromLTWH(60, 24, 69, 20), epsilon: 0.1),
+        rectMoreOrLessEquals(
+          const Rect.fromLTWH(60, 24, 41.5, 20),
+          epsilon: 0.1,
+        ),
       );
       handle.dispose();
     });
@@ -437,7 +440,7 @@ void main() {
           LogicalKeyboardKey.arrowLeft,
           LogicalKeyboardKey.arrowLeft,
         ]),
-        ['Search', 'Collapse sidebar', 'cloudy-ui'],
+        ['Search', 'Collapse sidebar', 'Acme'],
       );
       handle.dispose();
     });
@@ -456,7 +459,7 @@ void main() {
           LogicalKeyboardKey.arrowUp,
           LogicalKeyboardKey.arrowUp,
         ]),
-        ['cloudy-ui', 'Colors', 'cloudy-ui', 'Expand sidebar'],
+        ['Acme', 'Colors', 'Acme', 'Expand sidebar'],
       );
       handle.dispose();
     });
@@ -499,7 +502,7 @@ class _FoldingState extends State<_Folding> {
     selectedIndex: 0,
     onSelected: (_) {},
     collapsed: collapsed,
-    brand: CloudyNavBrand(name: 'cloudy-ui', onPressed: () {}),
+    brand: CloudyNavBrand(name: 'Acme', onPressed: () {}),
     onCollapsedChanged: (v) => setState(() => collapsed = v),
   );
 }

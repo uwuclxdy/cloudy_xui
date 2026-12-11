@@ -1,18 +1,16 @@
-// CloudyTopBar pins. The data API (cloudy's ruling, 2026-10-11): an item
-// with an icon shows the icon and is named by its label, one without shows
-// its label, a null onPressed disables it. onBack draws `< Back` at the
-// bar's start on macOS, Windows and Linux only: Android and iOS draw no
-// top-bar back, Apple's bar included.
+// CloudyTopBar pins. The data API: an item with an icon shows the icon and is
+// named by its label, one without shows its label, a null onPressed disables
+// it. onBack draws `< Back` at the bar's start on macOS, Windows and Linux
+// only: Android and iOS draw no top-bar back, Apple's bar included.
 // Package-drawn (every platform but iOS 26+): the web's slab,
 // `.mobile-topbar` at 768px and under (16px padding) and `.navbar` over it
 // (32px), surface-1 with a line-soft bottom hairline, the title centred in
 // `.logo-name`, the subtitle under it in the caption (`--t-2`, `--text-3`).
 // iOS 26+ (faked): Apple's
 // UINavigationBar in a platform view, fed the bar as data, its taps and
-// extent reported back, over the 1a fade: the page
-// colour solid through the OS inset, clear at the bar's bottom edge. The
-// numbers are the web's and the OS inset's,
-// worked by hand.
+// extent reported back, over the page-colour fade: the page colour solid
+// through the OS inset, clear at the bar's bottom edge. The numbers are the
+// web's and the OS inset's, worked by hand.
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
@@ -480,9 +478,8 @@ void main() {
       expect(cta['enabled'], isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    // The CTA's label takes the web's on-accent ink, per theme (the owner's
-    // 2026-10-12 pick): dark #191A24, light #FCFEFF, from tokens.css by hand
-    // in tokens_test.dart.
+    // The CTA's label takes the web's on-accent ink, per theme: dark #191A24,
+    // light #FCFEFF, from tokens.css by hand in tokens_test.dart.
     for (final (brightness, ink) in [
       (Brightness.dark, 0xFF191A24),
       (Brightness.light, 0xFFFCFEFF),
@@ -907,7 +904,7 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
-  group('the 1a fade under the bar on glass', () {
+  group('the page-colour fade under the bar on glass', () {
     final fade = find.byKey(const ValueKey('cloudyTopBarFade'));
 
     // The page colour from the top edge, solid through the 47pt inset, clear

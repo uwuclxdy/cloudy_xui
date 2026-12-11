@@ -2,6 +2,7 @@ name: cloudy_xui
 description: "A design language for Flutter: on iOS 26+ Apple's own controls and Liquid Glass chrome, an opaque tonal surface everywhere else."
 version: 0.0.1
 publish_to: none
+repository: https://github.com/uwuclxdy/cloudy_xui
 
 environment:
   sdk: ^3.13.0

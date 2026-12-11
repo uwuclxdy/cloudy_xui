@@ -3,10 +3,10 @@
 // generator refuses what it cannot carry, and every element draws the
 // geometry Chrome draws.
 //
-// test/fixtures/icons.svg is a byte copy of the installed web sprite (the
-// generated header's sha256 pins which one), so the pin runs in CI without
-// the web skill on disk. Re-porting the sprite: run the generator over it and
-// copy it here.
+// test/fixtures/icons.svg is the installed web sprite's bytes without its
+// opening comment (the generated header's sha256 pins which one), so the pin
+// runs in CI without the web kit on disk. Re-porting the sprite: drop that
+// comment, copy it here, and run the generator over it.
 //
 // The Chrome table: headless Google Chrome 157.0.8103.78, measured
 // 2026-12-02 on the sprite at sha256 e8d2a400..., each element's
@@ -53,8 +53,8 @@ String _refusal(String svg) {
   fail('the generator converted ${jsonEncode(svg)}');
 }
 
-/// The four picked glyphs' bodies from AD10's picked-forms table, in the
-/// generator's own spelling: the drawing source, never the rendered geometry.
+/// The four picked glyphs' bodies, in the generator's own spelling: the
+/// drawing source, never the rendered geometry.
 const _pickedBodies = [
   // i-settings: knobbed sliders whose lower row ends in a short right stub.
   "_Path([_Cmd('M', [2.5, 5.5]), _Cmd('H', [3.25]), _Cmd('M', [8.75, 5.5]), "
@@ -156,7 +156,7 @@ void main() {
       sha: '0' * 64,
     );
 
-    test('draw the bodies the web skill installed', () {
+    test('draw the bodies the web kit installed', () {
       for (final line in _pickedBodies) {
         expect(out, contains(line), reason: line);
       }

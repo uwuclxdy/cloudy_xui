@@ -2,7 +2,7 @@
 // float gap above it; each item a `.tab-box` (6px 12px padding, the coarse
 // 44px floor) holding its icon over its 12/1.2 label; the selection reported
 // by index; one semantics node per item, selected, named by its label with
-// the badge; the items spread evenly across the capsule (cloudy's reference
+// the badge; the items spread evenly across the capsule (the reference
 // shots), the selection on one shared `--well` pill that slides from the old
 // item to the new one (the web's boxed-tabs ink) and fades between the two
 // rects under reduced motion; the capsule on the panel material; the glass /
@@ -1868,7 +1868,7 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
-  group("the page-colour fade under the bar (the top bar's 1a, mirrored)", () {
+  group("the page-colour fade under the bar (the top bar's, mirrored)", () {
     const tabbar = 'cloudy_xui/tabbar';
     const white = Color(0xFFFFFFFF);
     final fade = find.byKey(const ValueKey('cloudyTabBarFade'));

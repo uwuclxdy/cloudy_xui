@@ -1,4 +1,4 @@
-// CloudyPagination pins, against the installed web skill (components.css
+// CloudyPagination pins, against the installed web kit (components.css
 // "---- Pagination ----", components.md §Table patterns, ui.js
 // `initTables`): the count line (`1-5 of 12 services`, 400 12px/1.4,
 // tabular, text3), the strip of `.btn .btn-icon .btn-sm` (36 x 30 fine as
@@ -194,8 +194,8 @@ void main() {
         expect(box.color, p.accentQuiet);
         expect((box.border! as Border).top.color, p.accentLine);
         final label = _label(tester, _page(2));
-        // Chrome paints the current label 0xFF77CFFF dark, 0xFF006392 light
-        // (x3d-data probe `colours.py`); light is the 70/30 remix.
+        // Chrome paints the current label 0xFF77CFFF dark, 0xFF006392
+        // light; light is the 70/30 remix.
         final web = brightness == Brightness.dark
             ? const Color(0xFF77CFFF)
             : const Color(0xFF006392);

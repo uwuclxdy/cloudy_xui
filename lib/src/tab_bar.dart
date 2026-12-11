@@ -1,9 +1,8 @@
-// CloudyTabBar: the bottom tab bar (cloudy's API, docs/decisions.md
-// 2026-10-11): one floating capsule, the selection reported by index as
-// CloudyTabs does, drawn in the shape of Apple's iOS 26 tab bar from her
-// reference shots: the items spread evenly across the capsule, each its
-// icon over its label, a dark pill under the selected one. The web ships no
-// bottom bar, so each item's type and states are the boxed segment's
+// CloudyTabBar: the bottom tab bar: one floating capsule, the selection
+// reported by index as CloudyTabs does, drawn in the shape of Apple's iOS 26
+// tab bar from reference shots: the items spread evenly across the capsule,
+// each its icon over its label, a dark pill under the selected one. The web
+// ships no bottom bar, so each item's type and states are the boxed segment's
 // (components.css "---- Tabs (boxed segmented control) ----"): a `.tab-box`
 // (6px 12px, 500 12/1.2, `text-3` at rest, `text-2` on a surface-2 hover, the
 // press squash) in a track padded 3px with a 2px gap. The selection is one
@@ -31,12 +30,12 @@
 // The capsule wears the panel material (`--surface-1`): the shots float it
 // as a raised surface over the page, in the capsule's own tone under the
 // panel's float shadow. On iOS with Liquid Glass (26+) the bar is Apple's own
-// UITabBar instead (cloudy's ruling, 2026-10-11; native_bar.dart): Apple's
-// glass, lens and adaptive item colours, the sprite glyphs, Onest, the chip
-// in the web's colours and the selection in sapphire. Under either bar sits
-// the top bar's page-colour fade mirrored (cloudy's ruling, 2026-10-11): the
-// page colour along the bottom edge through the home indicator, clear just
-// above the capsule, so Apple's labels keep the ground their style assumes.
+// UITabBar instead (native_bar.dart): Apple's glass, lens and adaptive item
+// colours, the sprite glyphs, Onest, the chip in the web's colours and the
+// selection in sapphire. Under either bar sits the top bar's page-colour fade
+// mirrored: the page colour along the bottom edge through the home indicator,
+// clear just above the capsule, so Apple's labels keep the ground their style
+// assumes.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/bar_item.dart';

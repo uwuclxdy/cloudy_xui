@@ -1,8 +1,8 @@
-// The drawn alert's layout (cloudy's rulings 2026-10-15): actions that do not
-// fit one row stack at the alert's full width; cancel sits leftmost in a row
-// and last in a stack whatever order the app passes; no message drops the
-// body; any role may be the preferred action, which native marks and the
-// drawn path fills only for a normal action.
+// The drawn alert's layout: actions that do not fit one row stack at the
+// alert's full width; cancel sits leftmost in a row and last in a stack
+// whatever order the app passes; no message drops the body; any role may be the
+// preferred action, which native marks and the drawn path fills only for a
+// normal action.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

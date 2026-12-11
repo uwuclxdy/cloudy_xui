@@ -1,5 +1,4 @@
-// The web-transition edges the tint review found (each a probe that read the
-// defect on the tree it reviewed):
+// The web-transition edges:
 //  - a decoration rebuilt with an equal but fresh shadow list keeps its
 //    running shadow transition: it neither restarts it nor misses the
 //    reversal's shortening (the card, the input halo, the nav glow build

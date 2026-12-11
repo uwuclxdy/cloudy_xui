@@ -1,14 +1,13 @@
-// The top bar's give-way, step by step (cloudy's pick 2026-11-25): when its
-// controls do not fit, (1) a labelled action shows only its icon, its label
-// still its name and tooltip; (2) the trailing actions past the room fold
-// into one overflow menu button, in their order, the last ones first; (3)
-// only then does the title cut to `…` on one line, the subtitle before the
-// title; (4) at large text the bar grows taller to hold its lines, and the
-// page padding follows its real height. A folded action is reachable only
-// as a row of the menu; a live resize animates every step it changes. The
-// widths each case is judged by are measured off controls laid out alone
-// (`helpers/top_bar_fit.dart`); the heights are the type ladder's, worked by
-// hand.
+// The top bar's give-way, step by step: when its controls do not fit, (1) a
+// labelled action shows only its icon, its label still its name and tooltip;
+// (2) the trailing actions past the room fold into one overflow menu button, in
+// their order, the last ones first; (3) only then does the title cut to `…` on
+// one line, the subtitle before the title; (4) at large text the bar grows
+// taller to hold its lines, and the page padding follows its real height. A
+// folded action is reachable only as a row of the menu; a live resize animates
+// every step it changes. The widths each case is judged by are measured off
+// controls laid out alone (`helpers/top_bar_fit.dart`); the heights are the
+// type ladder's, worked by hand.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/top_bar.dart' show debugCloudyTopBarActionNodes;
 import 'package:flutter/rendering.dart';
@@ -293,7 +292,7 @@ List<String> frameProblems(
 }
 
 void main() {
-  group('1: a labelled action shows only its icon first', () {
+  group('a labelled action shows only its icon first', () {
     testWidgets('a desktop `< Back` with no room for its label shows its '
         'chevron, named and tipped Back, and no action folds', (tester) async {
       final shape = FitShape(
@@ -355,7 +354,7 @@ void main() {
     });
   });
 
-  group('2: then trailing actions fold into one overflow menu', () {
+  group('then trailing actions fold into one overflow menu', () {
     testWidgets('the last ones first: the first that fit stay, the rest are '
         "the menu's rows in their order, each with its label, icon and "
         'callback', (tester) async {
@@ -542,7 +541,7 @@ void main() {
     });
   });
 
-  group('3: only then the title cuts, the subtitle before it', () {
+  group('only then the title cuts, the subtitle before it', () {
     testWidgets('a title too long for the bar cuts once everything else has '
         'folded, read whole', (tester) async {
       const title = 'Workspace settings for the whole team';
@@ -590,7 +589,7 @@ void main() {
     });
   });
 
-  group('4: at large text the bar grows to hold its lines', () {
+  group('at large text the bar grows to hold its lines', () {
     for (final (scale, title, subtitle) in [
       (1.0, 'Library', 'Synced'),
       (1.3, 'Library', 'Synced'),
@@ -1186,9 +1185,9 @@ void main() {
       title: 'Deploys',
       actions: [_search, iconItem('Alerts', CloudyIcons.bell)],
     );
-    // r5's F1 and pro 1: actions folded beside a CTA, the title cut at the
-    // target; the CTA's fold clips the kept More, and the arriving More
-    // shrinks on Android's spring.
+    // Actions folded beside a CTA, the title cut at the target; the CTA's
+    // fold clips the kept More, and the arriving More shrinks on Android's
+    // spring.
     final ctaFold = FitShape(
       'jump cta fold',
       drawer: true,
@@ -1279,7 +1278,7 @@ void main() {
             scale: 2,
             cutAt: null,
           ),
-          // r5's inputs: the CTA folding beside folded actions, macOS
+          // The inputs: the CTA folding beside folded actions, macOS
           // 455 -> 261 and Android 471 -> 277, the title cut at the target.
           (
             shape: ctaFold,
@@ -1380,7 +1379,7 @@ void main() {
     });
   });
 
-  group('14: the drawn bar rides the animated height on every frame', () {
+  group('the drawn bar rides the animated height on every frame', () {
     final shape = FitShape(
       'height steps',
       drawer: true,
@@ -1584,7 +1583,7 @@ void main() {
     });
   });
 
-  group('15: a step runs whenever the action list changes', () {
+  group('a step runs whenever the action list changes', () {
     /// [shape]'s page with a list the app swaps under it, and the setter.
     Future<StateSetter> mount(
       WidgetTester tester,
@@ -1776,7 +1775,7 @@ void main() {
     }
   });
 
-  group('16: focus follows the item, never its place in the list', () {
+  group('focus follows the item, never its place in the list', () {
     Future<StateSetter> mount(
       WidgetTester tester,
       List<FitItem> Function() actions,
@@ -2215,10 +2214,10 @@ void main() {
     handle.dispose();
   });
 
-  group('7: a fold step takes its new rooms at once and cross-fades its '
+  group('a fold step takes its new rooms at once and cross-fades its '
       'content', () {
     // Actions folded beside a CTA; the title is whole at 455 and cut at 261,
-    // and the CTA folds while the More stays (r5's F1 fixture).
+    // and the CTA folds while the More stays.
     final ctaFold = FitShape(
       'cta fold',
       drawer: true,
@@ -2880,10 +2879,10 @@ void main() {
     });
   });
 
-  group('9: a ghost keeps the rect its old form stood in, in the bar '
+  group('a ghost keeps the rect its old form stood in, in the bar '
       'frame', () {
-    // r5's F1 fixture: six actions folded beside a CTA; the title is whole at
-    // 455 and cut at 261.
+    // Six actions folded beside a CTA; the title is whole at 455 and cut at
+    // 261.
     final ctaFold = FitShape(
       'cta fold',
       drawer: true,
@@ -3244,7 +3243,7 @@ void main() {
     }
   });
 
-  group('10: a ghost paints the form it left', () {
+  group('a ghost paints the form it left', () {
     // The bar's page with the OS's own text scale: no `MediaQuery` override,
     // so `platformDispatcher.scaleFontSize` reaches the bar live, as a
     // device's setting does.
@@ -3814,7 +3813,7 @@ void main() {
     }
   });
 
-  group('11: a ghost is keyed by its item, never by its place in the list', () {
+  group('a ghost is keyed by its item, never by its place in the list', () {
     final actions = [
       iconItem('Search', CloudyIcons.search),
       iconItem('Alerts', CloudyIcons.bell),
@@ -3897,7 +3896,7 @@ void main() {
     }
   });
 
-  group('13: a fold step that frees no room is skipped', () {
+  group('a fold step that frees no room is skipped', () {
     const subtitle = 'Streaming from the deploy server in eu-west';
 
     testWidgets('a lone icon action stays a direct control and the line cuts', (

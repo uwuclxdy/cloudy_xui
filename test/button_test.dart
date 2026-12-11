@@ -38,8 +38,9 @@ Widget _appPlatform(TargetPlatform platform, Widget child) {
   );
 }
 
-/// A light palette whose well is dark: the round-1 label rule proxied dark/light
-/// off `well.computeLuminance()`, so this is the fixture that catches it.
+/// A light palette whose well is dark: a dark/light rule keyed on
+/// `well.computeLuminance()` misreads it, so this is the fixture that catches
+/// it.
 CloudyPalette _latteWithDarkWell() => CloudyPalette(
   well: const Color(0xFF000000),
   bg: cloudyLatte.bg,
@@ -360,8 +361,7 @@ void main() {
 
   // `.btn-icon` fixes the width at --ctl and leaves the height to the size
   // class: Chrome lays `.btn.btn-icon.btn-sm` out 36 x 30 on the reference
-  // sheet's pager (x3d-data probe `probe.py`); the coarse block floors both
-  // to 44.
+  // sheet's pager; the coarse block floors both to 44.
   testWidgets('the icon form keeps 36 wide, takes its size height; '
       '44 square coarse', (tester) async {
     final body = find.byKey(const ValueKey('cloudyButtonBody'));

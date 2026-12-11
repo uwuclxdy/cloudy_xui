@@ -1,13 +1,12 @@
 // showCloudyAlert: a short question whose answers are buttons, resolving to
-// the picked answer's value (cloudy's rulings, 2026-10-15). On iOS 26+
-// (Liquid Glass, Reduce Transparency or not) it is Apple's own
-// UIAlertController (`ios/.../NativeAlert.swift`): the call waits for the
-// glass probe's answer, then sends the title, the message and the actions as
-// data (`presentAlert` on the plugin's channel); the reply is the picked
-// action's index. Everywhere else it is the package's modal: the title as its
-// head, the message as its body (none without one), the actions as buttons,
-// cancel secondary, destructive danger, a preferred normal one fill, every
-// other primary, a long label wrapping inside its button. Three or more
+// the picked answer's value. On iOS 26+ (Liquid Glass, Reduce Transparency or
+// not) it is Apple's own UIAlertController (`ios/.../NativeAlert.swift`): the
+// call waits for the glass probe's answer, then sends the title, the message
+// and the actions as data (`presentAlert` on the plugin's channel); the reply
+// is the picked action's index. Everywhere else it is the package's modal: the
+// title as its head, the message as its body (none without one), the actions as
+// buttons, cancel secondary, destructive danger, a preferred normal one fill,
+// every other primary, a long label wrapping inside its button. Three or more
 // actions, or two that do not fit one row, stack at the full width; cancel
 // leads a row and ends a stack, as on Apple's alert, whatever order the app
 // passes; past its height cap the alert scrolls. Dismissal is Apple's rule

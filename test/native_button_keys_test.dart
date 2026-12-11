@@ -1,4 +1,4 @@
-// The iOS 26+ native button keeps the drawn one's keyboard reach (the spec: a
+// The iOS 26+ native button keeps the drawn one's keyboard reach (a
 // control goes native only once the keyboard reaches it as it reaches ours):
 // Enter and Space press it once, and each button is one Tab stop, its
 // platform view's own focus node none.

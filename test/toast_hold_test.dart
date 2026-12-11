@@ -72,7 +72,7 @@ void main() {
   tearDown(() => EditableText.debugDeterministicCursor = false);
 
   for (final surface in HoldSurface.values) {
-    testWidgets('B2 (${surface.name}): while it is up the toast is out of the '
+    testWidgets('${surface.name}: while it is up the toast is out of the '
         'semantics tree and takes no tap; after the close it is back in '
         'both', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -95,7 +95,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('check 4 (${surface.name}): a held toast keeps its life: the '
+    testWidgets('${surface.name}: a held toast keeps its life: the '
         'same toast after the close, with the 3000ms it had left', (
       tester,
     ) async {
@@ -121,7 +121,7 @@ void main() {
       expect(left, {'T': 1});
     });
 
-    testWidgets('B3 (${surface.name}): a toast shown while it is up joins '
+    testWidgets('${surface.name}: a toast shown while it is up joins '
         'unseen, no pixel of it on any frame, its life not started; it shows '
         'after the close with its whole 5000ms', (tester) async {
       tallWindow(tester);
@@ -149,7 +149,7 @@ void main() {
       expect(left, {'New': 1});
     });
 
-    testWidgets('check 8 (${surface.name}): a toast shown from its own action, '
+    testWidgets('${surface.name}: a toast shown from its own action, '
         'closing it in the same frame, appears after the close', (
       tester,
     ) async {
@@ -239,7 +239,7 @@ void main() {
     final which = cap
         ? 'one the cap sends out in the frame a modal opens'
         : 'one closed just before a modal opens';
-    testWidgets('B7: a toast leaving, $which, plays its exit to the end, its '
+    testWidgets('a toast leaving, $which, plays its exit to the end, its '
         'onLeave once', (tester) async {
       tallWindow(tester);
       await mountApp(tester);
@@ -282,7 +282,7 @@ void main() {
     });
   }
 
-  testWidgets('B10 (sheet): a committed predictive back closes it and the '
+  testWidgets('sheet: a committed predictive back closes it and the '
       'toasts come back with the life it had left; a cancelled one keeps '
       'them out, untappable, their lives waiting', (tester) async {
     tallWindow(tester);
@@ -305,7 +305,7 @@ void main() {
     expect(left, {'T': 1});
   });
 
-  testWidgets('B10 (sheet): a cancelled predictive back keeps it up and the '
+  testWidgets('sheet: a cancelled predictive back keeps it up and the '
       'toasts out, their lives waiting', (tester) async {
     tallWindow(tester);
     await mountApp(tester, app: holdApp(platform: TargetPlatform.android));
@@ -332,7 +332,7 @@ void main() {
     expect(left, {'T': 1});
   });
 
-  testWidgets('B10 (modal): the back button closes it and the toasts come '
+  testWidgets('modal: the back button closes it and the toasts come '
       'back with the life it had left', (tester) async {
     tallWindow(tester);
     await mountApp(tester);
@@ -351,7 +351,7 @@ void main() {
     expect(left, {'T': 1});
   });
 
-  testWidgets('B3: a toast shown while the palette waits on a declined ask '
+  testWidgets('a toast shown while the palette waits on a declined ask '
       'joins unseen and shows once the palette closes', (tester) async {
     tallWindow(tester);
     Future<List<Shot>> script({required bool held}) async {
@@ -384,7 +384,7 @@ void main() {
     expect(left, {'Kept': 1});
   });
 
-  testWidgets("check 7, B6: Apple's alert pushes no route; the toasts fade "
+  testWidgets("Apple's alert pushes no route; the toasts fade "
       'out on the tint as it is presented and back in on its reply, frame '
       'by frame; one shown while it is up joins unseen; no tap reaches '
       'them and their lives wait until the reply', (tester) async {
@@ -469,7 +469,7 @@ void main() {
 
   for (final bottom in [false, true]) {
     final name = bottom ? 'showModalBottomSheet' : 'showDialog';
-    testWidgets("check 14: Material's $name keeps the toasts over it: "
+    testWidgets("Material's $name keeps the toasts over it: "
         'whole, taking taps, their lives running', (tester) async {
       tallWindow(tester);
       await mountApp(tester);

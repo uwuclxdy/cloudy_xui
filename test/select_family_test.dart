@@ -1,11 +1,11 @@
-// CloudySelect beyond the brief's own pins (select_test.dart): on the drawn
-// path one select open at a time, a press outside, Tab and a lost focus
-// closing it, a pointer making a row the active one, the panel at the
-// trigger's width with its rows' text under the value, `.select-up` with no
-// room below and the reduced-motion fade; on the native path the keys asking
-// Apple's button to open its menu, the box sized by the picked title in the
-// launch metrics, the exact danger tint, the setting row's slot, the value
-// domain covering the enabled flags and an equal rebuild sending nothing.
+// CloudySelect beyond select_test.dart's pins: on the drawn path one select
+// open at a time, a press outside, Tab and a lost focus closing it, a pointer
+// making a row the active one, the panel at the trigger's width with its rows'
+// text under the value, `.select-up` with no room below and the reduced-motion
+// fade; on the native path the keys asking Apple's button to open its menu, the
+// box sized by the picked title in the launch metrics, the exact danger tint,
+// the setting row's slot, the value domain covering the enabled flags and an
+// equal rebuild sending nothing.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

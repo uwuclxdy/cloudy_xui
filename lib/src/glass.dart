@@ -1486,8 +1486,8 @@ class _CloudyGlassHostState extends State<CloudyGlassHost> {
       gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
         Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
       },
-      // The spike's measured policy: the glass sees the whole touch, so its
-      // press response plays while Flutter still owns the hit test.
+      // With this policy the glass sees the whole touch, so its press response
+      // plays while Flutter still owns the hit test.
       gestureBlockingPolicy:
           UiKitViewGestureBlockingPolicy.waitUntilTouchesEnded,
       onPlatformViewCreated: _onCreated,

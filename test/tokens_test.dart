@@ -3,8 +3,8 @@
 // Independent source: a headless Chrome canvas readback — fillStyle set to the
 // css oklch value, getImageData read back — the web's own renderer, never the
 // generator's converter.
-//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
-//     --dump-dom file:///mnt/scratch/mix-r2/x2-r2/probe.html
+//   method: google-chrome-stable --headless --disable-gpu --no-sandbox
+//     --dump-dom of a local probe page
 //   Chrome 154.0.8037.97
 // Every colour matches Chrome to the level except four one-level Skia
 // color-management artifacts: light chart series 4 (Chrome paints
@@ -16,8 +16,8 @@
 // pins below carry a comment where they diverge.
 // The four new fold colours (card-line and brand-ring, both themes) were read
 // back the same way, Chrome 154.0.8037.97, and match the standard route:
-//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
-//     --dump-dom file:///mnt/scratch/f1/X/probe/probe.html
+//   method: google-chrome-stable --headless --disable-gpu --no-sandbox
+//     --dump-dom of a local probe page
 //   mocha card-line #5A5C70, mocha brand-ring #E095C7,
 //   latte card-line #A1A4B2, latte brand-ring #A54C8B
 // The four cursor-v1.css colours were read back the same way, Chrome
@@ -33,8 +33,8 @@
 // The rest of the glass block was read back the same way, Chrome
 // 156.0.8078.79 headless (glass-tint 0.78 x 255 = 198.9 -> 0xC7), and matches
 // the standard route:
-//   command: google-chrome-stable --headless --disable-gpu --no-sandbox \
-//     --dump-dom file:///mnt/scratch/w12/probe/probe.html
+//   method: google-chrome-stable --headless --disable-gpu --no-sandbox
+//     --dump-dom of a local probe page
 //   mocha glass-tint #2B2D3A, glass-text-2 #D0D3E8, glass-dim #D0D3E8,
 //   glass-danger #FFC5CF, glass-danger-text #FFC8D2, glass-disabled #AAACC1,
 //   glass-series-1 #63B6E9, glass-series-2 #F6946D, glass-accent-text

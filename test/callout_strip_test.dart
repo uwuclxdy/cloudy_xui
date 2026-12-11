@@ -7,8 +7,8 @@
 // padding, 500 --t-2, the drawn .btn-primary rest label, no fill) with its 48
 // Android / 44 iOS ring; two stacked share one line; at 2.0 the condition
 // wraps and the strip grows; title, onDismiss and bleed are refused; detail
-// is spoken after the body and never drawn. The numbers are the N1 render's
-// (r3-measures.txt), never the widget's own.
+// is spoken after the body and never drawn. The numbers are a rendered
+// strip's, never the widget's own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/callout.dart' show cloudyCalloutGround;
 import 'package:cloudy_xui/src/surface.dart' show CloudyLitEdgeDecoration;

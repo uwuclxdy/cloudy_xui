@@ -416,14 +416,14 @@ class CloudyPanelMove {
 /// A floating panel's entrance and exit, the measured shape that keeps
 /// native glass with its content: one [Opacity] and one [Transform] around
 /// the whole panel, glass host included, so the glass fades and moves in the
-/// same frame as the Flutter content (the X4c spike's variant (a)). The
-/// entrance arrives from [enter], its move and fade on [entrance]'s curves;
-/// the exit runs to [exit] on the standard curve; [reduce] keeps the fades,
-/// on the standard curve, and drops the moves. A swap of the direction (a
-/// close mid-entrance or a reopen mid-exit) carries on from the pose the
-/// panel left on screen at the swap, whatever phase produced it, each phase
-/// over its own full duration. [clock] runs 0 to 1 for whichever of the two
-/// is playing, at the panel's own durations.
+/// same frame as the Flutter content. The entrance arrives from [enter], its
+/// move and fade on [entrance]'s curves; the exit runs to [exit] on the
+/// standard curve; [reduce] keeps the fades, on the standard curve, and drops
+/// the moves. A swap of the direction (a close mid-entrance or a reopen
+/// mid-exit) carries on from the pose the panel left on screen at the swap,
+/// whatever phase produced it, each phase over its own full duration. [clock]
+/// runs 0 to 1 for whichever of the two is playing, at the panel's own
+/// durations.
 Widget cloudyPanelMotion({
   required Animation<double> clock,
   required bool closing,

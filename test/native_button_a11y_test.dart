@@ -1,5 +1,5 @@
 // The iOS 26+ native controls keep what the drawn ones give VoiceOver and the
-// app (the spec: a control goes native only once VoiceOver reaches it as it
+// app (a control goes native only once VoiceOver reaches it as it
 // reaches ours): a tooltip's message and a menu anchor's open state on the
 // control's own Flutter node, the live view across an icon change, and
 // native's own size across a change that cannot move it.

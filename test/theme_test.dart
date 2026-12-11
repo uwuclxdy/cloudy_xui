@@ -188,8 +188,7 @@ void main() {
 
   // The light accent label on the quiet fill is the web's shared remix,
   // `color-mix(in srgb, var(--accent) 70%, var(--text) 30%)`, which Chrome
-  // paints 0xFF006392 (x3d-data probe `colours.py`); --accent-text alone reads
-  // 4.35:1 there.
+  // paints 0xFF006392; --accent-text alone reads 4.35:1 there.
   test('light onPrimaryContainer paints the web accent-label remix', () {
     final label = buildCloudyTheme(brightness: Brightness.light)
         .colorScheme
@@ -301,8 +300,8 @@ void main() {
     );
     // Hand-derived: the first 0.005 step below sapphire's 0.50 that clears
     // 4.5:1 on every surface accentText sits on is L 0.485 —
-    //   node ~/repos/claude-design/tools/contrast.mjs "oklch(0.485 0.130 211)" "#E4E6EC" -> 4.57:1
-    //   node ~/repos/claude-design/tools/contrast.mjs "oklch(0.490 0.130 211)" "#E4E6EC" -> 4.47:1
+    //   the web kit's tools/contrast.mjs "oklch(0.485 0.130 211)" "#E4E6EC" -> 4.57:1
+    //   the web kit's tools/contrast.mjs "oklch(0.490 0.130 211)" "#E4E6EC" -> 4.47:1
     // and oklch(0.485 0.130 211) clips to #007088.
     expect(
       theme.extension<CloudyTokens>()!.palette.accentText,

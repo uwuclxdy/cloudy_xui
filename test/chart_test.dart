@@ -1,4 +1,4 @@
-// CloudyChart behaviour pins. Expected values come from the web skill, not the
+// CloudyChart behaviour pins. Expected values come from the web kit, not the
 // widget: charts.md's tick rule (one x label per 64px of plot, clamped 3..7,
 // stepped down to divide the samples; one y gridline per 48px, 3 or 5),
 // components.css's `.chart-*` blocks (11px mono tabular ticks on --text-4,
@@ -2148,7 +2148,7 @@ void main() {
     });
   });
 
-  group('round 2 readout and legend', () {
+  group('readout and legend', () {
     testWidgets('a long series name wraps inside the 240px plate', (
       tester,
     ) async {

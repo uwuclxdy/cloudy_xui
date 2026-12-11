@@ -1,16 +1,15 @@
 import Flutter
 import UIKit
 
-// CloudyMenu on iOS 26+ (cloudy's ruling, 2026-10-13): Apple's own UIMenu,
-// presented from the anchor's rect over the Flutter view. Dart sends the rows
-// as data under a present id (`presentMenu`); the call's reply is the pick as
-// `{index, version}` (the row's index in the rows of the version the user
-// saw: 0 at the present, Dart's number for each `updateMenu`), nil as the
-// menu starts to close with no pick, or the error `declined` for a present
-// UIKit never displayed, once per present. `updateMenu` swaps the rows
-// of the menu that is up and `dismissMenu` closes it, each only for the
-// present it names. A divider splits the rows into Apple's inline groups, so
-// Apple draws the separator.
+// CloudyMenu on iOS 26+: Apple's own UIMenu, presented from the anchor's rect
+// over the Flutter view. Dart sends the rows as data under a present id
+// (`presentMenu`); the call's reply is the pick as `{index, version}` (the
+// row's index in the rows of the version the user saw: 0 at the present, Dart's
+// number for each `updateMenu`), nil as the menu starts to close with no pick,
+// or the error `declined` for a present UIKit never displayed, once per
+// present. `updateMenu` swaps the rows of the menu that is up and `dismissMenu`
+// closes it, each only for the present it names. A divider splits the rows into
+// Apple's inline groups, so Apple draws the separator.
 //
 // A row carrying `checked` is a checkbox row: Apple draws its checkmark and
 // its touch keeps the menu up. Native flips it in the rows it holds and

@@ -1,6 +1,6 @@
-// CloudyFilterBar's picker beyond the frozen contract in
-// filter_picker_test.dart: the open picker's accessible name, the onAdd
-// assert, and an untick reporting the chip's own filter.
+// CloudyFilterBar's picker beyond filter_picker_test.dart's pins: the open
+// picker's accessible name, the onAdd assert, and an untick reporting the
+// chip's own filter.
 import 'dart:ui' show SemanticsRole;
 
 import 'package:cloudy_xui/cloudy_xui.dart';

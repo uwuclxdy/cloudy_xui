@@ -43,7 +43,7 @@ class FoundationsPage extends StatelessWidget {
     ];
     return GalleryPage(
       title: 'Foundations',
-      subtitle: 'cloudy-ui',
+      subtitle: 'Acme',
       sky: true,
       children: [
         Row(
@@ -56,7 +56,7 @@ class FoundationsPage extends StatelessWidget {
                 spacing: CloudySpace.s1,
                 children: [
                   Text(
-                    'cloudy-ui',
+                    'Acme',
                     style: CloudyType.xl.copyWith(
                       fontWeight: CloudyType.w600,
                       color: p.text,

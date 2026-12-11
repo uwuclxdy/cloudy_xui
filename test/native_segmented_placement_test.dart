@@ -2,8 +2,7 @@
 // races it: each segment's focus node and ring sit over Apple's segment at any
 // width and in either text direction, titles edited in place reach native, a
 // pick racing a shorter list is dropped quietly, one kind's malformed metrics
-// leave the other kind's, and a menu anchored on it opens without a refusal
-// (cloudy's ruling 2026-10-15, "Visual only").
+// leave the other kind's, and a menu anchored on it opens without a refusal.
 import 'dart:async';
 import 'dart:ui' show Tristate;
 

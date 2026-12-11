@@ -1,13 +1,13 @@
 import Flutter
 import UIKit
 
-// showCloudyAlert on iOS 26+ (cloudy's rulings, 2026-10-15): Apple's own
-// UIAlertController, presented over the engine's view controller (the
-// registrar's, as Apple's menu) or what it presents on top. Dart sends the
-// alert as data (`presentAlert`: title, message, actions as {label, role},
-// the preferred action's index, the app's theme and its sapphire); the call's
-// reply is the picked action's index, exactly once per present: nil when the
-// alert goes with no pick, an error when it never shows.
+// showCloudyAlert on iOS 26+: Apple's own UIAlertController, presented over the
+// engine's view controller (the registrar's, as Apple's menu) or what it
+// presents on top. Dart sends the alert as data (`presentAlert`: title,
+// message, actions as {label, role}, the preferred action's index, the app's
+// theme and its sapphire); the call's reply is the picked action's index,
+// exactly once per present: nil when the alert goes with no pick, an error when
+// it never shows.
 
 /// One action as Dart sends it.
 struct AlertActionSpec {

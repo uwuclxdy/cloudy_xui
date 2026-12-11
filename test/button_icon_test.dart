@@ -1,6 +1,6 @@
-// CloudyButton takes its icon as data, a CloudyIcons value (cloudy's ruling,
-// 2026-10-14): the drawn button draws the glyph, and on iOS 26+ Apple's
-// button gets it as an image, as the native bars do.
+// CloudyButton takes its icon as data, a CloudyIcons value: the drawn button
+// draws the glyph, and on iOS 26+ Apple's button gets it as an image, as the
+// native bars do.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';

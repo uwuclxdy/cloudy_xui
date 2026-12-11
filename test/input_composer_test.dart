@@ -230,7 +230,7 @@ Future<List<int>> _fadeAlpha(WidgetTester tester, List<double> at) async {
 }
 
 void main() {
-  group('the approved params reach the field', () {
+  group('the text field params reach the field', () {
     testWidgets('each one reaches the EditableText on the text and number '
         'variants', (tester) async {
       for (final variant in [

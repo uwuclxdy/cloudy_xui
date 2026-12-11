@@ -67,8 +67,8 @@ Widget _scene(
   ),
 );
 
-/// The V2 render's rows: a mono value, a text value and a copy chip.
-List<CloudyInfoRow> _v2Rows({String access = _access}) => [
+/// The sample's rows: a mono value, a text value and a copy chip.
+List<CloudyInfoRow> _sampleRows({String access = _access}) => [
   const CloudyInfoRow(key: 'Name', value: 'phone'),
   CloudyInfoRow.text(key: 'Access', text: access),
   CloudyInfoRow.child(
@@ -108,9 +108,9 @@ double _widestPiece(String value, TextScaler scale) {
 double _chipFloor(String value, TextScaler scale) =>
     2 + 2 * CloudySpace.s2 + 24 + _widestPiece(value, scale);
 
-/// The trailing layout's value column at [width] (checks 21 and 24): past
-/// the widest [keys] entry's own width while the rows stand beside their
-/// keys, the whole room once they [stacked].
+/// The trailing layout's value column at [width]: past the widest [keys]
+/// entry's own width while the rows stand beside their keys, the whole room
+/// once they [stacked].
 double _trailingColumn(
   double width,
   List<String> keys,
@@ -142,9 +142,9 @@ double _keyColumnRoom(
 }
 
 /// Every character of the chip in an info table draws at its own width, inside
-/// the chip's value area, and no two characters overlap (check 21). The
-/// expected widths come from the chip's face measured apart from the table;
-/// each piece fits the area, so each paragraph lays out whole.
+/// the chip's value area, and no two characters overlap. The expected widths
+/// come from the chip's face measured apart from the table; each piece fits the
+/// area, so each paragraph lays out whole.
 void _expectChipPiecesFit(
   WidgetTester tester,
   String value,
@@ -487,7 +487,7 @@ void main() {
   ) async {
     for (final layout in CloudyInfoLayout.values) {
       await tester.pumpWidget(
-        _scene(CloudyInfoTable(layout: layout, rows: _v2Rows())),
+        _scene(CloudyInfoTable(layout: layout, rows: _sampleRows())),
       );
       final style = tester
           .renderObject<RenderParagraph>(_paragraph(_access))
@@ -521,7 +521,7 @@ void main() {
     ]) {
       await tester.pumpWidget(
         _scene(
-          CloudyInfoTable(layout: layout, rows: _v2Rows()),
+          CloudyInfoTable(layout: layout, rows: _sampleRows()),
           width: width,
         ),
       );
@@ -544,7 +544,7 @@ void main() {
     // Stacked at 200 (beside its key, a three-word value that wraps leaves a
     // word alone), the value takes the whole 160 room, where no two of its
     // words fit one line.
-    final rows = _v2Rows(access: text);
+    final rows = _sampleRows(access: text);
     await tester.pumpWidget(
       _scene(
         CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
@@ -567,7 +567,7 @@ void main() {
     // At 2.0x the chip floor would cut `Computer`, so the rows stack.
     for (final (scale, stacked) in [(1.0, false), (1.3, false), (2.0, true)]) {
       final scaler = TextScaler.linear(scale);
-      final rows = _v2Rows(access: long);
+      final rows = _sampleRows(access: long);
       await tester.pumpWidget(
         _scene(
           CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: rows),
@@ -616,7 +616,7 @@ void main() {
       for (final layout in CloudyInfoLayout.values) {
         await tester.pumpWidget(
           _scene(
-            CloudyInfoTable(layout: layout, rows: _v2Rows()),
+            CloudyInfoTable(layout: layout, rows: _sampleRows()),
             direction: direction,
           ),
         );
@@ -663,7 +663,7 @@ void main() {
         _scene(
           CloudyInfoTable(
             layout: CloudyInfoLayout.trailing,
-            rows: [..._v2Rows(), long],
+            rows: [..._sampleRows(), long],
           ),
           width: width,
           direction: direction,
@@ -729,7 +729,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _scene(
-        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _v2Rows()),
+        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _sampleRows()),
         width: 359,
       ),
     );
@@ -753,7 +753,7 @@ void main() {
       'baseline', (tester) async {
     await tester.pumpWidget(
       _scene(
-        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _v2Rows()),
+        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _sampleRows()),
         width: 359,
       ),
     );
@@ -818,7 +818,7 @@ void main() {
               Flexible(
                 child: CloudyInfoTable(
                   layout: CloudyInfoLayout.trailing,
-                  rows: _v2Rows(),
+                  rows: _sampleRows(),
                 ),
               ),
             ],
@@ -839,7 +839,7 @@ void main() {
   testWidgets('an IntrinsicHeight ancestor sizes the trailing table to its '
       'rows', (tester) async {
     Widget table() =>
-        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _v2Rows());
+        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _sampleRows());
     await tester.pumpWidget(_scene(table()));
     final natural = tester.getSize(
       find.byKey(const ValueKey('cloudyInfoRows')),
@@ -1579,7 +1579,7 @@ void main() {
     handle.dispose();
   });
 
-  // Check 26: a piece with a break opportunity inside it (an ideograph, a
+  // A piece with a break opportunity inside it (an ideograph, a
   // space) still answers its own width as its minimum intrinsic width, so the
   // value column floors at the chip's fixed cost plus its widest dot-ended
   // piece: at the width that leaves the whole key column the room past that
@@ -1814,7 +1814,10 @@ void main() {
     for (final direction in TextDirection.values) {
       await tester.pumpWidget(
         _scene(
-          CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _v2Rows()),
+          CloudyInfoTable(
+            layout: CloudyInfoLayout.trailing,
+            rows: _sampleRows(),
+          ),
           width: width,
           direction: direction,
         ),
@@ -1936,7 +1939,7 @@ void main() {
     }
 
     Widget table() =>
-        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _v2Rows());
+        CloudyInfoTable(layout: CloudyInfoLayout.trailing, rows: _sampleRows());
     for (final direction in TextDirection.values) {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_scene(table(), direction: direction));
@@ -2059,7 +2062,7 @@ void main() {
           CloudyInfoTable(
             layout: layout,
             rows: [
-              ..._v2Rows(),
+              ..._sampleRows(),
               const CloudyInfoRow(key: 'Address', value: ipv6),
               CloudyInfoRow.child(
                 key: 'Ideographs',
@@ -2717,7 +2720,7 @@ void main() {
     });
   }
 
-  // Clauth's phone card: a mono name, a text value and a copy chip in the
+  // The app's phone card: a mono name, a text value and a copy chip in the
   // trailing layout, 20 in from a card that fills a page with a 16 gutter.
   for (final (view, scale) in const [
     (Size(360, 640), 2.0),
@@ -3011,7 +3014,7 @@ void main() {
     }
   });
 
-  // Check 11: the key column never narrows for a text value. Beside the 140,
+  // The key column never narrows for a text value. Beside the 140,
   // a text value that would hold one word alone on a line stacks every row,
   // even where the widest key's own column would hold the whole text.
   testWidgets('a keyColumn 140 never narrows for a text value: a 250px table '
@@ -3148,7 +3151,7 @@ void main() {
     }
   });
 
-  // Check 12: the value column's floor is 42, or a child value's minimum
+  // The value column's floor is 42, or a child value's minimum
   // width when larger. With no child row the key column narrows only for the
   // 42: at 200 the value column keeps 42 and the key column is 134.
   testWidgets('a keyColumn plain table at 200 keeps a 42 value column', (
@@ -3214,7 +3217,7 @@ void main() {
     }
   });
 
-  // Check 13: a key exactly 0.5 short of its own width plus its 24 of padding
+  // A key exactly 0.5 short of its own width plus its 24 of padding
   // counts as whole beside its value; 0.51 short stacks.
   testWidgets('a key exactly half a pixel short stands beside its value, '
       '0.51 short stacks', (tester) async {
@@ -3260,7 +3263,7 @@ void main() {
     }
   });
 
-  // Check 14: the web's key cell holds 24px of padding (`2 * CloudySpace.s3`)
+  // The web's key cell holds 24px of padding (`2 * CloudySpace.s3`)
   // past its key; the key column layout keeps the same 24 between the widest
   // key's painted end and the value at every side-by-side width, and never
   // narrows its column past the widest key plus that padding.
@@ -3360,7 +3363,7 @@ void main() {
     }
   });
 
-  // Check 16'': a word is a run of non-whitespace characters, so a line
+  // A word is a run of non-whitespace characters, so a line
   // holding one word, or one fragment of a word, alone beside its key stacks
   // every row, in both layouts; a punctured word such as `delete.` or
   // `(admin)` is one word.
@@ -3416,7 +3419,7 @@ void main() {
     });
   }
 
-  // Check 16''s named limit: a run of CJK characters with no space between
+  // The lone-word rule's limit: a run of CJK characters with no space between
   // them is one word, so a CJK-only value never stacks on the lone-word rule,
   // however its run wraps; a mixed English and CJK value stacks sooner than
   // its lines need, where the CJK run wraps alone onto a line.
@@ -3498,7 +3501,7 @@ void main() {
     }
   }
 
-  // Check 16'': the line breaker ends a line at a hyphen, and the line
+  // The line breaker ends a line at a hyphen, and the line
   // `Notifications-` then holds one word, so the table stacks (measured: the
   // lines at the value column are `Notifications-` and `prefs and more`).
   for (final (layout, width) in [
@@ -3527,7 +3530,7 @@ void main() {
     });
   }
 
-  // Check 16'': a lone symbol or emoji is one word, so a line holding it alone
+  // A lone symbol or emoji is one word, so a line holding it alone
   // beside the long word of a two-word value stacks the table.
   for (final (name, unit) in [('symbol', '!'), ('emoji', '😀')]) {
     testWidgets('a keyColumn text value with a lone $name line stacks', (
@@ -3632,7 +3635,7 @@ void main() {
     }
   });
 
-  // Check 16'': a soft hyphen is a break the line breaker takes without
+  // A soft hyphen is a break the line breaker takes without
   // painting a character; a fragment line holding one word part alone,
   // `Notifi­` here,
   // is one word, so the table stacks (measured: the lines at the value column
@@ -3660,7 +3663,7 @@ void main() {
     }
   });
 
-  // Check 16'': every line of a hard-break run is judged, the last one before
+  // Every line of a hard-break run is judged, the last one before
   // the break included: `delete.` alone there stacks the table (red on the
   // bytes that skipped a run's last line).
   for (final (layout, width) in [
@@ -3689,7 +3692,7 @@ void main() {
     });
   }
 
-  // Check 16'': the last line of a multi-word run is judged before the hard
+  // The last line of a multi-word run is judged before the hard
   // break that ends it: `three` alone there stacks the table at every width
   // that wraps it alone.
   testWidgets('a keyColumn table stacks where the line before a hard break '
@@ -3715,7 +3718,7 @@ void main() {
     }
   });
 
-  // Check 21: U+0085 draws no line break, so it stays inside a run: a line it
+  // U+0085 draws no line break, so it stays inside a run: a line it
   // ends over a two-word run holds one word alone and stacks the table (red
   // on the bytes that split the run at U+0085).
   for (final (layout, width) in [
@@ -3745,7 +3748,7 @@ void main() {
     });
   }
 
-  // Check 21: the engine draws `aa bb` and `cc dd` joined by U+0085 on one
+  // The engine draws `aa bb` and `cc dd` joined by U+0085 on one
   // line, so the value is not split there and the rows stand beside their
   // keys.
   testWidgets('a keyColumn value joined by a next-line character stays on '
@@ -3766,7 +3769,7 @@ void main() {
     );
   });
 
-  // Check 17: the `keyRoom > 0` guard: an empty key a quarter pixel under the
+  // The `keyRoom > 0` guard: an empty key a quarter pixel under the
   // value column's 42 lays out without an exception, in either layout.
   testWidgets('an empty key at the 42 floor threshold lays out without an '
       'exception', (tester) async {
@@ -3795,7 +3798,7 @@ void main() {
     }
   });
 
-  // Check 16'': a hard-break run of one word never counts, so `Admin` alone on
+  // A hard-break run of one word never counts, so `Admin` alone on
   // its own line leaves the rows beside their keys while the multi-word run
   // before it wraps two words or more a line.
   for (final layout in CloudyInfoLayout.values) {
@@ -3988,7 +3991,7 @@ void main() {
     });
   }
 
-  // Check 18: the rows' exported constructor takes its text-row flags as a
+  // The rows' exported constructor takes its text-row flags as a
   // named input with a default, so a caller written before them still builds.
   testWidgets('the rows constructor takes its text rows as a named input', (
     tester,
@@ -4023,10 +4026,10 @@ final Map<String, List<CloudyInfoRow>> _sweepTables = {
       child: CloudyCopyChip(value: _host, onCopy: () {}),
     ),
   ],
-  'all three': _v2Rows(),
+  'all three': _sampleRows(),
 };
 
-/// Clauth's phone card in a [view]-sized window at [scale]: a page with a 16
+/// The app's phone card in a [view]-sized window at [scale]: a page with a 16
 /// gutter holding a card with no side padding, its title, then the table.
 /// Answers the table's rows.
 Future<List<CloudyInfoRow>> _pumpCard(

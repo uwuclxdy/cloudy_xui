@@ -114,7 +114,7 @@ void main() {
   tearDown(() => EditableText.debugDeterministicCursor = false);
 
   for (final surface in HoldSurface.values) {
-    testWidgets('B1, 11, 13 (${surface.name}): the toast fades out on the '
+    testWidgets('${surface.name}: the toast fades out on the '
         "scrim's fade in, frame by frame, taking the tap only while it "
         'shows; no toast pixel paints anywhere once it is up', (tester) async {
       tallWindow(tester);
@@ -135,7 +135,7 @@ void main() {
       expect(left, {'T': 1});
     });
 
-    testWidgets('B4, 11, 13 (${surface.name}): on its close the toasts fade '
+    testWidgets('${surface.name}: on its close the toasts fade '
         "back in on the scrim's fade out, frame by frame, where they rest; "
         'one shown while it was up joins them under the cap', (tester) async {
       tallWindow(tester);
@@ -200,7 +200,7 @@ void main() {
     });
   }
 
-  testWidgets('B4, 13 (modal): a drag commit fades the toasts back in over '
+  testWidgets('modal: a drag commit fades the toasts back in over '
       'the exit the drag left, back as the scrim goes', (tester) async {
     tallWindow(tester);
     await mountApp(tester, app: holdApp(platform: TargetPlatform.android));
@@ -242,7 +242,7 @@ void main() {
     );
   });
 
-  testWidgets('B1, 13 (modal): opened mid-entrance or mid-glide, the toast '
+  testWidgets('modal: opened mid-entrance or mid-glide, the toast '
       "fades on the scrim's clock from the pose on screen", (tester) async {
     tallWindow(tester);
     for (final glide in [false, true]) {
@@ -333,7 +333,7 @@ void main() {
 
   for (final os in [false, true]) {
     for (final surface in [HoldSurface.modal, HoldSurface.sheet]) {
-      testWidgets('B1, B4 (${surface.name}, Reduce Motion'
+      testWidgets('${surface.name}, Reduce Motion'
           '${os ? ' and the OS remove-animations flag' : ''}): the fades '
           'stay, frame by frame on the scrim', (tester) async {
         tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -364,7 +364,7 @@ void main() {
     }
   }
 
-  testWidgets('B1, 13: a modal opened mid-way through the fade back in of '
+  testWidgets('a modal opened mid-way through the fade back in of '
       'one closing fades the toast out from the fade on screen', (
     tester,
   ) async {
@@ -414,7 +414,7 @@ void main() {
       if (full) 'at its full stop',
       if (material) 'a MaterialPageRoute',
     ].join(', ');
-    testWidgets('B5, 11 ($name): a page pushed over it shows no toast pixel '
+    testWidgets('$name: a page pushed over it shows no toast pixel '
         'through the push, the covered time and the pop, the life held; '
         'the close brings the toast back on the fade', (tester) async {
       tallWindow(tester);
@@ -465,7 +465,7 @@ void main() {
     });
   }
 
-  testWidgets('B5, 11: a sheet over a modal, a page over both, the sheet '
+  testWidgets('a sheet over a modal, a page over both, the sheet '
       'closing: no toast pixel on any frame; the modal closing brings the '
       "toast back on its scrim's fade", (tester) async {
     tallWindow(tester);
@@ -511,7 +511,7 @@ void main() {
     expect(left, {'T': 1});
   });
 
-  testWidgets('B5, 11: a modal action closing it and opening a sheet in one '
+  testWidgets('a modal action closing it and opening a sheet in one '
       'handler hands over with no toast pixel on any frame', (tester) async {
     tallWindow(tester);
     final (bare, held, spots, rest) = await _films(tester, ({
@@ -567,7 +567,7 @@ void main() {
     await drain(tester);
   });
 
-  testWidgets('B5, 11 (palette): closed and opened again mid-fade, the toast '
+  testWidgets('palette: closed and opened again mid-fade, the toast '
       'turns from the fade on screen with its scrim, frame by frame', (
     tester,
   ) async {
@@ -610,7 +610,7 @@ void main() {
     ('across the toast', across),
   ]) {
     for (final surface in [HoldSurface.modal, HoldSurface.sheet]) {
-      testWidgets('B1, B5, 11 (${surface.name} in a nested navigator $where): '
+      testWidgets('${surface.name} in a nested navigator $where: '
           "the toast fades out on its scrim's fade in; a page pushed on that "
           'navigator or the root one shows no toast pixel; the close brings '
           'it back on the fade', (tester) async {

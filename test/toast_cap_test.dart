@@ -67,7 +67,7 @@ class _Shows {
 }
 
 void main() {
-  testWidgets('check 1: a 4th show sends the oldest out on its exit in that '
+  testWidgets('a 4th show sends the oldest out on its exit in that '
       'frame, its onLeave once it is gone; never more than three at rest, '
       'the other two keep their poses and glide without a jump', (
     tester,
@@ -152,7 +152,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('check 2: six shows in one frame keep the newest three; with '
+  testWidgets('six shows in one frame keep the newest three; with '
       'none up the first three never mount', (tester) async {
     await tester.pumpWidget(_app());
     final show = _Shows(tester);
@@ -166,7 +166,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('check 2: six shows in one frame over three shown: the three '
+  testWidgets('six shows in one frame over three shown: the three '
       'leave through their exits, the first three of the burst never mount', (
     tester,
   ) async {

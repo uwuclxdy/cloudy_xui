@@ -1,7 +1,7 @@
-// The iOS 26+ native controls' Flutter side (cloudy's ruling, 2026-10-13): on
-// iOS with Liquid Glass, CloudyToggle, CloudySlider and a setting row's switch
-// are Apple's UISwitch / UISlider in a `cloudy_xui/control` platform view,
-// fed as data; everywhere else they stay the package's own.
+// The iOS 26+ native controls' Flutter side: on iOS with Liquid Glass,
+// CloudyToggle, CloudySlider and a setting row's switch are Apple's UISwitch /
+// UISlider in a `cloudy_xui/control` platform view, fed as data; everywhere
+// else they stay the package's own.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -66,7 +66,7 @@ void main() {
         });
         await tester.pump();
         expect(find.semantics.byLabel('Wi-Fi'), findsOne);
-        // Her pick: the on-track takes the accent, not Apple's green.
+        // The on-track takes the accent, not Apple's green.
         expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
         expect(_track, findsNothing);
         semantics.dispose();

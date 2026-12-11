@@ -95,8 +95,7 @@ class CloudySpinner extends StatelessWidget {
 
   // Apple's spinner fades its spokes as it turns, so on the light page its
   // lead spoke dips under the 3:1 floor between frames at the accent: light
-  // takes the palette's deeper sapphire, dark the accent (cloudy's ruling,
-  // 2026-10-18).
+  // takes the palette's deeper sapphire, dark the accent.
   static Color _appleTint(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return Theme.of(context).brightness == Brightness.light

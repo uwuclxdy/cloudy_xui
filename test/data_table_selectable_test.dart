@@ -1,5 +1,5 @@
 // A row that cannot be selected, and select-all over the rows that can, as
-// the installed web skill's W14 (ui.js `initTables`: `live()` filters the row
+// the web kit's rule (ui.js `initTables`: `live()` filters the row
 // boxes on `:disabled`; with no row box that can act select-all is
 // `aria-disabled`, kept in the tab order, its click refused):
 //  - `CloudyTableRow.selectable: false` paints the disabled box (the quiet

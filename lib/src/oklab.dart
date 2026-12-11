@@ -1,5 +1,5 @@
 // Oklab, the space CSS Color 4 interpolates in between two non-legacy
-// colours (every cloudy-ui token is declared in oklch): a transition's colour
+// colours (every web kit token is declared in oklch): a transition's colour
 // (§12) and a `color-mix(in oklab, ...)`. The generated tokens convert through
 // the same functions. Matrices: Björn Ottosson's Oklab, as CSS Color 4 §17
 // restates them. Internal.

@@ -184,7 +184,7 @@ Future<void> _back(
   await tester.pump();
 }
 
-/// The strip the spec defines for the page whose body is [_body]: 200 tall,
+/// The strip expected on the page whose body is [_body]: 200 tall,
 /// centred on the lower half of the body between the bars' reach (the
 /// page's padding), kept inside it, [width] wide on the drawer's edge.
 Rect _expected(WidgetTester tester, {required double width, bool end = false}) {
@@ -208,7 +208,7 @@ Future<void> _pop(WidgetTester tester) async {
 }
 
 void main() {
-  group('the rect Android holds (check 2)', () {
+  group('the rect Android holds', () {
     testWidgets('a pushed drawer page with no bars: 20 wide at the left '
         'edge, 200 tall, centred on the lower half of the body', (
       tester,
@@ -323,7 +323,7 @@ void main() {
     });
   });
 
-  group('held only while it can open the drawer (check 3)', () {
+  group('held only while it can open the drawer', () {
     testWidgets('the drawer open holds none; closed again, the strip', (
       tester,
     ) async {
@@ -399,7 +399,7 @@ void main() {
     });
 
     testWidgets('a root dialog over the page in a nested navigator holds '
-        'none until it pops (check 13)', (tester) async {
+        'none until it pops', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await tester.pumpWidget(
@@ -434,7 +434,7 @@ void main() {
     });
 
     testWidgets('a root non-opaque page route over the page in a nested '
-        'navigator holds none until it pops (check 13)', (tester) async {
+        'navigator holds none until it pops', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await tester.pumpWidget(
@@ -471,8 +471,9 @@ void main() {
       expect(view.rects, [strip]);
     });
 
-    testWidgets('an open drawn menu over the page holds none until it closes '
-        '(check 13)', (tester) async {
+    testWidgets('an open drawn menu over the page holds none until it closes', (
+      tester,
+    ) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page(child: const _Menu())));
@@ -493,7 +494,7 @@ void main() {
     });
 
     testWidgets('a drawn panel claim on the page route, taken outside a '
-        'frame, holds none until it is released (check 13)', (tester) async {
+        'frame, holds none until it is released', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
@@ -509,7 +510,7 @@ void main() {
     });
 
     testWidgets('a drawn panel claim held on a route outside the page is no '
-        'cover: the strip stays (check 13)', (tester) async {
+        'cover: the strip stays', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       // The page beside a navigator of its own: the side route is on top of
@@ -547,7 +548,7 @@ void main() {
     });
 
     testWidgets("an app's own local history entry is no cover: the drawer's "
-        'edge drag takes one with every swipe (check 13)', (tester) async {
+        'edge drag takes one with every swipe', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
@@ -808,7 +809,7 @@ void main() {
     });
   });
 
-  group('either drawer on screen holds no rect (check 17)', () {
+  group('either drawer on screen holds no rect', () {
     testWidgets('an end drawer opened from its button holds none until a tap '
         'on the scrim dismisses it', (tester) async {
       _window(tester);
@@ -886,9 +887,7 @@ void main() {
     });
   });
 
-  testWidgets('under RTL the strip sits on the right edge (check 4)', (
-    tester,
-  ) async {
+  testWidgets('under RTL the strip sits on the right edge', (tester) async {
     _window(
       tester,
       logical: const Size(800, 400),
@@ -903,9 +902,7 @@ void main() {
   });
 
   testWidgets('a drawer page on the first route keeps its strip, while '
-      'the app leaves the back gesture to Android there (check 5c)', (
-    tester,
-  ) async {
+      'the app leaves the back gesture to Android there', (tester) async {
     _window(tester);
     final view = _AndroidView()..install(tester);
     final handlesBack = <bool>[];
@@ -937,7 +934,7 @@ void main() {
     expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
   });
 
-  group('no rect off Android gesture navigation (check 6)', () {
+  group('no rect off Android gesture navigation', () {
     testWidgets('three-button navigation sends nothing', (tester) async {
       _window(tester, gestures: false);
       final view = _AndroidView()..install(tester);
@@ -970,8 +967,9 @@ void main() {
     });
   });
 
-  testWidgets("a failed set reports through the package's error path "
-      '(check 7)', (tester) async {
+  testWidgets("a failed set reports through the package's error path", (
+    tester,
+  ) async {
     _window(tester);
     final view = _AndroidView()
       ..install(tester)

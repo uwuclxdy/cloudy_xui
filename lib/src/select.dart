@@ -1,9 +1,9 @@
 // CloudySelect: the select (components.css "---- Select (custom dropdown)
-// ----", ui.js `initSelect`), one whole control taking typed options (cloudy's
-// rulings, 2026-10-15). On iOS 26+ (Liquid Glass, Reduce Transparency or not)
-// it is Apple's pop-up menu button, a `select` kind of the native control
-// host (native_control.dart), its menu hanging off that UIButton itself.
-// Everywhere else it is the `.select-trigger` over the `.select-menu` panel.
+// ----", ui.js `initSelect`), one whole control taking typed options. On iOS
+// 26+ (Liquid Glass, Reduce Transparency or not) it is Apple's pop-up menu
+// button, a `select` kind of the native control host (native_control.dart), its
+// menu hanging off that UIButton itself. Everywhere else it is the
+// `.select-trigger` over the `.select-menu` panel.
 //
 // The trigger's closed costume is the input's (well fill, 1px line, the focus
 // halo); the open costume lifts the fill to surface1, outlines three sides in

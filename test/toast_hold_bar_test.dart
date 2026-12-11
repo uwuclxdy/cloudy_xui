@@ -360,7 +360,7 @@ void main() {
   tearDown(() => EditableText.debugDeterministicCursor = false);
 
   for (final surface in [HoldSurface.modal, HoldSurface.sheet]) {
-    testWidgets('B8 (${surface.name} on the root, Android): on a tab-bar page '
+    testWidgets('${surface.name} on the root, Android: on a tab-bar page '
         'the toast keeps its bar clearance through the hold — no move on the '
         'open, every frame of the fade back in at its rest place above the '
         'bar', (tester) async {
@@ -417,7 +417,7 @@ void main() {
     });
   }
 
-  testWidgets('B8 (modal on the root, iOS drawn bar): the same clearance '
+  testWidgets('modal on the root, iOS drawn bar: the same clearance '
       'through the hold', (tester) async {
     CloudyGlassSupport.debugOverride(available: false);
     tallWindow(tester);
@@ -467,7 +467,7 @@ void main() {
     expect(left, {'T': 1});
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets("B8 (modal on the root, iOS 26+ Apple's bar through the glass "
+  testWidgets("modal on the root, iOS 26+ Apple's bar through the glass "
       'fake): the same clearance where the fake reaches the bar', (
     tester,
   ) async {
@@ -527,7 +527,7 @@ void main() {
     expect(left, {'T': 1});
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('B8 (a tab switch while held): the close fades the toast in at '
+  testWidgets('a tab switch while held: the close fades the toast in at '
       'the clearance the hold opened with, above the bar that was, and the '
       'descent plays after the fade-in, never during it', (tester) async {
     tallWindow(tester);
@@ -624,7 +624,7 @@ void main() {
     expect(left, {'T': 1});
   });
 
-  testWidgets('B9: a sheet left open on an offstage tab holds nothing: on '
+  testWidgets('a sheet left open on an offstage tab holds nothing: on '
       'the tab the user sees, toasts show, take taps and run their lives; '
       "back on the sheet's tab they fade out on the tint and their lives "
       'wait; to the other tab they fade back in', (tester) async {

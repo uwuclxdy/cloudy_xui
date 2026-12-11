@@ -1,11 +1,10 @@
-// CloudyMenu's checkbox rows beyond the frozen contract in
-// menu_checkable_test.dart: the row's two-callback asserts, the drawn row's
-// box, focus, padding and haptic, and Apple's menu's toggle rule at its
-// edges (a flip of a state Dart never sent, a second toggle before the app's
-// rebuild, an app rebuilding with the old state, an app taking a toggle
-// after an await, a pick naming a checkbox row, a malformed report, a row
-// past the sent rows, a reorder still waiting on a glyph, no echo of a
-// toggle the app took).
+// CloudyMenu's checkbox rows beyond menu_checkable_test.dart's pins: the row's
+// two-callback asserts, the drawn row's box, focus, padding and haptic, and
+// Apple's menu's toggle rule at its edges (a flip of a state Dart never sent, a
+// second toggle before the app's rebuild, an app rebuilding with the old state,
+// an app taking a toggle after an await, a pick naming a checkbox row, a
+// malformed report, a row past the sent rows, a reorder still waiting on a
+// glyph, no echo of a toggle the app took).
 import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole;
 

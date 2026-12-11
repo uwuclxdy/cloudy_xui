@@ -1,4 +1,4 @@
-// CloudyFilterBar pins, against the installed web skill (components.css
+// CloudyFilterBar pins, against the installed web kit (components.css
 // "---- Filter bar ----", components.md §Table patterns):
 //  - `.filter-bar`: a wrapping row, gap 8, items centred on their line
 //  - `.filter-search`: the shipped input with its leading search glyph,

@@ -196,10 +196,10 @@ void main() {
     }
   }
 
-  // The orchestrator's Chrome measurement of the reference sheet: a 280px
-  // column holding `.code-head` with this name and `bash` does not overflow,
-  // 12px separates the name from the language, and the language ends at the
-  // strip's right padding (16px in, inside the 1px border).
+  // Measured in Chrome on the web kit's reference sheet: a 280px column holding
+  // `.code-head` with this name and `bash` does not overflow, 12px separates
+  // the name from the language, and the language ends at the strip's right
+  // padding (16px in, inside the 1px border).
   const longName = 'deploy/edge-nodes/healthcheck-runner.log';
 
   RenderParagraph paragraph(WidgetTester tester, String text) =>

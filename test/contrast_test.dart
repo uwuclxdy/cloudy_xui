@@ -2,9 +2,9 @@
 // both brightnesses, the glass re-floor on its composited worst cases, plus
 // the dynamic-colour accent tiers over a fixed set of seed hues.
 //
-// Expected ratios are `node ~/repos/claude-design/tools/contrast.mjs "<fg>"
-// "<bg>"` output against the pinned hexes in tokens_test.dart; the test's own
-// WCAG ratio (Color.computeLuminance) must reproduce them.
+// Expected ratios are the web kit's `tools/contrast.mjs "<fg>" "<bg>"` output
+// against the pinned hexes in tokens_test.dart; the test's own WCAG ratio
+// (Color.computeLuminance) must reproduce them.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -167,7 +167,7 @@ void main() {
       Color(0xFF00BCD4), // cyan: the hue that forces the light ladder to step
       Color(
         0xFF4CAF50,
-      ), // green: the second failing hue from the round-3 finding
+      ), // green: the second seed hue that forced the light ladder to step
       Color(0xFFFF9800),
       Color(0xFF9C27B0),
       Color(0xFF2196F3),

@@ -1,7 +1,7 @@
 // The tab bar's text on its grounds, both brightnesses, on the panel material
 // it wears (`--surface-1`). A resting item reads `text-3` (`.tab-box`), a
 // hovered one `text-2` on surface-2, the selected one the accent label on the
-// opaque `--well` pill (her shots' dark pill; the label is
+// opaque `--well` pill (the reference shots' dark pill; the label is
 // `.tab.active .tab-badge`'s), a count chip `text-3` on surface-2, the
 // selected item's chip its accent label straight on the pill, each on the
 // capsule's opaque tone.

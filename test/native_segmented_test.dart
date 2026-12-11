@@ -1,7 +1,7 @@
-// The iOS 26+ native segmented control's Flutter side (cloudy's ruling,
-// 2026-10-13, "Native + a11y fix"): on iOS with Liquid Glass, CloudySegmented
-// is Apple's UISegmentedControl in a `cloudy_xui/control` platform view, fed
-// as data; everywhere else it stays the package's own.
+// The iOS 26+ native segmented control's Flutter side: on iOS with Liquid
+// Glass, CloudySegmented is Apple's UISegmentedControl in a
+// `cloudy_xui/control` platform view, fed as data; everywhere else it stays the
+// package's own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,9 +1,9 @@
-// The capsule content riding Apple's interactive press swell (cloudy's pick,
-// docs/decisions.md 2026-10-11). On iOS 26+ an interactive glass pane takes
-// the touch natively and its glass swells; the host re-injects the touch into
-// Flutter under [cloudyGlassPointerDevice], and while one is down the pane's
-// Flutter tint and content scale with the glass. Internal: every
-// interactive `CloudyGlassPane` wraps its tint and content in it.
+// The capsule content riding Apple's interactive press swell. On iOS 26+
+// an interactive glass pane takes the touch natively and its glass swells; the
+// host re-injects the touch into Flutter under [cloudyGlassPointerDevice], and
+// while one is down the pane's Flutter tint and content scale with the glass.
+// Internal: every interactive `CloudyGlassPane` wraps its tint and content in
+// it.
 //
 // The model, measured on the iOS 27.0 simulator (dark, over white): a held
 // press grows a capsule by about the same length whatever its size. The 44pt

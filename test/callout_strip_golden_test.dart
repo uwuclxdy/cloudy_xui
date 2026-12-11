@@ -1,6 +1,6 @@
 // The notice strip on a 393 phone column: one strip and two stacked, each
 // variant with its action, both brightnesses at text scale 1.0 and 2.0 (the
-// N1 render's two scales), on the page ground, the coarse pointer's ring.
+// render's two scales), on the page ground, the coarse pointer's ring.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.

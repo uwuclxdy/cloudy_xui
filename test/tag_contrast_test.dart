@@ -1,9 +1,9 @@
 // Contrast pins: every tag's text on its own fill, the fill composited over
 // the page and over a card, both brightnesses. Expected ratios are the WCAG
-// ratio of the colours Chrome paints for the web skill's reference sheet
-// (x3d-data lane probe `colours.py`, 2026-10-08), so the package pair has to
-// land where the web pair does, and every one clears 4.5:1. The light accent
-// tag is the web's 70/30 remix (4.95 on the page).
+// ratio of the colours Chrome paints for the web kit's reference sheet
+// (measured 2026-10-08), so the package pair has to land where the web pair
+// does, and every one clears 4.5:1. The light accent tag is the web's 70/30
+// remix (4.95 on the page).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

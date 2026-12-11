@@ -132,7 +132,7 @@ void main() {
 
   test('a tappable swatch needs a name; a static one does not', () {
     // A button with no name reads as "button" alone: the web's swatch
-    // `<button>` always carries its `aria-label` (cloudy, 2026-10-22).
+    // `<button>` always carries its `aria-label`.
     void pick() {}
     const color = Color(0xFF68BBEF);
     expect(() => CloudySwatch(color: color, onTap: pick), throwsAssertionError);

@@ -1,7 +1,6 @@
-// CloudySelect's final review (2026-10-18): a pick Dart refuses sends Apple's
-// button back to the app's value; the native select keeps its one platform
-// view while the window crosses the 768 rule; a failed primary action is
-// reported once, naming it.
+// CloudySelect: a pick Dart refuses sends Apple's button back to the app's
+// value; the native select keeps its one platform view while the window crosses
+// the 768 rule; a failed primary action is reported once, naming it.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

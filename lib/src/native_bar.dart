@@ -1,10 +1,9 @@
-// The iOS 26+ bars' Flutter side (cloudy's ruling, docs/decisions.md
-// 2026-10-11): on iOS with Liquid Glass the top bar and the tab bar are
-// Apple's own UINavigationBar and UITabBar, each in a platform view of the
-// plugin (`ios/.../NativeBars.swift`). Dart sends the bar as data and hears
-// back what the user did and how far the bar reaches into the screen, which
-// `CloudyScaffold` hands the page as padding. It also holds the page-colour
-// fade a floating bar sits on. Internal.
+// The iOS 26+ bars' Flutter side: on iOS with Liquid Glass the top bar and
+// the tab bar are Apple's own UINavigationBar and UITabBar, each in a platform
+// view of the plugin (`ios/.../NativeBars.swift`). Dart sends the bar as data
+// and hears back what the user did and how far the bar reaches into the screen,
+// which `CloudyScaffold` hands the page as padding. It also holds the
+// page-colour fade a floating bar sits on. Internal.
 import 'dart:async';
 
 import 'package:cloudy_xui/src/glass.dart';
@@ -67,11 +66,11 @@ class CloudyBarExtentsScope extends InheritedWidget {
       oldWidget.extents != extents;
 }
 
-/// The fade a floating bar sits on (the 1a treatment): the page colour
-/// [color], solid from the bar's screen edge through the OS [inset] (the
-/// status bar, the home indicator), clear at the bar's far edge, [extent]
-/// from the screen edge; solid throughout when [extent] does not pass
-/// [inset]. A press on it reaches the page.
+/// The fade a floating bar sits on: the page colour [color], solid from the
+/// bar's screen edge through the OS [inset] (the status bar, the home
+/// indicator), clear at the bar's far edge, [extent] from the screen edge;
+/// solid throughout when [extent] does not pass [inset]. A press on it reaches
+/// the page.
 class CloudyBarFade extends StatelessWidget {
   /// Constructs a [CloudyBarFade].
   // ignore: unnecessary_type_name_in_constructor

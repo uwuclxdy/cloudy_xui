@@ -1,10 +1,9 @@
-// showCloudyAlert (cloudy's rulings 2026-10-15): resolves to the picked
-// action's typed value. On iOS with Liquid Glass it presents Apple's
-// UIAlertController through the plugin's `cloudy_xui` channel (`presentAlert`,
-// the reply the picked action's index); everywhere else it is the package's
-// modal, its actions mapped by role (cancel = secondary, destructive = danger,
-// the one preferred = fill, other normals = primary). No scrim tap dismisses
-// it; Escape and back run the cancel action.
+// showCloudyAlert: resolves to the picked action's typed value. On iOS with
+// Liquid Glass it presents Apple's UIAlertController through the plugin's
+// `cloudy_xui` channel (`presentAlert`, the reply the picked action's index);
+// everywhere else it is the package's modal, its actions mapped by role (cancel
+// = secondary, destructive = danger, the one preferred = fill, other normals =
+// primary). No scrim tap dismisses it; Escape and back run the cancel action.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

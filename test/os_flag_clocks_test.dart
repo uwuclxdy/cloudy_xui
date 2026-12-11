@@ -30,9 +30,9 @@ Widget _entry(String name, Widget child) =>
 typedef _Clock = ({String entry, String widget, AnimationController clock});
 
 /// Whether [state] is the text-style clock `Material` wraps around its own
-/// child: the SDK's clock, not the package's, and the ruling leaves
-/// Material's own clocks at the flag's 5%. Matched by the child's identity,
-/// so a package `AnimatedDefaultTextStyle` never matches.
+/// child: the SDK's clock, not the package's, so it keeps the flag's 5% cut.
+/// Matched by the child's identity, so a package `AnimatedDefaultTextStyle`
+/// never matches.
 bool _isMaterialsOwn(ImplicitlyAnimatedWidgetState state) {
   final widget = state.widget;
   if (widget is! AnimatedDefaultTextStyle) return false;

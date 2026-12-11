@@ -15,7 +15,7 @@ final TargetPlatformVariant _iOS = TargetPlatformVariant.only(
 );
 
 /// The probe's reply on an iOS 27 simulator that measured both kinds at
-/// launch (N7 look round, iPhone 18 Pro).
+/// launch (measured on an iPhone 18 Pro simulator).
 const Map<String, Object?> _measured = {
   'available': true,
   'reduceTransparency': false,

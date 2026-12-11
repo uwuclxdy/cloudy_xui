@@ -915,8 +915,9 @@ class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     // The wallpaper hue is only reachable through dynamic_color's CorePalette
     // (deprecated type): DynamicColorBuilder yields only an already-derived
-    // ColorScheme, which the ruling forbids re-seeding. We read the primary
-    // colour at tone 50 and take its oklch hue with the generator's inverse.
+    // ColorScheme, and seeding from that derives the hue a second time. We read
+    // the primary colour at tone 50 and take its oklch hue with the generator's
+    // inverse.
     final palette = await DynamicColorPlugin.getCorePalette();
     if (!mounted) return;
     if (palette == null) return;

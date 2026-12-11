@@ -1,5 +1,5 @@
 // An Oklab oracle written apart from the package's own conversion: CSS Color
-// 4 interpolates a transition between two non-legacy colours (every cloudy-ui
+// 4 interpolates a transition between two non-legacy colours (every web kit
 // token is declared in oklch) in Oklab with premultiplied alpha, from the
 // declared channels before the gamut clip, and Chrome clips each sRGB
 // channel at paint. Matrices: Björn Ottosson, "A perceptual color space for

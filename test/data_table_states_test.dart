@@ -1,5 +1,5 @@
 // CloudyDataTable's loading rows, failed-to-load cell and fresh-row stagger,
-// each against the installed web skill (components.md §Table extras' last
+// each against the installed web kit (components.md §Table extras' last
 // paragraph, §Table patterns' "Sort and page changes re-render the set";
 // components.css `.table-wrap tbody.rows-in` and the reduced-motion block).
 //  - loading draws body rows of `.skeleton` blocks in place of the rows; they

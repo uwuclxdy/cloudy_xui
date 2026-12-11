@@ -3,10 +3,10 @@
 // held to 3:1, the fill over its --well track and the tick over the surface.
 // The disabled lines are the system's one disabled colour, exempt from 4.5.
 //
-// Expected ratios are `node ~/repos/claude-design/tools/contrast.mjs "<fg>"
-// "<bg>"` over the palette's painted hexes (tokens_test.dart pins them); they
-// sit within 0.05 of the components.css "---- Meter ----" comments, which
-// measure the oklch declarations.
+// Expected ratios are the web kit's `tools/contrast.mjs "<fg>" "<bg>"` over
+// the palette's painted hexes (tokens_test.dart pins them); they sit within
+// 0.05 of the components.css "---- Meter ----" comments, which measure the
+// oklch declarations.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/meter.dart';
 import 'package:flutter/widgets.dart';

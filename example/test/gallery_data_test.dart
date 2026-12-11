@@ -1,6 +1,6 @@
-// The gallery's data page composed as the audit ruled: the Services toolbar
-// packed to the start, the Build minutes ring after its text, and a table
-// that drops its selection and its pages while it has no rows to act on.
+// The gallery's data page: the Services toolbar packed to the start, the Build
+// minutes ring after its text, and a table that drops its selection and its
+// pages while it has no rows to act on.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_data.dart';
 import 'package:flutter/widgets.dart';

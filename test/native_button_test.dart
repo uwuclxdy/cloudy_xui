@@ -1,8 +1,7 @@
-// The iOS 26+ native button's Flutter side (cloudy's rulings, 2026-10-13 and
-// 2026-10-14): on iOS with Liquid Glass, CloudyButton is Apple's UIButton in a
-// `cloudy_xui/control` platform view, fed as data, each tier a distinct glass
-// style, at Apple's own size with no 44 floor; everywhere else it stays the
-// package's own.
+// The iOS 26+ native button's Flutter side: on iOS with Liquid Glass,
+// CloudyButton is Apple's UIButton in a `cloudy_xui/control` platform view, fed
+// as data, each tier a distinct glass style, at Apple's own size with no 44
+// floor; everywhere else it stays the package's own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

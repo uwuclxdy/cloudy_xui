@@ -105,7 +105,7 @@ class _Live extends StatefulWidget {
     this.collapsed = false,
     this.onPressed,
     this.groups = _groups,
-    this.name = 'cloudy-ui',
+    this.name = 'Acme',
     this.brand = true,
     this.chevron = true,
     this.onChanged,
@@ -543,7 +543,7 @@ void main() {
       await tester.tap(_mark);
       await tester.tap(_name);
       expect(pressed, 2);
-      expect(tester.getSemantics(_name).label, 'cloudy-ui');
+      expect(tester.getSemantics(_name).label, 'Acme');
       expect(tester.getSemantics(_name).flagsCollection.isLink, isTrue);
       handle.dispose();
     });
@@ -554,10 +554,10 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(_app(_Live(collapsed: true, onPressed: () {})));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('cloudy-ui'), findsOneWidget);
+      expect(find.bySemanticsLabel('Acme'), findsOneWidget);
       await tester.pumpWidget(_app(const _Live(collapsed: true)));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('cloudy-ui'), findsNothing);
+      expect(find.bySemanticsLabel('Acme'), findsNothing);
       handle.dispose();
     });
 
@@ -620,7 +620,7 @@ void main() {
             groups: _groups,
             selectedIndex: 0,
             onSelected: (_) {},
-            brand: const CloudyNavBrand(name: 'cloudy-ui', image: image),
+            brand: const CloudyNavBrand(name: 'Acme', image: image),
           ),
         ),
       );
@@ -687,10 +687,7 @@ void main() {
               selectedIndex: null,
               onSelected: (_) {},
               collapsed: collapsed,
-              brand: CloudyNavBrand(
-                name: 'cloudy-ui',
-                onPressed: () => pressed++,
-              ),
+              brand: CloudyNavBrand(name: 'Acme', onPressed: () => pressed++),
             ),
           ),
           box: _link,
@@ -1613,7 +1610,7 @@ void main() {
             .simulatedAccessibilityTraversal()
             .map((n) => n.label)
             .toList();
-        final link = labels.indexOf('cloudy-ui');
+        final link = labels.indexOf('Acme');
         final chevron = labels.indexOf(
           collapsed ? 'Expand sidebar' : 'Collapse sidebar',
         );
@@ -1670,7 +1667,7 @@ void main() {
       await tester.pump();
       expect(
         tester.semantics.simulatedAccessibilityTraversal().map((n) => n.label),
-        isNot(contains('cloudy-ui')),
+        isNot(contains('Acme')),
       );
       await tester.pumpWidget(app(300));
       await tester.pump();

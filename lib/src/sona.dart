@@ -1,6 +1,6 @@
 // CloudySona: the `.sona` slot (components.css "---- Sona ----"). A 32px
 // image slot on the well with the rose brand ring and a striped placeholder
-// when empty. The brand art is cloudy's; the stripes are the image
+// when empty. The brand art is the app's; the stripes are the image
 // placeholder's own painter.
 import 'package:cloudy_xui/src/img_placeholder.dart';
 import 'package:cloudy_xui/src/theme.dart';

@@ -1,8 +1,7 @@
-// The iOS 26+ controls' Flutter side (cloudy's ruling, 2026-10-13): on iOS
-// with Liquid Glass every control with an Apple twin is Apple's own UIKit
-// control, one per platform view of the plugin
-// (`ios/.../NativeControls.swift`). Dart sends the control as data (its kind,
-// value, range, segments or options, enabled state, its tint, the theme's
+// The iOS 26+ controls' Flutter side: on iOS with Liquid Glass every control
+// with an Apple twin is Apple's own UIKit control, one per platform view of the
+// plugin (`ios/.../NativeControls.swift`). Dart sends the control as data (its
+// kind, value, range, segments or options, enabled state, its tint, the theme's
 // accent unless the kind names its own, the brightness, and that UIKit's own
 // accessibility element stays hidden) at creation and in each `update`, and
 // asks for the control's own primary action (`primaryAction`: a select
@@ -11,10 +10,10 @@
 // metrics that give it, at launch (the glass probe's reply), and reports each
 // user change (`changed`) or press (`pressed`) and the control's own size
 // (`size`). The screen reader reaches each control through a Flutter node of
-// its own on the control's rect (cloudy's pick, 2026-10-18): inside a
-// scrolling list the engine's accessibility hit test never asks a platform
-// view's native subtree. Each family builds its native path on
-// [CloudyNativeControl] and keeps its own path everywhere else. Internal.
+// its own on the control's rect: inside a scrolling list the engine's
+// accessibility hit test never asks a platform view's native subtree. Each
+// family builds its native path on [CloudyNativeControl] and keeps its own path
+// everywhere else. Internal.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -768,7 +767,7 @@ final class CloudyNativeProgress extends CloudyNativeKind<Never> {
   );
 
   /// UIKit's element is 24pt tall around its 4pt bar (iOS 27.0 simulator),
-  /// kept as the node's touch target (cloudy's pick, 2026-10-19).
+  /// kept as the node's touch target.
   @override
   double get nodeHeight => 24;
 
@@ -1299,8 +1298,7 @@ class _RenderNativeNode extends RenderProxyBox {
   }
 
   // Grown past the box, the node takes VoiceOver touch area from a control
-  // within 10pt above it (cloudy's pick, 2026-10-19); a clip hugging the box
-  // cuts it back.
+  // within 10pt above it; a clip hugging the box cuts it back.
   @override
   Rect get semanticBounds => Rect.fromCenter(
     center: size.center(Offset.zero),

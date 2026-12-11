@@ -1,7 +1,7 @@
 // CloudySky: the one light above the page (tokens.css `body::after`, the block
-// opening "The sky:"; SKILL.md stacking slot -2). A radial ground 780px tall:
-// a 62% x 100% ellipse hung from the top centre, skyPeak at 0%, skyMid at 42%,
-// bg at its own edge, so the box draws no seam where it ends. It drifts up at a
+// opening "The sky:"; stacking slot -2). A radial ground 780px tall: a 62% x
+// 100% ellipse hung from the top centre, skyPeak at 0%, skyMid at 42%, bg at
+// its own edge, so the box draws no seam where it ends. It drifts up at a
 // quarter of the scroll speed (`translateY(-780px)` over
 // `animation-range: 0 3120px`) and is gone once the page has scrolled 3120px.
 // The web runs that drift only under `prefers-reduced-motion: no-preference`;
@@ -113,7 +113,7 @@ class _SkyPainter extends CustomPainter {
   /// The `body::after` box height.
   static const double _height = 780;
 
-  /// The drift speed against the scroll, her call 2026-09-30.
+  /// The drift speed against the scroll.
   static const double _speed = 0.25;
 
   /// The `animation-range` end: the scroll at which the sky has left.

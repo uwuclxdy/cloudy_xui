@@ -14,12 +14,11 @@ import 'package:material_ui/material_ui.dart';
 final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
 final RegExp _space = RegExp(r'\s');
 
-/// clauth-app's pairing code rule (`app/lib/features/pairing/domain/
-/// pair_code.dart`) run over the runes of one character: `-` and whitespace
-/// runes skipped, any other non-ASCII rune refused, case folded, `O` as
-/// `0`, `I` and `L` as `1`, anything else outside Crockford's base32
+/// The pairing code rule run over the runes of one character: `-` and
+/// whitespace runes skipped, any other non-ASCII rune refused, case folded,
+/// `O` as `0`, `I` and `L` as `1`, anything else outside Crockford's base32
 /// refused; the mapped runes join.
-String? clauthChar(String char) {
+String? pairingCodeChar(String char) {
   final code = StringBuffer();
   for (final rune in char.runes) {
     final raw = String.fromCharCode(rune);
@@ -64,7 +63,7 @@ Widget _app(
 
 CloudyCodeField _field(
   TextEditingController controller, {
-  String? Function(String char)? normalize = clauthChar,
+  String? Function(String char)? normalize = pairingCodeChar,
   ValueChanged<String>? onChanged,
   ValueChanged<String>? onCompleted,
   bool busy = false,
