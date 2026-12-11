@@ -1,4 +1,6 @@
 repository: uwuclxdy/cloudy_xui
+# No links on the values octocov prints.
+viewer: none
 coverage:
   paths:
     - coverage/lcov.info
@@ -22,11 +24,12 @@ comment:
   updatePrevious: true
   expandDetails: true
   hideFooterLink: true
-  hideCoverageLink: true
 summary:
   if: true
 report:
-  if: is_default_branch
+  # A pull request from a fork gets a read-only token; only a push to the
+  # default branch stores the report.
+  if: is_default_branch && github.event_name == 'push'
   datastores:
     - github://uwuclxdy/cloudy_xui@coverage/reports
 diff:
