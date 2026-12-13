@@ -29,7 +29,7 @@ void main() {
     expect(deco.color, cloudyMocha.surface1);
     expect(deco.boxShadow, [cloudyMocha.cardLine]);
     // components.css `.card, .stat-card { border-radius: var(--r-2); }`.
-    expect(deco.borderRadius, BorderRadius.circular(14));
+    expect(deco.borderRadius, BorderRadius.circular(20));
     expect(container.padding, const EdgeInsets.all(CloudySpace.s5));
   });
 

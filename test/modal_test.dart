@@ -993,7 +993,7 @@ void main() {
           expect(decoration.color, p.surface1);
           expect(
             decoration.borderRadius,
-            const BorderRadius.all(Radius.circular(14)),
+            const BorderRadius.all(Radius.circular(20)),
           );
           expect(decoration.boxShadow, p.elevFloat);
           expect(decoration.border, p.litEdge2);
@@ -1005,7 +1005,7 @@ void main() {
           );
           expect(
             clip.borderRadius,
-            const BorderRadius.all(Radius.circular(14)),
+            const BorderRadius.all(Radius.circular(20)),
           );
         },
         variant: TargetPlatformVariant.only(TargetPlatform.android),

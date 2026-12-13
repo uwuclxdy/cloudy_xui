@@ -3,7 +3,9 @@
 // CloudyPopover hung 4px under its anchor on the start edge, at least 180
 // wide and as wide as its widest row, flipped up 4px over the anchor when the
 // window has no room below it. Rows sit in the panel's 4px gutter on a 2px
-// lane, --r-1 in every state, 8px / 10px padding, 44 tall on a coarse
+// lane, --r-1 in every state, the first row's top and the last row's bottom
+// at --r-2 less the gutter, concentric with the panel's own corners; 8px /
+// 10px padding, 44 tall on a coarse
 // pointer: --text-2 at rest, --text on --surface-2 under the pointer and on
 // the focused row (plus the inset accent ring under keyboard focus); a danger
 // row reads --danger and its hover and focus mix 10% of it onto the panel's
@@ -288,15 +290,22 @@ class _RowScope extends InheritedWidget {
   const _RowScope({
     required this.menu,
     required this.node,
+    required this.corners,
     required super.child,
   });
 
   final _CloudyMenuState menu;
   final FocusNode node;
 
+  /// The row's band corners: r1, or concentric with the panel's on a side
+  /// the row meets the panel's own corners.
+  final BorderRadius corners;
+
   @override
   bool updateShouldNotify(_RowScope oldWidget) =>
-      oldWidget.menu != menu || oldWidget.node != node;
+      oldWidget.menu != menu ||
+      oldWidget.node != node ||
+      oldWidget.corners != corners;
 }
 
 /// How many entries of earlier rows the open Apple's menu of [state] keeps
@@ -1107,6 +1116,14 @@ class _CloudyMenuState extends State<CloudyMenu>
     });
   }
 
+  static const Radius _rowCorner = Radius.circular(CloudyRadii.r1);
+
+  // A row meeting the panel's corner shares its centre across the 4px
+  // gutter, so the panel's clip leaves its band whole.
+  static const Radius _edgeCorner = Radius.circular(
+    CloudyRadii.r2 - CloudySpace.s1,
+  );
+
   Widget _overlay(BuildContext context, OverlayChildLayoutInfo info) {
     final reduce = cloudyReduceMotion(context);
     final trigger = MatrixUtils.transformRect(
@@ -1114,11 +1131,21 @@ class _CloudyMenuState extends State<CloudyMenu>
       Offset.zero & info.childSize,
     );
     final rows = <Widget>[];
+    final items = widget.items;
     var row = 0;
-    for (final child in widget.items) {
+    for (var i = 0; i < items.length; i++) {
+      final child = items[i];
       rows.add(
         child is CloudyMenuItem
-            ? _RowScope(menu: this, node: _rows[row++], child: child)
+            ? _RowScope(
+                menu: this,
+                node: _rows[row++],
+                corners: BorderRadius.vertical(
+                  top: i == 0 ? _edgeCorner : _rowCorner,
+                  bottom: i == items.length - 1 ? _edgeCorner : _rowCorner,
+                ),
+                child: child,
+              )
             : child,
       );
     }
@@ -1418,6 +1445,7 @@ class _Row extends StatelessWidget {
               focused: focused,
               accent: p.accent,
               radius: CloudyRadii.r1,
+              corners: scope.corners,
               // `.popover-menu .menu-item:focus-visible { outline-offset:
               // -2px; box-shadow: none }`: inside the row, no keyline.
               offset: -2,
@@ -1426,6 +1454,7 @@ class _Row extends StatelessWidget {
                 icon: item.icon,
                 fill: fill,
                 color: label,
+                corners: scope.corners,
                 box: checked == null
                     ? null
                     : _RowBox(
@@ -1473,11 +1502,11 @@ class _RowBox extends StatelessWidget {
 }
 
 /// A `.menu-item`'s face, the menu's rows and the select's options alike:
-/// the --r-1 band in [fill] (none when null) under the 14px [label] and its
-/// optional 14px [icon] in [color], 8px of padding above and below and
-/// [inline] beside, 44 tall on a coarse pointer, its colours easing on the
-/// tint clock. A checkbox row's [box] leads, and the row gives 2px of its
-/// block padding back (`.filter-menu .menu-item`). Internal.
+/// the band in [fill] (none when null), rounded at [corners], under the 14px
+/// [label] and its optional 14px [icon] in [color], 8px of padding above and
+/// below and [inline] beside, 44 tall on a coarse pointer, its colours easing
+/// on the tint clock. A checkbox row's [box] leads, and the row gives 2px of
+/// its block padding back (`.filter-menu .menu-item`). Internal.
 class CloudyMenuRowFace extends StatelessWidget {
   /// Constructs a row's face.
   // ignore: unnecessary_type_name_in_constructor
@@ -1489,6 +1518,7 @@ class CloudyMenuRowFace extends StatelessWidget {
     this.icon,
     this.inline = 10,
     this.box,
+    this.corners = CloudyRadii.all,
   });
 
   /// The row's label.
@@ -1510,6 +1540,10 @@ class CloudyMenuRowFace extends StatelessWidget {
   /// A checkbox row's box, before the glyph; null for any other row.
   final Widget? box;
 
+  /// The band's corners: --r-1, or the panel's less its gutter on a side
+  /// that meets the panel's corners.
+  final BorderRadius corners;
+
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -1530,7 +1564,7 @@ class CloudyMenuRowFace extends StatelessWidget {
         vertical: box == null ? 8 : 6,
         horizontal: inline,
       ),
-      decoration: BoxDecoration(color: fill, borderRadius: CloudyRadii.all),
+      decoration: BoxDecoration(color: fill, borderRadius: corners),
       // `.menu-item`'s `color` transition, the glyph's `currentColor` on the
       // same one.
       child: TweenAnimationBuilderPreserved<Color?>(

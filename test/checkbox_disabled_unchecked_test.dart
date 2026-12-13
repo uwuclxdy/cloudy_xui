@@ -271,7 +271,8 @@ void main() {
           reason: 'the quiet mark',
         );
         if (variant == CloudyCheckboxVariant.checkbox) {
-          final fill = _at(bytes, width, Offset(box.left + 2.5, box.top + 2.5));
+          // Inside the 6px corner's 5px inner arc by half a pixel or more.
+          final fill = _at(bytes, width, Offset(box.left + 3, box.top + 3));
           expect(
             _distance(fill, Color.alphaBlend(p.accentQuiet, ground)),
             lessThanOrEqualTo(1),

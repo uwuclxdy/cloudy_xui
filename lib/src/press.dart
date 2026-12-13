@@ -545,7 +545,9 @@ KeyEventResult _onHeldKey(KeyEvent event) {
 /// The ring's corners follow the box's [radius] as the web's outline does:
 /// each of its edges rounds at the radius plus that edge's distance from the
 /// box (the inner edge at r + 3, the outer at r + 5 at the 3px offset), and a
-/// square box keeps square corners. The slider passes the web's 4px [offset].
+/// square box keeps square corners. A box whose corners differ passes them
+/// as [corners], which then stand in for [radius] corner by corner. The
+/// slider passes the web's 4px [offset].
 /// An [offset] of -2 lays the ring inside the box, painted over its own fill:
 /// the web's inset ring for a row whose outside belongs to its neighbours
 /// (the disclosure summary, a menu row), and such a row keeps no keyline.
@@ -554,12 +556,13 @@ Widget cloudyFocusRing({
   required bool focused,
   required Color accent,
   required double radius,
+  BorderRadius? corners,
   double offset = 3,
   Color? keyline,
 }) {
   final painter = _FocusRingPainter(
     color: focused ? accent : null,
-    radius: radius,
+    corners: corners ?? BorderRadius.circular(radius),
     offset: offset,
     keyline: focused ? keyline : null,
   );
@@ -578,7 +581,7 @@ class _FocusRingPainter extends CustomPainter {
   // ignore: unnecessary_type_name_in_constructor
   const _FocusRingPainter({
     required this.color,
-    required this.radius,
+    required this.corners,
     required this.offset,
     required this.keyline,
   });
@@ -586,8 +589,8 @@ class _FocusRingPainter extends CustomPainter {
   /// The ring colour; null paints no ring.
   final Color? color;
 
-  /// The box's own corner radius.
-  final double radius;
+  /// The box's own corner radii.
+  final BorderRadius corners;
 
   /// The ring's inner edge's distance outside the box; negative lies inside.
   final double offset;
@@ -595,14 +598,20 @@ class _FocusRingPainter extends CustomPainter {
   /// The 1px keyline just outside the box; null paints none.
   final Color? keyline;
 
-  /// The box's rounded rect grown by [by], its corners rounding at the radius
+  /// The box's rounded rect grown by [by], each corner rounding at its radius
   /// plus [by] and a square corner staying square: a CSS outline's edges and
   /// a 1px spread shadow's (measured on Chrome 155, the outline at -2, 3 and
   /// 4px offsets).
-  RRect _grown(Size size, double by) => RRect.fromRectAndRadius(
-    (Offset.zero & size).inflate(by),
-    Radius.circular(radius == 0 ? 0 : radius + by),
-  );
+  RRect _grown(Size size, double by) {
+    Radius grow(Radius r) => r.x == 0 ? Radius.zero : Radius.circular(r.x + by);
+    return RRect.fromRectAndCorners(
+      (Offset.zero & size).inflate(by),
+      topLeft: grow(corners.topLeft),
+      topRight: grow(corners.topRight),
+      bottomLeft: grow(corners.bottomLeft),
+      bottomRight: grow(corners.bottomRight),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -627,7 +636,7 @@ class _FocusRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_FocusRingPainter oldDelegate) =>
       oldDelegate.color != color ||
-      oldDelegate.radius != radius ||
+      oldDelegate.corners != corners ||
       oldDelegate.offset != offset ||
       oldDelegate.keyline != keyline;
 }

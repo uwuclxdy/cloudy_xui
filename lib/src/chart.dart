@@ -1300,7 +1300,8 @@ class _ChartPlate extends StatelessWidget {
       padding: _platePad,
       decoration: CloudyLitEdgeDecoration(
         color: p.surface1,
-        borderRadius: CloudyRadii.allR2,
+        // `.tooltip`'s --r-1 outranks `.popover`'s --r-2 on the plate.
+        borderRadius: CloudyRadii.all,
         border: p.litEdge2,
         boxShadow: p.elevFloat,
       ),
@@ -1433,9 +1434,9 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
-/// `.legend-line` (12x3 pill) for a line series, `.legend-swatch` (12x8, a
-/// 3px corner) for anything filled. Off hollows to a 1.5px inset ring in its
-/// own colour, so nothing changes size.
+/// `.legend-line` (12x3 pill) for a line series, `.legend-swatch` (12x8,
+/// corners at 0.3 r1) for anything filled. Off hollows to a 1.5px inset ring
+/// in its own colour, so nothing changes size.
 class _LegendMark extends StatelessWidget {
   /// Constructs a legend mark.
   // ignore: unnecessary_type_name_in_constructor

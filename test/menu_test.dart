@@ -608,7 +608,23 @@ void main() {
         ),
       );
       expect(band(tester, 'Rename').color, isNull);
-      expect(band(tester, 'Rename').borderRadius, CloudyRadii.all);
+      // `--r-1` 12 between rows; the first row's top and the last row's
+      // bottom at `--r-2` less the 4px gutter, 20 - 4 = 16.
+      expect(
+        band(tester, 'Rename').borderRadius,
+        const BorderRadius.vertical(
+          top: Radius.circular(16),
+          bottom: Radius.circular(12),
+        ),
+      );
+      expect(band(tester, 'Duplicate').borderRadius, BorderRadius.circular(12));
+      expect(
+        band(tester, 'Archive').borderRadius,
+        const BorderRadius.vertical(
+          top: Radius.circular(12),
+          bottom: Radius.circular(16),
+        ),
+      );
       expect(text(tester, 'Rename'), p.text2);
       expect(text(tester, 'Delete'), p.danger);
       expect(text(tester, 'Archive'), p.textDisabled);
@@ -637,9 +653,14 @@ void main() {
       expect(band(tester, 'Rename').color, p.surface2);
       expect(text(tester, 'Rename'), p.text);
       final size = tester.getSize(_row('Rename'));
-      final outer = RRect.fromRectAndRadius(
+      // The first row: 16 on top where it meets the panel's corners, 12
+      // below; the ring traces both.
+      final outer = RRect.fromRectAndCorners(
         Offset.zero & size,
-        const Radius.circular(CloudyRadii.r1),
+        topLeft: const Radius.circular(16),
+        topRight: const Radius.circular(16),
+        bottomLeft: const Radius.circular(12),
+        bottomRight: const Radius.circular(12),
       );
       expect(
         tester.renderObject(_row('Rename')),
@@ -648,6 +669,18 @@ void main() {
           ..rrect(rrect: outer, color: p.surface2)
           ..drrect(outer: outer, inner: outer.deflate(2), color: p.accent),
       );
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      final middle = RRect.fromRectAndRadius(
+        Offset.zero & tester.getSize(_row('Duplicate')),
+        const Radius.circular(12),
+      );
+      expect(
+        tester.renderObject(_row('Duplicate')),
+        paints
+          ..rrect(rrect: middle, color: p.surface2)
+          ..drrect(outer: middle, inner: middle.deflate(2), color: p.accent),
+      );
+      await _key(tester, LogicalKeyboardKey.arrowUp);
       expect(band(tester, 'Duplicate').color, isNull);
 
       await _key(tester, LogicalKeyboardKey.end);

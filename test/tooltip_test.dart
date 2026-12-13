@@ -1,7 +1,7 @@
 // CloudyTooltip pins, from the web: `.tooltip` / `.tooltip-wrap` in
 // components.css, `initTooltip` in ui.js, overlays.md §Tooltip. The tip is
 // opaque surface1 plus the float shadow and its --lit-2 edge (the locked
-// override: never glass), r2,
+// override: never glass), r1,
 // 5px / 10px padding, 400 12/1.4 in text2, max-content capped at 240px. Hover
 // opens it after 300ms of intent, keyboard focus at once, the first touch at
 // once; a press outside, blur or Escape closes it. Centred on the trigger,
@@ -111,7 +111,7 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  testWidgets('the tip is opaque surface1, r2, the lit-2 edge, 5 / 10, text2 '
+  testWidgets('the tip is opaque surface1, r1, the lit-2 edge, 5 / 10, text2 '
       'at 12/1.4', (tester) async {
     for (final (brightness, p, lit) in [
       // `.popover`'s `--elev-float` opens on `--lit-2`, by hand from
@@ -135,7 +135,8 @@ void main() {
       final box = tester.widget<Container>(_tip);
       final deco = box.decoration! as BoxDecoration;
       expect(deco.color, p.surface1);
-      expect(deco.borderRadius, CloudyRadii.allR2);
+      // `.tooltip { border-radius: var(--r-1) }`, `--r-1: 12px`.
+      expect(deco.borderRadius, BorderRadius.circular(12));
       expect(deco.boxShadow, p.elevFloat);
       expect(deco.border, lit, reason: brightness.name);
       // An inset shadow takes no layout: the text sits 5px in and the tip is

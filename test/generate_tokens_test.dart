@@ -333,6 +333,35 @@ void main() {
     expect(code, 65);
     expect(err.text, '${dir.path}/tokens.css :root declares no --well\n');
   });
+
+  group('the radius ladder', () {
+    // The web tokens.css radius block: `--r-1: 12px`, `--r-2: 20px`,
+    // `--r-dock: 24px`, `--r-pill: 999px`.
+    const ladder = {
+      'r-1': '12px',
+      'r-2': '20px',
+      'r-dock': '24px',
+      'r-pill': '999px',
+    };
+
+    test('emits the control, card, docked and pill tiers', () {
+      final b = StringBuffer();
+      generator.emitRadii(b, ladder);
+      final out = b.toString();
+      expect(out, contains('  static const double r1 = 12;'));
+      expect(out, contains('  static const double r2 = 20;'));
+      expect(out, contains('  static const double dock = 24;'));
+      expect(out, contains('  static const double pill = 999;'));
+    });
+
+    test('refuses a tokens.css that dropped the docked tier', () {
+      final dropped = {...ladder}..remove('r-dock');
+      expect(
+        () => generator.emitRadii(StringBuffer(), dropped),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
 }
 
 /// A tokens.css declaring every token the dark palette reads before

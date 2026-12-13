@@ -1,6 +1,7 @@
 // The port's tokens follow the live web `tokens.css`: the radius ladder is
-// 10 / 14 / pill (`--r-3` and the KPI tile's 24 go to `--r-2`, as the web's
-// `.stat-card` shares `.card`'s corner), and the glass tint is the web's 0.78.
+// 12 / 20 / 24 / pill (`--r-3` and the KPI tile's old corner go to `--r-2`,
+// as the web's `.stat-card` shares `.card`'s corner, and 24 is the docked
+// card's own tier), and the glass tint is the web's 0.78.
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -39,7 +40,7 @@ void main() {
     });
   });
 
-  group('the radius ladder is 10 / 14 / pill', () {
+  group('the radius ladder is 12 / 20 / 24 / pill', () {
     for (final brightness in Brightness.values) {
       test('dialog and bottom sheet themes take r2, ${brightness.name}', () {
         final theme = buildCloudyTheme(brightness: brightness);
@@ -78,7 +79,7 @@ void main() {
                   .decoration!
               as BoxDecoration;
       expect(box.borderRadius, BorderRadius.circular(CloudyRadii.r2));
-      expect(CloudyRadii.r2, 14);
+      expect(CloudyRadii.r2, 20);
     });
   });
 

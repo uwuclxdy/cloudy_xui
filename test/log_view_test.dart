@@ -85,7 +85,7 @@ void main() {
     final deco = tester.widget<Container>(_box).decoration! as BoxDecoration;
     expect(deco.color, cloudyMocha.well);
     expect(deco.border, Border.all(color: cloudyMocha.lineSoft));
-    expect(deco.borderRadius, const BorderRadius.all(Radius.circular(10)));
+    expect(deco.borderRadius, const BorderRadius.all(Radius.circular(12)));
   });
 
   testWidgets('the text: mono 12 / 1.5 in text-2, 1px + 16px in and '
@@ -204,7 +204,7 @@ void main() {
     expect(deco.border, Border.all(color: cloudyMocha.lineSoft));
     expect(
       deco.borderRadius,
-      const BorderRadius.vertical(bottom: Radius.circular(10)),
+      const BorderRadius.vertical(bottom: Radius.circular(12)),
     );
     final head = tester.getRect(find.byKey(const ValueKey('cloudyCodeHead')));
     final box = tester.getRect(_box);

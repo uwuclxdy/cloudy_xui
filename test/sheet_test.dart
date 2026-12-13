@@ -2187,9 +2187,10 @@ void main() {
           expect(box.border, p.litEdge2);
           expect(
             box.borderRadius,
+            // `--r-2` 20 on top, 20 + the 8 float below.
             const BorderRadius.vertical(
-              top: Radius.circular(14),
-              bottom: Radius.circular(22),
+              top: Radius.circular(20),
+              bottom: Radius.circular(28),
             ),
           );
           await tester.tap(find.byKey(_grabber));
@@ -2197,7 +2198,7 @@ void main() {
           box = _paneDecoration(tester) as BoxDecoration;
           expect(
             box.borderRadius,
-            const BorderRadius.vertical(top: Radius.circular(14)),
+            const BorderRadius.vertical(top: Radius.circular(20)),
           );
         },
         variant: TargetPlatformVariant.only(TargetPlatform.android),

@@ -1,4 +1,4 @@
-// CloudyIconTile pins: the 32px r2 box with a 1px hairline, the level colour
+// CloudyIconTile pins: the 32px r1 box with a 1px hairline, the level colour
 // mixed OPAQUE into surface1 (16 / 38 percent dark, 12 / 34 light), the 16px
 // glyph in the level colour, and no semantics node. The contrast pins are the
 // web's own readings off the painted pixel (references/icons.md, the
@@ -45,14 +45,15 @@ Color _level(CloudyPalette p, CloudyIconTileVariant v) => switch (v) {
 };
 
 void main() {
-  testWidgets('a 32px r2 box with a 1px hairline and a 16px glyph', (
+  testWidgets('a 32px r1 box with a 1px hairline and a 16px glyph', (
     tester,
   ) async {
     await tester.pumpWidget(_app(const CloudyIconTile(CloudyIcons.terminal)));
     final body = find.byKey(const ValueKey('cloudyIconTileBody'));
     expect(tester.getSize(body), const Size(32, 32));
     final deco = tester.widget<Container>(body).decoration! as BoxDecoration;
-    expect(deco.borderRadius, CloudyRadii.allR2);
+    // `.icon-tile { border-radius: var(--r-1) }`, `--r-1: 12px`.
+    expect(deco.borderRadius, BorderRadius.circular(12));
     final border = deco.border! as Border;
     expect(border.isUniform, isTrue);
     expect(border.top.width, 1);

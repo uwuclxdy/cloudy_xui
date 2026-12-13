@@ -52,7 +52,7 @@ import 'package:flutter/gestures.dart'
         PointerUpEvent,
         kLongPressTimeout,
         kTouchSlop;
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1362,6 +1362,12 @@ class _Panel extends StatelessWidget {
     final radius = up
         ? const BorderRadius.vertical(top: corner)
         : const BorderRadius.vertical(bottom: corner);
+    // The 4px gutter inside the 1px edge on the three outlined sides, as
+    // Chrome lays out `padding` inside `border`; the seam side has no border
+    // of its own.
+    final gutter = up
+        ? const EdgeInsets.fromLTRB(5, 5, 5, 4)
+        : const EdgeInsets.fromLTRB(5, 4, 5, 5);
     final panel = Semantics(
       key: const ValueKey('cloudySelectMenu'),
       explicitChildNodes: true,
@@ -1400,25 +1406,27 @@ class _Panel extends StatelessWidget {
                     ),
                   ),
                 ),
-                SingleChildScrollView(
-                  key: viewport,
-                  controller: scroll,
-                  // The 4px gutter inside the 1px edge on the three outlined
-                  // sides, as Chrome lays out `padding` inside `border`; the
-                  // seam side has no border of its own.
-                  padding: up
-                      ? const EdgeInsets.fromLTRB(5, 5, 5, 4)
-                      : const EdgeInsets.fromLTRB(5, 4, 5, 5),
-                  // The web's `listbox` of `option`s: Flutter's nearest
-                  // roles, the list node the rows' own parent.
-                  child: Semantics(
-                    role: SemanticsRole.list,
-                    container: true,
-                    explicitChildNodes: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 2,
-                      children: rows,
+                // A row scrolled into the panel's far corner would run past
+                // its curve: the rows stop at the gutter line instead, on the
+                // corner the rows wear, so a row crossing it reads whole.
+                _GutterClip(
+                  gutter: gutter,
+                  scroll: scroll,
+                  child: SingleChildScrollView(
+                    key: viewport,
+                    controller: scroll,
+                    padding: gutter,
+                    // The web's `listbox` of `option`s: Flutter's nearest
+                    // roles, the list node the rows' own parent.
+                    child: Semantics(
+                      role: SemanticsRole.list,
+                      container: true,
+                      explicitChildNodes: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 2,
+                        children: rows,
+                      ),
                     ),
                   ),
                 ),
@@ -1481,6 +1489,112 @@ class _FoldClip extends CustomClipper<Rect> {
       oldClipper.fold != fold ||
       oldClipper.bleed != bleed ||
       oldClipper.up != up;
+}
+
+/// The rows' clip: the panel's box inside its [gutter], each corner at the
+/// rows' own --r-1, so a row scrolled across either end of the list is cut
+/// at the gutter line and rounded there, never by the panel's curve. An end
+/// with no rows past it in [scroll] takes no clip, as the web's row out of
+/// its view timeline takes none, so a row resting on that line keeps its own
+/// edge. It clips paint only: a drag starting in the gutter still scrolls
+/// the list.
+class _GutterClip extends SingleChildRenderObjectWidget {
+  /// Constructs the clip.
+  // ignore: unnecessary_type_name_in_constructor
+  const _GutterClip({
+    required this.gutter,
+    required this.scroll,
+    required super.child,
+  });
+
+  final EdgeInsets gutter;
+  final ScrollController scroll;
+
+  @override
+  _RenderGutterClip createRenderObject(BuildContext context) =>
+      _RenderGutterClip(gutter, scroll);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderGutterClip render) {
+    render
+      ..gutter = gutter
+      ..scroll = scroll;
+  }
+}
+
+class _RenderGutterClip extends RenderProxyBox {
+  /// Constructs the render box.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderGutterClip(this._gutter, this._scroll);
+
+  // How far an end with nothing past it stands off: clear of any row.
+  static const double _open = 100000;
+
+  EdgeInsets _gutter;
+  EdgeInsets get gutter => _gutter;
+  set gutter(EdgeInsets value) {
+    if (value == _gutter) return;
+    _gutter = value;
+    markNeedsPaint();
+  }
+
+  ScrollController _scroll;
+  ScrollController get scroll => _scroll;
+  set scroll(ScrollController value) {
+    if (identical(value, _scroll)) return;
+    if (attached) _scroll.removeListener(markNeedsPaint);
+    _scroll = value;
+    if (attached) _scroll.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  final LayerHandle<ClipRRectLayer> _clip = LayerHandle<ClipRRectLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scroll.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _scroll.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final position = _scroll.hasClients ? _scroll.position : null;
+    final measured =
+        position != null && position.hasPixels && position.hasContentDimensions;
+    final before = measured && position.extentBefore > 0;
+    final after = measured && position.extentAfter > 0;
+    if (child == null || !(before || after)) {
+      _clip.layer = null;
+      if (child != null) super.paint(context, offset);
+      return;
+    }
+    final bounds = Rect.fromLTRB(
+      _gutter.left,
+      before ? _gutter.top : -_open,
+      size.width - _gutter.right,
+      after ? size.height - _gutter.bottom : size.height + _open,
+    );
+    _clip.layer = context.pushClipRRect(
+      needsCompositing,
+      offset,
+      bounds,
+      RRect.fromRectAndRadius(bounds, const Radius.circular(CloudyRadii.r1)),
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
 }
 
 /// The panel's 1px outline on its three sides off the seam, whose own line

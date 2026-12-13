@@ -44,6 +44,8 @@
 // Four light glass colours were read back the same way, Chrome 157.0.8103.38:
 //   glass-danger #A70034, glass-disabled #6A6C77 (the divergence above),
 //   glass-accent-text #00558D, glass-accent #0072B0
+// The dark line-soft, oklch(0.3379 0.024 280), was read back the same way,
+// Chrome 159.0.8154.58, and matches the standard route: #353644.
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -59,7 +61,7 @@ void main() {
     ('surface2', cloudyMocha.surface2, const Color(0xFF363847)),
     ('surface3', cloudyMocha.surface3, const Color(0xFF434555)),
     ('line', cloudyMocha.line, const Color(0xFF363847)),
-    ('lineSoft', cloudyMocha.lineSoft, const Color(0xFF2E2F3C)),
+    ('lineSoft', cloudyMocha.lineSoft, const Color(0xFF353644)),
     ('text', cloudyMocha.text, const Color(0xFFDADCF2)),
     ('text2', cloudyMocha.text2, const Color(0xFFB9BCD1)),
     ('text3', cloudyMocha.text3, const Color(0xFFA0A3B8)),
@@ -383,6 +385,26 @@ void main() {
     expect(light, greaterThanOrEqualTo(3));
   });
 
+  test('the dark line-soft reads between rows on a card and on the page', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+    }
+
+    // WCAG on the painted hexes, #353644 on #2B2D3A 1.145:1 and on #20222E
+    // 1.326:1. The tokens.css comment reads 1.15 and 1.33 off the unrounded
+    // oklch value.
+    expect(
+      contrast(cloudyMocha.lineSoft, cloudyMocha.surface1),
+      closeTo(1.145, 0.001),
+    );
+    expect(
+      contrast(cloudyMocha.lineSoft, cloudyMocha.bg),
+      closeTo(1.326, 0.001),
+    );
+  });
+
   test('lit-edge level counts are the painted deltas', () {
     // 18 / 21 sRGB levels, computed by the generator from alpha over surface1.
     expect(cloudyMocha.litEdge.top.color.a, closeTo(0.085, 0.002));
@@ -626,10 +648,12 @@ void main() {
     expect(CloudyLayout.pageW, 1200);
   });
 
-  test('radius ladder is 10 / 14 / pill', () {
-    // tokens.css `--r-1: 10px`, `--r-2: 14px`, `--r-pill: 999px`.
-    expect(CloudyRadii.r1, 10);
-    expect(CloudyRadii.r2, 14);
+  test('radius ladder is 12 / 20 / 24 / pill', () {
+    // tokens.css `--r-1: 12px`, `--r-2: 20px`, `--r-dock: 24px`,
+    // `--r-pill: 999px`.
+    expect(CloudyRadii.r1, 12);
+    expect(CloudyRadii.r2, 20);
+    expect(CloudyRadii.dock, 24);
     expect(CloudyRadii.sharp, 0);
     expect(CloudyRadii.pill, 999);
   });

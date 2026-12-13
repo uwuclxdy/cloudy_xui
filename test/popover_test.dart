@@ -44,7 +44,7 @@ Widget _app(
 const _glassTint = ShapeDecoration(
   color: Color(0xC72B2D3A),
   shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(14)),
+    borderRadius: BorderRadius.all(Radius.circular(20)),
   ),
 );
 
@@ -70,7 +70,7 @@ final Map<String, Object?> _pane = {
   'w': _size.width,
   'h': _size.height,
   'shape': 'radius',
-  'radius': 14.0,
+  'radius': 20.0,
   'interactive': false,
 };
 
@@ -94,7 +94,8 @@ void main() {
       ]);
       final pane = tester.widget<CloudyGlassPane>(find.byType(CloudyGlassPane));
       expect(pane.material, CloudyGlassMaterial.panel);
-      expect(pane.shape, const CloudyGlassShape.radius(14));
+      // `--r-2: 20px`: the popover's own corner, on glass too.
+      expect(pane.shape, const CloudyGlassShape.radius(20));
       expect(pane.interactive, isFalse);
       // Apple's material draws its own rim and depth; Flutter paints the tint.
       expect(_decoration(tester), _glassTint);
@@ -195,7 +196,7 @@ void main() {
         paints..clipRRect(
           rrect: RRect.fromRectAndRadius(
             Offset.zero & _size,
-            const Radius.circular(14),
+            const Radius.circular(20),
           ),
         ),
       );

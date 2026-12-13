@@ -1,5 +1,5 @@
 // CloudySegmented: the boxed segmented control (components.css
-// "---- Tabs (boxed segmented control) ----"). A well track (r2 radius, 3px
+// "---- Tabs (boxed segmented control) ----"). A well track (r1 radius, 3px
 // padding, 2px gaps) holds the segments; one surface1 ink pill (the lit edge
 // plus a small contact shadow) sits behind them, laid out from the segments'
 // live rects every layout and sliding between them over --dur-slide on the
@@ -324,10 +324,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
       child: Container(
         key: const ValueKey('cloudySegmentedTrack'),
         padding: const EdgeInsets.all(_trackPad),
-        decoration: BoxDecoration(
-          color: p.well,
-          borderRadius: CloudyRadii.allR2,
-        ),
+        decoration: BoxDecoration(color: p.well, borderRadius: CloudyRadii.all),
         child: _SegmentedLayout(
           segmentCount: _segments.length,
           selectedIndex: widget.selectedIndex,
@@ -348,7 +345,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
         key: const ValueKey('cloudySegmentedInk'),
         decoration: BoxDecoration(
           color: p.surface1,
-          borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
+          borderRadius: BorderRadius.circular(CloudyRadii.r1 - _trackPad),
           border: p.litEdge,
           boxShadow: [_contactShadow(p)],
         ),
@@ -389,7 +386,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
     return cloudyFocusRing(
       focused: focused,
       accent: p.accent,
-      radius: CloudyRadii.r2 - _trackPad,
+      radius: CloudyRadii.r1 - _trackPad,
       // The web's `box-shadow: 0 0 0 1px var(--bg)`, except on the selection:
       // `.tabs-boxed-wrap.has-ink .tab-box.active { box-shadow: none }`
       // outranks it, so the ink pill keeps its own edge and shadow.
@@ -402,7 +399,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colors.fill,
-          borderRadius: BorderRadius.circular(CloudyRadii.r2 - _trackPad),
+          borderRadius: BorderRadius.circular(CloudyRadii.r1 - _trackPad),
         ),
         child: AnimatedDefaultTextStylePreserved(
           duration: CloudyMotion.tint,

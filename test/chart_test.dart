@@ -407,11 +407,21 @@ void main() {
       await tester.pumpWidget(_app(chartBarSample(), width: 360));
       final swatch = find.byKey(const ValueKey('cloudyChartLegendMark')).first;
       expect(tester.getSize(swatch), const Size(12, 8));
-      expect(
-        (tester.widget<Container>(swatch).decoration! as BoxDecoration)
-            .borderRadius,
-        BorderRadius.circular(3),
-      );
+      final corners =
+          (tester.widget<Container>(swatch).decoration! as BoxDecoration)
+                  .borderRadius!
+              as BorderRadius;
+      // `.legend-swatch { border-radius: calc(var(--r-1) * 0.3) }`:
+      // 12 * 0.3, to the double's own rounding.
+      for (final c in [
+        corners.topLeft,
+        corners.topRight,
+        corners.bottomLeft,
+        corners.bottomRight,
+      ]) {
+        expect(c, isA<Radius>().having((r) => r.x, 'x', closeTo(3.6, 1e-9)));
+        expect(c.x, c.y);
+      }
     });
   });
 
@@ -751,6 +761,27 @@ void main() {
         expect(insets.top, 5, reason: brightness.name);
         expect(insets.bottom, 5, reason: brightness.name);
       }
+    });
+
+    testWidgets("the plate takes the tooltip's corner, 12", (tester) async {
+      await tester.pumpWidget(
+        _app(chartLineSample(), platform: TargetPlatform.macOS),
+      );
+      await tester.pump(_far);
+      await _hover(tester, 0.5);
+      await tester.pump(const Duration(milliseconds: 180));
+      // `.popover.tooltip.chart-plate`: `.tooltip { border-radius:
+      // var(--r-1) }` sits after `.popover`'s --r-2 at one weight.
+      expect(
+        (tester
+                    .widget<Container>(
+                      find.byKey(const ValueKey('cloudyChartPlate')),
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .borderRadius,
+        BorderRadius.circular(12),
+      );
     });
 
     testWidgets('the plate never hangs past the plot', (tester) async {

@@ -95,7 +95,7 @@ class CloudyIconTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.fill,
         border: Border.all(color: colors.line),
-        borderRadius: CloudyRadii.allR2,
+        borderRadius: CloudyRadii.all,
       ),
       child: IconTheme(
         data: IconThemeData(color: colors.glyph),

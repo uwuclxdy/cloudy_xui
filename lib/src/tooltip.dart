@@ -1,7 +1,7 @@
 // CloudyTooltip: the description a trigger carries (components.css
 // "---- Tooltip ----", overlays.md §Tooltip, ui.js `initTooltip`). The popover
 // shell, opaque on every platform (surface1 plus the float shadow and its
-// --lit-2 edge, r2), at
+// --lit-2 edge, r1), at
 // 5px / 10px padding, 400 12/1.4 in text2, sized to its text and capped at
 // 240px. Hover opens it after 300ms of intent, keyboard focus opens it at once,
 // a touch opens it on first contact; a press anywhere outside it and its
@@ -273,7 +273,8 @@ class _CloudyTooltipState extends State<CloudyTooltip>
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: CloudyLitEdgeDecoration(
         color: p.surface1,
-        borderRadius: CloudyRadii.allR2,
+        // One line is 27 tall, where the card corner draws a pill.
+        borderRadius: CloudyRadii.all,
         border: p.litEdge2,
         boxShadow: p.elevFloat,
       ),

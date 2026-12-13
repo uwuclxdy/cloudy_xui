@@ -1,4 +1,5 @@
-// CloudySona pins: the 2px rose brand ring, the r2 corners, the well ground,
+// CloudySona pins: the 2px rose brand ring, the r1 corners (tokens.css
+// `--r-1: 12px`, `.sona { border-radius: var(--r-1) }`), the well ground,
 // and the image placeholder's shared stripes painter (1px text-4 at 18
 // percent, 9px period).
 import 'dart:ui' as ui;
@@ -24,7 +25,7 @@ Future<MemoryImage> _wideImage() async {
 }
 
 void main() {
-  testWidgets('the slot wears the 2px rose ring on r2 at its size', (
+  testWidgets('the slot wears the 2px rose ring on r1 at its size', (
     tester,
   ) async {
     await tester.pumpWidget(_app(const CloudySona()));
@@ -34,21 +35,21 @@ void main() {
     final deco = container.foregroundDecoration! as BoxDecoration;
     expect((deco.border! as Border).top.color, cloudyMocha.brandRing);
     expect((deco.border! as Border).top.width, 2);
-    expect(deco.borderRadius, BorderRadius.circular(CloudyRadii.r2));
+    expect(deco.borderRadius, BorderRadius.circular(12));
     expect(
       tester.getSize(find.byKey(const ValueKey('cloudySonaBody'))).width,
       32,
     );
   });
 
-  testWidgets('the well runs to the ring on r2, the stripes from inside it', (
+  testWidgets('the well runs to the ring on r1, the stripes from inside it', (
     tester,
   ) async {
     await tester.pumpWidget(_app(const CloudySona()));
     final body = find.byKey(const ValueKey('cloudySonaBody'));
     expect(
       tester.widget<ClipRRect>(find.byType(ClipRRect)).borderRadius,
-      BorderRadius.circular(CloudyRadii.r2),
+      BorderRadius.circular(12),
     );
     final well = find.descendant(of: body, matching: find.byType(ColoredBox));
     expect(tester.widget<ColoredBox>(well).color, cloudyMocha.well);
@@ -62,7 +63,7 @@ void main() {
   });
 
   for (final size in [36.0, 28.0]) {
-    testWidgets('a wide image covers the box inside the ring on its own r2, at '
+    testWidgets('a wide image covers the box inside the ring on its own r1, at '
         '$size', (tester) async {
       final image = (await tester.runAsync(_wideImage))!;
       await tester.pumpWidget(_app(CloudySona(size: size, image: image)));
@@ -78,7 +79,7 @@ void main() {
       expect(tester.getRect(clip.first), body.deflate(2));
       expect(
         tester.widget<ClipRRect>(clip.first).borderRadius,
-        BorderRadius.circular(CloudyRadii.r2),
+        BorderRadius.circular(12),
       );
       // Cover: the image's height fills the box and its sides are cut.
       final inner = size - 4;

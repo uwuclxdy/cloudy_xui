@@ -558,10 +558,13 @@ class _CloudyNavRailState extends State<CloudyNavRail>
     required double fade,
     required EdgeInsets floor,
   }) {
+    // `--mark-corner`: r1 open, 7/6 of it on the folded 28px mark, half its
+    // side, so the folded mark is the one full circle.
+    final corner = CloudyRadii.r1 * (1 + (1 - rail) / 6);
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CloudySona(size: mark, image: brand.image),
+        CloudySona.mark(size: mark, radius: corner, image: brand.image),
         // The name, its gap and its line take no room in the rail, so a link's
         // box is the mark. It clips at the slot's edge rather than under the
         // chevron.
@@ -616,7 +619,8 @@ class _CloudyNavRailState extends State<CloudyNavRail>
                   child: cloudyFocusRing(
                     focused: focused,
                     accent: p.accent,
-                    radius: CloudyRadii.r1,
+                    // The link's ring traces the mark's corner.
+                    radius: corner,
                     keyline: p.bg,
                     child: content,
                   ),

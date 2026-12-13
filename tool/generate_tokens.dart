@@ -1155,7 +1155,7 @@ String emit(
   _emitMix(b);
   emitType(b, d);
   _emitSpace(b, d);
-  _emitRadii(b, d);
+  emitRadii(b, d);
   _emitControls(b, d);
   _emitLayout(b, d);
   _emitMotion(b, d);
@@ -1522,16 +1522,21 @@ void _emitSpace(StringBuffer b, Map<String, String> d) {
   b.writeln();
 }
 
-void _emitRadii(StringBuffer b, Map<String, String> d) {
+/// Emits `CloudyRadii` from the `:root` radius ladder in [d], refusing when
+/// the web dropped a tier.
+void emitRadii(StringBuffer b, Map<String, String> d) {
   b.writeln(
-    '/// Corner radii. 10 is the default; sharp 0 is the opt-in variant.',
+    '/// Corner radii. r1 is the default; sharp 0 is the opt-in variant.',
   );
   b.writeln('abstract final class CloudyRadii {');
   b.writeln(
-    '  static const double r1 = ${_px(_need(d, 'r-1'))}; // controls, default',
+    '  static const double r1 = ${_px(_need(d, 'r-1'))}; // controls and the small shapes, default',
   );
   b.writeln(
     '  static const double r2 = ${_px(_need(d, 'r-2'))}; // cards, menus, modals, sheets',
+  );
+  b.writeln(
+    "  static const double dock = ${_px(_need(d, 'r-dock'))}; // a card docked to a phone's bottom edge",
   );
   b.writeln('  static const double sharp = 0; // opt-in only');
   b.writeln(
