@@ -1,19 +1,21 @@
 // The touch target: a control keeps its layout, and on Android a tap in the
 // 48x48 rect centred on it reaches it, from every pointer but a mouse and a
-// trackpad, which keep the box. Most controls lay out at the 44 floor on a
-// touch platform; the small ones (the filter chip, the drawn segmented
+// trackpad, which keep the box. The rows that are themselves the target lay
+// out at the 44 floor on a touch platform; every control drawn under it (the
+// buttons, the fields, the select's trigger and options, the menu's rows at
+// 36 or 40, and the small ones: the filter chip, the drawn segmented
 // control, the breadcrumb, the chart's legend toggle, the notice strip's
-// action, the copy chip) keep their desktop size under [CloudySmallTargets],
-// which grows their ring to 44x44 on iOS too. A
-// ring takes a tap over plain ground and over a tappable around the control
-// (a card, a list row); over a neighbouring tappable's own pixels (a control
-// box, a platform view, a tap handler, a linked text span with a
-// recognizer) the tap stays there. Three surfaces escape it: a slider track
-// that handles its own pointer still gives the ring's tap to the control
-// whose ring holds it, a raw Listener surface taking pointer-down stops the
-// ring so the tap reaches nothing, and a span whose recognizer takes no
-// quick tap (a long-press or drag one, or a disabled link) fires nothing.
-// Internal except the root layer an app installs.
+// action, the copy chip) sits under [CloudySmallTargets], which grows its
+// ring to 44x44 on iOS too. A ring takes a tap over plain ground and over a
+// tappable around the control (a card, a list row); over a neighbouring
+// tappable's own pixels (a control box, a platform view, a tap handler, a
+// linked text span with a recognizer) the tap stays there. Three surfaces
+// escape it: a slider track that handles its own pointer still gives the
+// ring's tap to the control whose ring holds it, a raw Listener surface
+// taking pointer-down stops the ring so the tap reaches nothing, and a span
+// whose recognizer takes no quick tap (a long-press or drag one, or a
+// disabled link) fires nothing. Internal except the root layer an app
+// installs.
 //
 // Each control's box is a [CloudyHitArea]; the ring around it is real only
 // under a [CloudyHitAreaRouter] at the app root, because a tight parent (a
@@ -92,8 +94,9 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
   }
 }
 
-/// Marks the controls under it as drawn below the touch floor at their
-/// desktop size (the filter chip, the drawn segmented control, the
+/// Marks the controls under it as drawn below the touch floor (the buttons,
+/// the fields, the select's trigger, the pager's buttons, the menu's and the
+/// palette's rows, the filter chip, the drawn segmented control, the
 /// breadcrumb, the chart's legend toggle, the notice strip's action, the copy
 /// chip): on iOS their [CloudyHitArea] ring reaches the 44pt floor, as every
 /// control's reaches 48dp on Android.
@@ -127,7 +130,12 @@ class RenderCloudyHitArea extends RenderProxyBox {
   set minSize(Size value) {
     if (value == _minSize) return;
     _minSize = value;
-    markNeedsSemanticsUpdate();
+    // The ring is the node's rect. A semantics mark alone leaves this node's
+    // own cached rect in place (only a relayout boundary's mark clears a
+    // forming node's geometry, and this box is none); a control that changes
+    // platform or gains its router in one pump re-reads the ring on the next
+    // layout.
+    markNeedsLayout();
   }
 
   /// The box's outer edge a cursor device does not reach
@@ -141,7 +149,9 @@ class RenderCloudyHitArea extends RenderProxyBox {
     super.attach(owner);
     for (var node = parent; node != null; node = node.parent) {
       if (node is RenderCloudyHitAreaRouter) {
-        _router = node.._areas.add(this);
+        if (!identical(_router, node)) {
+          _router = node.._areas.add(this);
+        }
         break;
       }
     }
@@ -149,8 +159,10 @@ class RenderCloudyHitArea extends RenderProxyBox {
 
   @override
   void detach() {
-    _router?._areas.remove(this);
-    _router = null;
+    if (_router != null) {
+      _router!._areas.remove(this);
+      _router = null;
+    }
     super.detach();
   }
 
@@ -188,16 +200,48 @@ class RenderCloudyHitArea extends RenderProxyBox {
       ? extent / 2
       : clampDouble(at, _edgeInset, extent - _edgeInset);
 
-  // A routed tap reaches the leaf under the nearest point of the box (a
-  // segment, the slider track), and its events keep their true position.
+  // How far along the way from the nearest point to the box's centre each
+  // landing try sits: a rounded box that clips its hit test (a field's
+  // corner) misses its gesture beside a corner, while an opaque layer over
+  // the clip (a hover region) still answers there; a few px further in the
+  // gesture takes it.
+  static const List<double> _landingSteps = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1];
+
+  // The point a ring tap at [point] lands on: walking from the box's nearest
+  // point towards its centre, the first whose hit reaches a listener that
+  // starts a gesture on pointer-down, else the first the child takes a hit
+  // at.
+  Offset? _landing(Offset point) {
+    final nearest = _nearestInside(point);
+    final centre = size.center(Offset.zero);
+    Offset? hit;
+    for (final t in _landingSteps) {
+      final at = Offset.lerp(nearest, centre, t)!;
+      final result = BoxHitTestResult();
+      if (!child!.hitTest(result, position: at)) continue;
+      if (result.path.any(_startsGesture)) return at;
+      hit ??= at;
+    }
+    return hit;
+  }
+
+  static bool _startsGesture(HitTestEntry entry) => switch (entry.target) {
+    final RenderPointerListener listener => listener.onPointerDown != null,
+    _ => false,
+  };
+
+  // A routed tap reaches the leaf under the nearest point of the box the
+  // child takes (a segment, the slider track), and its events keep their
+  // true position.
   // A hit test carries no pointer kind, so each routed target that takes
   // events sits behind a [_TouchTarget], which drops a mouse's and a
   // trackpad's events and every hover and is no [MouseTrackerAnnotation]: a
   // cursor device neither hovers, shows the cursor of, nor clicks a control
   // from its ring.
   bool _hitTestRing(BoxHitTestResult result, Offset position) {
+    final landing = _landing(position);
     final routed = BoxHitTestResult();
-    if (!child!.hitTest(routed, position: _nearestInside(position))) {
+    if (landing == null || !child!.hitTest(routed, position: landing)) {
       return false;
     }
     for (final entry in routed.path) {
@@ -660,16 +704,15 @@ class RenderCloudyHitAreaRouter extends RenderProxyBox {
     return parent is RenderSliverMainAxisGroup ? children.reversed : children;
   }
 
-  // A tap on the box's nearest point would reach the area itself: nothing
+  // A tap on the box's landing point would reach the area itself: nothing
   // covers it there, and no offstage or ignoring ancestor hides it.
   bool _reaches(RenderCloudyHitArea area, Offset position) {
     final toArea = Matrix4.tryInvert(area.getTransformTo(this));
     if (toArea == null) return false;
     final local = MatrixUtils.transformPoint(toArea, position);
-    final edge = MatrixUtils.transformPoint(
-      area.getTransformTo(this),
-      area._nearestInside(local),
-    );
+    final landing = area._landing(local);
+    if (landing == null) return false;
+    final edge = MatrixUtils.transformPoint(area.getTransformTo(this), landing);
     final probe = BoxHitTestResult();
     child?.hitTest(probe, position: edge);
     return probe.path.any((entry) => identical(entry.target, area));

@@ -22,6 +22,8 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/setting_row.dart'
+    show CloudySettingSlotContent, cloudyJoinSlot, cloudyLeaveSlot;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
@@ -945,6 +947,12 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   // anchor's open state), and the families it counts itself into.
   CloudyMergedAdditionsScope? _additions;
   List<CloudyNativeChildren> _counted = const [];
+  // The settings row slot the control joined with its width, which the row
+  // weighs against the room beside its text.
+  CloudySettingSlotContent? _slot;
+
+  void _joinSlot() =>
+      _slot = cloudyJoinSlot(context, this, _slot, nativeWidth: _size?.width);
 
   @override
   void initState() {
@@ -974,6 +982,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       _derive();
     }
     _want();
+    _joinSlot();
   }
 
   // Lays the view out at what its content measures to, until native
@@ -1002,6 +1011,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       _derive();
     }
     _want();
+    _joinSlot();
   }
 
   bool _nativeShows(Map<String, Object?> fields) => fields.entries.every(
@@ -1012,11 +1022,14 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   void activate() {
     super.activate();
     _counted = cloudyRecount(context, _counted);
+    _joinSlot();
   }
 
   @override
   void deactivate() {
     _counted = cloudyUncount(_counted);
+    cloudyLeaveSlot(this, _slot);
+    _slot = null;
     super.deactivate();
   }
 
@@ -1154,7 +1167,10 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
         _hold?.release();
         _hold = null;
         _derived = false;
-        if (_size != size && mounted) setState(() => _size = size);
+        if (_size != size && mounted) {
+          setState(() => _size = size);
+          _joinSlot();
+        }
       case ('changed' || 'size' || 'pressed', _):
         // Native already shows the change it reported (Apple's select
         // retitled itself), so a refused one sends it back to what the app

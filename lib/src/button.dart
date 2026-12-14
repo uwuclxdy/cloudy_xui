@@ -1,7 +1,7 @@
 // CloudyButton: the button family, one widget plus a variant enum. Ports the
 // web .btn family (components.css, "---- Buttons ----"): primary is outlined,
 // fill is the one filled CTA, secondary and danger are outlined, and a
-// label-less form is the .btn-icon (36 wide at the size's height; 44 x 44
+// label-less form is the .btn-icon (36 wide at the size's height; 36 x 36
 // coarse). Every colour, radius, height and duration comes from the token
 // table; a color-mix the web writes is computed by CloudyMix, never a raw hex.
 // On iOS 26+ the button is Apple's UIButton (native_control.dart), each tier
@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -41,8 +42,9 @@ enum CloudyButtonVariant {
   danger,
 }
 
-/// The control ladder. On iOS and Android every size collapses to the 44px
-/// tap floor (the web's coarse-pointer block); padding and type size still
+/// The control ladder. On iOS and Android every size draws 36 tall (the
+/// web's coarse-pointer block), a text scale that needs more growing it, and
+/// keeps the 44 floor's tap area in its ring; padding and type size still
 /// separate them. The icon form keeps its 36 width at every size and takes
 /// the size's height, as `.btn.btn-icon.btn-sm` does (36 x 30). On iOS 26+
 /// each size is Apple's (`.small`, `.medium`, `.large`) at the box UIKit
@@ -54,7 +56,7 @@ enum CloudyButtonSize {
   /// `.btn`: 36px, the default; Apple's `.medium`.
   md,
 
-  /// `.btn-lg`: 44px, the tap floor; Apple's `.large`.
+  /// `.btn-lg`: 44px on a desktop; Apple's `.large`.
   lg,
 }
 
@@ -302,7 +304,7 @@ Widget cloudyButtonFrame({
 ///
 /// The icon form leaves [label] null and takes a required [semanticLabel] (the
 /// web's `.btn-icon` needs its `aria-label`): an icon-only control, 36 wide at
-/// the size's height (44 x 44 on a coarse pointer).
+/// the size's height (36 x 36 on a coarse pointer).
 class CloudyButton extends StatefulWidget {
   /// Constructs a [CloudyButton].
   // ignore: unnecessary_type_name_in_constructor
@@ -419,11 +421,18 @@ class _CloudyButtonState extends State<CloudyButton> {
 
   bool get _isIconOnly => widget.label == null;
 
-  bool get _wraps => widget._wraps;
+  // The alert's own `.wrapping` form, and a settings row's control slot on
+  // a phone, where the web's coarse `.setting-control .btn` wraps its label
+  // and grows the button; a desktop row keeps the one ellipsized line.
+  bool _wraps(BuildContext context) =>
+      widget._wraps ||
+      (!_isIconOnly &&
+          _coarsePointer(context) &&
+          CloudySettingControlScope.inSlot(context));
 
-  // The web's coarse-pointer block: on iOS and Android every size lands on the
-  // 44px floor. Reads the theme's platform (not the ambient default), so a
-  // golden or a test can pin a fine platform while the box reports coarse.
+  // The web's coarse-pointer block: on iOS and Android every size draws at
+  // --ctl. Reads the theme's platform (not the ambient default), so a golden
+  // or a test can pin a fine platform while the box reports coarse.
   bool _coarsePointer(BuildContext context) {
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
@@ -446,13 +455,13 @@ class _CloudyButtonState extends State<CloudyButton> {
   double _height(BuildContext context) => _ghost
       ? CloudyControls.sm
       : _coarsePointer(context)
-      ? CloudyControls.minTarget
+      ? CloudyControls.md
       : _baseHeight;
 
-  // `.btn-icon { width: var(--ctl) }`, the coarse block's `.btn-icon` 44.
-  double _iconWidth(BuildContext context) => _coarsePointer(context) && !_ghost
-      ? CloudyControls.minTarget
-      : CloudyControls.md;
+  // A labelled button on a phone grows past --ctl for a text scale that
+  // needs it; a desktop box keeps the ladder's exact height.
+  bool _grows(BuildContext context) =>
+      _wraps(context) || (_coarsePointer(context) && !_ghost && !_isIconOnly);
 
   double get _horizontalPadding => switch (_size) {
     CloudyButtonSize.sm => 12,
@@ -526,52 +535,61 @@ class _CloudyButtonState extends State<CloudyButton> {
     final brightness = Theme.of(context).brightness;
     final height = _height(context);
     final isDisabled = widget.onPressed == null && !widget.loading;
-    return CloudyPress(
-      onPressed: widget.onPressed,
-      focusNode: _focusNode,
-      autofocus: widget.autofocus,
-      busy: widget.loading,
-      semanticLabel: widget.semanticLabel ?? widget.label ?? '',
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final colors = _ghost
-                ? _ghostColors(p, brightness, disabled: isDisabled)
-                : cloudyButtonColors(
-                    p,
-                    _appearance,
-                    brightness: brightness,
-                    hovered: hovered,
-                    pressed: pressed,
-                    disabled: isDisabled,
-                  );
-            return cloudyButtonFrame(
-              p: p,
-              colors: colors,
-              focused: focused,
-              height: height,
-              width: _isIconOnly ? _iconWidth(context) : null,
-              padding: _isIconOnly
-                  ? null
-                  : EdgeInsets.symmetric(horizontal: _horizontalPadding),
-              grows: _wraps,
-              // `.btn`'s `color` transition, the glyph's `currentColor`
-              // included.
-              child: TweenAnimationBuilderPreserved<Color?>(
-                tween: ColorTween(end: colors.label),
-                duration: CloudyMotion.tint,
-                curve: CloudyMotion.standard,
-                builder: (context, label, _) => _isIconOnly
-                    ? Center(
-                        child: _iconOnlyContent(
+    final grows = _grows(context);
+    // Drawn under the 44 floor on a phone: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyPress(
+        onPressed: widget.onPressed,
+        focusNode: _focusNode,
+        autofocus: widget.autofocus,
+        busy: widget.loading,
+        semanticLabel: widget.semanticLabel ?? widget.label ?? '',
+        builder:
+            (context, {required hovered, required pressed, required focused}) {
+              final colors = _ghost
+                  ? _ghostColors(p, brightness, disabled: isDisabled)
+                  : cloudyButtonColors(
+                      p,
+                      _appearance,
+                      brightness: brightness,
+                      hovered: hovered,
+                      pressed: pressed,
+                      disabled: isDisabled,
+                    );
+              return cloudyButtonFrame(
+                p: p,
+                colors: colors,
+                focused: focused,
+                height: height,
+                // `.btn-icon { width: var(--ctl) }`, on every platform.
+                width: _isIconOnly ? CloudyControls.md : null,
+                padding: _isIconOnly
+                    ? null
+                    : EdgeInsets.symmetric(horizontal: _horizontalPadding),
+                grows: grows,
+                // `.btn`'s `color` transition, the glyph's `currentColor`
+                // included.
+                child: TweenAnimationBuilderPreserved<Color?>(
+                  tween: ColorTween(end: colors.label),
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  builder: (context, label, _) => _isIconOnly
+                      ? Center(
+                          child: _iconOnlyContent(
+                            p,
+                            label ?? colors.label,
+                            widget.loading,
+                          ),
+                        )
+                      : _labeledContent(
                           p,
                           label ?? colors.label,
                           widget.loading,
                         ),
-                      )
-                    : _labeledContent(p, label ?? colors.label, widget.loading),
-              ),
-            );
-          },
+                ),
+              );
+            },
+      ),
     );
   }
 
@@ -622,11 +640,15 @@ class _CloudyButtonState extends State<CloudyButton> {
             _icon(label, 14),
             const SizedBox(width: CloudySpace.s2),
           ],
-          if (_wraps)
+          if (_wraps(context))
             Flexible(
               child: _WrapLabel(
                 line: MediaQuery.textScalerOf(context)
                     .scale(_labelStyle.fontSize! * _labelStyle.height!),
+                // The web's coarse `.setting-control .btn:not(.btn-icon)`
+                // pads its wrapped label 6px; the alert's own form keeps its
+                // 8.
+                pad: widget._wraps ? _WrapLabel.alertPad : _WrapLabel.rowPad,
                 child: Text(
                   widget.label!,
                   textAlign: TextAlign.center,
@@ -670,37 +692,59 @@ class _CloudyButtonState extends State<CloudyButton> {
 }
 
 /// A wrapping label: one line sits as the single-line label does; past one
-/// line it keeps 8px off the box's top and bottom edges.
+/// line it keeps its [pad] off the box's top and bottom edges.
 class _WrapLabel extends SingleChildRenderObjectWidget {
   /// Constructs the label.
   // ignore: unnecessary_type_name_in_constructor
-  const _WrapLabel({required this.line, required super.child});
+  const _WrapLabel({
+    required this.line,
+    required this.pad,
+    required super.child,
+  });
+
+  /// The alert's block padding past one line.
+  static const double alertPad = CloudySpace.s2;
+
+  /// A settings row's block padding past one line, the web's
+  /// `.setting-control .btn:not(.btn-icon)` coarse `padding-block: 6px`.
+  static const double rowPad = 6;
 
   /// One line's height, scaled.
   final double line;
 
+  /// The block padding past one line.
+  final double pad;
+
   @override
   _RenderWrapLabel createRenderObject(BuildContext context) =>
-      _RenderWrapLabel(line);
+      _RenderWrapLabel(line, pad);
 
   @override
   void updateRenderObject(BuildContext context, _RenderWrapLabel renderObject) {
-    renderObject.line = line;
+    renderObject
+      ..line = line
+      ..pad = pad;
   }
 }
 
 class _RenderWrapLabel extends RenderShiftedBox {
   /// Constructs the render box.
   // ignore: unnecessary_type_name_in_constructor
-  _RenderWrapLabel(this._line) : super(null);
-
-  static const double _pad = CloudySpace.s2;
+  _RenderWrapLabel(this._line, this._pad) : super(null);
 
   double _line;
   double get line => _line;
   set line(double value) {
     if (value == _line) return;
     _line = value;
+    markNeedsLayout();
+  }
+
+  double _pad;
+  double get pad => _pad;
+  set pad(double value) {
+    if (value == _pad) return;
+    _pad = value;
     markNeedsLayout();
   }
 

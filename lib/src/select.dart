@@ -30,6 +30,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
@@ -861,104 +862,118 @@ class CloudySelectTrigger extends StatelessWidget {
     final platform = Theme.of(context).platform;
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-    final height = coarse ? CloudyControls.minTarget : CloudyControls.md;
+    // --ctl on every platform; on a phone the value's line grows it when the
+    // text scale needs more, as the field does.
+    final height = coarse
+        ? math.max(
+            CloudyControls.md,
+            MediaQuery.textScalerOf(context).scale(_valueStyle.fontSize!) *
+                _valueStyle.height!,
+          )
+        : CloudyControls.md;
     final disabled = onPressed == null;
     // No jelly press: the web's press block names `.btn` and `.tab-box`, not
-    // the trigger. Hover, focus, keyboard and semantics all stay.
-    return CloudyPress(
-      onPressed: onPressed,
-      focusNode: pressNode,
-      squash: false,
-      expanded: expanded,
-      semanticLabel: semanticLabel ?? value,
-      // With a field label the picked option is the node's value (the web's
-      // combobox reads its button text after its label).
-      semanticValue: semanticLabel == null ? null : value,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final closed = cloudySelectTriggerClosed(
-              p,
-              // The trigger's focus is the web's `:focus` (any focus), not the
-              // `:focus-visible` outline the builder's `focused` tracks.
-              focused: pressNode.hasFocus,
-              hovered: hovered,
-              invalid: invalid,
-              disabled: disabled,
-            );
-            final openEdge = invalid ? p.danger : p.accent;
-            final ringColor = invalid
-                ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
-                : p.accentLine;
-            // Disabled vetoes focus as an ancestor, so the select's node
-            // keeps the `canRequestFocus` the app gave it, read live.
-            return ExcludeFocus(
-              excluding: disabled,
-              child: Focus(
-                focusNode: focusNode,
-                autofocus: autofocus,
-                includeSemantics: false,
-                onKeyEvent: onKeyEvent,
-                child: AnimatedBuilder(
-                  animation: fold,
-                  builder: (context, child) => _ClosedTint(
-                    target: (
-                      edge: closed.edge,
-                      ring: pressNode.hasFocus ? 3 : 0,
-                      ringColor: ringColor,
+    // the trigger. Hover, focus, keyboard and semantics all stay. Drawn under
+    // the 44 floor on a phone: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyPress(
+        onPressed: onPressed,
+        focusNode: pressNode,
+        squash: false,
+        expanded: expanded,
+        semanticLabel: semanticLabel ?? value,
+        // With a field label the picked option is the node's value (the web's
+        // combobox reads its button text after its label).
+        semanticValue: semanticLabel == null ? null : value,
+        builder:
+            (context, {required hovered, required pressed, required focused}) {
+              final closed = cloudySelectTriggerClosed(
+                p,
+                // The trigger's focus is the web's `:focus` (any focus), not
+                // the `:focus-visible` outline the builder's `focused`
+                // tracks.
+                focused: pressNode.hasFocus,
+                hovered: hovered,
+                invalid: invalid,
+                disabled: disabled,
+              );
+              final openEdge = invalid ? p.danger : p.accent;
+              final ringColor = invalid
+                  ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
+                  : p.accentLine;
+              // Disabled vetoes focus as an ancestor, so the select's node
+              // keeps the `canRequestFocus` the app gave it, read live.
+              return ExcludeFocus(
+                excluding: disabled,
+                child: Focus(
+                  focusNode: focusNode,
+                  autofocus: autofocus,
+                  includeSemantics: false,
+                  onKeyEvent: onKeyEvent,
+                  child: AnimatedBuilder(
+                    animation: fold,
+                    builder: (context, child) => _ClosedTint(
+                      target: (
+                        edge: closed.edge,
+                        ring: pressNode.hasFocus ? 3 : 0,
+                        ringColor: ringColor,
+                      ),
+                      // `.select:is(.open, .closing) > .select-trigger` sets
+                      // `transition: none`: off the shut rest the fold is the
+                      // one clock and the target lands on its frame.
+                      duration: fold.value == 1 && !expanded
+                          ? CloudyMotion.tint
+                          : Duration.zero,
+                      builder: (context, tint) {
+                        final reduce = cloudyReduceMotion(context);
+                        final seal = reduce
+                            ? fold.value
+                            : cloudyFoldSeal(fold.value);
+                        final lift = reduce
+                            ? 1 - fold.value
+                            : cloudyFoldLift(fold.value);
+                        final seamCorner = Radius.circular(
+                          CloudyRadii.r1 * seal,
+                        );
+                        const corner = Radius.circular(CloudyRadii.r1);
+                        // The web's `0 0 0 calc(var(--seal) * var(--ring))`:
+                        // none once the seal has opened or the ring is down.
+                        final spread = tint.ring * seal;
+                        // The open trigger's `color-mix(in oklab, ...)` on the
+                        // fold.
+                        Color mix(Color a, Color b, double t) =>
+                            cloudyOklabLerp(a, b, t, p.declared);
+                        return _body(
+                          context,
+                          fill: mix(p.well, p.surface1, lift),
+                          edge: mix(openEdge, tint.edge, seal),
+                          seam: mix(p.line, tint.edge, seal),
+                          value: closed.value,
+                          caret: closed.caret,
+                          radius: up
+                              ? BorderRadius.vertical(
+                                  top: seamCorner,
+                                  bottom: corner,
+                                )
+                              : BorderRadius.vertical(
+                                  top: corner,
+                                  bottom: seamCorner,
+                                ),
+                          halo: spread > 0
+                              ? BoxShadow(
+                                  color: tint.ringColor,
+                                  spreadRadius: spread,
+                                )
+                              : null,
+                          height: height,
+                        );
+                      },
                     ),
-                    // `.select:is(.open, .closing) > .select-trigger` sets
-                    // `transition: none`: off the shut rest the fold is the
-                    // one clock and the target lands on its frame.
-                    duration: fold.value == 1 && !expanded
-                        ? CloudyMotion.tint
-                        : Duration.zero,
-                    builder: (context, tint) {
-                      final reduce = cloudyReduceMotion(context);
-                      final seal = reduce
-                          ? fold.value
-                          : cloudyFoldSeal(fold.value);
-                      final lift = reduce
-                          ? 1 - fold.value
-                          : cloudyFoldLift(fold.value);
-                      final seamCorner = Radius.circular(CloudyRadii.r1 * seal);
-                      const corner = Radius.circular(CloudyRadii.r1);
-                      // The web's `0 0 0 calc(var(--seal) * var(--ring))`:
-                      // none once the seal has opened or the ring is down.
-                      final spread = tint.ring * seal;
-                      // The open trigger's `color-mix(in oklab, ...)` on the
-                      // fold.
-                      Color mix(Color a, Color b, double t) =>
-                          cloudyOklabLerp(a, b, t, p.declared);
-                      return _body(
-                        context,
-                        fill: mix(p.well, p.surface1, lift),
-                        edge: mix(openEdge, tint.edge, seal),
-                        seam: mix(p.line, tint.edge, seal),
-                        value: closed.value,
-                        caret: closed.caret,
-                        radius: up
-                            ? BorderRadius.vertical(
-                                top: seamCorner,
-                                bottom: corner,
-                              )
-                            : BorderRadius.vertical(
-                                top: corner,
-                                bottom: seamCorner,
-                              ),
-                        halo: spread > 0
-                            ? BoxShadow(
-                                color: tint.ringColor,
-                                spreadRadius: spread,
-                              )
-                            : null,
-                        height: height,
-                      );
-                    },
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+      ),
     );
   }
 
@@ -1645,7 +1660,9 @@ class _PanelEdge extends CustomPainter {
 /// picked row carries the accent band (`aria-selected`), the active row the
 /// hover band; a pointer over a row makes it the active one. Rows are never
 /// focused: the trigger keeps focus. A disabled row reads `textDisabled` and
-/// takes no pick.
+/// takes no pick. Drawn at 40 on a phone under the 44 floor: the hit area
+/// keeps the menu rows' ring (44 on iOS, 48 on Android) and reports it as
+/// the row's node.
 class _Option extends StatelessWidget {
   /// Constructs an option row.
   // ignore: unnecessary_type_name_in_constructor
@@ -1683,27 +1700,30 @@ class _Option extends StatelessWidget {
       fill = null;
       color = p.text2;
     }
-    return Semantics(
-      container: true,
-      role: SemanticsRole.listItem,
-      selected: picked,
-      enabled: enabled,
-      label: label,
-      onTap: enabled ? onPick : null,
-      child: ExcludeSemantics(
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          onHover: enabled && !active ? (_) => onHover() : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: enabled ? onPick : null,
-            // 7 beside the panel's 1px edge and 4px gutter: the label sits
-            // 12px in, under the trigger's value.
-            child: CloudyMenuRowFace(
-              label: label,
-              fill: fill,
-              color: color,
-              inline: 7,
+    return CloudySmallTargets(
+      child: CloudyHitArea(
+        child: Semantics(
+          role: SemanticsRole.listItem,
+          selected: picked,
+          enabled: enabled,
+          label: label,
+          onTap: enabled ? onPick : null,
+          child: ExcludeSemantics(
+            child: MouseRegion(
+              cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+              onHover: enabled && !active ? (_) => onHover() : null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: enabled ? onPick : null,
+                // 7 beside the panel's 1px edge and 4px gutter: the label
+                // sits 12px in, under the trigger's value.
+                child: CloudyMenuRowFace(
+                  label: label,
+                  fill: fill,
+                  color: color,
+                  inline: 7,
+                ),
+              ),
             ),
           ),
         ),

@@ -258,3 +258,31 @@ Future<void> expectTouchRing(
   );
   handle.dispose();
 }
+
+/// Pins one control a phone draws under the touch floor: on Android and on
+/// iOS, under the router, its [box] is [height] tall ([width] wide when
+/// given, else its own width) and [expectTouchRing] holds, the 48 ring on
+/// Android and the 44 one on iOS. [build] makes a fresh control per pump.
+Future<void> expectPhoneRings(
+  WidgetTester tester, {
+  required Widget Function() build,
+  required Finder box,
+  required int Function() count,
+  double height = 36,
+  double? width,
+}) async {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    await tester.pumpWidget(
+      routedApp(platform, KeyedSubtree(key: UniqueKey(), child: build())),
+    );
+    await tester.pumpAndSettle();
+    await expectTouchRing(
+      tester,
+      platform: platform,
+      build: build,
+      box: box,
+      size: Size(width ?? tester.getSize(box).width, height),
+      count: count,
+    );
+  }
+}

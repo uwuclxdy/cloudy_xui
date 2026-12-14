@@ -16,6 +16,8 @@ import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/setting_row.dart'
+    show CloudySettingSlotContent, cloudyJoinSlot, cloudyLeaveSlot;
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -120,6 +122,28 @@ class _CloudySegmentedState extends State<CloudySegmented>
   // The titles as last built, so a list the app edits in place still reads
   // as new, and an equal new list keeps the one native already shows.
   late List<String> _segments;
+
+  // The row slot this control joined as one that needs the width.
+  CloudySettingSlotContent? _slot;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+  }
+
+  @override
+  void deactivate() {
+    cloudyLeaveSlot(this, _slot);
+    _slot = null;
+    super.deactivate();
+  }
 
   @override
   void initState() {

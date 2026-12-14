@@ -180,21 +180,30 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('every size lands on the 44px floor on iOS and Android', (
-    tester,
-  ) async {
+  testWidgets('every size draws 36 on iOS and Android, its ring the 44 floor '
+      'under the router', (tester) async {
     final handle = tester.ensureSemantics();
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       debugDefaultTargetPlatformOverride = platform;
       for (final size in CloudyButtonSize.values) {
         await tester.pumpWidget(
-          _app(CloudyButton(label: 'Deploy', size: size, onPressed: _noop)),
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            builder: (context, child) => CloudyHitAreaRouter(child: child!),
+            home: Center(
+              child: CloudyButton(
+                label: 'Deploy',
+                size: size,
+                onPressed: _noop,
+              ),
+            ),
+          ),
         );
         final reason = '${platform.name} ${size.name}';
         expect(
           tester.getSize(find.byType(CloudyButton)).height,
-          CloudyControls.minTarget,
+          CloudyControls.md,
           reason: reason,
         );
         await expectLater(
@@ -317,7 +326,7 @@ void main() {
     expect(text.style!.fontFamily, isNot(CloudyType.monoFamily));
   });
 
-  testWidgets('fine platform shows 30/36/44; iOS and Android floor at 44', (
+  testWidgets('fine platform shows 30/36/44; iOS and Android draw all 36', (
     tester,
   ) async {
     final body = find.byKey(const ValueKey('cloudyButtonBody'));
@@ -352,7 +361,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester.getSize(body).height,
-          44.0,
+          36.0,
           reason: '${platform.name} ${size.name}',
         );
       }
@@ -361,9 +370,9 @@ void main() {
 
   // `.btn-icon` fixes the width at --ctl and leaves the height to the size
   // class: Chrome lays `.btn.btn-icon.btn-sm` out 36 x 30 on the reference
-  // sheet's pager; the coarse block floors both to 44.
+  // sheet's pager; the coarse block draws both at --ctl.
   testWidgets('the icon form keeps 36 wide, takes its size height; '
-      '44 square coarse', (tester) async {
+      '36 square coarse', (tester) async {
     final body = find.byKey(const ValueKey('cloudyButtonBody'));
     for (final (size, height) in [
       (CloudyButtonSize.sm, 30.0),
@@ -404,7 +413,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester.getSize(body),
-          const Size(44, 44),
+          const Size(36, 36),
           reason: '${platform.name} icon ${size.name}',
         );
       }
@@ -515,20 +524,19 @@ void main() {
     expect(Color(text.style!.color!.toARGB32()), const Color(0xFF025478));
   });
 
-  testWidgets('android: every size takes a tap in its 48 ring under the '
-      'router; iOS keeps the 44 box', (tester) async {
+  testWidgets('every size takes a tap in its ring under the router: 48 on '
+      'Android, 44 on iOS', (tester) async {
     var taps = 0;
     for (final size in CloudyButtonSize.values) {
-      await expectAndroidRing(
+      await expectPhoneRings(
         tester,
         build: () =>
             CloudyButton(label: 'Deploy', size: size, onPressed: () => taps++),
         box: find.byType(CloudyButton),
-        height: 44,
         count: () => taps,
       );
     }
-    await expectAndroidRing(
+    await expectPhoneRings(
       tester,
       build: () => CloudyButton(
         onPressed: () => taps++,
@@ -536,8 +544,7 @@ void main() {
         semanticLabel: 'Settings',
       ),
       box: find.byType(CloudyButton),
-      width: 44,
-      height: 44,
+      width: 36,
       count: () => taps,
     );
   });

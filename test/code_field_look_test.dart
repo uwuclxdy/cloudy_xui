@@ -444,13 +444,13 @@ void main() {
     }
   });
 
-  testWidgets('the height is the control ladder: 36 fine, 44 on iOS and '
+  testWidgets('the height is the control ladder: 36 fine, 36 on iOS and '
       'Android', (tester) async {
     for (final (platform, height) in [
       (TargetPlatform.macOS, 36.0),
       (TargetPlatform.windows, 36.0),
-      (TargetPlatform.iOS, 44.0),
-      (TargetPlatform.android, 44.0),
+      (TargetPlatform.iOS, 36.0),
+      (TargetPlatform.android, 36.0),
     ]) {
       await tester.pumpWidget(
         _app(_field(_controller('')), platform: platform),

@@ -85,6 +85,17 @@ class CloudyPagination extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final count = pageCount;
+    // A phone's strip holds each button's whole touch ring: a scroll view's
+    // viewport clips its children's semantics rects to its own extent, so a
+    // 36 button would read 36 to a screen reader rather than the 48 (44)
+    // ring the router gives it. The strip's height grows to the ring; the
+    // buttons keep their size.
+    final ring = switch (Theme.of(context).platform) {
+      TargetPlatform.android => kMinInteractiveDimension,
+      TargetPlatform.iOS => CloudyControls.minTarget,
+      _ => 0.0,
+    };
+    final pad = ring == 0 ? 0.0 : (ring - CloudyControls.md) / 2;
     // On iOS 26+ every button in the strip is Apple's: prev and next at its
     // `.medium`, the current page the fill tier and selected for VoiceOver, the
     // rest primary. `.pagination-pages` wears the scroll-edge fade; the count
@@ -95,44 +106,50 @@ class CloudyPagination extends StatelessWidget {
         child: SingleChildScrollView(
           key: const ValueKey('cloudyPaginationStrip'),
           scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: CloudySpace.s2,
-            children: [
-              CloudyButton(
-                key: const ValueKey('cloudyPagePrev'),
-                size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
-                icon: CloudyIcons.chevronLeft,
-                semanticLabel: 'Previous page',
-                onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
-              ),
-              for (var n = 1; n <= count; n++)
-                if (native)
-                  CloudySelectableButton(
-                    key: ValueKey(('cloudyPage', n)),
-                    selected: n == page,
-                    label: '$n',
-                    semanticLabel: 'Page $n',
-                    variant: n == page
-                        ? CloudyButtonVariant.fill
-                        : CloudyButtonVariant.primary,
-                    onPressed: () => onPageChanged(n),
-                  )
-                else
-                  _PageButton(
-                    key: ValueKey(('cloudyPage', n)),
-                    page: n,
-                    current: n == page,
-                    onPressed: () => onPageChanged(n),
-                  ),
-              CloudyButton(
-                key: const ValueKey('cloudyPageNext'),
-                size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
-                icon: CloudyIcons.chevronRight,
-                semanticLabel: 'Next page',
-                onPressed: page < count ? () => onPageChanged(page + 1) : null,
-              ),
-            ],
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: ring),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: CloudySpace.s2,
+              children: [
+                CloudyButton(
+                  key: const ValueKey('cloudyPagePrev'),
+                  size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
+                  icon: CloudyIcons.chevronLeft,
+                  semanticLabel: 'Previous page',
+                  onPressed: page > 1 ? () => onPageChanged(page - 1) : null,
+                ),
+                for (var n = 1; n <= count; n++)
+                  if (native)
+                    CloudySelectableButton(
+                      key: ValueKey(('cloudyPage', n)),
+                      selected: n == page,
+                      label: '$n',
+                      semanticLabel: 'Page $n',
+                      variant: n == page
+                          ? CloudyButtonVariant.fill
+                          : CloudyButtonVariant.primary,
+                      onPressed: () => onPageChanged(n),
+                    )
+                  else
+                    _PageButton(
+                      key: ValueKey(('cloudyPage', n)),
+                      page: n,
+                      current: n == page,
+                      onPressed: () => onPageChanged(n),
+                    ),
+                CloudyButton(
+                  key: const ValueKey('cloudyPageNext'),
+                  size: native ? CloudyButtonSize.md : CloudyButtonSize.sm,
+                  icon: CloudyIcons.chevronRight,
+                  semanticLabel: 'Next page',
+                  onPressed: page < count
+                      ? () => onPageChanged(page + 1)
+                      : null,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -198,7 +215,7 @@ class _PageButtonState extends State<_PageButton> {
     super.dispose();
   }
 
-  // The coarse block floors `.btn` and `.btn-icon` to 44 on both axes.
+  // The coarse block draws `.btn` and `.btn-icon` at --ctl on both axes.
   bool _coarse(BuildContext context) {
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
@@ -214,59 +231,68 @@ class _PageButtonState extends State<_PageButton> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final brightness = Theme.of(context).brightness;
-    final extent = _coarse(context)
-        ? CloudyControls.minTarget
-        : CloudyControls.md;
-    final height = _coarse(context)
-        ? CloudyControls.minTarget
+    final coarse = _coarse(context);
+    final numberStyle = CloudyType.sm.copyWith(
+      fontWeight: CloudyType.w500,
+      height: 1.2,
+    );
+    // On a phone the square grows to the number's line at this text scale,
+    // its 1px edges inside: `A text scale that needs more grows them`.
+    final line =
+        MediaQuery.textScalerOf(context).scale(numberStyle.fontSize!) *
+        numberStyle.height!;
+    final height = coarse
+        ? math.max(CloudyControls.md, line + 2)
         : CloudyControls.sm;
-    return CloudyPress(
-      onPressed: widget.onPressed,
-      focusNode: _focusNode,
-      semanticLabel: 'Page ${widget.page}',
-      selected: widget.current,
-      // `.pagination .btn[aria-current="page"] { cursor: default }`.
-      cursor: widget.current
-          ? SystemMouseCursors.basic
-          : SystemMouseCursors.click,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final colors = widget.current
-                ? _current(p)
-                : cloudyButtonColors(
-                    p,
-                    CloudyButtonAppearance.icon,
-                    brightness: brightness,
-                    hovered: hovered,
-                    pressed: pressed,
-                    disabled: false,
-                  );
-            return cloudyButtonFrame(
-              p: p,
-              colors: colors,
-              focused: focused,
-              height: height,
-              width: extent,
-              // `.btn`'s `color` transition, as the button family's.
-              child: TweenAnimationBuilderPreserved<Color?>(
-                tween: ColorTween(end: colors.label),
-                duration: CloudyMotion.tint,
-                curve: CloudyMotion.standard,
-                builder: (context, color, _) => Center(
-                  child: Text(
-                    '${widget.page}',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: CloudyType.sm.copyWith(
-                      fontWeight: CloudyType.w500,
-                      height: 1.2,
-                      color: color ?? colors.label,
+    final width = coarse ? height : CloudyControls.md;
+    // Drawn under the 44 floor on a phone: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyPress(
+        onPressed: widget.onPressed,
+        focusNode: _focusNode,
+        semanticLabel: 'Page ${widget.page}',
+        selected: widget.current,
+        // `.pagination .btn[aria-current="page"] { cursor: default }`.
+        cursor: widget.current
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
+        builder:
+            (context, {required hovered, required pressed, required focused}) {
+              final colors = widget.current
+                  ? _current(p)
+                  : cloudyButtonColors(
+                      p,
+                      CloudyButtonAppearance.icon,
+                      brightness: brightness,
+                      hovered: hovered,
+                      pressed: pressed,
+                      disabled: false,
+                    );
+              return cloudyButtonFrame(
+                p: p,
+                colors: colors,
+                focused: focused,
+                height: height,
+                // `.btn-icon { width: var(--ctl) }`: the square, grown with
+                // its number on a phone.
+                width: width,
+                // `.btn`'s `color` transition, as the button family's.
+                child: TweenAnimationBuilderPreserved<Color?>(
+                  tween: ColorTween(end: colors.label),
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  builder: (context, color, _) => Center(
+                    child: Text(
+                      '${widget.page}',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: numberStyle.copyWith(color: color ?? colors.label),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+      ),
     );
   }
 }

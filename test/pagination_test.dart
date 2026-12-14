@@ -2,7 +2,8 @@
 // "---- Pagination ----", components.md §Table patterns, ui.js
 // `initTables`): the count line (`1-5 of 12 services`, 400 12px/1.4,
 // tabular, text3), the strip of `.btn .btn-icon .btn-sm` (36 x 30 fine as
-// Chrome lays it out, 44 x 44 coarse, 8px apart), the current page on the
+// Chrome lays it out, 36 x 36 coarse and taller under a text scale that
+// needs it, 8px apart), the current page on the
 // outlined-primary pair with its selected state, prev and next disabled at
 // the ends and never hidden, and the strip scrolling inside itself when the
 // row is too narrow, the count line above it, so only the count line bounds
@@ -16,6 +17,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show SemanticsRole;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/hit_ring.dart';
 
 Widget _app(
   Widget child, {
@@ -110,12 +113,42 @@ void main() {
       }
     });
 
-    testWidgets('coarse: 44 x 44 apiece and the iOS floor', (tester) async {
-      await tester.pumpWidget(_app(_pager(), platform: TargetPlatform.iOS));
-      for (final b in [_prev, _page(1), _page(2), _page(3), _next]) {
-        expect(tester.getSize(_body(b)), const Size(44, 44));
+    testWidgets('coarse: 36 x 36 apiece and each node the whole ring', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      // The router an app holds makes each 36 box's ring its target. The
+      // platform guideline skips a node a scroll viewport clips, so each
+      // node's rect is pinned directly.
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        final target = platform == TargetPlatform.android
+            ? androidTarget
+            : iosTarget;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme().copyWith(platform: platform),
+            builder: (context, child) => CloudyHitAreaRouter(child: child!),
+            home: Center(child: SizedBox(width: 600, child: _pager())),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final b in [_prev, _page(1), _page(2), _page(3), _next]) {
+          expect(
+            tester.getSize(_body(b)),
+            const Size(36, 36),
+            reason: platform.name,
+          );
+          final box = tester.getRect(b);
+          final node = semanticsRectInView(tester, tester.getSemantics(b));
+          expect(
+            node.size,
+            Size(target, target),
+            reason: '${platform.name} the node is the ring',
+          );
+          expect(node.center, box.center, reason: platform.name);
+        }
       }
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      handle.dispose();
     });
 
     testWidgets('prev and next disable at the ends, never hide', (

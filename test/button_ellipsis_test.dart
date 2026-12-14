@@ -1,8 +1,9 @@
 // CloudyButton's long label: one line ending in `…` inside whatever room the
 // button is given, at every size and variant, the button staying on the
-// control ladder (coarse 44, fine 30 / 36 / 44) and a screen reader hearing
+// control ladder (coarse 36, fine 30 / 36 / 44) and a screen reader hearing
 // the whole label. The phone case: `Switch to <a 20-char name>` beside
-// `Save` on a 320 dp screen at text scale 2.0.
+// `Save` on a 320 dp screen at text scale 2.0, where coarse draws 36 and the
+// large size grows to its line.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart' show CloudyPress;
 import 'package:flutter/rendering.dart';
@@ -99,9 +100,12 @@ void _expectCut(WidgetTester tester, String key) {
   expect(label.right, lessThanOrEqualTo(body.right));
 }
 
+// At the tests' 2.0x a phone draws every size 36 but the large one, whose
+// 16px label at 1.2 lays out a 38 line (38.4, whole in the test font) inside
+// its 1px edges.
 double _ladder(TargetPlatform platform, CloudyButtonSize size) =>
     platform == TargetPlatform.android || platform == TargetPlatform.iOS
-    ? 44
+    ? (size == CloudyButtonSize.lg ? 40 : 36)
     : switch (size) {
         CloudyButtonSize.sm => 30,
         CloudyButtonSize.md => 36,

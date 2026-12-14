@@ -382,17 +382,18 @@ void main() {
     await mouse.removePointer();
   });
 
-  testWidgets('the height ladder is 36 fine and 44 on iOS and Android', (
-    tester,
-  ) async {
+  testWidgets('the height ladder is 36 fine and 36 on iOS and Android, the '
+      'ring the target', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sel()));
     await tester.pumpAndSettle();
     expect(tester.getSize(_box()).height, 36.0);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(_appPlatform(platform, _sel(value: 'A')));
+      // Under the router an app holds, the 36 box's ring is its target; the
+      // swap lands the router and the phone's ring on the node in one pump.
+      await tester.pumpWidget(routedApp(platform, _sel(value: 'A')));
       await tester.pumpAndSettle();
-      expect(tester.getSize(_box()).height, 44.0, reason: platform.name);
+      expect(tester.getSize(_box()).height, 36.0, reason: platform.name);
       expect(
         tester.getSize(_box()).width,
         greaterThanOrEqualTo(44.0),
@@ -407,14 +408,13 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('android: the 48 ring takes a tap under the router; iOS keeps '
-      'the box', (tester) async {
-    await expectAndroidRing(
+  testWidgets('the ring takes a tap under the router: 48 on Android, 44 on '
+      'iOS', (tester) async {
+    await expectPhoneRings(
       tester,
       build: () => SizedBox(width: 240, child: _sel()),
       box: _select,
       width: 240,
-      height: 44,
       // A tap that lands opens the panel.
       count: () => find.byKey(_panel).evaluate().length,
     );

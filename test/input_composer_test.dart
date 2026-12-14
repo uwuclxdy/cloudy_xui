@@ -348,8 +348,8 @@ void main() {
 
   group('lines', () {
     for (final (platform, ladder) in [
-      (TargetPlatform.android, 44.0),
-      (TargetPlatform.iOS, 44.0),
+      (TargetPlatform.android, 36.0),
+      (TargetPlatform.iOS, 36.0),
       (TargetPlatform.macOS, 36.0),
     ]) {
       testWidgets('${platform.name}: the empty composer is one control-height '
@@ -379,16 +379,16 @@ void main() {
           platform: TargetPlatform.android,
         ),
       );
-      expect(_height(tester), 44);
+      expect(_height(tester), 36);
     });
 
     // The row holds the caret's whole painted height: on Apple the line plus
     // 2 (45 at 2.0x, 67 at 3.0x, the line 43 and 65), and on every other
     // platform the line tall caret centred on the strut's full box, so the
-    // row holds the strut too: a fine theme's 36px row grows to 43.4 at 2.0x
-    // and 65.1 at 3.0x. The coarse ladder's 44 covers 2.0x.
+    // row holds the strut too: the 36px row grows to 43.4 at 2.0x and 65.1
+    // at 3.0x.
     for (final (device, theme, scale, line, row) in [
-      (TargetPlatform.android, TargetPlatform.android, 2.0, 43.0, 44.0),
+      (TargetPlatform.android, TargetPlatform.android, 2.0, 43.0, 43.4),
       (TargetPlatform.android, TargetPlatform.macOS, 2.0, 43.0, 43.4),
       (TargetPlatform.android, TargetPlatform.linux, 2.0, 43.0, 43.4),
       (TargetPlatform.android, TargetPlatform.windows, 2.0, 43.0, 43.4),
@@ -430,7 +430,7 @@ void main() {
     // whose strut rounds a hair past it, and on Apple the row holds the
     // caret past the line.
     for (final (platform, lineHeight, line, row) in [
-      (TargetPlatform.android, 2.0, 28.0, 44.0),
+      (TargetPlatform.android, 2.0, 28.0, 36.0),
       (TargetPlatform.android, 4.0, 56.0, 56.0),
       (TargetPlatform.macOS, 2.0, 28.0, 36.0),
       (TargetPlatform.macOS, 4.0, 56.0, 58.0),
@@ -461,7 +461,7 @@ void main() {
         _type(tester, _lines(n));
         await tester.pumpAndSettle();
         final rows = n < 6 ? n : 6;
-        expect(_height(tester), 44 + 22.0 * (rows - 1), reason: '$n lines');
+        expect(_height(tester), 36 + 22.0 * (rows - 1), reason: '$n lines');
       }
       final inner = _inner(tester);
       expect(inner.maxScrollExtent, 4 * 22.0);
@@ -570,7 +570,7 @@ void main() {
             platform: TargetPlatform.android,
           ),
         );
-        expect(_height(tester), 44 + 22.0 * (rows - 1), reason: '$min $max');
+        expect(_height(tester), 36 + 22.0 * (rows - 1), reason: '$min $max');
       }
     });
 
@@ -714,7 +714,7 @@ void main() {
       );
       await tester.showKeyboard(find.byType(EditableText));
       await tester.pumpAndSettle();
-      expect(_height(tester), platform == TargetPlatform.android ? 44 : 36);
+      expect(_height(tester), 36);
       _type(tester, 'a\na');
       await tester.pump();
       return controller;
@@ -724,19 +724,19 @@ void main() {
       tester,
     ) async {
       await grown(tester, platform: TargetPlatform.android);
-      expect(_height(tester), 44, reason: 'the edit frame starts the move');
+      expect(_height(tester), 36, reason: 'the edit frame starts the move');
       expect(_caretShows(tester), isTrue);
       await tester.pump(const Duration(milliseconds: 60));
       expect(
         _height(tester),
         moreOrLessEquals(
-          springLerp(m3Default, 44, 66, const Duration(milliseconds: 60)),
+          springLerp(m3Default, 36, 58, const Duration(milliseconds: 60)),
           epsilon: 0.05,
         ),
       );
       expect(_caretShows(tester), isTrue);
       await tester.pumpAndSettle();
-      expect(_height(tester), 66);
+      expect(_height(tester), 58);
     });
 
     testWidgets('macOS: a newline grows the box on the standard cubic over '
@@ -814,9 +814,9 @@ void main() {
       tester,
     ) async {
       await grown(tester, platform: TargetPlatform.android, reduce: true);
-      expect(_height(tester), 66);
+      expect(_height(tester), 58);
       await tester.pump(const Duration(milliseconds: 16));
-      expect(_height(tester), 66);
+      expect(_height(tester), 58);
     });
 
     testWidgets('forced motion under the OS remove-animations flag keeps the '
@@ -827,7 +827,7 @@ void main() {
       expect(
         _height(tester),
         moreOrLessEquals(
-          springLerp(m3Default, 44, 66, const Duration(milliseconds: 60)),
+          springLerp(m3Default, 36, 58, const Duration(milliseconds: 60)),
           epsilon: 0.05,
         ),
       );
@@ -852,7 +852,7 @@ void main() {
       }
 
       await tester.pump(const Duration(milliseconds: 40));
-      expect(_height(tester), isNot(66));
+      expect(_height(tester), isNot(58));
       same('mid-move');
       await tester.pumpAndSettle();
       same('at rest');
@@ -870,7 +870,7 @@ void main() {
             1.0,
             false,
             TextDirection.ltr,
-            44.0,
+            36.0,
             22.0,
           ),
           (
@@ -880,7 +880,7 @@ void main() {
             2.0,
             false,
             TextDirection.ltr,
-            44.0,
+            43.4,
             43.0,
           ),
           (
@@ -960,7 +960,7 @@ void main() {
             1.0,
             false,
             TextDirection.ltr,
-            44.0,
+            36.0,
             22.0,
           ),
           (
@@ -1020,7 +1020,7 @@ void main() {
             1.0,
             true,
             TextDirection.ltr,
-            44.0,
+            36.0,
             22.0,
           ),
           (
@@ -1030,7 +1030,7 @@ void main() {
             1.0,
             false,
             TextDirection.rtl,
-            44.0,
+            36.0,
             22.0,
           ),
         ]) {
@@ -1114,11 +1114,11 @@ void main() {
             platform: TargetPlatform.android,
           ),
         );
-        expect(_height(tester), 44 + 22.0 * (rows - 1));
+        expect(_height(tester), 36 + 22.0 * (rows - 1));
         expect(tester.hasRunningAnimations, isFalse);
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 16));
-          expect(_height(tester), 44 + 22.0 * (rows - 1));
+          expect(_height(tester), 36 + 22.0 * (rows - 1));
         }
       });
     }
@@ -1134,12 +1134,12 @@ void main() {
       await tester.pumpWidget(
         _app(_composer(second), platform: TargetPlatform.android),
       );
-      expect(_height(tester), 44 + 3 * 22.0);
+      expect(_height(tester), 36 + 3 * 22.0);
       expect(tester.hasRunningAnimations, isFalse);
       // The old controller drives nothing now.
       first.text = _lines(6);
       await tester.pump();
-      expect(_height(tester), 44 + 3 * 22.0);
+      expect(_height(tester), 36 + 3 * 22.0);
       expect(tester.hasRunningAnimations, isFalse);
     });
 
@@ -1152,17 +1152,17 @@ void main() {
       );
       controller.text = _lines(3);
       await tester.pump();
-      expect(_height(tester), 44);
+      expect(_height(tester), 36);
       await tester.pump(const Duration(milliseconds: 60));
       expect(
         _height(tester),
         moreOrLessEquals(
-          springLerp(m3Default, 44, 88, const Duration(milliseconds: 60)),
+          springLerp(m3Default, 36, 80, const Duration(milliseconds: 60)),
           epsilon: 0.05,
         ),
       );
       await tester.pumpAndSettle();
-      expect(_height(tester), 88);
+      expect(_height(tester), 80);
     });
 
     testWidgets('a field turned into a composer keeps its text and focus and '
@@ -1185,9 +1185,9 @@ void main() {
       await tester.pump();
       await tester.pumpWidget(field(composer: true));
       await tester.pump();
-      expect(_height(tester), 88);
+      expect(_height(tester), 80);
       await tester.pump(const Duration(milliseconds: 16));
-      expect(_height(tester), 88, reason: 'no move plays');
+      expect(_height(tester), 80, reason: 'no move plays');
       expect(node.hasFocus, isTrue);
       expect(controller.text, _lines(3));
     });

@@ -57,14 +57,17 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the hit area is 44 on coarse and 14 on fine', (tester) async {
+  testWidgets('the box is 36 on coarse, its ring the target, and 14 on fine', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      await tester.pumpWidget(_appPlatform(platform, _sample()));
+      // Under the router an app holds, the 36 box's ring is its target.
+      await tester.pumpWidget(routedApp(platform, _sample()));
       await tester.pumpAndSettle();
       expect(
         tester.getSize(find.byType(CloudySlider)).height,
-        CloudyControls.minTarget,
+        CloudyControls.md,
         reason: platform.name,
       );
       await expectLater(
@@ -331,31 +334,53 @@ void main() {
     expect(thumbCenter.dx, closeTo(trackRect.left + 100, 0.01));
   });
 
-  testWidgets('android: the 48 ring takes a tap at its true x under the '
-      'router; iOS keeps the box', (tester) async {
+  testWidgets('the ring takes a tap at its true x under the router: 48 on '
+      'Android, 44 on iOS', (tester) async {
     final values = <double>[];
-    // A tight 200px parent: only the router reaches past it.
-    Widget slider() => SizedBox(
-      width: 200,
-      child: CloudySlider(value: 0, onChanged: values.add, showValue: false),
-    );
-    await expectAndroidRing(
+    var gains = 0;
+    // A tight 200px parent: only the router reaches past it. A pointer-down
+    // focuses the slider, so each landed tap is one focus gain, whatever
+    // value its x picks.
+    Widget slider() {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      node.addListener(() {
+        if (node.hasFocus) gains++;
+      });
+      return SizedBox(
+        width: 200,
+        child: CloudySlider(
+          value: 0,
+          onChanged: values.add,
+          showValue: false,
+          focusNode: node,
+        ),
+      );
+    }
+
+    await expectPhoneRings(
       tester,
       build: slider,
       box: find.byType(CloudySlider),
       width: 200,
-      height: 44,
-      count: () => values.length,
+      count: () => gains,
     );
-    values.clear();
-    await tester.pumpWidget(routedApp(TargetPlatform.android, slider()));
-    await tester.pumpAndSettle();
-    final box = tester.getRect(find.byType(CloudySlider));
-    // 50px into a 200px track over 0..100 is 25; 150px is 75.
-    await tester.tapAt(Offset(box.left + 50, box.top - 1));
-    await tester.tapAt(Offset(box.left + 150, box.bottom + 1));
-    await tester.pumpAndSettle();
-    expect(values, [25, 75]);
+    for (final (platform, reach) in [
+      (TargetPlatform.android, 5.5),
+      (TargetPlatform.iOS, 3.5),
+    ]) {
+      values.clear();
+      await tester.pumpWidget(
+        routedApp(platform, KeyedSubtree(key: UniqueKey(), child: slider())),
+      );
+      await tester.pumpAndSettle();
+      final box = tester.getRect(find.byType(CloudySlider));
+      // 50px into a 200px track over 0..100 is 25; 150px is 75.
+      await tester.tapAt(Offset(box.left + 50, box.top - reach));
+      await tester.tapAt(Offset(box.left + 150, box.bottom + reach));
+      await tester.pumpAndSettle();
+      expect(values, [25, 75], reason: platform.name);
+    }
   });
 
   testWidgets('a focused slider shows the card through its band, bg only on '

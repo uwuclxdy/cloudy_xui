@@ -77,7 +77,8 @@ void main() {
       expect(control.size, const Size(63, 28));
       expect(control.right, row.right - 20);
       expect(text.left, row.left + 20);
-      expect(text.right, lessThanOrEqualTo(control.left - 24));
+      // The web's touch grid: 12 between the text and the control.
+      expect(text.right, lessThanOrEqualTo(control.left - 12));
       expect(_lines(tester, _long), greaterThanOrEqualTo(3));
       expect(control.center.dy, closeTo(text.center.dy, 0.5));
     },

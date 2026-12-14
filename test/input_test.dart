@@ -196,9 +196,8 @@ void main() {
     );
   });
 
-  testWidgets('the height ladder is 36 fine and 44 on iOS and Android', (
-    tester,
-  ) async {
+  testWidgets('the height ladder is 36 fine and 36 on iOS and Android, the '
+      'ring the target', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
       _appPlatform(TargetPlatform.macOS, CloudyInput(onChanged: (_) {})),
@@ -206,11 +205,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(_box()).height, 36.0);
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      // Under the router an app holds, the 36 box's ring is its target; the
+      // swap lands the router and the phone's ring on the node in one pump.
       await tester.pumpWidget(
-        _appPlatform(platform, CloudyInput(onChanged: (_) {})),
+        routedApp(
+          platform,
+          SizedBox(width: 240, child: CloudyInput(onChanged: (_) {})),
+        ),
       );
       await tester.pumpAndSettle();
-      expect(tester.getSize(_box()).height, 44.0, reason: platform.name);
+      expect(tester.getSize(_box()).height, 36.0, reason: platform.name);
       await expectLater(
         tester,
         meetsGuideline(iOSTapTargetGuideline),
@@ -310,8 +314,8 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('android: the 48 ring focuses the field under the router; iOS '
-      'keeps the box', (tester) async {
+  testWidgets('the ring focuses the field under the router: 48 on Android, 44 '
+      'on iOS', (tester) async {
     var gains = 0;
     // A fresh node per field, so each landed tap is one focus gain.
     Widget field() {
@@ -326,14 +330,13 @@ void main() {
       );
     }
 
-    await expectAndroidRing(
+    await expectPhoneRings(
       tester,
       build: field,
       box: find.byType(CloudyInput),
       width: 240,
-      height: 44,
       count: () => gains,
     );
-    expect(tester.getSize(_box()).height, 44);
+    expect(tester.getSize(_box()).height, 36);
   });
 }

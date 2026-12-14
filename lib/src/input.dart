@@ -255,6 +255,9 @@ class _CloudyInputState extends State<CloudyInput>
   // The refused params last reported, debug only.
   Set<String> _refused = const {};
 
+  // The row slot this field joined as one that needs the width.
+  CloudySettingSlotContent? _slot;
+
   bool get _multiline => widget.variant == CloudyInputVariant.multiline;
   bool get _number => widget.variant == CloudyInputVariant.number;
 
@@ -272,6 +275,25 @@ class _CloudyInputState extends State<CloudyInput>
     _focusNode = widget.focusNode ?? FocusNode();
     _focusNode.addListener(_handleFocusChange);
     _checkRefused();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+  }
+
+  @override
+  void deactivate() {
+    cloudyLeaveSlot(this, _slot);
+    _slot = null;
+    super.deactivate();
   }
 
   @override
@@ -504,9 +526,15 @@ class _CloudyInputState extends State<CloudyInput>
   Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final coarse = _coarsePointer(context);
+    // 1.4 is the web's `/1.4` line height. A single line on a phone grows
+    // past --ctl when the text scale needs it; a desktop box keeps --ctl.
+    final line =
+        MediaQuery.textScalerOf(context).scale(CloudyType.base.fontSize!) * 1.4;
     final height = _multiline
         ? 80.0
-        : (coarse ? CloudyControls.minTarget : CloudyControls.md);
+        : (coarse
+              ? math.max(CloudyControls.md, line + (_appleCaret() ? 2 : 0))
+              : CloudyControls.md);
     final colors = cloudyInputColors(
       p,
       focused: _focusNode.hasFocus,
@@ -533,7 +561,7 @@ class _CloudyInputState extends State<CloudyInput>
         MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
       );
       full = strut;
-      final row = coarse ? CloudyControls.minTarget : CloudyControls.md;
+      const row = CloudyControls.md;
       final caret = line + (_appleCaret() ? 2 : 0);
       final holding = math.max(row, math.max(caret, strut));
       final top = clampDouble((holding - strut) / 2, 0, double.infinity);
@@ -550,14 +578,9 @@ class _CloudyInputState extends State<CloudyInput>
       );
     } else {
       // Centre the single line with padding: the InputDecorator's own centring
-      // targets Material's 48px, wider than the 44px floor. 1.4 is the web's
-      // `/1.4` line height; the scaler keeps the line centred at 1.3x too.
-      final scaled = MediaQuery.textScalerOf(context)
-          .scale(CloudyType.base.fontSize!);
-      final vertical = ((height - scaled * 1.4) / 2).clamp(
-        0.0,
-        double.infinity,
-      );
+      // targets Material's 48px, taller than the box. The scaler keeps the
+      // line centred at 1.3x too.
+      final vertical = ((height - line) / 2).clamp(0.0, double.infinity);
       contentPadding = EdgeInsets.symmetric(
         horizontal: textInset,
         vertical: vertical,
@@ -663,7 +686,7 @@ class _CloudyInputState extends State<CloudyInput>
       constraints: boxConstraints,
       // The well, radius and halo live here; the child is clipped to the
       // radius, and the border is a foreground so it does not inset the field
-      // (the field must fill the 44px tap target, not 42 inside a 1px border).
+      // (the field must fill the box it taps on, not 34 inside a 1px border).
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: p.well,
@@ -717,8 +740,11 @@ class _CloudyInputState extends State<CloudyInput>
     );
     // In a setting row the input takes the web's 160px floor beside the text.
     final slot = CloudySettingControlScope.widthOf(context, 160);
-    return CloudyHitArea(
-      child: slot == null ? input : SizedBox(width: slot, child: input),
+    // Drawn under the 44 floor on a phone: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyHitArea(
+        child: slot == null ? input : SizedBox(width: slot, child: input),
+      ),
     );
   }
 }

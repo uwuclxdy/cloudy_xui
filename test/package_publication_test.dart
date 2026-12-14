@@ -41,6 +41,13 @@ const _banned = <String>[
       '/',
 ];
 
+/// The shapes a spec's check or task id takes in a tracked line, delimited
+/// from the hyphens of an interface file's generated ids (`hz9-B4-Xy5`).
+const _specIds = <String>[
+  r"(^|[^-0-9A-Za-z])[ABCD][0-9]{1,2}('s)?($|[^-0-9A-Za-z])",
+  r'(^|[^-0-9A-Za-z])PH[0-9][a-z]?($|[^-0-9A-Za-z])',
+];
+
 void main() {
   test('LICENSE is the canonical Apache-2.0 text', () {
     final bytes = File('LICENSE').readAsBytesSync();
@@ -97,6 +104,23 @@ void main() {
         );
       }
     }
+  });
+
+  test('no tracked text file holds a spec check or task id', () {
+    final args = <String>[
+      'grep',
+      '-I',
+      '-l',
+      '-E',
+      for (final shape in _specIds) ...['-e', shape],
+    ];
+    final result = Process.runSync('git', args);
+    expect(result.exitCode, anyOf(0, 1), reason: 'git grep: ${result.stderr}');
+    expect(
+      result.stdout,
+      isEmpty,
+      reason: 'these tracked files hold a spec id:\n${result.stdout}',
+    );
   });
 
   test('no tracked text file holds an internal name or a private path', () {

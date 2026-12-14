@@ -2,9 +2,9 @@
 // segmented control, the breadcrumb row and the chart's legend toggle lay out
 // and paint at their desktop size on Android and iOS, with no band around
 // them, and a finger still reaches each through the touch floor around that
-// box under the root router: 48 on Android, 44 on iOS. Buttons, inputs,
-// selects and Apple's own segmented control keep their size. Every pinned
-// size is the one a desktop platform lays the control out at.
+// box under the root router: 48 on Android, 44 on iOS. Buttons, inputs and
+// selects draw 36, and Apple's own segmented control keeps its size. Every
+// pinned small size is the one a desktop platform lays the control out at.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -262,7 +262,7 @@ void main() {
     });
   }
 
-  testWidgets('buttons, inputs and selects keep 44 on Android and '
+  testWidgets('buttons, inputs and selects draw 36 on Android and '
       'iOS', (tester) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
@@ -299,7 +299,7 @@ void main() {
         );
         expect(
           tester.getSize(find.byKey(const ValueKey('control'))).height,
-          44,
+          36,
           reason: '${platform.name} $name',
         );
       }

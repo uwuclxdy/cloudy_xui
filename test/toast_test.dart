@@ -3,7 +3,7 @@
 // `.toast-stack` beside them, `showToast` / `removeToast` in ui.js, and
 // overlays.md §Toasts. Opaque surface1 plus the float shadow, r2, 16px padding,
 // a 12px gap; the icon in the semantic colour; the title at 500 14/1.3 in
-// text, the message at 12/1.55 in text3, 3px under it; the 30px / 44px close
+// text, the message at 12/1.55 in text3, 3px under it; the 30px / 36px close
 // with `.toast .close:hover` (danger on surface2). Entrance: `popover-in`, a
 // fade from 4px up at 0.98 over 180ms, decelerating; exit: `popover-out`, a
 // fade to 4px up at 0.98 over 108ms, then the node goes. Reduced motion keeps
@@ -208,13 +208,13 @@ void main() {
     }
   });
 
-  testWidgets('the close is 30px fine and 44px coarse, its glyph 14px', (
+  testWidgets('the close is 30px fine and 36px coarse, its glyph 14px', (
     tester,
   ) async {
     for (final (platform, side) in [
       (TargetPlatform.macOS, 30.0),
-      (TargetPlatform.iOS, 44.0),
-      (TargetPlatform.android, 44.0),
+      (TargetPlatform.iOS, 36.0),
+      (TargetPlatform.android, 36.0),
     ]) {
       await tester.pumpWidget(_app(home: _static(), platform: platform));
       await tester.pumpAndSettle();
@@ -226,10 +226,9 @@ void main() {
         const Size(14, 14),
       );
     }
+    // The 36 box's 44 ring is the iOS target under the router an app holds.
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      _app(home: _static(), platform: TargetPlatform.iOS),
-    );
+    await tester.pumpWidget(routedApp(TargetPlatform.iOS, _static()));
     await tester.pumpAndSettle();
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await tester.pumpWidget(routedApp(TargetPlatform.android, _static()));

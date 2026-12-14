@@ -599,8 +599,8 @@ void main() {
   testWidgets('the tooltip keeps the trigger at 44 on iOS and 48 on Android', (
     tester,
   ) async {
-    // The coarse floor: the merged node keeps the control's own box on iOS
-    // and its 48dp ring under the router on Android.
+    // The coarse floor: the trigger draws 36 and the merged node keeps its
+    // ring under the router, 44pt on iOS and 48dp on Android.
     final handle = tester.ensureSemantics();
     for (final (platform, guideline) in [
       (TargetPlatform.iOS, iOSTapTargetGuideline),
@@ -620,7 +620,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.getSize(_trigger).height, 44, reason: '$platform');
+      expect(tester.getSize(_trigger).height, 36, reason: '$platform');
       await expectLater(tester, meetsGuideline(guideline));
     }
     handle.dispose();

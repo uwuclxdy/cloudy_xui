@@ -479,8 +479,8 @@ void main() {
     expect(c.selection, const TextSelection.collapsed(offset: 3));
   });
 
-  testWidgets('android: the 48 ring focuses the field under the router; iOS '
-      'keeps the box', (tester) async {
+  testWidgets('the ring focuses the field under the router: 48 on Android, 44 '
+      'on iOS', (tester) async {
     var gains = 0;
     Widget field() {
       final node = FocusNode();
@@ -491,22 +491,23 @@ void main() {
       return SizedBox(width: 320, child: _field(null, focusNode: node));
     }
 
-    await expectAndroidRing(
+    await expectPhoneRings(
       tester,
       build: field,
       box: _box,
       width: 320,
-      height: 44,
       count: () => gains,
     );
   });
 
-  testWidgets('iOS: the box stands on the 44 floor', (tester) async {
+  testWidgets('iOS: the box draws 36, its ring the 44 floor under the router', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
-      _app(_field(_controller('')), platform: TargetPlatform.iOS),
+      routedApp(TargetPlatform.iOS, _field(_controller(''))),
     );
-    expect(tester.getSize(_box).height, iosTarget);
+    expect(tester.getSize(_box).height, 36);
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     handle.dispose();
   });

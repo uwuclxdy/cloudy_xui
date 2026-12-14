@@ -103,8 +103,8 @@ class CloudySlider extends StatefulWidget {
 
 class _CloudySliderState extends State<CloudySlider> {
   // The web's `.slider` and `.slider-thumb` heights. On coarse the slider
-  // keeps this visual and takes the 44px floor (CloudyControls.minTarget)
-  // around it; nothing it paints moves.
+  // keeps this visual in a --ctl box (CloudyControls.md), its ring keeping
+  // the 44 floor's tap area; nothing it paints moves.
   static const double _visualHeight = 14;
   static const double _thumbSize = 14;
 
@@ -339,70 +339,71 @@ class _CloudySliderState extends State<CloudySlider> {
 
   Widget _drawn(BuildContext context, bool enabled) {
     final p = CloudyTokens.of(context).palette;
-    final height = _coarsePointer(context)
-        ? CloudyControls.minTarget
-        : _visualHeight;
+    final height = _coarsePointer(context) ? CloudyControls.md : _visualHeight;
     final up = enabled ? cloudySliderStep(widget, _value, 1) : null;
     final down = enabled ? cloudySliderStep(widget, _value, -1) : null;
-    return CloudyHitArea(
-      child: Focus(
-        focusNode: _focusNode,
-        autofocus: widget.autofocus,
-        canRequestFocus: enabled,
-        onKeyEvent: enabled ? _onKeyEvent : null,
-        child: Semantics(
-          slider: true,
-          enabled: enabled,
-          label: _nameOf(context),
-          value: _fmt(_value),
-          increasedValue: up == null ? null : _fmt(up),
-          decreasedValue: down == null ? null : _fmt(down),
-          // The step action and its announced value are a pair: both, or
-          // neither.
-          onIncrease: up == null ? null : () => _step(1),
-          onDecrease: down == null ? null : () => _step(-1),
-          // The tap action: screen readers activate the slider through it (the
-          // web's pointerdown focuses the slider), and the tap-target guideline
-          // only measures nodes that expose one.
-          onTap: enabled ? () => _focusNode.requestFocus() : null,
-          child: _withReadout(
-            context,
-            // `.slider { cursor: pointer }`.
-            MouseRegion(
-              cursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: enabled ? _onPointerDown : null,
-                child: GestureDetector(
+    // Its box under the 44 floor on a phone: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyHitArea(
+        child: Focus(
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          canRequestFocus: enabled,
+          onKeyEvent: enabled ? _onKeyEvent : null,
+          child: Semantics(
+            slider: true,
+            enabled: enabled,
+            label: _nameOf(context),
+            value: _fmt(_value),
+            increasedValue: up == null ? null : _fmt(up),
+            decreasedValue: down == null ? null : _fmt(down),
+            // The step action and its announced value are a pair: both, or
+            // neither.
+            onIncrease: up == null ? null : () => _step(1),
+            onDecrease: down == null ? null : () => _step(-1),
+            // The tap action: screen readers activate the slider through it
+            // (the web's pointerdown focuses the slider), and the tap-target
+            // guideline only measures nodes that expose one.
+            onTap: enabled ? () => _focusNode.requestFocus() : null,
+            child: _withReadout(
+              context,
+              // `.slider { cursor: pointer }`.
+              MouseRegion(
+                cursor: enabled
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
+                child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onHorizontalDragUpdate: enabled ? _onDragUpdate : null,
-                  child: SizedBox(
-                    key: _boxKey,
-                    height: height,
-                    width: double.infinity,
-                    child: Align(
-                      // `.slider:focus-visible` moves the shared outline to a
-                      // 4px offset; the square box keeps square corners.
-                      child: cloudyFocusRing(
-                        focused: _focusedWhen(enabled),
-                        accent: p.accent,
-                        radius: 0,
-                        offset: 4,
-                        keyline: p.bg,
-                        child: SizedBox(
-                          height: _visualHeight,
-                          width: double.infinity,
-                          child: _visual(p, _t, enabled),
+                  onPointerDown: enabled ? _onPointerDown : null,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragUpdate: enabled ? _onDragUpdate : null,
+                    child: SizedBox(
+                      key: _boxKey,
+                      height: height,
+                      width: double.infinity,
+                      child: Align(
+                        // `.slider:focus-visible` moves the shared outline to a
+                        // 4px offset; the square box keeps square corners.
+                        child: cloudyFocusRing(
+                          focused: _focusedWhen(enabled),
+                          accent: p.accent,
+                          radius: 0,
+                          offset: 4,
+                          keyline: p.bg,
+                          child: SizedBox(
+                            height: _visualHeight,
+                            width: double.infinity,
+                            child: _visual(p, _t, enabled),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+              enabled,
             ),
-            enabled,
           ),
         ),
       ),

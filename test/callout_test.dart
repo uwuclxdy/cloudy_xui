@@ -3,7 +3,7 @@
 // colour; the card's drawn line, r2 and the 12/20 padding in flow; the title
 // and body treatments; the wrapping row (components.css "---- Callout / alert
 // ----": the text on a 200px basis, the actions and the close ending a wrapped
-// row at the right edge); the 30px / 44px `.close` with the remove hover; the
+// row at the right edge); the 30px / 36px `.close` with the remove hover; the
 // `callout-out` exit before onDismiss; the bleed form; and the live region.
 // The tints are Chrome's paint of the web rules and the contrast pins are
 // computed from those pixels and the Chrome-pinned token hexes, never read
@@ -372,13 +372,13 @@ void main() {
     expect(close.center.dy, closeTo(action.center.dy, 0.01));
   });
 
-  testWidgets('the close is 30px fine and 44px coarse, its glyph 14px', (
+  testWidgets('the close is 30px fine and 36px coarse, its glyph 14px', (
     tester,
   ) async {
     for (final (platform, side) in [
       (TargetPlatform.macOS, 30.0),
-      (TargetPlatform.iOS, 44.0),
-      (TargetPlatform.android, 44.0),
+      (TargetPlatform.iOS, 36.0),
+      (TargetPlatform.android, 36.0),
     ]) {
       await tester.pumpWidget(_app(_full(), platform: platform));
       // MaterialApp animates a theme change; settle onto the new platform.
@@ -391,8 +391,9 @@ void main() {
         const Size(14, 14),
       );
     }
+    // The 36 box's 44 ring is the iOS target under the router an app holds.
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(_full(), platform: TargetPlatform.iOS));
+    await tester.pumpWidget(routedApp(TargetPlatform.iOS, _full()));
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     handle.dispose();
   });
@@ -1377,16 +1378,15 @@ void main() {
     expect(inner.left, 152);
   });
 
-  testWidgets('android: the close takes a tap in its 48 ring under the '
-      'router; iOS keeps the box', (tester) async {
+  testWidgets('the close takes a tap in its ring under the router: 48 on '
+      'Android, 44 on iOS', (tester) async {
     var dismissed = 0;
-    await expectAndroidRing(
+    await expectPhoneRings(
       tester,
       build: () =>
           SizedBox(width: 600, child: _full(onDismiss: () => dismissed++)),
       box: _close,
-      width: 44,
-      height: 44,
+      width: 36,
       count: () => dismissed,
     );
   });

@@ -83,7 +83,7 @@ ThemeData buildCloudyTheme({
     iconTheme: IconThemeData(color: p.text3, size: 16),
     textSelectionTheme: _selection(p),
     // A bare TextField reaches the family's colours through this theme but not
-    // its 36/44px ladder or 3px halo (geometry InputDecorationTheme cannot
+    // its 36px ladder or 3px halo (geometry InputDecorationTheme cannot
     // express); the CloudyInput widget paints those itself.
     inputDecorationTheme: _inputDecoration(p),
     // A raw SnackBar wears the toast's tone and corners; CloudyToast is the

@@ -220,7 +220,7 @@ void main() {
     }
 
     testWidgets('on iOS with glass unavailable the drawn bar leads with the '
-        'menu, 44px', (tester) async {
+        'menu, 36px', (tester) async {
       sizeWindow(tester);
       GlassNative(tester)
         ..support = {'available': false, 'reduceTransparency': false}
@@ -229,7 +229,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsNothing);
       expect(tester.getRect(_menu).left, 16);
-      expect(tester.getSize(_menu), const Size(44, 44));
+      expect(tester.getSize(_menu), const Size(36, 36));
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     for (final (way, open) in [
@@ -308,10 +308,10 @@ void main() {
       );
     });
 
-    testWidgets('Android reaches the menu at 48 through the router, the look '
-        'stays 44', (tester) async {
+    testWidgets('the menu draws 36, its ring 48 on Android and 44 on iOS '
+        'through the router', (tester) async {
       var opened = 0;
-      await expectAndroidRing(
+      await expectPhoneRings(
         tester,
         build: () => SizedBox(
           width: 390,
@@ -323,8 +323,7 @@ void main() {
           ),
         ),
         box: find.byKey(const ValueKey('cloudyButtonBody')),
-        height: 44,
-        width: 44,
+        width: 36,
         count: () => opened,
       );
     });

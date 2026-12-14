@@ -182,7 +182,7 @@ void main() {
       expect(failed.left - pending.right, 8);
     });
 
-    testWidgets('touch: 24 chips centred beside a 44 search', (tester) async {
+    testWidgets('touch: 24 chips centred beside a 36 search', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(_bar(const [_live]), platform: TargetPlatform.iOS, router: true),
@@ -191,7 +191,7 @@ void main() {
       final chip = tester.getRect(_chipBody('live'));
       final search = tester.getRect(_search);
       expect(chip.height, 24);
-      expect(search.height, 44);
+      expect(search.height, 36);
       expect(chip.center.dy, closeTo(search.center.dy, 0.01));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       handle.dispose();

@@ -915,9 +915,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('rows and the field floor at 44 on touch, both guidelines', (
-      tester,
-    ) async {
+    testWidgets('rows draw 40 and the field floors at 44 on touch, their '
+        'rings both guidelines', (tester) async {
       final handle = tester.ensureSemantics();
       for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
         await tester.pumpWidget(
@@ -933,7 +932,7 @@ void main() {
             tester
                 .getSize(find.byKey(ValueKey('cloudyPaletteRow:$label')))
                 .height,
-            44,
+            40,
             reason: '$label ${platform.name}',
           );
         }

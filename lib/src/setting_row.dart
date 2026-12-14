@@ -17,7 +17,14 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Theme;
+
+// A phone row beside its text: 7 above and below a line of label and one of
+// description, and 56 tall at least.
+const double _touchPad = 7;
+const double _touchMin = 56;
 
 /// A card holding setting rows flush: no inline padding, a `lineSoft` divider
 /// between rows, and the edge rows on the card's corners. A [header] or
@@ -102,11 +109,15 @@ class CloudySettingControlScope extends InheritedWidget {
     required this.beside,
     required super.child,
     super.key,
+    this.content,
   });
 
   /// Whether the control sits beside the text: over 768px, and a switch at
   /// every width.
   final bool beside;
+
+  /// What the slot's controls join it as ([CloudySettingSlotContent]).
+  final CloudySettingSlotContent? content;
 
   /// [width] in a row's control slot beside the text, null anywhere else.
   static double? widthOf(BuildContext context, double width) {
@@ -124,6 +135,68 @@ class CloudySettingControlScope extends InheritedWidget {
   bool updateShouldNotify(CloudySettingControlScope oldWidget) =>
       beside != oldWidget.beside;
 }
+
+/// What a row's control slot holds, as its controls join it while they build:
+/// a field, the code field or a joined control needs the row's whole width,
+/// and a native control keeps the width native measured for it. A phone row
+/// reads it in its own layout and lays the slot under its text while a
+/// control needs the width or a native one is wider than the slot, as the
+/// web's `:has()` rule does; every change lays the row out again. Internal.
+class CloudySettingSlotContent extends ChangeNotifier {
+  final Map<Object, ({bool wide, double? nativeWidth})> _controls = {};
+
+  /// Whether a control in the slot needs the row's whole width.
+  bool get stacks => _controls.values.any((control) => control.wide);
+
+  /// The widest width native measured for a control in the slot, null with
+  /// none measured.
+  double? get nativeWidth {
+    double? widest;
+    for (final control in _controls.values) {
+      final width = control.nativeWidth;
+      if (width != null && (widest == null || width > widest)) widest = width;
+    }
+    return widest;
+  }
+
+  void _join(Object token, ({bool wide, double? nativeWidth}) control) {
+    if (_controls[token] == control) return;
+    _controls[token] = control;
+    notifyListeners();
+  }
+
+  void _leave(Object token) {
+    if (_controls.remove(token) != null) notifyListeners();
+  }
+}
+
+/// Joins the control [token] at [context] to the slot of the row that holds
+/// it, as one that needs the row's whole width ([wide]) or one native
+/// measured at [nativeWidth], leaving the slot it joined before
+/// ([joined]); returns the slot it joined, null outside a row. Its owner
+/// calls it whenever either may change (`didChangeDependencies`, `activate`,
+/// a new measurement) and leaves through [cloudyLeaveSlot] in `deactivate`.
+/// Internal.
+CloudySettingSlotContent? cloudyJoinSlot(
+  BuildContext context,
+  Object token,
+  CloudySettingSlotContent? joined, {
+  bool wide = false,
+  double? nativeWidth,
+}) {
+  final slot = context
+      .getInheritedWidgetOfExactType<CloudySettingControlScope>()
+      ?.content;
+  if (!identical(slot, joined)) joined?._leave(token);
+  slot?._join(token, (wide: wide, nativeWidth: nativeWidth));
+  return slot;
+}
+
+/// Takes the control [token] out of the slot it [joined]. Called from
+/// `deactivate`, before the frame that drops the control lays the row out
+/// again. Internal.
+void cloudyLeaveSlot(Object token, CloudySettingSlotContent? joined) =>
+    joined?._leave(token);
 
 /// Where a row sits in its card: which card corners it takes and whether a
 /// divider parts it from the row above (the web's `:first-child`,
@@ -160,7 +233,9 @@ class _CloudySettingSlot extends InheritedWidget {
 /// A switch row is one target: a tap anywhere on it, Enter or Space flips the
 /// switch, and it announces one switch node naming both lines; `onChanged:
 /// null` disables it. The switch sits at the row's trailing end on every
-/// width, centred on the text, as a phone's own settings list draws it.
+/// width, centred on the text, as a phone's own settings list draws it. On
+/// iOS and Android a row beside its text is 56 tall for one line each of
+/// label and description, and wrapped text or a text scale grows it.
 ///
 /// A slider row draws the slider's value at the label line's trailing end on
 /// a phone, when the slider draws one (its [CloudySlider.showValue]), and the
@@ -231,10 +306,15 @@ class CloudySettingRow extends StatefulWidget {
 
   /// The control of a non-switch row: a `CloudyInput` takes the web's 160px
   /// floor, a `CloudySelect` 200px (more for a longer option), wrapped or
-  /// not; any other control keeps its own size. Under 768px an input or a
-  /// drawn select fills the row. On iOS 26+ the select is Apple's button at
-  /// its own width: at the 200px slot's trailing end beside the text, under
-  /// the label at its start stacked.
+  /// not; any other control keeps its own size. On iOS and Android every
+  /// control passed here sits beside the text at every width, at most what
+  /// leaves the text half the row, in a row 56 tall for one line each of
+  /// label and description, through the widgets the app wraps around it; a
+  /// field, the code field and a joined control need the width, so a row
+  /// holding one stacks under 768 and hands it the whole row. On iOS 26+ a
+  /// native control keeps its measured width: at the slot's trailing end
+  /// beside the text, under the label at its start when one wider than the
+  /// slot stacks the row.
   final Widget? control;
 
   /// Whether a [slider] or [control] row's control can act. Off drops the
@@ -268,6 +348,8 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
   // divider or not); the key carries the control's state, an input's text and
   // focus, across each reshape, as the web's one DOM node does.
   final GlobalKey _control = GlobalKey();
+  // What the slot's controls join it as: the row's shape on a phone.
+  final CloudySettingSlotContent _content = CloudySettingSlotContent();
 
   bool get _switch => widget.value != null;
 
@@ -280,6 +362,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
 
   @override
   void dispose() {
+    _content.dispose();
     _ownNode?.dispose();
     super.dispose();
   }
@@ -288,12 +371,42 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     if (_hovered != value) setState(() => _hovered = value);
   }
 
+  // The web's `pointer: coarse`, read off the theme's platform as the
+  // controls read it.
+  static bool _coarse(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  }
+
+  // The web's `@media (max-width: 768px)`, inclusive: over it a row sits
+  // beside its text at every width.
+  static bool _wide(BuildContext context) =>
+      MediaQuery.sizeOf(context).width > 768;
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final slot = _CloudySettingSlot.maybeOf(context);
     if (!_switch) {
-      final row = _body(context, p, slot, hovered: _hovered && _enabled);
+      // The web's `:has()`: on a phone a control row pairs with its text
+      // unless its slot holds a control that needs the width or a native
+      // one wider than the pair's cap, which only the row's own layout
+      // knows. A slider row stacks on its own.
+      final coarse = _coarse(context);
+      final row = _RowShape(
+        content: _content,
+        coarse: coarse,
+        decides: coarse && widget.control != null,
+        divider: slot?.divider ?? false,
+        builder: ({required pairs, required animate}) => _body(
+          context,
+          p,
+          slot,
+          hovered: _hovered && _enabled,
+          pairs: pairs,
+          animate: animate,
+        ),
+      );
       if (!_enabled) return row;
       return MouseRegion(
         onEnter: (_) => _setHovered(true),
@@ -327,6 +440,10 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
                   p,
                   slot,
                   hovered: hovered,
+                  // A switch sits beside its text at every width, the touch
+                  // pair on a phone.
+                  pairs: _coarse(context),
+                  animate: true,
                   fadeText: true,
                   // Apple's switch shows the row's state; the row stays the
                   // one target and the one screen-reader element, so the
@@ -359,12 +476,22 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     CloudyPalette p,
     _CloudySettingSlot? slot, {
     required bool hovered,
+    required bool pairs,
+    required bool animate,
     bool fadeText = false,
     Widget? control,
   }) {
     // The web's `@media (max-width: 768px)`, inclusive. A switch is as
-    // narrow on a phone as beside the text, so it trails there too.
-    final beside = _switch || MediaQuery.sizeOf(context).width > 768;
+    // narrow on a phone as beside the text, so it trails there too, and on a
+    // phone so does every control but the ones that need the width ([pairs],
+    // the web's touch grid): the label keeps at least half the row and the
+    // control trails 12 from it. A field, the code field, a joined control
+    // and a slider keep the stack.
+    final coarse = _coarse(context);
+    final beside = _switch || pairs || _wide(context);
+    // A phone's row beside its text is 56 tall for one line of label and
+    // one of description, 7 above and below; wrapped text grows it.
+    final touchRow = coarse && beside;
     final slider = widget.slider;
     final description = widget.description;
     // One screen-reader element per row, as a switch row: the slider's own
@@ -372,6 +499,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     final slotted = CloudySettingControlScope(
       key: _control,
       beside: beside,
+      content: _content,
       child:
           control ??
           (slider == null
@@ -452,35 +580,44 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
         ],
       );
     } else {
-      content = Row(
+      final text = Column(
+        key: const ValueKey('cloudySettingText'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              key: const ValueKey('cloudySettingText'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                label,
-                if (desc != null) ...[
-                  const SizedBox(height: CloudySpace.s1),
-                  desc,
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: CloudySpace.s6),
-          // A slider fills what it is given, so beside the text it takes the
-          // select's slot: a defined track, the rest left to the text.
-          if (slider == null) slotted else SizedBox(width: 200, child: slotted),
+          label,
+          if (desc != null) ...[const SizedBox(height: CloudySpace.s1), desc],
         ],
       );
+      content = pairs
+          ? _TouchPair(
+              textDirection:
+                  Directionality.maybeOf(context) ?? TextDirection.ltr,
+              hasDescription: desc != null,
+              children: [text, slotted],
+            )
+          : Row(
+              children: [
+                Expanded(child: text),
+                const SizedBox(width: CloudySpace.s6),
+                // A slider fills what it is given, so beside the text it
+                // takes the select's slot: a defined track, the rest left to
+                // the text.
+                if (slider == null)
+                  slotted
+                else
+                  SizedBox(width: 200, child: slotted),
+              ],
+            );
     }
     const r = Radius.circular(CloudyRadii.r2);
     final top = slot?.top ?? false ? r : Radius.zero;
     final bottom = slot?.bottom ?? false ? r : Radius.zero;
     final surface = AnimatedContainerPreserved(
       key: const ValueKey('cloudySettingSurface'),
-      duration: CloudyMotion.tint,
+      // A shape settled before the row's first paint lands at once: nothing
+      // on screen moves.
+      duration: animate ? CloudyMotion.tint : Duration.zero,
       curve: CloudyMotion.standard,
       decoration: BoxDecoration(
         color: hovered ? p.surface2 : const Color(0x00000000),
@@ -491,26 +628,171 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
           bottomRight: bottom,
         ),
       ),
-      padding: const EdgeInsets.symmetric(
-        vertical: CloudySpace.s4,
+      constraints: touchRow ? const BoxConstraints(minHeight: _touchMin) : null,
+      padding: EdgeInsets.symmetric(
+        vertical: touchRow ? _touchPad : CloudySpace.s4,
         horizontal: CloudySpace.s5,
       ),
       child: content,
     );
-    if (!(slot?.divider ?? false)) return surface;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // One parent with or without the divider, so a row that gains or loses
+    // it keeps the surface's clock.
+    return _RowBody(
       children: [
-        ColoredBox(
-          key: const ValueKey('cloudySettingDivider'),
-          color: p.lineSoft,
-          child: const SizedBox(height: 1),
-        ),
+        if (slot?.divider ?? false)
+          ColoredBox(
+            key: const ValueKey('cloudySettingDivider'),
+            color: p.lineSoft,
+            child: const SizedBox(height: 1),
+          ),
         surface,
       ],
     );
   }
+}
+
+/// The row's body, the divider over the surface. A bare row passes its
+/// parent's constraints to the surface, so in a parent that bounds no width
+/// (a row beside a sibling in a horizontal row or a scroller) it draws at
+/// its own width, where a stretch column would force an infinite one. A row
+/// with a divider sits in the card's stretched column, which bounds the
+/// width, and the divider and the surface both take that width.
+class _RowBody extends MultiChildRenderObjectWidget {
+  /// Constructs the body: the divider, when the row takes one, over the
+  /// surface.
+  // ignore: unnecessary_type_name_in_constructor
+  const _RowBody({required super.children});
+
+  @override
+  _RenderRowBody createRenderObject(BuildContext context) => _RenderRowBody();
+}
+
+class _RowBodyParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderRowBody extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _RowBodyParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _RowBodyParentData> {
+  RenderBox get _surface => lastChild!;
+
+  // The line above the surface, empty on a card's first row.
+  RenderBox? get _line => childCount > 1 ? firstChild : null;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _RowBodyParentData) {
+      child.parentData = _RowBodyParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final surface = _surface;
+    final line = _line;
+    if (line == null) {
+      surface.layout(constraints, parentUsesSize: true);
+      (surface.parentData! as _RowBodyParentData).offset = Offset.zero;
+      size = constraints.constrain(surface.size);
+      return;
+    }
+    final childConstraints = _childConstraints(constraints);
+    line.layout(childConstraints, parentUsesSize: true);
+    surface.layout(childConstraints, parentUsesSize: true);
+    (line.parentData! as _RowBodyParentData).offset = Offset.zero;
+    (surface.parentData! as _RowBodyParentData).offset = Offset(
+      0,
+      line.size.height,
+    );
+    size = constraints.constrain(
+      Size(
+        math.max(line.size.width, surface.size.width),
+        line.size.height + surface.size.height,
+      ),
+    );
+  }
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final surface = _surface;
+    final line = _line;
+    if (line == null) {
+      return constraints.constrain(surface.getDryLayout(constraints));
+    }
+    final childConstraints = _childConstraints(constraints);
+    final lineSize = line.getDryLayout(childConstraints);
+    final surfaceSize = surface.getDryLayout(childConstraints);
+    return constraints.constrain(
+      Size(
+        math.max(lineSize.width, surfaceSize.width),
+        lineSize.height + surfaceSize.height,
+      ),
+    );
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      defaultComputeDistanceToFirstActualBaseline(baseline);
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final surface = _surface;
+    final line = _line;
+    if (line == null) return surface.getDryBaseline(constraints, baseline);
+    final childConstraints = _childConstraints(constraints);
+    final distance = surface.getDryBaseline(childConstraints, baseline);
+    if (distance == null) return null;
+    return line.getDryLayout(childConstraints).height + distance;
+  }
+
+  // A row with a divider takes the width the card's column bounds.
+  static BoxConstraints _childConstraints(BoxConstraints constraints) =>
+      BoxConstraints(
+        minWidth: constraints.maxWidth,
+        maxWidth: constraints.maxWidth,
+        maxHeight: constraints.maxHeight,
+      );
+
+  double _intrinsicHeight(double width, double Function(RenderBox, double) of) {
+    final line = _line;
+    return (line == null ? 0.0 : of(line, width)) + of(_surface, width);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, (child, w) => child.getMinIntrinsicHeight(w));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, (child, w) => child.getMaxIntrinsicHeight(w));
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    final line = _line;
+    return math.max(
+      line == null ? 0.0 : line.getMinIntrinsicWidth(height),
+      _surface.getMinIntrinsicWidth(height),
+    );
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final line = _line;
+    return math.max(
+      line == null ? 0.0 : line.getMaxIntrinsicWidth(height),
+      _surface.getMaxIntrinsicWidth(height),
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// A row's line colour on the tint clock: a state change that moves the line
@@ -534,6 +816,523 @@ class _TintText extends StatelessWidget {
     curve: CloudyMotion.standard,
     builder: (context, value, _) => builder(value!),
   );
+}
+
+/// A control row's shape, beside its text or stacked under it, settled
+/// before the row's first paint from what decides it: what the control slot
+/// holds ([CloudySettingSlotContent]) and, for a native control, the width
+/// the row lays out at. The element builds the row's tree in the shape that
+/// is known when it builds, and again in the same pass when the controls
+/// that joined the slot as the tree mounted ask for the other; the render
+/// object weighs the shape once more in its own layout, where the width is
+/// known, and rebuilds the tree there in a layout callback, as a
+/// [LayoutBuilder] does. Any later change of the slot's content lays the row
+/// out again, so a native control that narrows to fit pairs again. The tree
+/// exists before layout, unlike a [LayoutBuilder]'s, so the golden groups can
+/// size the row by its intrinsics.
+class _RowShape extends RenderObjectWidget {
+  /// Constructs the shape.
+  // ignore: unnecessary_type_name_in_constructor
+  const _RowShape({
+    required this.content,
+    required this.coarse,
+    required this.decides,
+    required this.divider,
+    required this.builder,
+  });
+
+  /// What the row's control slot holds.
+  final CloudySettingSlotContent content;
+
+  /// Whether the row takes a phone's sizes: the web's `pointer: coarse`.
+  final bool coarse;
+
+  /// Whether [content] picks the shape: a control row on a phone. Any other
+  /// row never takes the touch pair here.
+  final bool decides;
+
+  /// Whether the row draws a divider line above its surface.
+  final bool divider;
+
+  /// Builds the row beside its text when `pairs`, and with a change of shape
+  /// on the tint clock when `animate`: once the row has painted.
+  final Widget Function({required bool pairs, required bool animate}) builder;
+
+  @override
+  RenderObjectElement createElement() => _RowShapeElement(this);
+
+  @override
+  _RenderRowShape createRenderObject(BuildContext context) => _RenderRowShape();
+}
+
+class _RowShapeElement extends RenderObjectElement {
+  /// Constructs the element.
+  // ignore: unnecessary_type_name_in_constructor
+  _RowShapeElement(_RowShape super.widget);
+
+  @override
+  _RenderRowShape get renderObject => super.renderObject as _RenderRowShape;
+
+  _RowShape get _config => widget as _RowShape;
+
+  Element? _child;
+
+  // The shape the row's tree was last built in.
+  bool _pairs = false;
+
+  // Whether this element is building the row's tree: the slot's controls
+  // join and leave it as they mount and move, and the build weighs the shape
+  // after them.
+  bool _building = false;
+
+  // Whether the row pairs at [width], the width of its last layout: null
+  // before it, when a native control's width cannot be weighed yet.
+  bool _pairsAt(double? width) {
+    final config = _config;
+    if (!config.decides) return false;
+    final content = config.content;
+    if (content.stacks) return false;
+    final native = content.nativeWidth;
+    if (native == null || width == null || !width.isFinite) return true;
+    return native <= _RenderTouchPair._cap(width - 2 * CloudySpace.s5);
+  }
+
+  // The touch pair this row built beside its text, found down the render
+  // tree: past the body's divider and surface, down the surface's padding
+  // and decoration. Null while the row is stacked or beside its text on a
+  // desktop row. Read off the render tree, never off a key, which can name
+  // an element the last rebuild left inactive.
+  _RenderTouchPair? get _pair {
+    RenderObject? node = renderObject.child;
+    if (node is _RenderRowBody) node = node.lastChild;
+    while (node != null) {
+      final current = node;
+      if (current is RenderProxyBox) {
+        node = current.child;
+      } else if (current is RenderShiftedBox) {
+        node = current.child;
+      } else {
+        return current is _RenderTouchPair ? current : null;
+      }
+    }
+    return null;
+  }
+
+  void _contentChanged() {
+    if (_building) return;
+    final row = renderObject;
+    // The row weighs the shape again after laying out the child it built
+    // during this layout.
+    if (row._layingOut) return;
+    if (row.owner?.debugDoingLayout ?? false) {
+      // A control the app builds during layout joins the slot while another
+      // box lays out, a relayout boundary between the two: take the mark
+      // once the frame ends, so the row lays out again with it.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) row.markNeedsLayout();
+      });
+      return;
+    }
+    row.markNeedsLayout();
+  }
+
+  void _build() {
+    _building = true;
+    try {
+      _buildIn(pairs: _pairsAt(renderObject._width));
+      final settled = _pairsAt(renderObject._width);
+      if (settled != _pairs) _buildIn(pairs: settled);
+    } finally {
+      _building = false;
+    }
+  }
+
+  void _buildIn({required bool pairs}) {
+    _pairs = pairs;
+    _child = updateChild(
+      _child,
+      _config.builder(pairs: pairs, animate: renderObject._painted),
+      null,
+    );
+  }
+
+  // Run in the render object's layout once its width asks for the other
+  // shape.
+  void _settle() => owner!.buildScope(this, _build);
+
+  @override
+  void mount(Element? parent, Object? newSlot) {
+    super.mount(parent, newSlot);
+    renderObject._element = this;
+    _config.content.addListener(_contentChanged);
+    _build();
+  }
+
+  @override
+  void update(_RowShape newWidget) {
+    final old = _config;
+    super.update(newWidget);
+    if (!identical(old.content, newWidget.content)) {
+      old.content.removeListener(_contentChanged);
+      newWidget.content.addListener(_contentChanged);
+    }
+    _build();
+  }
+
+  @override
+  void performRebuild() {
+    super.performRebuild();
+    _build();
+  }
+
+  @override
+  void unmount() {
+    _config.content.removeListener(_contentChanged);
+    renderObject._element = null;
+    super.unmount();
+  }
+
+  @override
+  void visitChildren(ElementVisitor visitor) {
+    if (_child case final child?) visitor(child);
+  }
+
+  @override
+  void forgetChild(Element child) {
+    assert(child == _child, 'the row has one child');
+    _child = null;
+    super.forgetChild(child);
+  }
+
+  @override
+  void insertRenderObjectChild(RenderBox child, Object? slot) {
+    renderObject.child = child;
+  }
+
+  @override
+  void moveRenderObjectChild(
+    RenderObject child,
+    Object? oldSlot,
+    Object? newSlot,
+  ) {
+    assert(false, 'the row has one child, which never moves');
+  }
+
+  @override
+  void removeRenderObjectChild(RenderObject child, Object? slot) {
+    renderObject.child = null;
+  }
+}
+
+class _RenderRowShape extends RenderProxyBox {
+  _RowShapeElement? _element;
+
+  // The width of the row's last layout.
+  double? _width;
+
+  // Whether the row has painted: a change of shape moves on the tint clock
+  // from then on.
+  bool _painted = false;
+
+  // Whether the row is laying its own child out: a control built during that
+  // layout joins the slot only now, and the row weighs the shape again after
+  // it.
+  bool _layingOut = false;
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    _width = width;
+    final element = _element;
+    _layingOut = true;
+    try {
+      if (element != null && element._pairsAt(width) != element._pairs) {
+        invokeLayoutCallback<BoxConstraints>((_) => element._settle());
+      }
+      super.performLayout();
+      // A control the app builds during this layout (a LayoutBuilder in the
+      // slot) joins the slot only now: weigh the shape again before paint.
+      if (element != null && element._pairsAt(width) != element._pairs) {
+        invokeLayoutCallback<BoxConstraints>((_) => element._settle());
+        super.performLayout();
+      }
+    } finally {
+      _layingOut = false;
+    }
+  }
+
+  // The height the row takes at [width] in the shape it takes there, from
+  // the touch pair's children when it built one. The built shape can trail
+  // the asked one: a control the app builds during layout joins the slot
+  // only as the row lays out, and until then the row's child is the pair.
+  double? _heightAt(double width, double Function(RenderBox, double) of) {
+    final element = _element;
+    final pair = element?._pair;
+    if (element == null || pair == null || !width.isFinite) return null;
+    final double content = math.max(0, width - 2 * CloudySpace.s5);
+    // A divider row lays its 1px line above the surface.
+    final line = element._config.divider ? 1.0 : 0.0;
+    if (element._pairsAt(width)) {
+      return line +
+          math.max(_touchMin, 2 * _touchPad + pair._height(content, of));
+    }
+    return line + 2 * CloudySpace.s4 + pair.stackedHeight(content, of);
+  }
+
+  double _intrinsicHeight(
+    double width,
+    double Function(RenderBox, double) of,
+    double Function(double) fallback,
+  ) => _heightAt(width, of) ?? fallback(width);
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _intrinsicHeight(
+    width,
+    (child, w) => child.getMinIntrinsicHeight(w),
+    super.computeMinIntrinsicHeight,
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _intrinsicHeight(
+    width,
+    (child, w) => child.getMaxIntrinsicHeight(w),
+    super.computeMaxIntrinsicHeight,
+  );
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final element = _element;
+    final width = constraints.maxWidth;
+    if (element == null || !element._config.coarse || !width.isFinite) {
+      return super.computeDryLayout(constraints);
+    }
+    // From the height the row takes at this width: a control that draws
+    // during layout need not answer a dry size of its own.
+    return constraints.constrain(Size(width, computeMaxIntrinsicHeight(width)));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _painted = true;
+    super.paint(context, offset);
+  }
+}
+
+/// A phone's row beside its text, the web's touch grid
+/// (`minmax(calc(50% + 20px), 1fr) minmax(0, auto)`, a 12px gap): the
+/// control trails at its own width up to what leaves the text half the row
+/// plus the row's 20px padding, the text takes the rest, and each centres on
+/// the taller. A render object rather than a [Row], whose flex cannot cap a
+/// child by its parent's width, and rather than a `LayoutBuilder`, because
+/// the golden groups size a scenario by its intrinsics.
+class _TouchPair extends MultiChildRenderObjectWidget {
+  /// Constructs the pair: the text, then the control.
+  // ignore: unnecessary_type_name_in_constructor
+  const _TouchPair({
+    required this.textDirection,
+    required this.hasDescription,
+    required super.children,
+  });
+
+  /// Which visual end the text leads at: the control takes the other.
+  final TextDirection textDirection;
+
+  /// Whether the text column holds a description under its label.
+  final bool hasDescription;
+
+  @override
+  _RenderTouchPair createRenderObject(BuildContext context) =>
+      _RenderTouchPair(textDirection, hasDescription: hasDescription);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTouchPair renderObject) {
+    renderObject
+      ..textDirection = textDirection
+      ..hasDescription = hasDescription;
+  }
+}
+
+class _TouchPairParentData extends ContainerBoxParentData<RenderBox>;
+
+class _RenderTouchPair extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _TouchPairParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _TouchPairParentData> {
+  /// Constructs the pair.
+  // ignore: unnecessary_type_name_in_constructor
+  _RenderTouchPair(this._textDirection, {required bool hasDescription})
+    // A named parameter cannot be an underscore field's initializing formal.
+    // ignore: prefer_initializing_formals
+    : _hasDescription = hasDescription;
+
+  static const double _gap = CloudySpace.s3;
+
+  // What the text keeps past half the row: the row's own inline padding.
+  static const double _textExtra = CloudySpace.s5;
+
+  TextDirection _textDirection;
+
+  TextDirection get textDirection => _textDirection;
+
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  // Whether the text column holds a description under its label: the
+  // stacked shape parts the lines by the row's own gaps, which the column's
+  // own build spells out, so their heights are read back from it.
+  bool _hasDescription;
+
+  bool get hasDescription => _hasDescription;
+
+  set hasDescription(bool value) {
+    if (value == _hasDescription) return;
+    _hasDescription = value;
+    markNeedsLayout();
+  }
+
+  /// The height of the row's stacked shape at a content width [width]: the
+  /// text's lines at the full width, then the control under them at its own.
+  double stackedHeight(double width, double Function(RenderBox, double) of) {
+    final lines = of(_text, width);
+    final textAndDescription = _hasDescription
+        ? lines - CloudySpace.s1 + 2 * _gap
+        : lines + _gap;
+    return textAndDescription + of(_control, width);
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TouchPairParentData) {
+      child.parentData = _TouchPairParentData();
+    }
+  }
+
+  RenderBox get _text => firstChild!;
+
+  RenderBox get _control => lastChild!;
+
+  // The widest the control may be in a pair [width] wide: a native control
+  // keeps its measured width, so one wider than this stacks the row
+  // ([_RowShape]) rather than lay out narrower.
+  static double _cap(double width) =>
+      math.max(0, width - _gap - (width / 2 + _textExtra));
+
+  double _controlWidth(double width) => width.isFinite
+      ? math.min(_control.getMaxIntrinsicWidth(double.infinity), _cap(width))
+      : _control.getMaxIntrinsicWidth(double.infinity);
+
+  double _textWidth(double width, double control) =>
+      width.isFinite ? math.max(0, width - _gap - control) : double.infinity;
+
+  double _height(double width, double Function(RenderBox, double) of) {
+    final control = _controlWidth(width);
+    return math.max(
+      of(_text, _textWidth(width, control)),
+      of(_control, control),
+    );
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _text.getMinIntrinsicWidth(height) +
+      _gap +
+      _control.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _text.getMaxIntrinsicWidth(height) +
+      _gap +
+      _control.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height(width, (child, w) => child.getMinIntrinsicHeight(w));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height(width, (child, w) => child.getMaxIntrinsicHeight(w));
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    final height = _height(width, (child, w) => child.getMaxIntrinsicHeight(w));
+    return constraints.constrain(
+      Size(width.isFinite ? width : computeMaxIntrinsicWidth(height), height),
+    );
+  }
+
+  // The pair's baseline is its text's, where the layout centres it, so a
+  // baseline-aligned parent lines up on the setting's name.
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final text = _text;
+    final distance = text.getDistanceToActualBaseline(baseline);
+    if (distance == null) return null;
+    return distance + (text.parentData! as _TouchPairParentData).offset.dy;
+  }
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final width = constraints.maxWidth;
+    final textWidth = _textWidth(width, _controlWidth(width));
+    final textConstraints = textWidth.isFinite
+        ? BoxConstraints.tightFor(width: textWidth)
+        : const BoxConstraints();
+    final distance = _text.getDryBaseline(textConstraints, baseline);
+    if (distance == null) return null;
+    final height = getDryLayout(constraints).height;
+    return distance + (height - _text.getDryLayout(textConstraints).height) / 2;
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final ltr = _textDirection == TextDirection.ltr;
+    final control = _control
+      ..layout(
+        BoxConstraints(
+          maxWidth: width.isFinite ? _cap(width) : double.infinity,
+          maxHeight: constraints.maxHeight,
+        ),
+        parentUsesSize: true,
+      );
+    final textWidth = _textWidth(width, control.size.width);
+    final text = _text
+      ..layout(
+        textWidth.isFinite
+            ? BoxConstraints.tightFor(width: textWidth)
+            : const BoxConstraints(),
+        parentUsesSize: true,
+      );
+    size = constraints.constrain(
+      Size(
+        width.isFinite ? width : text.size.width + _gap + control.size.width,
+        math.max(text.size.height, control.size.height),
+      ),
+    );
+    (text.parentData! as _TouchPairParentData).offset = Offset(
+      ltr ? 0 : size.width - text.size.width,
+      (size.height - text.size.height) / 2,
+    );
+    (control.parentData! as _TouchPairParentData).offset = Offset(
+      ltr ? size.width - control.size.width : 0,
+      (size.height - control.size.height) / 2,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// A phone slider row's label line: the label at the leading end and the

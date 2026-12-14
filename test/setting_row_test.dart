@@ -572,8 +572,8 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     addTearDown(tester.view.reset);
-    // 800 lays the control beside the text; 390 (under the 768 boundary)
-    // stacks it last in the row.
+    // 800 lays the field beside the text; 390 (under the 768 boundary)
+    // stacks it last in the row. The select trails the text at both.
     for (final width in [800.0, 390.0]) {
       tester.view.physicalSize =
           Size(width, 600) * tester.view.devicePixelRatio;
@@ -584,10 +584,10 @@ void main() {
       final reason = '$width';
       expect(
         tester.getSize(find.byType(CloudyInput)).height,
-        44,
+        36,
         reason: reason,
       );
-      expect(tester.getSize(_selectBox).height, 44, reason: reason);
+      expect(tester.getSize(_selectBox).height, 36, reason: reason);
       await expectLater(
         tester,
         meetsGuideline(androidTapTargetGuideline),

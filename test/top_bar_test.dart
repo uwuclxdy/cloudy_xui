@@ -104,14 +104,14 @@ void main() {
         tester.getRect(_slab(cloudyMocha)),
         const Rect.fromLTWH(0, 0, 768, 99),
       );
-      // Android is coarse: 44px controls, centred in the slab's 51px content
+      // Android is coarse: 36px controls, centred in the slab's 51px content
       // box (52 less its hairline) under the 47px inset. The start holds the
       // drawer's menu, and Android draws no top-bar back.
-      expect(tester.getRect(_menu), const Rect.fromLTWH(16, 50.5, 44, 44));
+      expect(tester.getRect(_menu), const Rect.fromLTWH(16, 54.5, 36, 36));
       expect(_back, findsNothing);
       final save = tester.getRect(_save);
       expect(save.right, 768 - 16);
-      expect(save.top, 50.5);
+      expect(save.top, 54.5);
       // `.navbar-actions { gap: 8px }`, the CTA after them.
       expect(tester.getRect(_button('Alerts')).right, save.left - 8);
       expect(
@@ -133,7 +133,7 @@ void main() {
         tester.getRect(_slab(cloudyMocha)),
         const Rect.fromLTWH(0, 0, 769, 103),
       );
-      expect(tester.getRect(_menu), const Rect.fromLTWH(32, 52.5, 44, 44));
+      expect(tester.getRect(_menu), const Rect.fromLTWH(32, 56.5, 36, 36));
       expect(_back, findsNothing);
       expect(tester.getRect(_save).right, 769 - 32);
     });
@@ -247,7 +247,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
 
-    testWidgets('iOS under 26: the package bar, 44px, the iOS tap guideline', (
+    testWidgets('iOS under 26: the package bar, 36px, the iOS tap guideline', (
       tester,
     ) async {
       sizeWindow(tester);
@@ -255,20 +255,23 @@ void main() {
       GlassNative(tester)
         ..support = {'available': false, 'reduceTransparency': false}
         ..install();
-      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
+      // The router an app holds makes each 36 box's 44 ring its target.
+      await tester.pumpWidget(
+        barApp(CloudyHitAreaRouter(child: _drawerPage(fullTopBar()))),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsNothing);
-      expect(tester.getSize(_menu), const Size(44, 44));
+      expect(tester.getSize(_menu), const Size(36, 36));
       expect(_back, findsNothing);
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       handle.dispose();
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('Android reaches 48 through the router, the look stays 44', (
+    testWidgets('an action draws 36, its ring 48 on Android and 44 on iOS', (
       tester,
     ) async {
       var presses = 0;
-      await expectAndroidRing(
+      await expectPhoneRings(
         tester,
         build: () => SizedBox(
           width: 390,
@@ -283,8 +286,7 @@ void main() {
           ),
         ),
         box: find.byKey(const ValueKey('cloudyButtonBody')),
-        height: 44,
-        width: 44,
+        width: 36,
         count: () => presses,
       );
     });

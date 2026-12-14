@@ -5,7 +5,7 @@
 // window has no room below it. Rows sit in the panel's 4px gutter on a 2px
 // lane, --r-1 in every state, the first row's top and the last row's bottom
 // at --r-2 less the gutter, concentric with the panel's own corners; 8px /
-// 10px padding, 44 tall on a coarse
+// 10px padding, 40 tall on a coarse
 // pointer: --text-2 at rest, --text on --surface-2 under the pointer and on
 // the focused row (plus the inset accent ring under keyboard focus); a danger
 // row reads --danger and its hover and focus mix 10% of it onto the panel's
@@ -1405,66 +1405,69 @@ class _Row extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final enabled = item._acts;
     final checked = item.checked;
-    return CloudyPress(
-      key: ValueKey('cloudyMenuRow:${item.label}'),
-      onPressed: !enabled
-          ? null
-          : checked == null
-          ? () => scope.menu._activate(item)
-          : () => scope.menu._toggle(context, item, scope.node),
-      focusNode: scope.node,
-      semanticLabel: item.label,
-      squash: false,
-      button: false,
-      role: checked == null
-          ? SemanticsRole.menuItem
-          : SemanticsRole.menuItemCheckbox,
-      checked: checked,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            // The band follows hover and focus in the traditional highlight
-            // mode (the ring's `focused`: keys, or a mouse click); a touched
-            // row keeps focus for the arrows without the band, where the
-            // web's `.focus` class follows every focusin on a row (ui.js).
-            final lit = enabled && (hovered || focused);
-            final Color? fill;
-            final Color label;
-            if (!enabled) {
-              fill = null;
-              label = p.textDisabled;
-            } else if (item.danger) {
-              fill = lit
-                  ? CloudyMix.tint(p.danger, 0.10, p.tintGround, p)
-                  : null;
-              label = lit ? p.dangerText : p.danger;
-            } else {
-              fill = lit ? p.surface2 : null;
-              label = lit ? p.text : p.text2;
-            }
-            return cloudyFocusRing(
-              focused: focused,
-              accent: p.accent,
-              radius: CloudyRadii.r1,
-              corners: scope.corners,
-              // `.popover-menu .menu-item:focus-visible { outline-offset:
-              // -2px; box-shadow: none }`: inside the row, no keyline.
-              offset: -2,
-              child: CloudyMenuRowFace(
-                label: item.label,
-                icon: item.icon,
-                fill: fill,
-                color: label,
+    // 40 tall on a phone, under the 44 floor: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyPress(
+        key: ValueKey('cloudyMenuRow:${item.label}'),
+        onPressed: !enabled
+            ? null
+            : checked == null
+            ? () => scope.menu._activate(item)
+            : () => scope.menu._toggle(context, item, scope.node),
+        focusNode: scope.node,
+        semanticLabel: item.label,
+        squash: false,
+        button: false,
+        role: checked == null
+            ? SemanticsRole.menuItem
+            : SemanticsRole.menuItemCheckbox,
+        checked: checked,
+        builder:
+            (context, {required hovered, required pressed, required focused}) {
+              // The band follows hover and focus in the traditional highlight
+              // mode (the ring's `focused`: keys, or a mouse click); a touched
+              // row keeps focus for the arrows without the band, where the
+              // web's `.focus` class follows every focusin on a row (ui.js).
+              final lit = enabled && (hovered || focused);
+              final Color? fill;
+              final Color label;
+              if (!enabled) {
+                fill = null;
+                label = p.textDisabled;
+              } else if (item.danger) {
+                fill = lit
+                    ? CloudyMix.tint(p.danger, 0.10, p.tintGround, p)
+                    : null;
+                label = lit ? p.dangerText : p.danger;
+              } else {
+                fill = lit ? p.surface2 : null;
+                label = lit ? p.text : p.text2;
+              }
+              return cloudyFocusRing(
+                focused: focused,
+                accent: p.accent,
+                radius: CloudyRadii.r1,
                 corners: scope.corners,
-                box: checked == null
-                    ? null
-                    : _RowBox(
-                        checked: checked,
-                        enabled: enabled,
-                        label: item.label,
-                      ),
-              ),
-            );
-          },
+                // `.popover-menu .menu-item:focus-visible { outline-offset:
+                // -2px; box-shadow: none }`: inside the row, no keyline.
+                offset: -2,
+                child: CloudyMenuRowFace(
+                  label: item.label,
+                  icon: item.icon,
+                  fill: fill,
+                  color: label,
+                  corners: scope.corners,
+                  box: checked == null
+                      ? null
+                      : _RowBox(
+                          checked: checked,
+                          enabled: enabled,
+                          label: item.label,
+                        ),
+                ),
+              );
+            },
+      ),
     );
   }
 }
@@ -1504,7 +1507,7 @@ class _RowBox extends StatelessWidget {
 /// A `.menu-item`'s face, the menu's rows and the select's options alike:
 /// the band in [fill] (none when null), rounded at [corners], under the 14px
 /// [label] and its optional 14px [icon] in [color], 8px of padding above and
-/// below and [inline] beside, 44 tall on a coarse pointer, its colours easing
+/// below and [inline] beside, 40 tall on a coarse pointer, its colours easing
 /// on the tint clock. A checkbox row's [box] leads, and the row gives 2px of
 /// its block padding back (`.filter-menu .menu-item`). Internal.
 class CloudyMenuRowFace extends StatelessWidget {
@@ -1557,9 +1560,8 @@ class CloudyMenuRowFace extends StatelessWidget {
     return AnimatedContainerPreserved(
       duration: CloudyMotion.tint,
       curve: CloudyMotion.standard,
-      constraints: BoxConstraints(
-        minHeight: coarse ? CloudyControls.minTarget : 0,
-      ),
+      // `.menu-item { min-height: var(--space-10) }` on touch.
+      constraints: BoxConstraints(minHeight: coarse ? CloudySpace.s10 : 0),
       padding: EdgeInsets.symmetric(
         vertical: box == null ? 8 : 6,
         horizontal: inline,

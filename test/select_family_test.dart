@@ -719,8 +719,8 @@ void main() {
     }, variant: _iOS);
 
     testWidgets(
-      'stacked in a setting row, the native select keeps its own width under '
-      'its label, at its start',
+      'in a phone setting row the native select keeps its own width: beside '
+      'the text at its end, bare or wrapped',
       (tester) async {
         GlassNative(tester).install();
         addTearDown(tester.view.reset);
@@ -730,21 +730,30 @@ void main() {
         await tester.pumpWidget(_app(Center(child: _select())));
         await tester.pumpAndSettle();
         final own = tester.getSize(find.byType(UiKitView)).width;
-        await tester.pumpWidget(
-          _app(
-            CloudySettingsCard(
-              rows: [
-                CloudySettingRow(label: 'Environment', control: _select()),
-              ],
-            ),
-          ),
+        Widget card(Widget control) => CloudySettingsCard(
+          rows: [CloudySettingRow(label: 'Environment', control: control)],
         );
+        await tester.pumpWidget(_app(card(_select())));
         await tester.pumpAndSettle();
-        final view = tester.getRect(find.byType(UiKitView));
-        final label = tester.getRect(find.text('Environment'));
+        var view = tester.getRect(find.byType(UiKitView));
+        final row = tester.getRect(
+          find.byKey(const ValueKey('cloudySettingSurface')),
+        );
         expect(view.width, own);
-        expect(view.left, label.left);
-        expect(view.top, greaterThanOrEqualTo(label.bottom));
+        expect(view.right, row.right - 20, reason: 'beside, at the end');
+        expect(view.center.dy, closeTo(row.center.dy, 0.5));
+        // A wrapped select pairs as the bare one does, as the web's `:has()`
+        // rule reads through wrappers.
+        await tester.pumpWidget(_app(card(KeyedSubtree(child: _select()))));
+        await tester.pumpAndSettle();
+        view = tester.getRect(find.byType(UiKitView));
+        final wrapped = tester.getRect(
+          find.byKey(const ValueKey('cloudySettingSurface')),
+        );
+        expect(view.width, own);
+        expect(view.right, wrapped.right - 20, reason: 'wrapped, at the end');
+        expect(wrapped.height, 56);
+        expect(view.center.dy, closeTo(wrapped.center.dy, 0.5));
       },
       variant: _iOS,
     );

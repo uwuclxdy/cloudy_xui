@@ -5,6 +5,7 @@
 // the control sits on.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
@@ -48,7 +49,8 @@ class CloudyClose extends StatefulWidget {
   final CloudyCloseColors colors;
 
   /// The box edge. Null takes `.close`'s own: `--ctl-sm` (30px) on a fine
-  /// pointer, `--ctl-lg` (44px) on a coarse one.
+  /// pointer, `--ctl` (36px) on a coarse one, its ring keeping the 44
+  /// floor's tap area.
   final double? side;
 
   /// The box's corner radius; the focus ring follows it, held to half the
@@ -86,52 +88,55 @@ class _CloudyCloseState extends State<CloudyClose> {
     final coarse =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final side =
-        widget.side ?? (coarse ? CloudyControls.minTarget : CloudyControls.sm);
-    return CloudyPress(
-      onPressed: widget.onPressed,
-      focusNode: _focusNode,
-      semanticLabel: widget.label,
-      squash: false,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final colors = widget.colors(p, hovered: hovered);
-            final close = cloudyFocusRing(
-              focused: focused,
-              accent: p.accent,
-              radius: math.min(widget.radius, side / 2),
-              // No `.close` rule sets a box-shadow, so the base
-              // `:focus-visible` keyline holds on every host.
-              keyline: p.bg,
-              // The box is the platform's; only the colours ride the
-              // tint clock.
-              child: SizedBox.square(
-                dimension: side,
-                child: AnimatedContainerPreserved(
-                  key: widget.boxKey,
-                  duration: CloudyMotion.tint,
-                  curve: CloudyMotion.standard,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.fill,
-                    borderRadius: BorderRadius.circular(widget.radius),
-                  ),
-                  child: TweenAnimationBuilderPreserved<Color?>(
-                    tween: ColorTween(end: colors.glyph),
+        widget.side ?? (coarse ? CloudyControls.md : CloudyControls.sm);
+    // Drawn under the 44 floor: the iOS ring keeps its tap area.
+    return CloudySmallTargets(
+      child: CloudyPress(
+        onPressed: widget.onPressed,
+        focusNode: _focusNode,
+        semanticLabel: widget.label,
+        squash: false,
+        builder:
+            (context, {required hovered, required pressed, required focused}) {
+              final colors = widget.colors(p, hovered: hovered);
+              final close = cloudyFocusRing(
+                focused: focused,
+                accent: p.accent,
+                radius: math.min(widget.radius, side / 2),
+                // No `.close` rule sets a box-shadow, so the base
+                // `:focus-visible` keyline holds on every host.
+                keyline: p.bg,
+                // The box is the platform's; only the colours ride the
+                // tint clock.
+                child: SizedBox.square(
+                  dimension: side,
+                  child: AnimatedContainerPreserved(
+                    key: widget.boxKey,
                     duration: CloudyMotion.tint,
                     curve: CloudyMotion.standard,
-                    builder: (context, color, _) => IconTheme(
-                      data: IconThemeData(
-                        color: color,
-                        size: widget.glyphSize ?? CloudyIconSize.sm.px,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.fill,
+                      borderRadius: BorderRadius.circular(widget.radius),
+                    ),
+                    child: TweenAnimationBuilderPreserved<Color?>(
+                      tween: ColorTween(end: colors.glyph),
+                      duration: CloudyMotion.tint,
+                      curve: CloudyMotion.standard,
+                      builder: (context, color, _) => IconTheme(
+                        data: IconThemeData(
+                          color: color,
+                          size: widget.glyphSize ?? CloudyIconSize.sm.px,
+                        ),
+                        child: const CloudyIcon(CloudyIcons.x),
                       ),
-                      child: const CloudyIcon(CloudyIcons.x),
                     ),
                   ),
                 ),
-              ),
-            );
-            return widget.frame?.call(close) ?? close;
-          },
+              );
+              return widget.frame?.call(close) ?? close;
+            },
+      ),
     );
   }
 }

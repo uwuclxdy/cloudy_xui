@@ -176,8 +176,14 @@ Future<List<String>> _check(
   final items = drawnItems(tester);
 
   // Every control at its own size, inside the bar, apart from the others.
-  final height = coarse ? 44.0 : 36.0;
+  // Each draws 36; on a phone a labelled one grows when its 14px label's
+  // 1.2 line (whole in the test font) and 1px edges need more, up to the
+  // bar's content box.
+  final grown = (14 * 1.2 * scale).roundToDouble() + 2;
   for (final item in items) {
+    final height = coarse && item.labelled && grown > 36
+        ? (grown < content.height ? grown : content.height)
+        : 36.0;
     final natural = !item.labelled
         ? naturals.icon
         : item.kind == FitKind.back
@@ -196,7 +202,8 @@ Future<List<String>> _check(
       problems.add('${item.name} ${item.box} leaves the bar $content');
     }
   }
-  // Android's 48 ring reaches 2 past a 44 box: 4 apart keeps it off the next.
+  // Android's 48 ring reaches 6 past a 36 box, into the next one's: a tap
+  // there goes to the nearer, and 4 apart keeps each box a target of its own.
   final apart = coarse ? 4.0 : 0.0;
   for (var i = 1; i < items.length; i++) {
     final a = items[i - 1];

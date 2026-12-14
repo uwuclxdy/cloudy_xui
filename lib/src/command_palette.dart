@@ -17,6 +17,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keycap.dart';
 import 'package:cloudy_xui/src/label.dart';
@@ -771,7 +772,7 @@ class _Head extends StatelessWidget {
 /// One row: `.menu-item` in the palette. Rest --text-2; the active row the
 /// shared active band (--accent-quiet) under the accent label, its glyph at
 /// full where the rest dim to --icon-dim. 8px / 10px padding, --r-1 in every
-/// state, 44 on a coarse pointer. A pointer over it makes it the active row.
+/// state, 40 on a coarse pointer. A pointer over it makes it the active row.
 class _Row extends StatelessWidget {
   /// Constructs a row.
   // ignore: unnecessary_type_name_in_constructor
@@ -803,78 +804,87 @@ class _Row extends StatelessWidget {
       onHover: (_) {
         if (!active) onHover();
       },
-      child: CloudyPress(
-        key: ValueKey('cloudyPaletteRow:${item.label}'),
-        onPressed: onPressed,
-        focusNode: node,
-        semanticLabel: item.label,
-        squash: false,
-        selected: active,
-        builder:
-            (
-              context, {
-              required hovered,
-              required pressed,
-              required focused,
-            }) => AnimatedContainerPreserved(
-              // A `.menu-item`'s background transition, which reduced motion
-              // keeps.
-              duration: CloudyMotion.tint,
-              curve: CloudyMotion.standard,
-              constraints: BoxConstraints(
-                minHeight: coarse ? CloudyControls.minTarget : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-              decoration: BoxDecoration(
-                color: active ? p.accentQuiet : null,
-                borderRadius: CloudyRadii.all,
-              ),
-              // `.menu-item`'s `color` transition, which reduced motion keeps.
-              child: TweenAnimationBuilderPreserved<Color?>(
-                tween: ColorTween(end: label),
+      // 40 tall on a phone, under the 44 floor: the iOS ring keeps its tap
+      // area.
+      child: CloudySmallTargets(
+        child: CloudyPress(
+          key: ValueKey('cloudyPaletteRow:${item.label}'),
+          onPressed: onPressed,
+          focusNode: node,
+          semanticLabel: item.label,
+          squash: false,
+          selected: active,
+          builder:
+              (
+                context, {
+                required hovered,
+                required pressed,
+                required focused,
+              }) => AnimatedContainerPreserved(
+                // A `.menu-item`'s background transition, which reduced motion
+                // keeps.
                 duration: CloudyMotion.tint,
                 curve: CloudyMotion.standard,
-                builder: (context, tint, _) => Row(
-                  spacing: CloudySpace.s3,
-                  children: [
-                    if (icon != null)
-                      Opacity(
-                        opacity: active ? 1 : p.iconDim,
-                        child: IconTheme(
-                          data: IconThemeData(color: tint ?? label),
-                          child: CloudyIcon(icon, size: CloudyIconSize.sm),
+                // `.menu-item { min-height: var(--space-10) }` on touch.
+                constraints: BoxConstraints(
+                  minHeight: coarse ? CloudySpace.s10 : 0,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: active ? p.accentQuiet : null,
+                  borderRadius: CloudyRadii.all,
+                ),
+                // `.menu-item`'s `color` transition, which reduced motion
+                // keeps.
+                child: TweenAnimationBuilderPreserved<Color?>(
+                  tween: ColorTween(end: label),
+                  duration: CloudyMotion.tint,
+                  curve: CloudyMotion.standard,
+                  builder: (context, tint, _) => Row(
+                    spacing: CloudySpace.s3,
+                    children: [
+                      if (icon != null)
+                        Opacity(
+                          opacity: active ? 1 : p.iconDim,
+                          child: IconTheme(
+                            data: IconThemeData(color: tint ?? label),
+                            child: CloudyIcon(icon, size: CloudyIconSize.sm),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: CloudyType.scaled(
+                            CloudyType.base,
+                            scaler,
+                          ).copyWith(color: tint ?? label),
                         ),
                       ),
-                    Expanded(
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: CloudyType.scaled(
-                          CloudyType.base,
-                          scaler,
-                        ).copyWith(color: tint ?? label),
-                      ),
-                    ),
-                    if (keys != null && keys.isNotEmpty)
-                      Row(
-                        spacing: CloudySpace.s1,
-                        children: [
-                          for (final (i, key) in keys.indexed)
-                            KeyedSubtree(
-                              key: ValueKey(i),
-                              child: cloudyKeycap(
-                                context,
-                                key,
-                                fill: p.surface2,
+                      if (keys != null && keys.isNotEmpty)
+                        Row(
+                          spacing: CloudySpace.s1,
+                          children: [
+                            for (final (i, key) in keys.indexed)
+                              KeyedSubtree(
+                                key: ValueKey(i),
+                                child: cloudyKeycap(
+                                  context,
+                                  key,
+                                  fill: p.surface2,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                  ],
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+        ),
       ),
     );
   }

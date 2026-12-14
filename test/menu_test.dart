@@ -765,9 +765,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a small anchor keeps 44 on iOS and its 48 ring on Android', (
-      tester,
-    ) async {
+    testWidgets('a small anchor draws 36, its ring 44 on iOS and 48 on '
+        'Android', (tester) async {
       // The anchor's node is the merged one, so it takes the control's ring
       // as its rect, as CloudyTooltip's does.
       final handle = tester.ensureSemantics();
@@ -793,7 +792,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final anchor = find.widgetWithText(CloudyButton, 'More');
-        expect(tester.getSize(anchor).height, 44, reason: '$platform');
+        expect(tester.getSize(anchor).height, 36, reason: '$platform');
         expect(
           tester.getSemantics(anchor),
           isSemantics(label: 'More', hasExpandedState: true),
@@ -901,7 +900,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('rows floor at 44 on touch, both tap guidelines', (
+    testWidgets('rows draw 40 on touch, their rings both tap guidelines', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -920,7 +919,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(_panel), findsOneWidget);
         for (final label in ['Rename', 'Duplicate', 'Delete', 'Archive']) {
-          expect(tester.getSize(_row(label)).height, 44, reason: label);
+          expect(tester.getSize(_row(label)).height, 40, reason: label);
         }
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         if (platform == TargetPlatform.android) {

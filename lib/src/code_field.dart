@@ -22,6 +22,8 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/setting_row.dart'
+    show CloudySettingSlotContent, cloudyJoinSlot, cloudyLeaveSlot;
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -83,9 +85,10 @@ const double _glyphSize = 14;
 /// code as its value. The cells share the width the field is given up to
 /// `CloudyControls.lg` each, past which the field rests at its natural width,
 /// start-aligned, in [groups] split by space; with no width given each cell
-/// takes `CloudyControls.md`. The height is the control ladder's, 36 under a
-/// fine pointer and 44 on iOS and Android, grown with the text scale so no
-/// character is cut. The cells run left to right under right-to-left text.
+/// takes `CloudyControls.md`. The height is the control ladder's 36 on every
+/// platform, grown with the text scale so no character is cut; on iOS and
+/// Android its ring keeps the 44 floor's tap area. The cells run left to
+/// right under right-to-left text.
 class CloudyCodeField extends StatefulWidget {
   /// Constructs a [CloudyCodeField].
   // ignore: unnecessary_type_name_in_constructor
@@ -240,6 +243,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   // label, hint and error nodes unmerged, as a merge would fold this field's
   // message live region into them.
   List<CloudyFieldSemantics> _fields = const [];
+  CloudySettingSlotContent? _slot;
 
   // The message and the spinner stay mounted while they fade out.
   String? _shownError;
@@ -272,6 +276,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _fields = cloudyFieldRecount(context, _fields);
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
     _reduceMotion = cloudyReduceMotion(context);
     _message.duration = _reduceMotion
         ? Duration.zero
@@ -287,11 +292,14 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   void activate() {
     super.activate();
     _fields = cloudyFieldRecount(context, _fields);
+    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
   }
 
   @override
   void deactivate() {
     _fields = cloudyFieldUncount(_fields);
+    cloudyLeaveSlot(this, _slot);
+    _slot = null;
     super.deactivate();
   }
 
@@ -594,8 +602,6 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final platform = Theme.of(context).platform;
-    final coarse =
-        platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final glyph = TextStyle(
       inherit: false,
       color: p.text,
@@ -662,9 +668,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
                   groups: groups,
                   style: glyph,
                   textScaler: scaler,
-                  minHeight: coarse
-                      ? CloudyControls.minTarget
-                      : CloudyControls.md,
+                  minHeight: CloudyControls.md,
                   rules: rules,
                   caretIndex: shown > 0 ? caretIndex : null,
                   caretOpacity: shown * _blink.value,
@@ -739,7 +743,9 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
           : cloudyMove(platform, CloudyMotion.near, CloudyMotion.standard).move,
       textDirection: Directionality.of(context),
       children: [
-        box,
+        // Drawn under the 44 floor on a phone: the iOS ring keeps its tap
+        // area.
+        CloudySmallTargets(child: box),
         // The message never widens the field past its cells' own cap.
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: _capWidth),
