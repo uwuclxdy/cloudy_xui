@@ -280,14 +280,23 @@ class _CloudyInputState extends State<CloudyInput>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+    _joinSlot();
   }
 
   @override
   void activate() {
     super.activate();
-    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+    _joinSlot();
   }
+
+  // A row lights its band while this field holds the keyboard focus.
+  void _joinSlot() => _slot = cloudyJoinSlot(
+    context,
+    this,
+    _slot,
+    wide: true,
+    typing: _focusNode.hasFocus,
+  );
 
   @override
   void deactivate() {
@@ -305,6 +314,7 @@ class _CloudyInputState extends State<CloudyInput>
       if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
       _focusNode.addListener(_handleFocusChange);
+      _joinSlot();
     }
     if (oldWidget.controller != widget.controller) {
       if (oldWidget.controller == null) _controller.dispose();
@@ -323,7 +333,9 @@ class _CloudyInputState extends State<CloudyInput>
   }
 
   void _handleFocusChange() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_slot != null) _joinSlot();
+    setState(() {});
   }
 
   // Only a multiline field takes a line range: each refused set reports

@@ -276,7 +276,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _fields = cloudyFieldRecount(context, _fields);
-    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+    _joinSlot();
     _reduceMotion = cloudyReduceMotion(context);
     _message.duration = _reduceMotion
         ? Duration.zero
@@ -292,7 +292,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   void activate() {
     super.activate();
     _fields = cloudyFieldRecount(context, _fields);
-    _slot = cloudyJoinSlot(context, this, _slot, wide: true);
+    _joinSlot();
   }
 
   @override
@@ -318,6 +318,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
       if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
       _focusNode.addListener(_onFocus);
+      _joinSlot();
     }
     if (widget.errorText != null) {
       _shownError = widget.errorText;
@@ -352,9 +353,19 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
   }
 
   void _onFocus() {
+    if (_slot != null) _joinSlot();
     _syncBlink(restart: true);
     setState(() {});
   }
+
+  // A row lights its band while this field holds the keyboard focus.
+  void _joinSlot() => _slot = cloudyJoinSlot(
+    context,
+    this,
+    _slot,
+    wide: true,
+    typing: _focusNode.hasFocus,
+  );
 
   // The caret blinks while the field holds focus with no selection and is not
   // busy, and rests shown under reduced motion. A restart (an edit, a caret

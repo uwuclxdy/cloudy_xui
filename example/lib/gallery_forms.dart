@@ -1,8 +1,8 @@
 // The gallery's forms page: creating a service. Named fields over text,
 // multiline and number inputs, a region select, plan radios, checkboxes,
-// settings cards (the instance ceiling among them) and an advanced
-// disclosure, and a handoff note's chat composer beside its send button;
-// Create checks the fields, marks each bad one and sums them up
+// settings cards (the instance ceiling and a text field row among them) and
+// an advanced disclosure, and a handoff note's chat composer beside its send
+// button; Create checks the fields, marks each bad one and sums them up
 // in a callout at the top, or confirms with a toast. Below it, a pairing
 // code field with switches for its error and busy states.
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -79,6 +79,9 @@ class _FormsPageState extends State<FormsPage> {
     text: '/healthz',
   );
   final TextEditingController _note = TextEditingController();
+  final TextEditingController _poolPrefix = TextEditingController(
+    text: 'checkout',
+  );
   String _region = 'eu-west-1';
   String _plan = 'standard';
   String _logLevel = 'info';
@@ -99,6 +102,7 @@ class _FormsPageState extends State<FormsPage> {
     for (final c in [_name, _repo, _about, _instances, _healthPath, _note]) {
       c.dispose();
     }
+    _poolPrefix.dispose();
     _summaryFocus.dispose();
     super.dispose();
   }
@@ -294,6 +298,15 @@ class _FormsPageState extends State<FormsPage> {
                     options: _logLevels,
                     semanticLabel: 'Log level',
                     onChanged: (v) => setState(() => _logLevel = v),
+                  ),
+                ),
+                CloudySettingRow(
+                  label: 'Pool prefix',
+                  description: 'Names the instances this service starts.',
+                  control: CloudyInput(
+                    controller: _poolPrefix,
+                    semanticLabel: 'Pool prefix',
+                    placeholder: 'checkout',
                   ),
                 ),
               ],

@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/slider.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +26,18 @@ import 'package:material_ui/material_ui.dart' show Theme;
 // description, and 56 tall at least.
 const double _touchPad = 7;
 const double _touchMin = 56;
+
+// The band behind a row whose text field holds the keyboard focus: 12 in from
+// the card edges or header and footer the row faces (the row's own box edge
+// where the card's padding lies between), its corner the card's minus 12,
+// never under 8, and 46 tall at the least: where 12 in leaves less, the gap
+// goes to the edge the row faces (shared when it faces both) and every row
+// line it faces still meets the band.
+const double _bandInset = CloudySpace.s3;
+const double _bandMinHeight = 46;
+const double _bandRadius = CloudyRadii.r2 - _bandInset < 8
+    ? 8
+    : CloudyRadii.r2 - _bandInset;
 
 /// A card holding setting rows flush: no inline padding, a `lineSoft` divider
 /// between rows, and the edge rows on the card's corners. A [header] or
@@ -87,6 +100,8 @@ class CloudySettingsCard extends StatelessWidget {
               },
               top: header == null && i == 0,
               bottom: footer == null && i == rows.length - 1,
+              bandTop: i == 0,
+              bandBottom: i == rows.length - 1,
               divider: i > 0,
               child: rows[i],
             ),
@@ -141,9 +156,34 @@ class CloudySettingControlScope extends InheritedWidget {
 /// and a native control keeps the width native measured for it. A phone row
 /// reads it in its own layout and lays the slot under its text while a
 /// control needs the width or a native one is wider than the slot, as the
-/// web's `:has()` rule does; every change lays the row out again. Internal.
+/// web's `:has()` rule does; every change of what it holds lays the row out
+/// again. A text field taking or losing the keyboard focus ([typing]) lights
+/// or dims the row's band and lays nothing out. Internal.
 class CloudySettingSlotContent extends ChangeNotifier {
   final Map<Object, ({bool wide, double? nativeWidth})> _controls = {};
+
+  // The text fields in the slot that hold the keyboard focus. Apart from the
+  // layout listeners: a field gaining focus lights the row, never lays it out.
+  final Set<Object> _typists = {};
+  final ValueNotifier<bool> _typing = ValueNotifier(false);
+
+  /// Whether a text field in the slot holds the keyboard focus.
+  ValueListenable<bool> get typing => _typing;
+
+  void _type(Object token, {required bool typing}) {
+    if (typing) {
+      _typists.add(token);
+    } else {
+      _typists.remove(token);
+    }
+    _typing.value = _typists.isNotEmpty;
+  }
+
+  @override
+  void dispose() {
+    _typing.dispose();
+    super.dispose();
+  }
 
   /// Whether a control in the slot needs the row's whole width.
   bool get stacks => _controls.values.any((control) => control.wide);
@@ -166,29 +206,50 @@ class CloudySettingSlotContent extends ChangeNotifier {
   }
 
   void _leave(Object token) {
+    _type(token, typing: false);
     if (_controls.remove(token) != null) notifyListeners();
   }
 }
 
 /// Joins the control [token] at [context] to the slot of the row that holds
 /// it, as one that needs the row's whole width ([wide]) or one native
-/// measured at [nativeWidth], leaving the slot it joined before
-/// ([joined]); returns the slot it joined, null outside a row. Its owner
-/// calls it whenever either may change (`didChangeDependencies`, `activate`,
-/// a new measurement) and leaves through [cloudyLeaveSlot] in `deactivate`.
-/// Internal.
+/// measured at [nativeWidth], and as a text field holding the keyboard focus
+/// when [typing], leaving the slot it joined before ([joined]); returns the
+/// slot it joined, null outside a row or inside an [OverlayPortal]'s overlay
+/// child opened from one. Its owner calls it whenever any of them may change
+/// (`didChangeDependencies`, `activate`, a new measurement, a focus change)
+/// and leaves through [cloudyLeaveSlot] in `deactivate`. Internal.
 CloudySettingSlotContent? cloudyJoinSlot(
   BuildContext context,
   Object token,
   CloudySettingSlotContent? joined, {
   bool wide = false,
   double? nativeWidth,
+  bool typing = false,
 }) {
-  final slot = context
-      .getInheritedWidgetOfExactType<CloudySettingControlScope>()
-      ?.content;
+  CloudySettingSlotContent? content;
+  // An overlay child (a popover, a menu, a select panel or the command
+  // palette opened from the slot) inherits the row's scope from where its
+  // portal sits: it is no row's own. The portal element holds two children,
+  // the regular one with no slot and the overlay child slotted at its
+  // overlay location.
+  var below = context as Element;
+  Element? twoBelow;
+  context.visitAncestorElements((element) {
+    final widget = element.widget;
+    if (widget is CloudySettingControlScope) {
+      content = widget.content;
+      return false;
+    }
+    if (widget is OverlayPortal && twoBelow?.slot != null) return false;
+    twoBelow = below;
+    below = element;
+    return true;
+  });
+  final slot = content;
   if (!identical(slot, joined)) joined?._leave(token);
   slot?._join(token, (wide: wide, nativeWidth: nativeWidth));
+  slot?._type(token, typing: typing);
   return slot;
 }
 
@@ -198,22 +259,37 @@ CloudySettingSlotContent? cloudyJoinSlot(
 void cloudyLeaveSlot(Object token, CloudySettingSlotContent? joined) =>
     joined?._leave(token);
 
-/// Where a row sits in its card: which card corners it takes and whether a
-/// divider parts it from the row above (the web's `:first-child`,
-/// `:last-child` and `.setting-row + .setting-row`).
+/// Where a row sits in its card: which card corners it takes, which card
+/// edges or header and footer its typing band faces, and whether a divider
+/// parts it from the row above (the web's `:first-child`, `:last-child` and
+/// `.setting-row + .setting-row`).
 class _CloudySettingSlot extends InheritedWidget {
   /// Constructs the slot a settings card hands one row.
   // ignore: unnecessary_type_name_in_constructor
   const _CloudySettingSlot({
     required this.top,
     required this.bottom,
+    required this.bandTop,
+    required this.bandBottom,
     required this.divider,
     required super.child,
     super.key,
   });
 
+  /// Whether the row takes the card's top corner.
   final bool top;
+
+  /// Whether the row takes the card's bottom corner.
   final bool bottom;
+
+  /// Whether the row sits at the top of the rows: its band is inset from the
+  /// card's top edge or the header above it.
+  final bool bandTop;
+
+  /// Whether the row sits at the bottom of the rows: its band is inset from
+  /// the card's bottom edge or the footer under it.
+  final bool bandBottom;
+
   final bool divider;
 
   static _CloudySettingSlot? maybeOf(BuildContext context) =>
@@ -223,6 +299,8 @@ class _CloudySettingSlot extends InheritedWidget {
   bool updateShouldNotify(_CloudySettingSlot oldWidget) =>
       top != oldWidget.top ||
       bottom != oldWidget.bottom ||
+      bandTop != oldWidget.bandTop ||
+      bandBottom != oldWidget.bandBottom ||
       divider != oldWidget.divider;
 }
 
@@ -247,6 +325,23 @@ class _CloudySettingSlot extends InheritedWidget {
 /// for its text; a slider turned off on its own ([CloudySlider.enabled])
 /// reads as a disabled row too, and takes the row's [enabled] through the
 /// scope.
+///
+/// While a text field in a [control] row (a `CloudyInput`, a composer or a
+/// `CloudyCodeField`, through any widgets the app wraps around it) holds the
+/// keyboard focus, the row lights a lighter band behind its whole width:
+/// 12 in from the row's sides and from each card edge the row faces (the
+/// card's top and bottom on its edge rows, a [CloudySettingsCard]'s header
+/// and footer counting as those edges, and the row's own top or bottom
+/// standing for the card's edge where the card's padding lies between; line
+/// to line in a middle row), its corner the card's minus 12 but never under
+/// 8, and the band never under 46 tall:
+/// where 12 in leaves less, the gap to the edge gives way (shared when the
+/// row faces both) and every row line it faces still meets the band. The
+/// band is the page's `bg` in light and `surface2` in dark, fades on the
+/// same clock as the hover fill, which gives way to it, and moves nothing in
+/// the row. A switch, slider, select or button row shows none and keeps its
+/// focus ring; a field shown in an overlay (a popover, menu, sheet or modal)
+/// joins no row.
 class CloudySettingRow extends StatefulWidget {
   /// Constructs a [CloudySettingRow].
   // ignore: unnecessary_type_name_in_constructor
@@ -361,10 +456,31 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
   FocusNode get _focusNode => widget.focusNode ?? (_ownNode ??= FocusNode());
 
   @override
+  void initState() {
+    super.initState();
+    _content.typing.addListener(_typingChanged);
+  }
+
+  @override
   void dispose() {
+    _content.typing.removeListener(_typingChanged);
     _content.dispose();
     _ownNode?.dispose();
     super.dispose();
+  }
+
+  // A field joins and leaves the slot while the row's own tree builds (a
+  // reshape moves it, a control swap drops it): the row reads the slot again
+  // once that frame ends.
+  void _typingChanged() {
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
   }
 
   void _setHovered(bool value) {
@@ -393,6 +509,9 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
       // one wider than the pair's cap, which only the row's own layout
       // knows. A slider row stacks on its own.
       final coarse = _coarse(context);
+      // The band is the row's lit state while its field holds focus: the
+      // hover fill gives way to it.
+      final typing = _content.typing.value;
       final row = _RowShape(
         content: _content,
         coarse: coarse,
@@ -402,9 +521,10 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
           context,
           p,
           slot,
-          hovered: _hovered && _enabled,
+          hovered: _hovered && _enabled && !typing,
           pairs: pairs,
           animate: animate,
+          band: typing,
         ),
       );
       if (!_enabled) return row;
@@ -478,6 +598,7 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
     required bool hovered,
     required bool pairs,
     required bool animate,
+    bool? band,
     bool fadeText = false,
     Widget? control,
   }) {
@@ -645,10 +766,115 @@ class _CloudySettingRowState extends State<CloudySettingRow> {
             color: p.lineSoft,
             child: const SizedBox(height: 1),
           ),
-        surface,
+        if (band == null)
+          surface
+        else
+          _TypingBand(
+            colour: Theme.of(context).brightness == Brightness.dark
+                ? p.surface2
+                : p.bg,
+            lit: band,
+            top: slot?.bandTop ?? false,
+            bottom: slot?.bandBottom ?? false,
+            child: surface,
+          ),
       ],
     );
   }
+}
+
+/// The lighter band behind a control row while a text field in it holds the
+/// keyboard focus: painted under the surface, 12 in from the row's sides and
+/// from the card edge or header and footer the row faces ([top], [bottom]),
+/// line to line otherwise, never under 46 tall, with the gap to an edge
+/// giving way where 12 in leaves less. It takes no layout, so nothing in the
+/// row moves as it fades on the tint clock, which reduced motion keeps.
+class _TypingBand extends StatelessWidget {
+  /// Constructs the band around the row's [child] surface.
+  // ignore: unnecessary_type_name_in_constructor
+  const _TypingBand({
+    required this.colour,
+    required this.lit,
+    required this.top,
+    required this.bottom,
+    required this.child,
+  });
+
+  /// The band's fill once lit.
+  final Color colour;
+
+  /// Whether the band shows.
+  final bool lit;
+
+  /// Whether the row faces the card's top edge or its header.
+  final bool top;
+
+  /// Whether the row faces the card's bottom edge or its footer.
+  final bool bottom;
+
+  /// The row's surface.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilderPreserved<Color?>(
+    tween: ColorTween(end: lit ? colour : colour.withValues(alpha: 0)),
+    duration: CloudyMotion.tint,
+    curve: CloudyMotion.standard,
+    builder: (context, value, child) => CustomPaint(
+      key: const ValueKey('cloudySettingBand'),
+      painter: _BandPainter(value!, top: top, bottom: bottom),
+      child: child,
+    ),
+    child: child,
+  );
+}
+
+class _BandPainter extends CustomPainter {
+  /// Constructs the painter of a band in [colour] on a row that faces the
+  /// card's [top] and [bottom] edges, or its header and footer.
+  // ignore: unnecessary_type_name_in_constructor
+  const _BandPainter(this.colour, {required this.top, required this.bottom});
+
+  final Color colour;
+  final bool top;
+  final bool bottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (colour.a == 0 || size.width <= 2 * _bandInset) return;
+    final topInset = top ? _bandInset : 0.0;
+    final bottomInset = bottom ? _bandInset : 0.0;
+    var height = size.height - topInset - bottomInset;
+    var y = topInset;
+    if (height < _bandMinHeight) {
+      height = math.min(size.height, _bandMinHeight);
+      // The height left goes to the card edges the row faces, shared when
+      // it faces both: a side on a row line keeps meeting it.
+      final spare = size.height - height;
+      y = top == bottom ? spare / 2 : (top ? spare : 0);
+    }
+    if (height <= 0) return;
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        _bandInset,
+        y,
+        size.width - _bandInset,
+        y + height,
+        const Radius.circular(_bandRadius),
+      ),
+      Paint()..color = colour,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BandPainter oldDelegate) =>
+      oldDelegate.colour != colour ||
+      oldDelegate.top != top ||
+      oldDelegate.bottom != bottom;
+
+  // A paint only: taps pass to the row and its control as without it.
+  @override
+  bool hitTest(Offset position) => false;
 }
 
 /// The row's body, the divider over the surface. A bare row passes its

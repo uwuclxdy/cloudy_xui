@@ -5,9 +5,12 @@ import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery.dart';
+import 'package:cloudy_xui_example/gallery_forms.dart';
+import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -353,6 +356,101 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the forms page holds a text field row in a settings card of '
+      'more than one row, and focusing it lights the band', (tester) async {
+    tester.view.physicalSize = const Size(393 * 3, 852 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      CloudyThemeBuilder(
+        brightness: Brightness.dark,
+        builder: (context, theme) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          home: GalleryTheme(
+            dark: true,
+            onToggle: () {},
+            child: RepaintBoundary(key: boundary, child: const FormsPage()),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    final row = find.ancestor(
+      of: find.byType(CloudyInput),
+      matching: find.byType(CloudySettingRow),
+    );
+    expect(row, findsOneWidget, reason: 'one text field in a setting row');
+    final card = find.ancestor(
+      of: row,
+      matching: find.byType(CloudySettingsCard),
+    );
+    expect(card, findsOneWidget, reason: 'in a settings card');
+    expect(
+      find.descendant(of: card, matching: find.byType(CloudySettingRow)),
+      findsAtLeastNWidgets(2),
+      reason: 'a card of more than one row',
+    );
+    final surface = find.descendant(
+      of: row,
+      matching: find.byKey(const ValueKey('cloudySettingSurface')),
+    );
+    final semantics = tester.ensureSemantics();
+    final fieldNode = tester.getSemantics(
+      find.descendant(of: row, matching: find.byType(EditableText)),
+    );
+    expect(fieldNode.label, 'Pool prefix', reason: 'the field is named');
+    semantics.dispose();
+    final palette = CloudyTokens.of(tester.element(card)).palette;
+    int distance(Color a, Color b) {
+      int ch(double v) => (v * 255).round();
+      return [
+        (ch(a.r) - ch(b.r)).abs(),
+        (ch(a.g) - ch(b.g)).abs(),
+        (ch(a.b) - ch(b.b)).abs(),
+      ].reduce((x, y) => x > y ? x : y);
+    }
+
+    Future<Color> bandPixel() async {
+      final origin = tester.getTopLeft(find.byKey(boundary));
+      final rect = tester.getRect(surface).shift(-origin);
+      final render =
+          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final width = render.size.width.round();
+      final data = (await tester.runAsync(() async {
+        final image = await render.toImage();
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!;
+      }))!;
+      final at = Offset(rect.left + 16.5, rect.center.dy);
+      final i = (at.dy.floor() * width + at.dx.floor()) * 4;
+      return Color.fromARGB(
+        data.getUint8(i + 3),
+        data.getUint8(i),
+        data.getUint8(i + 1),
+        data.getUint8(i + 2),
+      );
+    }
+
+    final field = find.descendant(of: row, matching: find.byType(CloudyInput));
+    await Scrollable.ensureVisible(tester.element(field), alignment: 0.5);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(distance(await bandPixel(), palette.surface1), 0, reason: 'rest');
+    await tester.showKeyboard(field);
+    // Focus lands a frame late; then the tint clock settles the band.
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(CloudyMotion.tint);
+    await tester.pump(const Duration(milliseconds: 16));
+    final editable = tester.widget<EditableText>(
+      find.descendant(of: row, matching: find.byType(EditableText)),
+    );
+    expect(editable.focusNode.hasFocus, isTrue, reason: 'focused');
+    expect(distance(await bandPixel(), palette.surface2), 0, reason: 'band');
   });
 
   // The composer's own send button sends on every platform and leaves the
