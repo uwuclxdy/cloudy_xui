@@ -468,9 +468,9 @@ void main() {
       expect(inner.pixels, inner.maxScrollExtent);
       expect(_caretShows(tester), isTrue);
       // More above the caret's line: the top fades, the bottom does not.
-      final alpha = await _fadeAlpha(tester, [0, 30, -31, -1]);
+      final alpha = await _fadeAlpha(tester, [0, 29, -39, -1]);
       expect(alpha[0], lessThan(40), reason: 'the top edge fades');
-      expect(alpha[1], greaterThanOrEqualTo(250));
+      expect(alpha[1], lessThan(245), reason: '29.5px in is in the window');
       expect(alpha[2], greaterThanOrEqualTo(250));
       expect(alpha[3], greaterThanOrEqualTo(250), reason: 'nothing below');
     });
@@ -502,11 +502,47 @@ void main() {
       inner.jumpTo(inner.maxScrollExtent);
       await tester.pump();
       // The fifth line's start sits at the viewport's top edge: the caret
-      // there brings the line one fade length (24px) down, on its frame.
+      // there brings the line one fade length down, on its frame.
+      controller.selection = const TextSelection.collapsed(offset: 8);
+      await tester.pump();
+      expect(inner.pixels, 4 * 22.0 - CloudySpace.s8);
+      expect(_caretShows(tester), isTrue);
+    });
+
+    testWidgets('on a desktop platform the composer keeps its line 24 down', (
+      tester,
+    ) async {
+      final controller = _controller(tester, _lines(10));
+      await tester.pumpWidget(
+        _app(_composer(controller), platform: TargetPlatform.macOS),
+      );
+      await tester.showKeyboard(find.byType(EditableText));
+      controller.selection = const TextSelection.collapsed(offset: 19);
+      await tester.pumpAndSettle();
+      final inner = _inner(tester);
+      expect(inner.pixels, 4 * 22.0);
+      inner.jumpTo(inner.maxScrollExtent);
+      await tester.pump();
       controller.selection = const TextSelection.collapsed(offset: 8);
       await tester.pump();
       expect(inner.pixels, 4 * 22.0 - CloudySpace.s6);
       expect(_caretShows(tester), isTrue);
+    });
+
+    testWidgets('on a desktop platform the composer fades over 24', (
+      tester,
+    ) async {
+      final controller = _controller(tester, _lines(10));
+      await tester.pumpWidget(
+        _app(_composer(controller), platform: TargetPlatform.macOS),
+      );
+      await tester.pump();
+      final alpha = await _fadeAlpha(tester, [0, 20, -27, -14, -1]);
+      expect(alpha[0], greaterThanOrEqualTo(250), reason: 'top closed');
+      expect(alpha[1], greaterThanOrEqualTo(250), reason: 'top closed');
+      expect(alpha[2], greaterThanOrEqualTo(250), reason: 'past 24px');
+      expect(alpha[3], closeTo((255 * 13.5 / 24).round(), 6));
+      expect(alpha[4], lessThan(40), reason: 'bottom edge clear');
     });
 
     testWidgets("a selection's line is the one it ends on: a forwards "

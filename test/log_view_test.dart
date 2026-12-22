@@ -2,9 +2,10 @@
 // the `pre` surface (well, 1px line-soft border, r1, 12/16 padding, mono
 // 12/1.5 in text-2), `.log-view`'s 30rem cap (480px, border-box) with the
 // scroll inside and the wrap that never widens the page, and the scroll-edge
-// fade: off at rest, a 24px window on each edge that has more behind it, and
-// the `.no-scroll-fade` opt-out. The fade is read off painted pixels. With a
-// head, `.code-head + pre`: flush, the box squared above, r1 below.
+// fade: off at rest, the platform's window on each edge that has more behind
+// it (32 on a phone, 24 on desktop), and the `.no-scroll-fade` opt-out. The
+// fade is read off painted pixels. With a head, `.code-head + pre`: flush,
+// the box squared above, r1 below.
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -18,9 +19,9 @@ const ValueKey<String> _boundary = ValueKey('boundary');
 
 final Color _ground = cloudyMocha.text;
 
-Widget _app(Widget child) {
+Widget _app(Widget child, {TargetPlatform platform = TargetPlatform.android}) {
   return MaterialApp(
-    theme: _theme,
+    theme: _theme.copyWith(platform: platform),
     home: Align(
       alignment: Alignment.topLeft,
       child: RepaintBoundary(
@@ -140,6 +141,7 @@ void main() {
     await tester.pump();
     const x = 400 - 8;
     const h = 480;
+    const fade = CloudySpace.s8;
     var (px, w) = await _pixels(tester);
     expect(_at(px, w, x, 3), cloudyMocha.well, reason: 'rest: top opaque');
     expect(
@@ -147,8 +149,13 @@ void main() {
       lessThan(_distance(cloudyMocha.well, _ground) ~/ 4),
       reason: 'rest: the bottom edge fades to what is behind',
     );
-    // 24px in, the window is closed: the well again
-    expect(_at(px, w, x, h - 26), cloudyMocha.well);
+    expect(
+      _distance(_at(px, w, x, h - 30), cloudyMocha.well),
+      greaterThan(3),
+      reason: 'rest: 29.5px in is inside the 32px phone window',
+    );
+    // Past the window, the well is whole again.
+    expect(_at(px, w, x, h - (fade.toInt() + 2)), cloudyMocha.well);
 
     await tester.drag(_scroll, const Offset(0, -200));
     await tester.pumpAndSettle();
@@ -158,7 +165,12 @@ void main() {
       lessThan(_distance(cloudyMocha.well, _ground) ~/ 4),
       reason: 'scrolled: the top edge fades',
     );
-    expect(_at(px, w, x, 26), cloudyMocha.well);
+    expect(
+      _distance(_at(px, w, x, 30), cloudyMocha.well),
+      greaterThan(3),
+      reason: 'scrolled: 30.5px in is inside the 32px phone window',
+    );
+    expect(_at(px, w, x, fade.toInt() + 2), cloudyMocha.well);
     expect(
       _distance(_at(px, w, x, h - 3), _ground),
       lessThan(_distance(cloudyMocha.well, _ground) ~/ 4),
@@ -173,6 +185,29 @@ void main() {
       _distance(_at(px, w, x, 2), _ground),
       lessThan(_distance(cloudyMocha.well, _ground) ~/ 4),
       reason: 'end: the top still fades',
+    );
+  });
+
+  testWidgets('on a desktop platform the window is 24', (tester) async {
+    await tester.pumpWidget(
+      _app(CloudyLogView(text: _lines(60)), platform: TargetPlatform.macOS),
+    );
+    await tester.pump();
+    const x = 400 - 8;
+    const h = 480;
+    final (px, w) = await _pixels(tester);
+    final far = _distance(cloudyMocha.well, _ground);
+    // 26.5px from the bottom is past a 24px window and inside a 32px one.
+    expect(
+      _at(px, w, x, h - 27),
+      cloudyMocha.well,
+      reason: 'desktop: past the 24px window',
+    );
+    // 13.5px from the bottom is halfway into the 24px ramp.
+    expect(
+      _distance(_at(px, w, x, h - 14), cloudyMocha.well),
+      greaterThan(far ~/ 4),
+      reason: 'desktop: inside the 24px window',
     );
   });
 

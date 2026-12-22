@@ -1083,7 +1083,11 @@ class _RenderComposerBox extends RenderProxyBox {
       } else {
         // The fade clears the text's line; the caret may stand past it.
         final line = _caretLine(editable);
-        final margin = clampDouble((view - line.height) / 2, 0, CloudySpace.s6);
+        final margin = clampDouble(
+          (view - line.height) / 2,
+          0,
+          cloudyScrollFadeLength(platform),
+        );
         if (line.top - margin < 0) {
           target += line.top - margin;
         } else if (line.bottom + margin > view) {

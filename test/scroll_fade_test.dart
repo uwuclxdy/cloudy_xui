@@ -128,48 +128,72 @@ Future<List<int>> _maskAlpha(
   ];
 }
 
-/// The four readings every scroller below pins: 1px in from each edge, and
-/// 30px in, past the 24px window.
-const List<double> _edges = [0, 30, -31, -1];
+/// The samples across each edge for a [fade]-px window: the edge pixel, a
+/// quarter way in, the last pixels inside the window, one pixel past it, and
+/// the same four mirrored at the end edge.
+List<double> _edgeSamples(double fade) {
+  final ks = [0, (fade / 4).round(), fade.round() - 4, fade.round() + 2];
+  return [
+    for (final k in ks) k.toDouble(),
+    for (final k in ks) -(k + 1).toDouble(),
+  ];
+}
 
-/// [alpha] read at [_edges]: each edge `true` when its window is open (the
-/// 1px reading near 0, 30px in shown), `false` when shut (both shown).
-/// `start` is the painted left or top edge, whatever the text direction.
+/// [alpha] read at [_edgeSamples] for a [fade]-px window: [start] and [end]
+/// say which painted edges have their window open; a closed edge stays solid
+/// across all four readings.
 void _expectWindows(
   List<int> alpha, {
+  required double fade,
   required bool start,
   required bool end,
   required String when,
 }) {
-  void edge(int near, int inside, {required bool open, required String side}) {
-    expect(
-      inside,
-      greaterThanOrEqualTo(250),
-      reason: '$when: 30px in from the $side, the content shows',
-    );
-    expect(
-      near,
-      open ? lessThan(40) : greaterThanOrEqualTo(250),
-      reason: '$when: the $side edge is ${open ? 'faded' : 'not faded'}',
-    );
+  final ks = [0, (fade / 4).round(), fade.round() - 4, fade.round() + 2];
+  void edge(int offset, {required bool open, required String side}) {
+    for (var i = 0; i < ks.length; i++) {
+      final k = ks[i];
+      final reading = alpha[offset + i];
+      if (open && i < ks.length - 1) {
+        final expected = (255 * ((k + 0.5) / fade)).clamp(0, 255).round();
+        expect(
+          reading,
+          closeTo(expected, 5),
+          reason:
+              '$when: the $side edge, $k px in, of a ${fade.round()}px ramp',
+        );
+      } else {
+        expect(
+          reading,
+          greaterThanOrEqualTo(250),
+          reason:
+              '$when: the $side edge is '
+              '${open ? 'solid past the fade' : 'solid'} at $k px',
+        );
+      }
+    }
   }
 
-  edge(alpha[0], alpha[1], open: start, side: 'start');
-  edge(alpha[3], alpha[2], open: end, side: 'end');
+  edge(0, open: start, side: 'start');
+  edge(4, open: end, side: 'end');
 }
 
 void main() {
   group('modal body', () {
     final body = find.byKey(const ValueKey('cloudyModalBody'));
 
-    Future<void> openModal(WidgetTester tester, Widget content) async {
+    Future<void> openModal(
+      WidgetTester tester,
+      Widget content, {
+      TargetPlatform platform = TargetPlatform.android,
+    }) async {
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = const Size(800, 600);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+          theme: buildCloudyTheme().copyWith(platform: platform),
           builder: (context, child) =>
               RepaintBoundary(key: _boundary, child: child),
           home: Builder(
@@ -194,9 +218,13 @@ void main() {
     }
 
     // Far taller than the 92% cap (552px here).
-    Future<void> openTall(WidgetTester tester) => openModal(
+    Future<void> openTall(
+      WidgetTester tester, {
+      TargetPlatform platform = TargetPlatform.android,
+    }) => openModal(
       tester,
       const SizedBox(height: 2000, child: ColoredBox(color: _red)),
+      platform: platform,
     );
 
     /// The panel's own surface beside the body: the body's 20px padding
@@ -286,53 +314,75 @@ void main() {
       }
     });
 
-    testWidgets('more below fades the bottom edge and not the top; at the '
-        'end, the top and not the bottom', (tester) async {
-      await openTall(tester);
-      var rect = tester.getRect(body);
-      var (px, w) = await _pixels(tester);
-      // The body's 20px padding scrolls with it and shows the panel's own
-      // surface; a fade over it changes nothing, so it is the reference.
-      final surface = _at(px, w, Offset(rect.left + 5, rect.center.dy));
-      final far = _distance(_red, surface);
-      final x = rect.center.dx;
+    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+      final fade = platform == TargetPlatform.android
+          ? CloudySpace.s8
+          : CloudySpace.s6;
+      testWidgets(
+        '${platform.name}: more below fades the bottom edge and not the top; '
+        'at the end, the top and not the bottom',
+        (tester) async {
+          await openTall(tester, platform: platform);
+          var rect = tester.getRect(body);
+          var (px, w) = await _pixels(tester);
+          // The body's 20px padding scrolls with it and shows the panel's own
+          // surface; a fade over it changes nothing, so it is the reference.
+          final surface = _at(px, w, Offset(rect.left + 5, rect.center.dy));
+          final far = _distance(_red, surface);
+          final x = rect.center.dx;
 
-      expect(
-        _distance(_at(px, w, Offset(x, rect.top + 22)), _red),
-        lessThanOrEqualTo(2),
-        reason: 'rest: the top, at its first content row, is not faded',
-      );
-      expect(
-        _distance(_at(px, w, Offset(x, rect.bottom - 3)), surface),
-        lessThan(far ~/ 4),
-        reason: 'rest: the bottom edge fades to the panel behind it',
-      );
-      expect(
-        _distance(_at(px, w, Offset(x, rect.bottom - 27)), _red),
-        lessThanOrEqualTo(2),
-        reason: 'rest: 24px up, the window is closed',
-      );
+          _expectWindows(
+            await _maskAlpha(tester, body, Axis.vertical, _edgeSamples(fade)),
+            fade: fade,
+            start: false,
+            end: true,
+            when: 'rest',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.top + 22)), _red),
+            lessThanOrEqualTo(2),
+            reason: 'rest: the top, at its first content row, is not faded',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.bottom - 3)), surface),
+            lessThan(far ~/ 4),
+            reason: 'rest: the bottom edge fades to the panel behind it',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.bottom - fade - 3)), _red),
+            lessThanOrEqualTo(2),
+            reason: 'rest: past the window, the content is whole',
+          );
 
-      await tester.drag(body, const Offset(0, -5000));
-      await tester.pumpAndSettle();
-      rect = tester.getRect(body);
-      (px, w) = await _pixels(tester);
-      expect(
-        _distance(_at(px, w, Offset(x, rect.bottom - 22)), _red),
-        lessThanOrEqualTo(2),
-        reason: 'end: the bottom, at its last content row, is not faded',
+          await tester.drag(body, const Offset(0, -5000));
+          await tester.pumpAndSettle();
+          rect = tester.getRect(body);
+          (px, w) = await _pixels(tester);
+          _expectWindows(
+            await _maskAlpha(tester, body, Axis.vertical, _edgeSamples(fade)),
+            fade: fade,
+            start: true,
+            end: false,
+            when: 'end',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.bottom - 22)), _red),
+            lessThanOrEqualTo(2),
+            reason: 'end: the bottom, at its last content row, is not faded',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.top + 3)), surface),
+            lessThan(far ~/ 4),
+            reason: 'end: the top edge fades',
+          );
+          expect(
+            _distance(_at(px, w, Offset(x, rect.top + fade + 3)), _red),
+            lessThanOrEqualTo(2),
+            reason: 'end: past the window, the content is whole',
+          );
+        },
       );
-      expect(
-        _distance(_at(px, w, Offset(x, rect.top + 3)), surface),
-        lessThan(far ~/ 4),
-        reason: 'end: the top edge fades',
-      );
-      expect(
-        _distance(_at(px, w, Offset(x, rect.top + 27)), _red),
-        lessThanOrEqualTo(2),
-        reason: 'end: 24px down, the window is closed',
-      );
-    });
+    }
   });
 
   group('table wrap', () {
@@ -347,6 +397,7 @@ void main() {
       Brightness brightness = Brightness.dark,
       TextDirection direction = TextDirection.ltr,
       bool onCard = false,
+      TargetPlatform platform = TargetPlatform.macOS,
     }) {
       final box = SizedBox(
         width: width,
@@ -390,7 +441,7 @@ void main() {
       );
       return MaterialApp(
         theme: buildCloudyTheme(brightness: brightness)
-            .copyWith(platform: TargetPlatform.macOS),
+            .copyWith(platform: platform),
         home: Directionality(
           textDirection: direction,
           child: Align(
@@ -672,6 +723,39 @@ void main() {
       }
     }
 
+    testWidgets('a wrap on a phone fades over 32 from the open edge', (
+      tester,
+    ) async {
+      final shadows = debugDisableShadows;
+      debugDisableShadows = false;
+      try {
+        await tester.pumpWidget(table(200, platform: TargetPlatform.android));
+        await tester.pump();
+        final (px, w) = await _pixels(tester);
+        final rect = tester.getRect(wrap);
+        final cellRect = tester.getRect(cell);
+        final y = (cellRect.top + 3).floor();
+        final surface = cloudyMocha.surface1;
+        final far = _distance(_red, surface);
+        // 27.5px in: inside the 32px window and past a 24px one.
+        final xIn = rect.right.floor() - 28;
+        expect(
+          _distance(_at(px, w, Offset(xIn.toDouble(), y.toDouble())), surface),
+          greaterThan(far ~/ 8),
+          reason: 'inside the 32px window',
+        );
+        // 34.5px in: past the window, the surface is whole.
+        final xOut = rect.right.floor() - 35;
+        expect(
+          _distance(_at(px, w, Offset(xOut.toDouble(), y.toDouble())), surface),
+          lessThanOrEqualTo(2),
+          reason: 'past the 32px window',
+        );
+      } finally {
+        debugDisableShadows = shadows;
+      }
+    });
+
     testWidgets('a wrap with nothing to scroll paints no fade', (tester) async {
       await tester.pumpWidget(table(760));
       await tester.pump();
@@ -722,14 +806,17 @@ void main() {
   });
 
   // Each below: a drawn platform, so the pagination strip is ours.
-  Widget page(Widget child, {TextDirection direction = TextDirection.ltr}) =>
-      MaterialApp(
-        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
-        home: Directionality(
-          textDirection: direction,
-          child: Align(alignment: Alignment.topLeft, child: child),
-        ),
-      );
+  Widget page(
+    Widget child, {
+    TargetPlatform platform = TargetPlatform.android,
+    TextDirection direction = TextDirection.ltr,
+  }) => MaterialApp(
+    theme: buildCloudyTheme().copyWith(platform: platform),
+    home: Directionality(
+      textDirection: direction,
+      child: Align(alignment: Alignment.topLeft, child: child),
+    ),
+  );
 
   // A horizontal scroller reads from its start edge, the right one under
   // RTL: there, the content hidden at rest sits past the left edge.
@@ -742,7 +829,12 @@ void main() {
     // well, never the head above it or the copy button over it.
     final pre = find.byKey(const ValueKey('cloudyCodePre'));
 
-    Widget block(String code, {TextDirection? direction}) => page(
+    Widget block(
+      String code, {
+      TextDirection? direction,
+      TargetPlatform platform = TargetPlatform.android,
+    }) => page(
+      platform: platform,
       direction: direction ?? TextDirection.ltr,
       SizedBox(
         width: 300,
@@ -754,29 +846,42 @@ void main() {
       ),
     );
 
-    for (final d in directions) {
-      final rtl = d == TextDirection.rtl;
-      testWidgets('${d.name}: a line wider than the box fades its '
-          '${side(d, more: true)} edge and not its ${side(d, more: false)}; '
-          'at the end, the other way round', (tester) async {
-        await tester.pumpWidget(
-          block('kubectl rollout restart ${'x' * 200}', direction: d),
-        );
-        await tester.pump();
-        _expectWindows(
-          await _maskAlpha(tester, pre, Axis.horizontal, _edges),
-          start: rtl,
-          end: !rtl,
-          when: 'rest',
-        );
-        await _scrollTo(tester, pre, end: true);
-        _expectWindows(
-          await _maskAlpha(tester, pre, Axis.horizontal, _edges),
-          start: !rtl,
-          end: rtl,
-          when: 'end',
-        );
-      });
+    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+      final fade = platform == TargetPlatform.android
+          ? CloudySpace.s8
+          : CloudySpace.s6;
+      for (final d in directions) {
+        final rtl = d == TextDirection.rtl;
+        testWidgets('${platform.name} ${d.name}: a line wider than the box '
+            'fades its ${side(d, more: true)} edge and not its '
+            '${side(d, more: false)}; at the end, the other way round', (
+          tester,
+        ) async {
+          await tester.pumpWidget(
+            block(
+              'kubectl rollout restart ${'x' * 200}',
+              direction: d,
+              platform: platform,
+            ),
+          );
+          await tester.pump();
+          _expectWindows(
+            await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
+            fade: fade,
+            start: rtl,
+            end: !rtl,
+            when: 'rest',
+          );
+          await _scrollTo(tester, pre, end: true);
+          _expectWindows(
+            await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
+            fade: fade,
+            start: !rtl,
+            end: rtl,
+            when: 'end',
+          );
+        });
+      }
     }
 
     testWidgets('the code scrolls through the padding to the border, so the '
@@ -802,8 +907,10 @@ void main() {
       await tester.pumpWidget(block('ls'));
       await tester.pump();
       expect(_outerMax(tester, pre), 0);
+      const fade = CloudySpace.s8;
       _expectWindows(
-        await _maskAlpha(tester, pre, Axis.horizontal, _edges),
+        await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
+        fade: fade,
         start: false,
         end: false,
         when: 'fits',
@@ -816,7 +923,13 @@ void main() {
     // count beside it stays out of the mask.
     final strip = find.byKey(const ValueKey('cloudyPaginationStrip'));
 
-    Widget pager(int total, double width, {TextDirection? direction}) => page(
+    Widget pager(
+      int total,
+      double width, {
+      TextDirection? direction,
+      TargetPlatform platform = TargetPlatform.android,
+    }) => page(
+      platform: platform,
       direction: direction ?? TextDirection.ltr,
       SizedBox(
         width: width,
@@ -830,35 +943,58 @@ void main() {
       ),
     );
 
-    for (final d in directions) {
-      final rtl = d == TextDirection.rtl;
-      testWidgets('${d.name}: a strip wider than its slot fades its '
-          '${side(d, more: true)} edge and not its ${side(d, more: false)}; '
-          'at the end, the other way round', (tester) async {
-        await tester.pumpWidget(pager(400, 360, direction: d));
-        await tester.pump();
-        _expectWindows(
-          await _maskAlpha(tester, strip, Axis.horizontal, _edges),
-          start: rtl,
-          end: !rtl,
-          when: 'rest',
-        );
-        await _scrollTo(tester, strip, end: true);
-        _expectWindows(
-          await _maskAlpha(tester, strip, Axis.horizontal, _edges),
-          start: !rtl,
-          end: rtl,
-          when: 'end',
-        );
-      });
+    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+      final fade = platform == TargetPlatform.android
+          ? CloudySpace.s8
+          : CloudySpace.s6;
+      for (final d in directions) {
+        final rtl = d == TextDirection.rtl;
+        testWidgets('${platform.name} ${d.name}: a strip wider than its slot '
+            'fades its ${side(d, more: true)} edge and not its '
+            '${side(d, more: false)}; at the end, the other way round', (
+          tester,
+        ) async {
+          await tester.pumpWidget(
+            pager(400, 360, direction: d, platform: platform),
+          );
+          await tester.pump();
+          _expectWindows(
+            await _maskAlpha(
+              tester,
+              strip,
+              Axis.horizontal,
+              _edgeSamples(fade),
+            ),
+            fade: fade,
+            start: rtl,
+            end: !rtl,
+            when: 'rest',
+          );
+          await _scrollTo(tester, strip, end: true);
+          _expectWindows(
+            await _maskAlpha(
+              tester,
+              strip,
+              Axis.horizontal,
+              _edgeSamples(fade),
+            ),
+            fade: fade,
+            start: !rtl,
+            end: rtl,
+            when: 'end',
+          );
+        });
+      }
     }
 
     testWidgets('a strip that fits fades neither edge', (tester) async {
       await tester.pumpWidget(pager(30, 760));
       await tester.pump();
       expect(_outerMax(tester, strip), 0);
+      const fade = CloudySpace.s8;
       _expectWindows(
-        await _maskAlpha(tester, strip, Axis.horizontal, _edges),
+        await _maskAlpha(tester, strip, Axis.horizontal, _edgeSamples(fade)),
+        fade: fade,
         start: false,
         end: false,
         when: 'fits',
@@ -874,47 +1010,61 @@ void main() {
       matching: find.byType(SingleChildScrollView),
     );
 
-    Widget rail(int rows) => page(
-      SizedBox(
-        height: 320,
-        child: CloudyNavRail(
-          groups: [
-            CloudyNavGroup(
-              label: 'platform',
-              items: [for (var i = 0; i < rows; i++) CloudyNavItem('Row $i')],
+    Widget rail(int rows, {TargetPlatform platform = TargetPlatform.android}) =>
+        page(
+          platform: platform,
+          SizedBox(
+            height: 320,
+            child: CloudyNavRail(
+              groups: [
+                CloudyNavGroup(
+                  label: 'platform',
+                  items: [
+                    for (var i = 0; i < rows; i++) CloudyNavItem('Row $i'),
+                  ],
+                ),
+              ],
+              selectedIndex: 0,
+              onSelected: (_) {},
             ),
-          ],
-          selectedIndex: 0,
-          onSelected: (_) {},
-        ),
-      ),
-    );
+          ),
+        );
 
-    testWidgets('a list taller than the rail fades its bottom edge and not its '
-        'top; at the end, the top and not the bottom', (tester) async {
-      await tester.pumpWidget(rail(40));
-      await tester.pump();
-      _expectWindows(
-        await _maskAlpha(tester, nav, Axis.vertical, _edges),
-        start: false,
-        end: true,
-        when: 'rest',
-      );
-      await _scrollTo(tester, nav, end: true);
-      _expectWindows(
-        await _maskAlpha(tester, nav, Axis.vertical, _edges),
-        start: true,
-        end: false,
-        when: 'end',
-      );
-    });
+    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+      final fade = platform == TargetPlatform.android
+          ? CloudySpace.s8
+          : CloudySpace.s6;
+      testWidgets('${platform.name}: a list taller than the rail fades its '
+          'bottom edge and not its top; at the end, the top and not the '
+          'bottom', (tester) async {
+        await tester.pumpWidget(rail(40, platform: platform));
+        await tester.pump();
+        _expectWindows(
+          await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
+          fade: fade,
+          start: false,
+          end: true,
+          when: 'rest',
+        );
+        await _scrollTo(tester, nav, end: true);
+        _expectWindows(
+          await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
+          fade: fade,
+          start: true,
+          end: false,
+          when: 'end',
+        );
+      });
+    }
 
     testWidgets('a list that fits fades neither edge', (tester) async {
       await tester.pumpWidget(rail(3));
       await tester.pump();
       expect(_outerMax(tester, nav), 0);
+      const fade = CloudySpace.s8;
       _expectWindows(
-        await _maskAlpha(tester, nav, Axis.vertical, _edges),
+        await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
+        fade: fade,
         start: false,
         end: false,
         when: 'fits',

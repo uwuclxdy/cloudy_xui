@@ -10,11 +10,22 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Fades [child]'s two edges on [axis], each over --space-6 from transparent
-/// at the edge, while the scroller inside has more content past that edge.
-/// Off at rest: both windows stay closed until that scroller's own metrics
-/// open one. The scroller is the nearest one below on [axis]; one nested
-/// inside it drives nothing.
+/// The scroll-edge fade's length on [platform]: 32 on a phone (Android and
+/// iOS), 24 on every other platform. A web build takes its browser's platform.
+double cloudyScrollFadeLength(TargetPlatform platform) =>
+    platform == TargetPlatform.android || platform == TargetPlatform.iOS
+    ? CloudySpace.s8
+    : CloudySpace.s6;
+
+/// Fades [child]'s two edges on [axis], each over 32 px on Android and iOS
+/// and 24 px on every other platform, from transparent at the edge, while
+/// the scroller inside has more content past that edge. Phones draw no
+/// scrollbar, so on a phone the fade is the only cue that content continues
+/// past an edge and gets the longer window. A web build takes its browser's
+/// platform: 32 in a phone's browser, 24 in a desktop's. Off at rest: both
+/// windows stay closed until that scroller's own metrics open one. The
+/// scroller is the nearest one below on [axis]; one nested inside it drives
+/// nothing.
 ///
 /// It is the web's `initScrollFade` for a box that scrolls: a modal body, a
 /// table wrap, a code block's lines, a pagination strip, a nav list, and an
@@ -88,9 +99,10 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
   @override
   Widget build(BuildContext context) {
     final vertical = widget.axis == Axis.vertical;
+    final fade = cloudyScrollFadeLength(Theme.of(context).platform);
     // A closed window is a zero-length ramp: the web's `--fade-start: 0px`.
-    final topLeft = _moreTopLeft ? CloudySpace.s6 : 0.0;
-    final bottomRight = _moreBottomRight ? CloudySpace.s6 : 0.0;
+    final topLeft = _moreTopLeft ? fade : 0.0;
+    final bottomRight = _moreBottomRight ? fade : 0.0;
     final radius = widget.borderRadius;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _sync(n.depth, n.metrics),
@@ -141,10 +153,17 @@ Shader _ramp(
   bool cut = false,
 }) {
   final length = vertical ? bounds.height : bounds.width;
-  // A box shorter than both windows holds the web's stop order: a later stop
-  // never sits before an earlier one.
+  // A box shorter than both windows open keeps a full-strength band at its
+  // centre: each window gives up what would cross into the two centre pixels.
+  var start = topLeft;
+  var end = bottomRight;
+  if (start > 0 && end > 0 && start + end > length) {
+    final cap = math.max<double>(0, (length - 2) / 2);
+    start = math.min(start, cap);
+    end = math.min(end, cap);
+  }
   double share(double px) => length > 0 ? math.min(px / length, 1) : 0;
-  final opened = share(topLeft);
+  final opened = share(start);
   // The two ends of the alpha ramp, not a colour choice.
   const clear = Color(0x00000000);
   const solid = Color(0xFF000000);
@@ -153,13 +172,13 @@ Shader _ramp(
     end: vertical ? Alignment.bottomCenter : Alignment.centerRight,
     colors: cut
         ? [
-            if (topLeft > 0) solid else clear,
+            if (start > 0) solid else clear,
             clear,
             clear,
-            if (bottomRight > 0) solid else clear,
+            if (end > 0) solid else clear,
           ]
         : const [clear, solid, solid, clear],
-    stops: [0, opened, math.max(opened, 1 - share(bottomRight)), 1],
+    stops: [0, opened, math.max(opened, 1 - share(end)), 1],
   ).createShader(bounds);
 }
 
