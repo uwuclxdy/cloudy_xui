@@ -115,7 +115,7 @@ class _CloudyCardState extends State<CloudyCard> {
       ).apply(event, widget.onTap);
 
   // The web's `.card-interactive:hover` replaces the drawn line with the
-  // `--contact-2` coats (tokens.dart's elev2, same three hue-280 shadows).
+  // `--contact-2` coats (tokens.dart's elev2).
   List<BoxShadow> _shadows(CloudyPalette p, bool hovered) {
     return hovered ? p.elev2 : <BoxShadow>[p.cardLine];
   }

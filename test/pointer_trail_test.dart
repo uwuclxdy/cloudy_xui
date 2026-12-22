@@ -429,10 +429,10 @@ void main() {
       final x = c.dx.floor();
       final y = c.dy.floor() - 15;
       // darken over the light page at opacity o: the red channel sits above
-      // the ink's 176, so it reads 239 + o * (176 - 239); at the 0.40 peak
-      // 213.8, green 240 + 0.40 * (226 - 240) = 234.4, and blue 244 sits
+      // the ink's 176, so it reads 237 + o * (176 - 237); at the 0.40 peak
+      // 212.6, green 240 + 0.40 * (226 - 240) = 234.4, and blue 247 sits
       // under the ink's 255 and stays.
-      int red(double opacity) => (239 + opacity * (176 - 239)).round();
+      int red(double opacity) => (237 + opacity * (176 - 237)).round();
       final gesture = await _mouse(tester, const Offset(5, 5));
       await gesture.moveTo(Offset(x + 0.5, c.dy.floor() + 0.5));
       // A quarter in, the opacity is the peak on --ease-out over --dur-near.
@@ -442,7 +442,7 @@ void main() {
         closeTo(red(0.40 * CloudyMotion.easeOut.transform(0.25)), 1),
       );
       await tester.pump(CloudyMotion.near - CloudyMotion.near ~/ 4);
-      expect((await _snap(tester)).at(x, y), _level([214, 234, 244]));
+      expect((await _snap(tester)).at(x, y), _level([213, 234, 247]));
       // Off the region, 20px right of it, the halo leaves where the pointer
       // now is, on --ease over --dur-out-near.
       await gesture.moveTo(Offset(x + 120.5, c.dy.floor() + 0.5));
@@ -484,7 +484,7 @@ void main() {
       final x = c.dx.floor();
       final y = c.dy.floor() - 15;
       // As above: the red channel under darken at opacity o.
-      int red(double opacity) => (239 + opacity * (176 - 239)).round();
+      int red(double opacity) => (237 + opacity * (176 - 237)).round();
       final gesture = await _mouse(tester, const Offset(5, 5));
       await gesture.moveTo(Offset(x + 0.5, c.dy.floor() + 0.5));
       await _haloAfter(tester, CloudyMotion.near ~/ 4);
@@ -610,11 +610,9 @@ void main() {
       ];
     }
 
-    // The worst pair, --text-4 on --surface-1, against the ring's 12% fill.
-    // cursor.md's bound (tools/halo-bound.mjs) lays the halo and the fill
-    // under the glyph only: 3.84:1 against 3.75:1 dark, off the unrounded
-    // oklch values. The rendered pair also takes the halo over the glyph, as
-    // it paints, against the fill over both.
+    // The worst pair, --text-4 on --surface-1, against the ring's 12% fill:
+    // once with the halo and the fill under the glyph only, once with the halo
+    // over the glyph too, as it paints, against the fill over both.
     void expectHoldsFloor(_Snapshot snap, CloudyPalette p) {
       final text = _rgb(p.text4);
       final ground = snap.at(cardAt.$1, cardAt.$2);

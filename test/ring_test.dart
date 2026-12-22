@@ -574,7 +574,7 @@ void main() {
 
   for (final (name, brightness, trough) in [
     ('mocha', Brightness.dark, 0.50),
-    ('latte', Brightness.light, 0.84),
+    ('latte', Brightness.light, 0.68),
   ]) {
     testWidgets('$name loading under reduced motion: a 31 percent arc held at '
         'its anchor, opacity pulsing to $trough over 1.4s', (tester) async {

@@ -97,9 +97,9 @@ Color _ground(CloudyPalette p, CloudyCalloutVariant v) =>
 
 /// The drawn `.btn-primary` rest label: accentText dark; light, the web's
 /// `color-mix(in srgb, var(--accent) 50%, var(--text))` on the tokens'
-/// declared channels, as the iOS 27.0 simulator capture of the strip read it.
+/// declared channels, as Chrome paints it.
 Color _actionLabel(CloudyPalette p, Brightness b) =>
-    b == Brightness.dark ? p.accentText : const Color(0xFF025478);
+    b == Brightness.dark ? p.accentText : const Color(0xFF00336C);
 
 void _expectColour(Color actual, Color expected, String reason) {
   int ch(Color c, int shift) => (c.toARGB32() >> shift) & 0xFF;

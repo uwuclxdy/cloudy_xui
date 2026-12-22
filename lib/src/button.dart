@@ -187,7 +187,7 @@ CloudyButtonColors _danger(CloudyPalette p, bool hovered, bool pressed) {
       ? CloudyMix.tint(p.danger, 0.60, p.tintGround, p)
       : CloudyMix.tint(p.danger, 0.40, p.tintGround, p);
   // Label and tint share one hue, so the tinted states step the label to
-  // dangerText; the plain danger label falls under 4.5:1 there.
+  // dangerText.
   if (pressed) {
     return (
       fill: CloudyMix.tint(p.danger, 0.24, p.tintGround, p),
@@ -933,11 +933,9 @@ class _AppleButtonState extends State<_AppleButton> {
       enabled: button.onPressed != null,
       loading: button.loading,
       selected: button is CloudySelectableButton && button.selected,
-      // A strip's action wears the drawn ghost's label: the light theme's
-      // accent reads under 4.5:1 on the light strip tints (4.19 on danger,
-      // measured 2026-11-22). The fill takes the light theme's deeper
-      // sapphire in both themes: Apple's white title on the dark theme's accent
-      // measured 2.06:1 on the iOS 27.0 simulator.
+      // A strip's action wears the drawn ghost's label. The fill takes the
+      // light theme's deeper sapphire in both themes: Apple's white title on
+      // the dark theme's accent measured 2.06:1 on the iOS 27.0 simulator.
       tint: plain
           ? _ghostColors(
               CloudyTokens.of(context).palette,

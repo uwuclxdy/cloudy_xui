@@ -651,10 +651,10 @@ void main() {
 
   group('the dark row line reads on a card; light holds its value', () {
     for (final (brightness, line) in [
-      // oklch(0.3379 0.024 280), Chrome 159's readback.
-      (Brightness.dark, const Color(0xFF353644)),
-      // oklch(0.920 0.010 275), unchanged.
-      (Brightness.light, const Color(0xFFE2E4EB)),
+      // Chrome's readback of --line-soft, oklch(0.3379 0.036 268) and
+      // oklch(0.920 0.014 268).
+      (Brightness.dark, const Color(0xFF2F374A)),
+      (Brightness.light, const Color(0xFFE0E4EE)),
     ]) {
       testWidgets(brightness.name, (tester) async {
         await tester.pumpWidget(

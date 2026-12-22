@@ -7,6 +7,9 @@
 //
 // Usage: fvm dart run tool/generate_tokens.dart <path-to-tokens.css> <path-to-cursor-v1.css>
 //
+// Colours are all it reads. The package's sizes, type and motion are hand-kept
+// in lib/src/foundations.dart, which the output exports beside the palettes.
+//
 // The output carries a generated-file header naming this generator and each
 // input's sha256. A web token change re-ports by re-running this script; never
 // hand-edit lib/src/tokens.dart. oklch values are converted to sRGB here the
@@ -18,7 +21,7 @@
 // const palettes carry as `declared`, which the emitted mixes read (see
 // [DeclaredChannels]).
 //
-// ignore_for_file: cascade_invocations, lines_longer_than_80_chars, missing_whitespace_between_adjacent_strings, unnecessary_type_name_in_constructor, avoid_positional_boolean_parameters
+// ignore_for_file: cascade_invocations, lines_longer_than_80_chars, unnecessary_type_name_in_constructor, avoid_positional_boolean_parameters
 // A code emitter builds its output as a run of `writeln` calls and long
 // interpolated strings, and its small data classes take positional fields;
 // those stylistic lints do not fit that structure.
@@ -55,12 +58,19 @@ const _landed = <String>{
   'accent-line',
   'accent-glow',
   'on-accent',
+  'eye',
+  'ink-on-eye',
+  'ink',
+  'cel',
   'accent-2',
   'success',
   'warning',
   'danger',
   'danger-text',
   'on-danger',
+  'success-quiet',
+  'warning-quiet',
+  'danger-quiet',
   'chart-series-1',
   'chart-series-2',
   'chart-series-3',
@@ -99,7 +109,33 @@ const _skip = <String, String>{
       'composed of lit-1 + contact-1; the lit edge stays a separate Border',
   'elev-2':
       'composed of lit-2 + contact-2; the lit edge stays a separate Border',
+  'sky-high': _skySkip,
+  'sky-low': _skySkip,
+  'sky-glow': _skySkip,
+  'sky-foot': _skySkip,
+  'sky-lights': _skySkip,
+  'cloud': _skySkip,
+  'cloud-blush': _skySkip,
+  'cloud-rim': _skySkip,
+  'cloud-shade': _skySkip,
+  'boot-cloud': _bootSkip,
+  'boot-cloud-blush': _bootSkip,
+  'boot-cloud-rim': _bootSkip,
+  'boot-cloud-shade': _bootSkip,
+  'cloud-lit': _bootSkip,
+  'card-glass': _cardGlassSkip,
+  'card-glass-hover': _cardGlassSkip,
+  'row-soft': 'no package widget reads it',
+  'fur': 'no package widget reads it',
+  'tint-ground':
+      "the package's page is flat, so a tint off glass lies on whatever is "
+      'under it: tintGround stays clear there',
+  'press-spring': "motion is the package's own (foundations.dart)",
 };
+
+const _skySkip = "CloudySky does not draw the web's banded sky or its clouds";
+const _bootSkip = 'the package has no boot intro';
+const _cardGlassSkip = "the package's cards are opaque";
 
 /// [path]'s file name alone, so a generated header carries no directory.
 String _fileName(String path) {
@@ -448,8 +484,11 @@ String _alphaHex(double a) =>
 
 /// A colour with its (optional) alpha as a `Color(0xAARRGGBB)` expression,
 /// its declared channels recorded in [_declared].
-String _colorExpr(String name, String raw) {
-  final o = _parseOklch(name, raw);
+String _colorExpr(String name, String raw) =>
+    _oklchExpr(name, _parseOklch(name, raw));
+
+/// [o] as [_colorExpr] writes a parsed value.
+String _oklchExpr(String name, Oklch o) {
   final hex = '${_alphaHex(o.a)}${_oklchToHex(o)}';
   _declared.add(name, int.parse(hex, radix: 16), declaredSrgb(o));
   return 'Color(0x$hex)';
@@ -478,10 +517,10 @@ String _resolve(
 }
 
 /// A `<n>%` share as its fraction, e.g. `16%` -> `0.16`.
-String _shareExpr(String name, String raw) {
+double _share(String name, String raw) {
   final m = RegExp(r'^(\d*\.?\d+)%$').firstMatch(raw.trim());
   if (m == null) throw FormatException('--$name is not a percentage: $raw');
-  return _dnum(double.parse(m.group(1)!) / 100);
+  return double.parse(m.group(1)!) / 100;
 }
 
 /// A token the web holds at `transparent` until a glass surface sets it.
@@ -490,6 +529,42 @@ String _transparentExpr(String name, String raw) {
     throw FormatException('--$name is not transparent: $raw');
   }
   return 'Color(0x00000000)';
+}
+
+final _oklchMixRe = RegExp(
+  r'^color-mix\(in oklch, var\(--([\w-]+)\) (?:var\(--([\w-]+)\)|([\d.]+%)), var\(--([\w-]+)\)\)$',
+);
+
+/// [name]'s colour in [theme], every `var()` in it read from the same theme:
+/// an oklch value, or a `color-mix(in oklch, var(--x) <share>, var(--y))` of
+/// two opaque ones. Any other colour function fails the run.
+Oklch _oklchIn(
+  Map<String, String> theme,
+  String name,
+  Map<String, String> root,
+) {
+  final raw = _resolve(theme, name, root);
+  if (!raw.contains('color-mix')) return _parseOklch(name, raw);
+  final m = _oklchMixRe.firstMatch(raw.replaceAll(RegExp(r'\s+'), ' '));
+  if (m == null) {
+    throw FormatException('--$name is not a mix the port reads: $raw');
+  }
+  final share = switch (m.group(2)) {
+    final token? => _share(token, _resolve(theme, token, root)),
+    null => _share(name, m.group(3)!),
+  };
+  final x = _oklchIn(theme, m.group(1)!, root);
+  final y = _oklchIn(theme, m.group(4)!, root);
+  if (x.a != 1 || y.a != 1) {
+    throw FormatException('--$name mixes a translucent colour: $raw');
+  }
+  // The hue walks the shorter arc, CSS's default.
+  final arc = (x.h - y.h + 540) % 360 - 180;
+  return Oklch(
+    y.l + (x.l - y.l) * share,
+    y.c + (x.c - y.c) * share,
+    (y.h + arc * share) % 360,
+  );
 }
 
 /// The lit edge's painted sRGB level lift on the surface, measured on the red
@@ -572,8 +647,8 @@ String _litEdgeWithLevels(String name, String raw, String surfaceRaw) {
 /// The card's drawn line: a 1px, zero-blur, 1px-spread box-shadow outside the
 /// box — the web's `box-shadow: 0 0 0 1px var(--card-line)`, so the content box
 /// keeps the web's size (a Border paints inside and shrinks it).
-String _cardLineExpr(String name, String raw) =>
-    'BoxShadow(color: ${_colorExpr(name, raw)}, spreadRadius: 1)';
+String _cardLineExpr(String color) =>
+    'BoxShadow(color: $color, spreadRadius: 1)';
 
 /// The accent glow (`0 0 10px 0 <color>`) as a `BoxShadow(color: ..., blurRadius: 10)`.
 String _glowExpr(String name, String raw) {
@@ -581,62 +656,8 @@ String _glowExpr(String name, String raw) {
   return 'BoxShadow(color: ${s.color}, blurRadius: ${s.blur})';
 }
 
-String _px(String raw) =>
-    '${double.parse(raw.replaceAll('px', '').trim()).round()}';
-
-String _cubic(String raw) {
-  final nums = RegExp(r'cubic-bezier\(([^)]*)\)')
-      .firstMatch(raw)!
-      .group(1)!
-      .split(',')
-      .map((s) => s.trim())
-      .join(', ');
-  return 'Cubic($nums)';
-}
-
-/// Parses a CSS linear() easing into (xs, ys) stop lists. Only the shape the
-/// web css writes is accepted: a bare first and last output (input progress 0
-/// and 1) and `<input%> <output>` middle stops with strictly rising inputs.
-/// Every other legal linear() form (output-first stops, bare middle outputs,
-/// two-input stops) fails the run rather than emitting a wrong curve.
-(List<double>, List<double>) _parseLinear(String raw) {
-  final inner = RegExp(r'linear\(([^)]*)\)').firstMatch(raw)!.group(1)!.trim();
-  final bare = RegExp(r'^-?\d*\.?\d+$');
-  final middle = RegExp(r'^(\d*\.?\d+)%\s+(-?\d*\.?\d+)$');
-  final xs = <double>[];
-  final ys = <double>[];
-  final parts = inner.split(',').map((p) => p.trim()).toList();
-  for (var i = 0; i < parts.length; i++) {
-    final end = i == 0 || i == parts.length - 1;
-    if (end && bare.hasMatch(parts[i])) {
-      xs.add(i == 0 ? 0 : 1);
-      ys.add(double.parse(parts[i]));
-      continue;
-    }
-    final m = end ? null : middle.firstMatch(parts[i]);
-    if (m == null) {
-      throw FormatException(
-        '--press-spring stop ${i + 1} is not ${end ? 'a bare output' : '`<input%> <output>`'}: ${parts[i]}',
-      );
-    }
-    final x = double.parse(m.group(1)!) / 100;
-    if (x <= xs.last || x >= 1) {
-      throw FormatException(
-        '--press-spring stop ${i + 1} input $x does not rise inside (0, 1)',
-      );
-    }
-    xs.add(x);
-    ys.add(double.parse(m.group(2)!));
-  }
-  if (parts.length < 2) {
-    throw const FormatException('--press-spring needs at least two stops');
-  }
-  return (xs, ys);
-}
-
-/// Prints a stop as its shortest 6-decimal form (the css carries at most 4
-/// decimal places on a percent / 6 on a fraction), so no binary noise lands in
-/// the emitted literal.
+/// Prints [x] in its shortest 6-decimal form, so no binary noise lands in the
+/// emitted literal.
 String _dnum(double x) {
   var s = x.toStringAsFixed(6);
   if (s.contains('.')) {
@@ -644,8 +665,6 @@ String _dnum(double x) {
   }
   return s;
 }
-
-String _dlist(List<double> xs) => '[${xs.map(_dnum).join(', ')}]';
 
 // ---- emission -------------------------------------------------------------
 
@@ -662,8 +681,8 @@ String emit(
   // The light block overrides :root on the same element, so a token it leaves
   // out computes to the :root value, as getComputedStyle reads it.
   final l = {...d, ...lightBlock};
-  String dcolor(String name) => _colorExpr(name, _resolve(d, name, d));
-  String lcolor(String name) => _colorExpr(name, _resolve(l, name, d));
+  String dcolor(String name) => _oklchExpr(name, _oklchIn(d, name, d));
+  String lcolor(String name) => _oklchExpr(name, _oklchIn(l, name, d));
 
   _declared = DeclaredChannels();
   final b = StringBuffer();
@@ -678,9 +697,7 @@ String emit(
   b.writeln('// Input sha256: $sha');
   b.writeln('// Cursor input sha256: $cursorSha');
   b.writeln('//');
-  b.writeln(
-    '// design tokens: dark-first, tone plus measured elevation, hue-280 neutrals.',
-  );
+  b.writeln('// design tokens: dark-first, tone plus measured elevation.');
   b.writeln(
     '// Pure const values. theme.dart maps these onto ThemeData/ColorScheme/TextTheme.',
   );
@@ -696,11 +713,14 @@ String emit(
   );
   b.writeln("import 'dart:math' as math;");
   b.writeln();
+  b.writeln("import 'package:cloudy_xui/src/foundations.dart';");
   b.writeln("import 'package:cloudy_xui/src/oklab.dart';");
   b.writeln(
     "import 'package:flutter/foundation.dart' show clampDouble, listEquals, mapEquals;",
   );
   b.writeln("import 'package:flutter/widgets.dart';");
+  b.writeln();
+  b.writeln("export 'package:cloudy_xui/src/foundations.dart';");
   b.writeln();
   _emitChannels(b);
   b.writeln(
@@ -735,12 +755,19 @@ String emit(
     'accentLine',
     'accentGlow',
     'onAccent',
+    'eye',
+    'inkOnEye',
+    'ink',
+    'cel',
     'accent2',
     'success',
     'warning',
     'danger',
     'dangerText',
     'onDanger',
+    'successQuiet',
+    'warningQuiet',
+    'dangerQuiet',
     'chartSeries',
     'backdrop',
     'elev1',
@@ -827,21 +854,31 @@ String emit(
   decl('Color', 'onAccent');
   b.writeln();
   b.writeln(
+    "  // The web's eye blue and the label that reads on it, the ink every outline",
+  );
+  b.writeln('  // is drawn in, and the hard shadow under an outlined control.');
+  for (final f in ['eye', 'inkOnEye', 'ink', 'cel']) {
+    decl('Color', f);
+  }
+  b.writeln();
+  b.writeln(
     '  // Claude orange secondary. Once per screen, never on a CTA or a status.',
   );
   decl('Color', 'accent2');
   b.writeln();
-  b.writeln("  // The brand mark's ring (the .sona), rose.");
+  b.writeln("  // The brand mark's ring (the .sona), in the ink.");
   decl('Color', 'brandRing');
   b.writeln();
   b.writeln('  // Semantic states.');
   for (final f in ['success', 'warning', 'danger', 'onDanger']) {
     decl('Color', f);
   }
-  b.writeln(
-    '  // The danger label on its own hover and press tint, where one hue would sink it.',
-  );
+  b.writeln('  // The danger label on its own hover and press tint.');
   decl('Color', 'dangerText');
+  b.writeln("  // A status notice's ground, each on its own hue.");
+  for (final f in ['successQuiet', 'warningQuiet', 'dangerQuiet']) {
+    decl('Color', f);
+  }
   b.writeln();
   b.writeln('  // Four chart slots; the order is the CVD mechanism.');
   decl('List<Color>', 'chartSeries');
@@ -1030,6 +1067,10 @@ String emit(
     '  accentGlow: ${_glowExpr('accent-glow', _need(d, 'accent-glow'))},',
   );
   b.writeln('  onAccent: ${dcolor('on-accent')},');
+  b.writeln('  eye: ${dcolor('eye')},');
+  b.writeln('  inkOnEye: ${dcolor('ink-on-eye')},');
+  b.writeln('  ink: ${dcolor('ink')},');
+  b.writeln('  cel: ${dcolor('cel')},');
   b.writeln('  accent2: ${dcolor('accent-2')},');
   b.writeln(
     '  brandRing: ${dcolor('brand-ring')}, // the .sona brand-mark ring',
@@ -1039,6 +1080,9 @@ String emit(
   b.writeln('  danger: ${dcolor('danger')},');
   b.writeln('  dangerText: ${dcolor('danger-text')},');
   b.writeln('  onDanger: ${dcolor('on-danger')},');
+  b.writeln('  successQuiet: ${dcolor('success-quiet')},');
+  b.writeln('  warningQuiet: ${dcolor('warning-quiet')},');
+  b.writeln('  dangerQuiet: ${dcolor('danger-quiet')},');
   b.writeln('  chartSeries: [');
   for (final i in [1, 2, 3, 4]) {
     b.writeln('    ${dcolor('chart-series-$i')},');
@@ -1057,11 +1101,11 @@ String emit(
     '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(d, 'lit-2'), _need(d, 'surface-1'))}',
   );
   b.writeln(
-    '  cardLine: ${_cardLineExpr('card-line', _need(d, 'card-line'))}, // 1px drawn hairline outside the box',
+    '  cardLine: ${_cardLineExpr(dcolor('card-line'))}, // 1px drawn hairline outside the box',
   );
   void glass(Map<String, String> theme, String iconDim) {
-    String color(String name) => _colorExpr(name, _resolve(theme, name, d));
-    String share(String name) => _shareExpr(name, _resolve(theme, name, d));
+    String color(String name) => _oklchExpr(name, _oklchIn(theme, name, d));
+    String share(String name) => _dnum(_share(name, _resolve(theme, name, d)));
     b.writeln('  glassBarTint: ${color('glass-bar-tint')},');
     b.writeln('  glassTint: ${color('glass-tint')},');
     b.writeln('  glassText2: ${color('glass-text-2')},');
@@ -1079,14 +1123,11 @@ String emit(
     b.writeln('  glassAccent: ${color('glass-accent')},');
     b.writeln('  glassQuietShare: ${share('glass-quiet-share')},');
     b.writeln('  glassLineShare: ${share('glass-line-share')},');
-    for (final (field, token) in [
-      ('tintGround', 'tint-ground'),
-      ('glassGround', 'glass-ground'),
-    ]) {
-      b.writeln(
-        '  $field: ${_transparentExpr(token, _resolve(theme, token, d))},',
-      );
-    }
+    b.writeln('  tintGround: Color(0x00000000),');
+    b.writeln(
+      '  glassGround: '
+      "${_transparentExpr('glass-ground', _resolve(theme, 'glass-ground', d))},",
+    );
     b.writeln('  iconDim: CloudyIconDim.$iconDim,');
     b.writeln('  declared: _webDeclared,');
   }
@@ -1125,6 +1166,10 @@ String emit(
     '  accentGlow: ${_glowExpr('accent-glow', _need(l, 'accent-glow'))},',
   );
   b.writeln('  onAccent: ${lcolor('on-accent')},');
+  b.writeln('  eye: ${lcolor('eye')},');
+  b.writeln('  inkOnEye: ${lcolor('ink-on-eye')},');
+  b.writeln('  ink: ${lcolor('ink')},');
+  b.writeln('  cel: ${lcolor('cel')},');
   b.writeln('  accent2: ${lcolor('accent-2')},');
   b.writeln(
     '  brandRing: ${lcolor('brand-ring')}, // the .sona brand-mark ring',
@@ -1134,6 +1179,9 @@ String emit(
   b.writeln('  danger: ${lcolor('danger')},');
   b.writeln('  dangerText: ${lcolor('danger-text')},');
   b.writeln('  onDanger: ${lcolor('on-danger')},');
+  b.writeln('  successQuiet: ${lcolor('success-quiet')},');
+  b.writeln('  warningQuiet: ${lcolor('warning-quiet')},');
+  b.writeln('  dangerQuiet: ${lcolor('danger-quiet')},');
   b.writeln('  chartSeries: [');
   for (final i in [1, 2, 3, 4]) {
     b.writeln('    ${lcolor('chart-series-$i')},');
@@ -1152,20 +1200,13 @@ String emit(
     '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(l, 'lit-2'), _need(l, 'surface-1'))}',
   );
   b.writeln(
-    '  cardLine: ${_cardLineExpr('card-line', _need(l, 'card-line'))}, // 1px drawn hairline outside the box',
+    '  cardLine: ${_cardLineExpr(lcolor('card-line'))}, // 1px drawn hairline outside the box',
   );
   glass(l, 'dimLight');
   b.writeln(');');
   b.writeln();
 
   _emitMix(b);
-  emitType(b, d);
-  _emitSpace(b, d);
-  emitRadii(b, d);
-  _emitControls(b, d);
-  _emitLayout(b, d);
-  _emitMotion(b, d);
-  _emitIcon(b, d, l);
   _emitAccent(b, d, l);
   _emitCat(b, d, l);
   emitCursor(b, cursorDark, cursorLight);
@@ -1235,12 +1276,9 @@ void _emitPaletteEquality(
 
 void _emitMix(StringBuffer b) {
   b.writeln(
-    '/// Status and selection mixes. Raw status colours fail 4.5:1 on their own',
+    '/// Status and selection mixes. Tag and chip text sits on a tint of its own',
   );
-  b.writeln(
-    '/// 14 percent tints in places, so tag and chip text mixes with the ramp:',
-  );
-  b.writeln('/// 80/20 dark, 70/30 light. The mix is the shipped form.');
+  b.writeln('/// status, so it mixes with the ramp: 80/20 dark, 70/30 light.');
   b.writeln('abstract final class CloudyMix {');
   b.writeln('  static Color tagText(Color status, CloudyPalette p) {');
   b.writeln('    final dark = p.well.computeLuminance() < 0.1;');
@@ -1251,13 +1289,7 @@ void _emitMix(StringBuffer b) {
     '  // The accent label on the quiet fill: accentText dark; light takes the',
   );
   b.writeln(
-    '  // shared 70/30 remix, since accentText alone reads under 4.5:1 there.',
-  );
-  b.writeln(
-    '  // Inside glass it is the re-floored accentText: the remix of the',
-  );
-  b.writeln(
-    '  // re-floored accent with the text falls under 4.5:1 on the light panel.',
+    '  // shared 70/30 remix, and inside glass the re-floored accentText.',
   );
   b.writeln('  static Color accentLabel(CloudyPalette p) {');
   b.writeln('    if (p.glassGround.a > 0) return p.accentText;');
@@ -1280,17 +1312,20 @@ void _emitMix(StringBuffer b) {
   b.writeln('  }');
   b.writeln();
   b.writeln(
-    '  // Inside a glass surface the quiet fill and the accent line mix opaque',
+    '  // The quiet fill and the accent line, opaque on a ground, as the web mixes',
   );
   b.writeln(
-    "  // onto the surface's own tone, as the web glass block does: the fill in",
+    '  // them: the fill in oklch, so its hue walks from the accent to the ground,',
   );
   b.writeln(
-    '  // oklab, the line in sRGB. A translucent fill over glass composites twice',
+    '  // the line in sRGB. The palettes hold the fill on surface1; a glass surface',
   );
-  b.writeln('  // and drifts with whatever passes behind it.');
+  b.writeln(
+    '  // mixes both on its own tone, since a translucent fill over glass composites',
+  );
+  b.writeln('  // twice and drifts with whatever passes behind it.');
   b.writeln('  static Color glassQuiet(CloudyPalette p, Color ground) =>');
-  b.writeln('      _oklabMix(p.accent, ground, p.glassQuietShare, p);');
+  b.writeln('      _oklchMix(p.accent, ground, p.glassQuietShare, p);');
   b.writeln();
   b.writeln('  static Color glassLine(CloudyPalette p, Color ground) =>');
   b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground, p);');
@@ -1331,388 +1366,6 @@ void _emitMix(StringBuffer b) {
   b.writeln();
 }
 
-/// Writes a tracked style: a comment naming the web [rule] and its [em], then
-/// [style] with `letterSpacing` at em x [size] px, the logical px Flutter takes.
-void _tracked(
-  StringBuffer b,
-  String style,
-  double em,
-  double size,
-  String rule,
-) {
-  b.writeln('  // ${_dnum(em)}em x ${_dnum(size)}px, $rule.');
-  b.writeln('$style, letterSpacing: ${_dnum(em * size)});');
-}
-
-/// An em length, e.g. `0.09em` -> `0.09`.
-double _em(String name, String raw) {
-  final m = RegExp(r'^(-?\d*\.?\d+)em$').firstMatch(raw.trim());
-  if (m == null) throw FormatException('--$name is not an em length: $raw');
-  return double.parse(m.group(1)!);
-}
-
-/// Emits `CloudyType`. Each tracking is its web rule's em times the size the
-/// style takes, never a typed px.
-void emitType(StringBuffer b, Map<String, String> d) {
-  // Flutter translation of the web type ladder. Size comes from --t-*; height,
-  // weight and tracking port the web rule named beside each tracked step,
-  // base ports tokens.css body; xs, sm and md set no single web rule.
-  final steps = <(String, String, String, String, (double, String)?)>[
-    ('xs', 't-1', '1.4', 'w500', null),
-    ('sm', 't-2', '1.5', 'w400', null),
-    ('base', 't-3', '1.55', 'w400', null),
-    ('md', 't-4', '1.55', 'w400', null),
-    ('lg', 't-5', '1.2', 'w500', (-0.01, 'tokens.css h3')),
-    ('xl', 't-6', '1.15', 'w600', (-0.02, 'tokens.css h2')),
-    (
-      'x2l',
-      't-7',
-      '1.15',
-      'w600',
-      (-0.025, 'components.css .page-state-title'),
-    ),
-    ('x3l', 't-8', '1.1', 'w600', (-0.03, 'tokens.css h1')),
-    ('x4l', 't-9', '1', 'w600', (-0.045, 'components.css .page-title')),
-  ];
-  b.writeln(
-    '/// Type scale. Sizes port the CSS --t-* scale (logical px); line-heights',
-  );
-  b.writeln(
-    '/// (unitless multipliers) and weights port the web rule each step names, and',
-  );
-  b.writeln(
-    '/// xs, sm and md set no single one. letterSpacing is precomputed em x px at 1.0x;',
-  );
-  b.writeln(
-    '/// [CloudyType.scaled] re-resolves it under a text scale. Styles',
-  );
-  b.writeln(
-    '/// carry no colour; theme.dart applies the tier colour via TextTheme.',
-  );
-  b.writeln('abstract final class CloudyType {');
-  b.writeln("  static const String sansFamily = 'packages/cloudy_xui/Onest';");
-  b.writeln(
-    "  static const String monoFamily = 'packages/cloudy_xui/JetBrainsMono';",
-  );
-  b.writeln();
-  b.writeln('  // Whole hundreds only; the half-steps are retired.');
-  b.writeln('  static const FontWeight w400 = FontWeight.w400;');
-  b.writeln('  static const FontWeight w500 = FontWeight.w500;');
-  b.writeln('  static const FontWeight w600 = FontWeight.w600;');
-  b.writeln();
-  b.writeln(
-    '  // Equal-width digits for any numeric readout on the proportional sans.',
-  );
-  b.writeln(
-    '  static const List<FontFeature> tnum = [FontFeature.tabularFigures()];',
-  );
-  b.writeln();
-  for (final (name, token, height, weight, track) in steps) {
-    final size = _px(_need(d, token));
-    final head =
-        '  static const TextStyle $name = TextStyle('
-        'fontFamily: sansFamily, fontSize: $size, height: $height, fontWeight: $weight';
-    if (track == null) {
-      b.writeln('$head);');
-    } else {
-      _tracked(b, head, track.$1, double.parse(size), track.$2);
-    }
-  }
-  b.writeln();
-  b.writeln(
-    '  // Signature: the 11px tracked caps. Paint it through CloudyLabel, which',
-  );
-  b.writeln('  // uppercases for the caller. One tracking value, --caps.');
-  _tracked(
-    b,
-    '  static const TextStyle label = TextStyle('
-        'fontFamily: sansFamily, fontSize: 11, height: 1.4, fontWeight: w500',
-    _em('caps', _need(d, 'caps')),
-    11,
-    'tokens.css .label',
-  );
-  b.writeln();
-  b.writeln('  // Field labels are sentence case, not caps.');
-  b.writeln(
-    '  static const TextStyle fieldLabel = TextStyle('
-    'fontFamily: sansFamily, fontSize: 12, height: 1.2, fontWeight: w500);',
-  );
-  b.writeln();
-  b.writeln(
-    '  // KPI value: mono, tabular. One of two mono-outside-code slots (the other is kbd).',
-  );
-  // The tile steps to --t-6 under 768px, so the token holds the desktop size.
-  final statSize = _px(_need(d, 't-7'));
-  _tracked(
-    b,
-    '  static const TextStyle statValue = TextStyle('
-        'fontFamily: monoFamily, fontSize: $statSize, height: 1, fontWeight: w600, '
-        'fontFeatures: tnum',
-    -0.03,
-    double.parse(statSize),
-    'components.css .stat-value',
-  );
-  b.writeln();
-  b.writeln(
-    '  // Mono numeric text, 400 --t-2/1.4 (components.css .daterange-range,',
-  );
-  b.writeln(
-    "  // .status-legend-count). A web table's numeric cell inherits body's 1.55.",
-  );
-  b.writeln(
-    '  static const TextStyle data = TextStyle('
-    'fontFamily: monoFamily, fontSize: 12, height: 1.4, fontWeight: w400, fontFeatures: tnum);',
-  );
-  b.writeln();
-  b.writeln('  // Inline code.');
-  b.writeln(
-    '  static const TextStyle code = TextStyle('
-    'fontFamily: monoFamily, fontSize: 12, height: 1, fontWeight: w400);',
-  );
-  b.writeln();
-  b.writeln('  // Keycap: mono 11px, raised surface, 2px bottom edge.');
-  b.writeln(
-    '  static const TextStyle kbd = TextStyle('
-    'fontFamily: monoFamily, fontSize: 11, height: 1, fontWeight: w500);',
-  );
-  b.writeln();
-  b.writeln(
-    '  /// [style] with its tracking re-resolved at the size [textScaler] renders it:',
-  );
-  b.writeln(
-    '  /// the web tracks in em, Flutter scales `fontSize` but not `letterSpacing`.',
-  );
-  b.writeln(
-    '  /// Every package family calls this on a tracked style; call it on your own',
-  );
-  b.writeln(
-    '  /// tracked headings. Material text read off the theme stays unscaled.',
-  );
-  b.writeln(
-    '  static TextStyle scaled(TextStyle style, TextScaler textScaler) {',
-  );
-  b.writeln('    final tracking = style.letterSpacing;');
-  b.writeln('    final size = style.fontSize;');
-  b.writeln(
-    '    if (tracking == null || size == null || size == 0) return style;',
-  );
-  b.writeln(
-    '    return style.copyWith(letterSpacing: tracking / size * textScaler.scale(size));',
-  );
-  b.writeln('  }');
-  b.writeln('}');
-  b.writeln();
-}
-
-void _emitSpace(StringBuffer b, Map<String, String> d) {
-  b.writeln('/// 4px spacing grid.');
-  b.writeln('abstract final class CloudySpace {');
-  const steps = [
-    ('s0', '0'),
-    ('s1', '1'),
-    ('s2', '2'),
-    ('s3', '3'),
-    ('s4', '4'),
-    ('s5', '5'),
-    ('s6', '6'),
-    ('s8', '8'),
-    ('s10', '10'),
-    ('s12', '12'),
-    ('s16', '16'),
-    ('s20', '20'),
-  ];
-  for (final (name, num) in steps) {
-    b.writeln('  static const double $name = ${_px(_need(d, 'space-$num'))};');
-  }
-  b.writeln('}');
-  b.writeln();
-}
-
-/// Emits `CloudyRadii` from the `:root` radius ladder in [d], refusing when
-/// the web dropped a tier.
-void emitRadii(StringBuffer b, Map<String, String> d) {
-  b.writeln(
-    '/// Corner radii. r1 is the default; sharp 0 is the opt-in variant.',
-  );
-  b.writeln('abstract final class CloudyRadii {');
-  b.writeln(
-    '  static const double r1 = ${_px(_need(d, 'r-1'))}; // controls and the small shapes, default',
-  );
-  b.writeln(
-    '  static const double r2 = ${_px(_need(d, 'r-2'))}; // cards, menus, modals, sheets',
-  );
-  b.writeln(
-    "  static const double dock = ${_px(_need(d, 'r-dock'))}; // a card docked to a phone's bottom edge",
-  );
-  b.writeln('  static const double sharp = 0; // opt-in only');
-  b.writeln(
-    '  static const double pill = ${_px(_need(d, 'r-pill'))}; // tags, avatars, toggle tracks only',
-  );
-  b.writeln();
-  b.writeln(
-    '  static const BorderRadius all = BorderRadius.all(Radius.circular(r1));',
-  );
-  b.writeln(
-    '  static const BorderRadius allR2 = BorderRadius.all(Radius.circular(r2));',
-  );
-  b.writeln(
-    '  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));',
-  );
-  b.writeln('}');
-  b.writeln();
-}
-
-void _emitControls(StringBuffer b, Map<String, String> d) {
-  b.writeln(
-    '/// Control height ladder and the tap floor. Buttons and inputs share it.',
-  );
-  b.writeln('abstract final class CloudyControls {');
-  b.writeln('  static const double sm = ${_px(_need(d, 'ctl-sm'))};');
-  b.writeln('  static const double md = ${_px(_need(d, 'ctl'))};');
-  b.writeln(
-    '  static const double lg = ${_px(_need(d, 'ctl-lg'))}; // the tap floor',
-  );
-  b.writeln('  static const double minTarget = ${_px(_need(d, 'ctl-lg'))};');
-  b.writeln('}');
-  b.writeln();
-}
-
-void _emitLayout(StringBuffer b, Map<String, String> d) {
-  b.writeln('/// The page column. A full-bleed bar holds its content to');
-  b.writeln(
-    "/// pageW - 2 * CloudySpace.s8, the column minus the page's gutter.",
-  );
-  b.writeln('abstract final class CloudyLayout {');
-  b.writeln('  static const double pageW = ${_px(_need(d, 'page-w'))};');
-  b.writeln('}');
-  b.writeln();
-}
-
-void _emitMotion(StringBuffer b, Map<String, String> d) {
-  double ms(String name) =>
-      double.parse(_need(d, name).replaceAll('ms', '').trim());
-  final tint = ms('dur-tint');
-  final near = ms('dur-near');
-  final far = ms('dur-far');
-  final cross = ms('dur-cross');
-  final slide = ms('dur-slide');
-  final stagger = ms('stagger');
-  final press = ms('press-dur');
-  final (pressXs, pressYs) = _parseLinear(_need(d, 'press-spring'));
-  b.writeln(
-    '/// Motion. Durations and easing port 1:1 from the CSS. Duration follows',
-  );
-  b.writeln(
-    '/// distance: tint (no travel), near (under 12px), far (a panel), cross',
-  );
-  b.writeln('/// (the viewport), slide (indicators only). Exits run at 0.6x.');
-  b.writeln('abstract final class CloudyMotion {');
-  b.writeln(
-    '  static const Duration tint = Duration(milliseconds: ${tint.round()}); // colour, opacity, border',
-  );
-  b.writeln(
-    '  static const Duration near = Duration(milliseconds: ${near.round()}); // toasts, popovers, tooltips',
-  );
-  b.writeln(
-    '  static const Duration far = Duration(milliseconds: ${far.round()}); // sheets, panels',
-  );
-  b.writeln(
-    '  static const Duration cross = Duration(milliseconds: ${cross.round()}); // drawer across the viewport',
-  );
-  b.writeln(
-    '  static const Duration slide = Duration(milliseconds: ${slide.round()}); // sliding indicators',
-  );
-  b.writeln(
-    '  static const Duration outTint = Duration(milliseconds: ${(tint * 0.6).round()});',
-  );
-  b.writeln(
-    '  static const Duration outNear = Duration(milliseconds: ${(near * 0.6).round()});',
-  );
-  b.writeln(
-    '  static const Duration outFar = Duration(milliseconds: ${(far * 0.6).round()});',
-  );
-  b.writeln(
-    '  static const Duration stagger = Duration(milliseconds: ${stagger.round()}); // per item, capped at six',
-  );
-  b.writeln();
-  b.writeln(
-    '  static const Cubic standard = ${_cubic(_need(d, 'ease'))}; // state changes, exits',
-  );
-  b.writeln(
-    '  static const Cubic easeOut = ${_cubic(_need(d, 'ease-out'))}; // entrances, arrivals',
-  );
-  b.writeln(
-    '  static const Cubic slideCurve = Cubic(0, 0.85, 0.35, 1); // the inks',
-  );
-  b.writeln(
-    '  static const Duration press = Duration(milliseconds: ${press.round()}); // the jelly press settle',
-  );
-  b.writeln('  static const Curve pressSpring = _LinearCurve(');
-  b.writeln('    ${_dlist(pressXs)},');
-  b.writeln('    ${_dlist(pressYs)},');
-  b.writeln('  );');
-  b.writeln(
-    '  // The press scales from components.css (.btn/.tab-box): :active',
-  );
-  b.writeln(
-    '  // scale(1.05, 0.90) flattens wider and shorter on the spring, :hover',
-  );
-  b.writeln(
-    '  // scale(1.03) grows fine-pointer only. Only the transform moves on the',
-  );
-  b.writeln('  // spring; the widgets read these.');
-  b.writeln('  static const double pressScaleX = 1.05;');
-  b.writeln('  static const double pressScaleY = 0.90;');
-  b.writeln('  static const double hoverScale = 1.03;');
-  b.writeln('}');
-  b.writeln();
-  b.writeln(
-    '/// A piecewise-linear [Curve] through the CSS linear() stops, so the press',
-  );
-  b.writeln(
-    '/// spring reproduces the web easing exactly; between stops the value lerps.',
-  );
-  b.writeln('class _LinearCurve extends Curve {');
-  b.writeln('  const _LinearCurve(this._xs, this._ys);');
-  b.writeln();
-  b.writeln('  final List<double> _xs;');
-  b.writeln('  final List<double> _ys;');
-  b.writeln();
-  b.writeln('  @override');
-  b.writeln('  double transformInternal(double t) {');
-  b.writeln(
-    '    // Curve.transform returns t exactly at 0 and 1 and asserts it lies in',
-  );
-  b.writeln('    // [0, 1]; the first and last x are 0 and 1.');
-  b.writeln('    var i = 0;');
-  b.writeln('    while (i < _xs.length - 2 && t > _xs[i + 1]) {');
-  b.writeln('      i++;');
-  b.writeln('    }');
-  b.writeln('    final span = _xs[i + 1] - _xs[i];');
-  b.writeln('    return _ys[i] + (_ys[i + 1] - _ys[i]) * (t - _xs[i]) / span;');
-  b.writeln('  }');
-  b.writeln('}');
-  b.writeln();
-}
-
-void _emitIcon(StringBuffer b, Map<String, String> d, Map<String, String> l) {
-  double dim(String v) => double.parse(v.trim());
-  b.writeln(
-    '/// A dimmed icon is a graphic against its surface. Light has less room',
-  );
-  b.writeln('/// under a dim, so it lifts to 0.9; dark keeps 0.7.');
-  b.writeln('abstract final class CloudyIconDim {');
-  b.writeln('  static const double dimDark = ${dim(_need(d, 'icon-dim'))};');
-  b.writeln('  static const double dimLight = ${dim(_need(l, 'icon-dim'))};');
-  b.writeln(
-    "  // A glass surface's dim, both themes: components.css's glass block lifts",
-  );
-  b.writeln('  // it to hold the 3:1 graphics floor on the translucent panel.');
-  b.writeln('  static const double glass = 0.9;');
-  b.writeln('}');
-  b.writeln();
-}
-
 /// The emitted `CloudyAccentTone` fields, an L and a C per tier.
 const _accentToneFields = [
   'accentL',
@@ -1730,10 +1383,8 @@ const _accentToneFields = [
 ];
 
 void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
-  double lv(Map<String, String> m, String name) =>
-      _parseOklch(name, _resolve(m, name, d)).l;
-  double cv(Map<String, String> m, String name) =>
-      _parseOklch(name, _resolve(m, name, d)).c;
+  double lv(Map<String, String> m, String name) => _oklchIn(m, name, d).l;
+  double cv(Map<String, String> m, String name) => _oklchIn(m, name, d).c;
   b.writeln(
     '/// oklch -> sRGB with a per-channel clip, the conversion the generator',
   );
@@ -1771,22 +1422,38 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('}');
   b.writeln();
   b.writeln(
-    '/// CSS `color-mix(in oklab, x share, y)` for two opaque colours, each token',
-  );
-  b.writeln('/// on its declared channels in [p], clipped once at the end.');
-  b.writeln(
-    'Color _oklabMix(Color x, Color y, double share, CloudyPalette p) {',
+    '/// CSS `color-mix(in oklch, x share, y)` for two opaque colours, each token',
   );
   b.writeln(
-    '  final (xl, xa, xb) = cloudyColorToOklab(cloudyDeclaredIn(x, p.declared));',
+    '/// on its declared channels in [p], clipped once at the end. The hue walks',
   );
   b.writeln(
-    '  final (yl, ya, yb) = cloudyColorToOklab(cloudyDeclaredIn(y, p.declared));',
+    "/// the shorter arc, and a grey has none: under CSS Color 4's 0.000004 chroma",
   );
+  b.writeln("/// the mix keeps the other colour's.");
+  b.writeln(
+    'Color _oklchMix(Color x, Color y, double share, CloudyPalette p) {',
+  );
+  b.writeln('  (double, double, double) lch(Color colour) {');
+  b.writeln(
+    '    final (l, a, bb) = cloudyColorToOklab(cloudyDeclaredIn(colour, p.declared));',
+  );
+  b.writeln('    return (l, math.sqrt(a * a + bb * bb), math.atan2(bb, a));');
+  b.writeln('  }');
+  b.writeln();
+  b.writeln('  final (xl, xc, xh) = lch(x);');
+  b.writeln('  final (yl, yc, yh) = lch(y);');
+  b.writeln('  final from = yc <= 0.000004 ? xh : yh;');
+  b.writeln('  final to = xc <= 0.000004 ? from : xh;');
+  b.writeln(
+    '  final arc = math.atan2(math.sin(to - from), math.cos(to - from));',
+  );
+  b.writeln('  final c = yc + (xc - yc) * share;');
+  b.writeln('  final h = from + arc * share;');
   b.writeln('  return _oklabToColor(');
   b.writeln('    yl + (xl - yl) * share,');
-  b.writeln('    ya + (xa - ya) * share,');
-  b.writeln('    yb + (xb - yb) * share,');
+  b.writeln('    c * math.cos(h),');
+  b.writeln('    c * math.sin(h),');
   b.writeln('  );');
   b.writeln('}');
   b.writeln();

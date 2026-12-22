@@ -230,11 +230,11 @@ void main() {
         expect(box.color, p.accentQuiet);
         expect((box.border! as Border).top.color, p.accentLine);
         final label = _label(tester, _page(2));
-        // Chrome paints the current label 0xFF77CFFF dark, 0xFF006392
+        // Chrome paints the current label 0xFF8DD8FF dark, 0xFF00428D
         // light; light is the 70/30 remix.
         final web = brightness == Brightness.dark
-            ? const Color(0xFF77CFFF)
-            : const Color(0xFF006392);
+            ? const Color(0xFF8DD8FF)
+            : const Color(0xFF00428D);
         expect((label.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
         expect((label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
         expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));

@@ -119,7 +119,7 @@ void main() {
     for (final (brightness, p, lit) in [
       // `.popover`'s `--elev-float` opens on `--lit-2`, by hand from
       // tokens.css: dark `inset 0 1px 0 0 oklch(1 0 0 / 0.100)`, a top edge;
-      // light `inset 0 -1px 0 0 oklch(0.55 0.03 275 / 0.145)` = rgb(108 113
+      // light `inset 0 -1px 0 0 oklch(0.55 0.03 268 / 0.145)` = rgb(106 113
       // 132) at 37/255, a bottom edge.
       (
         Brightness.dark,
@@ -129,7 +129,7 @@ void main() {
       (
         Brightness.light,
         cloudyLatte,
-        const Border(bottom: BorderSide(color: Color(0x256C7184))),
+        const Border(bottom: BorderSide(color: Color(0x256A7184))),
       ),
     ]) {
       final node = await _pump(tester, brightness: brightness);
@@ -171,17 +171,15 @@ void main() {
   });
 
   test('the opaque pair clears 4.5:1 on surface1 in both themes', () {
-    // components.css `.tooltip`: "7.30 / 8.36 where the material is opaque",
-    // re-measured: node tools/contrast.mjs "oklch(0.800 0.030 280)"
-    // "oklch(0.300 0.024 280)" -> 7.30:1; "oklch(0.420 0.020 275)"
-    // "oklch(0.995 0.003 275)" -> 8.36:1.
+    // WCAG on the hexes Chrome paints: #CFD7EC on #262D40 9.52:1, #363E52 on
+    // #FCFDFF 10.49:1.
     expect(
       _contrast(cloudyMocha.text2, cloudyMocha.surface1),
-      closeTo(7.30, 0.06),
+      closeTo(9.52, 0.06),
     );
     expect(
       _contrast(cloudyLatte.text2, cloudyLatte.surface1),
-      closeTo(8.36, 0.06),
+      closeTo(10.49, 0.06),
     );
     expect(
       _contrast(cloudyMocha.text2, cloudyMocha.surface1),

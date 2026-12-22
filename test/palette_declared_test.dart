@@ -18,11 +18,11 @@ void _expectChannels(CloudyChannels actual, List<double> expected) {
 void main() {
   group('CloudyChannels.oklch', () {
     test('keeps an out-of-gamut channel unclipped', () {
-      // Light --accent, oklch(0.55 0.14 238): red -39.6 of 255, painted 0.
-      _expectChannels(CloudyChannels.oklch(0.55, 0.14, 238), [
-        -0.155344578,
-        0.479738004,
-        0.724346943,
+      // Light --accent, oklch(0.48 0.18 255): red -26.5 of 255, painted 0.
+      _expectChannels(CloudyChannels.oklch(0.48, 0.18, 255), [
+        -0.104083218,
+        0.349686049,
+        0.749470967,
       ]);
     });
 
@@ -72,17 +72,17 @@ void main() {
     });
 
     test('both const palettes carry one table of every web token', () {
-      // The generated table holds 173 keys, both themes; each palette's
-      // mixes read all of them. Light --accent paints #007AB9, dark --accent,
+      // The generated table holds 180 keys, both themes; each palette's
+      // mixes read all of them. Light --accent paints #0059BF, dark --accent,
       // oklch(0.76 0.11 238), paints #68BBEF: both palettes declare both.
       expect(cloudyMocha.declared, same(cloudyLatte.declared));
-      expect(cloudyMocha.declared, hasLength(173));
-      expect(cloudyLatte.accent.toARGB32(), 0xFF007AB9);
+      expect(cloudyMocha.declared, hasLength(180));
+      expect(cloudyLatte.accent.toARGB32(), 0xFF0059BF);
       expect(cloudyMocha.accent.toARGB32(), 0xFF68BBEF);
-      _expectChannels(cloudyMocha.declared[0xFF007AB9]!, [
-        -0.155344578,
-        0.479738004,
-        0.724346943,
+      _expectChannels(cloudyMocha.declared[0xFF0059BF]!, [
+        -0.104083218,
+        0.349686049,
+        0.749470967,
       ]);
       _expectChannels(cloudyLatte.declared[0xFF68BBEF]!, [
         0.408868166,
@@ -93,8 +93,8 @@ void main() {
 
     test("a const palette mixes the other theme's token off its channels", () {
       // Mocha --glass-danger-text (#FFC8D2) 83% into latte --text: Chrome
-      // 156.0.8078.79 paints #FFAEB8 off its declared channels (red 1.265 of
-      // 1, clipped after the mix); as painted it would be #DBAEB8.
+      // paints #FFA8B2 off its declared channels (red 1.265 of 1, clipped after
+      // the mix); as painted it would be #D5A8B3.
       expect(cloudyMocha.glassDangerText.toARGB32(), 0xFFFFC8D2);
       expect(
         CloudyMix.tint(
@@ -103,17 +103,17 @@ void main() {
           cloudyLatte.text,
           cloudyLatte,
         ).toARGB32(),
-        0xFFFFAEB8,
+        0xFFFFA8B2,
       );
     });
 
     test('a mix reads the channels the palette it is given declares', () {
-      // Light --accent 70/30 into --text: Chrome paints #006392 off the
+      // Light --accent 70/30 into --text: Chrome paints #00428D off the
       // declared channels (tag_test). With nothing declared both mix as
-      // painted, by hand: 0.7 x (0, 122, 185) + 0.3 x (43, 45, 56) =
-      // (12.9, 98.9, 146.3) -> #0D6392.
+      // painted, by hand: 0.7 x (0, 89, 191) + 0.3 x (9, 13, 25) =
+      // (2.7, 66.2, 141.2) -> #03428D.
       const p = cloudyLatte;
-      expect(CloudyMix.tint(p.accent, 0.7, p.text, p).toARGB32(), 0xFF006392);
+      expect(CloudyMix.tint(p.accent, 0.7, p.text, p).toARGB32(), 0xFF00428D);
       expect(
         CloudyMix.tint(
           p.accent,
@@ -121,21 +121,21 @@ void main() {
           p.text,
           p.copyWith(declared: const {}),
         ).toARGB32(),
-        0xFF0D6392,
+        0xFF03428D,
       );
     });
   });
 
   test('the hue accent declares every opaque tier at its own oklch', () {
-    // Hue 240 steps no tier's lightness (each clears its floor at the web's
-    // own), so each tier's oklch is the tone's at 240.
-    for (final (brightness, t) in [
-      (Brightness.dark, cloudyAccentDark),
-      (Brightness.light, cloudyAccentLight),
+    // Neither hue steps a tier's lightness (each clears its floor at the web's
+    // own), so each tier's oklch is the tone's at that hue.
+    for (final (brightness, t, hue) in [
+      (Brightness.dark, cloudyAccentDark, 240.0),
+      (Brightness.light, cloudyAccentLight, 257.0),
     ]) {
       final p = buildCloudyTheme(
         brightness: brightness,
-        hue: 240,
+        hue: hue,
       ).extension<CloudyTokens>()!.palette;
       for (final (name, colour, l, c) in [
         ('accent', p.accent, t.accentL, t.accentC),
@@ -143,10 +143,10 @@ void main() {
         ('accentPress', p.accentPress, t.pressL, t.pressC),
         ('accentText', p.accentText, t.textL, t.textC),
       ]) {
-        expect(colour, cloudyOklchToColor(l, c, 240), reason: '$name steps');
+        expect(colour, cloudyOklchToColor(l, c, hue), reason: '$name steps');
         expect(
           p.declared[colour.toARGB32()],
-          CloudyChannels.oklch(l, c, 240),
+          CloudyChannels.oklch(l, c, hue),
           reason: '${brightness.name} $name',
         );
       }
@@ -161,19 +161,19 @@ void main() {
 
   test('a stepped tier declares the lightness it stepped to', () {
     // theme_test's cyan case: light accentText at the hue of #00BCD4 steps
-    // from the web's 0.50 to L 0.485 (contrast.mjs, hand-derived there).
+    // from the web's 0.40 to L 0.365 (hand-derived there).
     const t = cloudyAccentLight;
     final hue = cloudyColorHue(const Color(0xFF00BCD4));
     final p = buildCloudyTheme(
       brightness: Brightness.light,
       hue: hue,
     ).extension<CloudyTokens>()!.palette;
-    expect(p.accentText, cloudyOklchToColor(0.485, t.textC, hue));
+    expect(p.accentText, cloudyOklchToColor(0.365, t.textC, hue));
     expect(p.accentText, isNot(cloudyOklchToColor(t.textL, t.textC, hue)));
-    final want = CloudyChannels.oklch(0.485, t.textC, hue);
+    final want = CloudyChannels.oklch(0.365, t.textC, hue);
     final got = p.declared[p.accentText.toARGB32()]!;
     // The tier steps by repeated 0.005 adds, so its L sits within float
-    // noise of 0.485.
+    // noise of 0.365.
     _expectChannels(got, [want.r, want.g, want.b]);
   });
 }

@@ -483,10 +483,10 @@ void main() {
       expect(cta['enabled'], isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    // The CTA's label takes the web's on-accent ink, per theme: dark #191A24,
+    // The CTA's label takes the web's on-accent ink, per theme: dark #171A24,
     // light #FCFEFF, from tokens.css by hand in tokens_test.dart.
     for (final (brightness, ink) in [
-      (Brightness.dark, 0xFF191A24),
+      (Brightness.dark, 0xFF171A24),
       (Brightness.light, 0xFFFCFEFF),
     ]) {
       testWidgets('the CTA label goes to native as the on-accent ink '
@@ -503,10 +503,10 @@ void main() {
     }
 
     // A disabled CTA's label takes the web's --text-disabled, as a disabled
-    // filled button's does: dark #85889C, light #777A84 (tokens_test.dart).
+    // filled button's does: dark #A3ABBE, light #565B66 (tokens_test.dart).
     for (final (brightness, ink) in [
-      (Brightness.dark, 0xFF85889C),
-      (Brightness.light, 0xFF777A84),
+      (Brightness.dark, 0xFFA3ABBE),
+      (Brightness.light, 0xFF565B66),
     ]) {
       testWidgets('a disabled CTA goes to native with the disabled ink '
           '(${brightness.name})', (tester) async {

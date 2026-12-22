@@ -187,11 +187,10 @@ void main() {
   });
 
   test('every text level, glyph and close state clears its floor', () {
-    // Measured: node tools/contrast.mjs on the oklch tokens, surface1 and
-    // surface2 per theme.
+    // WCAG on the hexes Chrome paints, surface1 and surface2 per theme.
     for (final (p, title, message, icons, hover) in [
-      (cloudyMocha, 10.12, 5.49, [6.48, 7.69, 8.37, 5.18], 4.38),
-      (cloudyLatte, 13.47, 5.92, [4.60, 5.46, 5.91, 6.02], 5.04),
+      (cloudyMocha, 11.90, 8.70, [6.49, 8.78, 8.40, 8.44], 7.10),
+      (cloudyLatte, 19.05, 9.86, [6.49, 9.27, 9.63, 9.35], 7.85),
     ]) {
       expect(_contrast(p.text, p.surface1), closeTo(title, 0.06));
       expect(_contrast(p.text3, p.surface1), closeTo(message, 0.06));

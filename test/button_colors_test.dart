@@ -16,12 +16,11 @@ void main() {
     ('mocha', cloudyMocha, Brightness.dark),
     ('latte', cloudyLatte, Brightness.light),
   ]) {
-    // Light: Chrome 155's paint of `color-mix(in srgb, var(--accent) 50%,
-    // var(--text) 50%)` (a screenshot pixel), the out-of-gamut accent's red
-    // mixed before the clip.
+    // Light: Chrome's paint of `color-mix(in srgb, var(--accent) 50%,
+    // var(--text) 50%)`, the out-of-gamut accent's red mixed before the clip.
     final primaryLabel = brightness == Brightness.dark
         ? p.accentText
-        : const Color(0xFF025478);
+        : const Color(0xFF00336C);
 
     final cases =
         <

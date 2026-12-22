@@ -111,106 +111,9 @@ void main() {
     expect(err.text, contains('--cursor-comet'));
   });
 
-  test('every CloudyType tracking is its web em times the size it takes', () {
-    // Sizes off the web's on purpose (a typed px cannot pass), the em from
-    // each style's web rule: h3 -0.01, h2 -0.02, .page-state-title -0.025,
-    // h1 -0.03, .page-title -0.045, .stat-value -0.03 (--t-7), and --caps on
-    // .label's 11px. --t-N is 10N px here, so by hand: 50 x -0.01, 60 x
-    // -0.02, 70 x -0.025, 80 x -0.03, 90 x -0.045, 70 x -0.03, 11 x 0.1.
-    final d = {
-      for (var i = 1; i <= 9; i++) 't-$i': '${10 * i}px',
-      'caps': '0.1em',
-    };
-    final b = StringBuffer();
-    generator.emitType(b, d);
-    final tracking = {
-      for (final m in RegExp(
-        r'static const TextStyle (\w+) = TextStyle\(([^;]*)\);',
-      ).allMatches(b.toString()))
-        m.group(1)!: RegExp(r'letterSpacing: (-?[\d.]+)')
-            .firstMatch(m.group(2)!)
-            ?.group(1),
-    };
-    expect(tracking, {
-      'xs': null,
-      'sm': null,
-      'base': null,
-      'md': null,
-      'lg': '-0.5',
-      'xl': '-1.2',
-      'x2l': '-1.75',
-      'x3l': '-2.4',
-      'x4l': '-4.05',
-      'label': '1.1',
-      'fieldLabel': null,
-      'statValue': '-2.1',
-      'data': null,
-      'code': null,
-      'kbd': null,
-    });
-  });
-
-  test('every CloudyType height and weight is its web rule', () {
-    // (height, weight) off each web rule's `font` (or longhands), by hand:
-    // tokens.css body 400 --t-3/1.55, h3 500 --t-5/1.2, h2 600 --t-6/1.15,
-    // h1 600 --t-8/1.1, .label 500 11px/1.4; components.css .page-state-title
-    // 600 --t-7/1.15, .page-title 600 --t-9/1, .field-label 500 --t-2/1.2,
-    // .stat-value 600 /1, .daterange-range and .status-legend-count mono 400
-    // --t-2/1.4, code 400 --t-2/1, kbd 500 --t-1/1. xs, sm and md set no
-    // single web rule, so they are not pinned here.
-    final d = {
-      for (var i = 1; i <= 9; i++) 't-$i': '${10 * i}px',
-      'caps': '0.1em',
-    };
-    final b = StringBuffer();
-    generator.emitType(b, d);
-    final type = {
-      for (final m in RegExp(
-        r'static const TextStyle (\w+) = TextStyle\(([^;]*)\);',
-      ).allMatches(b.toString()))
-        m.group(1)!: (
-          RegExp(r'height: ([\d.]+)').firstMatch(m.group(2)!)!.group(1),
-          RegExp(r'fontWeight: (w\d+)').firstMatch(m.group(2)!)!.group(1),
-        ),
-    };
-    for (final MapEntry(key: name, value: want) in {
-      'base': ('1.55', 'w400'),
-      'lg': ('1.2', 'w500'),
-      'xl': ('1.15', 'w600'),
-      'x2l': ('1.15', 'w600'),
-      'x3l': ('1.1', 'w600'),
-      'x4l': ('1', 'w600'),
-      'label': ('1.4', 'w500'),
-      'fieldLabel': ('1.2', 'w500'),
-      'statValue': ('1', 'w600'),
-      'data': ('1.4', 'w400'),
-      'code': ('1', 'w400'),
-      'kbd': ('1', 'w500'),
-    }.entries) {
-      expect(type[name], want, reason: name);
-    }
-  });
-
-  test('a --caps that is no em length fails the run', () {
-    final d = {
-      for (var i = 1; i <= 9; i++) 't-$i': '${10 * i}px',
-      'caps': '1px',
-    };
-    expect(
-      () => generator.emitType(StringBuffer(), d),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          '--caps is not an em length: 1px',
-        ),
-      ),
-    );
-  });
-
   group('the declared-channel table', () {
     test('keeps an out-of-gamut channel unclipped and unrounded', () {
-      // Light --accent, oklch(0.55 0.140 238): red -39.61, green 122.33,
+      // An accent out of sRGB, oklch(0.55 0.140 238): red -39.61, green 122.33,
       // blue 184.71 of 255 in CSS Color 4's extended sRGB (an independent
       // python of the same conversion); its painted hex is #007AB9.
       final b = StringBuffer();
@@ -234,7 +137,7 @@ void main() {
     });
 
     test('takes one hex twice only when both declare the same channels', () {
-      // Dark --accent-hover and --accent-text are one oklch, #77CFFF painted.
+      // Two tokens on one oklch, #77CFFF painted.
       const declared = [0.467933, 0.811034, 1.027006];
       final table = generator.DeclaredChannels()
         ..add('accent-hover', 0xFF77CFFF, declared)
@@ -337,65 +240,123 @@ void main() {
     expect(err.text, '${dir.path}/tokens.css :root declares no --well\n');
   });
 
-  group('the radius ladder', () {
-    // The web tokens.css radius block: `--r-1: 12px`, `--r-2: 20px`,
-    // `--r-dock: 24px`, `--r-pill: 999px`.
-    const ladder = {
-      'r-1': '12px',
-      'r-2': '20px',
-      'r-dock': '24px',
-      'r-pill': '999px',
-    };
+  test('a size, corner, type or motion change in the web moves no output', () {
+    String emit(Map<String, String> sizes) => generator.emit(
+      {..._colours, ...sizes},
+      const {},
+      'tokens.css',
+      'sha',
+      cursorDark: _cursor,
+      cursorLight: const {},
+      cursorPath: 'cursor-v1.css',
+      cursorSha: 'sha',
+    );
+    final colours = emit(const {});
+    expect(colours, contains('const CloudyPalette cloudyMocha'));
+    expect(
+      emit(const {
+        'ctl': '99px',
+        'r-1': '3px',
+        't-3': '21px',
+        'press-dur': '150ms',
+        'press-spring': 'var(--ease-out)',
+      }),
+      colours,
+    );
+  });
 
-    test('emits the control, card, docked and pill tiers', () {
-      final b = StringBuffer();
-      generator.emitRadii(b, ladder);
-      final out = b.toString();
-      expect(out, contains('  static const double r1 = 12;'));
-      expect(out, contains('  static const double r2 = 20;'));
-      expect(out, contains('  static const double dock = 24;'));
-      expect(out, contains('  static const double pill = 999;'));
-    });
-
-    test('refuses a tokens.css that dropped the docked tier', () {
-      final dropped = {...ladder}..remove('r-dock');
-      expect(
-        () => generator.emitRadii(StringBuffer(), dropped),
-        throwsA(isA<Exception>()),
-      );
-    });
+  test('a mix in a colour space the port does not read fails naming it', () {
+    // Read as oklch, an oklab mix would land a colour the web never paints.
+    File('${dir.path}/tokens.css').writeAsStringSync(
+      _tokensToAccentGlow(
+        accentQuiet: 'color-mix(in oklab, var(--accent) 16%, var(--surface-1))',
+      ),
+    );
+    final err = _Capture();
+    final code = IOOverrides.runZoned(
+      () => run(_cursorBlocks),
+      stderr: () => err,
+    );
+    expect(code, 67);
+    expect(err.text, startsWith('--accent-quiet is not a mix the port reads'));
   });
 }
 
-/// A tokens.css declaring every token the dark palette reads before
-/// --accent-glow (but [without]), so a run reaches that read.
-String _tokensToAccentGlow({String? without}) {
-  final tokens = StringBuffer(':root {\n');
+const _cursor = {
+  'cursor-comet': 'oklch(0.76 0.110 238)',
+  'cursor-halo-ink': 'oklch(0.88 0.07 238)',
+  'cursor-halo-peak': '0.08',
+  'cursor-halo-blend': 'screen',
+};
+
+/// Every colour declaration the emitter reads, and nothing else.
+final Map<String, String> _colours = {
   for (final name in [
-    'well',
-    'bg',
-    'surface-1',
-    'surface-2',
-    'surface-3',
-    'line',
-    'line-soft',
-    'text',
-    'text-2',
-    'text-3',
-    'text-4',
-    'text-placeholder',
-    'text-disabled',
-    'sky-peak',
-    'sky-mid',
-    'band-accent',
-    'accent',
-    'accent-hover',
-    'accent-press',
-    'accent-text',
-    'accent-quiet',
-    'accent-line',
-  ]) {
-    if (name != without) tokens.writeln('  --$name: oklch(0.5 0.1 238);');
+    ..._scalars,
+    ...['eye', 'ink-on-eye', 'ink', 'cel', 'accent-2', 'brand-ring'],
+    ...['success', 'warning', 'danger', 'danger-text', 'on-danger'],
+    ...['success-quiet', 'warning-quiet', 'danger-quiet', 'on-accent'],
+    for (var i = 1; i <= 4; i++) 'chart-series-$i',
+    ...['backdrop', 'card-line', 'glass-bar-tint', 'glass-tint'],
+    ...['glass-text-2', 'glass-dim', 'glass-danger', 'glass-danger-text'],
+    ...['glass-disabled', 'glass-edge', 'glass-series-1', 'glass-series-2'],
+    ...['glass-accent-text', 'glass-accent'],
+    for (final hue in [
+      ...['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach'],
+      ...['yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender'],
+      ...['rust', 'javascript', 'typescript', 'python', 'csharp', 'java'],
+      ...['go', 'html', 'css', 'shell', 'php', 'kotlin', 'qml', 'c', 'cpp'],
+      ...['vue', 'svelte', 'lua', 'nix', 'dockerfile', 'makefile'],
+    ])
+      'cat-$hue',
+  ])
+    name: 'oklch(0.5 0.1 238)',
+  'accent-glow': '0 0 10px 0 oklch(0.5 0.1 238 / 0.5)',
+  'contact-1': '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)',
+  'contact-2': '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)',
+  'elev-float': '0 2px 4px -1px oklch(0.1 0.02 268 / 0.5)',
+  'lit-1': 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)',
+  'lit-2': 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)',
+  'glass-ground': 'transparent',
+  'glass-quiet-share': '16%',
+  'glass-line-share': '38%',
+};
+
+/// The colours the dark palette reads before --accent-glow, in order.
+const _scalars = [
+  'well',
+  'bg',
+  'surface-1',
+  'surface-2',
+  'surface-3',
+  'line',
+  'line-soft',
+  'text',
+  'text-2',
+  'text-3',
+  'text-4',
+  'text-placeholder',
+  'text-disabled',
+  'sky-peak',
+  'sky-mid',
+  'band-accent',
+  'accent',
+  'accent-hover',
+  'accent-press',
+  'accent-text',
+  'accent-quiet',
+  'accent-line',
+];
+
+/// A tokens.css declaring every token the dark palette reads before
+/// --accent-glow (but [without]), so a run reaches that read. [accentQuiet]
+/// takes the place of --accent-quiet's plain colour.
+String _tokensToAccentGlow({String? without, String? accentQuiet}) {
+  final tokens = StringBuffer(':root {\n');
+  for (final name in _scalars) {
+    if (name == without) continue;
+    final value = name == 'accent-quiet' ? accentQuiet : null;
+    tokens.writeln('  --$name: ${value ?? 'oklch(0.5 0.1 238)'};');
   }
   tokens.writeln('}\n[data-theme="light"] { --bg: oklch(0.955 0.006 275); }');
   return tokens.toString();

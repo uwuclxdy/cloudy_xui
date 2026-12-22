@@ -4,9 +4,8 @@
 // Contrast pins: the row's label (14px base), the slider's readout and the
 // field label (both 12px sm) are the text2 reading (4.5:1), and the disabled
 // knob is the web's non-text mark the css comment holds to 3:1 on both tracks
-// (components.css "---- Toggle ----"): text4 on surface2 and on the
-// accentQuiet on-track, 4.00 and 3.47 dark / 4.65 and 4.75 light there. The
-// on-track composite is accentQuiet over the ground it sits on; the enabled
+// (components.css "---- Toggle ----"): text4 on surface2 and on the opaque
+// accentQuiet on-track; the enabled
 // knob (text) is not held to a floor, it reads by position (the web's design).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/widgets.dart';
@@ -58,11 +57,7 @@ void main() {
       }
     });
 
-    // The web comment measures the disabled knob 4.00 off / 3.47 on dark and
-    // 4.65 / 4.75 light. The pins below are the same ratios recomputed from
-    // the package's 8-bit sRGB token colours — a hair lower (4.01 / 3.44 dark,
-    // 4.64 / 4.70 light) because the generator quantises the web's float oklch
-    // to 8-bit channels.
+    // WCAG on the hexes Chrome paints for text-4, surface-2 and accent-quiet.
     test('$name disabled knob matches the web numbers', () {
       final dark = name == 'mocha';
       final offRatio = contrast(p.text4, p.surface2);
@@ -70,8 +65,8 @@ void main() {
         p.text4,
         Color.alphaBlend(p.accentQuiet, p.surface1),
       );
-      expect(offRatio, closeTo(dark ? 4.01 : 4.64, 0.02), reason: 'off track');
-      expect(onRatio, closeTo(dark ? 3.44 : 4.70, 0.02), reason: 'on track');
+      expect(offRatio, closeTo(dark ? 6.59 : 7.53, 0.02), reason: 'off track');
+      expect(onRatio, closeTo(dark ? 5.88 : 7.50, 0.02), reason: 'on track');
     });
   }
 }

@@ -4,8 +4,8 @@
 // Contrast pins for the ring, per theme. The arc is a graphic held to 3:1 over
 // its --well track; the reading and the label are text held to 4.5:1 on the
 // page and the card. The reduced-motion trough (`--ring-hold-dim`) is where
-// the pulsing arc lands on the 3:1 floor over the track: 0.50 dark and 0.84
-// light in components.css, measured 3.03 and 3.02 there.
+// the pulsing arc lands on the 3:1 floor over the track: 0.50 dark and 0.68
+// light.
 //
 // Expected ratios are the web kit's `tools/contrast.mjs "<fg>" "<bg>"` over
 // the palette's painted hexes (tokens_test.dart pins them).
@@ -32,8 +32,8 @@ void main() {
     ('latte', cloudyLatte, false),
   ]) {
     test('$name label (text-3) measures and clears 4.5:1 on page and card', () {
-      expect(contrast(p.text3, p.bg), closeTo(dark ? 6.34 : 5.26, 0.006));
-      expect(contrast(p.text3, p.surface1), closeTo(dark ? 5.47 : 5.89, 0.006));
+      expect(contrast(p.text3, p.bg), closeTo(dark ? 10.06 : 8.79, 0.006));
+      expect(contrast(p.text3, p.surface1), closeTo(dark ? 8.70 : 9.86, 0.006));
       expect(contrast(p.text3, p.surface1), greaterThanOrEqualTo(4.5));
     });
 
@@ -59,14 +59,14 @@ void main() {
     test(
       '$name reduced-motion trough sits on the 3:1 floor over the track',
       () {
-        // An opacity over the painted arc, so the clipped light accent: 0.84,
-        // where the meter's color-mix of the declared accent lands on 0.83.
+        // An opacity over the painted arc, so the clipped light accent: 0.68,
+        // where the meter's color-mix of the declared accent lands on 0.67.
         final trough = cloudyQuietShare(
           p.well,
           (share) =>
               Color.alphaBlend(p.accent.withValues(alpha: share), p.well),
         );
-        expect(trough, dark ? 0.50 : 0.84);
+        expect(trough, dark ? 0.50 : 0.68);
         final at = Color.alphaBlend(p.accent.withValues(alpha: trough), p.well);
         expect(contrast(_painted(at), p.well), greaterThanOrEqualTo(3));
         final under = Color.alphaBlend(

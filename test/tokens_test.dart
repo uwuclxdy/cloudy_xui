@@ -3,52 +3,25 @@
 //
 // Hex pins for every generated token colour.
 //
-// Independent source: a headless Chrome canvas readback — fillStyle set to the
-// css oklch value, getImageData read back — the web's own renderer, never the
-// generator's converter.
+// Independent source: a headless Chrome canvas readback of the web tokens.css
+// itself, never the generator's converter. Each token is set as a
+// `background-color: var(--x)` under its theme, so Chrome resolves every alias
+// and `color-mix()`; the computed colour is painted on a 1x1 canvas and read
+// with getImageData. A translucent colour reads opaque, its alpha converted by
+// hand (0.72 x 255 = 183.6 -> 0xB8).
 //   method: google-chrome-stable --headless --disable-gpu --no-sandbox
 //     --dump-dom of a local probe page
-//   Chrome 154.0.8037.97
+//   Chrome 159.0.8154.107
 // Every colour matches Chrome to the level except four one-level Skia
-// color-management artifacts: light chart series 4 (Chrome paints
-// oklch(0.50 0.135 150) as #077736, the standard route yields #087736), dark
-// cat qml (Chrome #43A51D vs standard #44A51D), light cat vue (Chrome #049460
-// vs standard #049360), and light glass-disabled (Chrome 157.0.8103.38 paints
-// oklch(0.534 0.016 275) as #6A6C77, the standard route's blue 118.4977 rounds
-// to #6A6C76). The generator ships the standard route's value for each; the
-// pins below carry a comment where they diverge.
-// The four new fold colours (card-line and brand-ring, both themes) were read
-// back the same way, Chrome 154.0.8037.97, and match the standard route:
-//   method: google-chrome-stable --headless --disable-gpu --no-sandbox
-//     --dump-dom of a local probe page
-//   mocha card-line #5A5C70, mocha brand-ring #E095C7,
-//   latte card-line #A1A4B2, latte brand-ring #A54C8B
-// The four cursor-v1.css colours were read back the same way, Chrome
-// 154.0.8037.97, and match the standard route:
+// color-management artifacts: accent-2 in both themes (Chrome paints
+// oklch(0.855 0.086 48) as #FFBF9F and oklch(0.410 0.140 42) as #842500, the
+// standard route yields blue 158.498 and green 36.497, #FFBF9E and #842400),
+// dark cat qml (Chrome #43A51D vs standard #44A51D) and light cat vue (Chrome
+// #049460 vs standard #049360). The generator ships the standard route's value
+// for each; the pins below carry a comment where they diverge.
+// The four cursor-v1.css colours were read back the same way and match:
 //   mocha cursor-comet #68BBEF, mocha cursor-halo-ink #ADDFFF,
 //   latte cursor-comet #006BA4, latte cursor-halo-ink #B0E2FF
-// The glass colours were read back the same way, Chrome 154.0.0.0 headless
-// (the alpha tokens read opaque, their alpha hand-converted: 0.90 x 255 =
-// 229.5 -> 0xE6, 0.93 -> 237.15 -> 0xED, 0.10 -> 25.5 -> 0x1A, 0.12 -> 30.6
-// -> 0x1F), and match the standard route:
-//   mocha glass-bar-tint #20222E, glass-edge #FFFFFF; latte glass-bar-tint
-//   #EFF0F4, glass-edge #505466
-// The rest of the glass block was read back the same way, Chrome
-// 156.0.8078.79 headless (glass-tint 0.78 x 255 = 198.9 -> 0xC7), and matches
-// the standard route:
-//   method: google-chrome-stable --headless --disable-gpu --no-sandbox
-//     --dump-dom of a local probe page
-//   mocha glass-tint #2B2D3A, glass-text-2 #D0D3E8, glass-dim #D0D3E8,
-//   glass-danger #FFC5CF, glass-danger-text #FFC8D2, glass-disabled #AAACC1,
-//   glass-series-1 #63B6E9, glass-series-2 #F6946D, glass-accent-text
-//   #88DFFF, glass-accent (= --accent) #68BBEF; latte glass-tint #FDFDFF,
-//   glass-text-2 (= --text-2) #4A4C58, glass-dim #4F525D, glass-danger-text
-//   #9F002D, glass-series-1/2 (= --chart-series-1/2) #036B9A / #AC430E
-// Four light glass colours were read back the same way, Chrome 157.0.8103.38:
-//   glass-danger #A70034, glass-disabled #6A6C77 (the divergence above),
-//   glass-accent-text #00558D, glass-accent #0072B0
-// The dark line-soft, oklch(0.3379 0.024 280), was read back the same way,
-// Chrome 159.0.8154.58, and matches the standard route: #353644.
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -58,47 +31,55 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final mocha = <(String, Object, Object)>[
-    ('well', cloudyMocha.well, const Color(0xFF171923)),
-    ('bg', cloudyMocha.bg, const Color(0xFF20222E)),
-    ('surface1', cloudyMocha.surface1, const Color(0xFF2B2D3A)),
-    ('surface2', cloudyMocha.surface2, const Color(0xFF363847)),
-    ('surface3', cloudyMocha.surface3, const Color(0xFF434555)),
-    ('line', cloudyMocha.line, const Color(0xFF363847)),
-    ('lineSoft', cloudyMocha.lineSoft, const Color(0xFF353644)),
-    ('text', cloudyMocha.text, const Color(0xFFDADCF2)),
-    ('text2', cloudyMocha.text2, const Color(0xFFB9BCD1)),
-    ('text3', cloudyMocha.text3, const Color(0xFFA0A3B8)),
-    ('text4', cloudyMocha.text4, const Color(0xFF9497AB)),
-    ('textPlaceholder', cloudyMocha.textPlaceholder, const Color(0xFF85889C)),
-    ('textDisabled', cloudyMocha.textDisabled, const Color(0xFF85889C)),
-    ('skyPeak', cloudyMocha.skyPeak, const Color(0xFF203043)),
-    ('skyMid', cloudyMocha.skyMid, const Color(0xFF202838)),
-    ('bandAccent', cloudyMocha.bandAccent, const Color(0xFF0B283B)),
+    ('well', cloudyMocha.well, const Color(0xFF131927)),
+    ('bg', cloudyMocha.bg, const Color(0xFF1C2233)),
+    ('surface1', cloudyMocha.surface1, const Color(0xFF262D40)),
+    ('surface2', cloudyMocha.surface2, const Color(0xFF31394D)),
+    ('surface3', cloudyMocha.surface3, const Color(0xFF3D465C)),
+    ('line', cloudyMocha.line, const Color(0xFF31394D)),
+    ('lineSoft', cloudyMocha.lineSoft, const Color(0xFF2F374A)),
+    ('text', cloudyMocha.text, const Color(0xFFEAEFFA)),
+    ('text2', cloudyMocha.text2, const Color(0xFFCFD7EC)),
+    ('text3', cloudyMocha.text3, const Color(0xFFC5CEE5)),
+    ('text4', cloudyMocha.text4, const Color(0xFFB9C4DE)),
+    ('textPlaceholder', cloudyMocha.textPlaceholder, const Color(0xFF81899C)),
+    ('textDisabled', cloudyMocha.textDisabled, const Color(0xFFA3ABBE)),
+    ('skyPeak', cloudyMocha.skyPeak, const Color(0xFF3D4558)),
+    ('skyMid', cloudyMocha.skyMid, const Color(0xFF1D2437)),
+    ('bandAccent', cloudyMocha.bandAccent, const Color(0xFF172640)),
     ('accent', cloudyMocha.accent, const Color(0xFF68BBEF)),
-    ('accentHover', cloudyMocha.accentHover, const Color(0xFF77CFFF)),
-    ('accentPress', cloudyMocha.accentPress, const Color(0xFF59A8D8)),
-    ('accentText', cloudyMocha.accentText, const Color(0xFF77CFFF)),
-    ('accentQuiet', cloudyMocha.accentQuiet, const Color(0x2968BBEF)),
+    ('accentHover', cloudyMocha.accentHover, const Color(0xFF9BE1FF)),
+    ('accentPress', cloudyMocha.accentPress, const Color(0xFF63B1E2)),
+    ('accentText', cloudyMocha.accentText, const Color(0xFF8DD8FF)),
+    ('accentQuiet', cloudyMocha.accentQuiet, const Color(0xFF33415A)),
     ('accentLine', cloudyMocha.accentLine, const Color(0x6168BBEF)),
-    ('onAccent', cloudyMocha.onAccent, const Color(0xFF191A24)),
-    ('accent2', cloudyMocha.accent2, const Color(0xFFE88761)),
-    ('success', cloudyMocha.success, const Color(0xFF7CD591)),
+    ('onAccent', cloudyMocha.onAccent, const Color(0xFF171A24)),
+    ('eye', cloudyMocha.eye, const Color(0xFF1E8FF0)),
+    ('inkOnEye', cloudyMocha.inkOnEye, const Color(0xFF090D19)),
+    ('ink', cloudyMocha.ink, const Color(0xFFCAD4ED)),
+    ('cel', cloudyMocha.cel, const Color(0xFF424A5E)),
+    // Chrome #FFBF9F; see the file header.
+    ('accent2', cloudyMocha.accent2, const Color(0xFFFFBF9E)),
+    ('success', cloudyMocha.success, const Color(0xFF8FE1A1)),
     ('warning', cloudyMocha.warning, const Color(0xFFE6C873)),
-    ('danger', cloudyMocha.danger, const Color(0xFFEF7D88)),
-    ('dangerText', cloudyMocha.dangerText, const Color(0xFFFF99A4)),
+    ('danger', cloudyMocha.danger, const Color(0xFFFFB9BE)),
+    ('dangerText', cloudyMocha.dangerText, const Color(0xFFFFCCCF)),
     ('onDanger', cloudyMocha.onDanger, const Color(0xFF231718)),
-    ('backdrop', cloudyMocha.backdrop, const Color(0xA80B0C16)),
+    ('successQuiet', cloudyMocha.successQuiet, const Color(0xFF1F3423)),
+    ('warningQuiet', cloudyMocha.warningQuiet, const Color(0xFF352D18)),
+    ('dangerQuiet', cloudyMocha.dangerQuiet, const Color(0xFF402527)),
+    ('backdrop', cloudyMocha.backdrop, const Color(0xA80A0D16)),
     ('litEdge', cloudyMocha.litEdge.top.color, const Color(0x16FFFFFF)),
     ('litEdge2', cloudyMocha.litEdge2.top.color, const Color(0x1AFFFFFF)),
-    ('cardLine', cloudyMocha.cardLine.color, const Color(0xFF5A5C70)),
-    ('brandRing', cloudyMocha.brandRing, const Color(0xFFE095C7)),
-    ('glassBarTint', cloudyMocha.glassBarTint, const Color(0xE620222E)),
-    ('glassTint', cloudyMocha.glassTint, const Color(0xC72B2D3A)),
-    ('glassText2', cloudyMocha.glassText2, const Color(0xFFD0D3E8)),
-    ('glassDim', cloudyMocha.glassDim, const Color(0xFFD0D3E8)),
+    ('cardLine', cloudyMocha.cardLine.color, const Color(0xFFCAD4ED)),
+    ('brandRing', cloudyMocha.brandRing, const Color(0xFFCAD4ED)),
+    ('glassBarTint', cloudyMocha.glassBarTint, const Color(0xB8090D19)),
+    ('glassTint', cloudyMocha.glassTint, const Color(0xC7262D40)),
+    ('glassText2', cloudyMocha.glassText2, const Color(0xFFCFD7EC)),
+    ('glassDim', cloudyMocha.glassDim, const Color(0xFFCCD4E9)),
     ('glassDanger', cloudyMocha.glassDanger, const Color(0xFFFFC5CF)),
     ('glassDangerText', cloudyMocha.glassDangerText, const Color(0xFFFFC8D2)),
-    ('glassDisabled', cloudyMocha.glassDisabled, const Color(0xFFAAACC1)),
+    ('glassDisabled', cloudyMocha.glassDisabled, const Color(0xFFA6AEC2)),
     ('glassEdge', cloudyMocha.glassEdge, const Color(0x1AFFFFFF)),
     (
       'glassSeries',
@@ -110,7 +91,7 @@ void main() {
     // tokens.css `--glass-quiet-share: 16%`, `--glass-line-share: 38%`.
     ('glassQuietShare', cloudyMocha.glassQuietShare, 0.16),
     ('glassLineShare', cloudyMocha.glassLineShare, 0.38),
-    // `--tint-ground: transparent`; `--icon-dim: 0.7`.
+    // A tint off glass lies on whatever is under it.
     ('tintGround', cloudyMocha.tintGround, const Color(0x00000000)),
     // `--glass-ground: transparent`.
     ('glassGround', cloudyMocha.glassGround, const Color(0x00000000)),
@@ -122,9 +103,9 @@ void main() {
 
   test('mocha chartSeries', () {
     expect(cloudyMocha.chartSeries, const [
-      Color(0xFF55A8DB),
-      Color(0xFFE88761),
-      Color(0xFFC6A7EB),
+      Color(0xFF5FB1E5),
+      Color(0xFFF2916A),
+      Color(0xFFD7BDF8),
       Color(0xFF73C385),
     ]);
   });
@@ -139,19 +120,19 @@ void main() {
   test('mocha elevation coats', () {
     expect(cloudyMocha.elev1, const [
       BoxShadow(
-        color: Color(0xB803040D),
+        color: Color(0xB802040D),
         offset: Offset(0, 1),
         blurRadius: 2,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0xA803040D),
+        color: Color(0xA802040D),
         offset: Offset(0, 2),
         blurRadius: 4,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x9903040D),
+        color: Color(0x9902040D),
         offset: Offset(0, 4),
         blurRadius: 8,
         spreadRadius: -4,
@@ -159,19 +140,19 @@ void main() {
     ]);
     expect(cloudyMocha.elev2, const [
       BoxShadow(
-        color: Color(0xA803040D),
+        color: Color(0xA802040D),
         offset: Offset(0, 1),
         blurRadius: 2,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x9E03040D),
+        color: Color(0x9E02040D),
         offset: Offset(0, 4),
         blurRadius: 8,
         spreadRadius: -2,
       ),
       BoxShadow(
-        color: Color(0x9403040D),
+        color: Color(0x9402040D),
         offset: Offset(0, 10),
         blurRadius: 18,
         spreadRadius: -8,
@@ -179,19 +160,19 @@ void main() {
     ]);
     expect(cloudyMocha.elevFloat, const [
       BoxShadow(
-        color: Color(0xB8020207),
+        color: Color(0xB8010208),
         offset: Offset(0, 2),
         blurRadius: 4,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0xAD020207),
+        color: Color(0xAD010208),
         offset: Offset(0, 6),
         blurRadius: 12,
         spreadRadius: -3,
       ),
       BoxShadow(
-        color: Color(0xA8020207),
+        color: Color(0xA8010208),
         offset: Offset(0, 14),
         blurRadius: 22,
         spreadRadius: -10,
@@ -202,65 +183,72 @@ void main() {
   test('mocha cardLine is the 1px drawn hairline outside the box', () {
     expect(
       cloudyMocha.cardLine,
-      const BoxShadow(color: Color(0xFF5A5C70), spreadRadius: 1),
+      const BoxShadow(color: Color(0xFFCAD4ED), spreadRadius: 1),
     );
     expect(cloudyMocha.cardLine.offset, Offset.zero);
     expect(cloudyMocha.cardLine.blurRadius, 0);
   });
 
   final latte = <(String, Object, Object)>[
-    ('well', cloudyLatte.well, const Color(0xFFE4E6EC)),
-    ('bg', cloudyLatte.bg, const Color(0xFFEFF0F4)),
-    ('surface1', cloudyLatte.surface1, const Color(0xFFFDFDFF)),
-    ('surface2', cloudyLatte.surface2, const Color(0xFFE8E9EF)),
-    ('surface3', cloudyLatte.surface3, const Color(0xFFDDDFE6)),
-    ('line', cloudyLatte.line, const Color(0xFFD8DAE3)),
-    ('lineSoft', cloudyLatte.lineSoft, const Color(0xFFE2E4EB)),
-    ('text', cloudyLatte.text, const Color(0xFF2B2D38)),
-    ('text2', cloudyLatte.text2, const Color(0xFF4A4C58)),
-    ('text3', cloudyLatte.text3, const Color(0xFF60636E)),
-    ('text4', cloudyLatte.text4, const Color(0xFF656771)),
-    ('textPlaceholder', cloudyLatte.textPlaceholder, const Color(0xFF656771)),
-    ('textDisabled', cloudyLatte.textDisabled, const Color(0xFF777A84)),
-    ('skyPeak', cloudyLatte.skyPeak, const Color(0xFFF9FEFF)),
-    ('skyMid', cloudyLatte.skyMid, const Color(0xFFF4F7FC)),
-    ('bandAccent', cloudyLatte.bandAccent, const Color(0xFFD6EBFA)),
-    ('accent', cloudyLatte.accent, const Color(0xFF007AB9)),
-    ('accentHover', cloudyLatte.accentHover, const Color(0xFF0068A3)),
-    ('accentPress', cloudyLatte.accentPress, const Color(0xFF00598E)),
-    ('accentText', cloudyLatte.accentText, const Color(0xFF006BA4)),
-    ('accentQuiet', cloudyLatte.accentQuiet, const Color(0x1F007AB9)),
-    ('accentLine', cloudyLatte.accentLine, const Color(0x57007AB9)),
+    ('well', cloudyLatte.well, const Color(0xFFE2E6EF)),
+    ('bg', cloudyLatte.bg, const Color(0xFFEDF0F7)),
+    ('surface1', cloudyLatte.surface1, const Color(0xFFFCFDFF)),
+    ('surface2', cloudyLatte.surface2, const Color(0xFFE6E9F3)),
+    ('surface3', cloudyLatte.surface3, const Color(0xFFDBE0EB)),
+    ('line', cloudyLatte.line, const Color(0xFFD6DBE6)),
+    ('lineSoft', cloudyLatte.lineSoft, const Color(0xFFE0E4EE)),
+    ('text', cloudyLatte.text, const Color(0xFF090D19)),
+    ('text2', cloudyLatte.text2, const Color(0xFF363E52)),
+    ('text3', cloudyLatte.text3, const Color(0xFF3A4256)),
+    ('text4', cloudyLatte.text4, const Color(0xFF40485C)),
+    ('textPlaceholder', cloudyLatte.textPlaceholder, const Color(0xFF636771)),
+    ('textDisabled', cloudyLatte.textDisabled, const Color(0xFF565B66)),
+    ('skyPeak', cloudyLatte.skyPeak, const Color(0xFFAAB8DA)),
+    ('skyMid', cloudyLatte.skyMid, const Color(0xFFCBD3E7)),
+    ('bandAccent', cloudyLatte.bandAccent, const Color(0xFFDDE8FE)),
+    ('accent', cloudyLatte.accent, const Color(0xFF0059BF)),
+    ('accentHover', cloudyLatte.accentHover, const Color(0xFF004192)),
+    ('accentPress', cloudyLatte.accentPress, const Color(0xFF00387C)),
+    ('accentText', cloudyLatte.accentText, const Color(0xFF004495)),
+    ('accentQuiet', cloudyLatte.accentQuiet, const Color(0xFFE1E9FA)),
+    ('accentLine', cloudyLatte.accentLine, const Color(0x570059BF)),
     ('onAccent', cloudyLatte.onAccent, const Color(0xFFFCFEFF)),
-    ('accent2', cloudyLatte.accent2, const Color(0xFFAC430E)),
-    ('success', cloudyLatte.success, const Color(0xFF00792F)),
-    ('warning', cloudyLatte.warning, const Color(0xFF805E00)),
-    ('danger', cloudyLatte.danger, const Color(0xFFBD1F44)),
-    ('dangerText', cloudyLatte.dangerText, const Color(0xFFA80034)),
+    ('eye', cloudyLatte.eye, const Color(0xFF0A85F6)),
+    ('inkOnEye', cloudyLatte.inkOnEye, const Color(0xFF090D19)),
+    ('ink', cloudyLatte.ink, const Color(0xFF090D19)),
+    ('cel', cloudyLatte.cel, const Color(0xFFC3CDE6)),
+    // Chrome #842500; see the file header.
+    ('accent2', cloudyLatte.accent2, const Color(0xFF842400)),
+    ('success', cloudyLatte.success, const Color(0xFF00521F)),
+    ('warning', cloudyLatte.warning, const Color(0xFF603C00)),
+    ('danger', cloudyLatte.danger, const Color(0xFF900020)),
+    ('dangerText', cloudyLatte.dangerText, const Color(0xFF7F0018)),
     ('onDanger', cloudyLatte.onDanger, const Color(0xFFFFFDFD)),
-    ('backdrop', cloudyLatte.backdrop, const Color(0x52525561)),
-    ('litEdge', cloudyLatte.litEdge.bottom.color, const Color(0x206C7184)),
-    ('litEdge2', cloudyLatte.litEdge2.bottom.color, const Color(0x256C7184)),
-    ('cardLine', cloudyLatte.cardLine.color, const Color(0xFFA1A4B2)),
-    ('brandRing', cloudyLatte.brandRing, const Color(0xFFA54C8B)),
-    ('glassBarTint', cloudyLatte.glassBarTint, const Color(0xEDEFF0F4)),
-    ('glassTint', cloudyLatte.glassTint, const Color(0xC7FDFDFF)),
-    ('glassText2', cloudyLatte.glassText2, const Color(0xFF4A4C58)),
-    ('glassDim', cloudyLatte.glassDim, const Color(0xFF4F525D)),
-    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFFA70034)),
-    ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFF9F002D)),
-    // Chrome #6A6C77, the standard route #6A6C76.
-    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF6A6C76)),
-    ('glassEdge', cloudyLatte.glassEdge, const Color(0x1F505466)),
+    ('successQuiet', cloudyLatte.successQuiet, const Color(0xFFE4F8E7)),
+    ('warningQuiet', cloudyLatte.warningQuiet, const Color(0xFFFEF0D9)),
+    ('dangerQuiet', cloudyLatte.dangerQuiet, const Color(0xFFFDE7E6)),
+    ('backdrop', cloudyLatte.backdrop, const Color(0x52505561)),
+    ('litEdge', cloudyLatte.litEdge.bottom.color, const Color(0x206A7184)),
+    ('litEdge2', cloudyLatte.litEdge2.bottom.color, const Color(0x256A7184)),
+    ('cardLine', cloudyLatte.cardLine.color, const Color(0xFF090D19)),
+    ('brandRing', cloudyLatte.brandRing, const Color(0xFF090D19)),
+    ('glassBarTint', cloudyLatte.glassBarTint, const Color(0xD1FEFDF8)),
+    ('glassTint', cloudyLatte.glassTint, const Color(0xC7FCFDFF)),
+    ('glassText2', cloudyLatte.glassText2, const Color(0xFF363E52)),
+    ('glassDim', cloudyLatte.glassDim, const Color(0xFF3A4256)),
+    ('glassDanger', cloudyLatte.glassDanger, const Color(0xFF900020)),
+    ('glassDangerText', cloudyLatte.glassDangerText, const Color(0xFF7F0018)),
+    ('glassDisabled', cloudyLatte.glassDisabled, const Color(0xFF565B66)),
+    ('glassEdge', cloudyLatte.glassEdge, const Color(0x1F4E5566)),
     (
       'glassSeries',
       cloudyLatte.glassSeries,
-      const [Color(0xFF036B9A), Color(0xFFAC430E)],
+      const [Color(0xFF055F89), Color(0xFF9B3B08)],
     ),
-    ('glassAccentText', cloudyLatte.glassAccentText, const Color(0xFF00558D)),
-    ('glassAccent', cloudyLatte.glassAccent, const Color(0xFF0072B0)),
+    ('glassAccentText', cloudyLatte.glassAccentText, const Color(0xFF004495)),
+    ('glassAccent', cloudyLatte.glassAccent, const Color(0xFF0059BF)),
     // tokens.css light block `--glass-quiet-share: 12%`, `--glass-line-share:
-    // 34%`; `--tint-ground` is the :root `transparent`; `--icon-dim: 0.90`.
+    // 34%`.
     ('glassQuietShare', cloudyLatte.glassQuietShare, 0.12),
     ('glassLineShare', cloudyLatte.glassLineShare, 0.34),
     ('tintGround', cloudyLatte.tintGround, const Color(0x00000000)),
@@ -273,36 +261,36 @@ void main() {
 
   test('latte chartSeries', () {
     expect(cloudyLatte.chartSeries, const [
-      Color(0xFF036B9A),
-      Color(0xFFAC430E),
-      Color(0xFF8656B7),
-      Color(0xFF087736), // Chrome paints #077736; see the file header.
+      Color(0xFF055F89),
+      Color(0xFF9B3B08),
+      Color(0xFF5E2C8A),
+      Color(0xFF0B6A30),
     ]);
   });
 
   test('latte accentGlow', () {
     expect(
       cloudyLatte.accentGlow,
-      const BoxShadow(color: Color(0x4D007AB9), blurRadius: 10),
+      const BoxShadow(color: Color(0x4D0059BF), blurRadius: 10),
     );
   });
 
   test('latte elevation coats', () {
     expect(cloudyLatte.elev1, const [
       BoxShadow(
-        color: Color(0x426C7184),
+        color: Color(0x426A7184),
         offset: Offset(0, 1),
         blurRadius: 2,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x3B6C7184),
+        color: Color(0x3B6A7184),
         offset: Offset(0, 2),
         blurRadius: 4,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x366C7184),
+        color: Color(0x366A7184),
         offset: Offset(0, 4),
         blurRadius: 8,
         spreadRadius: -4,
@@ -310,19 +298,19 @@ void main() {
     ]);
     expect(cloudyLatte.elev2, const [
       BoxShadow(
-        color: Color(0x3D6C7184),
+        color: Color(0x3D6A7184),
         offset: Offset(0, 1),
         blurRadius: 2,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x366C7184),
+        color: Color(0x366A7184),
         offset: Offset(0, 4),
         blurRadius: 8,
         spreadRadius: -2,
       ),
       BoxShadow(
-        color: Color(0x306C7184),
+        color: Color(0x306A7184),
         offset: Offset(0, 10),
         blurRadius: 18,
         spreadRadius: -8,
@@ -330,19 +318,19 @@ void main() {
     ]);
     expect(cloudyLatte.elevFloat, const [
       BoxShadow(
-        color: Color(0x426C7184),
+        color: Color(0x426A7184),
         offset: Offset(0, 2),
         blurRadius: 4,
         spreadRadius: -1,
       ),
       BoxShadow(
-        color: Color(0x3B6C7184),
+        color: Color(0x3B6A7184),
         offset: Offset(0, 6),
         blurRadius: 12,
         spreadRadius: -3,
       ),
       BoxShadow(
-        color: Color(0x366C7184),
+        color: Color(0x366A7184),
         offset: Offset(0, 14),
         blurRadius: 22,
         spreadRadius: -10,
@@ -353,7 +341,7 @@ void main() {
   test('latte cardLine is the 1px drawn hairline outside the box', () {
     expect(
       cloudyLatte.cardLine,
-      const BoxShadow(color: Color(0xFFA1A4B2), spreadRadius: 1),
+      const BoxShadow(color: Color(0xFF090D19), spreadRadius: 1),
     );
     expect(cloudyLatte.cardLine.offset, Offset.zero);
     expect(cloudyLatte.cardLine.blurRadius, 0);
@@ -377,13 +365,12 @@ void main() {
       return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
     }
 
-    // `node tools/contrast.mjs` on the painted hexes: #68BBEF on #2B2D3A
-    // 6.46:1, #006BA4 on #EFF0F4 5.07:1. The cursor-v1.css comments read 6.48
-    // and 5.06 off the unrounded oklch values.
+    // `node tools/contrast.mjs` on the painted hexes: #68BBEF on #262D40
+    // 6.49:1, #006BA4 on #EDF0F7 5.06:1.
     final dark = contrast(cloudyCursorDark.comet, cloudyMocha.surface1);
     final light = contrast(cloudyCursorLight.comet, cloudyLatte.bg);
-    expect(dark, closeTo(6.46, 0.005));
-    expect(light, closeTo(5.07, 0.005));
+    expect(dark, closeTo(6.49, 0.005));
+    expect(light, closeTo(5.06, 0.005));
     expect(dark, greaterThanOrEqualTo(3));
     expect(light, greaterThanOrEqualTo(3));
   });
@@ -395,16 +382,15 @@ void main() {
       return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
     }
 
-    // WCAG on the painted hexes, #353644 on #2B2D3A 1.145:1 and on #20222E
-    // 1.326:1. The tokens.css comment reads 1.15 and 1.33 off the unrounded
-    // oklch value.
+    // WCAG on the painted hexes, #2F374A on #262D40 1.153:1 and on #1C2233
+    // 1.332:1.
     expect(
       contrast(cloudyMocha.lineSoft, cloudyMocha.surface1),
-      closeTo(1.145, 0.001),
+      closeTo(1.153, 0.001),
     );
     expect(
       contrast(cloudyMocha.lineSoft, cloudyMocha.bg),
-      closeTo(1.326, 0.001),
+      closeTo(1.332, 0.001),
     );
   });
 
@@ -426,17 +412,14 @@ void main() {
     expect(CloudyType.x2l.fontSize, 34);
     expect(CloudyType.x3l.fontSize, 46);
     expect(CloudyType.x4l.fontSize, 64);
-    // -0.045em from the web components.css .page-title rule.
+    // 64 x -0.045em.
     expect(CloudyType.x4l.letterSpacing, -2.88);
-    // `.page-title { font: 600 var(--t-9)/1 }`: a unit line height, so the
-    // 64px step's line box is 64px, not 70.4.
+    // A unit line height, so the 64px step's line box is 64px, not 70.4.
     expect(CloudyType.x4l.height, 1);
   });
 
-  test('statValue is the t-7 readout with -0.03em tracking', () {
-    // components.css `.stat-value { font-size: var(--t-7); letter-spacing:
-    // -0.03em; }`; the tile steps to --t-6 under 768px, so the token holds the
-    // desktop size and its precomputed -0.03 x 34 = -1.02 tracking.
+  test('statValue is the 34px readout with -0.03em tracking', () {
+    // -0.03 x 34 = -1.02.
     expect(CloudyType.statValue.fontSize, 34);
     expect(CloudyType.statValue.letterSpacing, -1.02);
     expect(CloudyType.statValue.fontFamily, CloudyType.monoFamily);
@@ -459,9 +442,8 @@ void main() {
       ),
       cloudyMocha.accent.withValues(alpha: 0.24),
     );
-    // On the mocha bar's tone: Chrome 155 paints `color-mix(in srgb,
-    // var(--accent) 24%, var(--bg))` #32465D, the declared channels mixed
-    // (the painted hexes would give #31475C).
+    // On the mocha bar's tone: Chrome paints `color-mix(in srgb,
+    // var(--accent) 24%, var(--bg))` #2E4760, the declared channels mixed.
     expect(
       CloudyMix.tint(
         cloudyMocha.accent,
@@ -469,15 +451,15 @@ void main() {
         cloudyMocha.bg,
         cloudyMocha,
       ).toARGB32(),
-      0xFF32465D,
+      0xFF2E4760,
     );
   });
 
   test('a mix reads declared channels for a token, never for a near miss', () {
-    // Light --accent itself: Chrome paints the 70/30 remix into text 0xFF006392
+    // Light --accent itself: Chrome paints the 70/30 remix into text 0xFF00428D
     // (tag_test). A colour a thousandth of a channel off it paints the same hex
-    // but is no token, so it mixes as painted, by hand: 0.7 x (0.255, 122, 185)
-    // + 0.3 x text's declared (42.68, 45.17, 56.06) = (12.98, 98.95, 146.32).
+    // but is no token, so it mixes as painted, by hand: 0.7 x (0.255, 89, 191)
+    // + 0.3 x text's declared (9.06, 13.39, 25.17) = (2.90, 66.32, 141.25).
     expect(
       CloudyMix.tint(
         cloudyLatte.accent,
@@ -485,72 +467,69 @@ void main() {
         cloudyLatte.text,
         cloudyLatte,
       ).toARGB32(),
-      0xFF006392,
+      0xFF00428D,
     );
     const near = Color.from(
       alpha: 1,
       red: 0.001,
-      green: 122 / 255,
-      blue: 185 / 255,
+      green: 89 / 255,
+      blue: 191 / 255,
     );
     expect(near.toARGB32(), cloudyLatte.accent.toARGB32());
     expect(
       CloudyMix.tint(near, 0.7, cloudyLatte.text, cloudyLatte).toARGB32(),
-      0xFF0D6392,
+      0xFF03428D,
     );
   });
 
-  test('a glass surface dims icons at the glass block value', () {
-    // components.css glass block: `--icon-dim: 0.90;`.
+  test('a glass surface dims icons at 0.9', () {
     expect(CloudyIconDim.glass, 0.9);
   });
 
   test('the glass quiet fill and accent line mix opaque onto the ground', () {
-    // Chrome's readback of the web expressions on the unclipped oklch values
-    // (an independent source: oklab for the fill, sRGB for the line): mocha
-    // quiet on the bar #2C3749, line on the bar #3C5C77; latte, the
-    // out-of-gamut accent mixed before the clip: quiet on the bar #D5E2EE,
-    // on the panel #E1EEF8, line on the bar #90C8E0, on the panel #99D1E7.
+    // Chrome's paint of the web expressions, `color-mix(in oklch, ...)` for
+    // the fill and `color-mix(in srgb, ...)` for the line, latte mixing the
+    // out-of-gamut accent before the clip.
     final cases = <(String, Color, Color)>[
       (
         'mocha quiet bar',
         CloudyMix.glassQuiet(cloudyMocha, cloudyMocha.bg),
-        const Color(0xFF2C3749),
+        const Color(0xFF2A374F),
       ),
       (
         'mocha quiet panel',
         CloudyMix.glassQuiet(cloudyMocha, cloudyMocha.surface1),
-        const Color(0xFF364154),
+        const Color(0xFF33415A),
       ),
       (
         'mocha line bar',
         CloudyMix.glassLine(cloudyMocha, cloudyMocha.bg),
-        const Color(0xFF3C5C77),
+        const Color(0xFF395C7B),
       ),
       (
         'mocha line panel',
         CloudyMix.glassLine(cloudyMocha, cloudyMocha.surface1),
-        const Color(0xFF42637F),
+        const Color(0xFF3F6383),
       ),
       (
         'latte quiet bar',
         CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.bg),
-        const Color(0xFFD5E2EE),
+        const Color(0xFFD4DDF2),
       ),
       (
         'latte quiet panel',
         CloudyMix.glassQuiet(cloudyLatte, cloudyLatte.surface1),
-        const Color(0xFFE1EEF8),
+        const Color(0xFFE1E9FA),
       ),
       (
         'latte line bar',
         CloudyMix.glassLine(cloudyLatte, cloudyLatte.bg),
-        const Color(0xFF90C8E0),
+        const Color(0xFF93BDE4),
       ),
       (
         'latte line panel',
         CloudyMix.glassLine(cloudyLatte, cloudyLatte.surface1),
-        const Color(0xFF99D1E7),
+        const Color(0xFF9DC6EA),
       ),
     ];
     for (final (name, actual, expected) in cases) {
@@ -646,14 +625,11 @@ void main() {
     expect([got.r, got.g, got.b].any((c) => c.isNaN), isFalse);
   });
 
-  test('the page column is the web --page-w', () {
-    // tokens.css `--page-w: 1200px`.
+  test('the page column is 1200', () {
     expect(CloudyLayout.pageW, 1200);
   });
 
   test('radius ladder is 12 / 20 / 24 / pill', () {
-    // tokens.css `--r-1: 12px`, `--r-2: 20px`, `--r-dock: 24px`,
-    // `--r-pill: 999px`.
     expect(CloudyRadii.r1, 12);
     expect(CloudyRadii.r2, 20);
     expect(CloudyRadii.dock, 24);
@@ -668,12 +644,11 @@ void main() {
     expect(CloudyMotion.hoverScale, 1.03);
   });
 
-  test('press spring matches the css linear() stops', () {
+  test('the press spring runs through its sampled stops', () {
     const curve = CloudyMotion.pressSpring;
     expect(curve.transform(0), 0.0);
     expect(curve.transform(1), 1.0);
-    // Three stops hand-copied from the css linear() list (an independent
-    // source), plus one between-stop value hand-interpolated:
+    // Three sampled stops, plus one between-stop value hand-interpolated:
     //   t = 0.26 sits between 0.25 -> 0.7267 and 0.270833 -> 0.7954.
     //   fraction = (0.26 - 0.25) / (0.270833 - 0.25) = 0.01 / 0.020833 ~= 0.48001
     //   y = 0.7267 + (0.7954 - 0.7267) * 0.48001 ~= 0.759676
@@ -698,7 +673,7 @@ void main() {
   });
 
   test('the caps label comment points at CloudyLabel, not the caller', () {
-    final lines = File('lib/src/tokens.dart').readAsLinesSync();
+    final lines = File('lib/src/foundations.dart').readAsLinesSync();
     final at = lines.indexWhere(
       (l) => l.contains('static const TextStyle label ='),
     );

@@ -191,12 +191,12 @@ void main() {
 
   // The light accent label on the quiet fill is the web's shared remix,
   // `color-mix(in srgb, var(--accent) 70%, var(--text) 30%)`, which Chrome
-  // paints 0xFF006392; --accent-text alone reads 4.35:1 there.
+  // paints 0xFF00428D.
   test('light onPrimaryContainer paints the web accent-label remix', () {
     final label = buildCloudyTheme(brightness: Brightness.light)
         .colorScheme
         .onPrimaryContainer;
-    const web = Color(0xFF006392);
+    const web = Color(0xFF00428D);
     expect((label.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
     expect((label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
     expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
@@ -267,17 +267,17 @@ void main() {
     expect(swapped.colorScheme.onPrimary, cloudyMocha.onAccent);
   });
 
-  test('hue 238 yields exactly the sapphire tiers', () {
+  test("the web's own hue yields exactly the sapphire tiers", () {
     final theme = buildCloudyTheme(hue: 238);
     expect(theme.colorScheme.primary, cloudyMocha.accent);
     expect(theme.colorScheme.onPrimaryContainer, cloudyMocha.accentText);
     final p = theme.extension<CloudyTokens>()!.palette;
     expect(p.accentHover, cloudyMocha.accentHover);
     expect(p.accentPress, cloudyMocha.accentPress);
-    // The quiet/line/glow tints follow the fill at the same alphas; the const
+    expect(p.accentQuiet, cloudyMocha.accentQuiet);
+    // The line and glow tints follow the fill at the same alphas; the const
     // palette stores them as 8-bit colors, the derivation as float alphas, so
     // compare against the fill re-derived at the same alpha.
-    expect(p.accentQuiet, cloudyMocha.accent.withValues(alpha: 0.16));
     expect(p.accentLine, cloudyMocha.accent.withValues(alpha: 0.38));
     expect(
       p.accentGlow,
@@ -286,13 +286,12 @@ void main() {
         blurRadius: 10,
       ),
     );
-    // Light too.
-    final light = buildCloudyTheme(brightness: Brightness.light, hue: 238);
+    // Light too, whose sapphire sits at 255.
+    final light = buildCloudyTheme(brightness: Brightness.light, hue: 255);
     expect(light.colorScheme.primary, cloudyLatte.accent);
-    expect(
-      light.extension<CloudyTokens>()!.palette.accentText,
-      cloudyLatte.accentText,
-    );
+    final l = light.extension<CloudyTokens>()!.palette;
+    expect(l.accentText, cloudyLatte.accentText);
+    expect(l.accentQuiet, cloudyLatte.accentQuiet);
   });
 
   test('a stepped case lands at the hand-derived L', () {
@@ -301,14 +300,13 @@ void main() {
       brightness: Brightness.light,
       hue: _oklchOf(cyan).$3,
     );
-    // Hand-derived: the first 0.005 step below sapphire's 0.50 that clears
-    // 4.5:1 on every surface accentText sits on is L 0.485 —
-    //   the web kit's tools/contrast.mjs "oklch(0.485 0.130 211)" "#E4E6EC" -> 4.57:1
-    //   the web kit's tools/contrast.mjs "oklch(0.490 0.130 211)" "#E4E6EC" -> 4.47:1
-    // and oklch(0.485 0.130 211) clips to #007088.
+    // Hand-derived: the first 0.005 step below sapphire's 0.40 that clears
+    // 4.5:1 on every surface accentText sits on is L 0.365. The sky's peak,
+    // #AAB8DA, binds: oklch(0.370 0.150 210.8) paints #00506B, 4.48:1 there,
+    // and oklch(0.365 0.150 210.8) paints #004E6A, 4.60:1.
     expect(
       theme.extension<CloudyTokens>()!.palette.accentText,
-      const Color(0xFF007088),
+      const Color(0xFF004E6A),
     );
   });
 
@@ -527,9 +525,51 @@ void main() {
       expect(mid.glassQuietShare, closeTo(0.14, 1e-9));
       expect(mid.glassLineShare, closeTo(0.36, 1e-9));
       expect(mid.iconDim, closeTo(0.8, 1e-9));
-      // glassDim 0xFFD0D3E8 -> 0xFF4F525D: each channel halfway, rounded
-      // half up (143.5, 146.5, 162.5).
-      expect(mid.glassDim.toARGB32(), 0xFF9093A3);
+      // glassDim 0xFFCCD4E9 -> 0xFF3A4256: each channel halfway, rounded
+      // half up (131, 139, 159.5).
+      expect(mid.glassDim.toARGB32(), 0xFF838BA0);
+    });
+
+    test('the eye, ink, cel and notice grounds copy, lerp and compare', () {
+      // Each colour's own channels ride the declared table, so a mix or a
+      // transition reads them as the web declares them.
+      const swap = Color(0xFF010203);
+      for (final (name, read, swapped) in [
+        ('eye', (CloudyPalette p) => p.eye, cloudyMocha.copyWith(eye: swap)),
+        (
+          'inkOnEye',
+          (CloudyPalette p) => p.inkOnEye,
+          cloudyMocha.copyWith(inkOnEye: swap),
+        ),
+        ('ink', (CloudyPalette p) => p.ink, cloudyMocha.copyWith(ink: swap)),
+        ('cel', (CloudyPalette p) => p.cel, cloudyMocha.copyWith(cel: swap)),
+        (
+          'successQuiet',
+          (CloudyPalette p) => p.successQuiet,
+          cloudyMocha.copyWith(successQuiet: swap),
+        ),
+        (
+          'warningQuiet',
+          (CloudyPalette p) => p.warningQuiet,
+          cloudyMocha.copyWith(warningQuiet: swap),
+        ),
+        (
+          'dangerQuiet',
+          (CloudyPalette p) => p.dangerQuiet,
+          cloudyMocha.copyWith(dangerQuiet: swap),
+        ),
+      ]) {
+        expect(read(swapped), swap, reason: name);
+        expect(swapped, isNot(cloudyMocha), reason: name);
+        expect(
+          read(CloudyPalette.lerp(cloudyMocha, swapped, 0.5)),
+          Color.lerp(read(cloudyMocha), swap, 0.5),
+          reason: name,
+        );
+        for (final p in [cloudyMocha, cloudyLatte]) {
+          expect(p.declared, contains(read(p).toARGB32()), reason: name);
+        }
+      }
     });
 
     testWidgets('CloudyThemeBuilder rebuilt at a wallpaper hue is equal', (
@@ -634,12 +674,19 @@ CloudyPalette _withLists(
   accentLine: p.accentLine,
   accentGlow: p.accentGlow,
   onAccent: p.onAccent,
+  eye: p.eye,
+  inkOnEye: p.inkOnEye,
+  ink: p.ink,
+  cel: p.cel,
   accent2: p.accent2,
   success: p.success,
   warning: p.warning,
   danger: p.danger,
   dangerText: p.dangerText,
   onDanger: p.onDanger,
+  successQuiet: p.successQuiet,
+  warningQuiet: p.warningQuiet,
+  dangerQuiet: p.dangerQuiet,
   chartSeries: chartSeries ?? [...p.chartSeries],
   backdrop: p.backdrop,
   elev1: elev1 ?? [...p.elev1],

@@ -60,8 +60,8 @@ void main() {
         expect(selected.label, p.accentText);
       } else {
         // `[data-theme="light"] .tab.active .tab-badge` takes the shared
-        // remix, which Chrome paints 0xFF006392.
-        const web = Color(0xFF006392);
+        // remix, which Chrome paints 0xFF00428D.
+        const web = Color(0xFF00428D);
         expect((selected.label.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
         expect((selected.label.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
         expect((selected.label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));

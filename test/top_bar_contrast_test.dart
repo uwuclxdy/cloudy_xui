@@ -30,8 +30,7 @@ void main() {
   // through the OS inset, clear at the bar's bottom edge, so at the title's row
   // (the bar's middle) it is the page colour at 0.5. Over matching content the
   // title holds; over the opposite plate it falls under the floor, the accepted
-  // tradeoff: 2.32:1 dark over white, 3.10:1 light over black here (the iOS 27
-  // simulator's painted pixels read 2.38:1 and 2.98:1).
+  // tradeoff: 2.74:1 dark over white, 4.40:1 light over black.
   test(
     'the title on the fade: the accepted exception over opposite content',
     () {
@@ -39,8 +38,8 @@ void main() {
           contrast(p.text, _painted(p.bg.withValues(alpha: 0.5), under));
       expect(title(cloudyMocha, _plates['black']!), greaterThanOrEqualTo(4.5));
       expect(title(cloudyLatte, _plates['white']!), greaterThanOrEqualTo(4.5));
-      expect(title(cloudyMocha, _plates['white']!), closeTo(2.32, 0.01));
-      expect(title(cloudyLatte, _plates['black']!), closeTo(3.10, 0.01));
+      expect(title(cloudyMocha, _plates['white']!), closeTo(2.74, 0.01));
+      expect(title(cloudyLatte, _plates['black']!), closeTo(4.40, 0.01));
     },
   );
 }

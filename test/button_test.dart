@@ -69,12 +69,19 @@ CloudyPalette _latteWithDarkWell() => CloudyPalette(
   accentLine: cloudyLatte.accentLine,
   accentGlow: cloudyLatte.accentGlow,
   onAccent: cloudyLatte.onAccent,
+  eye: cloudyLatte.eye,
+  inkOnEye: cloudyLatte.inkOnEye,
+  ink: cloudyLatte.ink,
+  cel: cloudyLatte.cel,
   accent2: cloudyLatte.accent2,
   success: cloudyLatte.success,
   warning: cloudyLatte.warning,
   danger: cloudyLatte.danger,
   dangerText: cloudyLatte.dangerText,
   onDanger: cloudyLatte.onDanger,
+  successQuiet: cloudyLatte.successQuiet,
+  warningQuiet: cloudyLatte.warningQuiet,
+  dangerQuiet: cloudyLatte.dangerQuiet,
   chartSeries: cloudyLatte.chartSeries,
   backdrop: cloudyLatte.backdrop,
   elev1: cloudyLatte.elev1,
@@ -523,8 +530,8 @@ void main() {
     );
     final text = tester.widget<Text>(find.text('Deploy'));
     expect(text.style!.color, isNot(cloudyLatte.accentText));
-    // Chrome paints the light 50/50 label 0xFF025478 (button_colors_test).
-    expect(Color(text.style!.color!.toARGB32()), const Color(0xFF025478));
+    // Chrome paints the light 50/50 label 0xFF00336C (button_colors_test).
+    expect(Color(text.style!.color!.toARGB32()), const Color(0xFF00336C));
   });
 
   testWidgets('every size takes a tap in its ring under the router: 48 on '

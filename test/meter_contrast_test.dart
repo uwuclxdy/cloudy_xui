@@ -7,9 +7,7 @@
 // The disabled lines are the system's one disabled colour, exempt from 4.5.
 //
 // Expected ratios are the web kit's `tools/contrast.mjs "<fg>" "<bg>"` over
-// the palette's painted hexes (tokens_test.dart pins them); they sit within
-// 0.05 of the components.css "---- Meter ----" comments, which measure the
-// oklch declarations.
+// the palette's painted hexes (tokens_test.dart pins them).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/meter.dart';
 import 'package:flutter/widgets.dart';
@@ -32,26 +30,26 @@ typedef _Pair = (String, Color, Color, double, double);
 List<_Pair> _pairs(CloudyPalette p, {required bool dark}) {
   final m = dark
       ? (
-          accentTrack: 8.29,
-          warnTrack: 10.73,
-          dangerTrack: 6.63,
-          text: (11.66, 10.07),
-          text2: (8.41, 7.26),
-          text3: (6.34, 5.47),
-          text4: (5.47, 4.73),
-          warning: (9.68, 8.36),
-          danger: (5.99, 5.17),
+          accentTrack: 8.31,
+          warnTrack: 10.76,
+          dangerTrack: 10.81,
+          text: (13.74, 11.90),
+          text2: (11.00, 9.52),
+          text3: (10.06, 8.70),
+          text4: (9.06, 7.84),
+          warning: (9.71, 8.40),
+          danger: (9.76, 8.44),
         )
       : (
-          accentTrack: 3.75,
-          warnTrack: 4.78,
-          dangerTrack: 4.89,
-          text: (12.01, 13.46),
-          text2: (7.48, 8.38),
-          text3: (5.26, 5.89),
-          text4: (4.94, 5.54),
-          warning: (5.24, 5.87),
-          danger: (5.36, 6.00),
+          accentTrack: 5.28,
+          warnTrack: 7.84,
+          dangerTrack: 7.61,
+          text: (16.99, 19.05),
+          text2: (9.35, 10.49),
+          text3: (8.79, 9.86),
+          text4: (8.01, 8.97),
+          warning: (8.59, 9.63),
+          danger: (8.34, 9.35),
         );
   return [
     ('fill accent on track', p.accent, p.well, m.accentTrack, 3),
@@ -113,31 +111,31 @@ void main() {
 
     test('$name disabled fills take the web share and clear 3:1 painted, '
         'one point less does not', () {
-      // The web's shares (components.css "---- Meter ----") and Chrome 155's
-      // paint of each `color-mix(in srgb, <state> <share>, var(--well))` and
-      // of one point less (screenshot pixels; light accent mixes its
-      // out-of-gamut red, -39.6 of 255, before the clip).
+      // The web's shares (components.css "---- Meter ----") and Chrome's paint
+      // of each `color-mix(in srgb, <state> <share>, var(--well))` and of one
+      // point less (light accent mixes its out-of-gamut red, -26.5 of 255,
+      // before the clip).
       for (final (variant, state, share, web, webUnder) in [
         (
           CloudyMeterVariant.normal,
           p.accent,
-          dark ? 0.50 : 0.83,
-          dark ? 0xFF406A89 : 0xFF068DC1,
-          dark ? 0xFF3F6887 : 0xFF098EC2,
+          dark ? 0.50 : 0.67,
+          dark ? 0xFF3E6A8B : 0xFF3988CF,
+          dark ? 0xFF3D6889 : 0xFF3B89CF,
         ),
         (
           CloudyMeterVariant.warn,
           p.warning,
-          dark ? 0.44 : 0.74,
-          dark ? 0xFF726646 : 0xFF9A811F,
-          dark ? 0xFF706445 : 0xFF9B8222,
+          dark ? 0.44 : 0.60,
+          dark ? 0xFF706649 : 0xFF948058,
+          dark ? 0xFF6E6448 : 0xFF96825B,
         ),
         (
           CloudyMeterVariant.over,
           p.danger,
-          dark ? 0.58 : 0.66,
-          dark ? 0xFF94535D : 0xFFCA637D,
-          dark ? 0xFF92525C : 0xFFCB657F,
+          dark ? 0.43 : 0.51,
+          dark ? 0xFF7C5E68 : 0xFFB86C85,
+          dark ? 0xFF7A5C67 : 0xFFB96F87,
         ),
       ]) {
         Color mix(double share) => CloudyMix.tint(state, share, p.well, p);
@@ -166,14 +164,14 @@ void main() {
     });
   }
 
-  test('the disabled lines measure 3.90 dark and 4.22 light on the card', () {
+  test('the disabled lines measure 5.96 dark and 6.69 light on the card', () {
     expect(
       contrast(cloudyMocha.textDisabled, cloudyMocha.surface1),
-      closeTo(3.90, 0.006),
+      closeTo(5.96, 0.006),
     );
     expect(
       contrast(cloudyLatte.textDisabled, cloudyLatte.surface1),
-      closeTo(4.22, 0.006),
+      closeTo(6.69, 0.006),
     );
   });
 }

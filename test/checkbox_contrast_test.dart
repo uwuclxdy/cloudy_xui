@@ -3,7 +3,7 @@
 //
 // Contrast pins: the checkbox label is text (4.5:1 on page and card), and the
 // mark is the web's non-text mark on the accent fill, held to the 3:1 graphics
-// floor (it measures 8.19 dark / 4.63 light, from the onAccent token on the
+// floor (it measures 8.22 dark / 6.53 light, from the onAccent token on the
 // accent token); a disabled checked box's text4 mark on its accentQuiet fill
 // clears the same floor on the grounds pinned below.
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -39,13 +39,14 @@ void main() {
       }
     });
 
-    // A disabled label is held to the 3:1 floor for a control that cannot act;
-    // the web's comment beside `.checkbox-label:has(input:disabled)` measures
-    // 4.50 / 3.89 dark and 3.76 / 4.23 light (page / card) off the oklch tokens.
+    // A disabled label is held to the 3:1 floor for a control that cannot act.
+    // WCAG on the hexes Chrome paints (page / card).
     test('$name disabled label clears 3:1 on page and card', () {
-      final want = name == 'mocha' ? (4.50, 3.89) : (3.76, 4.23);
+      final want = name == 'mocha' ? (6.88, 5.96) : (5.97, 6.69);
       expect(contrast(p.textDisabled, p.bg), closeTo(want.$1, 0.02));
       expect(contrast(p.textDisabled, p.surface1), closeTo(want.$2, 0.02));
+      expect(contrast(p.textDisabled, p.bg), greaterThanOrEqualTo(3));
+      expect(contrast(p.textDisabled, p.surface1), greaterThanOrEqualTo(3));
     });
 
     test('$name mark clears 3:1 on the accent fill', () {
@@ -57,21 +58,18 @@ void main() {
       );
     });
 
-    // A disabled checked box's text4 mark on its translucent accentQuiet fill,
-    // composited over surface1, bg and well (the grounds a package surface puts
-    // it on), held to the 3:1 floor for a control that cannot act; on surface2
-    // the dark mark reads 2.975:1, as the web's own rule does. The pinned
-    // ratios are WCAG 2 computed off the palette's hex values (alpha 0x29
-    // dark, 0x1F light), outside this code.
+    // A disabled checked box's text4 mark on its accentQuiet fill, held to the
+    // 3:1 floor for a control that cannot act. The fill is opaque, so one ratio
+    // holds on every ground. The pinned ratios are WCAG 2 on the hexes Chrome
+    // paints, outside this code.
     test('$name disabled mark clears 3:1 on the quiet fill', () {
       final colors = cloudyCheckboxColors(p, filled: true, disabled: true);
-      final want = name == 'mocha'
-          ? (card: 3.446, page: 3.975, well: 4.456)
-          : (card: 4.709, page: 4.234, well: 3.890);
-      for (final (groundName, ground, ratio) in [
-        ('card', p.surface1, want.card),
-        ('page', p.bg, want.page),
-        ('well', p.well, want.well),
+      final ratio = name == 'mocha' ? 5.876 : 7.496;
+      for (final (groundName, ground) in [
+        ('card', p.surface1),
+        ('page', p.bg),
+        ('well', p.well),
+        ('surface2', p.surface2),
       ]) {
         final fill = Color.alphaBlend(colors.fill, ground);
         final measured = contrast(colors.mark, fill);

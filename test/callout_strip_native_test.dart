@@ -84,12 +84,11 @@ CloudyCallout _strip({bool shown = true}) => CloudyCallout(
   ],
 );
 
-/// The drawn `.btn-primary` rest label as the iOS 27.0 simulator's strip
-/// capture read Apple's plain title: dark `#77CFFF` (accentText), light
-/// `#025478` (the web's 50/50 mix of accent and text on their declared
-/// channels).
+/// The drawn `.btn-primary` rest label, as Chrome paints it: dark `#8DD8FF`
+/// (accentText), light `#00336C` (the web's 50/50 mix of accent and text on
+/// their declared channels).
 Color _label(Brightness b) =>
-    b == Brightness.dark ? const Color(0xFF77CFFF) : const Color(0xFF025478);
+    b == Brightness.dark ? const Color(0xFF8DD8FF) : const Color(0xFF00336C);
 
 final Finder _view = find.descendant(
   of: find.byKey(const ValueKey('retry')),

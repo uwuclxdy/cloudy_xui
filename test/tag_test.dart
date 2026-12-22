@@ -4,7 +4,7 @@
 // CloudyTag pins: the pill (components.css "---- Tag / Pill ----" `.tag`:
 // 500 11px/1, 3px 8px padding, a 1px border, pill corners, a 5px gap), the
 // 6px `.tag-dot` in the tag's own text colour, each variant's text, fill and
-// edge against the colours Chrome paints for the web kit's reference sheet,
+// edge against the colours Chrome paints for the web kit's recipes,
 // and the chip form (`.filter-chip` + its `.close`: a 16px pill remove with an
 // 8px glyph and a 4px end padding; on a touch platform the same chip is the
 // remove target, reached through the platform's touch floor around it).
@@ -29,30 +29,30 @@ final Finder _body = find.byKey(const ValueKey('cloudyTagBody'));
 final Finder _dot = find.byKey(const ValueKey('cloudyTagDot'));
 final Finder _close = find.byKey(const ValueKey('cloudyTagClose'));
 
-/// The colours Chrome paints for `.tag.tag-<variant>` on the installed web
-/// kit's reference sheet (computed style through a 1x1 canvas, 2026-10-08),
-/// as 0xAARRGGBB: text, fill.
+/// The colours Chrome paints for each variant's web recipe (computed style
+/// through a 1x1 canvas), as 0xAARRGGBB: text, fill. A status fill is the
+/// recipe on a transparent ground.
 const _webDark = <CloudyTagVariant, (int, int)>{
-  CloudyTagVariant.standard: (0xFFA0A3B8, 0xFF363847),
-  CloudyTagVariant.accent: (0xFF77CFFF, 0x296ABBEC),
-  CloudyTagVariant.success: (0xFF8FD7A4, 0x2478D58E),
-  CloudyTagVariant.warning: (0xFFE4CC8C, 0x24E3C671),
-  CloudyTagVariant.danger: (0xFFEA909D, 0x24EA7887),
-  CloudyTagVariant.info: (0xFF7FC2EF, 0x246AB8EA),
+  CloudyTagVariant.standard: (0xFFC5CEE5, 0xFF31394D),
+  CloudyTagVariant.accent: (0xFF8DD8FF, 0xFF33415A),
+  CloudyTagVariant.success: (0xFFA1E4B3, 0x248FE1A1),
+  CloudyTagVariant.warning: (0xFFE7CF8E, 0x24E6C873),
+  CloudyTagVariant.danger: (0xFFFFC4CA, 0x24FFB9BE),
+  CloudyTagVariant.info: (0xFF82C5F1, 0x2468BBEF),
 };
 const _webLight = <CloudyTagVariant, (int, int)>{
-  CloudyTagVariant.standard: (0xFF60636E, 0xFFE8E9EF),
-  CloudyTagVariant.accent: (0xFF006392, 0x1F007BB5),
-  CloudyTagVariant.success: (0xFF006232, 0x24007832),
-  CloudyTagVariant.warning: (0xFF664F00, 0x24805C00),
-  CloudyTagVariant.danger: (0xFF912341, 0x24B81C47),
-  CloudyTagVariant.info: (0xFF006392, 0x240078B8),
+  CloudyTagVariant.standard: (0xFF3A4256, 0xFFE6E9F3),
+  CloudyTagVariant.accent: (0xFF00428D, 0xFFE1E9FA),
+  CloudyTagVariant.success: (0xFF003D1D, 0x2400521F),
+  CloudyTagVariant.warning: (0xFF462E00, 0x24603C00),
+  CloudyTagVariant.danger: (0xFF68001E, 0x24900020),
+  CloudyTagVariant.info: (0xFF00428D, 0x240059BF),
 };
 
 /// Within [levels] sRGB levels per channel of [want], both composited over
 /// [ground] (a 1x1 canvas read rounds a translucent colour's channels).
 /// Chrome mixes `color-mix(in srgb, <status> 70%, text 30%)` on the status's
-/// UNCLAMPED channels (light accent is oklch(0.55 0.14 238), red -39.6 of 255
+/// UNCLAMPED channels (light accent is oklch(0.48 0.18 255), red -26.5 of 255
 /// before the clip), so the label must land on Chrome's pixel, not a clipped
 /// token's remix.
 Matcher _paints(int want, Color ground, {int levels = 2}) =>

@@ -165,7 +165,7 @@ void main() {
       final args =
           _calls(native, 'presentAlert').single.arguments
               as Map<Object?, Object?>;
-      expect(args['tint'], 0xFF0068A3);
+      expect(args['tint'], 0xFF004192);
       native.alertReply!.complete(0);
       await tester.pumpAndSettle();
     }, variant: _iOS);

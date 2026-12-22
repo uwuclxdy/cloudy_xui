@@ -67,14 +67,15 @@ _Rgb _srgbMix(_Rgb x, double share, _Rgb y) {
   return (ch(x.$1, y.$1), ch(x.$2, y.$2), ch(x.$3, y.$3));
 }
 
-// color-mix(in oklab, x share, y), painted.
-Color _oklabMix(
+// color-mix(in oklch, x share, y) of two (l, c, h) under half a turn apart,
+// painted.
+Color _oklchMix(
   (double, double, double) x,
   (double, double, double) y,
   double share,
 ) {
   double ch(double cx, double cy) => cy + (cx - cy) * share;
-  return _paintOklab(ch(x.$1, y.$1), ch(x.$2, y.$2), ch(x.$3, y.$3));
+  return _paint(ch(x.$1, y.$1), ch(x.$2, y.$2), ch(x.$3, y.$3));
 }
 
 void _expectChannels(Color actual, _Rgb expected, String reason) {
@@ -93,24 +94,40 @@ typedef _Ground = ({
 });
 
 const _Ground _darkGround = (
-  text: (0.900, 0.030, 280.0),
-  well: (0.215, 0.020, 280.0),
-  surface1: (0.300, 0.024, 280.0),
+  text: (0.952, 0.016, 268.0),
+  well: (0.215, 0.030, 268.0),
+  surface1: (0.300, 0.036, 268.0),
 );
 
 const _Ground _lightGround = (
-  text: (0.300, 0.020, 275.0),
-  well: (0.925, 0.008, 275.0),
-  surface1: (0.995, 0.003, 275.0),
+  text: (0.163, 0.026, 268.0),
+  well: (0.925, 0.013, 268.0),
+  surface1: (0.995, 0.004, 268.0),
 );
 
 void main() {
-  for (final (name, brightness, tone, ground, quiet, line) in [
-    ('dark', Brightness.dark, cloudyAccentDark, _darkGround, 0.16, 0.38),
-    ('light', Brightness.light, cloudyAccentLight, _lightGround, 0.12, 0.34),
+  for (final (name, brightness, tone, ground, quiet, line, hues) in [
+    (
+      'dark',
+      Brightness.dark,
+      cloudyAccentDark,
+      _darkGround,
+      0.16,
+      0.38,
+      [240.0, 238.2, 140.0],
+    ),
+    (
+      'light',
+      Brightness.light,
+      cloudyAccentLight,
+      _lightGround,
+      0.12,
+      0.34,
+      [257.0, 255.2, 140.0],
+    ),
   ]) {
     final dark = brightness == Brightness.dark;
-    for (final hue in [240.0, 238.2]) {
+    for (final hue in hues) {
       test('$name hue $hue: every accent mix reads the declared channels', () {
         final p = buildCloudyTheme(
           brightness: brightness,
@@ -169,27 +186,22 @@ void main() {
             'light button label',
           );
         }
-        expect(
-          CloudyMix.glassQuiet(p, p.surface1),
-          _oklabMix(
-            _oklab(tone.accentL, tone.accentC, hue),
-            _oklab(s.$1, s.$2, s.$3),
-            quiet,
-          ),
-          reason: 'glassQuiet',
-        );
+        final mixed = _oklchMix((tone.accentL, tone.accentC, hue), s, quiet);
+        expect(CloudyMix.glassQuiet(p, p.surface1), mixed, reason: 'quiet');
+        expect(p.accentQuiet, mixed, reason: 'accentQuiet');
       });
     }
   }
 
   // The oracle's control: the const sapphire palettes already mix on the
-  // web's declared channels (the web's accent sits at hue 238).
-  for (final (name, p, tone, ground, dark) in [
-    ('dark', cloudyMocha, cloudyAccentDark, _darkGround, true),
-    ('light', cloudyLatte, cloudyAccentLight, _lightGround, false),
+  // web's declared channels (the web's accent sits at hue 238 dark, 255
+  // light).
+  for (final (name, p, tone, ground, dark, hue) in [
+    ('dark', cloudyMocha, cloudyAccentDark, _darkGround, true, 238.0),
+    ('light', cloudyLatte, cloudyAccentLight, _lightGround, false, 255.0),
   ]) {
     test('$name sapphire: the oracle matches the const palette mixes', () {
-      final accent = _declared(tone.accentL, tone.accentC, 238);
+      final accent = _declared(tone.accentL, tone.accentC, hue);
       final t = ground.text;
       final s = ground.surface1;
       _expectChannels(
@@ -202,26 +214,24 @@ void main() {
         _srgbMix(accent, p.glassLineShare, _declared(s.$1, s.$2, s.$3)),
         'glassLine',
       );
-      expect(
-        CloudyMix.glassQuiet(p, p.surface1),
-        _oklabMix(
-          _oklab(tone.accentL, tone.accentC, 238),
-          _oklab(s.$1, s.$2, s.$3),
-          p.glassQuietShare,
-        ),
-        reason: 'glassQuiet',
+      final mixed = _oklchMix(
+        (tone.accentL, tone.accentC, hue),
+        s,
+        p.glassQuietShare,
       );
+      expect(CloudyMix.glassQuiet(p, p.surface1), mixed, reason: 'quiet');
+      expect(p.accentQuiet, mixed, reason: 'accentQuiet');
     });
   }
 
   // Where the dynamic accent's hex equals sapphire's (hues near the web's
-  // 238), a mix keyed by the painted hex snaps onto sapphire's declared
+  // 255), a mix keyed by the painted hex snaps onto sapphire's declared
   // channels; a 0.1 degree step must move no mix by more than 2 levels.
   test('light: no accent mix snaps across the hues near sapphire', () {
     const tone = cloudyAccentLight;
     Color? lastLabel;
     Color? lastRow;
-    for (var tenths = 2370; tenths <= 2390; tenths++) {
+    for (var tenths = 2540; tenths <= 2560; tenths++) {
       final hue = tenths / 10;
       final p = buildCloudyTheme(
         brightness: Brightness.light,

@@ -756,8 +756,8 @@ class _CloudyNavRailState extends State<CloudyNavRail>
                 focused: focused,
                 accent: p.accent,
                 radius: CloudyRadii.r1,
-                // The bg keyline as a ring: the band is translucent or clear,
-                // and a shadow would fill it with bg.
+                // The bg keyline as a ring: an inactive band is clear, and a
+                // shadow would fill it with bg.
                 keyline: p.bg,
                 child: TweenAnimationBuilderPreserved<Color?>(
                   tween: ColorTween(end: colors.band),

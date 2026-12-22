@@ -45,7 +45,7 @@ Widget _app(
 
 /// The panel tint Flutter paints over the untinted glass, in the pane's r2.
 const _glassTint = ShapeDecoration(
-  color: Color(0xC72B2D3A),
+  color: Color(0xC7262D40),
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(20)),
   ),
@@ -123,13 +123,13 @@ void main() {
         expect(decoration.boxShadow, p.elevFloat);
         // `--lit-2`, by hand from tokens.css: dark `inset 0 1px 0 0
         // oklch(1 0 0 / 0.100)`, a top edge; light `inset 0 -1px 0 0
-        // oklch(0.55 0.03 275 / 0.145)` = rgb(108 113 132) at 37/255, a
+        // oklch(0.55 0.03 268 / 0.145)` = rgb(106 113 132) at 37/255, a
         // bottom edge.
         expect(
           decoration.border,
           brightness == Brightness.dark
               ? const Border(top: BorderSide(color: Color(0x1AFFFFFF)))
-              : const Border(bottom: BorderSide(color: Color(0x256C7184))),
+              : const Border(bottom: BorderSide(color: Color(0x256A7184))),
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.android),

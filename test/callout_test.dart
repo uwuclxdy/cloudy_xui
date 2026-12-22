@@ -174,33 +174,34 @@ void main() {
     tester,
   ) async {
     // web: the bare `.callout { background: var(--surface-1) }` and its icon
-    // `--text-3`; Chrome 155's paint of `.callout-<status>`'s
-    // `color-mix(in srgb, var(--<status>) 6%, var(--surface-1))`, dark (a
-    // screenshot pixel).
+    // `--text-3`; a status ground is Chrome's paint of
+    // `color-mix(in srgb, var(--<status>) 6%, var(--surface-1))`, dark.
+    // Warning's red sits on the half level, 49.499997 of 255: Chrome paints
+    // #313643, the palette's six-decimal channels round it to #323643.
     for (final (variant, status, glyph, web) in [
       (
         CloudyCalloutVariant.neutral,
         cloudyMocha.text3,
         CloudyIcons.info,
-        0xFF2B2D3A,
+        0xFF262D40,
       ),
       (
         CloudyCalloutVariant.success,
         cloudyMocha.success,
         CloudyIcons.success,
-        0xFF30373F,
+        0xFF2C3846,
       ),
       (
         CloudyCalloutVariant.warning,
         cloudyMocha.warning,
         CloudyIcons.warning,
-        0xFF36363D,
+        0xFF323643,
       ),
       (
         CloudyCalloutVariant.danger,
         cloudyMocha.danger,
         CloudyIcons.error,
-        0xFF37313F,
+        0xFF333648,
       ),
     ]) {
       await tester.pumpWidget(
@@ -265,29 +266,29 @@ void main() {
 
   test('every text level and the glyph clear their floors on every ground', () {
     // Worst pair over the bare ground and the three tints, and the remove
-    // hover beside `.close:hover`, from Chrome 155's paint of the three
-    // `.callout-<status>` tints and the token hexes tokens_test pins against
-    // Chrome; the ratios computed off those pixels.
-    // The web comments write 5.49 / 5.92 for --text-3 on --surface-1 off the
-    // declared colours, 0.016 / 0.026 over the paint.
+    // hover beside `.close:hover`, from Chrome's paint of the three tints and
+    // the token hexes tokens_test pins against Chrome; the ratios computed off
+    // those pixels. Two reds sit on a half level and land one level off Chrome:
+    // dark warning (see above) and light success, 236.515 of 255, which Chrome
+    // paints 0xEC.
     for (final (p, grounds, title, body, icon, close, hover) in [
       (
         cloudyMocha,
-        const [0xFF2B2D3A, 0xFF30373F, 0xFF36363D, 0xFF37313F],
-        8.848,
-        6.380,
-        4.756,
-        4.809,
-        6.634,
+        const [0xFF262D40, 0xFF2C3846, 0xFF323643, 0xFF333648],
+        10.344,
+        8.277,
+        7.341,
+        7.568,
+        10.815,
       ),
       (
         cloudyLatte,
-        const [0xFFFDFDFF, 0xFFECF5F3, 0xFFF5F4EE, 0xFFF9F0F4],
-        12.245,
-        7.623,
-        5.011,
-        5.360,
-        4.887,
+        const [0xFFFCFDFF, 0xFFEDF3F3, 0xFFF3F2F0, 0xFFF6EEF3],
+        17.026,
+        9.372,
+        8.357,
+        8.809,
+        7.613,
       ),
     ]) {
       for (final v in CloudyCalloutVariant.values) {
@@ -845,8 +846,8 @@ void main() {
           ),
         ),
       );
-      // Chrome 155's paint of `.callout-warning`, dark.
-      expect(Color(deco(tester).color!.toARGB32()), const Color(0xFF36363D));
+      // The warning tint, dark.
+      expect(Color(deco(tester).color!.toARGB32()), const Color(0xFF323643));
       expect(deco(tester).boxShadow, isNull);
     });
 

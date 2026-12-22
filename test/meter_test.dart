@@ -261,17 +261,17 @@ void main() {
         (
           CloudyMeterVariant.normal,
           p.accent,
-          brightness == Brightness.dark ? 0.50 : 0.83,
+          brightness == Brightness.dark ? 0.50 : 0.67,
         ),
         (
           CloudyMeterVariant.warn,
           p.warning,
-          brightness == Brightness.dark ? 0.44 : 0.74,
+          brightness == Brightness.dark ? 0.44 : 0.60,
         ),
         (
           CloudyMeterVariant.over,
           p.danger,
-          brightness == Brightness.dark ? 0.58 : 0.66,
+          brightness == Brightness.dark ? 0.43 : 0.51,
         ),
       ]) {
         await tester.pumpWidget(

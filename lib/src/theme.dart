@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Carries palette tokens Material's ColorScheme cannot express. Read via
 /// CloudyTokens.of(context). Only the palette varies by brightness, so only it
-/// lerps on a theme switch; sizes/radii/motion stay const (see tokens.dart).
+/// lerps on a theme switch; sizes/radii/motion stay const (foundations.dart).
 @immutable
 class CloudyTokens extends ThemeExtension<CloudyTokens> {
   // The ThemeExtension contract is `const X(this.field)`; a primary constructor
@@ -709,7 +709,8 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
 /// on the worst glass plates. `onAccent` stays
 /// the const neutral: it is the on-colour, not the wallpaper hue. Each opaque
 /// tier joins the palette's declared channels at its own oklch, so a mix
-/// reads it as the web's `color-mix()` would, never as painted.
+/// reads it as the web's `color-mix()` would, never as painted. The quiet fill
+/// is the web's own such mix, the new accent into the raised tone.
 CloudyPalette _accentFromHue(
   CloudyPalette base,
   double hue,
@@ -751,14 +752,13 @@ CloudyPalette _accentFromHue(
   final accentHover = tier(hoverL, t.hoverC);
   final accentPress = tier(pressL, t.pressC);
   final accentText = tier(textL, t.textC);
-  return base.copyWith(
+  final hued = base.copyWith(
     accent: accent,
     accentHover: accentHover,
     accentPress: accentPress,
     accentText: accentText,
     glassAccent: tier(glassAccentL, t.glassAccentC),
     glassAccentText: tier(glassTextL, t.glassTextC),
-    accentQuiet: accent.withValues(alpha: dark ? 0.16 : 0.12),
     accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
     accentGlow: BoxShadow(
       color: accent.withValues(alpha: dark ? 0.55 : 0.30),
@@ -766,6 +766,7 @@ CloudyPalette _accentFromHue(
     ),
     declared: declared,
   );
+  return hued.copyWith(accentQuiet: CloudyMix.glassQuiet(hued, base.surface1));
 }
 
 /// Steps [l] away from the theme's surfaces in 0.005 increments until the tier
@@ -823,7 +824,7 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   secondary: p.accent2,
   onSecondary: p.onAccent,
   // A container's label sits on a tint of its own hue, so it takes the web
-  // tag's mix toward the text; the bare hue reads under 4.5:1 there.
+  // tag's mix toward the text.
   secondaryContainer: CloudyMix.tint(p.accent2, 0.14, p.tintGround, p),
   onSecondaryContainer: CloudyMix.tagText(p.accent2, p),
   tertiary: p.accent, // info folds into the accent

@@ -165,8 +165,8 @@ Future<T?> _show<T>({
           dark: Theme.of(context).brightness == Brightness.dark,
           // The light theme's deeper sapphire in both themes, as the native
           // fill button: iOS 27 paints the tint as the preferred action's
-          // fill under Apple's white title, 1.73:1 on the dark theme's
-          // accentText on the iOS 27.0 simulator.
+          // fill under Apple's white title, which reads under 3:1 on the dark
+          // theme's accent and accentText.
           tint: cloudyLatte.accentHover,
         );
       } finally {

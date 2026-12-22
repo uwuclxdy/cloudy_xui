@@ -210,8 +210,8 @@ void main() {
   // The light theme's deeper sapphire in both themes, the literal so a token
   // swap reds.
   for (final (brightness, tint) in [
-    (Brightness.dark, 0xFF0068A3),
-    (Brightness.light, 0xFF0068A3),
+    (Brightness.dark, 0xFF004192),
+    (Brightness.light, 0xFF004192),
   ]) {
     testWidgets("Apple's alert takes the app's ${brightness.name} theme and "
         'the deeper sapphire', (tester) async {

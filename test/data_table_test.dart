@@ -311,11 +311,12 @@ void main() {
     });
   });
 
-  // Chrome's paint of `thead tr` and `tr.row-selected`; light mixes the
-  // out-of-gamut accent (red -39.6 of 255) before the clip.
+  // Chrome's paint of the header ground and the selected row, `color-mix(in
+  // srgb, ...)` of the accent, 14 percent into the well dark, 12 into
+  // surface-1 light, whose accent mixes out of gamut before the clip.
   for (final (brightness, p, webHead, webSelected) in [
-    (Brightness.dark, cloudyMocha, 0xFF171923, 0xFF232F3F),
-    (Brightness.light, cloudyLatte, 0xFFE8E9EF, 0xFFDAEEF7),
+    (Brightness.dark, cloudyMocha, 0xFF131927, 0xFF1F3043),
+    (Brightness.light, cloudyLatte, 0xFFE6E9F3, 0xFFDBEAF8),
   ]) {
     group(brightness.name, () {
       testWidgets('header caps on the well, a soft line under it', (

@@ -1730,8 +1730,8 @@ class _SortButtonState extends State<_SortButton> {
     final p = CloudyTokens.of(context).palette;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final sorted = widget.direction != CloudySortDirection.none;
-    // `.th-sort-icon`: text4 on the dark well (6.06:1), text3 on the light
-    // header row (text4 reads 4.46 there); accentText once sorted.
+    // `.th-sort-icon`: text4 on the dark well, text3 on the light header row;
+    // accentText once sorted.
     final glyph = sorted ? p.accentText : (dark ? p.text4 : p.text3);
     return CloudyPress(
       onPressed: widget.onPressed,

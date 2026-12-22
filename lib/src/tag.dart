@@ -125,8 +125,7 @@ class CloudyTag extends StatelessWidget {
       label: removeLabel!,
       onPressed: onRemove,
       // `.filter-chip .close`: the glyph in the chip's own text colour at
-      // rest; hover turns it `danger` on a `well` fill (the one remove hover,
-      // 6.62:1 dark / 4.89:1 light per components.css).
+      // rest; hover turns it `danger` on a `well` fill, the one remove hover.
       colors: (p, {required hovered}) => hovered
           ? (glyph: p.danger, fill: p.well)
           : (glyph: colors.text, fill: p.well.withValues(alpha: 0)),

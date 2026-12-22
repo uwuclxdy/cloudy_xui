@@ -3,9 +3,8 @@
 //
 // CloudyIconTile pins: the 32px r1 box with a 1px hairline, the level colour
 // mixed OPAQUE into surface1 (16 / 38 percent dark, 12 / 34 light), the 16px
-// glyph in the level colour, and no semantics node. The contrast pins are the
-// web's own readings off the painted pixel (references/icons.md, the
-// `.icon-tile` table), an independent source for the mix.
+// glyph in the level colour, and no semantics node. The contrast pins are WCAG
+// off the pixels Chrome paints, an independent source for the mix.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/icon_tile.dart';
 import 'package:flutter/rendering.dart';
@@ -64,29 +63,29 @@ void main() {
     expect(tester.getCenter(find.byType(CloudyIcon)), tester.getCenter(body));
   });
 
-  // Chrome 155's paint of `--tile` mixed 16 / 38 percent into surface1 dark,
-  // 12 / 34 light (screenshot pixels), per level in enum order: (fill, line).
+  // Chrome's paint of `--tile` mixed 16 / 38 percent into surface1 dark,
+  // 12 / 34 light, per level in enum order: (fill, line).
   for (final (brightness, p, web) in [
     (
       Brightness.dark,
       cloudyMocha,
       const [
-        (0xFF354357, 0xFF42637F),
-        (0xFF493B40, 0xFF734F49),
-        (0xFF384848, 0xFF4A6D5B),
-        (0xFF494543, 0xFF726850),
-        (0xFF4A3946, 0xFF754B58),
+        (0xFF31445C, 0xFF3F6383),
+        (0xFF49454F, 0xFF786564),
+        (0xFF374A50, 0xFF4E7165),
+        (0xFF454648, 0xFF6F6853),
+        (0xFF4A4454, 0xFF7B6270),
       ],
     ),
     (
       Brightness.light,
       cloudyLatte,
       const [
-        (0xFFDAEEF7, 0xFF99D1E7),
-        (0xFFF3E7E2, 0xFFE1BEAD),
-        (0xFFDBEDE7, 0xFF9ED0B9),
-        (0xFFEEEADC, 0xFFD2C79B),
-        (0xFFF5E3E9, 0xFFE7B2C0),
+        (0xFFDBEAF8, 0xFF9DC6EA),
+        (0xFFEEE3DF, 0xFFD3B4A3),
+        (0xFFDDE9E5, 0xFFA3C3B4),
+        (0xFFE9E6E0, 0xFFC7BCA5),
+        (0xFFEFDEE5, 0xFFD7A4B4),
       ],
     ),
   ]) {
@@ -136,13 +135,10 @@ void main() {
   }
 
   test("the glyph's contrast on its fill matches the web's reading", () {
-    // icons.md: glyph on its own fill, read off Chrome's painted pixel
-    // (Chrome 155 reads the same, 2026-10-16). A mix of the painted hexes
-    // instead of the declared channels lands a level off: dark accent 4.70,
-    // dark warning 5.75.
+    // The glyph on its own fill, both read off Chrome's painted pixel.
     const web = {
-      Brightness.dark: [4.75, 4.07, 5.38, 5.81, 4.05],
-      Brightness.light: [3.91, 4.87, 4.58, 4.96, 4.95],
+      Brightness.dark: [4.71, 5.87, 5.96, 5.79, 5.76],
+      Brightness.light: [5.39, 7.47, 7.57, 7.86, 7.36],
     };
     for (final (brightness, p) in [
       (Brightness.dark, cloudyMocha),
@@ -162,13 +158,13 @@ void main() {
   });
 
   test('the dark accent fill lands on the web pixel', () {
-    // icons.md: the accent tile on a card paints #354357 dark.
+    // The accent tile on a card paints #31445C dark.
     final c = cloudyIconTileColors(
       cloudyMocha,
       CloudyIconTileVariant.accent,
       brightness: Brightness.dark,
     );
-    const web = Color(0xFF354357);
+    const web = Color(0xFF31445C);
     expect((c.fill.r - web.r).abs() * 255, lessThanOrEqualTo(1.01));
     expect((c.fill.g - web.g).abs() * 255, lessThanOrEqualTo(1.01));
     expect((c.fill.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));

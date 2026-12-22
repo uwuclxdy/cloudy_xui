@@ -726,19 +726,18 @@ void main() {
         'from the re-floored accent', () {
       // components.css glass block: `--accent: var(--glass-accent)`,
       // `--accent-text` and `--accent-label: var(--glass-accent-text)`, the
-      // quiet and line mixes reading the surface's own --accent. Chrome
-      // 157.0.8103.38 paints `color-mix(in oklab, oklch(0.524 0.140 238)
-      // 12%, oklch(0.995 0.003 275))` #E0EDF7 and `color-mix(in srgb, ...
-      // 34%, ...)` #98CEE5 (the dark bar's #2C3749 re-read as the control).
+      // quiet and line mixes reading the surface's own --accent. Chrome paints
+      // `color-mix(in oklch, var(--glass-accent) 12%, var(--surface-1))`
+      // #E1E9FA and `color-mix(in srgb, ... 34%, ...)` #9DC6EA.
       const l = cloudyLatte;
       final p = cloudyGlassPalette(l, l.surface1);
-      expect(p.accent.toARGB32(), 0xFF0072B0);
-      expect(p.accentText.toARGB32(), 0xFF00558D);
-      expect(CloudyMix.accentLabel(p).toARGB32(), 0xFF00558D);
+      expect(p.accent.toARGB32(), 0xFF0059BF);
+      expect(p.accentText.toARGB32(), 0xFF004495);
+      expect(CloudyMix.accentLabel(p).toARGB32(), 0xFF004495);
       expect(p.text2, l.text2);
       expect(p.chartSeries, l.chartSeries);
-      expect(p.accentQuiet.toARGB32(), 0xFFE0EDF7);
-      expect(p.accentLine.toARGB32(), 0xFF98CEE5);
+      expect(p.accentQuiet.toARGB32(), 0xFFE1E9FA);
+      expect(p.accentLine.toARGB32(), 0xFF9DC6EA);
       // Off glass the label keeps the shared light remix.
       expect(CloudyMix.accentLabel(l), isNot(l.accentText));
     });
@@ -778,22 +777,21 @@ void main() {
             );
           }
           if (brightness == Brightness.light) {
-            // The label the 70/30 remix painted on glass before the re-floor:
-            // the page accent mixed with the text, on the page accent's quiet.
-            final before = CloudyMix.tagText(p.accent, p);
-            final beforeQuiet = CloudyMix.glassQuiet(p, p.surface1);
+            // The label takes the re-floored accent text, on the worst plate
+            // and on its own quiet fill.
             final label = CloudyMix.accentLabel(g);
             final black = Color(
               Color.alphaBlend(p.glassTint, const Color(0xFF000000)).toARGB32(),
             );
+            expect(label, g.accentText, reason: '$why label');
             expect(
               contrast(label, black),
-              greaterThanOrEqualTo(contrast(before, black)),
+              greaterThanOrEqualTo(4.5),
               reason: '$why label on the black panel plate',
             );
             expect(
               contrast(label, g.accentQuiet),
-              greaterThanOrEqualTo(contrast(before, beforeQuiet)),
+              greaterThanOrEqualTo(4.5),
               reason: '$why label on its quiet fill',
             );
           }
@@ -824,8 +822,8 @@ void main() {
         expect(p.accent, m.glassAccent);
         expect(p.accent, m.accent);
         // The bar's ground is the page tone: the mixes from tokens_test.
-        expect(p.accentQuiet.toARGB32(), 0xFF2C3749);
-        expect(p.accentLine.toARGB32(), 0xFF3C5C77);
+        expect(p.accentQuiet.toARGB32(), 0xFF2A374F);
+        expect(p.accentLine.toARGB32(), 0xFF395C7B);
         expect(p.iconDim, 0.9);
         expect(p.tintGround, m.bg);
         expect(p.glassGround, m.bg);
@@ -835,7 +833,7 @@ void main() {
         // text and icon tiers.
         expect(theme.colorScheme.onSurfaceVariant, m.glassDim);
         expect(theme.colorScheme.error, m.glassDanger);
-        expect(theme.colorScheme.primaryContainer.toARGB32(), 0xFF2C3749);
+        expect(theme.colorScheme.primaryContainer.toARGB32(), 0xFF2A374F);
         expect(theme.textTheme.bodySmall!.color, m.glassDim);
         expect(theme.iconTheme.color, m.glassDim);
         expect(theme.inputDecorationTheme.hintStyle!.color, m.glassDim);
@@ -917,13 +915,12 @@ void main() {
 
   group('every converted tint site, on glass', () {
     // Expected mixes: Chrome's paint of `color-mix(in srgb, var(--c) p%,
-    // var(--bg))` dark, success 22% #354944 and accent-2 14% #3C3035 (Chrome
-    // 155 screenshot pixels); glass-danger (red 319 of 255 declared, #FFC5CF
-    // painted) 22% #5F4652, 14% #483945, 30% #76535E (Chrome 156.0.8078.79
-    // canvas readback, success 22% re-read at #354944 as its control). A mix
-    // of the painted hexes lands under on the red. Inside an opaque ground the
-    // tint ground is transparent, so the same tint lays translucent at its
-    // share as alpha (share x 255, rounded): 14% 0x24, 22% 0x38, 80% 0xCC.
+    // var(--bg))` dark: success 22% #354C4B, accent-2 14% #3B3842;
+    // glass-danger (red 319 of 255 declared, #FFC5CF painted) 22% #5C4656, 14%
+    // #443949, 30% #735362. A mix of the painted hexes lands under on the red.
+    // Inside an opaque ground the tint ground is transparent, so the same tint
+    // lays translucent at its share as alpha (share x 255, rounded): 14% 0x24,
+    // 22% 0x38, 80% 0xCC.
     Widget onGlass(Widget child) => MaterialApp(
       theme: buildCloudyTheme(),
       home: Align(
@@ -983,8 +980,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         for (final (variant, expected) in [
-          ('add', inCard ? 0x387CD591 : 0xFF354944),
-          ('remove', inCard ? 0x38FFC5CF : 0xFF5F4652),
+          ('add', inCard ? 0x388FE1A1 : 0xFF354C4B),
+          ('remove', inCard ? 0x38FFC5CF : 0xFF5C4656),
         ]) {
           expect(
             boxColor(
@@ -1030,15 +1027,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         final tone = Theme.of(onTone).colorScheme;
-        expect(tone.errorContainer.toARGB32(), 0xFF483945);
-        expect(tone.secondaryContainer.toARGB32(), 0xFF3C3035);
+        expect(tone.errorContainer.toARGB32(), 0xFF443949);
+        // Chrome paints #3B3842: the red sits on the half level, 59.508 of 255.
+        expect(tone.secondaryContainer.toARGB32(), 0xFF3C3842);
         expect(
           Theme.of(onCard).colorScheme.errorContainer.toARGB32(),
           0x24FFC5CF,
         );
         expect(
           Theme.of(onCard).colorScheme.secondaryContainer.toARGB32(),
-          0x24E88761,
+          0x24FFBF9E,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -1088,7 +1086,7 @@ void main() {
         );
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF76535E,
+          0xFF735362,
         );
         // The static costume's closed ring, on the same palette.
         expect(
@@ -1100,7 +1098,7 @@ void main() {
             invalid: true,
             disabled: false,
           ).halo!.toARGB32(),
-          0xFF76535E,
+          0xFF735362,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -1123,7 +1121,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(copy));
       await tester.pumpAndSettle();
-      expect(boxColor(tester, 'cloudyCodeCopy'), 0xCC363847);
+      expect(boxColor(tester, 'cloudyCodeCopy'), 0xCC31394D);
       await mouse.removePointer();
       await tester.pumpAndSettle();
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
@@ -1192,11 +1190,11 @@ void main() {
   });
 
   group('tints on glass', () {
-    // A bar pane (tint ground: mocha bg #20222E) holding a success tag, and
+    // A bar pane (tint ground: mocha bg #1C2233) holding a success tag, and
     // the same tag inside a card on that pane. On iOS 26+ every button,
     // a pager's pages included, is Apple's own, so no drawn button costume
     // sits on glass; the tag does. By hand, `color-mix(in srgb, c p%,
-    // ground)`: success #7CD591 14% -> #2D3B3C, and inside the card, where
+    // ground)`: success #8FE1A1 14% -> #2C3D43, and inside the card, where
     // the ground resets, translucent at 0x24.
     Widget tinted(Key key) => KeyedSubtree(
       key: key,
@@ -1249,8 +1247,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(CloudyGlassSupport.instance.value, isTrue);
         for (final (where, tag) in [
-          ('onGlass', 0xFF2D3B3C),
-          ('onCard', 0x247CD591),
+          ('onGlass', 0xFF2C3D43),
+          ('onCard', 0x248FE1A1),
         ]) {
           expect(
             (body(tester, where, 'cloudyTagBody').color!).toARGB32(),
@@ -1304,10 +1302,10 @@ void main() {
         );
         // The ring lands outside the field, on what surrounds it, so it mixes
         // onto the glass ground the card does not reset: glass-danger 30% on
-        // mocha bg, which Chrome 156 paints #76535E.
+        // mocha bg, which Chrome paints #735362.
         expect(
           (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF76535E,
+          0xFF735362,
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),

@@ -3,10 +3,8 @@
 //
 // Contrast pins: every tag's text on its own fill, the fill composited over
 // the page and over a card, both brightnesses. Expected ratios are the WCAG
-// ratio of the colours Chrome paints for the web kit's reference sheet
-// (measured 2026-10-08), so the package pair has to land where the web pair
-// does, and every one clears 4.5:1. The light accent tag is the web's 70/30
-// remix (4.95 on the page).
+// ratio of the colours Chrome paints for the web kit's recipes, so the package
+// pair has to land where the web pair does, and every one clears 4.5:1.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,20 +19,20 @@ double contrast(Color a, Color b) {
 
 /// (page, card) ratios of the web's painted pairs.
 const _webDark = <CloudyTagVariant, (double, double)>{
-  CloudyTagVariant.standard: (4.65, 4.65),
-  CloudyTagVariant.accent: (6.61, 5.74),
-  CloudyTagVariant.success: (6.91, 5.93),
-  CloudyTagVariant.warning: (7.27, 6.24),
-  CloudyTagVariant.danger: (5.43, 4.69),
-  CloudyTagVariant.info: (6.24, 5.36),
+  CloudyTagVariant.standard: (7.31, 7.31),
+  CloudyTagVariant.accent: (6.55, 6.55),
+  CloudyTagVariant.success: (7.69, 6.65),
+  CloudyTagVariant.warning: (7.49, 6.48),
+  CloudyTagVariant.danger: (7.63, 6.60),
+  CloudyTagVariant.info: (6.40, 5.54),
 };
 const _webLight = <CloudyTagVariant, (double, double)>{
-  CloudyTagVariant.standard: (4.94, 4.94),
-  CloudyTagVariant.accent: (4.95, 5.48),
-  CloudyTagVariant.success: (5.43, 6.02),
-  CloudyTagVariant.warning: (5.66, 6.29),
-  CloudyTagVariant.danger: (5.81, 6.46),
-  CloudyTagVariant.info: (4.80, 5.32),
+  CloudyTagVariant.standard: (8.27, 8.27),
+  CloudyTagVariant.accent: (7.97, 7.97),
+  CloudyTagVariant.success: (8.63, 9.61),
+  CloudyTagVariant.warning: (8.83, 9.83),
+  CloudyTagVariant.danger: (8.71, 9.72),
+  CloudyTagVariant.info: (6.89, 7.66),
 };
 
 Future<(Color, Color)> _pair(
