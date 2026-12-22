@@ -1,13 +1,13 @@
 {
   "repository": "uwuclxdy/cloudy_xui",
   "ref": "refs/heads/mommy",
-  "commit": "efbe40e347bcf38d845db8d09c923a12b5db9402",
+  "commit": "39c0d82e2fbc999aa5fefa18dad40cc11d74f388",
   "base_ref": "refs/heads/mommy",
   "coverage": {
     "type": "loc",
     "format": "LCOV",
     "total": 16935,
-    "covered": 16278,
+    "covered": 16279,
     "files": [
       {
         "type": "loc",
@@ -265,8 +265,8 @@
             "type": "loc",
             "start_line": 127,
             "end_line": 127,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -16728,8 +16728,8 @@
             "type": "loc",
             "start_line": 326,
             "end_line": 326,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -26477,8 +26477,8 @@
             "type": "loc",
             "start_line": 69,
             "end_line": 69,
-            "count": 2,
-            "count_u64": 2
+            "count": 3,
+            "count_u64": 3
           },
           {
             "type": "loc",
@@ -35792,8 +35792,8 @@
             "type": "loc",
             "start_line": 755,
             "end_line": 755,
-            "count": 8,
-            "count_u64": 8
+            "count": 9,
+            "count_u64": 9
           },
           {
             "type": "loc",
@@ -35904,15 +35904,15 @@
             "type": "loc",
             "start_line": 817,
             "end_line": 817,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 827,
             "end_line": 827,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
@@ -40731,15 +40731,15 @@
             "type": "loc",
             "start_line": 149,
             "end_line": 149,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 156,
             "end_line": 156,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -40759,8 +40759,8 @@
             "type": "loc",
             "start_line": 169,
             "end_line": 169,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -40990,8 +40990,8 @@
             "type": "loc",
             "start_line": 229,
             "end_line": 229,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           }
         ]
       },
@@ -48014,7 +48014,7 @@
         "file": "lib/src/menu.dart",
         "normalized_path": "lib/src/menu.dart",
         "total": 580,
-        "covered": 574,
+        "covered": 575,
         "blocks": [
           {
             "type": "loc",
@@ -48104,8 +48104,8 @@
             "type": "loc",
             "start_line": 274,
             "end_line": 274,
-            "count": 0,
-            "count_u64": 0
+            "count": 1,
+            "count_u64": 1
           },
           {
             "type": "loc",
@@ -62435,8 +62435,8 @@
             "type": "loc",
             "start_line": 395,
             "end_line": 395,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -76572,8 +76572,8 @@
             "type": "loc",
             "start_line": 1224,
             "end_line": 1224,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -84467,8 +84467,8 @@
             "type": "loc",
             "start_line": 12,
             "end_line": 12,
-            "count": 3,
-            "count_u64": 3
+            "count": 4,
+            "count_u64": 4
           },
           {
             "type": "loc",
@@ -87597,8 +87597,8 @@
             "type": "loc",
             "start_line": 41,
             "end_line": 41,
-            "count": 14,
-            "count_u64": 14
+            "count": 15,
+            "count_u64": 15
           },
           {
             "type": "loc",
@@ -99135,8 +99135,8 @@
             "type": "loc",
             "start_line": 23,
             "end_line": 23,
-            "count": 6,
-            "count_u64": 6
+            "count": 7,
+            "count_u64": 7
           },
           {
             "type": "loc",
@@ -99247,8 +99247,8 @@
             "type": "loc",
             "start_line": 58,
             "end_line": 58,
-            "count": 56,
-            "count_u64": 56
+            "count": 57,
+            "count_u64": 57
           },
           {
             "type": "loc",
@@ -101116,8 +101116,8 @@
             "type": "loc",
             "start_line": 1196,
             "end_line": 1196,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -101368,22 +101368,22 @@
             "type": "loc",
             "start_line": 1288,
             "end_line": 1288,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 1353,
             "end_line": 1353,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 1511,
             "end_line": 1511,
-            "count": 1,
-            "count_u64": 1
+            "count": 2,
+            "count_u64": 2
           }
         ]
       },
@@ -122392,6 +122392,6 @@
       }
     ]
   },
-  "test_execution_time": 597000000000,
-  "timestamp": "2026-12-22T15:22:12.974598921Z"
+  "test_execution_time": 800000000000,
+  "timestamp": "2026-12-22T18:01:09.511273904Z"
 }
