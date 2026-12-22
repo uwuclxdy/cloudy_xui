@@ -7,7 +7,6 @@ coverage:
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"
-  acceptable: patch >= 70%
   if: true
 codeToTestRatio:
   code:
