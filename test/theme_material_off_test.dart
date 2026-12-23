@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // buildCloudyTheme turns Material's own feedback off: an InkWell or an
 // InkResponse paints no splash, no pressed highlight, no hover and no focus
 // fill (the web's controls carry their own states and a focus ring, never an

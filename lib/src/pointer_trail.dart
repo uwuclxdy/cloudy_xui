@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPointerTrail: the web ambient layer's comet tail and light halo
 // (cursor.md items 9 and 10, cursor-v1.css `#cursor-comet` / `#cursor-halo`,
 // cursor-v1.js `cometFrame`), drawn over the app behind the OS arrow. No drawn

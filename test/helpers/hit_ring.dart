@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The touch ring probes: a control keeps its box, and under the root hit area
 // router a tap anywhere in the rect a touch floor grows that box to, centred
 // on it, lands on it: 48x48 on Android, 44x44 on iOS. Each floor is its

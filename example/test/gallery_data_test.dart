@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's data page: the Services toolbar packed to the start, the Build
 // minutes ring after its text, and a table that drops its selection and its
 // pages while it has no rows to act on.

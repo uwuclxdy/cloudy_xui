@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyEmptyState pins: the 32px text4 sprite glyph, the 16px 500 text
 // title, the 14px text3 lede, the 48/24 padding and the action spacing.
 import 'package:cloudy_xui/cloudy_xui.dart';

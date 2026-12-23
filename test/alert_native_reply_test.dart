@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert: a null reply from Apple's alert resolves null with no
 // error; a probe reset while the call waits still decides on the live answer;
 // an empty action list or a second cancel fails in every build mode, as

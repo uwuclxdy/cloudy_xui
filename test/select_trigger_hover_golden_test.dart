@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The CloudySelect trigger's hover state (fine pointer). A mouse is
 // single-pointer, so each golden holds one hovered trigger; the corner
 // (brightness x text scale) is part of the file name.

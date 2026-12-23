@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Apple's menu while the app's rows change under it: native replies the
 // pick as `{index, version}`, the version the rows had when the user tapped
 // (0 at the present, one more per `updateMenu`); a pick from any version but

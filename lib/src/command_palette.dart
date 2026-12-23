@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCommandPalette: the command palette (components.css "---- Command
 // palette ----", overlays.md §Command palette, ui.js `initPalette`). A flat
 // --backdrop scrim with a CloudyPopover at its top centre, 10% of the window

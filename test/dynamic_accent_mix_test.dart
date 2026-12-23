@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';

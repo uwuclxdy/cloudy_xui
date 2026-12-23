@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's overlays page: every surface that opens on demand, each
 // from the action that would open it in an app. A discard modal and a
 // delete alert, a share sheet, toasts in three tones, a view menu with

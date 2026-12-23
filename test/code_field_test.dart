@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeField input pins: typing through the app's normalize, pastes in
 // every written form, the keys and taps that move the current cell, the
 // callbacks, the soft keyboard's configuration, busy, the IME, autofill, a

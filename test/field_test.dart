@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyField behaviour and colour pins: the label is sentence case 12px 500
 // at 1.2 in text3, the hint 12px text4, the error 12px danger with a 14px
 // danger glyph, and an error replaces the hint.

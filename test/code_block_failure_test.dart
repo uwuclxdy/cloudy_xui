@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeBlock's failed copy: onCopy takes a void or Future write; a
 // throw or a failed future shows the web's `.code-copy.is-failed` for the
 // code block's 1200ms beat (the error glyph in danger on the failed fill,

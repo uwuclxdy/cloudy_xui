@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Records the haptics a test plays: Flutter's HapticFeedback calls go out on
 // SystemChannels.platform as `HapticFeedback.vibrate` carrying the kind's
 // name (services/haptic_feedback.dart).

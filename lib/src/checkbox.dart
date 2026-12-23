@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCheckbox: the checkbox/radio family (components.css
 // "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
 // 16px box and a label.

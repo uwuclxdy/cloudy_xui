@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert: an alert taller than its cap scrolls, so Cancel stays
 // reachable on a landscape phone at a large text size; right-to-left mirrors
 // the row and keeps the stack's cancel last.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The M3 Expressive spatial springs Android's moves ride: on Android a
 // position, size or scale change entering or changing state follows the
 // spring its web duration token maps to (tint and near fast, far and slide

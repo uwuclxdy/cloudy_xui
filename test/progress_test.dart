@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProgress pins: the 3px surface2 pill track, the accent fill at the
 // value fraction, and the label + value semantics.
 import 'package:cloudy_xui/cloudy_xui.dart';

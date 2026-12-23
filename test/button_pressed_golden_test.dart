@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The pressed state (a touch squash, no hover): every variant and size, both
 // brightnesses, both text scales, on a fine pointer (macOS so the ladder
 // shows), held past the spring settle so the golden pins the settled token

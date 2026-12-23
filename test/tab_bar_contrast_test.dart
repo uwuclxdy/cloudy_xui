@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The tab bar's text on its grounds, both brightnesses, on the panel material
 // it wears (`--surface-1`). A resting item reads `text-3` (`.tab-box`), a
 // hovered one `text-2` on surface-2, the selected one the accent label on the

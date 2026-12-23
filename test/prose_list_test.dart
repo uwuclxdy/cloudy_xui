@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProseList pins: markers in text4 hanging in the 20 indent on the
 // item's first baseline (the web's `li::marker`, outside), the web's marker
 // ladder by depth in both directions, the 8 item gap (a nested list first in

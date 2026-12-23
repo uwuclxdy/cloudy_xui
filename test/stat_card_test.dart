@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyStatCard pins: the tile surface (surface1 + drawn line + r2 + s5), the
 // label/value/delta treatments, the delta tone colours, and the sparkline
 // painter's line + area tint + end dot. Expected values come from the const

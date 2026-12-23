@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The glass panes off glass (Android here, and everywhere native glass is
 // off): a bar pane on its tonal surface with the web's bottom hairline, a
 // panel pane on its r2 corners with none, the text inside reading the

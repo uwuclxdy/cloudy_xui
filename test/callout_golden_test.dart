@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The callout family: all four variants bare; the four with an action and the
 // dismiss on a 480px column; the 358px column (a 390 viewport's page) where
 // the action drops to its own row; the bleed form on a desktop viewport (32px

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A screen reader reads each family's row first to last under right-to-left
 // text, as Tab and the eye do and as Chrome reads a `dir="rtl"` row in DOM
 // order: in an rtl subtree of an ltr app and in a whole rtl app alike. Each

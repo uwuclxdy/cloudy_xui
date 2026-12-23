@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Every app in the example holds exactly one hit area router, so its Android
 // controls take a tap in their 48dp ring: each app widget is pumped, and a
 // source count keeps a new app widget (a Material, Cupertino or plain

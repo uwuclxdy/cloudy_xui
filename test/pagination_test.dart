@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPagination pins, against the installed web kit (components.css
 // "---- Pagination ----", components.md §Table patterns, ui.js
 // `initTables`): the count line (`1-5 of 12 services`, 400 12px/1.4,

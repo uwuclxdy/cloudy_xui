@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySelect: the select (components.css "---- Select (custom dropdown)
 // ----", ui.js `initSelect`), one whole control taking typed options. On iOS
 // 26+ (Liquid Glass, Reduce Transparency or not) it is Apple's pop-up menu

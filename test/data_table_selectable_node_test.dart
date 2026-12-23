@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A non-selectable row's select cell node is no keyboard stop, as the web's
 // disabled row box is out of the tab order.
 import 'package:cloudy_xui/cloudy_xui.dart';

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The tooltip family: a short tip above its trigger, and a long one wrapping at
 // the 240px cap, flipped below a trigger at the top of its viewport. One tip is
 // open at a time (keyboard focus holds it), so one golden per corner; each

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Every way in to a non-selectable row and an unavailable select-all: Shift+Tab
 // skips the row, the Android hit ring around its box and around a dead
 // select-all takes no tap, the pointer shows no click hand over either, a dead

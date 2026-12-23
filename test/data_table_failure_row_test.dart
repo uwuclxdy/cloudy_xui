@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A failed CloudyDataTable reads as one card: the failure seats as a body row
 // under the header, the way the web's `tr.table-empty td` (padding 0) hosts a
 // `.callout-danger`, inside the wrap's one rounded outline. A callout seated

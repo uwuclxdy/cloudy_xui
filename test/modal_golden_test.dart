@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyModal off glass (Android here), open as its own route over a page:
 // the flat scrim, the panel centred in the 16px gutter at a phone width, the
 // head under its hairline, the body, the actions end-aligned over theirs.

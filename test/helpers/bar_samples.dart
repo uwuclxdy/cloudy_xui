@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The bar tests' shared frame: a phone-sized window with fixed OS insets, the
 // cloudy theme, and a body that records the MediaQuery it was handed.
 import 'package:cloudy_xui/cloudy_xui.dart';

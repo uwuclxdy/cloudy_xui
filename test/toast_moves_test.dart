@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack moves every toast it shifts over time, never in one frame
 // (no visible hard cut): an older toast making room for a newer one, and the
 // toasts closing the gap a dismissed toast leaves. Each move only goes one

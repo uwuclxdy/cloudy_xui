@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The perf drive host half: run once per arm/run, write the app's reported
 // data (the frame-timing summary plus the glass, bar and window keys the test
 // adds) to the path PERF_OUT names.

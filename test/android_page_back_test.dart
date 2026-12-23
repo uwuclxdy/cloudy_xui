@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // On Android a page's predictive back drag scrubs the same transition the
 // back button plays (material_ui's `FadeForwardsPageTransitionsBuilder`: the
 // top page slides out and fades, the page under it slides back in), instead

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The button-family golden samples: one deterministic CloudyButton per
 // appearance/size/state, plus the pointer interactions that pin hover and
 // press. Internal-only (tests import src/button.dart for the appearance enum).

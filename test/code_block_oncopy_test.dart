@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeBlock's onCopy: one field for a void or Future write, whose
 // returned future the block awaits. Taking the call's outcome as a value
 // compiles only with FutureOr<void> Function()?: a VoidCallback's call is a

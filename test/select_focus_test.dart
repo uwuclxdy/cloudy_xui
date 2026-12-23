@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySelect: a pointer open or pick focuses the select as the web's click
 // does; the panel keeps the side it opened on; the picked value reaches
 // a screen reader beside the field label on both paths; Apple's button keeps

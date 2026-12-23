@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Where CloudySegmented's one Tab stop sits as the app changes the control,
 // on the drawn path and on Apple's: it follows an app-driven selection and a
 // new segment list, and a pick the app leaves untaken keeps focus where the

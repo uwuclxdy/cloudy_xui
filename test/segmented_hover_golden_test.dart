@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hover state (a fine pointer over an unselected segment, so the surface2
 // fill and text2 label show against the selected pill). One hovered segment
 // per golden; the corner (brightness x text scale) is part of the file name.

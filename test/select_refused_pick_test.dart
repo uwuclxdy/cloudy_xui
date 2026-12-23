@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySelect: a pick Dart refuses sends Apple's button back to the app's
 // value; the native select keeps its one platform view while the window crosses
 // the 768 rule; a failed primary action is reported once, naming it.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Hex pins for every generated token colour.
 //
 // Independent source: a headless Chrome canvas readback — fillStyle set to the

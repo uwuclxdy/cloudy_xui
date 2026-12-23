@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A gallery page under test: the app-level theme switch, the app theme, the
 // toast stack, a fixed view and, where a check needs one, a reading
 // direction, with the page as home.

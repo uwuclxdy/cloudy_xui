@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A labelled CloudySpinner shown as an announcement owner's region arrives (a
 // data table's failure, a page notice) keeps its label but drops its live
 // region, drawn and native alike, so that arrival is one post; one shown

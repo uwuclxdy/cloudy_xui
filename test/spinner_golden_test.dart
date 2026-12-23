@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The two web rings, both brightnesses, both text scales, on the page and card
 // grounds. The ring loops forever, so the harness rests it (the web's
 // reduced-motion frame, which is also the spin's unturned frame).

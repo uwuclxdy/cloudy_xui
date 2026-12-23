@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The scroll-edge fade's platform length (32 on Android and iOS, 24 on every
 // other platform), its full-strength centre in a box shorter than both
 // windows, its dartdoc, and the package scrollers' silence about scrollbars

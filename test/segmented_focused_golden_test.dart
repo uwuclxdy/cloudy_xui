@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focused state (keyboard focus on the selected segment): the 2px accent
 // outline at a 3px offset. One focused segment per golden.
 //

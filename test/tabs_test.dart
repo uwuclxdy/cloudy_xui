@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTabs behaviour pins: semantics, the box ladder (fine, coarse, text
 // scale), the row's own hairline, the ink's rest place, its transform-only
 // slide on one curve, reduced motion, keyboard activation, the hover tint, the

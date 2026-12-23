@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCallout.shown and the one leave clock: a strip arrives on its first
 // frame (it grows from 0 and fades in: the web's ease-out over --dur-near,
 // Android's fast spring for the growth); shown: false plays `callout-out`

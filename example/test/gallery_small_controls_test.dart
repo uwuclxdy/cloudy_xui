@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The Data page on a phone (a touch platform): the Services toolbar's chips
 // and segmented control, the breadcrumb row and the chart card's legend draw
 // at their desktop size, with no band around them; the legend sits the web's

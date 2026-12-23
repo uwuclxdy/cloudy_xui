@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyAnnot: the annotation (components.css "---- Annotation ----"), the
 // editorial accent's one job. It marks the single thing on a screen that
 // needs saying (a threshold, a rollout, a cutover), once per screen; accent-2

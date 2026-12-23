@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyIcon pins: the web's size ladder (references/icons.md "`.icon` and
 // the size ladder"), the drawing contract's stroke scaling with the box
 // ("1.31px at 14, 1.5px at 16, 1.88px at 20", round caps and joins), the

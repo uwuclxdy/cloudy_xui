@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The filter bar: the search field and three chips on one line (the search
 // grown to its 320 cap), the bar at 330 where a chip wraps to the next line
 // and the search grows into what its line has left, an empty bar, and the

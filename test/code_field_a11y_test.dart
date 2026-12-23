@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeField for a screen reader and a finger: one text-field node named
 // by `semanticLabel` with the code as its value and no node per cell, the
 // error announced once and as its own live region (busy hiding it announces

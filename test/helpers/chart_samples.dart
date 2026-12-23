@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Shared chart fixtures: the reference sheet's seven-day line chart and a
 // six-week bar chart, so the golden files and the behaviour tests draw the
 // same data.

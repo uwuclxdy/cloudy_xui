@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyImagePlaceholder: the `.img-placeholder` (components.css "---- Image
 // placeholder ----"), space a real asset has not filled. A striped well with a
 // monospace label naming what belongs there, never an illustration standing

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The drawer's edge strip on Android. A CloudyScaffold with a drawer claims a
 // strip of the drawer's screen edge from the system back gesture, through
 // the plugin's `setGestureExclusion` (android/), so a swipe starting there

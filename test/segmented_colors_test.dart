@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins and contrast for the segmented control's three label states.
 // The expected colours are written from the palette field and the web rule,
 // never by calling the code under test; the contrast grounds are hand-derived

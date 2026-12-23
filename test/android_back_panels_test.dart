@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Android back with a drawn panel open closes the panel first, as Android's
 // own menus and dropdowns do; the page under it stays. The panels mount
 // through an `OverlayPortal`, no route, so without a hook the navigator pops

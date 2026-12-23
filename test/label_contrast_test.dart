@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: each label tone is text, so it clears 4.5:1 on every ground
 // an eyebrow sits on (the page and the card), in both themes.
 import 'package:cloudy_xui/cloudy_xui.dart';

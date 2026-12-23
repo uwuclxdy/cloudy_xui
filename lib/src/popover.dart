@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPopover: the floating-panel surface (components.css `.popover`,
 // overlays.md §Popover / menu). As the web's, it has no position and no open
 // state, and it owns its motion: popover-in on every mount, popover-out when

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native button's estimate before its own report reads every
 // part of the metrics native measures: the title font (which carries the
 // user's text size), each shape at each of Apple's sizes, and the metrics

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The launch probe's two legs: before main it goes to the engine itself and
 // its answer waits for the binding to wire native's flag and metrics; with a
 // binding it wires at the answer, so a glass host pushed later builds on the

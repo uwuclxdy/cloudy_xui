@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the trigger's value clears 4.5:1 on the shut well and the
 // open surface1, the caret is a 3:1 graphic, and the disabled value rides the
 // 3:1 floor for a control that cannot act.

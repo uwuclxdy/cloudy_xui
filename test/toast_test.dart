@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToast pins, from the web: `.toast` / `.toast-icon` / `.toast-body` /
 // `.toast-title` / `.toast-msg` and the toast's `.close` in components.css,
 // `.toast-stack` beside them, `showToast` / `removeToast` in ui.js, and

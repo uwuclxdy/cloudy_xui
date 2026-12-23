@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyBreadcrumb behaviour pins: the trail as a navigation landmark named
 // `Breadcrumb` (an app's own name, never empty) with each crumb its own node
 // in traversal order, link semantics with the separators out of

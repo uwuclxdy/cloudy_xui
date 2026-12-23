@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The controls' screen: six CloudySelects (one taking each pick, one refusing
 // every pick, one invalid, one disabled and invalid, two in setting rows),
 // CloudyButton in every tier, state, size and form, a pager, a settings card

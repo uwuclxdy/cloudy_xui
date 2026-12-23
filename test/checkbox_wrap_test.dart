@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A long CloudyCheckbox label wraps inside its column, as the web's
 // `.checkbox-label` does (components.css: `display: flex; align-items: center;
 // gap: var(--space-2)`, the box `flex-shrink: 0`, the text an anonymous flex

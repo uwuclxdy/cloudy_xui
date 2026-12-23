@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The floating-panel costume and the scrim the overlay families share, and the
 // lit-edge decoration the opaque raised surfaces share. Internal: the
 // families export their own widgets built on these.

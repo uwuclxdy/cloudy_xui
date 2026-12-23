@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The golden harness every component family reuses: one widget wrapped in the
 // cloudy theme for both brightnesses, at the two text scales, painted on its
 // own page and card grounds (a translucent fill must composite over the theme

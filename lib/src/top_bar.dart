@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTopBar: the top bar (the bar takes data, and on iOS 26+ it is
 // Apple's own UIKit bar). Its height off iOS follows the window as the web's
 // bars do: `.mobile-topbar` at 768px and under (`--topbar-h` 52, 16px padding),

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Android back with a drawn panel open (the menu, the select's panel, the
 // command palette) closes the panel and leaves its page. The panels mount
 // through an OverlayPortal, no route of their own, so an open panel holds a

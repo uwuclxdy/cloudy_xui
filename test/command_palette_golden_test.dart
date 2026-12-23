@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCommandPalette off glass (Android here): the flat scrim, the panel
 // 10% down at its top centre, the search head with the Esc keycap, two groups
 // under tracked labels with the first row active and keycap hints on

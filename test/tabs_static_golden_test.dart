@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The rest state (the first tab selected, the ink resting under it, the second
 // tab's count chip at rest) and the selected chip: both brightnesses, both
 // text scales, on the page and card grounds, plus one coarse row (iOS) at the

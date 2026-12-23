@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins for every trigger state x brightness: fill, edge, seam, halo,
 // value, caret and radius. Written from the palette field and the css alpha
 // (the invalid halo is `color-mix(in srgb, danger 30%, transparent)` =

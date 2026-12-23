@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyImagePlaceholder pins: the ratio (16 / 9 by default, any ratio
 // given), the r2 well crossed by the shared stripes (text-4 at 18 percent),
 // and the centred label chip (mono 11px weight 400 on a 1.0 line in text-3,

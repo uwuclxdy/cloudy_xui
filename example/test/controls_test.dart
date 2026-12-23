@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The controls' screen off glass (the test platform): the buttons, the pager,
 // and the setting rows' switches and slider each take the user's press or
 // change and show it as the receipt.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The data table: the full pattern (select column, a sorted numeric column,
 // a sortable name column at rest, a selected row, status tags, numeric cells),
 // the plain table, the empty state seated under the header, a 300px wrap that

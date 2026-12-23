@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCopyChip: the copy chip (components.css `.copy-chip`,
 // `.copy-chip-fill > .copy-chip-value` and `.copy-chip-btn`). A mono value on
 // the well, 1px line-soft border, --r-1, the --space-2 start padding and gap,

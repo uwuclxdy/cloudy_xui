@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyChart behaviour pins. Expected values come from the web kit, not the
 // widget: charts.md's tick rule (one x label per 64px of plot, clamped 3..7,
 // stepped down to divide the samples; one y gridline per 48px, 3 or 5),

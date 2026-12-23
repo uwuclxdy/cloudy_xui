@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySegmented's keyboard model where it meets other controls: under a
 // CloudyMenu anchor the menu keeps the keys its anchor takes (ArrowDown and
 // ArrowUp always, Home and End while open); a pick by pointer moves focus to

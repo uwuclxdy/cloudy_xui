@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the placeholder label is text on its own chip, so text-3
 // clears 4.5:1 on surface-1 whatever ground the placeholder sits on; and the
 // stripe, composited on the well, steps further from the well than the well

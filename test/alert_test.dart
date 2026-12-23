@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert: resolves to the picked action's typed value. On iOS with
 // Liquid Glass it presents Apple's UIAlertController through the plugin's
 // `cloudy_xui` channel (`presentAlert`, the reply the picked action's index);

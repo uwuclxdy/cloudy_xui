@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyClose: the one remove control (components.css "The one remove
 // control"): a bare square carrying the `i-x` glyph, the callout's and the
 // toast's dismiss and the filter chip's × alike. Internal: each host passes

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The top bar's text on its grounds, both brightnesses. The slab: the title
 // (`text`) and an icon control's glyph (`text-3`) on surface-1. The title on
 // the fade under Apple's bar, composited over white and over black (the web's

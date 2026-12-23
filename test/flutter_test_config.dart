@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // One alchemist config for every golden family. CI goldens (Ahem text, no
 // shadows) always run and are committed; platform goldens (real glyphs) run
 // only when CLOUDY_XUI_PLATFORM_GOLDENS=1, and only on Linux, so CI never

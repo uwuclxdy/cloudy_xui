@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Apple's menu closing while the app keeps it open. Native replies as the
 // close starts; an app that answers a clean close by opening again in that
 // frame (or by keeping `open` true and rebuilding, which reads the same)

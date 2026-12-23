@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The tag family: every variant (the status ones with their dot), the chip
 // form beside it, and the coarse chip (the desktop chip, whole) on iOS;
 // then the chip's remove hovered (held past the tint clock) and keyboard

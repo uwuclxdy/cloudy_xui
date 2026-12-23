@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProse pins: each heading level's size, weight, tracking and line
 // height at the reader's text scale; the one gap between two blocks, chosen by
 // the block below and measured between laid-out boxes; the code block and the

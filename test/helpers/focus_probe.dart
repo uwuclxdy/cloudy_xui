@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focus keyline probe: a control painted on a known ground inside a
 // repaint boundary, read back pixel by pixel. The web's
 // `box-shadow: 0 0 0 1px var(--bg)` paints only outside the box, so a focused

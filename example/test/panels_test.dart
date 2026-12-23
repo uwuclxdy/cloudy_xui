@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The panels' screen off glass (the test platform): the menu, the popover
 // and the command palette open over the plate and report what they ran.
 import 'package:cloudy_xui_example/panels.dart';

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySettingRow + CloudySettingsCard: the setting row family
 // (components.css "---- Setting rows ----"). A row is a label over a
 // description with a control beside them; a row whose control is a switch is

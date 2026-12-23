@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The drawn alert's layout: actions that do not fit one row stack at the
 // alert's full width; cancel sits leftmost in a row and last in a stack
 // whatever order the app passes; no message drops the body; any role may be the

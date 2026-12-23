@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins and contrast for the breadcrumb. The expected colours are
 // written from the palette field and the web rule (components.css "----
 // Breadcrumb ----": `.breadcrumb-item` text-3, `:hover` text, `.current` text

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: every text tier and accentText on every surface it sits on,
 // both brightnesses, the glass re-floor on its composited worst cases, plus
 // the dynamic-colour accent tiers over a fixed set of seed hues.

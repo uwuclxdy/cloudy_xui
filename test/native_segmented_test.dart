@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native segmented control's Flutter side: on iOS with Liquid
 // Glass, CloudySegmented is Apple's UISegmentedControl in a
 // `cloudy_xui/control` platform view, fed as data; everywhere else it stays the

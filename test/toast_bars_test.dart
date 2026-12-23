@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack clears the page's tab bar: while a CloudyScaffold with a
 // tab bar is the current route's page, toasts sit 24 above the bar's reach
 // (the bottom padding the scaffold hands its body); with no tab bar, or with

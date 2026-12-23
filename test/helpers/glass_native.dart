@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The fake native side of the glass plugin, shared by every test that mounts
 // a glass host or a native bar: the support probe, the Reduce Transparency
 // stream, the platform-view creation, each glass view's pane channel and each

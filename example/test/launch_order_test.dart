@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The launch config picks one screen: the first it names in the order alert,
 // overlays, controls, panels, bars, glass check, and the gallery when it
 // names none.

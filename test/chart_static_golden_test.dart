@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The chart family at rest, after its entrance: the titled line chart with a
 // toggling legend at 560px, the bar chart with a static key at 360px (under
 // the 480px container rule, so every second band label drops), and the empty,

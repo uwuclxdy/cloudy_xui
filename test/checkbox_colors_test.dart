@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins for the checkbox/radio: box fill and border for unchecked vs
 // checked/indeterminate, the onAccent mark, and the quiet disabled costume
 // (accentQuiet fill and border, text4 mark), both brightnesses. The expected

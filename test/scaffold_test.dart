@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyScaffold pins: the body fills the screen behind the bars and reads
 // their heights through MediaQuery.padding, the OS insets staying in
 // viewPadding, and the scaffold never pads the body itself. Every expected

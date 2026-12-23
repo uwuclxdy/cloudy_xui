@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The input hover state (fine pointer, macOS so the ladder shows). A mouse is
 // single-pointer, so each golden holds one hovered input; the corner
 // (brightness x text scale) is part of the file name.

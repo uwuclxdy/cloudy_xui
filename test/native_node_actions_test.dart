@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A screen reader's action on an iOS 26+ native control's own Flutter node
 // runs as a touch on the control does: a throw in the app's callback is
 // reported naming the control, as a native event's is; the picked segment's

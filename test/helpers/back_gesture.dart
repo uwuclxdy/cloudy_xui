@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The OS back gesture through Flutter's own channel, from the left edge or,
 // with [button], as Android's back button reports it.
 import 'package:flutter/services.dart';

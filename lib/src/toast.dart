@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToast: the transient notification (components.css "---- Toast ----",
 // overlays.md §Toasts, ui.js `showToast` / `removeToast`). Opaque surface1
 // plus the float shadow and its --lit-2 edge, r2, 16px padding, a 12px gap:

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyField: the field family (components.css "---- Inputs ----" `.field`,
 // `.field-label`, `.field-hint`, `.field-error`). One widget that stacks a
 // sentence-case label over a control, then a hint or an error, on the web's

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The slider at rest, at half value, in a fixed 200px box with its readout
 // beside a shorter track: both brightnesses, both text scales, on the page and
 // card grounds. One golden family; sliders are covered by widget tests for

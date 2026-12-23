@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPopover off glass (Android here, and everywhere native glass is off):
 // surface1 on r2 with the float coats and the lit-2 edge (a top edge dark, a
 // bottom edge light), menu-like rows in the 4px gutter, and full-bleed bands

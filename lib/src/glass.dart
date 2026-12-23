@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Native Liquid Glass behind Flutter chrome on iOS 26+, one opaque tonal
 // surface everywhere else. Internal: each chrome surface (tab bar, floating
 // panels, sheets, modal) exports its own widget built on these.

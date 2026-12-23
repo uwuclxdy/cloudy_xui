@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The glass plugin core over fake channels: the support probe and its Reduce
 // Transparency stream, the pane list a host sends its platform view, the
 // native-owned touch re-injected into Flutter's pointer pipeline, the

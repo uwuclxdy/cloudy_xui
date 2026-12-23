@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeField's look: the rules, caret and glyphs as painted, the gaps,
 // the control ladder, the 44 a cell's width cap, the error and busy lines with
 // the glyph centred on a wrapped message and the slot growing to it, the tint

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The checkbox/radio family's rest costumes: unchecked, checked and the
 // checkbox's indeterminate bar, plus the disabled form (the label dims to
 // textDisabled, a checked box goes quiet: accentQuiet fill, text4 mark), both

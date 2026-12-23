@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPagination: the pager (components.css "---- Pagination ----",
 // components.md §Table patterns, ui.js `initTables` paging). A count line
 // (`1-5 of 12 services`, 400 12px/1.4 tabular in text3) and a strip of

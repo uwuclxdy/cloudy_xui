@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
 import 'package:cloudy_xui/src/glass.dart';
 
 /// The package's Dart plugin class: on iOS, Flutter's plugin registrant

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCard: the card family (components.css "---- Card ----"). One opaque
 // surface-1 box with the drawn card line (--card-line), r2 corners and the
 // web's default 20px padding. A static card never moves; an interactive card

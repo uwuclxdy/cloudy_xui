@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The CloudySelect trigger's behaviour pins: the closed/open costumes, the
 // five states, the caret turn and geometry, the fold windows, the height
 // ladder and the semantics. Exact colours live in

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyLabel: the eyebrow `.label` (tokens.css "---- Utilities ----"), the
 // tracked caps that are the system's signature: 11px weight 500 at the one
 // tracking value, uppercased by the widget as the web's `text-transform` does.

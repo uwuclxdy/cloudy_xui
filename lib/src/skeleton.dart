@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySkeleton: the skeleton family (components.css "---- Skeleton ----").
 // A solid surface2 block, r1 corners, no shimmer by spec.
 import 'package:cloudy_xui/src/theme.dart';

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // What each platform bridge announces off the live regions in the tree
 // holding a CloudyDataTable (or another widget a test names), frame by frame,
 // read in the engine's sources: iOS

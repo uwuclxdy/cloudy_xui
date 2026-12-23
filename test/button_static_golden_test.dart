@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The rest, disabled and loading states: every variant and size, both
 // brightnesses, both text scales, on the page and card grounds. The size
 // matrix renders under a fine pointer (macOS) so the 30 / 36 / 44 ladder

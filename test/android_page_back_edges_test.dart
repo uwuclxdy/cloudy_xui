@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Android's predictive back drag on a page, at its edges: the opacity of both
 // pages against the back button's pop, a short drag's commit and cancel, a
 // start event carrying progress, a route the app pushes or pops mid-drag,

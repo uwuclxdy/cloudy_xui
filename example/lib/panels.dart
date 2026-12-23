@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The panels' screen: a plate (stripes, white or black) filling the page
 // under the openers of the three floating panels: the menu, a popover and
 // the command palette (also on Cmd/Ctrl+K). Shown when the launch config

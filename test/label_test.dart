@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyLabel pins: the widget uppercases (the web's text-transform) while the
 // screen reader keeps the authored string, the 11px weight-500 face at 1.4,
 // the 0.09em tracking applied to the rendered size at every text scale, and

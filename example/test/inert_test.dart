@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The source scans' code-only reader lexes Dart's literals as Dart does: an
 // interpolation's expression is code, even when it holds quotes of its own,
 // and a block comment nests, so neither ends early and lets literal text read

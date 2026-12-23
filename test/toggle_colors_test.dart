@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins for the toggle: track and knob for off / on / disabled, both
 // brightnesses. The expected values are written from the palette field and the
 // css rule (`.toggle`, `.toggle.on`, `.toggle:disabled`,

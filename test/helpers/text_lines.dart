@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Reads text back the way it is drawn: every grapheme cluster each paragraph
 // under a widget paints, where it lands on screen, and the visual lines those
 // clusters form. A line break is read off the laid-out paragraphs, never off

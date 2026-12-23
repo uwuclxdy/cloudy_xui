@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTag pins: the pill (components.css "---- Tag / Pill ----" `.tag`:
 // 500 11px/1, 3px 8px padding, a 1px border, pill corners, a 5px gap), the
 // 6px `.tag-dot` in the tag's own text colour, each variant's text, fill and

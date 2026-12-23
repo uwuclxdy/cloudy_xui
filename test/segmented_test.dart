@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySegmented behaviour pins: semantics, one height on every platform and
 // the touch ring around it, the ink pill's first-frame placement and its
 // slide, keyboard activation, reduced motion, and the label family.

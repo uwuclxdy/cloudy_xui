@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudySheet: the half and full stops in Apple's measured geometry on a
 // 402 x 874 phone (safe area 62 top, 34 bottom), the grabber, the drag and
 // the inner list's handoff, the dismissal rule, the settle on the cubic, the

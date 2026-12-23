@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeHead pins: the head is one construction, so a standalone head
 // paints the code block's own head pixel for pixel, for every slot shape, in
 // both themes. The head's height comes from the web `.code-head` rule: 8px

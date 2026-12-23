@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The top bar's give-way, step by step: when its controls do not fit, (1) a
 // labelled action shows only its icon, its label still its name and tooltip;
 // (2) the trailing actions past the room fold into one overflow menu button, in

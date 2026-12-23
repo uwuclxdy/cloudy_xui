@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyKeycap: the keycap family (components.css "---- Code / kbd ----").
 // 11px mono on surface1, a 1px line edge with a 2px bottom edge to suggest the
 // physical key, r1 corners.

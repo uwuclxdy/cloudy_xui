@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The package's implicit clocks. The framework runs a normal controller's
 // `forward`, `reverse`, `animateTo` and `animateBack` at 5% of its length while
 // the OS remove-animations flag is on, and the SDK's implicit widgets offer no

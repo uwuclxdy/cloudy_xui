@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyInput behaviour pins: the text styles, the five states (rest, hover,
 // focus, invalid, disabled), the leading icon, the height ladder and the
 // semantics. The exact colours live in input_colors_test.dart.

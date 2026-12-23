@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDisclosure: the disclosure (components.css "---- Disclosure (native
 // details/summary) ----", references/components.md "Disclosure"). A summary
 // row (8px padding, r1, 500 14/1.2 in text-2, text once open) leads with the

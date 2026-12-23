@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu's checkbox rows off glass (tonal): open at rest (a ticked and
 // an unticked row, an inert ticked and an inert unticked row, a divider and a
 // plain row) on a fine pointer at both scales and on a coarse pointer, then

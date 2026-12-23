@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The container and text-style twins run each property, and each part of a
 // decoration, as its own CSS transition (CSS Transitions 1 §3): a colour in
 // Oklab, a shadow list padded with clear zero-length shadows, and a move kept

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The launch config's glass check key: CHECK=1, or the macOS hit probe's
 // XUI_CHECK shot path, runs the glass check; nothing else does, so an empty
 // config opens the gallery.

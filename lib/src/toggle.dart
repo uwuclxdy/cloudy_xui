@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToggle: the toggle family (components.css "---- Toggle ----"): the
 // bare `.toggle`, named for a screen reader only. A labelled switch is a
 // setting row (setting_row.dart), which draws this file's track itself. On

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySlider: the range slider (components.css "---- Range slider ----").
 // A 4px pill track in surface2, an accent fill, and a 14px accent thumb that
 // rides the fill's right edge (the web's real-element slider, not the native

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native progress bar and spinner: on iOS with Liquid Glass,
 // CloudyProgress is Apple's UIProgressView with the theme's accent fill on
 // Apple's own track, and the standalone CloudySpinner is Apple's medium

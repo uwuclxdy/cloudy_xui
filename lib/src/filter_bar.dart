@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyFilterBar: the filter bar (components.css "---- Filter bar ----",
 // components.md §Table patterns). A wrapping row, gap 8, items centred on
 // their line: the search field (the shipped input with its leading search

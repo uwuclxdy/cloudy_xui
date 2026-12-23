@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySpinner pins: the two web rings (`.spinner` 14px on accent, the
 // busy button's 12px on accent-text or the host's colour), the 2px ring with
 // its top quarter open, one turn per 0.6s, the reduced-motion rest at the

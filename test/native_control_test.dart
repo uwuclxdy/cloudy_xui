@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native controls' Flutter side: on iOS with Liquid Glass,
 // CloudyToggle, CloudySlider and a setting row's switch are Apple's UISwitch /
 // UISlider in a `cloudy_xui/control` platform view, fed as data; everywhere

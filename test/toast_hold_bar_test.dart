@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // On a CloudyScaffold tab-bar page the toasts keep the bar clearance the
 // first hold opened with — no move while a surface's scrim fades them out,
 // every frame of the fade back in at their rest place above the bar, and a

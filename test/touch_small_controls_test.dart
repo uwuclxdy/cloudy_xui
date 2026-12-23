@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The small controls on a touch platform: the filter chip, the drawn
 // segmented control, the breadcrumb row and the chart's legend toggle lay out
 // and paint at their desktop size on Android and iOS, with no band around

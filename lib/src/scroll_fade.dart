@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The scroll-edge fade (components.css "---- Scroll-edge fade ----", ui.js
 // `initScrollFade`): the cue that a scrolling box holds more than it shows,
 // worn by the modal body, the pagination strip and the nav rail's list as

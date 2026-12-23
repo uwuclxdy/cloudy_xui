@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The one-control check under a tooltip counts a control by what it is: a
 // node with a control's role and an enabled state is a control even while it
 // can do nothing yet, drawn (Android) and native (iOS 26+) alike. What is not

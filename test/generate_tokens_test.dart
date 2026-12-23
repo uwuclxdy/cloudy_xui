@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The generator refuses a cursor-input colour token it does not know, exactly
 // as it refuses one in tokens.css: a web change that adds one fails the re-port
 // (exit 66) until the generator lands or skips it. Every run here stops before

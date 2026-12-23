@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyAvatar pins: the accent-quiet fill + accent-line edge + accent-text
 // initials, the size ladder (24/32/40/48 and 10/12/14/16px), the neutral mono
 // "more" chip, the presence dot colours, and the accessible name.

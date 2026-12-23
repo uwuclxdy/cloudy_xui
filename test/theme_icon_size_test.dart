@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The theme's ambient icon size is the web's `.icon` base, so a bare
 // CloudyIcon (no rung, no holder) sits on the ladder.
 import 'package:cloudy_xui/cloudy_xui.dart';

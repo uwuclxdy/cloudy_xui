@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery the example opens on with no launch config: a home list of
 // one page per family group and of every check screen, and a theme switch
 // that flips the whole app, dark by default. Each page and each check screen

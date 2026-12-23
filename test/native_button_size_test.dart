@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native button's size before its own report: derived from the
 // metrics native measures inside the launch probe and the button's own
 // content, so a button's first frame already holds what UIKit draws, and each

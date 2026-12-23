@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The Navigation page's drawer: each admin section it holds opens in the
 // page and every way back (the Workspace crumb, the Home tab, the Invite CTA)
 // returns to the tabs; the drawer keeps the OS inset on its outer edge in

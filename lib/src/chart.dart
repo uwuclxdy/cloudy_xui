@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyChart: the chart family (components.css "---- Charts ----" through its
 // "---- Reduced motion ----" block, charts.md `.chart` through Legend). The
 // shell lays out the axis titles, the tick labels and the plot; the plot

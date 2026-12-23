@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The icon tile family: the five levels in one row, both brightnesses, both
 // text scales, on the page and card grounds.
 //

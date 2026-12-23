@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native control host beyond its channel protocol: the size
 // Apple's control reports, an app refusing a change, one screen-reader
 // element per control, the keyboard reaching the native control, one haptic

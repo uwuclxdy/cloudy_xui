@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the annotation label is text, so accent-2 clears 4.5:1 on the
 // page and the card in both themes; the rule and the bar share the colour, so
 // the same pin carries them over the 3:1 graphics floor.

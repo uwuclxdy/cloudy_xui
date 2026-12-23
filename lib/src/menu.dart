@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu: the popover menu (components.css `.popover-menu`, `.menu-item`,
 // `.menu-divider`, overlays.md §Popover / menu, ui.js `initPopovers`). A
 // CloudyPopover hung 4px under its anchor on the start edge, at least 180

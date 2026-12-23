@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyStatCard: the KPI tile (components.css ".stat-card" / ".stat-value" /
 // ".stat-delta" / ".stat-spark"). The card surface with the drawn line and the
 // card's r2 corners; a sentence-case label, the mono tabular value, a delta

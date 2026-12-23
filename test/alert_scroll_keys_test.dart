@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert: a hardware PageDown on a drawn alert whose message
 // outgrows the height cap scrolls the message and reports nothing, as on
 // CloudyModal, on Android and on iOS without Liquid Glass; an empty message

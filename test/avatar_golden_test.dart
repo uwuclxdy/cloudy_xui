@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The avatar family: the initials disc, the size ladder, the overflow chip and
 // a presence mark. Both brightnesses, both text scales, on the page and card
 // grounds.

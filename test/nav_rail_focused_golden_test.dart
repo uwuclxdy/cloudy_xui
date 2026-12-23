@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focused state (keyboard focus on an inactive row): the 2px accent ring
 // at a 3px offset over the bg keyline, inside the list's own inset. One
 // focused row per golden. The head's two targets: the chevron's ring inside its

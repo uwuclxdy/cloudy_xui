@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The code field's states: full, error and busy at rest, both brightnesses,
 // both text scales, on the page and card grounds under a fine pointer
 // (macOS); and the two focused states, empty and partly typed, one golden per

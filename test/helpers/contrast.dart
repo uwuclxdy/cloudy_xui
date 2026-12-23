@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // WCAG 2.x contrast, stated from the spec (sRGB linearisation, relative
 // luminance, (L1 + 0.05) / (L2 + 0.05)), never through Color.computeLuminance,
 // and every text the panel paints read off its painted ground: the fills

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySwatch: the colour swatch (components.css "---- Color swatch ----").
 // A 48px r1 chip of one colour with a 2px transparent border; a fine pointer's
 // hover lifts it 2px (on Android on the fast spring; never under reduced

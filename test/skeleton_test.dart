@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySkeleton pins: the solid surface2 fill, r1 corners, and the exact
 // width and height.
 import 'package:cloudy_xui/cloudy_xui.dart';

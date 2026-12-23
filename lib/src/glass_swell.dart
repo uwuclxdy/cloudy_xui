@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The capsule content riding Apple's interactive press swell. On iOS 26+
 // an interactive glass pane takes the touch natively and its glass swells; the
 // host re-injects the touch into Flutter under [cloudyGlassPointerDevice], and

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // What rides the row order under right-to-left text: the tabs' ink and the
 // segmented pill land on the selected item at the row's right and land at
 // once when the direction flips mid-slide; Tab reaches the selected segment

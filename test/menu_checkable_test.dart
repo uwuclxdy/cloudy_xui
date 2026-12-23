@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu's checkable rows: `CloudyMenuItem.checked` non-null makes
 // a checkbox row (`.menu-item.checkbox-label`, `role="menuitemcheckbox"`
 // with `aria-checked`, components.md §Filter bar's picker), and a toggle

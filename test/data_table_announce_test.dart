@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable announces its own load states to a screen reader: a status
 // while `loading` stands, named by `loadingLabel` ('Loading' by default and
 // never drawn), and the `failure` seat as an alert. The web's table has no

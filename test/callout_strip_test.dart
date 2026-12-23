@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCallout(strip: true): the one-line notice band. 36 at text scale 1.0
 // (the --ctl rung), edge to edge and square under the lit edge with a 1px
 // line-soft bottom inside the 36, the page gutter at 768 and under; the glyph,

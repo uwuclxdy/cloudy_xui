@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A segmented control is one control to a tooltip around it, its segments
 // keeping a node each; on iOS 26+ Apple's control sizes from its own titles
 // through the metrics native measures, sent again after a text size change.

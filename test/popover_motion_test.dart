@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPopover's own entrance (components.css `.popover`: popover-in over
 // --dur-near on --ease-out, from 4px up at 0.98), played on any mount through
 // any portal controller, the reduced-motion form, and the report a plain

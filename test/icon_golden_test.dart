@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The icon family: every sprite glyph at the base rung, then one glyph on
 // each rung of the ladder, in the ambient text-2 colour. Both brightnesses,
 // both text scales, on the page and card grounds.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins for the meter, per theme and per surface. Text levels hold
 // 4.5:1 on the page and the card; the fill and the limit tick are graphics
 // held to 3:1, the fill over its --well track and the tick over the surface.

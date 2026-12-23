@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast family: the four variants on the stack's 340px column; the close
 // hovered (held past the tint clock) and keyboard-focused, one golden per
 // corner. Fine pointer (macOS), so the 30px close shows; both brightnesses,

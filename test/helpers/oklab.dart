@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // An Oklab oracle written apart from the package's own conversion: CSS Color
 // 4 interpolates a transition between two non-legacy colours (every web kit
 // token is declared in oklch) in Oklab with premultiplied alpha, from the

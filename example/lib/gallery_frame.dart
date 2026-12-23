@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's shared frame: the app-level theme switch every route reads,
 // and the page every gallery screen is built on, a CloudyScaffold whose top
 // bar flips the theme (and goes back on desktop) over one eagerly built

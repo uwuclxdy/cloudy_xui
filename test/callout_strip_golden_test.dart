@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The notice strip on a 393 phone column: one strip and two stacked, each
 // variant with its action, both brightnesses at text scale 1.0 and 2.0 (the
 // render's two scales), on the page ground, the coarse pointer's ring.

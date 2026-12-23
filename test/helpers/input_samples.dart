@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The input-family golden samples: a deterministic CloudyInput owning its own
 // controller, so a golden never leaks one across its frame.
 import 'package:cloudy_xui/cloudy_xui.dart';

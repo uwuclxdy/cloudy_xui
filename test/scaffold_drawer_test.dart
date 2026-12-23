@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyScaffold's drawer menu. With a drawer and a top bar, a menu button
 // leads the bar on every platform and opens the drawer on a tap, Enter or
 // Space. Focus follows the web drawer: opened from the keyboard, it moves to

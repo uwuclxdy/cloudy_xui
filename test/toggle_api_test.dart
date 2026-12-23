@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToggle is the bare switch: no visible label of its own (a labelled
 // switch is a CloudySettingRow), a required semanticLabel naming it. The
 // source is read for the two facts only: a constructor that gains another

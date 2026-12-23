@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A setting row on a phone reads as Android's own Settings: the label and
 // description on the left, a switch at the row's right end centred on them,
 // the whole row one target; a slider row draws its value at the label line's

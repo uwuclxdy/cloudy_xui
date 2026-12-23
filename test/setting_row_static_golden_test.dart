@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The setting rows at rest: the four-row card, the header/footer card and the
 // slider card, beside the text on a fine pointer (macOS) and under 768px (a
 // switch still trailing, the rest stacked), both

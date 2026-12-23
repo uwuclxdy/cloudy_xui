@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySky pins, from the web's `body::after` (tokens.css, the block opening
 // "The sky:"): a radial ground 780px tall, a 62% x 100% ellipse hung from the
 // top centre, skyPeak at 0%, skyMid at 42%, bg at 100%; it drifts up at a

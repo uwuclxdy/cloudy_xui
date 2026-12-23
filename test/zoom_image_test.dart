@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyZoomImage pins: the clipped box and the 1.02 scale on a fine pointer's
 // hover.
 import 'package:cloudy_xui/cloudy_xui.dart';

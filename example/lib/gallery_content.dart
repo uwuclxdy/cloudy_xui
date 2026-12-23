@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's content page: one release mid-rollout. A maintenance page
 // notice, the release head with its tags and approvers, the notice strips
 // (one alone, a stacked pair of page notices, one a switch row shows and

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySegmented's keyboard model, on the drawn path and on Apple's: the
 // control is one Tab stop (the selected segment), the arrows select and move
 // focus together and wrap at the ends, Home and End take the ends, and

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The sprite port: lib/src/icons.dart is exactly the generator's output over
 // the sprite it names, every glyph the web sprite ships is present, the
 // generator refuses what it cannot carry, and every element draws the
@@ -128,7 +131,8 @@ void main() {
   group('the generated file', () {
     final generated = File('lib/src/icons.dart').readAsStringSync();
     final fixture = File('test/fixtures/icons.svg').readAsBytesSync();
-    final header = generated.split('\n');
+    // The copyright notice takes the first three lines.
+    final header = generated.split('\n').sublist(3);
 
     test('names the fixture sprite by its sha256', () {
       expect(header[2], '// Input sha256: ${sha256.convert(fixture)}');

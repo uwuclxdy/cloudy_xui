@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Every iOS 26+ native control is reached by VoiceOver through a Flutter
 // node of its own: inside a scrolling list the engine's accessibility hit test
 // skips a label-less platform-view node and returns the nearest focusable

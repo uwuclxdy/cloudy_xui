@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPopoverController: the portal controller whose hide() plays the
 // popover's exit (components.css popover-out over --dur-out-near on --ease, to
 // 4px up at 0.98) before the overlay child leaves, a reopen mid-exit carrying

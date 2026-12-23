@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProse: a document's blocks (components.css "---- Prose ----"),
 // set on the phone page's scale: h2-h4 each one step under the web's, h1 at 24
 // (off the ladder) on a 14px body, the body at --t-3 / 1.65 in text2, and the

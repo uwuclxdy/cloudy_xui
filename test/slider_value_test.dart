@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySlider's value readout: drawn by default at the trailing end of the
 // track in tabular figures, re-drawn on every change, gone with showValue
 // off, replaced by an app's formatter, and the same string the slider's

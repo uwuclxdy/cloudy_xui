@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // What the iOS 26+ native slider takes from native's `changed`: UIKit holds
 // the range as float32, so a thumb at a bound reports that bound's float32
 // rounding, which the app hears as its own bound; nothing past the app's

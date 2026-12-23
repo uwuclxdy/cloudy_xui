@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // As a surface the package opens comes up, on the root navigator or a nested
 // one, every toast fades out on its scrim's own fade in, from the fade on
 // screen, and no toast pixel paints anywhere while any such surface is up:

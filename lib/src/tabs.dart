@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTabs: underline tabs (components.css "---- Tabs (underline) ----",
 // references/components.md "Tabs (underline)"). The row owns its line-soft
 // hairline and the 2px accent ink `ui.js` builds inside it. Each tab rests in

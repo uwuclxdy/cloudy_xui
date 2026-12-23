@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDiffMark pins: the 22 percent add/remove tint, the 2px radius, the
 // 0/1 padding, the mono code text (colour inherited, never tinted), and the
 // painted text clearing 4.5:1 on its tint over every ground it sits on (well,

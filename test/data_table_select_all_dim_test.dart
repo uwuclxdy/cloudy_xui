@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A table's dead select-all reads dead: over a failed or loading table it
 // paints its unchecked live box at half opacity over the header's ground,
 // both brightnesses, while a live row's box stays fully painted and a row

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The port's tokens follow the live web `tokens.css`: the radius ladder is
 // 12 / 20 / 24 / pill (`--r-3` and the KPI tile's old corner go to `--r-2`,
 // as the web's `.stat-card` shares `.card`'s corner, and 24 is the docked

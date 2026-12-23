@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native controls keep what the drawn ones give VoiceOver and the
 // app (a control goes native only once VoiceOver reaches it as it
 // reaches ours): a tooltip's message and a menu anchor's open state on the

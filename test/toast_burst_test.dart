@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A burst of arrivals (six toasts 48ms apart), and the reversal's carry.
 // While the stack lags below its resting edge it catches up at its moves'
 // own speed: no newcomer starts deeper than one slot plus the lag a lone

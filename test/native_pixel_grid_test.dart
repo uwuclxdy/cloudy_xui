@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A content-sized native control laid out ahead of its own report (an app
 // setting the value in code, a new view) rounds its derived width up to the
 // pixel grid of the screen its Flutter view is on, as UIKit rounds the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The typing row's band: a settings row whose text field holds the keyboard
 // focus lights a lighter band behind its whole width, surface2 in dark and
 // the page's bg in light, 12 in from every edge of the card it faces (the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDisclosure behaviour pins: the summary's button + expanded
 // semantics, open by default and the toggle by tap and keys, the summary's
 // geometry (fine, coarse, text scale) and the body's inset onto the label, the

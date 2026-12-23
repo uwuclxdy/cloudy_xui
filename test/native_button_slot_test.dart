@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native button in a slot narrower than its title: Dart sends
 // UIKit the whole title, lays the view out inside the slot whatever size
 // native measured or reports, and keeps the reader's node, with the whole

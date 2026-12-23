@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyAnnot pins: the rule form (the caps label in accent-2, kept on one
 // line, a 12px gap, a 2px pill rule in accent-2 to the row's end, centred on
 // the label) and the mark form (a 2px accent-2 bar the row's full height, in

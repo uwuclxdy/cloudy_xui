@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack's moves past the plain arrival and gap close: a toast's
 // own height change moves no toast, an arrival is one column move (the new
 // toast enters one slot below and rises with the stack, no two toasts ever

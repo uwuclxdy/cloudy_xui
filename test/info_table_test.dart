@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyInfoTable pins. The key column layout (the default): the 140px
 // sentence-case key column (11px 500 sans text4) grown to the widest key plus
 // the web cell's 24px of padding, and the mono value column (12px text), the

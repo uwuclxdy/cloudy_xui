@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // On Android 14+ a predictive back drag over a dismissible showCloudyModal or
 // an alert with a cancel action scrubs the exit the back button plays
 // (`popover-out` and the scrim's fade, on one share), from the pose on

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The setting rows' pointer and keyboard states, one per golden (a mouse
 // hovers one row, focus sits on one control): the hover fill on a switch row,
 // on a control row and on the edge row's corners, the focus ring on a switch

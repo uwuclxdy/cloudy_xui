@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A glass probe answering after a test replaced the support state
 // (debugOverride, debugReset) lands nowhere: it reports nothing and wires no
 // handler or Reduce Transparency subscription for the state it was sent for.

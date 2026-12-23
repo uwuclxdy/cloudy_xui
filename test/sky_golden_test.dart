@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The sky family: a 390x844 phone page over the sky at rest and scrolled
 // 400px (the sky 100px up, the cards 400px up), both brightnesses, both text
 // scales, on the page ground (the sky is the page's ground, so there is no card

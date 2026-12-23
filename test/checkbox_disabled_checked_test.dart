@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A disabled checked or indeterminate box goes quiet, components.css
 // `:is(.checkbox-label, .radio-label) input:...:disabled:checked` and
 // `.checkbox-label input[type="checkbox"]:disabled:indeterminate`: the fill and

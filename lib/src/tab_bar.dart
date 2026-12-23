@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTabBar: the bottom tab bar: one floating capsule, the selection
 // reported by index as CloudyTabs does, drawn in the shape of Apple's iOS 26
 // tab bar from reference shots: the items spread evenly across the capsule,

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The stack shows at most three toasts: a fourth arriving sends the oldest
 // still up out through its normal exit in that frame, its onLeave once it is
 // gone, while the others keep their own poses and glide without a jump; a

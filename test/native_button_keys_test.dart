@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native button keeps the drawn one's keyboard reach (a
 // control goes native only once the keyboard reaches it as it reaches ours):
 // Enter and Space press it once, and each button is one Tab stop, its

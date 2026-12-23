@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTooltip pins, from the web: `.tooltip` / `.tooltip-wrap` in
 // components.css, `initTooltip` in ui.js, overlays.md §Tooltip. The tip is
 // opaque surface1 plus the float shadow and its --lit-2 edge (the locked

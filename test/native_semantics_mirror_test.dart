@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // What the iOS 26+ native controls' own Flutter nodes read: a slider reads
 // the string it draws and steps a tenth of its range, on the slider's step
 // grid; a progress bar reads

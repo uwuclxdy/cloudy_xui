@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The perf drive: pump the bars screen and scroll its body for 10 s while the
 // binding records frame timings. Every run reports the glass value the app
 // itself probed (so the run's arm is read off the app, never off what the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToast.show's onLeave past its own life: a throw from it is reported
 // once as the app's and leaves the stack whole, a stack removed with a toast
 // up runs it once, after the frame, where the app may set state, and a show

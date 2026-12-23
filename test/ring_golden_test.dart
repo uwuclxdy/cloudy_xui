@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Ring progress, the reference sheet's specimens: a reading with its label,
 // the small ring with the reading alone, warn, over (closed), unknown and
 // empty, both brightnesses, both text scales, on the page and card grounds.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // On Android with gesture navigation, a CloudyScaffold with a drawer claims a
 // 200 tall strip of the drawer's screen edge from the system back gesture,
 // through the plugin's `setGestureExclusion` on the `cloudy_xui` channel.

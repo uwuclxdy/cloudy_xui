@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Under right-to-left text the in-page tabs and the segmented control run
 // from the right, as Chrome lays out the web's `.tabs` and segmented rows
 // under `dir="rtl"`: tab 1 and segment 1 sit at the right. Apple's

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTopBar pins. The data API: an item with an icon shows the icon and is
 // named by its label, one without shows its label, a null onPressed disables
 // it. onBack draws `< Back` at the bar's start on macOS, Windows and Linux

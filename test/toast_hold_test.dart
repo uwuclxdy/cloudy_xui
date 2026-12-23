@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // While a modal, a drawn alert, a sheet or a command palette the package
 // opens is up, the toasts' lives wait and the toasts are out: out of the
 // semantics tree, taking no tap. A toast shown while one is up joins unseen,

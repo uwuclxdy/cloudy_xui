@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The sheet off glass (Android here), open as its own route over a page, at
 // its half stop (floating 8px in, --r-3 on top, --r-3 + 8 below) and at its
 // full stop (flush, square below, its top at the safe area's), the grabber

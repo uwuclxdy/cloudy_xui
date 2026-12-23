@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's forms page: creating a service. Named fields over text,
 // multiline and number inputs, a region select, plan radios, checkboxes,
 // settings cards (the instance ceiling and a text field row among them) and

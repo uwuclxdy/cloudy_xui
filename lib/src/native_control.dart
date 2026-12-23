@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ controls' Flutter side: on iOS with Liquid Glass every control
 // with an Apple twin is Apple's own UIKit control, one per platform view of the
 // plugin (`ios/.../NativeControls.swift`). Dart sends the control as data (its

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // On iOS 26+ a switch setting row is Apple's switch beside the package's
 // text, and on a phone's width a long label wraps beside it: the switch
 // keeps its size at the row's trailing end, centred on the wrapped lines.

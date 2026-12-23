@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The copy chip's finders and beat readings, shared by its look pins and its
 // failed-write pins.
 import 'package:cloudy_xui/cloudy_xui.dart';

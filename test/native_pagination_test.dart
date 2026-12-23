@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ pager: prev, next and every page are Apple's buttons; prev and
 // next at Apple's medium size, the current page the fill tier and selected for
 // VoiceOver, the rest primary. Everywhere else the pager stays the package's

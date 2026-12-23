@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyModal: the centred dialog (components.css "---- Modal ----"), opened
 // as a route by showCloudyModal, which resolves to the value passed to
 // Navigator.pop. The panel sits centred in the `.modal-backdrop`'s 16px

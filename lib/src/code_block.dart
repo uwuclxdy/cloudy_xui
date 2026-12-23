@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeBlock: the code block (components.css "---- Code / kbd ----" and
 // the copy affordance). A label strip (file name, language pinned right) over
 // a pre on the well, with a bare 24px copy button floating at the code's

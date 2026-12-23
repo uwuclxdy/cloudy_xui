@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's family pages on a phone at large text: 320 and 360 dp wide,
 // text at 2.0, every page's top bar (title, subtitle, the theme action, the
 // CTA, the drawer's menu) gives way instead of overflowing. Only what the top

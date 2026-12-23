@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyButton takes its icon as data, a CloudyIcons value: the drawn button
 // draws the glyph, and on iOS 26+ Apple's button gets it as an image, as the
 // native bars do.

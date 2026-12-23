@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hover state (a fine pointer over a shut summary: the surface-2 band
 // under a text label and chevron). One hovered summary per golden.
 //

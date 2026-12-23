@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The claim an open drawn panel holds on Android back (lib/src/panel_back.dart)
 // beyond the back itself: the exit back plays, the pops that still leave the
 // page (a row's, a checkbox row's, a pick's, a run's, a screen reader's action

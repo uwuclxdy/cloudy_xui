@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable: the data table (components.css "---- Table ----" and the
 // "Table patterns" block, ui.js `initTables`, components.md §Tables and
 // §Table patterns). A `.table-wrap` (surface1, r2, the card line) that

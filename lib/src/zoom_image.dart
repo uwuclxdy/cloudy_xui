@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyZoomImage: the image zoom (components.css
 // "---- Image zoom on hover ----"). A clipped box whose image leans in 2
 // percent on a fine pointer's hover over --dur-far (on Android on the

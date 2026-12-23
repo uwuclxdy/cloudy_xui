@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySlider behaviour pins: semantics, the coarse tap floor, the web
 // keyboard contract (arrow +-1, page +-10, home/end bounds), tap-to-jump,
 // drag tracking, bounds clamping, and the track/fill/thumb geometry. The

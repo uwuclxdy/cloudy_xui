@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's data page: a production services dashboard. Stat cards and
 // a requests chart over the usage meters and ring, then a filter bar over a
 // sortable, selectable services table with its loading and failed states,

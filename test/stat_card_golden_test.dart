@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The KPI tile: the full form (label, value, up delta, sparkline), a down
 // delta, and a neutral tile. Both brightnesses, both text scales, on the page
 // and card grounds.

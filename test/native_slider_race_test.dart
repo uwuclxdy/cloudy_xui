@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native slider while its range changes under a drag: a value is
 // an absolute number, so one the new range still holds reaches the app, and
 // only one outside it is dropped.

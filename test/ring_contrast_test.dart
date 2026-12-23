@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins for the ring, per theme. The arc is a graphic held to 3:1 over
 // its --well track; the reading and the label are text held to 4.5:1 on the
 // page and the card. The reduced-motion trough (`--ring-hold-dim`) is where

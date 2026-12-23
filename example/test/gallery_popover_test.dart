@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's two popovers, "Build 4812" on the surfaces page and the
 // filter tip on the data page, each entering and leaving on the web's
 // popover motion: opacity on --ease-out over --dur-near in, on --ease over

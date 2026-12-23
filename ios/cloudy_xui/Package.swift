@@ -1,4 +1,7 @@
 // swift-tools-version: 5.9
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription

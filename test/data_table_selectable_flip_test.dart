@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Flipping a row's `selectable` in place keeps the row's cells mounted: an
 // app's stateful cell keeps its state, a focused control in the row keeps
 // focus, and the box fades to the quiet colours as the web's checkbox

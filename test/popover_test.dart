@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPopover, the floating-panel surface (components.css `.popover`):
 // native glass on one static panel pane at r2 on iOS 26+, the opaque
 // surface1 + elev-float + lit-2 surface everywhere else, the live swap

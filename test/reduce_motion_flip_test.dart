@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A Reduce Motion flip reaches a widget nothing else rebuilds: the spinner
 // reads reduced motion in `didChangeDependencies`, so it stops and restarts
 // only if the flip runs that, as a `MediaQuery` change would.

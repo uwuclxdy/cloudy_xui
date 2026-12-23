@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // An unchecked disabled box paints its live box (the `well` fill and `line`
 // edge) at half opacity over whatever ground it sits on, both brightnesses,
 // its label staying `textDisabled` at full strength; a checked or

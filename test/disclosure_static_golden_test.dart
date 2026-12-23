@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The rest states (open, the chevron turned and the body showing; shut, the
 // chevron flat): both brightnesses, both text scales, on the page and card
 // grounds, plus one coarse summary (iOS) at the 44px floor.

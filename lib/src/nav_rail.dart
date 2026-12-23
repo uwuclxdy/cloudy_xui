@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyNavRail: the sidebar's head and nav list (components.css "---- Sidebar
 // nav ----", "---- Rail collapse: 252px to 66px, animated ----", the geometry
 // and label blocks after it; references/shells.md "Sidebar"). A surface-1

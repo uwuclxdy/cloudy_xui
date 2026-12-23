@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focused state (keyboard focus): the 2px accent outline at a 4px offset
 // around the 14px track. Focus is single-primary, so each golden holds one
 // focused slider; the corner (brightness x text scale) is part of the file

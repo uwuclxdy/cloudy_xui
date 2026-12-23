@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The checkbox/radio focused state (keyboard focus on the row, the ring on the
 // box). Focus is single-primary, so each golden holds one control on a fine
 // pointer (macOS); the corner (brightness x text scale) is part of the file

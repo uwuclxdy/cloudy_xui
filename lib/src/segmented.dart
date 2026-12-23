@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySegmented: the boxed segmented control (components.css
 // "---- Tabs (boxed segmented control) ----"). A well track (r1 radius, 3px
 // padding, 2px gaps) holds the segments; one surface1 ink pill (the lit edge

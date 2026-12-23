@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A native control's own Flutter node must stay the element VoiceOver gets
 // under a merging ancestor (`CloudyField`, an app's `MergeSemantics`): a
 // merged node that also carries the platform view's id is built by the iOS

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ bars' Flutter side: on iOS with Liquid Glass the top bar and
 // the tab bar are Apple's own UINavigationBar and UITabBar, each in a platform
 // view of the plugin (`ios/.../NativeBars.swift`). Dart sends the bar as data

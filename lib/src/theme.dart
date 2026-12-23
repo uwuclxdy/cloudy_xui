@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // design system theme: maps tokens onto ThemeData and neutralizes Material
 // defaults (ink splash, tonal-elevation overlay, drop shadow).
 import 'dart:async';

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native button's Flutter side: on iOS with Liquid Glass,
 // CloudyButton is Apple's UIButton in a `cloudy_xui/control` platform view, fed
 // as data, each tier a distinct glass style, at Apple's own size with no 44

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The meter family's state table, the reference sheet's specimens: a reading
 // under its limit tick, warn past the limit, over capacity, no reading,
 // loading, and disabled at rest and in warn, both brightnesses, both text

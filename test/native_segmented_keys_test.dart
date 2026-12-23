@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native CloudySegmented's own wiring, beside the family's
 // native-path pins (native_segmented_test): the selected segment is the
 // control's one Tab stop, and each segment keeps the drawn control's Enter

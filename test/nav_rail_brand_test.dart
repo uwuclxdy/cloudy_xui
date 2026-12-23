@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyNavRail's head and row badge: `.sidebar-logo`, `.sona`, `.logo-name`,
 // `.sidebar-collapse` and `.nav-badge` (components.css "---- Sidebar nav ----"
 // and the geometry block after "---- Rail collapse ----"; references/shells.md

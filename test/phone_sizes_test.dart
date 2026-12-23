@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The phone sizes: on Android and iOS the drawn controls draw 36 tall (the
 // square ones 36 wide), menu, select, filter-picker and palette rows 40, and
 // a settings row of one-line text 56; every one keeps the tap area it had at

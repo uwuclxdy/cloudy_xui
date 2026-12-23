@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The palette's declared-channel carrier: what every CloudyMix mix reads a
 // colour's web channels from. Expected channels are an independent python of
 // CSS Color 4's oklch -> extended sRGB (unrounded, unclipped), never the

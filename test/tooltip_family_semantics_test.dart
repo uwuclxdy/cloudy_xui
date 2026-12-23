@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A tooltip or a menu anchor around one control: tabs are one control, each
 // tab keeping its own node, and the message and the open state stay visual
 // only on them, as on the drawn segments; a merged node carries the message

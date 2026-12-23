@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySettingRow / CloudySettingsCard behaviour pins against the web's
 // "---- Setting rows ----" block as Chrome paints it (a 480px card: rows pad
 // 16/20, label 18.2 + gap 4 + description 18.6, row 72.78 tall, the control

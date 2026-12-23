@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The Android spring pins: the three M3 Expressive spatial springs as Flutter
 // reads them, the clock each runs for, the curve against the closed-form
 // oracle, and the move a duration token maps to per platform.

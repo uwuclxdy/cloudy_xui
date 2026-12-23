@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hit area pins: under the root
 // router a 44px box keeps its layout and takes a tap from every pointer but a
 // mouse and a trackpad anywhere in the 48x48 rect centred on it, in a tight

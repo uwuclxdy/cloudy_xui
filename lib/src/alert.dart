@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert: a short question whose answers are buttons, resolving to
 // the picked answer's value. On iOS 26+ (Liquid Glass, Reduce Transparency or
 // not) it is Apple's own UIAlertController (`ios/.../NativeAlert.swift`): the

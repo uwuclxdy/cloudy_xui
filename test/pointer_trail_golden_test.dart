@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The pointer trail mid-stroke, per theme, once over the page ground's button
 // and once over the card ground's: the mouse sweeps across the button, so the
 // halo sits at its peak over the control with the comet's tail behind the

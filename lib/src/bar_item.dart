@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyBarItem: one item of the top bar: the bars take data, not widgets, so
 // iOS 26+ can hand them to Apple's own UIKit bars and every other platform
 // builds the package's controls from the same data. Also the glyph images the

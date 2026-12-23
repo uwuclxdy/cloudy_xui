@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable announces each load state once, frame by frame, and the
 // status it posts sits where a reader can always reach it. Each count follows
 // what the engine's bridges speak on (test/helpers/table_announce.dart).

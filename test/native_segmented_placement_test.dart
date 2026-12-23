@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native segmented control where an app places it, edits it and
 // races it: each segment's focus node and ring sit over Apple's segment at any
 // width and in either text direction, titles edited in place reach native, a

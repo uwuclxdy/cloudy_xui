@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A row that cannot be selected, and select-all over the rows that can, as
 // the web kit's rule (ui.js `initTables`: `live()` filters the row
 // boxes on `:disabled`; with no row box that can act select-all is

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySona pins: the 2px rose brand ring, the r1 corners (tokens.css
 // `--r-1: 12px`, `.sona { border-radius: var(--r-1) }`), the well ground,
 // and the image placeholder's shared stripes painter (1px text-4 at 18

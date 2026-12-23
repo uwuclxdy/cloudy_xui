@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable's cell nodes sit on their cells: each header and body
 // cell's semantics node covers the cell it reads, in a selectable table too,
 // where the 40px select column comes first, so a reader's highlight and touch

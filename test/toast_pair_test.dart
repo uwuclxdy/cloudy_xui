@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Ordinary arrivals keep a lone arrival's motion: a second toast shown while
 // the first one's rise is near its end, and a tab bar arriving under a rise,
 // ride the lone move's own timing, never the burst's fast catch-up. The

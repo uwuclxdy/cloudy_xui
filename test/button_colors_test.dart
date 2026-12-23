@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins for every variant x state x brightness: fill, border and label.
 // The expected values are written from the palette field and the css alpha
 // (color-mix semantics: `A p%` over transparent is `A.withValues(alpha: p/100)`)

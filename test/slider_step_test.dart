@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySlider's step: a drag, a tap and a key land on a multiple of `step`
 // from `min` (1 unless the app picks finer or coarser), the default readout
 // and the slider's node show the step's decimals (the min's too when it is the

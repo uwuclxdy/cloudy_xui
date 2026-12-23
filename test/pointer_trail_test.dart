@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPointerTrail: the comet and the halo, read off the rendered pixels.
 //
 // Every expected pixel comes from the token colours and the web's own blend

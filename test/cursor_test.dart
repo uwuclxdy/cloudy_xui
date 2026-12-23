@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The mouse cursor each family resolves under a mouse at its centre, enabled,
 // busy and disabled, against the web rule it ports (components.css):
 //   clickable: `cursor: pointer` on .btn, .close, .toggle, .checkbox-label /

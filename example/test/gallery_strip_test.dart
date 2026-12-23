@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The content page's notice strips: the strip a switch row drives sits under
 // a settings card's row, and flipping the row folds the strip away and
 // brings it back.

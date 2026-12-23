@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyFilterBar's picker, components.md §Filter bar: "A picker sits
 // beside the search so filters can be added back as well as removed: a
 // `.btn-secondary .btn-sm` button inside `.filter-menu-wrap` opens a

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyType.scaled pins: the web's tracking is an em value, so under a text
 // scale every tracked style tracks at em x the size it renders at. Each em
 // below is read off the web rule the style ports (tokens.css h1-h3 and --caps,

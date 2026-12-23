@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCallout: the callout family and the page-level notice, one shell
 // (components.css "---- Callout / alert ----" and "---- Page-level notice
 // ----"). The bare callout is neutral: surface1 and the `i-info` glyph at

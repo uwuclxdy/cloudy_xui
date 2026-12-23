@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The Foundations page's swatches: a tap copies the hex and confirms with
 // the app's toast everywhere but Android 13 (API 33) and later, which shows
 // its own confirmation.

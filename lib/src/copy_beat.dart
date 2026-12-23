@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The copy affordances' one rule (components.css `.copy-chip` and
 // `.code-copy`, ui.js `initCodeCopy`): one clipboard write at a time, the
 // press keeping its own outcome through any rebuild of the widget that holds

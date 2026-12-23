@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToggle behaviour pins: semantics (a switch, not a button), the track
 // as its target, disabled, the knob's slide timing, reduced motion, the
 // fine/coarse track ladder, the Android ring, focus and keyboard activation.

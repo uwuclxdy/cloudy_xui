@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Every earlier crumb on a gallery page leads somewhere the gallery has: a
 // trail lists only screens that exist. The root crumb goes home, the
 // Navigation page's Workspace crumb goes back to the workspace's first

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the field label, hint and error each clear the 4.5:1 text
 // floor on the page and card grounds, both brightnesses (the web reads
 // --text-3 6.35:1, --text-4 5.47:1, --danger 5.98:1 on --bg; re-measured on

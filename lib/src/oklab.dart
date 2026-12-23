@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Oklab, the space CSS Color 4 interpolates in between two non-legacy
 // colours (every web kit token is declared in oklch): a transition's colour
 // (§12) and a `color-mix(in oklab, ...)`. The generated tokens convert through

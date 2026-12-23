@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The corner ladder as the families draw it, from the web tokens.css
 // (`--r-1: 12px` for controls and the small shapes, `--r-2: 20px` for cards,
 // menus, popovers and modals) and components.css: the brand mark, the icon

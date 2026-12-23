@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native progress bar and spinner beyond what Dart sends them: one
 // screen-reader node each, no drag of their own in either direction, the
 // size each view reports, a report neither kind sends, and the test

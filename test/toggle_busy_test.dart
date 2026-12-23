@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToggle(busy:) and CloudySettingRow(busy:), on CloudyButton(loading:)'s
 // model: while the app's request runs the switch flips nothing on a tap, a
 // drag, Enter, Space, a held key, a screen reader's tap or Apple's own

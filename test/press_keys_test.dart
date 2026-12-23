@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // One key rule for every package control: a held Enter (the keypad's
 // included) or Space fires the control once per key press, and none of its
 // repeats climbs to an ancestor (an app shortcut, a scroll), even once the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The CloudySelect trigger's focus state (keyboard focus): the shut
 // trigger's 1px accent border plus 3px accent halo, and the invalid focus
 // with its danger halo. Focus is single-primary, so each golden holds one

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A consumer's widget test: it imports only the public API, runs under iOS
 // and answers the glass probe through `CloudyGlassSupport.debugOverride`, so
 // no channel call, first-frame hold or timer starts.

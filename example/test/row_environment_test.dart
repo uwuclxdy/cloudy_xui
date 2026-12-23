@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The controls page's settings card at 393: "Row environment" wraps its
 // select in the app's own widget, and the row still pairs with its text at
 // 56, the select at the row's end, as the bare select row under it does.

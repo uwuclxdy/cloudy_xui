@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The filter bar with its picker: closed (the search, the `.btn-secondary
 // .btn-sm` filter button, the chips) at both scales on a fine pointer, and on
 // a coarse one; then open, its checkbox rows ticked as the chips read. Both

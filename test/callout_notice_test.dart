@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The web's banner folds into the callout: its actions, dismiss control,
 // status icon and full-bleed form move onto `.callout`, and the bare callout
 // is neutral (`--surface-1`, its icon `--text-3`).

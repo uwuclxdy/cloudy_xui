@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySlider's disabled state: a slider turned off takes no drag, tap, key
 // or focus, paints the quietest fill that still clears the 3:1 graphics floor
 // on its track (the family's one disabled-fill rule, the web's meter costume),

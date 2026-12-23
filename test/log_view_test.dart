@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyLogView behaviour pins, every expected value from components.css:
 // the `pre` surface (well, 1px line-soft border, r1, 12/16 padding, mono
 // 12/1.5 in text-2), `.log-view`'s 30rem cap (480px, border-box) with the

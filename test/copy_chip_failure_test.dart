@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCopyChip's failed write: the field takes a void or a Future, null
 // still disables, a throwing or failing write shows the web's failed beat
 // (the error glyph in danger, "Couldn't copy", the check's fade and pop and

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The annotation's two forms, both brightnesses, both text scales, on the page
 // and card grounds: the rule under a 240px row, and the mark on one line of a
 // log between two plain ones (the bar in the gutter the log's own padding

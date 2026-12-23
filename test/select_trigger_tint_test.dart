@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The shut CloudySelect trigger's edge and focus halo tint on the web's
 // `.input` transition (`border-color` and `box-shadow`, `--dur-tint` 120ms on
 // `--ease`), reduced motion included (its block leaves `.input` alone); open

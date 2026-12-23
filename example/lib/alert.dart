@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The alert's screen: one button opening an alert with every role and a
 // preferred action, one opening an alert with no cancel action, one opening a
 // pair passing cancel last, and the last answer as the receipt. Apple's alert

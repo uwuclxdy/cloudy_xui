@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCommandPalette, the web's command palette (components.css
 // "---- Command palette ----", overlays.md §Command palette, ui.js
 // `initPalette`): the package filters the rows from the app's query, the

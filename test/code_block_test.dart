@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeBlock pins: the well label strip (11px mono 500 text4, file name
 // left and language right), the well pre (12px mono text2), and the 24px copy
 // button that stays hidden until hover or keyboard focus reveals it with an

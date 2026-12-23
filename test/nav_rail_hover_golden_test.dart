@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hover state (a fine pointer over an inactive row: the surface-2 band, a
 // text-2 label and a text-3 dot beside the active row). One hovered row per
 // golden, and the chevron's own hover: text-2 on the surface-2 box.

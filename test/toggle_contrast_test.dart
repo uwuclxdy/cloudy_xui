@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the row's label (14px base), the slider's readout and the
 // field label (both 12px sm) are the text2 reading (4.5:1), and the disabled
 // knob is the web's non-text mark the css comment holds to 3:1 on both tracks

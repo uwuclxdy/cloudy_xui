@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // While an Android back swipe runs from the drawer's edge of a CloudyScaffold
 // page with a drawer, the drawer's edge strip glows in the accent colour:
 // 0.35 alpha at the edge at its peak, reached at a quarter of the drag's

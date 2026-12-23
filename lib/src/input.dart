@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyInput: the input family (components.css "---- Inputs ----" `.input`,
 // `textarea.input`, `.input[type="number"]`, `.input-wrap.has-icon` +
 // `.input-icon`). One widget for the single-line, multiline and number forms

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable's loading rows, failed-to-load cell and fresh-row stagger,
 // each against the installed web kit (components.md §Table extras' last
 // paragraph, §Table patterns' "Sort and page changes re-render the set";

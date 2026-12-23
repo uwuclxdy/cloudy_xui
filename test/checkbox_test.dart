@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCheckbox behaviour pins: semantics (checked / mixed / the radio's
 // exclusive group), the tap step, disabled, the mark's scale+fade timing,
 // reduced motion, the fine/coarse box ladder, the tap floor, focus, keyboard

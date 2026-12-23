@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySwatch pins: the 48px r1 chip with the 2px transparent border, the
 // hover edge + 2px lift, the button role + label, the optional mono label, and
 // the chip as the one tap target and screen-reader button (the web's `.swatch`

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The log view, the reference sheet's specimens: short output that hugs its
 // lines, a long log capped at 30rem with the bottom edge fading at rest, the
 // same log with `.no-scroll-fade`, and a line too long for the box wrapping

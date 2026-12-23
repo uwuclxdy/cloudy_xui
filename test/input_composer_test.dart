@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyInput's keyboard options and its composer: the platform text-input
 // params pass through to the inner field; a multiline field with minLines or
 // maxLines is one row as tall as the taller of the control height and the

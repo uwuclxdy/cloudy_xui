@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDiffMark: the diff marks (components.css "---- Diff marks ----").
 // A tinted background only: the add/remove colour at 22 percent, the text
 // keeping its own reading contrast.

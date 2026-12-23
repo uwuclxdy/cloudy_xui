@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hover state (a fine pointer over the unselected third tab, its label in
 // text-2 beside the selected tab's accent). One hovered tab per golden; the
 // corner (brightness x text scale) is part of the file name.

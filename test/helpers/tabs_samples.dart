@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The underline-tabs golden sample and the hover interaction that settles its
 // tint before the golden captures.
 import 'package:alchemist/alchemist.dart';

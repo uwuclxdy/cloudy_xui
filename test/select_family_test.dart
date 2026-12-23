@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySelect beyond select_test.dart's pins: on the drawn path one select
 // open at a time, a press outside, Tab and a lost focus closing it, a pointer
 // making a row the active one, the panel at the trigger's width with its rows'

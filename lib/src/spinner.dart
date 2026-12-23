@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySpinner: the loading ring, one family for both web rings. `.spinner`
 // (components.css "---- Spinner (loading outside buttons) ----") is the 14px
 // mark on a solid accent ring, a graphic held to the 3:1 floor;

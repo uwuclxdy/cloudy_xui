@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toggle family's rest and disabled costumes: off / on / disabled off /
 // disabled on, both brightnesses, both text scales, on the page and card
 // grounds, under a fine pointer (macOS) so the 38x22 track shows; two coarse

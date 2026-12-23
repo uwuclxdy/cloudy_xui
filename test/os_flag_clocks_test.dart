@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The OS remove-animations flag (Android's "remove animations", the web's
 // reduced motion through the engine) scales every `AnimationBehavior.normal`
 // controller's `forward`, `reverse`, `animateTo` and `animateBack` to 5% of

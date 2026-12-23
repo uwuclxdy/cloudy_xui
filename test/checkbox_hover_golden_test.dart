@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The checkbox/radio hover state (fine pointer): the label steps to text.
 // A mouse is a single-pointer device, so each golden holds one hovered control;
 // the corner (brightness x text scale) is part of the file name.

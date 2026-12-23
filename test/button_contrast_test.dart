@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: each button label on its fill, both brightnesses, every
 // variant, computed the way contrast_test.dart computes ratios. Enabled states
 // clear the 4.5:1 text floor at rest, hover and press, on the page and on a

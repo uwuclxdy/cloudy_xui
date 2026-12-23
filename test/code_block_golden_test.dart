@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The code block family: the label strip over the pre, at rest (copy hidden)
 // and hovered (copy visible), plus a file name too wide for a 280px strip
 // ending in … beside the language. Both brightnesses, both text scales, on

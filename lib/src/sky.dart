@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySky: the one light above the page (tokens.css `body::after`, the block
 // opening "The sky:"; stacking slot -2). A radial ground 780px tall: a 62% x
 // 100% ellipse hung from the top centre, skyPeak at 0%, skyMid at 42%, bg at

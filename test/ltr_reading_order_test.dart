@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Every site that orders its row by the ambient text direction (and the plain
 // callouts around them) reads under left-to-right text exactly as it did
 // before those sites gained a direction node: the same stops in the same

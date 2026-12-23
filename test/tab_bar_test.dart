@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTabBar pins: one floating capsule centred over the home indicator, a
 // float gap above it; each item a `.tab-box` (6px 12px padding, the coarse
 // 44px floor) holding its icon over its 12/1.2 label; the selection reported

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu's checkbox rows beyond menu_checkable_test.dart's pins: the row's
 // two-callback asserts, the drawn row's box, focus, padding and haptic, and
 // Apple's menu's toggle rule at its edges (a flip of a state Dart never sent, a

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The top bar's give-way probes: fixture bars, the controls a bar draws read
 // back off the tree, each control's natural width measured on its own, and
 // the give-way order: a labelled action shows only its icon, then trailing

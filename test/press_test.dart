@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyPress pins for the two knobs non-button controls need: a control the
 // web gives no jelly press keeps the plumbing without the transform, and a
 // control that is a switch, a checkbox, a radio, a tab or a combobox announces

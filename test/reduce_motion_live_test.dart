@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Reduce Motion flipped while the app runs: every reader follows it, however
 // many flips land before the next frame, frames paused or not, and a reader
 // nothing else rebuilds included.

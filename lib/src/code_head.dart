@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeHead: the label strip above block code (components.css
 // `.code-head`). Mono 11px 500 in text-4 on the well, a line-soft border on
 // every side but the bottom, the top corners at r1. The block below it draws

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCodeField: a short fixed-length code typed one character per cell
 // (a pairing code, a one-time code). The web has no `.code-field` yet; the
 // look is the underline cells: each character in JetBrains Mono 16 over a

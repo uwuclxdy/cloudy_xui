@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's foundations page, on the sky light: the brand mark, the
 // palette as tappable swatches that copy their value, the type ladder, the
 // tag and icon tile tones, and the whole icon set.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySona: the `.sona` slot (components.css "---- Sona ----"). A 32px
 // image slot on the well with the rose brand ring and a striped placeholder
 // when empty. The brand art is the app's; the stripes are the image

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The claim an open animated CloudyPopover holds on Android back
 // (lib/src/panel_back.dart, the drawn panels' claim): a back, a committed
 // predictive back and an Escape's maybePop close it with its exit and keep

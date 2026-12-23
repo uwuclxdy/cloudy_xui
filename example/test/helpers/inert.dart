@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
 /// [source] with its comments and string literals blanked, so a scan reads
 /// code only. It lexes them as Dart does: a block comment nests, and a
 /// `${...}` interpolation inside a non-raw string is code, its own strings

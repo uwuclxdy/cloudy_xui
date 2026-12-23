@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyFilterBar's picker beyond filter_picker_test.dart's pins: the open
 // picker's accessible name, the onAdd assert, and an untick reporting the
 // chip's own filter.

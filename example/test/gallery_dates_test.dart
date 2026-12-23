@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // One date format across the gallery: a month's short name and an unpadded
 // day ("Dec 1"), never a full month name, a zero-padded day or the day first.
 import 'dart:io';

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProse text pins: the inline code pill (the web's `code`, scaled once
 // by the paragraph, left to right in any direction, run past the line when
 // it is wider), the heading balance (`text-wrap: balance`), a paragraph's own

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyNavRail behaviour pins: row semantics, the column and list geometry
 // (fine, coarse), the row colours and the band, the dot marker growing and
 // shrinking on one frame, reduced motion, the 66px rail and the animated fold

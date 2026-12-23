@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyButton: the button family, one widget plus a variant enum. Ports the
 // web .btn family (components.css, "---- Buttons ----"): primary is outlined,
 // fill is the one filled CTA, secondary and danger are outlined, and a

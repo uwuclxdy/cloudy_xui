@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyIconTile pins: the 32px r1 box with a 1px hairline, the level colour
 // mixed OPAQUE into surface1 (16 / 38 percent dark, 12 / 34 light), the 16px
 // glyph in the level colour, and no semantics node. The contrast pins are the

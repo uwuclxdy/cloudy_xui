@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyRing behaviour pins, every expected value from components.css
 // "---- Ring progress ----": the 96 / 64 boxes and their scale-down into a
 // smaller parent, the viewBox-100 geometry

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyScaffold.drawerLabel names the menu button its drawer puts at the
 // top bar's start: the drawn button's screen-reader name, and the
 // accessibility label of Apple's leading bar item on iOS 26+, a live rename

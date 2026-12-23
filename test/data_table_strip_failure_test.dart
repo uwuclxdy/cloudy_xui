@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A strip seated as a CloudyDataTable's failure: the table's alert speaks the
 // strip's body, then its detail, as the strip itself reads them; a strip
 // with a blank body and no failureLabel reports the strip's rule (a strip

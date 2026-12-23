@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudySelect: one whole select taking typed options. On iOS with Liquid Glass
 // it is Apple's menu button, a `select` kind in a `cloudy_xui/control` platform
 // view fed the options as data; everywhere else it is the package's trigger

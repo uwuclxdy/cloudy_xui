@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The haptics pins: on iOS and Android a user's change through a selection
 // control plays Flutter's selection click once; an app-driven change, a
 // disabled control, a no-op tap on the selected item and every other

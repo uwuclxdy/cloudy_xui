@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyRing: ring progress (components.css "---- Ring progress ----"), the
 // meter's radial form for a card that has height and no width. A sunken track
 // circle and one arc from twelve o'clock, both on the viewBox-100 contract

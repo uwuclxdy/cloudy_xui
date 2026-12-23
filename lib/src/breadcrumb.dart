@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyBreadcrumb: the breadcrumb (components.css "---- Breadcrumb ----",
 // references/components.md "Breadcrumb"). One row at --t-2 on the body's 1.55
 // line, items 8px apart: every earlier item is a link in text-3 that turns

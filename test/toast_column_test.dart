@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack's column past its moves' shapes: it paints oldest first,
 // as `Column` and the web's DOM order do, so a toast's float shadow falls
 // behind the newer toast under it; a move whose target lands behind the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyScaffold: the page frame the bars mount through. It wraps Material's
 // Scaffold and hands its other slots through. The body fills the whole
 // screen, behind the bars, so content scrolls under their glass; the bars'

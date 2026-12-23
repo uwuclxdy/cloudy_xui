@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focused state (keyboard focus). Focus is single-primary, so each golden
 // holds one focused control on a fine pointer (macOS so the ladder shows); the
 // corner (brightness x text scale) is part of the file name.

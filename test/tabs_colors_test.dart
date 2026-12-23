@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Colour pins and contrast for the underline tab's label and its count chip.
 // The expected colours are written from the palette field and the web rule
 // (components.css "---- Tabs (underline) ----": `.tab` text-4, `.tab:hover`

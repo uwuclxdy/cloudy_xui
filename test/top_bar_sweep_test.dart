@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The top bar never overflows and never lays a control over another, at
 // every width and text scale: 320, 360 and 393 dp wide, text at 1.0, 1.3, 1.5,
 // 2.0, 2.25, 2.5 and 3.0, on Android (coarse, no back), macOS and Windows

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The pager: the first page (prev disabled), a middle page and the last
 // (next disabled) on a 420px row; a 358px row (a 390 viewport's page) of 20
 // pages, where the count wraps above and the strip scrolls inside itself; the

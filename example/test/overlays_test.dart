@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The overlays' screen off glass (the test platform): the modal opens over
 // the plate and resolves to the action's value.
 import 'package:cloudy_xui/cloudy_xui.dart';

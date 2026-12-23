@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyButton behaviour pins: semantics, the coarse tap floor, the jelly
 // press transform, reduced motion, disabled, keyboard activation, the label
 // family, the busy fade (the label and the ring on one shared clock, the

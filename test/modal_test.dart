@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyModal through showCloudyModal (components.css "---- Modal ----"):
 // min(560, window - 32) wide and centred at every width, capped at 92% of
 // the window with the body scrolling, the head / body / actions paddings and

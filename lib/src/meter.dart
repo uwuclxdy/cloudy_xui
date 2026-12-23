@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMeter: the meter family (components.css "---- Meter ----"): a level
 // against a capacity. A head of label and reading on one baseline, a sunken
 // pill track whose fill rides scaleX from the left, an optional limit tick

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The hover state (a fine pointer over the first link, its label in text
 // beside the text-3 rest of the trail). One hovered link per golden.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyNavRail's head order past the left-to-right fine-pointer case
 // test/nav_rail_brand_test.dart's 'the head order' pins: right to left, the
 // Android router, and a page beside the rail. The web's DOM keeps

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The card family: static, interactive at rest, and the interactive hover
 // (fine pointer) with its 2px lift and the deeper contact-2 coats. Static and
 // rest cover both brightnesses, both text scales, on the page and card

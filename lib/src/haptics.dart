@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The haptics, on iOS and Android only (the theme's platform), in Flutter's
 // own HapticFeedback kinds and no native code: a selection the user changes
 // through a control plays the selection click (Android CLOCK_TICK, the iOS

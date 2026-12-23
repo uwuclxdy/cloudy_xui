@@ -11,7 +11,7 @@ The iOS plugin of the cloudy_xui Flutter package: UIKit controls, bars and
 Liquid Glass surfaces hosted as platform views.
                        DESC
   s.homepage         = 'https://github.com/uwuclxdy/cloudy_xui'
-  s.license          = { :type => 'Apache-2.0', :file => '../LICENSE' }
+  s.license          = { :type => 'All rights reserved', :file => '../LICENSE' }
   s.author           = 'uwuclxdy'
   s.source           = { :path => '.' }
   s.source_files = 'cloudy_xui/Sources/cloudy_xui/**/*'

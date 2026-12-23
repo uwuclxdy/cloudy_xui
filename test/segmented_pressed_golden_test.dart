@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The pressed state (a touch squash on the selected segment, no hover), held
 // past the spring settle. One pressed segment per golden.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The touch target: a control keeps its layout, and on Android a tap in the
 // 48x48 rect centred on it reaches it, from every pointer but a mouse and a
 // trackpad, which keep the box. The rows that are themselves the target lay

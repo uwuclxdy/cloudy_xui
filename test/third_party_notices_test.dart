@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // third_party/NOTICES is the file pubspec.yaml lists under `flutter:
 // licenses:`, because Flutter appends a listed file raw to an app's bundled
 // NOTICES (flutter_tools/lib/src/license_collector.dart) and the licence page

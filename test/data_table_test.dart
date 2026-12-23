@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable pins, each against the installed web kit
 // (components.css "---- Table ----" and "---- Table patterns ----", ui.js
 // `initTables`, components.md §Tables / §Table patterns):

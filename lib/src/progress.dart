@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyProgress: the determinate progress bar (components.css
 // "---- Progress ----"). A 3px surface2 track with an accent pill fill whose
 // width animates over --dur-far (on Android on the default spring). On iOS

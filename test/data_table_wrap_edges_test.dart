@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable's wrap after the seat moved out of the scroll-edge fade and
 // the table took its own focus reveal: a drag over the failure band still
 // scrolls the table (the web's failure row sits inside `.table-wrap`'s

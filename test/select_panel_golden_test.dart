@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The CloudySelect panel (`.select-menu`) open under its trigger, on a fine
 // pointer (macOS): the picked row's accent band, a disabled row, the open
 // edge on the trigger's three sides and the panel's; then a keyboard-active

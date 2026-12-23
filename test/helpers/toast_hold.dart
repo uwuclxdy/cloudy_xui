@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The harness the toast hold tests share: an app whose page opens the
 // package's surfaces, on the root navigator or a nested one, a page to push
 // over them, and shots: whole frames with each scrim's share on screen, so a

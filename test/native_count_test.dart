@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // A tooltip around two controls is refused in debug however the second one
 // comes to act: a tap a native select gains once its view arrives, or one a
 // button gains from its own state below the tooltip, never reruns the

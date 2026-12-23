@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack clears the tab bar where the bar really is on screen: 24
 // above its top edge whatever sits between the page and the stack (a strip
 // below the navigator, a SafeArea), and only while that bar is the one the

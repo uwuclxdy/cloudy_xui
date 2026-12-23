@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The prose render's document: an h1, a paragraph with inline code and a
 // bold run, an h2 over a bullet list, an h3 over a numbered list, a code
 // block, an h4 over a data table, and a quote; both brightnesses, both text

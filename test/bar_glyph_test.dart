@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The native glyph images every iOS 26+ control takes (the bars, the
 // button): a render that fails is reported once, through one path, and the
 // control shows without it; a load over any mix of rendered and pending

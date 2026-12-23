@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudySheet: the bottom sheet, opened as a route that resolves to the
 // value passed to Navigator.pop. It moves on a drag between three stops:
 // dismissed, half and full. It opens at the half stop, floating 8px off the

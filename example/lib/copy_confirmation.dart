@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Whether the platform shows its own confirmation after a clipboard write:
 // Android 13 (API 33) draws its clipboard overlay, so the example shows no
 // toast of its own there. The level comes from the example's own activity.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The iOS 26+ native segmented control's size before its own report: each
 // control's first frame follows its own titles, measured by native in the
 // launch probe as the button's are, never another control's report and never

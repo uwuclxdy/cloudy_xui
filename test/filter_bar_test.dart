@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyFilterBar pins, against the installed web kit (components.css
 // "---- Filter bar ----", components.md §Table patterns):
 //  - `.filter-bar`: a wrapping row, gap 8, items centred on their line

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The zoom image family: at rest (both grounds) and on a fine pointer's hover
 // (the 2 percent lean, one golden per corner on the page ground, since a mouse
 // is single-pointer).

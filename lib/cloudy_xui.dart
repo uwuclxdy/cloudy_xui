@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
 export 'src/alert.dart'
     show CloudyAlertAction, CloudyAlertRole, showCloudyAlert;
 export 'src/annot.dart' show CloudyAnnot, CloudyAnnotVariant;

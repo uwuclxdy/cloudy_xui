@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyEmptyState: the empty state (components.css "---- Empty state ----").
 // A centred column: a 32px decorative sprite glyph, a title, one lede line, at
 // most one action. The icon-to-title step is the web's gap plus the icon's own

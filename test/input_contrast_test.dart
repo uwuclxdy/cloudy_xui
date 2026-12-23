@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the input's value and placeholder clear the 4.5:1 text floor
 // on the well, the disabled value rides the 3:1 graphics floor for a control
 // that cannot act, and the leading icon is a 3:1 graphic (the web reads

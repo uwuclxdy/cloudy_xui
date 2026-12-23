@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable edges under a too-wide wrap: a sortable header holding a
 // space at a phone width (the web's `@media (max-width: 720px)` wraps the
 // header, so the label wraps inside `.th-sort`), keyboard reach and the scroll

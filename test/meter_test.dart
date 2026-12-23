@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMeter behaviour pins, every expected value from components.css
 // "---- Meter ----": the 8px well track, the fill on scaleX in the state
 // colour, the 2x6 text-3 limit tick standing in its own 8px strip above the

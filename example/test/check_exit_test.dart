@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The bars and glass checks only count their back presses, and a desktop has
 // no system back or edge swipe: opened from the gallery, each leaves on
 // Escape, while its own back still only counts, whatever holds focus on the

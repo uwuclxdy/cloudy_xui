@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: every tag's text on its own fill, the fill composited over
 // the page and over a card, both brightnesses. Expected ratios are the WCAG
 // ratio of the colours Chrome paints for the web kit's reference sheet

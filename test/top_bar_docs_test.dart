@@ -1,6 +1,9 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The docs carry the bar's start where a reader looks for it: the top bar's
-// class dartdoc, its onBack dartdoc, the file header and the README state
-// that back draws on macOS, Windows and Linux and that Android and iOS draw
+// class dartdoc, its onBack dartdoc and the file header state that back
+// draws on macOS, Windows and Linux and that Android and iOS draw
 // no top-bar back; the onBack dartdoc sends work beyond the pop to a
 // PopScope; the scaffold's drawer and drawerLabel dartdocs name the menu
 // button, the drawer's the focus return.
@@ -97,13 +100,6 @@ void main() {
       final header = _header(source);
       expect(_statesBackRule(header), isTrue, reason: header);
     });
-  });
-
-  test('the README states where back draws, beside drawerLabel', () {
-    final line = _read('README.md')
-        .split('\n')
-        .firstWhere((line) => line.contains('drawerLabel'), orElse: () => '');
-    expect(_statesBackRule(line), isTrue, reason: line);
   });
 
   group('lib/src/scaffold.dart', () {

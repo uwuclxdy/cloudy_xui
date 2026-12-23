@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTooltip: the description a trigger carries (components.css
 // "---- Tooltip ----", overlays.md §Tooltip, ui.js `initTooltip`). The popover
 // shell, opaque on every platform (surface1 plus the float shadow and its

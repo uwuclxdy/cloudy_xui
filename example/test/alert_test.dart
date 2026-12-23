@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The alert's screen off glass (the test platform): each button opens the
 // package's drawn alert, a pick shows as the receipt, and ALERT_OPEN opens
 // the first one at launch; cancel lands where Apple puts it whatever order

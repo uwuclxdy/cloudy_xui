@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The native check app off glass (the test platform): both capsules paint
 // their tonal surface, the status reads glass off, and each capsule's own
 // Flutter control takes a real tap.

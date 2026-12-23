@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyTag: the tag family (components.css "---- Tag / Pill ----" `.tag`,
 // `.tag-dot`, `.tag-default` / `-accent` / `-success` / `-warning` /
 // `-danger` / `-info`) plus the removable chip the filter bar wears

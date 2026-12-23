@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyLogView: terminal output (components.css `pre` and ".log-view", the
 // scroll-edge fade of "---- Scroll-edge fade ----" and ui.js
 // `initScrollFade`). The block-code surface (mono on the well, a line-soft

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyIcon: the icon family (components.css "---- Icons ----",
 // references/icons.md). One widget draws any glyph of the sprite, which
 // tool/generate_icons.dart ports from the web icons.svg into icons.dart, on

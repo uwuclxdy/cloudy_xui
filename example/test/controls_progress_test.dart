@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The controls' screen's spinners and progress bars: they close the list, so
 // every other control keeps its place, and CONTROL_PROGRESS steps both bars
 // on by a fifth at its interval, from full back to a fifth.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The parameter lists of the exported constructors the top bar and the
 // scaffold build on, as their tear-offs' types read them: a parameter added,
 // dropped, retyped or made required on a public constructor, an internal one

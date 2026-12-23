@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyInfoTable: the key-value / metadata table (components.css
 // "---- Key-value / metadata table ----"), rows divided by a line-soft
 // hairline that drops on the last row. Two layouts: the key column (a 140px

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The focused state (keyboard focus on an open summary): the 2px accent ring
 // 2px inside the row's own corners, no keyline. One focused summary per
 // golden.

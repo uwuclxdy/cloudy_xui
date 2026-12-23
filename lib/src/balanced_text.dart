@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The web's `text-wrap: balance` for a text child: the info table's text
 // values and the prose headings (tokens.css `h1, h2, h3, h4`) both wrap
 // through it.

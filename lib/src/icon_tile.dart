@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyIconTile: the icon tile (components.css "---- Icon tile ----",
 // references/icons.md "`.icon-tile`"). The 32px soft-level square that heads
 // a card: one level colour drives the fill, the 1px hairline and the 16px

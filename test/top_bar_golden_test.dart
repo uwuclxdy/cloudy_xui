@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The top bar off glass (Android and Linux here, and everywhere native glass
 // is off): the web's slab at 52 (a 390px window) and 56 (a 900px window), the
 // title, two actions and the filled CTA on its row, and `< Back` at its start

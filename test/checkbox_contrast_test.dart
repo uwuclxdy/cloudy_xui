@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Contrast pins: the checkbox label is text (4.5:1 on page and card), and the
 // mark is the web's non-text mark on the accent fill, held to the 3:1 graphics
 // floor (it measures 8.19 dark / 4.63 light, from the onAccent token on the

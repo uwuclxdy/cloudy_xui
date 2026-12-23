@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu as Apple's UIMenu on iOS 26+: opening it asks the plugin's
 // channel to present Apple's menu from the anchor's rect with the rows as
 // data, and the call's reply is the pick (`{index, version}`: the row's index

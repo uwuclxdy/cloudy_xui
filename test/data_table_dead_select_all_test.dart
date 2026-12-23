@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // An unavailable select-all (no selectable row on show) refuses Enter and
 // Space as the web refuses the click on its `aria-disabled` box: no selection
 // haptic, no reported change, its box the disabled one, and keyboard focus

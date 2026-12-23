@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The rest states (expanded: group labels, the active row's band and grown
 // dot, a dimmed glyph; folded: the 66px rail, every dot 6px, the active
 // row's band as its pill): both brightnesses, both text scales, plus one

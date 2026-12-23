@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The toast stack's tab bar clearance past the plain page: the keyboard up
 // under a tab bar page, Apple's reported bar extent, a kept-alive PageView
 // page scrolled away, and the page dropping its bar or leaving the tree, each

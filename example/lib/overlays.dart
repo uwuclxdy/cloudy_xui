@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The overlays' screen: a plate (stripes, white or black) filling the page
 // under the buttons that open the modal and the sheet. Shown when the launch
 // config (see bars.dart: the environment plus `bars.env` in the app's temp

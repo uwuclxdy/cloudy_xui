@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The web-transition edges:
 //  - a decoration rebuilt with an equal but fresh shadow list keeps its
 //    running shadow transition: it neither restarts it nor misses the

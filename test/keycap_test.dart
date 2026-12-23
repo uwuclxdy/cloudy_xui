@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyKeycap pins: 11px mono 500 in text3, surface1 fill, a 1px line edge
 // with a 2px bottom edge, r1, and the 2/6 padding.
 import 'package:cloudy_xui/cloudy_xui.dart';

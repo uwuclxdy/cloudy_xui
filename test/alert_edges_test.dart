@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // showCloudyAlert's edges beside alert_test.dart: a pop from outside the
 // drawn alert reads null, the keyboard reaches its buttons with Escape still
 // cancelling and focus going back to the opener, the call waiting on the

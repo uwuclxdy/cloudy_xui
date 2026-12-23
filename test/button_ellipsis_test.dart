@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyButton's long label: one line ending in `…` inside whatever room the
 // button is given, at every size and variant, the button staying on the
 // control ladder (coarse 36, fine 30 / 36 / 44) and a screen reader hearing

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The glass probe starts with the app: Flutter's plugin registrant calls
 // CloudyXuiPlugin.registerWith before main on iOS, so a native control on a
 // screen pushed after a plain first screen is Apple's from its first frame.

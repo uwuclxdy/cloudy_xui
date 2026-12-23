@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The independent oracle for the Android spring pins: the closed-form
 // under-damped response of a mass-1 spring released from rest at 0 toward 1,
 // `x(t) = 1 - e^(-ζωt) (cos(ω_d t) + (ζω/ω_d) sin(ω_d t))`, `ω = sqrt(k)`,

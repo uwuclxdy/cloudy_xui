@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The drawn alert (Android here), open over a page at a phone width: four
 // actions with a message stack at the full width, cancel last (cancel
 // secondary, the preferred fill, another normal primary, destructive danger);

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyMenu off glass (tonal), on a fine pointer: open at rest under its
 // anchor (rows, a divider, a danger row, an inert row), then a
 // keyboard-focused row (the hover band plus the inset accent ring) and a

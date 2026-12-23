@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCopyChip pins: the web's `.copy-chip` (well fill, line-soft border,
 // --r-1, 8 start padding, 8 gap, the mono 12/1.6 text2 value and the bare
 // 24px copy button stretched to the chip's height with its 14px glyph), the

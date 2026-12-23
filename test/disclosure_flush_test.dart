@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDisclosure(flush: true): the body runs to the disclosure's own left
 // and right edges under either text direction, keeping the 8 above and the 12
 // below; a bare disclosure keeps the 30 / 8 body inset; the summary's whole

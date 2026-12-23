@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The tab bar off glass (Android and Linux here, and everywhere native glass
 // is off): one capsule on `--bg` with its line-soft edge, four items, the
 // first selected on accent-quiet, then the badged one selected (its chip's

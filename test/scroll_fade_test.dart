@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The scroll-edge fade beyond the log view (components.css "---- Scroll-edge
 // fade ----", ui.js `initScrollFade`, whose selector names `.modal-body`,
 // `.table-wrap`, `pre`, `.pagination-pages` and `.sidebar-nav`): the modal

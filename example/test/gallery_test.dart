@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery the example opens on with no launch config: a home list of
 // every check screen and one page per family group, a theme switch, and
 // together every public family of the package on screen.

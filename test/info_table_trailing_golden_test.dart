@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The info table's trailing layout with its three row kinds and a copy chip,
 // both brightnesses, both text scales, on the page and card grounds, at the
 // 359 width of the zero-inset card on a 393 phone; a host too long for the row

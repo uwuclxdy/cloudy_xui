@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // One navigation set per screen: the gallery's Navigation page carries no
 // side rail beside its tab bar and in-page tabs, at any width. Its
 // `CloudyNavRail` opens from a drawer instead, through the top bar's "Menu"

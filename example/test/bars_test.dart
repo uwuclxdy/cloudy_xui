@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The bars' screen off glass (the test platform): the top bar's slab and the
 // tab bar's tonal capsule over the plates, a tab tap moving the selection and
 // the Save CTA firing.

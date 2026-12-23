@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyToast.show's onLeave: it runs once, when the toast is gone from the
 // screen, whichever way it leaves (its 5000ms life, the returned dismiss, its
 // close, or a dismiss before it ever showed); never while its exit still

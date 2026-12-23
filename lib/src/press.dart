@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The shared press behaviour every pressable widget reuses. Internal: the
 // package exports component widgets, never this plumbing.
 //

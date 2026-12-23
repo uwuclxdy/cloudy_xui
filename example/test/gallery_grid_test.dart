@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's grids stretch each tile to its row's height, as the web's
 // grid does: the data page's stat cards in one row share one height whatever
 // the text scale wraps or a sparkline adds.

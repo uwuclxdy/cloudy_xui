@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The gallery's navigation page: a team workspace. The tab bar carries the
 // app's four sections; under Home a breadcrumb and underline tabs reach the
 // members, the activity and the pending invites. The workspace's admin

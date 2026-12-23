@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The chart's interactive states, one pointer per golden so each corner is its
 // own file: the hover readout on the middle sample (crosshair, the 11px active
 // points, the plate settled through --dur-near), the readout on the last

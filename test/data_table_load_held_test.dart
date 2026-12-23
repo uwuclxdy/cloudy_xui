@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyDataTable across its load states: what stays held while the rows are
 // hidden behind `loading` or `failure`: a stagger waiting for its rows, a play
 // settled by a hide, the hover, the sort and select-all focus, the columns'

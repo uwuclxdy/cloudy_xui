@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The package's tints run as the web's CSS transitions do (components.css,
 // each family's `transition:` line):
 //  - a colour transition between two oklch tokens interpolates in Oklab with

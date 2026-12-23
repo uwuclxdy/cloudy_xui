@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // Font wiring pins. A consumer gets the two brand typefaces with no setup of
 // its own: every style the package emits resolves the family as
 // `packages/cloudy_xui/<name>` (Flutter's package-font key), so the app bundle

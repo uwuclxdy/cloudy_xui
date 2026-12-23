@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCard behaviour pins: the surface tone + drawn line + r2 + s5 padding,
 // the static card's stillness, and the interactive card's button role, hover
 // lift, keyboard activation and focus outline. Expected values are written

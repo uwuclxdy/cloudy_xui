@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The field family: label over a control, with a hint, and with an error,
 // both brightnesses, both text scales, on the page and card grounds. The
 // control slot holds a well box (the input family lands in its own commit).

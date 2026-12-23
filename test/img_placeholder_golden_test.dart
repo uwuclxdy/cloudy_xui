@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The image placeholder at its default 16 / 9 and as a 5 / 2 logo-wall cell,
 // both brightnesses, both text scales, on the page and card grounds.
 //

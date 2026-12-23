@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The setting-row golden samples: the web reference's four rows (a switch, an
 // input, a select, a disabled switch) in one card, a card with a header and
 // footer around two rows, and a card of slider rows, at the 480px the Chrome

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The strip's action on iOS 26+ with Liquid Glass: Apple's UIButton in its
 // plain configuration through the native control host, never a public button
 // variant: the drawn `.btn-primary` rest label as its tint per theme, Apple's

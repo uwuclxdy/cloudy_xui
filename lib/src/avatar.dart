@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyAvatar: the avatar family (components.css "---- Avatar ----").
 // A pill disc: the initials form wears the accent-quiet fill and accent-line
 // edge, the overflow ("more") form wears the neutral fill and mono count, a

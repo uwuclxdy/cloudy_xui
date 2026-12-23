@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The example's launch: with no launch config, the gallery (gallery.dart);
 // asked for the alert (alert.dart), the overlays (overlays.dart), the
 // controls (controls.dart), the floating panels (panels.dart), the bars

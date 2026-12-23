@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // iOS Reduce Motion reaches the package. The engine raises it only as
 // `AccessibilityFeatures.reduceMotion`, which sets no `MediaQuery`
 // `disableAnimations`, so a family reading `MediaQuery` alone plays every

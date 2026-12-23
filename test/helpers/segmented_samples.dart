@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The segmented-control golden sample and the state interactions that settle
 // their own animation before the golden captures.
 import 'package:alchemist/alchemist.dart';

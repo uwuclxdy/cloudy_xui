@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyCallout pins: the bare callout on surface1 with a text3 glyph, a
 // status variant's 6 percent tint over surface1 with its glyph in the status
 // colour; the card's drawn line, r2 and the 12/20 padding in flow; the title
