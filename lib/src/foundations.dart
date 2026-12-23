@@ -214,6 +214,16 @@ abstract final class CloudyType {
     letterSpacing: 0,
   );
 
+  /// One short word in a control, 13/500: a choice in a segmented pick.
+  static const TextStyle word = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 13,
+    height: 18 / 13,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w500,
+    letterSpacing: 0,
+  );
+
   /// The heading over a group of blocks, and the strong word in a [note],
   /// 13/600.
   static const TextStyle group = TextStyle(
@@ -619,6 +629,24 @@ abstract final class CloudyMotion {
     damping: 32,
   );
 
+  /// A sent message on its way sideways, let go at [leadsSpeed]: it takes the
+  /// lead and is nearly there while the way up has only begun.
+  static const SpringDescription leads = SpringDescription(
+    mass: 1,
+    stiffness: 418,
+    damping: 49,
+  );
+
+  /// The speed [leads] starts at, in whole ways a second.
+  static const double leadsSpeed = 24;
+
+  /// A sent message on its way up, from rest: it follows and brakes softly.
+  static const SpringDescription follows = SpringDescription(
+    mass: 1,
+    stiffness: 170,
+    damping: 26,
+  );
+
   /// How far each side of a pressed part sinks, in px, at most.
   static const double sink = 3;
 
@@ -627,7 +655,7 @@ abstract final class CloudyMotion {
   static const Duration grow = Duration(milliseconds: 200);
 
   /// A chat scrolling to its end.
-  static const Duration toEnd = Duration(milliseconds: 320);
+  static const Duration toEnd = Duration(milliseconds: 360);
 
   /// One bead of a progress line filling.
   static const Duration bead = Duration(milliseconds: 220);

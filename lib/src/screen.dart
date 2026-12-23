@@ -39,7 +39,7 @@ typedef CloudyScreenBody = Widget Function(
 /// While it grows out of a row its body goes with its head; one whose list
 /// starts at the end (`reverse: true`, a chat) and has more than fits goes with
 /// the foot.
-class CloudyScreen extends StatelessWidget {
+class CloudyScreen extends StatefulWidget {
   /// A page of [head], [body] and [foot].
   const CloudyScreen({required this.body, super.key, this.head, this.foot});
 
@@ -54,12 +54,43 @@ class CloudyScreen extends StatelessWidget {
   /// [CloudySpace.edge] off the sides and off the safe area or the keyboard.
   final Widget? foot;
 
+  @override
+  State<CloudyScreen> createState() => _CloudyScreenState();
+}
+
+class _CloudyScreenState extends State<CloudyScreen> {
+  // The body is built again when the app gives another one or its padding
+  // changes, and not on each frame of a keyboard that only moves the foot.
+  CloudyScreenBody? _builder;
+  EdgeInsets? _padding;
+  Widget _built = const SizedBox.shrink();
+
+  Widget _body(EdgeInsets padding) {
+    if (_builder == widget.body && _padding == padding) return _built;
+    _builder = widget.body;
+    _padding = padding;
+    return _built = Builder(
+      builder: (context) => NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0) {
+            context.findAncestorRenderObjectOfType<_RenderFrame>()?.bodyScrolls(
+              notification.metrics,
+            );
+          }
+          return false;
+        },
+        child: _builder!(context, padding),
+      ),
+    );
+  }
+
   // A row's mark and name leave from the card's first line, so the page's back
   // arrow comes in under them: that far down, the status bar included.
   static const double _clear = 36;
 
   @override
   Widget build(BuildContext context) {
+    final CloudyScreen(:head, :foot) = widget;
     final p = CloudyTokens.of(context).palette;
     final media = MediaQuery.of(context);
     final safe = media.padding;
@@ -114,27 +145,13 @@ class CloudyScreen extends StatelessWidget {
                 ),
               ),
               body: RepaintBoundary(
-                child: Builder(
-                  builder: (context) =>
-                      NotificationListener<ScrollMetricsNotification>(
-                        onNotification: (notification) {
-                          if (notification.depth == 0) {
-                            context
-                                .findAncestorRenderObjectOfType<_RenderFrame>()
-                                ?.bodyScrolls(notification.metrics);
-                          }
-                          return false;
-                        },
-                        child: body(
-                          context,
-                          edges +
-                              EdgeInsets.only(
-                                top: CloudySpace.edge / 2,
-                                bottom: foot == null
-                                    ? CloudySpace.edge + safe.bottom
-                                    : 0,
-                              ),
-                        ),
+                child: _body(
+                  edges +
+                      EdgeInsets.only(
+                        top: CloudySpace.edge / 2,
+                        bottom: foot == null
+                            ? CloudySpace.edge + safe.bottom
+                            : 0,
                       ),
                 ),
               ),

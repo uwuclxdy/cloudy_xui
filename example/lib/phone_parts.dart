@@ -574,7 +574,7 @@ class _WordPickState extends State<WordPick>
   @override
   Widget build(BuildContext context) {
     final p = paletteOf(context);
-    final style = CloudyType.note.copyWith(fontWeight: CloudyType.w500);
+    final style = CloudyType.word;
     return GestureDetector(
       excludeFromSemantics: true,
       onHorizontalDragUpdate: (d) => _drag(d.primaryDelta!),

@@ -84,4 +84,38 @@ void main() {
     await tester.pump();
     expect(tester.getRect(find.byKey(_row)).top, lessThan(56));
   });
+
+  testWidgets('a keyboard on its way builds no row again', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    var built = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: CloudyScreen(
+          body: (context, padding) => ListView(
+            padding: padding,
+            children: [
+              Builder(
+                builder: (context) {
+                  built++;
+                  return const SizedBox(height: 40);
+                },
+              ),
+            ],
+          ),
+          foot: const SizedBox(key: _foot, height: 52),
+        ),
+      ),
+    );
+    built = 0;
+    for (var up = 20.0; up <= 300; up += 20) {
+      tester.view.viewInsets = FakeViewPadding(bottom: up);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getRect(find.byKey(_foot)).bottom, 852 - 300 - 8);
+    expect(built, 0);
+  });
 }

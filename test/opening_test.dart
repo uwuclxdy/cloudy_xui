@@ -241,7 +241,7 @@ Future<void> _expectGlide(
     glideFrom(pageSpring, 0, 1, 0, Duration(milliseconds: ms));
 
 Future<void> _tapBeside(WidgetTester tester) =>
-    tester.tapAt(const Offset(200, 790));
+    tester.tapAt(Offset(200, (_card(tester)!.bottom + _screen.height) / 2));
 
 void main() {
   group('a page closes into its row', () {
@@ -376,8 +376,8 @@ void main() {
       await _pump(tester);
       final row = tester.getRect(_row(2));
       await tester.tap(_row(2));
-      await _part(tester);
-      final half = _opened(80);
+      await _part(tester, 304);
+      final half = _opened(304);
       await _tapBeside(tester);
       await _expectGlide(
         tester,
@@ -432,8 +432,8 @@ void main() {
     ) async {
       await _pump(tester);
       await tester.tap(find.bySemanticsLabel('Settings'));
-      await _part(tester, 160);
-      final half = _opened(160);
+      await _part(tester, 304);
+      final half = _opened(304);
       expect(_slid(tester), closeTo(half.at, 0.002));
       await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pump();

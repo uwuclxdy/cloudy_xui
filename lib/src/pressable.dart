@@ -59,9 +59,14 @@ class CloudyPressable extends StatefulWidget {
     this.link = false,
     this.toggled,
     this.checked,
+    this.mixed,
     this.selected,
     this.expanded,
     this.inMutuallyExclusiveGroup = false,
+    this.button,
+    this.role,
+    this.cursor = SystemMouseCursors.click,
+    this.touchBand = EdgeInsets.zero,
     this.focusNode,
     this.autofocus = false,
   }) : _ringInside = false;
@@ -81,12 +86,17 @@ class CloudyPressable extends StatefulWidget {
     required this.link,
     required this.toggled,
     required this.checked,
+    required this.mixed,
     required this.selected,
     required this.expanded,
     required this.inMutuallyExclusiveGroup,
+    required this.button,
+    required this.role,
+    required this.cursor,
     required this.focusNode,
     required this.autofocus,
-  }) : _ringInside = true;
+  }) : touchBand = EdgeInsets.zero,
+       _ringInside = true;
 
   /// Runs on a tap, on Enter and on Space. Null switches it off: no press, no
   /// focus, and a screen reader hears that it is off.
@@ -101,7 +111,9 @@ class CloudyPressable extends StatefulWidget {
   /// What a page or a menu finds it by: a `CloudyPageRoute` or a
   /// `CloudyPanelRoute` whose `from` equals it grows out of this and closes
   /// back into whatever carries the same [id] by then. The id of the thing
-  /// shown, never a position in a list.
+  /// shown, never a position in a list. A page opened again while it still
+  /// closes keeps its state by it, so a button that opens a new thing each time
+  /// gives the page a key with that thing's own id.
   final Object? id;
 
   /// Its fill at rest; null shows what it lies on.
@@ -132,6 +144,10 @@ class CloudyPressable extends StatefulWidget {
   /// A checkbox's or a radio's state.
   final bool? checked;
 
+  /// Whether a checkbox stands for some of its rows, not all; said instead of
+  /// [checked].
+  final bool? mixed;
+
   /// Whether it is the picked one of several.
   final bool? selected;
 
@@ -140,6 +156,22 @@ class CloudyPressable extends StatefulWidget {
 
   /// Whether one of its group is always on.
   final bool inMutuallyExclusiveGroup;
+
+  /// Whether it is announced as a button. Null decides by the rest: it is one
+  /// unless it is a link, has a state of its own ([toggled], [checked],
+  /// [mixed]) or a [role]. A tab and a segment say false and [selected].
+  final bool? button;
+
+  /// Its role where no state says it, as a menu entry's; in place of a
+  /// button's.
+  final SemanticsRole? role;
+
+  /// The mouse cursor over it while it can be pressed.
+  final MouseCursor cursor;
+
+  /// How much of its outer edge only a finger reaches: its look and a mouse
+  /// stay inside this.
+  final EdgeInsets touchBand;
 
   /// Its focus node; it makes its own when null.
   final FocusNode? focusNode;
@@ -226,10 +258,16 @@ class _CloudyPressableState extends State<CloudyPressable>
   BorderRadius get corners => widget.corners;
 
   @override
-  Widget get picture => widget.child;
+  void paintContent(PaintingContext context, Offset offset) =>
+      _render?.paintContent(context, offset);
 
   @override
-  void awayChanged() => _render?.markNeedsPaint();
+  void awayChanged() {
+    _render?.markNeedsPaint();
+    for (final traveller in travellers.values) {
+      traveller.markNeedsPaint();
+    }
+  }
 
   @override
   void press() {
@@ -244,9 +282,13 @@ class _CloudyPressableState extends State<CloudyPressable>
     final p = CloudyTokens.of(context).palette;
     final fill = widget.fill ?? const Color(0x00000000);
     final up = widget.pressedFill ?? CloudyGround.up(context, p);
-    // A control announced by its own state is no button.
     final button =
-        !widget.link && widget.toggled == null && widget.checked == null;
+        widget.button ??
+        (!widget.link &&
+            widget.toggled == null &&
+            widget.checked == null &&
+            widget.mixed == null &&
+            widget.role == null);
     return CloudySmallTargets(
       child: CloudyPress(
         onPressed: widget.onPressed == null ? null : _fire,
@@ -260,29 +302,39 @@ class _CloudyPressableState extends State<CloudyPressable>
         link: widget.link,
         toggled: widget.toggled,
         checked: widget.checked,
+        mixed: widget.mixed,
         selected: widget.selected,
         expanded: widget.expanded,
         inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
+        role: widget.role,
+        cursor: widget.cursor,
+        touchBand: widget.touchBand,
         builder:
             (context, {required hovered, required pressed, required focused}) =>
-                cloudyFocusRing(
-                  focused: focused,
-                  accent: p.accent,
-                  radius: CloudyRadii.nested,
-                  corners: widget.corners,
-                  offset: widget._ringInside ? -2 : 3,
-                  keyline: widget._ringInside ? null : p.bg,
-                  child: _Sinking(
-                    lookKey: _look,
-                    opener: this,
-                    pressed: pressed,
-                    hovered: hovered,
-                    fill: fill,
-                    up: up,
+                Padding(
+                  padding: widget.touchBand,
+                  child: cloudyFocusRing(
+                    focused: focused,
+                    accent: p.accent,
+                    radius: CloudyRadii.nested,
                     corners: widget.corners,
-                    loose: widget.pressedCorners ?? widget.corners,
-                    declared: p.declared,
-                    child: CloudyOpenerScope(opener: this, child: widget.child),
+                    offset: widget._ringInside ? -2 : 3,
+                    keyline: widget._ringInside ? null : p.bg,
+                    child: _Sinking(
+                      lookKey: _look,
+                      opener: this,
+                      pressed: pressed,
+                      hovered: hovered,
+                      fill: fill,
+                      up: up,
+                      corners: widget.corners,
+                      loose: widget.pressedCorners ?? widget.corners,
+                      declared: p.declared,
+                      child: CloudyOpenerScope(
+                        opener: this,
+                        child: widget.child,
+                      ),
+                    ),
                   ),
                 ),
       ),
@@ -316,9 +368,13 @@ class CloudyPart extends StatelessWidget {
        link = false,
        toggled = null,
        checked = null,
+       mixed = null,
        selected = null,
        expanded = null,
        inMutuallyExclusiveGroup = false,
+       button = null,
+       role = null,
+       cursor = MouseCursor.defer,
        focusNode = null,
        autofocus = false;
 
@@ -336,9 +392,13 @@ class CloudyPart extends StatelessWidget {
     this.link = false,
     this.toggled,
     this.checked,
+    this.mixed,
     this.selected,
     this.expanded,
     this.inMutuallyExclusiveGroup = false,
+    this.button,
+    this.role,
+    this.cursor = SystemMouseCursors.click,
     this.focusNode,
     this.autofocus = false,
   }) : _pressable = true;
@@ -384,6 +444,9 @@ class CloudyPart extends StatelessWidget {
   /// See [CloudyPressable.checked].
   final bool? checked;
 
+  /// See [CloudyPressable.mixed].
+  final bool? mixed;
+
   /// See [CloudyPressable.selected].
   final bool? selected;
 
@@ -392,6 +455,15 @@ class CloudyPart extends StatelessWidget {
 
   /// See [CloudyPressable.inMutuallyExclusiveGroup].
   final bool inMutuallyExclusiveGroup;
+
+  /// See [CloudyPressable.button].
+  final bool? button;
+
+  /// See [CloudyPressable.role].
+  final SemanticsRole? role;
+
+  /// See [CloudyPressable.cursor].
+  final MouseCursor cursor;
 
   /// See [CloudyPressable.focusNode].
   final FocusNode? focusNode;
@@ -449,9 +521,13 @@ class CloudyPart extends StatelessWidget {
       link: link,
       toggled: toggled,
       checked: checked,
+      mixed: mixed,
       selected: selected,
       expanded: expanded,
       inMutuallyExclusiveGroup: inMutuallyExclusiveGroup,
+      button: button,
+      role: role,
+      cursor: cursor,
       focusNode: focusNode,
       autofocus: autofocus,
       child: content,
@@ -668,7 +744,7 @@ class _RenderLook extends RenderProxyBox {
   }
 
   @override
-  bool paintsChild(RenderBox child) => !CloudyOpener.away(_opener);
+  bool paintsChild(RenderBox child) => CloudyOpener.standIn(_opener) == null;
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
@@ -690,17 +766,44 @@ class _RenderLook extends RenderProxyBox {
   }
 
   final LayerHandle<TransformLayer> _layer = LayerHandle<TransformLayer>();
+  final LayerHandle<TransformLayer> _contentLayer =
+      LayerHandle<TransformLayer>();
 
   @override
   void dispose() {
     _layer.layer = null;
+    _contentLayer.layer = null;
     super.dispose();
+  }
+
+  // Whatever changes in the row while a page draws it asks the page to paint.
+  @override
+  void markNeedsPaint() {
+    super.markNeedsPaint();
+    if (attached) CloudyOpener.contentChanged(_opener);
+  }
+
+  /// Draws the content where a page has it, sunk as it is here.
+  void paintContent(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    if (_scale == 1) {
+      _contentLayer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    _contentLayer.layer = context.pushTransform(
+      true,
+      offset,
+      _sunk,
+      super.paint,
+      oldLayer: _contentLayer.layer,
+    );
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     // While a page that grew out of it stands open, the page is this part.
-    if (CloudyOpener.away(_opener)) {
+    if (CloudyOpener.standIn(_opener) != null) {
       _layer.layer = null;
       return;
     }

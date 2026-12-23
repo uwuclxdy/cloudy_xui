@@ -4,6 +4,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RendererBinding, SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -138,6 +139,29 @@ void main() {
                 toggled: true,
                 child: const SizedBox(),
               ),
+              CloudyPart.pressable(
+                onPressed: () {},
+                semanticLabel: 'All',
+                mixed: true,
+                child: const SizedBox(),
+              ),
+              Semantics(
+                role: SemanticsRole.menu,
+                explicitChildNodes: true,
+                child: CloudyPart.pressable(
+                  onPressed: () {},
+                  semanticLabel: 'Copy link',
+                  role: SemanticsRole.menuItem,
+                  child: const SizedBox(),
+                ),
+              ),
+              CloudyPressable(
+                onPressed: () {},
+                semanticLabel: 'Week',
+                button: false,
+                selected: true,
+                child: const SizedBox(),
+              ),
               const CloudyPart.pressable(
                 onPressed: null,
                 semanticLabel: 'Off',
@@ -171,6 +195,17 @@ void main() {
       ),
     );
     expect(
+      tester.getSemantics(find.bySemanticsLabel('All')),
+      isSemantics(label: 'All', isButton: false, isCheckStateMixed: true),
+    );
+    final entry = tester.getSemantics(find.bySemanticsLabel('Copy link'));
+    expect(entry, isSemantics(label: 'Copy link', isButton: false));
+    expect(entry.role, SemanticsRole.menuItem);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Week')),
+      isSemantics(label: 'Week', isButton: false, isSelected: true),
+    );
+    expect(
       tester.getSemantics(find.bySemanticsLabel('Off')),
       isSemantics(label: 'Off', isEnabled: false, hasTapAction: false),
     );
@@ -188,6 +223,43 @@ void main() {
       reason: 'the ring and its keyline',
     );
     handle.dispose();
+  });
+
+  testWidgets('its band answers a finger and no mouse, and its look and its '
+      'cursor stay inside', (tester) async {
+    var fired = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.linux),
+        home: Center(
+          child: CloudyPressable(
+            onPressed: () => fired++,
+            semanticLabel: 'Page 3',
+            touchBand: const EdgeInsets.all(10),
+            cursor: SystemMouseCursors.basic,
+            child: const SizedBox.square(key: _inside, dimension: 30),
+          ),
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(CloudyPressable));
+    expect(box.size, const Size.square(50));
+    expect(tester.getRect(find.byKey(_inside)), box.deflate(10));
+    final band = box.topCenter + const Offset(0, 4);
+    await tester.tapAt(band);
+    expect(fired, 1);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: band);
+    addTearDown(mouse.removePointer);
+    await mouse.down(band);
+    await mouse.up();
+    expect(fired, 1);
+    await mouse.moveTo(box.center);
+    await tester.pumpAndSettle();
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.basic,
+    );
   });
 
   testWidgets('a finger reaches 48 on Android and 44 on iOS round a 40 '
