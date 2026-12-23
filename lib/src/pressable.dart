@@ -1,0 +1,720 @@
+// The press of the phone look: the pressed part sinks a little, goes one tone
+// up and rounds off where it is cut from its neighbours. The pointer, the
+// keyboard, the semantics and the touch ring are CloudyPress's; this file adds
+// how it looks, and what a page needs to grow out of it.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/oklab.dart';
+import 'package:cloudy_xui/src/opening.dart';
+import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/physics.dart' show SpringSimulation;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+/// Anything a finger can press that stands by itself: a button, an icon in a
+/// page's head, an entry of a menu. A row of a block is a `CloudyPart`.
+///
+/// It answers in the frame the finger lands: it sinks by up to
+/// [CloudyMotion.sink] a side, takes [pressedFill] and rounds to
+/// [pressedCorners]; a finger that slides off lets it go and fires nothing. A
+/// mouse gets the tone on hover. Enter and Space fire it once per press, focus
+/// wears the package's ring, and a finger reaches 48 by 48 on Android and 44
+/// by 44 on iOS however small [child] is.
+///
+/// ```dart
+/// CloudyPressable(
+///   onPressed: () => Navigator.pop(context),
+///   semanticLabel: 'Back',
+///   child: const SizedBox.square(
+///     dimension: CloudyControls.hit,
+///     child: Center(child: CloudyIcon(CloudyIcons.back)),
+///   ),
+/// )
+/// ```
+class CloudyPressable extends StatefulWidget {
+  /// Makes [child] pressable.
+  const CloudyPressable({
+    required this.onPressed,
+    required this.semanticLabel,
+    required this.child,
+    super.key,
+    this.id,
+    this.fill,
+    this.pressedFill,
+    this.corners = CloudyRadii.allNested,
+    this.pressedCorners,
+    this.semanticValue,
+    this.busy = false,
+    this.link = false,
+    this.toggled,
+    this.checked,
+    this.selected,
+    this.expanded,
+    this.inMutuallyExclusiveGroup = false,
+    this.focusNode,
+    this.autofocus = false,
+  }) : _ringInside = false;
+
+  // A row's: its outside belongs to its neighbours, so the ring lies inside.
+  const CloudyPressable._row({
+    required this.onPressed,
+    required this.semanticLabel,
+    required this.child,
+    required this.id,
+    required this.fill,
+    required this.pressedFill,
+    required this.corners,
+    required this.pressedCorners,
+    required this.semanticValue,
+    required this.busy,
+    required this.link,
+    required this.toggled,
+    required this.checked,
+    required this.selected,
+    required this.expanded,
+    required this.inMutuallyExclusiveGroup,
+    required this.focusNode,
+    required this.autofocus,
+  }) : _ringInside = true;
+
+  /// Runs on a tap, on Enter and on Space. Null switches it off: no press, no
+  /// focus, and a screen reader hears that it is off.
+  final VoidCallback? onPressed;
+
+  /// What a screen reader calls it.
+  final String semanticLabel;
+
+  /// Its look inside its edge.
+  final Widget child;
+
+  /// What a page or a menu finds it by: a `CloudyPageRoute` or a
+  /// `CloudyPanelRoute` whose `from` equals it grows out of this and closes
+  /// back into whatever carries the same [id] by then. The id of the thing
+  /// shown, never a position in a list.
+  final Object? id;
+
+  /// Its fill at rest; null shows what it lies on.
+  final Color? fill;
+
+  /// Its fill under a finger; null is one tone above what it lies on.
+  final Color? pressedFill;
+
+  /// Its corners at rest.
+  final BorderRadius corners;
+
+  /// Its corners under a finger; null keeps [corners].
+  final BorderRadius? pressedCorners;
+
+  /// The value a screen reader says after the label.
+  final String? semanticValue;
+
+  /// Busy with the last press: it keeps focus and its enabled look, and fires
+  /// nothing.
+  final bool busy;
+
+  /// Whether it is a link: announced as one, and Space does not fire it.
+  final bool link;
+
+  /// A switch's state; set, it is announced as a switch.
+  final bool? toggled;
+
+  /// A checkbox's or a radio's state.
+  final bool? checked;
+
+  /// Whether it is the picked one of several.
+  final bool? selected;
+
+  /// Whether what it opens is open.
+  final bool? expanded;
+
+  /// Whether one of its group is always on.
+  final bool inMutuallyExclusiveGroup;
+
+  /// Its focus node; it makes its own when null.
+  final FocusNode? focusNode;
+
+  /// Whether it takes focus when it appears.
+  final bool autofocus;
+
+  final bool _ringInside;
+
+  @override
+  State<CloudyPressable> createState() => _CloudyPressableState();
+}
+
+class _CloudyPressableState extends State<CloudyPressable>
+    implements CloudyOpener {
+  final GlobalKey _look = GlobalKey(debugLabel: 'CloudyPressable look');
+  FocusNode? _ownFocus;
+  List<ModalRoute<Object?>>? _routes;
+
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    CloudyOpener.join(this);
+  }
+
+  @override
+  void didUpdateWidget(CloudyPressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id != widget.id) _render?.markNeedsPaint();
+  }
+
+  @override
+  void deactivate() {
+    CloudyOpener.leave(this);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _routes = null;
+    CloudyOpener.join(this);
+  }
+
+  @override
+  void dispose() {
+    CloudyOpener.leave(this);
+    _ownFocus?.dispose();
+    super.dispose();
+  }
+
+  _RenderLook? get _render =>
+      _look.currentContext?.findRenderObject() as _RenderLook?;
+
+  @override
+  Object? get id => widget.id;
+
+  // Read when an opening asks, not in every build: a part would rebuild on
+  // each change of its route otherwise.
+  @override
+  List<ModalRoute<Object?>> get routes =>
+      _routes ??= CloudyOpener.routesAround(context);
+
+  @override
+  final Map<Object, RenderCloudyTraveller> travellers = {};
+
+  @override
+  RenderBox? get box => _render;
+
+  @override
+  Rect get look => _render!.look;
+
+  // A part with no fill of its own shows what it lies on, and a page that
+  // grows out of it is never see-through.
+  @override
+  Color get fill => Color.alphaBlend(
+    _render!.fillNow,
+    CloudyGround.under(context, CloudyTokens.of(context).palette),
+  );
+
+  @override
+  BorderRadius get corners => widget.corners;
+
+  @override
+  Widget get picture => widget.child;
+
+  @override
+  void awayChanged() => _render?.markNeedsPaint();
+
+  @override
+  void press() {
+    if (widget.busy) return;
+    widget.onPressed?.call();
+  }
+
+  void _fire() => CloudyOpener.pressing(this, press);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final fill = widget.fill ?? const Color(0x00000000);
+    final up = widget.pressedFill ?? CloudyGround.up(context, p);
+    // A control announced by its own state is no button.
+    final button =
+        !widget.link && widget.toggled == null && widget.checked == null;
+    return CloudySmallTargets(
+      child: CloudyPress(
+        onPressed: widget.onPressed == null ? null : _fire,
+        focusNode: _focus,
+        semanticLabel: widget.semanticLabel,
+        semanticValue: widget.semanticValue,
+        autofocus: widget.autofocus,
+        busy: widget.busy,
+        squash: false,
+        button: button,
+        link: widget.link,
+        toggled: widget.toggled,
+        checked: widget.checked,
+        selected: widget.selected,
+        expanded: widget.expanded,
+        inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup,
+        builder:
+            (context, {required hovered, required pressed, required focused}) =>
+                cloudyFocusRing(
+                  focused: focused,
+                  accent: p.accent,
+                  radius: CloudyRadii.nested,
+                  corners: widget.corners,
+                  offset: widget._ringInside ? -2 : 3,
+                  keyline: widget._ringInside ? null : p.bg,
+                  child: _Sinking(
+                    lookKey: _look,
+                    opener: this,
+                    pressed: pressed,
+                    hovered: hovered,
+                    fill: fill,
+                    up: up,
+                    corners: widget.corners,
+                    loose: widget.pressedCorners ?? widget.corners,
+                    declared: p.declared,
+                    child: CloudyOpenerScope(opener: this, child: widget.child),
+                  ),
+                ),
+      ),
+    );
+  }
+}
+
+/// One row: of a `CloudyBlock`, or straight on the page.
+///
+/// In a block it takes the block's tone and its place's corners; on the page
+/// it has no ground of its own until a finger is on it. Either way its text
+/// starts [CloudySpace.text] from the screen's edge when the list is inset by
+/// [CloudySpace.edge], so rows in and outside a block share one edge.
+///
+/// A row that does something is a [CloudyPart.pressable]; this one only
+/// shows, or holds a control of its own. Never nest a pressable part in one:
+/// a row does one thing, or its control does.
+class CloudyPart extends StatelessWidget {
+  /// A row that is not pressed.
+  const CloudyPart({
+    required this.child,
+    super.key,
+    this.minHeight = CloudyControls.row,
+    this.padding = _padding,
+  }) : _pressable = false,
+       onPressed = null,
+       semanticLabel = '',
+       id = null,
+       semanticValue = null,
+       busy = false,
+       link = false,
+       toggled = null,
+       checked = null,
+       selected = null,
+       expanded = null,
+       inMutuallyExclusiveGroup = false,
+       focusNode = null,
+       autofocus = false;
+
+  /// A row a finger presses: [CloudyPressable]'s press, in the row's shape.
+  const CloudyPart.pressable({
+    required this.onPressed,
+    required this.semanticLabel,
+    required this.child,
+    super.key,
+    this.minHeight = CloudyControls.row,
+    this.padding = _padding,
+    this.id,
+    this.semanticValue,
+    this.busy = false,
+    this.link = false,
+    this.toggled,
+    this.checked,
+    this.selected,
+    this.expanded,
+    this.inMutuallyExclusiveGroup = false,
+    this.focusNode,
+    this.autofocus = false,
+  }) : _pressable = true;
+
+  static const EdgeInsets _padding = EdgeInsets.symmetric(
+    horizontal: CloudySpace.inset,
+    vertical: 8,
+  );
+
+  /// Its content; a text and what stands beside it, in a `Row`.
+  final Widget child;
+
+  /// Its least height, one of [CloudyControls]' rows; larger text grows it.
+  final double minHeight;
+
+  /// The space round [child].
+  final EdgeInsetsGeometry padding;
+
+  final bool _pressable;
+
+  /// See [CloudyPressable.onPressed].
+  final VoidCallback? onPressed;
+
+  /// See [CloudyPressable.semanticLabel]: everything the row says, since a
+  /// screen reader hears this in place of its texts.
+  final String semanticLabel;
+
+  /// See [CloudyPressable.id].
+  final Object? id;
+
+  /// See [CloudyPressable.semanticValue].
+  final String? semanticValue;
+
+  /// See [CloudyPressable.busy].
+  final bool busy;
+
+  /// See [CloudyPressable.link].
+  final bool link;
+
+  /// See [CloudyPressable.toggled].
+  final bool? toggled;
+
+  /// See [CloudyPressable.checked].
+  final bool? checked;
+
+  /// See [CloudyPressable.selected].
+  final bool? selected;
+
+  /// See [CloudyPressable.expanded].
+  final bool? expanded;
+
+  /// See [CloudyPressable.inMutuallyExclusiveGroup].
+  final bool inMutuallyExclusiveGroup;
+
+  /// See [CloudyPressable.focusNode].
+  final FocusNode? focusNode;
+
+  /// See [CloudyPressable.autofocus].
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final slot = CloudySlot.maybeOf(context);
+    final ground = CloudyGround.maybeOf(context);
+    final fills = slot == null
+        ? null
+        : CloudyToneFills.of(slot.tone!, p, nested: slot.nested);
+    final inside = slot?.nested ?? ground != null;
+    final round = inside ? CloudyRadii.allNested : CloudyRadii.allBlock;
+    final corners = slot == null
+        ? round
+        : BorderRadius.vertical(
+            top: slot.first ? round.topLeft : Radius.zero,
+            bottom: slot.last ? round.bottomLeft : Radius.zero,
+          );
+    final content = CloudySlot.none(
+      child: CloudyGround(
+        tone: slot?.tone ?? ground?.tone,
+        nested: inside,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      ),
+    );
+    if (!_pressable) {
+      if (fills == null) return content;
+      return DecoratedBox(
+        decoration: BoxDecoration(color: fills.rest, borderRadius: corners),
+        child: content,
+      );
+    }
+    return CloudyPressable._row(
+      onPressed: onPressed,
+      semanticLabel: semanticLabel,
+      id: id,
+      fill: fills?.rest,
+      pressedFill: fills?.up,
+      corners: corners,
+      pressedCorners: round,
+      semanticValue: semanticValue,
+      busy: busy,
+      link: link,
+      toggled: toggled,
+      checked: checked,
+      selected: selected,
+      expanded: expanded,
+      inMutuallyExclusiveGroup: inMutuallyExclusiveGroup,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      child: content,
+    );
+  }
+}
+
+/// Runs the press's two numbers, how far down and how much under a mouse, and
+/// hands them to the look, which only repaints on them.
+class _Sinking extends StatefulWidget {
+  const _Sinking({
+    required this.lookKey,
+    required this.opener,
+    required this.pressed,
+    required this.hovered,
+    required this.fill,
+    required this.up,
+    required this.corners,
+    required this.loose,
+    required this.declared,
+    required this.child,
+  });
+
+  final Key lookKey;
+  final CloudyOpener opener;
+  final bool pressed;
+  final bool hovered;
+  final Color fill;
+  final Color up;
+  final BorderRadius corners;
+  final BorderRadius loose;
+  final Map<int, CloudyChannels> declared;
+  final Widget child;
+
+  @override
+  State<_Sinking> createState() => _SinkingState();
+}
+
+class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
+  late final CloudyGlide _down = CloudyGlide(vsync: this);
+  late final CloudyGlide _hover = CloudyGlide(
+    vsync: this,
+    value: widget.hovered ? 1 : 0,
+  );
+
+  // One frame of a 60 Hz screen: the finger's spring is entered this far in,
+  // so the frame the finger lands on already shows it going down.
+  static const double _lead = 1 / 60;
+
+  @override
+  void didUpdateWidget(_Sinking oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pressed != widget.pressed) {
+      if (widget.pressed) {
+        final ahead = SpringSimulation(
+          CloudyMotion.fingerDown,
+          _down.value,
+          1,
+          _down.speed,
+        );
+        _down.hold(ahead.x(_lead));
+        // The tone keeps its run under reduced motion; the look stands still.
+        _down.go(
+          context,
+          1,
+          speed: ahead.dx(_lead),
+          spring: CloudyMotion.fingerDown,
+          moves: false,
+        );
+      } else {
+        _down.go(context, 0, spring: CloudyMotion.fingerUp, moves: false);
+      }
+    }
+    if (oldWidget.hovered != widget.hovered) {
+      _hover.go(context, widget.hovered ? 1 : 0, moves: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _down.dispose();
+    _hover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _Look(
+    key: widget.lookKey,
+    opener: widget.opener,
+    down: _down,
+    hover: _hover,
+    still: cloudyReduceMotion(context),
+    fill: widget.fill,
+    up: widget.up,
+    corners: widget.corners,
+    loose: widget.loose,
+    declared: widget.declared,
+    child: widget.child,
+  );
+}
+
+class _Look extends SingleChildRenderObjectWidget {
+  const _Look({
+    required this.opener,
+    required this.down,
+    required this.hover,
+    required this.still,
+    required this.fill,
+    required this.up,
+    required this.corners,
+    required this.loose,
+    required this.declared,
+    required super.child,
+    super.key,
+  });
+
+  final CloudyOpener opener;
+  final ValueListenable<double> down;
+  final ValueListenable<double> hover;
+  final bool still;
+  final Color fill;
+  final Color up;
+  final BorderRadius corners;
+  final BorderRadius loose;
+  final Map<int, CloudyChannels> declared;
+
+  @override
+  _RenderLook createRenderObject(BuildContext context) =>
+      _RenderLook(opener, down, hover)..take(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLook renderObject) =>
+      renderObject.take(this);
+}
+
+class _RenderLook extends RenderProxyBox {
+  _RenderLook(this._opener, this._down, this._hover);
+
+  final CloudyOpener _opener;
+  final ValueListenable<double> _down;
+  final ValueListenable<double> _hover;
+  bool _still = false;
+  Color _fill = const Color(0x00000000);
+  Color _up = const Color(0x00000000);
+  BorderRadius _corners = BorderRadius.zero;
+  BorderRadius _loose = BorderRadius.zero;
+  Map<int, CloudyChannels> _declared = const {};
+
+  void take(_Look look) {
+    if (_still == look.still &&
+        _fill == look.fill &&
+        _up == look.up &&
+        _corners == look.corners &&
+        _loose == look.loose &&
+        identical(_declared, look.declared)) {
+      return;
+    }
+    _still = look.still;
+    _fill = look.fill;
+    _up = look.up;
+    _corners = look.corners;
+    _loose = look.loose;
+    _declared = look.declared;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _down.addListener(markNeedsPaint);
+    _hover.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _down.removeListener(markNeedsPaint);
+    _hover.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  // A wide row sinks its full 3px a side; a small button less, or it would
+  // read as shrinking rather than going down.
+  static const double _smallShare = 0.04;
+
+  double get _scale {
+    if (_still || size.width == 0) return 1;
+    final side = math.min(CloudyMotion.sink, size.width * _smallShare);
+    return 1 - 2 * side * _down.value / size.width;
+  }
+
+  /// The box as drawn now: sunk under a finger.
+  Rect get look {
+    final box = Offset.zero & size;
+    final scale = _scale;
+    return Rect.fromCenter(
+      center: box.center,
+      width: size.width * scale,
+      height: size.height * scale,
+    );
+  }
+
+  /// The fill as drawn now.
+  Color get fillNow {
+    final share = math.max(_down.value, _hover.value).clamp(0.0, 1.0);
+    return cloudyOklabLerp(_fill, _up, share, _declared);
+  }
+
+  Matrix4 get _sunk {
+    final scale = _scale;
+    final centre = size.center(Offset.zero);
+    return Matrix4.translationValues(centre.dx, centre.dy, 0)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
+  }
+
+  @override
+  bool paintsChild(RenderBox child) => !CloudyOpener.away(_opener);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_scale != 1) transform.multiply(_sunk);
+  }
+
+  void _paintLook(PaintingContext context, Offset offset) {
+    final fill = fillNow;
+    if (fill.a > 0) {
+      final corners = _still
+          ? _corners
+          : BorderRadius.lerp(_corners, _loose, _down.value.clamp(0.0, 1.0))!;
+      context.canvas.drawRRect(
+        corners.toRRect(offset & size),
+        Paint()..color = fill,
+      );
+    }
+    super.paint(context, offset);
+  }
+
+  final LayerHandle<TransformLayer> _layer = LayerHandle<TransformLayer>();
+
+  @override
+  void dispose() {
+    _layer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // While a page that grew out of it stands open, the page is this part.
+    if (CloudyOpener.away(_opener)) {
+      _layer.layer = null;
+      return;
+    }
+    if (_scale == 1) {
+      _layer.layer = null;
+      _paintLook(context, offset);
+      return;
+    }
+    _layer.layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _sunk,
+      _paintLook,
+      oldLayer: _layer.layer,
+    );
+  }
+}

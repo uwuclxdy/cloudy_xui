@@ -19,6 +19,7 @@ import 'package:cloudy_xui_example/gallery_surfaces.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
+import 'package:cloudy_xui_example/phone_sessions.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The gallery app.
@@ -128,6 +129,14 @@ final List<_Entry> _pages = [
 
 /// The check screens, each at the default its launch config gives it.
 final List<_Entry> _rigs = [
+  (
+    id: 'phone',
+    title: 'Phone screens',
+    summary: 'A list of sessions, a chat out of its row, and settings',
+    icon: CloudyIcons.folder,
+    tone: CloudyIconTileVariant.accent,
+    page: (_) => const SessionsPage(),
+  ),
   (
     id: 'check',
     title: 'Glass check',

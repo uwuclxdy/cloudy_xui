@@ -4,8 +4,9 @@
 // The example's launch: with no launch config, the gallery (gallery.dart);
 // asked for the alert (alert.dart), the overlays (overlays.dart), the
 // controls (controls.dart), the floating panels (panels.dart), the bars
-// (bars.dart) or the glass check (CHECK=1, or XUI_CHECK naming the macOS hit
-// probe's shot; below), the first of those it names, in that order.
+// (bars.dart), the phone screens (phone_sessions.dart) or the glass check
+// (CHECK=1, or XUI_CHECK naming the macOS hit probe's shot; below), the first
+// of those it names, in that order.
 // The glass native check: a two-capsule glass host over scrolling content.
 // The back capsule is interactive (native glass takes the touch, the press
 // re-injects into the Flutter control); the status capsule is not (Flutter
@@ -22,6 +23,7 @@ import 'package:cloudy_xui_example/controls.dart';
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
+import 'package:cloudy_xui_example/phone_sessions.dart';
 // The glass core is internal until a chrome surface exports it.
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/glass.dart';
@@ -38,8 +40,8 @@ void main() {
 }
 
 /// The app [config] asks for: the first screen it names, in the order alert,
-/// overlays, controls, panels, bars, glass check; the gallery when it names
-/// none.
+/// overlays, controls, panels, bars, phone, glass check; the gallery when it
+/// names none.
 Widget launchApp(Map<String, String> config) {
   if (alertWanted(config)) {
     return AlertApp(
@@ -84,6 +86,9 @@ Widget launchApp(Map<String, String> config) {
       drawer: config['BAR_DRAWER'] == '1',
       edgeProbe: config['BAR_EDGE_PROBE'] == '1',
     );
+  }
+  if (config['PHONE'] == '1') {
+    return PhoneApp(dark: config['PHONE_THEME'] != 'light');
   }
   return checkWanted(config) ? const CheckApp() : const GalleryApp();
 }

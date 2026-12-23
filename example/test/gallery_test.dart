@@ -86,7 +86,15 @@ const _families = <Type>[
 ];
 
 /// The check screens the launch config picks today, each reachable from home.
-const _rigs = ['check', 'bars', 'overlays', 'panels', 'controls', 'alert'];
+const _rigs = [
+  'phone',
+  'check',
+  'bars',
+  'overlays',
+  'panels',
+  'controls',
+  'alert',
+];
 
 final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
 final RegExp _space = RegExp(r'\s');

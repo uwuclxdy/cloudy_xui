@@ -119,6 +119,12 @@ final PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
 PageTransitionsBuilder _materialDefault(TargetPlatform platform) =>
     const PageTransitionsTheme().builders[platform]!;
 
+/// Apple's own page move and edge swipe, for a page route that is not
+/// material_ui's. Internal.
+final PageTransitionsBuilder cloudyApplePage = _materialDefault(
+  TargetPlatform.iOS,
+);
+
 /// material_ui's [PredictiveBackPageTransitionsBuilder] without its
 /// shared-element shrink: the back drag moves the route's own value, and
 /// [FadeForwardsPageTransitionsBuilder], the transition that builder plays
@@ -141,10 +147,18 @@ class _PageBackScrubBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _PageBackScrub(
+  ) => CloudyPageBackScrub(
     route: route,
     animation: animation,
     secondaryAnimation: secondaryAnimation,
+    builder: (context, animation, secondaryAnimation, child) =>
+        const FadeForwardsPageTransitionsBuilder().buildTransitions(
+          route,
+          context,
+          animation,
+          secondaryAnimation,
+          child,
+        ),
     child: child,
   );
 }
@@ -163,28 +177,50 @@ bool cloudyPageDragClaimed(PredictiveBackEvent start) =>
 
 /// Claims the OS back gesture for [route] where material_ui's detector would,
 /// moves and cancels the route through its own `handle*BackGesture`, commits
-/// by popping it, and draws [FadeForwardsPageTransitionsBuilder] on
-/// [_PopPose]s of both animations.
-class _PageBackScrub extends StatefulWidget {
+/// by popping it, and hands [builder] both animations as [_PopPose]s.
+/// Internal.
+class CloudyPageBackScrub extends StatefulWidget {
   /// Constructs the scrub for [route]'s transition.
   // ignore: unnecessary_type_name_in_constructor
-  const _PageBackScrub({
+  const CloudyPageBackScrub({
     required this.route,
     required this.animation,
     required this.secondaryAnimation,
+    required this.builder,
     required this.child,
+    super.key,
+    this.onCommit,
   });
 
-  final PageRoute<Object?> route;
+  /// The route the gesture moves.
+  final ModalRoute<Object?> route;
+
+  /// The route's animation.
   final Animation<double> animation;
+
+  /// The animation of the route over it.
   final Animation<double> secondaryAnimation;
+
+  /// Draws the transition.
+  final Widget Function(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  )
+  builder;
+
+  /// Runs as the finger lets go for good, before the route pops.
+  final VoidCallback? onCommit;
+
+  /// The page.
   final Widget child;
 
   @override
-  State<_PageBackScrub> createState() => _PageBackScrubState();
+  State<CloudyPageBackScrub> createState() => _PageBackScrubState();
 }
 
-class _PageBackScrubState extends State<_PageBackScrub>
+class _PageBackScrubState extends State<CloudyPageBackScrub>
     with WidgetsBindingObserver {
   late _PopPose _animation = _PopPose(widget.animation);
   late _PopPose _secondary = _PopPose(widget.secondaryAnimation);
@@ -215,7 +251,7 @@ class _PageBackScrubState extends State<_PageBackScrub>
   }
 
   @override
-  void didUpdateWidget(_PageBackScrub oldWidget) {
+  void didUpdateWidget(CloudyPageBackScrub oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.animation != widget.animation) {
       _animation = _PopPose(widget.animation);
@@ -365,7 +401,10 @@ class _PageBackScrubState extends State<_PageBackScrub>
   void handleCommitBackGesture() {
     final navigator = _held;
     if (navigator == null) return;
-    if (widget.route.isCurrent) navigator.pop();
+    if (widget.route.isCurrent) {
+      widget.onCommit?.call();
+      navigator.pop();
+    }
     _release();
   }
 
@@ -413,13 +452,7 @@ class _PageBackScrubState extends State<_PageBackScrub>
 
   @override
   Widget build(BuildContext context) =>
-      const FadeForwardsPageTransitionsBuilder().buildTransitions(
-        widget.route,
-        context,
-        _animation,
-        _secondary,
-        widget.child,
-      );
+      widget.builder(context, _animation, _secondary, widget.child);
 }
 
 /// [parent], read as a pop while a page's claimed back drag drives it.

@@ -2,8 +2,8 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The launch config picks one screen: the first it names in the order alert,
-// overlays, controls, panels, bars, glass check, and the gallery when it
-// names none.
+// overlays, controls, panels, bars, phone, glass check, and the gallery when
+// it names none.
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
 import 'package:cloudy_xui_example/controls.dart';
@@ -11,6 +11,7 @@ import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
+import 'package:cloudy_xui_example/phone_sessions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Each screen's launch key, first wins.
@@ -20,6 +21,7 @@ const _order = <(String, Type)>[
   ('CONTROLS', ControlsApp),
   ('PANELS', PanelsApp),
   ('BARS', BarsApp),
+  ('PHONE', PhoneApp),
   ('CHECK', CheckApp),
 ];
 

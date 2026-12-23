@@ -11,7 +11,15 @@ import 'package:cloudy_xui_example/gallery.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _rigs = ['check', 'bars', 'overlays', 'panels', 'controls', 'alert'];
+const _rigs = [
+  'phone',
+  'check',
+  'bars',
+  'overlays',
+  'panels',
+  'controls',
+  'alert',
+];
 
 Finder _entry(String id) => find.byKey(ValueKey(('galleryEntry', id)));
 

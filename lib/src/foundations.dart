@@ -158,6 +158,83 @@ abstract final class CloudyType {
     fontWeight: w500,
   );
 
+  // The phone scale: each style is named for what it sets. Each centres its
+  // letters in its line, so a mark beside a line lines up with them, and
+  // spells out its tracking, or it would take a Material parent's.
+  /// The one heading of a page that opens an app or a tab, 24/700.
+  static const TextStyle title = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 24,
+    height: 30 / 24,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// The name of one thing, 16/600: a session in a list, the page it opens, a
+  /// question.
+  static const TextStyle name = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 16,
+    height: 22 / 16,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w600,
+    letterSpacing: 0,
+  );
+
+  /// Text that is read rather than scanned, 15/400: an answer, a message, what
+  /// is typed.
+  static const TextStyle reading = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 15,
+    height: 22 / 15,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w400,
+    letterSpacing: 0,
+  );
+
+  /// The label of a row, a menu entry or a button, 15/500.
+  static const TextStyle row = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 15,
+    height: 20 / 15,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w500,
+    letterSpacing: 0,
+  );
+
+  /// The second line under a [name] or a [row], and a value at a row's end,
+  /// 13/400.
+  static const TextStyle note = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 13,
+    height: 18 / 13,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w400,
+    letterSpacing: 0,
+  );
+
+  /// The heading over a group of blocks, and the strong word in a [note],
+  /// 13/600.
+  static const TextStyle group = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 13,
+    height: 18 / 13,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w600,
+    letterSpacing: 0,
+  );
+
+  /// Lines of code, mono 12/400.
+  static const TextStyle codeLines = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 12,
+    height: 19 / 12,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w400,
+    letterSpacing: 0,
+  );
+
   /// [style] with its tracking re-resolved at the size [textScaler] renders it:
   /// tracking is an em share, and Flutter scales `fontSize` but not
   /// `letterSpacing`. Every package family calls this on a tracked style; call
@@ -210,6 +287,34 @@ abstract final class CloudySpace {
 
   /// 80px.
   static const double s20 = 80;
+
+  // The phone spaces: each is named for the two things it stands between.
+  /// 8px, the screen's edge to a block.
+  static const double edge = 8;
+
+  /// 12px, a block's edge to the text in it.
+  static const double inset = 12;
+
+  /// 20px, the screen's edge to text, inside a block and outside one alike.
+  static const double text = edge + inset;
+
+  /// 2px, the cut that parts the rows of one block.
+  static const double cut = 2;
+
+  /// 6px, a block's edge to a block or a button lying in it.
+  static const double nested = 6;
+
+  /// 8px, one block to the next.
+  static const double between = 8;
+
+  /// 12px, one part of an answer to the next.
+  static const double part = 12;
+
+  /// 18px, one speaker to the next.
+  static const double speaker = 18;
+
+  /// 3px, how far a menu stands past the button it grew out of.
+  static const double lap = 3;
 }
 
 /// Corner radii. [r1] is the default; [sharp] is opt-in.
@@ -237,6 +342,30 @@ abstract final class CloudyRadii {
 
   /// [pill] on every corner.
   static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
+
+  // The phone corners.
+  /// 20px: a block, a dialog, and a page on its way.
+  static const double block = 20;
+
+  /// 14px: what lies inside a block.
+  static const double nested = 14;
+
+  /// 17px: a menu.
+  static const double menu = 17;
+
+  /// 18px: a sent message.
+  static const double message = 18;
+
+  /// [block] on every corner.
+  static const BorderRadius allBlock = BorderRadius.all(Radius.circular(block));
+
+  /// [nested] on every corner.
+  static const BorderRadius allNested = BorderRadius.all(
+    Radius.circular(nested),
+  );
+
+  /// [menu] on every corner.
+  static const BorderRadius allMenu = BorderRadius.all(Radius.circular(menu));
 }
 
 /// The height ladder buttons and inputs share, and the tap floor.
@@ -252,6 +381,41 @@ abstract final class CloudyControls {
 
   /// The least a touch target measures.
   static const double minTarget = 44;
+
+  // The phone heights. A row's height is its least: larger text makes it
+  // taller.
+  /// 48px, a row of one line: a setting, a menu entry.
+  static const double row = 48;
+
+  /// 54px, a [row] with a note under its label.
+  static const double rowNoted = 54;
+
+  /// 52px, one answer to a question.
+  static const double rowAnswer = 52;
+
+  /// 53px, a menu entry with a note under its label.
+  static const double rowMenuNoted = 53;
+
+  /// 58px, a name over one line of facts.
+  static const double rowNamed = 58;
+
+  /// 88px, a name over a note over a line of facts.
+  static const double rowStory = 88;
+
+  /// 52px, a page's head and the typing box at rest.
+  static const double head = 52;
+
+  /// 40px, a button as it is drawn; the finger reaches [hit].
+  static const double button = 40;
+
+  /// 48px, the box of an icon that stands alone, and what a finger reaches.
+  static const double hit = 48;
+
+  /// 36px, a segmented pick and a field inside a row, as drawn.
+  static const double inRow = 36;
+
+  /// 44 by 26, a switch.
+  static const Size toggle = Size(44, 26);
 }
 
 /// The page column. A full-bleed bar holds its content to
@@ -259,6 +423,10 @@ abstract final class CloudyControls {
 abstract final class CloudyLayout {
   /// The column's full width.
   static const double pageW = 1200;
+
+  /// The column a phone page keeps in a wider window: the 528 reading measure
+  /// with [CloudySpace.text] on both sides.
+  static const double column = 528 + 2 * CloudySpace.text;
 }
 
 /// Motion. Duration follows distance: [tint] (no travel), [near] (under
@@ -420,6 +588,55 @@ abstract final class CloudyMotion {
 
   /// A hovered control's scale, under a fine pointer only.
   static const double hoverScale = 1.03;
+
+  // The phone movement: one spring for whatever travels, a slower one for a
+  // page, and two for the finger. CloudyGlide runs them.
+  /// Whatever travels: a menu, a thumb going home, a fold.
+  static const SpringDescription travel = SpringDescription(
+    mass: 1,
+    stiffness: 420,
+    damping: 41,
+  );
+
+  /// A page opening or closing.
+  static const SpringDescription page = SpringDescription(
+    mass: 1,
+    stiffness: 340,
+    damping: 36.9,
+  );
+
+  /// A pressed part going down.
+  static const SpringDescription fingerDown = SpringDescription(
+    mass: 1,
+    stiffness: 2200,
+    damping: 94,
+  );
+
+  /// A pressed part coming back up: the one spring that swings past its end.
+  static const SpringDescription fingerUp = SpringDescription(
+    mass: 1,
+    stiffness: 700,
+    damping: 32,
+  );
+
+  /// How far each side of a pressed part sinks, in px, at most.
+  static const double sink = 3;
+
+  // The phone's fixed times, for what no finger moves.
+  /// The typing box taking one more line.
+  static const Duration grow = Duration(milliseconds: 200);
+
+  /// A chat scrolling to its end.
+  static const Duration toEnd = Duration(milliseconds: 320);
+
+  /// One bead of a progress line filling.
+  static const Duration bead = Duration(milliseconds: 220);
+
+  /// One turn of the mark of something running.
+  static const Duration turn = Duration(milliseconds: 1100);
+
+  /// How long an answer can still be changed.
+  static const Duration reopen = Duration(seconds: 2);
 }
 
 /// A piecewise-linear [Curve] through sampled stops; between two stops the

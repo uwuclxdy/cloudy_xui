@@ -1,0 +1,231 @@
+// The phone press: it shows in the frame the finger lands, a slide-off takes
+// it back, it reaches a finger's floor, and it speaks and takes keys as every
+// control of the package does.
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/contrast.dart';
+import 'helpers/glide_oracle.dart';
+import 'helpers/hit_ring.dart';
+
+const _inside = Key('inside');
+
+Future<void> _pumpRow(
+  WidgetTester tester, {
+  required VoidCallback? onPressed,
+  bool reduce = false,
+}) => tester.pumpWidget(
+  MaterialApp(
+    theme: buildCloudyTheme(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+      child: child!,
+    ),
+    home: Center(
+      child: SizedBox(
+        width: 400,
+        child: CloudyBlock(
+          children: [
+            const CloudyPart(child: SizedBox(height: 40)),
+            CloudyPart.pressable(
+              onPressed: onPressed,
+              semanticLabel: 'Row',
+              padding: EdgeInsets.zero,
+              minHeight: 80,
+              child: const SizedBox(
+                key: _inside,
+                width: double.infinity,
+                height: 80,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
+
+/// The row's colour in the middle, as painted.
+PaintPattern _painted(Color tone) => paints..rrect(color: tone);
+
+void main() {
+  testWidgets('a finger that lands shows in that very frame, one that slides '
+      'off takes it back and fires nothing', (tester) async {
+    var fired = 0;
+    await _pumpRow(tester, onPressed: () => fired++);
+    double sunk() => (400 - tester.getRect(find.byKey(_inside)).width) / 2;
+    expect(sunk(), 0);
+
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(_inside)),
+    );
+    await tester.pump();
+    // The spring's place one frame of 60 Hz in, of its 3px a side.
+    const frame = Duration(microseconds: 16667);
+    expect(sunk(), closeTo(3 * glideFrom(downSpring, 0, 1, 0, frame).at, 0.01));
+    expect(sunk(), greaterThan(0.4));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(sunk(), closeTo(3, 0.01));
+    expect(
+      find.byType(CloudyPressable),
+      _painted(cloudyMocha.surface2),
+      reason: 'one tone up',
+    );
+
+    await finger.moveBy(const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(sunk(), 0);
+    expect(find.byType(CloudyPressable), _painted(cloudyMocha.surface1));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(fired, 0);
+    await tester.tap(find.byType(CloudyPressable));
+    await tester.pumpAndSettle();
+    expect(fired, 1);
+  });
+
+  testWidgets('under reduced motion the tone answers and nothing moves', (
+    tester,
+  ) async {
+    await _pumpRow(tester, onPressed: () {}, reduce: true);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(_inside)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getRect(find.byKey(_inside)).width, 400);
+    expect(find.byType(CloudyPressable), _painted(cloudyMocha.surface2));
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a mouse over it gets the tone and moves nothing', (
+    tester,
+  ) async {
+    await _pumpRow(tester, onPressed: () {});
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byKey(_inside)));
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudyPressable), _painted(cloudyMocha.surface2));
+    expect(tester.getRect(find.byKey(_inside)).width, 400);
+  });
+
+  testWidgets('it speaks its name, its role and its state, and a held key '
+      'fires it once', (tester) async {
+    final handle = tester.ensureSemantics();
+    var fired = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Center(
+          child: Column(
+            children: [
+              CloudyPressable(
+                autofocus: true,
+                onPressed: () => fired++,
+                semanticLabel: 'Send',
+                child: const SizedBox.square(dimension: 40),
+              ),
+              CloudyPart.pressable(
+                onPressed: () {},
+                semanticLabel: 'Alerts',
+                toggled: true,
+                child: const SizedBox(),
+              ),
+              const CloudyPart.pressable(
+                onPressed: null,
+                semanticLabel: 'Off',
+                child: SizedBox(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Send')),
+      isSemantics(
+        label: 'Send',
+        isButton: true,
+        isEnabled: true,
+        isFocusable: true,
+        isFocused: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Alerts')),
+      isSemantics(
+        label: 'Alerts',
+        isButton: false,
+        hasToggledState: true,
+        isToggled: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Off')),
+      isSemantics(label: 'Off', isEnabled: false, hasTapAction: false),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    expect(fired, 1);
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(CloudyPressable).first,
+      paints
+        ..drrect(color: cloudyMocha.bg)
+        ..drrect(color: cloudyMocha.accent),
+      reason: 'the ring and its keyline',
+    );
+    handle.dispose();
+  });
+
+  testWidgets('a finger reaches 48 on Android and 44 on iOS round a 40 '
+      'button', (tester) async {
+    var fired = 0;
+    await expectPhoneRings(
+      tester,
+      build: () => CloudyPressable(
+        onPressed: () => fired++,
+        semanticLabel: 'Attach',
+        child: const SizedBox.square(key: _inside, dimension: 40),
+      ),
+      box: find.byType(CloudyPressable),
+      height: 40,
+      count: () => fired,
+    );
+  });
+
+  test('every ink a row sets reads on every tone, at rest and pressed', () {
+    for (final p in [cloudyMocha, cloudyLatte]) {
+      for (final tone in CloudyTone.values) {
+        for (final nested in [false, true]) {
+          final fills = CloudyToneFills.of(tone, p, nested: nested);
+          for (final fill in [fills.rest, fills.up]) {
+            for (final ink in [p.text, p.text2, p.text3, p.text4]) {
+              expect(
+                contrastRatio(ink, fill),
+                greaterThanOrEqualTo(4.5),
+                reason: '$tone nested $nested $ink on $fill',
+              );
+            }
+          }
+        }
+      }
+      expect(contrastRatio(p.onInk, p.ink), greaterThanOrEqualTo(4.5));
+      for (final ground in [p.track, p.said]) {
+        expect(contrastRatio(p.text4, ground), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+}
