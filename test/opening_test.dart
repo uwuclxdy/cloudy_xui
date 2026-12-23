@@ -597,6 +597,8 @@ void main() {
         expect(_card(tester), half, reason: 'nothing travels');
         await tester.pumpAndSettle();
         expect(half, place());
+        // A tap in the first 300 ms could be a double tap's second half.
+        await tester.pump(const Duration(milliseconds: 300));
       }
 
       for (final open in [_row(2), find.bySemanticsLabel('Settings')]) {

@@ -6,11 +6,13 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,16 +61,22 @@ class CloudyScreen extends StatefulWidget {
 }
 
 class _CloudyScreenState extends State<CloudyScreen> {
-  // The body is built again when the app gives another one or its padding
-  // changes, and not on each frame of a keyboard that only moves the foot.
-  CloudyScreenBody? _builder;
+  // Kept between the frames of a keyboard, which only move the foot, so they
+  // build no row. Every rebuild from above builds the body anew: one that is a
+  // method of the app's state equals itself whatever that state has become.
   EdgeInsets? _padding;
   Widget _built = const SizedBox.shrink();
 
+  @override
+  void didUpdateWidget(CloudyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _padding = null;
+  }
+
   Widget _body(EdgeInsets padding) {
-    if (_builder == widget.body && _padding == padding) return _built;
-    _builder = widget.body;
+    if (_padding == padding) return _built;
     _padding = padding;
+    final body = widget.body;
     return _built = Builder(
       builder: (context) => NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) {
@@ -79,7 +87,7 @@ class _CloudyScreenState extends State<CloudyScreen> {
           }
           return false;
         },
-        child: _builder!(context, padding),
+        child: body(context, padding),
       ),
     );
   }
@@ -254,13 +262,37 @@ class _RenderFrame extends RenderBox
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    CloudyOpening.joinPage(_closedOver);
     _join();
   }
 
   @override
   void detach() {
+    CloudyOpening.leavePage(_closedOver);
+    _echo?.cancel();
+    _echo = null;
     _leave();
     super.detach();
+  }
+
+  // Where a page over this one was closed a moment ago: the second half of a
+  // double tap on its back lands here once that page is out of the way.
+  Rect _place = Rect.zero;
+  Timer? _echo;
+
+  void _closedOver(Rect place) {
+    _place = place;
+    _echo?.cancel();
+    _echo = Timer(kDoubleTapTimeout, () => _echo = null);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_echo != null && _place.contains(localToGlobal(position))) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return super.hitTest(result, position: position);
   }
 
   RenderBox get _head => childForSlot(_Piece.head)!;

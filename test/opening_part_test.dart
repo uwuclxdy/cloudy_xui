@@ -72,6 +72,7 @@ Future<void> _pump(
   WidgetTester tester,
   WidgetBuilder home, {
   TargetPlatform platform = TargetPlatform.android,
+  bool reduce = false,
 }) async {
   tester.view
     ..devicePixelRatio = 1
@@ -80,6 +81,10 @@ Future<void> _pump(
   await tester.pumpWidget(
     MaterialApp(
       theme: buildCloudyTheme().copyWith(platform: platform),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+        child: child!,
+      ),
       home: Builder(builder: home),
     ),
   );
@@ -455,17 +460,22 @@ void main() {
       ),
     );
 
-    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('on whatever opens something opens it, on ${platform.name}', (
+    for (final (name, platform, reduce) in [
+      ('android', TargetPlatform.android, false),
+      ('iOS', TargetPlatform.iOS, false),
+      // A page stands after 180 ms and is gone after 108.
+      ('android with reduced motion', TargetPlatform.android, true),
+    ]) {
+      testWidgets('on whatever opens something opens it, on $name', (
         tester,
       ) async {
-        await _pump(tester, home, platform: platform);
+        await _pump(tester, home, platform: platform, reduce: reduce);
         for (final (what, opened) in [
           ('side', find.byType(_Chat)),
           ('row', find.byType(_Chat)),
           ('menu', find.text('two')),
         ]) {
-          for (final gap in [3, 6, 10, 16]) {
+          for (final gap in [3, 6, 10, 14, 18]) {
             final at = tester.getTopLeft(find.text(what)) + const Offset(9, 9);
             await tester.tapAt(at);
             await _run(tester, gap);
@@ -478,24 +488,116 @@ void main() {
         }
       });
 
-      testWidgets('on the back arrow goes back one page, on ${platform.name}', (
+      testWidgets('on the back arrow goes back one page, on $name', (
         tester,
       ) async {
-        await _pump(tester, home, platform: platform);
-        await tester.tap(_rowOf(1));
-        await _run(tester);
-        _navigator(tester)
-            .push(CloudyPageRoute<void>(builder: (_) => const _Chat('over')));
-        await _run(tester);
-        final arrow = tester.getCenter(find.bySemanticsLabel('Back'));
-        await tester.tapAt(arrow);
-        await _run(tester, 10);
-        await tester.tapAt(arrow);
-        await _run(tester);
-        expect(find.text('Chat 1 made for 1'), findsOneWidget);
-        expect(find.textContaining('over'), findsNothing);
+        await _pump(tester, home, platform: platform, reduce: reduce);
+        for (final gap in [4, 10, 14, 18]) {
+          await tester.tap(_rowOf(1));
+          await _run(tester);
+          _navigator(tester)
+              .push(CloudyPageRoute<void>(builder: (_) => const _Chat('over')));
+          await _run(tester);
+          final arrow = tester.getCenter(find.bySemanticsLabel('Back'));
+          await tester.tapAt(arrow);
+          await _run(tester, gap);
+          await tester.tapAt(arrow + const Offset(6, 6));
+          await _run(tester);
+          expect(
+            find.text('Chat 1 made for 1'),
+            findsOneWidget,
+            reason: '$gap frames',
+          );
+          expect(find.textContaining('over'), findsNothing);
+          _navigator(tester).pop();
+          await _run(tester);
+        }
       });
     }
+
+    testWidgets('is no reason to lose a tap beside the arrow', (tester) async {
+      for (final reduce in [false, true]) {
+        var heard = 0;
+        await _pump(
+          tester,
+          reduce: reduce,
+          (context) => CloudyScreen(
+            body: (_, _) => ListView(
+              children: [
+                CloudyPart.pressable(
+                  key: UniqueKey(),
+                  minHeight: 90,
+                  onPressed: () => heard++,
+                  semanticLabel: 'Top',
+                  child: const Text('top'),
+                ),
+              ],
+            ),
+          ),
+        );
+        _navigator(tester).push(
+          CloudyPageRoute<void>(
+            builder: (context) => CloudyScreen(
+              // As wide as the page, as a bare control in a head is.
+              head: CloudyPressable(
+                onPressed: () => Navigator.maybePop(context),
+                semanticLabel: 'Back',
+                child: const SizedBox(height: 48),
+              ),
+              body: _empty,
+            ),
+          ),
+        );
+        await _run(tester);
+        const arrow = Offset(28, 28);
+        await tester.tapAt(arrow);
+        await _run(tester, 10);
+        await tester.tapAt(arrow + const Offset(56, 0));
+        await _run(tester);
+        expect(heard, 1, reason: 'reduced $reduce');
+      }
+    });
+  });
+
+  testWidgets('a menu outlives the button it came from', (tester) async {
+    var button = 0;
+    late StateSetter replace;
+    await _pump(
+      tester,
+      reduce: true,
+      (context) => StatefulBuilder(
+        builder: (context, setState) {
+          replace = setState;
+          return CloudyScreen(
+            body: (_, _) => Center(
+              child: CloudyPressable(
+                key: ValueKey(button),
+                id: 'menu',
+                onPressed: () => Navigator.push(
+                  context,
+                  CloudyPanelRoute<void>(
+                    from: 'menu',
+                    semanticLabel: 'Menu',
+                    builder: (_) => const Text('entry'),
+                  ),
+                ),
+                semanticLabel: 'Open',
+                child: const SizedBox.square(dimension: 48),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('Open'));
+    await _run(tester);
+    _navigator(tester).pop();
+    await _run(tester, 2);
+    replace(() => button++);
+    await tester.pump(_frame);
+    await tester.tapAt(const Offset(200, 400));
+    await _run(tester);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a finger may lift off a page that has closed under it', (

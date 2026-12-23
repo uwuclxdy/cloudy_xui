@@ -109,7 +109,8 @@ class _Strokes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Strokes oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_Strokes oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.draw != draw;
 }
 
 /// A microphone.

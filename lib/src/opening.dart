@@ -26,12 +26,11 @@ import 'package:flutter/gestures.dart'
         DragEndDetails,
         DragUpdateDetails,
         HorizontalDragGestureRecognizer,
-        kDoubleTapSlop,
         kDoubleTapTimeout;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart'
-    show SchedulerBinding, SchedulerPhase, Ticker, TickerProvider;
+    show SchedulerBinding, Ticker, TickerProvider;
 import 'package:material_ui/material_ui.dart';
 
 /// A page: the one route an app pushes.
@@ -263,15 +262,14 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
   @override
   void install() {
     super.install();
-    animation!
-      ..addListener(_opening._firstTick)
-      ..addStatusListener(_opening._onTurn);
+    animation!.addStatusListener(_opening._onTurn);
     _gestures.addListener(_onUserGesture);
     if (_ownMove) _opening._begin();
   }
 
   @override
   TickerFuture didPush() {
+    _opening._listenForEcho();
     final pushed = super.didPush();
     _giveFocusBack();
     return pushed;
@@ -383,7 +381,9 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
   void dispose() {
     _finger.stop();
     _gestures.removeListener(_onUserGesture);
-    _opening._end();
+    _opening
+      .._echo?.cancel()
+      .._end();
     super.dispose();
   }
 
@@ -519,10 +519,30 @@ abstract interface class CloudyOpener {
     return routes;
   }
 
+  // Where the part pressed last stands on the screen, as far as a finger
+  // reaches; null from the next frame on, and after a key.
+  static Rect? _pressedAt;
+
+  static Rect? _placeOf(CloudyOpener opener) {
+    final box = opener.box;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    final at = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
+    return Rect.fromCenter(
+      center: at.center,
+      width: math.max(at.width, CloudyControls.hit),
+      height: math.max(at.height, CloudyControls.hit),
+    );
+  }
+
   /// Runs [press] as [opener]'s, so a route pushed in it knows what opened it.
   static void pressing(CloudyOpener opener, VoidCallback press) {
     final outer = _firing;
     _firing = opener;
+    if (!cloudyKeyFiring) _pressedAt = _placeOf(opener);
+    SchedulerBinding.instance.addPostFrameCallback((_) => _pressedAt = null);
     try {
       press();
     } finally {
@@ -647,7 +667,6 @@ class CloudyOpening extends ChangeNotifier {
   Map<Object, Offset> _starts = {};
   bool _reduces = false;
   bool _hiding = false;
-  Duration? _since;
 
   _RenderOpening? _render;
 
@@ -670,50 +689,70 @@ class CloudyOpening extends ChangeNotifier {
   /// Whether it is closing for good.
   bool get _leaving => !route.isActive;
 
-  static Duration get _now =>
-      SchedulerBinding.instance.currentSystemFrameTimeStamp;
+  // A double tap's second half comes within Flutter's double tap time of the
+  // tap that opened or closed a page, however fast the page stands or is gone.
+  Timer? _echo;
 
-  // The clock is read off the frames, and before the first of them it still
-  // shows the last frame of a screen that stood idle.
-  void _firstTick() {
-    if (SchedulerBinding.instance.schedulerPhase !=
-        SchedulerPhase.transientCallbacks) {
-      return;
-    }
-    _since ??= _now;
-    route.animation?.removeListener(_firstTick);
+  void _listenForEcho() {
+    _echo?.cancel();
+    _echo = Timer(kDoubleTapTimeout, () => _echo = null);
   }
 
-  /// Whether it began to open, or to close, so lately that a tap can still be
-  /// the second half of a double tap.
-  bool get fresh {
-    final since = _since;
-    return since == null || _now - since < kDoubleTapTimeout;
-  }
-
-  // Where a finger last left the page, for the press it may have been.
+  // Where a finger last left the page, until the next frame, and where the
+  // second half of a double tap that closed it would land.
   Offset? _lifted;
-  Offset? _closedAt;
+  Rect? _closedAt;
 
   void _lift(Offset at) {
     _lifted = at;
-    SchedulerBinding.instance.addPostFrameCallback((_) => _lifted = null);
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => _lifted = null)
+      ..ensureVisualUpdate();
   }
 
   void _onTurn(AnimationStatus status) {
     if (status != AnimationStatus.reverse) return;
-    _closedAt = _lifted;
-    _since = null;
-    route.animation!.addListener(_firstTick);
+    final lifted = _lifted;
+    final place = _closedAt = lifted == null ? null : _echoPlace(lifted);
+    if (place == null) {
+      _echo?.cancel();
+      _echo = null;
+      return;
+    }
+    _listenForEcho();
+    // The page can be gone before the echo comes: what lies under it knows.
+    for (final page in _pages) {
+      page(place);
+    }
   }
 
-  /// Whether a tap at [at] is a double tap's second half: any while the page
-  /// comes, and while it goes one where its back was pressed.
+  // A second tap hits the same thing, not far from the first: within a finger's
+  // reach of it on a part of ours, half of that round a tap on anything else.
+  static Rect _echoPlace(Offset lifted) {
+    final part = CloudyOpener._pressedAt;
+    return part == null
+        ? Rect.fromCircle(center: lifted, radius: CloudyControls.hit / 2)
+        : part.intersect(
+            Rect.fromCircle(center: lifted, radius: CloudyControls.hit),
+          );
+  }
+
+  /// The pages in the tree, told where a finger closed something over them.
+  /// Internal: a page's frame joins them.
+  static final Set<void Function(Rect place)> _pages = {};
+
+  /// Adds [page] to those told.
+  static void joinPage(void Function(Rect place) page) => _pages.add(page);
+
+  /// Takes [page] out again.
+  static void leavePage(void Function(Rect place) page) => _pages.remove(page);
+
+  /// Whether a tap at [at] on the screen is a double tap's second half: any on
+  /// a page or menu that has just begun to come, and while one goes the tap
+  /// that lands on the thing that closed it.
   bool echoes(Offset at) {
-    if (!flying || !fresh) return false;
-    if (!_leaving) return true;
-    final closed = _closedAt;
-    return closed != null && (at - closed).distance < kDoubleTapSlop;
+    if (_echo == null) return false;
+    return !_leaving || (_closedAt?.contains(at) ?? false);
   }
 
   void _begin() {
@@ -1060,7 +1099,8 @@ class CloudyOpening extends ChangeNotifier {
 
   /// [child] in the themes around the part it grew out of.
   Widget themed(Widget child) {
-    final opener = _part ?? _candidates.firstOrNull;
+    // Never one that has left the tree since the page grew out of it.
+    final opener = _candidates.firstOrNull;
     if (opener != null) {
       _themes ??= InheritedTheme.capture(
         from: opener.context,
@@ -1078,7 +1118,7 @@ class CloudyOpening extends ChangeNotifier {
     if (route.navigator?.userGestureInProgress ?? true) return;
     final inside = _pose().card.contains(at);
     if (_leaving) {
-      final opener = _part ?? _pressed;
+      final opener = _candidates.firstOrNull ?? _pressed;
       if (inside && opener != null && opener.mounted) {
         CloudyOpener.pressing(opener, opener.press);
       }
@@ -1304,14 +1344,15 @@ class _RenderEchoes extends RenderProxyBox {
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     final hit =
-        opening.echoes(position) || super.hitTest(result, position: position);
+        opening.echoes(localToGlobal(position)) ||
+        super.hitTest(result, position: position);
     if (hit) result.add(BoxHitTestEntry(this, position));
     return hit;
   }
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerUpEvent) opening._lift(event.localPosition);
+    if (event is PointerUpEvent) opening._lift(event.position);
   }
 }
 
@@ -1585,9 +1626,11 @@ class _RenderOpening extends RenderBox
       hitTest: (result, at) => child!.hitTest(result, position: at),
     );
     var hit = true;
-    if (!_opening.flying) {
+    if (_opening.echoes(localToGlobal(position))) {
+      // Kept.
+    } else if (!_opening.flying) {
       hit = page();
-    } else if (!_opening.echoes(position)) {
+    } else {
       final pose = _opening._pose();
       final inside = pose.card.contains(position);
       if (_opening._leaving) {
@@ -1605,11 +1648,10 @@ class _RenderOpening extends RenderBox
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    // The event brings its own place: the page can be gone by the time the
-    // finger lifts.
-    final at = event.localPosition;
-    if (event is PointerDownEvent) _opening._landedEcho = _opening.echoes(at);
-    if (event is PointerUpEvent) _opening._lift(at);
+    if (event is PointerDownEvent) {
+      _opening._landedEcho = _opening.echoes(event.position);
+    }
+    if (event is PointerUpEvent) _opening._lift(event.position);
   }
 
   final LayerHandle<ClipRRectLayer> _clip = LayerHandle<ClipRRectLayer>();

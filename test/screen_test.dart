@@ -1,5 +1,7 @@
 // The phone page: what stands at its edges, in a wide window, and over a
 // keyboard.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,4 +120,40 @@ void main() {
     expect(tester.getRect(find.byKey(_foot)).bottom, 852 - 300 - 8);
     expect(built, 0);
   });
+
+  testWidgets('a body that is a method of its state follows that state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: buildCloudyTheme(), home: const _Counter()),
+    );
+    expect(find.text('0'), findsOneWidget);
+    await tester.tap(find.byKey(_head));
+    await tester.pump();
+    expect(find.text('1'), findsOneWidget);
+  });
+}
+
+class _Counter extends StatefulWidget {
+  const _Counter();
+
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  int _count = 0;
+
+  Widget _body(BuildContext context, EdgeInsets padding) => Text('$_count');
+
+  @override
+  Widget build(BuildContext context) => CloudyScreen(
+    head: GestureDetector(
+      key: _head,
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _count++),
+      child: const SizedBox(height: 40),
+    ),
+    body: _body,
+  );
 }
