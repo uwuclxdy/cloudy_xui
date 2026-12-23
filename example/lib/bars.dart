@@ -169,11 +169,11 @@ class _BarsScreenState extends State<BarsScreen> {
   Widget build(BuildContext context) {
     return CloudyScaffold(
       drawer: widget.drawer
-          ? const SizedBox(
+          ? SizedBox(
               width: 280,
               child: ColoredBox(
-                color: Color(0xFF2B2D3A),
-                child: Center(child: Text('Drawer')),
+                color: CloudyTokens.of(context).palette.surface1,
+                child: const Center(child: Text('Drawer')),
               ),
             )
           : null,

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The corner ladder as the families draw it, from the web tokens.css
-// (`--r-1: 12px` for controls and the small shapes, `--r-2: 20px` for cards,
+// The corner ladder as the families draw it, from the package's own two steps
+// (--r-1, 12px, for controls and the small shapes; --r-2, 20px, for cards,
 // menus, popovers and modals) and components.css: the brand mark, the icon
 // tile, the tooltip and the segmented track at --r-1 with the segment at
 // --r-1 less the track's 3px; a popover's edge rows at --r-2 less its 4px

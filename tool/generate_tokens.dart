@@ -31,9 +31,10 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
-/// Every colour custom property the emitter reads. A colour property on neither
-/// this set nor [_skip] fails the run (see [_discover]).
-const _landed = <String>{
+/// Every colour custom property of tokens.css the emitter reads. A colour
+/// property on neither this set nor [_skip] fails the run (see [_discover]),
+/// and so does a name here that the emitter did not read (see [_staleRows]).
+final _landed = <String>{
   'well',
   'bg',
   'surface-1',
@@ -83,10 +84,9 @@ const _landed = <String>{
   'lit-2',
   'card-line',
   'brand-ring',
-  'cursor-comet',
-  'cursor-halo-ink',
   'glass-bar-tint',
   'glass-tint',
+  'glass-ground',
   'glass-text-2',
   'glass-dim',
   'glass-danger',
@@ -97,18 +97,23 @@ const _landed = <String>{
   'glass-series-2',
   'glass-accent-text',
   'glass-accent',
+  for (final f in _catFields) 'cat-$f',
 };
 
 /// Colour custom properties the package drops on purpose, each with its reason.
+/// A row whose token the web declares no colour for fails the run (see
+/// [_staleRows]): it would hide that token if the web brought it back.
 const _skip = <String, String>{
-  'glass-blur': 'a blur radius: the native glass material owns its blur',
-  'glass-sat': 'a saturation: the native glass material owns its saturation',
   'accent-label': 'CloudyMix.accentLabel computes it from the accent, the text and the glass ground',
   'scrollbar-thumb': 'the system draws the scrollbar',
   'elev-1':
       'composed of lit-1 + contact-1; the lit edge stays a separate Border',
-  'elev-2':
-      'composed of lit-2 + contact-2; the lit edge stays a separate Border',
+  'cel-rest': _celSkip,
+  'cel-hover': _celSkip,
+  'cel-press': _celSkip,
+  'cel-card': _celSkip,
+  'cel-card-hover': _celSkip,
+  'ground': _skySkip,
   'sky-high': _skySkip,
   'sky-low': _skySkip,
   'sky-glow': _skySkip,
@@ -130,9 +135,9 @@ const _skip = <String, String>{
   'tint-ground':
       "the package's page is flat, so a tint off glass lies on whatever is "
       'under it: tintGround stays clear there',
-  'press-spring': "motion is the package's own (foundations.dart)",
 };
 
+const _celSkip = "no package widget draws the web's hard offset shadow";
 const _skySkip = "CloudySky does not draw the web's banded sky or its clouds";
 const _bootSkip = 'the package has no boot intro';
 const _cardGlassSkip = "the package's cards are opaque";
@@ -157,9 +162,9 @@ void main(List<String> args) {
   final sha = sha256.convert(bytes).toString();
   final cursorBytes = File(cursorPath).readAsBytesSync();
   final cursorSha = sha256.convert(cursorBytes).toString();
-  final cursorCss = _stripComments(utf8.decode(cursorBytes));
-  final cursorDark = _allDecls(cursorCss, ':root');
-  final cursorLight = _allDecls(cursorCss, '[data-theme="light"]');
+  final cursorBlocks = _parseBlocks(_stripComments(utf8.decode(cursorBytes)));
+  final cursorDark = cursorBlocks[_root] ?? const {};
+  final cursorLight = cursorBlocks[_light] ?? const {};
   if (cursorDark.isEmpty || cursorLight.isEmpty) {
     stderr.writeln(
       'missing :root or [data-theme="light"] block in $cursorPath',
@@ -181,7 +186,7 @@ void main(List<String> args) {
     exitCode = 65;
     return;
   }
-  final unknownCursor = _discover(cursorDark, cursorLight);
+  final unknownCursor = _discover(cursorBlocks, _cursorTokens);
   if (unknownCursor.isNotEmpty) {
     stderr.writeln(
       '$cursorPath colour custom properties neither landed nor skipped:',
@@ -192,15 +197,15 @@ void main(List<String> args) {
     exitCode = 66;
     return;
   }
-  final css = _stripComments(utf8.decode(bytes));
-  final darkDecls = _allDecls(css, ':root');
-  final lightDecls = _allDecls(css, '[data-theme="light"]');
+  final blocks = _parseBlocks(_stripComments(utf8.decode(bytes)));
+  final darkDecls = blocks[_root] ?? const {};
+  final lightDecls = blocks[_light] ?? const {};
   if (darkDecls.isEmpty || lightDecls.isEmpty) {
     stderr.writeln('missing :root or [data-theme="light"] block');
     exitCode = 65;
     return;
   }
-  final unknown = _discover(darkDecls, lightDecls);
+  final unknown = _discover(blocks, _landed);
   if (unknown.isNotEmpty) {
     stderr.writeln('colour custom properties neither landed nor skipped:');
     for (final u in unknown) {
@@ -230,6 +235,15 @@ void main(List<String> args) {
     exitCode = 67;
     return;
   }
+  final stale = _staleRows(darkDecls, lightDecls);
+  if (stale.isNotEmpty) {
+    stderr.writeln('tool/generate_tokens.dart rows that no longer hold:');
+    for (final s in stale) {
+      stderr.writeln('  --$s');
+    }
+    exitCode = 66;
+    return;
+  }
   File('lib/src/tokens.dart').writeAsStringSync(out);
   // Format the emitted file so re-running is idempotent and the gate's
   // `dart format --set-exit-if-changed` stays green.
@@ -256,81 +270,165 @@ class _MissingToken implements Exception {
   final String name;
 }
 
+/// Every token [emit] read, which it starts empty (see [_staleRows]).
+final _read = <String>{};
+
 /// [name]'s declared value in [decls], refusing with [_MissingToken] when the
 /// web dropped it.
-String _need(Map<String, String> decls, String name) =>
-    decls[name] ?? (throw _MissingToken(name));
+String _need(Map<String, String> decls, String name) {
+  _read.add(name);
+  return decls[name] ?? (throw _MissingToken(name));
+}
 
 String _stripComments(String css) =>
     css.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
 
-/// Extracts the text of every `<selector> { ... }` block by brace count. The
-/// css carries three `:root` and three `[data-theme="light"]` blocks (the main
-/// theme, the categorical ramp, the language hues); discovery covers them all.
-List<String> _parseAllBlocks(String css, String selector) {
-  final blocks = <String>[];
+/// The selectors of the two blocks the emitter reads a theme from.
+const _root = ':root';
+const _light = '[data-theme="light"]';
+
+/// The custom properties [css] declares, by the selectors they sit under,
+/// outermost first (`@media print :root`). The css carries three `:root` and
+/// three `[data-theme="light"]` blocks (the main theme, the categorical ramp,
+/// the language hues), which merge in order.
+Map<String, Map<String, String>> _parseBlocks(String css) {
+  final blocks = <String, Map<String, String>>{};
+  final path = <String>[];
   var start = 0;
-  while (true) {
-    final at = css.indexOf('$selector {', start);
-    if (at < 0) return blocks;
-    final open = css.indexOf('{', at);
-    var depth = 0;
-    var end = -1;
-    for (var i = open; i < css.length; i++) {
-      if (css[i] == '{') depth++;
-      if (css[i] == '}') {
-        depth--;
-        if (depth == 0) {
-          end = i;
-          break;
-        }
+  void take(int end) =>
+      (blocks[path.join(' ')] ??= {}).addAll(_decls(css.substring(start, end)));
+  // A brace inside a string opens nothing.
+  final braces = RegExp('''"[^"]*"|'[^']*'|[{}]''');
+  for (final m in braces.allMatches(css)) {
+    if (m[0] == '{') {
+      final selector = css.lastIndexOf(';', m.start) + 1;
+      if (selector > start) {
+        take(selector);
+        start = selector;
       }
+      path.add(
+        css.substring(start, m.start).trim().replaceAll(RegExp(r'\s+'), ' '),
+      );
+      start = m.end;
+    } else if (m[0] == '}') {
+      take(m.start);
+      if (path.isNotEmpty) path.removeLast();
+      start = m.end;
     }
-    if (end < 0) return blocks;
-    blocks.add(css.substring(open + 1, end));
-    start = end + 1;
   }
+  take(css.length);
+  return blocks;
 }
 
-/// Every `--name: value;` declaration across all blocks of one selector.
-Map<String, String> _allDecls(String css, String selector) {
-  final out = <String, String>{};
-  for (final block in _parseAllBlocks(css, selector)) {
-    out.addAll(_decls(block));
-  }
-  return out;
-}
-
-/// Parses `--name: value;` declarations from a block (values may span lines).
+/// Parses `--name: value;` declarations from a block (values may span lines,
+/// and the last one may leave its semicolon out).
 Map<String, String> _decls(String block) {
   final out = <String, String>{};
-  for (final m in RegExp(r'--([\w-]+)\s*:\s*([^;]+);').allMatches(block)) {
+  for (final m in RegExp(
+    r'--([\w-]+)\s*:\s*([^;]+)(?:;|$)',
+  ).allMatches(block)) {
     out[m.group(1)!] = m.group(2)!.trim();
   }
   return out;
 }
 
-/// A value that is a colour (a scalar oklch, a shadow/gradient of oklch, a
-/// color-mix, or a var() alias) rather than a length, duration or string.
-bool _isColourish(String value) =>
-    value.contains('oklch') ||
-    value.contains('color-mix') ||
-    value.trim().startsWith('var(--');
+/// Every way CSS Color 4 and 5 write a colour: a hex, a function, a named or a
+/// system colour.
+final _colourRe = RegExp(
+  r'#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:'
+  '(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|'
+  r'contrast-color|device-cmyk)\(|'
+  '(?:${'transparent currentcolor '
+      'aliceblue antiquewhite aqua aquamarine azure beige bisque black '
+      'blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse '
+      'chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan '
+      'darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta '
+      'darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen '
+      'darkslateblue darkslategray darkslategrey darkturquoise darkviolet '
+      'deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite '
+      'forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green '
+      'greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender '
+      'lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan '
+      'lightgoldenrodyellow lightgray lightgreen lightgrey lightpink '
+      'lightsalmon lightseagreen lightskyblue lightslategray lightslategrey '
+      'lightsteelblue lightyellow lime limegreen linen magenta maroon '
+      'mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen '
+      'mediumslateblue mediumspringgreen mediumturquoise mediumvioletred '
+      'midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive '
+      'olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise '
+      'palevioletred papayawhip peachpuff peru pink plum powderblue purple '
+      'rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown '
+      'seagreen seashell sienna silver skyblue slateblue slategray slategrey '
+      'snow springgreen steelblue tan teal thistle tomato turquoise violet '
+      'wheat white whitesmoke yellow yellowgreen '
+      'accentcolor accentcolortext activetext buttonborder buttonface '
+      'buttontext canvas canvastext field fieldtext graytext highlight '
+      'highlighttext linktext mark marktext selecteditem selecteditemtext '
+      'visitedtext'.replaceAll(' ', '|')})(?![\\w-]))',
+  caseSensitive: false,
+);
 
-/// Returns the colour custom properties that land on neither list, so a new
-/// web token fails loudly instead of silently not porting.
-List<String> _discover(Map<String, String> dark, Map<String, String> light) {
-  final unknown = <String>[];
-  for (final name in {...dark.keys, ...light.keys}) {
-    final value = dark[name] ?? light[name] ?? '';
-    if (!_isColourish(value)) continue;
-    if (_landed.contains(name) || _skip.containsKey(name)) continue;
-    if (name.startsWith('cat-') && _catFields.contains(name.substring(4))) {
-      continue;
-    }
-    unknown.add(name);
+/// The names in [theme] whose value is or holds a colour, written out or
+/// through any chain of `var()`: a scalar, a shadow, a gradient, a mix. A
+/// `var()` of a token [theme] does not declare counts, since nothing here says
+/// it is not one.
+Set<String> _colourNames(Map<String, String> theme) {
+  final known = <String, bool>{};
+  bool holds(String name) {
+    final had = known[name];
+    if (had != null) return had;
+    final value = theme[name];
+    if (value == null) return true;
+    known[name] = false; // ends a cycle
+    final bare = value.replaceAll(
+      RegExp(r'''"[^"]*"|'[^']*'|url\([^)]*\)'''),
+      '',
+    );
+    final ref = RegExp(r'var\(\s*--([\w-]+)');
+    return known[name] =
+        _colourRe.hasMatch(bare.replaceAll(ref, '')) ||
+        ref.allMatches(bare).any((m) => holds(m.group(1)!));
   }
-  return unknown;
+
+  return theme.keys.where(holds).toSet();
+}
+
+/// Every colour custom property of [blocks] that is on neither [landed] nor
+/// [_skip], so a new web token fails loudly instead of silently not porting. A
+/// landed one declared outside the two blocks the emitter reads is listed with
+/// where it sits.
+List<String> _discover(
+  Map<String, Map<String, String>> blocks,
+  Iterable<String> landed,
+) {
+  final root = blocks[_root] ?? const {};
+  return {
+    for (final MapEntry(key: selector, value: decls) in blocks.entries)
+      for (final name in _colourNames({...root, ...decls}))
+        if (!_skip.containsKey(name))
+          if (selector == _root || selector == _light) ...[
+            if (!landed.contains(name)) name,
+          ] else if (decls.containsKey(name))
+            '$name, declared in $selector',
+  }.toList();
+}
+
+/// The rows of [_skip] and [_landed] that would let a colour go unported in
+/// silence: a skip whose token the web declares no colour for, and a landed
+/// name [emit] did not read.
+List<String> _staleRows(Map<String, String> dark, Map<String, String> light) {
+  final colours = {
+    ..._colourNames(dark),
+    ..._colourNames({...dark, ...light}),
+  };
+  return [
+    for (final name in _skip.keys)
+      if (!colours.contains(name))
+        '$name is in _skip, but the web declares no such colour',
+    for (final name in _landed)
+      if (!_read.contains(name))
+        '$name is in _landed, but the emitter does not read it',
+  ];
 }
 
 /// The categorical and per-language palettes, landed as `CloudyCat`.
@@ -381,11 +479,12 @@ class Oklch {
 }
 
 final _oklchRe = RegExp(
-  r'oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)\s*(?:/\s*([\d.]+%?)\s*)?\)',
+  r'^oklch\(\s*(\d*\.?\d+%?)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s*(?:/\s*(\d*\.?\d+%?)\s*)?\)$',
 );
 
+/// [s], which holds one oklch colour and nothing else.
 Oklch _parseOklch(String name, String s) {
-  final m = _oklchRe.firstMatch(s);
+  final m = _oklchRe.firstMatch(s.trim());
   if (m == null) {
     throw FormatException('--$name is not an oklch colour: $s');
   }
@@ -397,6 +496,7 @@ Oklch _parseOklch(String name, String s) {
   final c = double.parse(m.group(2)!);
   final h = double.parse(m.group(3)!);
   final a = m.group(4) == null ? 1.0 : lit(m.group(4)!);
+  if (a > 1) throw FormatException('--$name has an alpha above 1: $s');
   return Oklch(l, c, h, a);
 }
 
@@ -508,6 +608,7 @@ String _resolve(
 ) {
   var current = name;
   for (var hops = 0; hops < 8; hops++) {
+    _read.add(current);
     final raw = theme[current] ?? _need(root, current);
     final alias = RegExp(r'^var\(--([\w-]+)\)$').firstMatch(raw.trim());
     if (alias == null) return raw;
@@ -582,30 +683,34 @@ int _litLevels(Oklch lit, Oklch surface) {
 class ShadowSpec {
   ShadowSpec(this.inset, this.dx, this.dy, this.blur, this.spread, this.color);
   final bool inset;
-  final int dx;
-  final int dy;
-  final int blur;
-  final int spread;
-  final String color;
+  final double dx;
+  final double dy;
+  final double blur;
+  final double spread;
+  final Oklch color;
 }
 
 final _shadowRe = RegExp(
-  r'(inset\s+)?(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(oklch\([^)]*\))',
+  r'^(inset\s+)?(-?\d*\.?\d+)(?:px)?\s+(-?\d*\.?\d+)(?:px)?\s+(-?\d*\.?\d+)(?:px)?\s+(-?\d*\.?\d+)(?:px)?\s+(oklch\([^)]*\))$',
 );
 
+/// Every coat of [raw], each with its four lengths and an oklch colour. A coat
+/// written any other way, a `var()` included, fails the run.
 List<ShadowSpec> _parseShadows(String name, String raw) {
   final out = <ShadowSpec>[];
   for (final part in raw.split(',')) {
     final m = _shadowRe.firstMatch(part.trim());
-    if (m == null) continue; // a var(--x) reference is not a shadow; skip it
+    if (m == null) {
+      throw FormatException('--$name is not a shadow the port reads: $raw');
+    }
     out.add(
       ShadowSpec(
         m.group(1) != null,
-        double.parse(m.group(2)!).round(),
-        double.parse(m.group(3)!).round(),
-        double.parse(m.group(4)!).round(),
-        double.parse(m.group(5)!).round(),
-        _colorExpr(name, m.group(6)!),
+        double.parse(m.group(2)!),
+        double.parse(m.group(3)!),
+        double.parse(m.group(4)!),
+        double.parse(m.group(5)!),
+        _parseOklch(name, m.group(6)!),
       ),
     );
   }
@@ -614,34 +719,48 @@ List<ShadowSpec> _parseShadows(String name, String raw) {
 
 /// A list of contact/elevation coats as `[BoxShadow(...), ...]`.
 String _coatsExpr(String name, String raw) {
-  final specs = _parseShadows(name, raw).where((s) => !s.inset).toList();
   final buf = StringBuffer('[\n');
-  for (final s in specs) {
+  for (final s in _parseShadows(name, raw)) {
+    if (s.inset) {
+      throw FormatException('--$name has an inset coat: $raw');
+    }
     buf.writeln(
-      '    BoxShadow(color: ${s.color}, offset: Offset(0, ${s.dy}), '
-      'blurRadius: ${s.blur}, spreadRadius: ${s.spread}),',
+      '    BoxShadow(color: ${_oklchExpr(name, s.color)}, '
+      'offset: Offset(${_dnum(s.dx)}, ${_dnum(s.dy)}), '
+      'blurRadius: ${_dnum(s.blur)}, spreadRadius: ${_dnum(s.spread)}),',
     );
   }
   buf.write('  ]');
   return buf.toString();
 }
 
-/// An inset lit-edge as a one-sided `Border(...)`.
-String _litEdgeExpr(String name, String raw) {
-  final s = _parseShadows(name, raw).firstWhere((x) => x.inset);
-  final side = s.dy >= 0 ? 'top' : 'bottom';
-  return 'Border($side: BorderSide(color: ${s.color}))';
-}
+/// --elev-float's coats without the lit edge it opens with, which the port
+/// draws as a Border of its own (`litEdge2`).
+String _elevFloat(Map<String, String> theme) => _need(
+  theme,
+  'elev-float',
+).replaceFirst(RegExp(r'^var\(--lit-2\)\s*,\s*'), '');
 
-/// The lit-edge expression plus its painted level count, computed from the
-/// alpha and the surface, never typed.
+/// An inset lit-edge as a one-sided 1px `Border(...)`, plus its painted level
+/// count, computed from the alpha and the surface, never typed.
 String _litEdgeWithLevels(String name, String raw, String surfaceRaw) {
-  final lit = _parseOklch(name, raw);
+  final coats = _parseShadows(name, raw);
+  final s = coats.first;
+  if (coats.length > 1 ||
+      !s.inset ||
+      s.dx != 0 ||
+      s.dy.abs() != 1 ||
+      s.blur != 0 ||
+      s.spread != 0) {
+    throw FormatException('--$name is not one 1px inset edge: $raw');
+  }
+  final lit = s.color;
   final surface = _parseOklch('surface-1', surfaceRaw);
   final lift = _litLevels(lit, surface);
+  final side = s.dy > 0 ? 'top' : 'bottom';
   final label = lit.l >= 0.9 ? 'white' : 'shade';
   final alpha = lit.a.toStringAsFixed(3);
-  return '${_litEdgeExpr(name, raw)}, // $label $alpha, ${lift.abs()} sRGB levels';
+  return 'Border($side: BorderSide(color: ${_oklchExpr(name, lit)})), // $label $alpha, ${lift.abs()} sRGB levels';
 }
 
 /// The card's drawn line: a 1px, zero-blur, 1px-spread box-shadow outside the
@@ -652,8 +771,12 @@ String _cardLineExpr(String color) =>
 
 /// The accent glow (`0 0 10px 0 <color>`) as a `BoxShadow(color: ..., blurRadius: 10)`.
 String _glowExpr(String name, String raw) {
-  final s = _parseShadows(name, raw).single;
-  return 'BoxShadow(color: ${s.color}, blurRadius: ${s.blur})';
+  final coats = _parseShadows(name, raw);
+  final s = coats.first;
+  if (coats.length > 1 || s.inset || s.dx != 0 || s.dy != 0 || s.spread != 0) {
+    throw FormatException('--$name is not one centred glow: $raw');
+  }
+  return 'BoxShadow(color: ${_oklchExpr(name, s.color)}, blurRadius: ${_dnum(s.blur)})';
 }
 
 /// Prints [x] in its shortest 6-decimal form, so no binary noise lands in the
@@ -685,6 +808,7 @@ String emit(
   String lcolor(String name) => _oklchExpr(name, _oklchIn(l, name, d));
 
   _declared = DeclaredChannels();
+  _read.clear();
   final b = StringBuffer();
   b.writeln('// Copyright (c) 2026 uwuclxdy. All rights reserved.');
   b.writeln('// See the LICENSE file in the repository root for the terms.');
@@ -1091,9 +1215,7 @@ String emit(
   b.writeln('  backdrop: ${dcolor('backdrop')},');
   b.writeln('  elev1: ${_coatsExpr('contact-1', _need(d, 'contact-1'))},');
   b.writeln('  elev2: ${_coatsExpr('contact-2', _need(d, 'contact-2'))},');
-  b.writeln(
-    '  elevFloat: ${_coatsExpr('elev-float', _need(d, 'elev-float'))},',
-  );
+  b.writeln('  elevFloat: ${_coatsExpr('elev-float', _elevFloat(d))},');
   b.writeln(
     '  litEdge: ${_litEdgeWithLevels('lit-1', _need(d, 'lit-1'), _need(d, 'surface-1'))}',
   );
@@ -1190,9 +1312,7 @@ String emit(
   b.writeln('  backdrop: ${lcolor('backdrop')},');
   b.writeln('  elev1: ${_coatsExpr('contact-1', _need(l, 'contact-1'))},');
   b.writeln('  elev2: ${_coatsExpr('contact-2', _need(l, 'contact-2'))},');
-  b.writeln(
-    '  elevFloat: ${_coatsExpr('elev-float', _need(l, 'elev-float'))},',
-  );
+  b.writeln('  elevFloat: ${_coatsExpr('elev-float', _elevFloat(l))},');
   b.writeln(
     '  litEdge: ${_litEdgeWithLevels('lit-1', _need(l, 'lit-1'), _need(l, 'surface-1'))}',
   );

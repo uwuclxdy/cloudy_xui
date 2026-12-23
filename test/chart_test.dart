@@ -41,7 +41,7 @@ import 'helpers/hit_ring.dart';
 import 'helpers/os_flags.dart';
 import 'helpers/spring_oracle.dart';
 
-// The web's motion, read off tokens.css rather than the generated table.
+// The motion, typed by hand rather than read back from CloudyMotion.
 const Duration _far = Duration(milliseconds: 260);
 const Duration _out = Duration(milliseconds: 72);
 const Duration _stagger = Duration(milliseconds: 40);

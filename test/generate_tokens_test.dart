@@ -4,8 +4,9 @@
 // The generator refuses a cursor-input colour token it does not know, exactly
 // as it refuses one in tokens.css: a web change that adds one fails the re-port
 // (exit 66) until the generator lands or skips it. Every run here stops before
-// anything is written, and lib/src/tokens.dart is checked unchanged. The table
-// of declared channels both palettes carry as `declared` is pinned on its own.
+// anything is written: one that reaches the write fails there. The table of
+// declared channels both palettes carry as `declared` is pinned on its own.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -34,12 +35,10 @@ const _tokensWithoutLight = ':root { --bg: oklch(0.255 0.024 280); }\n';
 
 void main() {
   late Directory dir;
-  late List<int> tokensBefore;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('cloudy_xui_generate_tokens');
     File('${dir.path}/tokens.css').writeAsStringSync(_tokensWithoutLight);
-    tokensBefore = File('lib/src/tokens.dart').readAsBytesSync();
     addTearDown(() {
       exitCode = 0;
       dir.deleteSync(recursive: true);
@@ -49,8 +48,12 @@ void main() {
   int run(String cursorCss) {
     final cursor = File('${dir.path}/cursor.css')..writeAsStringSync(cursorCss);
     exitCode = 0;
-    generator.main(['${dir.path}/tokens.css', cursor.path]);
-    expect(File('lib/src/tokens.dart').readAsBytesSync(), tokensBefore);
+    IOOverrides.runZoned(
+      () => generator.main(['${dir.path}/tokens.css', cursor.path]),
+      createFile: (path) => path == 'lib/src/tokens.dart'
+          ? throw StateError('the run went on to write $path')
+          : Zone.root.run(() => File(path)),
+    );
     return exitCode;
   }
 
@@ -58,27 +61,118 @@ void main() {
     expect(run(_cursorBlocks), 65);
   });
 
-  test('a retired glass token the web no longer ships is not skipped', () {
-    // --glass-quiet and --glass-line were skip rows for web tokens that no
-    // longer exist; a web change bringing one back must fail the re-port, not
-    // pass silently. --zz-probe makes the run stop at discovery either way.
-    const retired =
-        ':root {\n'
-        '  --glass-quiet: oklch(0.5 0 0);\n'
-        '  --glass-line: oklch(0.5 0 0);\n'
-        '  --zz-probe: oklch(0.5 0 0);\n'
-        '}\n'
-        '[data-theme="light"] { --bg: oklch(0.955 0.006 275); }\n';
-    File('${dir.path}/tokens.css').writeAsStringSync(retired);
+  test('every colour the port neither lands nor skips is named, however the '
+      'web writes it, and nothing else is', () {
+    File('${dir.path}/tokens.css').writeAsStringSync('''
+:root {
+  --bg: oklch(0.255 0.024 280);
+  --glass-quiet: oklch(0.5 0 0);
+  --glass-line: oklch(0.5 0 0);
+  --elev-2: var(--lit-2), var(--contact-2);
+  --zz-outline: 0 0 0 2px var(--bg), 6px 6px 0 2px var(--bg);
+  --zz-hex: 0 1px 2px #0006;
+  --zz-named: linear-gradient(white, var(--dur));
+  --zz-light-only: none;
+  --cursor-comet: oklch(0.5 0.1 238);
+  --dur: 120ms;
+  --dur-out: calc(var(--dur) * 0.6);
+  --font: "Red Hat", var(--dur), monospace;
+  --zz-last: oklch(0.5 0 0)
+}
+[data-theme="light"] { --zz-light-only: oklch(0.5 0 0); }
+@media (prefers-contrast: more) {
+  :root{ --bg: oklch(0 0 0); --dur: 0ms; }
+}
+''');
     final err = _Capture();
     final code = IOOverrides.runZoned(
       () => run(_cursorBlocks),
       stderr: () => err,
     );
     expect(code, 66);
-    expect(err.text, contains('  --glass-quiet\n'));
-    expect(err.text, contains('  --glass-line\n'));
-    expect(err.text, contains('  --zz-probe\n'));
+    expect(
+      err.text,
+      'colour custom properties neither landed nor skipped:\n'
+      '  --glass-quiet\n'
+      '  --glass-line\n'
+      '  --elev-2\n'
+      '  --zz-outline\n'
+      '  --zz-hex\n'
+      '  --zz-named\n'
+      '  --cursor-comet\n'
+      '  --zz-last\n'
+      '  --zz-light-only\n'
+      '  --bg, declared in @media (prefers-contrast: more) :root\n',
+    );
+  });
+
+  test('a skip row for a colour the web no longer declares stops the run', () {
+    // Left in place, the row would hide that colour if the web brought it back.
+    // This input declares every colour the emitter reads and one skipped one.
+    final css = StringBuffer(':root {\n');
+    _colours.forEach((name, value) => css.writeln('  --$name: $value;'));
+    css
+      ..writeln('  --fur: oklch(0.5 0.1 238);\n}')
+      ..writeln('[data-theme="light"] { --bg: oklch(0.5 0.1 238); }');
+    File('${dir.path}/tokens.css').writeAsStringSync('$css');
+    final err = _Capture();
+    final code = IOOverrides.runZoned(
+      () => run(_cursorBlocks),
+      stderr: () => err,
+    );
+    expect(code, 66);
+    expect(
+      err.text,
+      contains('  --ground is in _skip, but the web declares no such colour\n'),
+    );
+    expect(err.text, isNot(contains('--fur')));
+  });
+
+  group('the value of a landed token', () {
+    const coat = '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)';
+    const edge = 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)';
+    const glow = '0 0 10px 0 oklch(0.5 0.1 238 / 0.5)';
+    for (final (name, value) in [
+      ('contact-1', 'var(--contact-2)'),
+      ('contact-1', '$coat, 0 2px 4px oklch(0.1 0.02 268)'),
+      ('contact-1', '$coat, inset $coat'),
+      ('elev-float', 'var(--lit-1), $coat'),
+      ('lit-1', '$edge, $edge'),
+      ('lit-1', 'inset 0 2px 0 0 oklch(1 0 0 / 0.1)'),
+      ('accent-glow', 'var(--accent-line)'),
+      ('accent-glow', '$glow, $glow'),
+      ('accent-glow', '0 0 10px 4px oklch(0.5 0.1 238 / 0.5)'),
+      ('accent', 'light-dark(oklch(0.5 0.1 238), oklch(0.7 0.1 238))'),
+      ('backdrop', 'oklch(0.16 0.02 268 / 1.5)'),
+    ]) {
+      test('fails when the port cannot draw it whole, --$name: $value', () {
+        expect(
+          () => _emit({name: value}),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              allOf(startsWith('--$name '), endsWith(': $value')),
+            ),
+          ),
+        );
+      });
+    }
+
+    test("keeps a coat's sideways and half-pixel offsets, and every coat after "
+        'the lit edge --elev-float opens with', () {
+      final out = _emit({
+        'contact-1': '2px 5.5px 2px -1px oklch(0.1 0.02 268 / 0.5)',
+        'elev-float': 'var(--lit-2), $coat',
+      });
+      expect(RegExp(r'offset: Offset\(.*').allMatches(out).map((m) => m[0]), [
+        for (var theme = 0; theme < 2; theme++) ...[
+          'offset: Offset(2, 5.5), blurRadius: 2, spreadRadius: -1),',
+          'offset: Offset(0, 1), blurRadius: 2, spreadRadius: -1),',
+          'offset: Offset(0, 1), blurRadius: 2, spreadRadius: -1),',
+        ],
+      ]);
+    });
   });
 
   test('an unknown --cursor-* colour exits 66', () {
@@ -241,20 +335,10 @@ void main() {
   });
 
   test('a size, corner, type or motion change in the web moves no output', () {
-    String emit(Map<String, String> sizes) => generator.emit(
-      {..._colours, ...sizes},
-      const {},
-      'tokens.css',
-      'sha',
-      cursorDark: _cursor,
-      cursorLight: const {},
-      cursorPath: 'cursor-v1.css',
-      cursorSha: 'sha',
-    );
-    final colours = emit(const {});
+    final colours = _emit(const {});
     expect(colours, contains('const CloudyPalette cloudyMocha'));
     expect(
-      emit(const {
+      _emit(const {
         'ctl': '99px',
         'r-1': '3px',
         't-3': '21px',
@@ -281,6 +365,18 @@ void main() {
     expect(err.text, startsWith('--accent-quiet is not a mix the port reads'));
   });
 }
+
+/// The output for [_colours] with [changed] laid over them, in both themes.
+String _emit(Map<String, String> changed) => generator.emit(
+  {..._colours, ...changed},
+  const {},
+  'tokens.css',
+  'sha',
+  cursorDark: _cursor,
+  cursorLight: const {},
+  cursorPath: 'cursor-v1.css',
+  cursorSha: 'sha',
+);
 
 const _cursor = {
   'cursor-comet': 'oklch(0.76 0.110 238)',

@@ -1,10 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The port's tokens follow the live web `tokens.css`: the radius ladder is
-// 12 / 20 / 24 / pill (`--r-3` and the KPI tile's old corner go to `--r-2`,
-// as the web's `.stat-card` shares `.card`'s corner, and 24 is the docked
-// card's own tier), and the glass tint is the web's 0.78.
+// The package's own radius ladder, hand-kept in lib/src/foundations.dart, is
+// 12 / 20 / 24 / pill: the KPI tile shares the card's corner, and 24 is the
+// docked card's own tier. The glass tint, a colour, is the web's 0.78.
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';

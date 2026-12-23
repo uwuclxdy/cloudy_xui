@@ -4,8 +4,8 @@
 // CloudyType.scaled pins: the web's tracking is an em value, so under a text
 // scale every tracked style tracks at em x the size it renders at. Each em
 // below is read off the web rule the style ports (tokens.css h1-h3 and --caps,
-// components.css .page-title and .stat-value) and each size off tokens.css
-// --t-*, never off the generated px.
+// components.css .page-title and .stat-value) and each size is typed by hand,
+// never read back from CloudyType.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,7 +52,7 @@ void main() {
       expect(out.letterSpacing, closeTo(em * (px + 4), 1e-9));
     });
 
-    test('$name keeps its generated tracking at 1.0x', () {
+    test('$name keeps its declared tracking at 1.0x', () {
       final out = CloudyType.scaled(style, TextScaler.noScaling);
       expect(out.letterSpacing, closeTo(em * px, 1e-9));
     });

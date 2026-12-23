@@ -66,7 +66,7 @@ class FoundationsPage extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'One identity on every platform: hue-280 neutrals, '
+                    'One identity on every platform: hue-268 neutrals, '
                     'sapphire, Onest and JetBrains Mono.',
                     style: CloudyType.sm.copyWith(color: p.text2),
                   ),
