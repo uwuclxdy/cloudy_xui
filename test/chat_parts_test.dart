@@ -104,8 +104,8 @@ void main() {
     expect(of(CloudyDiffKind.added), after);
   });
 
-  testWidgets('new words are hidden at first and all there a third of a second '
-      'later, the last ones too', (tester) async {
+  testWidgets('new words are hidden at first and all there two seconds later, '
+      'the last ones too', (tester) async {
     const key = ValueKey('text');
     var text = 'The first words.';
     var arriving = true;
@@ -150,7 +150,7 @@ void main() {
     await tester.pump();
     // Nothing but the cursor.
     expect(_ink(await _pixels(tester, key)), lessThan(_ink(before) + 200));
-    for (var i = 0; i < 21; i++) {
+    for (var i = 0; i < 125; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
     expect(await _pixels(tester, key), whole);
@@ -167,10 +167,142 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     expect(_ink(await _pixels(tester, key)), lessThan(_ink(whole) / 2));
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 125; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
     expect(await _pixels(tester, key), whole);
+  });
+
+  // Many pictures: a stop between two pieces shows only in those of the whole
+  // time.
+  testWidgets('an answer that comes in bunches is written without a stop and '
+      'without a rush', (tester) async {
+    const key = ValueKey('text');
+    var text = '';
+    var arriving = true;
+    late StateSetter change;
+    await _show(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: RepaintBoundary(
+          key: key,
+          child: SizedBox(
+            width: 300,
+            height: 560,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return CloudyArrivingText(
+                  arriving: arriving,
+                  child: Text(text),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final written = <int>[];
+    // A slow net lets go of what it held every 0.6 s.
+    for (var bunch = 0; bunch < 5; bunch++) {
+      change(() {
+        text += 'and so on ' * 12;
+        arriving = bunch < 4;
+      });
+      for (var i = 0; i < 36; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (i % 6 == 5) written.add(_ink(await _pixels(tester, key)));
+      }
+    }
+    // From the second bunch to the last, in steps of a tenth of a second.
+    final steps = [
+      for (var i = 6; i < written.length; i++) written[i] - written[i - 1],
+    ];
+    final mean = steps.reduce((a, b) => a + b) / steps.length;
+    expect(steps, everyElement(greaterThan(mean / 3)));
+    expect(steps, everyElement(lessThan(mean * 2)));
+  });
+
+  testWidgets('whoever listens has all the words at once, and the box grows '
+      'with those that are written', (tester) async {
+    final text = List.filled(12, 'and more of them').join(' ');
+    await _show(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: 300,
+          child: CloudyArrivingText(arriving: true, child: Text(text)),
+        ),
+      ),
+    );
+    double high() => tester.getSize(find.byType(CloudyArrivingText)).height;
+    final whole = tester.getSize(find.text(text)).height;
+    expect(tester.getSemantics(find.text(text)).label, text);
+    final heights = [high()];
+    expect(heights.single, lessThan(whole / 3));
+    for (var i = 0; i < 125; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      heights.add(high());
+    }
+    expect(heights.last, whole);
+    for (var i = 1; i < heights.length; i++) {
+      expect(heights[i] - heights[i - 1], inInclusiveRange(0, 30));
+    }
+  });
+
+  testWidgets('words that came while the app was away are there when it is '
+      'back', (tester) async {
+    const key = ValueKey('text');
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final row = 'and more of them ' * 400;
+    var text = '';
+    late StateSetter change;
+    await _show(
+      tester,
+      RepaintBoundary(
+        key: key,
+        child: SingleChildScrollView(
+          controller: scroll,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return CloudyArrivingText(arriving: true, child: Text(text));
+            },
+          ),
+        ),
+      ),
+    );
+    Future<int> atTheEnd() async {
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+      return _ink(await _pixels(tester, key));
+    }
+
+    change(() => text = row);
+    for (var i = 0; i < 140; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final whole = await atTheEnd();
+    final long = scroll.offset;
+    expect(long, greaterThan(2000));
+    expect(whole, greaterThan(10000));
+
+    // Asleep, and awake again.
+    final turnTo = tester.binding.handleAppLifecycleStateChanged;
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+    ].forEach(turnTo);
+    change(() => text = '$row$row');
+    [AppLifecycleState.inactive, AppLifecycleState.resumed].forEach(turnTo);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(await atTheEnd(), closeTo(whole, whole / 5));
+    expect(scroll.offset, greaterThan(2 * long));
   });
 
   testWidgets('words that come one by one never hide what was seen', (

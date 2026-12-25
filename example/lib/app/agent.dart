@@ -227,17 +227,33 @@ class Agent {
     ];
   });
 
-  // How many letters come together, and how long nothing does after them: over
-  // the net they come in bunches.
-  static const List<(int, int)> _bunches = [
-    (7, 60),
-    (12, 90),
-    (4, 40),
-    (16, 140),
-    (9, 50),
-    (22, 420),
-    (6, 70),
+  // How many letters come together, and how many milliseconds after them the
+  // next ones do: the rhythm of a real answer, measured 2026-12-25.
+  static const List<(int, int)> _pieces = [
+    (14, 33),
+    (11, 33),
+    (13, 33),
+    (12, 32),
+    (10, 34),
+    (13, 34),
+    (18, 40),
+    (26, 38),
     (11, 40),
+    (25, 39),
+    (21, 39),
+    (17, 39),
+    (26, 36),
+    (23, 36),
+    (20, 36),
+    (29, 37),
+    (26, 57),
+    (21, 25),
+    (23, 29),
+    (18, 47),
+    (22, 25),
+    (20, 53),
+    (18, 24),
+    (21, 30),
   ];
 
   void _tell(Session session, String text, {VoidCallback? then}) {
@@ -245,9 +261,9 @@ class Agent {
     session.said.add(told);
     _feel(session, CloudyCaretMood.working);
     _show(session, session.card.now(says: 'Writing'));
-    var bunch = 0;
+    var piece = 0;
     void more() {
-      final (letters, pause) = _bunches[bunch++ % _bunches.length];
+      final (letters, pause) = _pieces[piece++ % _pieces.length];
       told.change(
         () => told.shown = math.min(text.length, told.shown + letters),
       );
@@ -280,6 +296,10 @@ class Agent {
       .split('\n')
       .first
       .replaceAll(RegExp('[*`]'), '');
+
+  /// Whether [session] is still at the work that was going on when the app
+  /// opened.
+  bool isAtFirst(Session session) => !_runs.containsKey(session);
 
   /// Is through with work that was going on when the app opened, and says
   /// [text].

@@ -293,7 +293,8 @@ class Studio extends ChangeNotifier {
 
   void _imagesDone() {
     final images = _sessions.where((s) => s.card.id == 'images').firstOrNull;
-    if (images == null || !images.answering.value) return;
+    // Somebody may have stopped it by then, or asked for something else.
+    if (images == null || !_agent.isAtFirst(images)) return;
     images.card = images.card.now(done: 5);
     _agent.finish(
       images,

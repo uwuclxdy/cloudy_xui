@@ -26,8 +26,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// Words that come in: a cursor writes the new ones, never more than about
-/// 0.3 s behind them, and waits blinking for the next.
+/// Words that come in: a cursor writes the new ones at one even pace, about
+/// half a second behind a steady stream and up to 1.2 s behind one that comes
+/// in bunches, so that it does not stop between two of them. Once there are no
+/// more it waits blinking.
+///
+/// What comes whole takes about two seconds at the most, however long it is:
+/// what lies under the edge of the screen is just there, and so is what came
+/// while the app was out of sight. The box grows with the line being written.
 ///
 /// ```dart
 /// CloudyArrivingText(
@@ -94,6 +100,27 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
     return !(box is RenderBox && box.hasSize);
   }
 
+  // Whether nobody has seen a frame since the app was out of sight. What came
+  // meanwhile is laid out in the first one after it.
+  bool _slept = false;
+  late final AppLifecycleListener _app;
+
+  @override
+  void initState() {
+    super.initState();
+    _app = AppLifecycleListener(
+      onHide: () => _slept = true,
+      onShow: () =>
+          SchedulerBinding.instance.addPostFrameCallback((_) => _slept = false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _app.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = CloudyStepsNowScope.maybeOf(context);
@@ -109,6 +136,7 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
         _ => this,
       },
       vsync: this,
+      slept: () => _slept,
       onSeen: () {
         if (mounted) _kept.write(context, true);
       },
@@ -128,6 +156,7 @@ class _Arriving extends SingleChildRenderObjectWidget {
     required this.now,
     required this.answer,
     required this.vsync,
+    required this.slept,
     required this.onSeen,
     required super.child,
   });
@@ -140,6 +169,7 @@ class _Arriving extends SingleChildRenderObjectWidget {
   final CloudyStepsNow? now;
   final Object answer;
   final TickerProvider vsync;
+  final ValueGetter<bool> slept;
   final VoidCallback onSeen;
 
   @override
@@ -200,6 +230,9 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
 
   void _take(_Arriving shows) {
     if (_eye != shows.now?.eye) _eye?.giveBack(this, _now, still: true);
+    if (_shows.arriving != shows.arriving) {
+      _through = shows.arriving ? null : (at: _now - _held, speed: _speed);
+    }
     _shows = shows;
     if (!shows.arriving && !_on) _eye?.giveBack(this, _now, still: _still);
     // Words may change in a box that keeps its size.
@@ -218,10 +251,29 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   /// What comes as one takes a little longer.
   static const double _comesIn = 110;
 
-  /// New words are written by then, a little sooner than anybody may notice.
-  static const double _due = 220;
+  /// New words are written by so long after they came: the longer the stops
+  /// between them, the more is kept in hand.
+  static const double _soonest = 450;
+  static const double _latest = 1000;
 
-  /// The slowest the cursor goes, in pixels a millisecond.
+  /// Many at once are written at so many letters a millisecond, but take no
+  /// longer than this.
+  static const double _calm = 0.5;
+  static const double _whole = 1800;
+
+  /// The same for all that is still in hand, or a fast stream would be left
+  /// behind.
+  static const double _brisk = 0.65;
+  static const double _behind = 1200;
+
+  /// Once there are no more, the rest is written in this much of its time.
+  static const double _sooner = 0.75;
+
+  /// How long the cursor takes to another speed, and to stand.
+  static const double _eases = 100;
+  static const double _brakes = 50;
+
+  /// The slowest it goes, in pixels a millisecond, once there are no more.
   static const double _slowest = 0.16;
 
   /// It stands so long before it blinks, and then half of that time each.
@@ -247,16 +299,43 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   int _count = 0;
   int _countOfBlocks = 0;
 
-  // The cursor's place on its way and its speed, and where the letters have
-  // their full strength.
+  // The cursor's place on its way and its speed in pixels a millisecond, and
+  // where the letters have their full strength.
   double _front = 0;
   double _speed = 0;
   double _clear = 0;
   final List<(double, double)> _trail = [];
 
-  // Words that came together: the sign they end with, when they came, and where
-  // on the way they end.
-  final List<({int signs, double came, double way})> _bunches = [];
+  // Words that came together: the sign they end with, when they came, how long
+  // they may take, and where on the way they end.
+  final List<({int signs, double came, double takes, double way})> _bunches =
+      [];
+
+  // When words came last, and how long nothing did before the last few.
+  double? _came;
+  final List<double> _gaps = [];
+
+  // The last that came together: when they began to come, and how high the
+  // words over them are unless they are part of a stream.
+  ({double since, double over}) _burst = _none;
+  static const ({double since, double over}) _none = (
+    since: double.negativeInfinity,
+    over: double.infinity,
+  );
+  static const double _together = 100;
+
+  // How long the cursor has waited for the chat, all in all: the times of the
+  // words are told without it.
+  double _held = 0;
+
+  // Since when the next line lies under the edge of the screen.
+  double? _hiddenSince;
+
+  // Since when there are no more, and how fast the cursor went then.
+  ({double at, double speed})? _through;
+
+  // How high the box is while its words are written.
+  double _room = double.infinity;
 
   // When it may begin, its last picture, and since when it stands.
   double _from = 0;
@@ -275,10 +354,71 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   // then may the places of what lies under it be asked for.
   bool _changed = false;
 
+  // Whether what lies under it stands as it was laid out last. The box grows
+  // with the line being written, and that alone leaves the words as they are.
+  bool _stays = false;
+  double? _width;
+
+  @override
+  void markNeedsLayout() {
+    _stays = false;
+    super.markNeedsLayout();
+  }
+
+  void _grow(double room) {
+    if (room <= _room && room != double.infinity) return;
+    _room = room;
+    if (size.height < constraints.constrainHeight(math.min(room, _full))) {
+      super.markNeedsLayout();
+    }
+  }
+
+  // How high all of the words are.
+  double _full = 0;
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final all = super.computeDryLayout(constraints);
+    return constraints.constrain(Size(all.width, math.min(all.height, _room)));
+  }
+
   @override
   void performLayout() {
+    final stood = _full;
+    final turned = _width != null && _width != constraints.maxWidth;
     super.performLayout();
+    final all = size;
+    _full = all.height;
+    _width = constraints.maxWidth;
+    if (!_stays || turned) _lookAtNew(stood, turned: turned);
+    _stays = true;
+    size = constraints.constrain(Size(all.width, math.min(_full, _room)));
+  }
+
+  void _lookAtNew(double stood, {required bool turned}) {
     _changed = true;
+    if (_shows.slept() && _shows.arriving) _old = true;
+    final writes = _on || _shows.arriving && _isNew;
+    if (_full > stood && _now - _burst.since > _together) {
+      final alone = _now - (_came ?? double.negativeInfinity) > _latest;
+      _burst = (since: _now, over: alone ? stood : double.infinity);
+    }
+    // More than half a window at once is no part of a stream: whoever scrolls
+    // has to know how high it is.
+    final window = _window?.over;
+    final whole =
+        window is RenderBox &&
+        _full - _burst.over > window.constraints.maxHeight / 2;
+    if (!writes || whole || turned || _old || _still) {
+      _room = double.infinity;
+    } else if (_on && _front >= _way) {
+      // The cursor stands and goes on at once: the next line, and what is
+      // between two paragraphs, are needed in this very frame.
+      _room = stood + 2 * CloudyCaretAct.line;
+    } else if (_room == double.infinity) {
+      // The first line has yet to be found.
+      _room = _seen == 0 && !_on ? CloudyCaretAct.line : stood;
+    }
     if (!_shows.arriving) return;
     if (!_on) _ask();
     if (_waits != null) return;
@@ -286,17 +426,21 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     _watch();
   }
 
-  // Asks for the eye if there is anything to write. For words that were there
-  // before he has been gone as long, and nobody sees him go.
-  void _ask() {
+  // Whether there is anything to write.
+  bool get _isNew {
     var (signs, blocks) = (0, 0);
     for (final (:words, ground: _) in _comingIn(this)) {
       words == null ? blocks++ : signs += _signsOf(words);
     }
-    final isNew = _old
+    return _old
         ? signs + blocks > 0
         : signs > (_seen ?? signs) || blocks > _blocks;
-    if (isNew) _eye?.take(this, _now, quietly: _old, still: _still);
+  }
+
+  // Asks for the eye if there is anything to write. For words that were there
+  // before he has been gone as long, and nobody sees him go.
+  void _ask() {
+    if (_isNew) _eye?.take(this, _now, quietly: _old, still: _still);
   }
 
   // Since when something waits to be painted for the first time. A new row
@@ -317,6 +461,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     }
     _waits = null;
     _old = true;
+    _grow(double.infinity);
     if (!_on) _ask();
   });
 
@@ -360,7 +505,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       _front = _clear = _speed = 0;
       _lines = const [];
       _trail.clear();
-      _passed = size.height;
+      _passed = _full;
     } else {
       seen = math.min(
         math.max(seen, _signsAt(_clear, paragraphs, texts)),
@@ -371,7 +516,22 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     _seen = seen;
     _shows.onSeen();
     if (count > _count || blocks > _countOfBlocks) {
-      _bunches.add((signs: count, came: _now, way: 0));
+      _bunches.add((
+        signs: count,
+        came: _now - _held,
+        takes: math.max(
+          math.min((count - _count) / _calm, _whole),
+          math.min(
+            (count - _signsAt(_front, paragraphs, texts)) / _brisk,
+            _behind,
+          ),
+        ),
+        way: 0,
+      ));
+      final gap = _now - (_came ?? double.negativeInfinity);
+      if (gap.isFinite) _gaps.add(gap);
+      if (_gaps.length > 8) _gaps.removeAt(0);
+      _came = _now;
       _stands = null;
     }
     _count = count;
@@ -379,7 +539,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     _layWay(found, texts, seen);
     // What stood there before is not hidden, nor what stands beside it.
     _passed ??= quiet
-        ? size.height
+        ? _full
         : _lines.where((line) => line.from < 0).firstOrNull?.box.bottom ?? 0;
     if (!_ticker.isActive) {
       _last = _now;
@@ -459,13 +619,14 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
         }
       }
       while (bunches.isNotEmpty && bunches.first.signs <= before + length) {
-        final (:signs, :came, way: _) = bunches.removeAt(0);
+        final (:signs, :came, :takes, way: _) = bunches.removeAt(0);
         final last = signs == before + length || signs <= seen
             ? null
             : _lastSeen(paragraph, signs - before);
         _bunches.add((
           signs: signs,
           came: came,
+          takes: takes,
           way: last == null
               ? way
               : _wayTo(MatrixUtils.transformRect(at, last), lines, way),
@@ -605,7 +766,10 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     final eye = _eye;
     if (eye != null) {
       // Other words have it by now.
-      if (!identical(eye.writer, this)) return _finish(now);
+      if (!identical(eye.writer, this)) {
+        _finish(now);
+        return _grow(_room);
+      }
       if (eye.missedAt(_last)) eye.isUnseen(now);
       eye.step(now);
       _from = eye.writesFrom;
@@ -634,29 +798,67 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       }
     }
     if (!_waitsUnder) _keepPlace(now);
+    _grow(_room == double.infinity ? _room : _reached(passes));
     markNeedsPaint();
+  }
+
+  // How long after they came words are written: a stop of the stream no longer
+  // than the last few is then not seen.
+  double _inHand(double now) {
+    if (_gaps.isEmpty) return _latest;
+    final open = _through == null ? now - (_came ?? now) : 0.0;
+    final gap = _gaps.fold(open, math.max<double>);
+    return clampDouble(150 + gap * 1.25, _soonest, _latest);
+  }
+
+  // The pace at which everything is written in its time, and no faster.
+  double _paceTo(double end, double now) {
+    final through = _through;
+    final hand = _inHand(now);
+    var pace = through == null
+        ? _slowest / 2
+        : math.max(_slowest, through.speed);
+    for (final bunch in _bunches) {
+      // What came while he left has waited already.
+      var due =
+          math.max(bunch.came, _from - 150 - _held) +
+          math.max(hand, bunch.takes);
+      if (through != null && due > through.at) {
+        due = through.at + (due - through.at) * _sooner;
+      }
+      pace = math.max(
+        pace,
+        (math.min(bunch.way, end) - _front) / math.max(120, due + _held - now),
+      );
+    }
+    return pace;
   }
 
   void _run(double now, double passes) {
     if (_trail.isEmpty) _trail.add((now - passes, _front));
-    var speed = _front < _way ? _slowest : 0.0;
-    for (final bunch in _bunches) {
-      speed = math.max(
-        speed,
-        (bunch.way - _front) /
-            math.max(16, math.max(bunch.came, _from) + _due - now),
-      );
+    final (:far, :end) = _seenWay();
+    // A chat may still be on its way there.
+    final hidden = _front >= end && end < _way;
+    _hiddenSince = hidden ? _hiddenSince ?? now : null;
+    if (hidden && now - _hiddenSince! >= _unseen) {
+      // Nobody waits for what lies under the edge.
+      _front = _clear = _way;
+      _speed = 0;
+      _bunches.clear();
+      _trail.clear();
+      return;
+    }
+    // It never leaps to another speed, and it does not stop dead.
+    final pace = _front < _way ? _paceTo(end, now) : 0.0;
+    _speed += (pace - _speed) * (1 - math.exp(-passes / _eases));
+    _speed = math.min(_speed, _slowest / 2 + (_way - _front) / _brakes);
+    _front = math.min(far, _front + _speed * passes);
+    if (_front >= far) {
+      _speed = 0;
+      // It does not hurry after it had to wait.
+      if (far < _way) _held += passes;
     }
     _bunches.removeWhere((bunch) => bunch.way <= _front);
-    // It never leaps to another speed, and it does not stop dead: the faster it
-    // comes, the shorter it brakes, or the last words would be late.
-    _speed += (speed - _speed) * (1 - math.exp(-passes / 40));
-    final brakes = math.max(12, 30 / (1 + _speed / 4));
-    final soft = _slowest + (_way - _front) / brakes;
-    final step = clampDouble(_speed, _slowest, soft) * passes;
-    final far = _seenWay();
-    _front = math.min(far, _front + step);
-    if (_front >= far) _speed = 0;
     // Nobody has seen a frame for so long that nothing is left to fade.
     if (passes >= _fades) {
       _clear = _front;
@@ -682,14 +884,70 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
 
   bool _hides(Rect place) => _shows.now?.hides?.call(this, place) ?? false;
 
-  // How far the cursor may go: to a line the chat has yet to bring into sight
-  // it goes once that is there.
-  double _seenWay() {
+  // How far the cursor may go, and where on the way the edge of the screen is.
+  // To a line the chat has yet to bring into sight it goes once that is there.
+  ({double far, double end}) _seenWay() {
+    final edge = _edge;
     for (final line in _lines) {
       if (!line.words || line.from < _front) continue;
-      if (_hides(line.box)) return line.from;
+      if (_hides(line.box)) return (far: line.from, end: _way);
+      if (line.box.top >= edge) return (far: line.from, end: line.from);
     }
-    return _way;
+    return (far: _way, end: _way);
+  }
+
+  // The window in which the words are seen, and what lies right under it.
+  ({RenderObject over, RenderObject at})? get _window {
+    RenderObject at = this;
+    for (var over = parent; over != null; over = over.parent) {
+      if (over is RenderAbstractViewport || over is RenderView) {
+        return (over: over, at: at);
+      }
+      at = over;
+    }
+    return null;
+  }
+
+  // Down to where that is, in the places of this box.
+  double get _edge {
+    final window = _window;
+    if (window == null) return double.infinity;
+    final (:over, :at) = window;
+    final sight = over.describeApproximatePaintClip(at) ?? over.paintBounds;
+    return MatrixUtils.inverseTransformRect(getTransformTo(over), sight).bottom;
+  }
+
+  // The box is so far ahead of the cursor, in milliseconds, and farther with
+  // what is higher than a line. That opens at so many pixels a millisecond: a
+  // chat keeps up with it.
+  static const double _ahead = 100;
+  static const double _aheadOfBlock = 250;
+  static const double _opens = 0.9;
+  static const double _mostOfLine = 3 * CloudyCaretAct.line;
+
+  // Down to where the box is needed: the line being written, and of the one
+  // after it as much as that is full, so that the box grows evenly.
+  double _reached(double passes) {
+    if (_front >= _way) return _full;
+    var (low, there, room) = (0.0, 0.0, 0.0);
+    for (final (i, line) in _lines.indexed) {
+      final step = (line.block?.bottom ?? line.box.bottom) - low;
+      if (step <= 0) continue;
+      low += step;
+      if (i == 0 || line.from < _front || !line.words && line.from == _front) {
+        there = room = low;
+        continue;
+      }
+      final before = _lines[i - 1];
+      final opens = step > _mostOfLine || !before.words;
+      final long = opens ? step / _opens * _speed : before.to - before.from;
+      final soon = _front + _speed * (opens ? _aheadOfBlock : _ahead);
+      final into = 1 + (soon - line.from) / math.max(1, long);
+      room += step * clampDouble(into, 0, 1);
+    }
+    // Behind a slow cursor a chat takes a block in one softer.
+    if (_speed > 1) room = math.min(room, _room + _opens * passes);
+    return math.min(_full, math.max(there, room));
   }
 
   // Under reduced motion nothing runs: what is there comes up together, and
@@ -723,12 +981,16 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       come(line.block?.bottom ?? line.box.top);
       passed = math.max(passed, line.box.bottom);
     }
-    if (_front >= _way) come(size.height);
+    if (_front >= _way) come(_full);
     _passed = passed;
   }
 
   void _finish(double now) {
     _on = false;
+    _room = double.infinity;
+    _gaps.clear();
+    _came = null;
+    _burst = _none;
     _seen = _count;
     _blocks = _countOfBlocks;
     _lines = const [];
@@ -738,6 +1000,13 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     _blink = null;
     _eye?.giveBack(this, now, still: _still);
     markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    // It went away while its words were written.
+    if (hasSize && _room == double.infinity) super.markNeedsLayout();
   }
 
   @override
@@ -953,7 +1222,13 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       if (!line.words || line.to <= _clear) continue;
       final box = line.box.shift(offset);
       if (line.from >= _front) {
-        canvas.drawRect(box, cover(line.ground, 1));
+        // With it what stands before it on its ground: the mark of a line that
+        // goes on.
+        final block = line.block?.shift(offset) ?? box;
+        final all = line.rtl
+            ? Rect.fromLTRB(box.left, box.top, block.right, box.bottom)
+            : Rect.fromLTRB(block.left, box.top, box.right, box.bottom);
+        canvas.drawRect(all, cover(line.ground, 1));
         continue;
       }
       if (_still) {
@@ -982,9 +1257,9 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     }
     // What stands under the line of the cursor has not come yet either.
     final passed = _passed ?? 0;
-    if (passed < size.height) {
+    if (passed < _full) {
       canvas.drawRect(
-        Rect.fromLTRB(0, passed, size.width, size.height).shift(offset),
+        Rect.fromLTRB(0, passed, size.width, _full).shift(offset),
         cover(null, 1),
       );
     }

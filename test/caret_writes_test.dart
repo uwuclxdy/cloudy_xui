@@ -253,7 +253,32 @@ void main() {
     expect(await blue(tester), closeTo(whole, 25));
   });
 
-  testWidgets('a frame of it builds nothing and lays nothing out, and nobody '
+  testWidgets('an answer that comes whole and is higher than the screen stays '
+      'at its first line, and one that comes in pieces is followed', (
+    tester,
+  ) async {
+    double top() => tester.getRect(find.text(text!)).top;
+
+    await tester.pumpWidget(app());
+    await frames(tester, 900);
+    change(() => text = '$_said ' * 120);
+    await frames(tester, 3000);
+    expect(tester.getSize(find.text(text!)).height, greaterThan(600));
+    expect(top(), inInclusiveRange(0, 100));
+
+    await tester.pumpWidget(const SizedBox());
+    text = null;
+    await tester.pumpWidget(app());
+    await frames(tester, 900);
+    for (var i = 0; i < 60; i++) {
+      change(() => text = '${text ?? ''}$_said $_said ');
+      await frames(tester, 48);
+    }
+    await frames(tester, 1600);
+    expect(top(), lessThan(0));
+  });
+
+  testWidgets('a frame of it builds nothing and lays no words out, and nobody '
       'asks for one between two blinks or out of sight', (tester) async {
     await tester.pumpWidget(app());
     await frames(tester, 900);
@@ -264,7 +289,10 @@ void main() {
     debugOnRebuildDirtyWidget = (_, _) => builds++;
     debugOnProfilePaint = (box) => words += box is RenderParagraph ? 1 : 0;
     debugPrintLayouts = true;
-    debugPrint = (message, {wrapWidth}) => layouts++;
+    // The box grows with the line being written, its words stay as they are.
+    debugPrint = (message, {wrapWidth}) {
+      if (message!.contains('RenderParagraph')) layouts++;
+    };
     try {
       await frames(tester, 480);
     } finally {
@@ -275,7 +303,7 @@ void main() {
     }
     expect((builds, layouts, words), (0, 0, 0));
 
-    await frames(tester, 1000);
+    await frames(tester, 1600);
     expect((await drawnIn(tester, 4000)).length, inInclusiveRange(7, 9));
 
     tester
