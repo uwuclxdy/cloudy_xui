@@ -3,9 +3,9 @@
 //
 // The iOS 26+ native controls keep what the drawn ones give VoiceOver and the
 // app (a control goes native only once VoiceOver reaches it as it
-// reaches ours): a tooltip's message and a menu anchor's open state on the
-// control's own Flutter node, the live view across an icon change, and
-// native's own size across a change that cannot move it.
+// reaches ours): a menu anchor's open state on the control's own Flutter node,
+// the live view across an icon change, and native's own size across a change
+// that cannot move it.
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/menu_anchor.dart';
 
 const _control = 'cloudy_xui/control';
 
@@ -96,83 +97,6 @@ void main() {
         tester.getSize(find.byKey(const ValueKey('b'))),
         const Size(71, 32),
       );
-    },
-    variant: _iOS,
-  );
-
-  testWidgets(
-    "a tooltip's message is the hint of Apple's button's and switch's own "
-    'nodes, never sent to UIKit',
-    (tester) async {
-      // The switch's size as UIKit measured it: a zero-size view's node is no
-      // screen-reader element.
-      final native = GlassNative(tester)
-        ..support = {
-          'available': true,
-          'reduceTransparency': false,
-          'controls': {
-            'switch': {'width': 63.0, 'height': 28.0},
-          },
-        }
-        ..install();
-      final semantics = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _app(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CloudyTooltip(
-                message: 'Copy api key',
-                child: CloudyButton(label: 'Copy', onPressed: () {}),
-              ),
-              CloudyTooltip(
-                message: 'Join nearby networks',
-                child: CloudyToggle(
-                  value: true,
-                  onChanged: (_) {},
-                  semanticLabel: 'Wi-Fi',
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      for (final view in find.byType(UiKitView).evaluate().toList()) {
-        expect(tester.getSemantics(find.byWidget(view.widget)), isNotNull);
-      }
-      expect(tester.takeException(), isNull);
-      final hints = {
-        for (final label in ['Copy', 'Wi-Fi'])
-          label: find.semantics.byLabel(label).evaluate().single.hint,
-      };
-      expect(hints, {'Copy': 'Copy api key', 'Wi-Fi': 'Join nearby networks'});
-      expect([
-        ...native.barCreated[_control]!,
-        ...?native.barUpdates[_control],
-      ], everyElement(isNot(contains('hint'))));
-      semantics.dispose();
-    },
-    variant: _iOS,
-  );
-
-  testWidgets(
-    "a tooltip alone around Apple's button builds its semantics cleanly",
-    (tester) async {
-      GlassNative(tester).install();
-      final semantics = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _app(
-          CloudyTooltip(
-            message: 'Copy api key',
-            child: CloudyButton(label: 'Copy', onPressed: () {}),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getSemantics(find.byType(UiKitView)), isNotNull);
-      expect(tester.takeException(), isNull);
-      semantics.dispose();
     },
     variant: _iOS,
   );
@@ -284,16 +208,15 @@ void main() {
   );
 
   testWidgets(
-    'a tooltip around two native buttons is refused in debug, as around two '
+    'a menu around two native buttons is refused in debug, as around two '
     'drawn ones',
     (tester) async {
       GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
-          CloudyTooltip(
-            message: 'Edit or delete',
-            child: Row(
+          menuAround(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 CloudyButton(label: 'Edit', onPressed: () {}),
@@ -305,38 +228,32 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsNWidgets(2));
-      expect(tester.takeException(), isA<FlutterError>());
+      expect(tester.takeException(), refusesAnchor);
       semantics.dispose();
     },
     variant: _iOS,
   );
 
   testWidgets(
-    'one control beside a plain labelled container is never refused, under a '
-    'tooltip or a menu anchor',
+    'one control beside a plain labelled container is never refused as an '
+    'anchor',
     (tester) async {
       GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
-      Widget trigger(String label) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CloudyButton(label: label, onPressed: () {}),
-          Semantics(container: true, label: 'beta', child: const Text('β')),
-        ],
-      );
       await tester.pumpWidget(
         _app(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CloudyTooltip(message: 'Copy api key', child: trigger('Copy')),
-              CloudyMenu(
-                open: false,
-                onOpenChanged: (_) {},
-                anchor: trigger('Actions'),
-                items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
-              ),
-            ],
+          menuAround(
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CloudyButton(label: 'Actions', onPressed: () {}),
+                Semantics(
+                  container: true,
+                  label: 'beta',
+                  child: const Text('β'),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -351,16 +268,15 @@ void main() {
   );
 
   testWidgets(
-    'a tooltip around a native button and a drawn checkbox is refused in '
-    'debug, as around two drawn controls',
+    'a menu around a native button and a drawn checkbox is refused in debug, '
+    'as around two drawn controls',
     (tester) async {
       GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
-          CloudyTooltip(
-            message: 'Edit',
-            child: Row(
+          menuAround(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 CloudyButton(label: 'Edit', onPressed: () {}),
@@ -372,22 +288,21 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsOneWidget);
-      expect(tester.takeException(), isA<FlutterError>());
+      expect(tester.takeException(), refusesAnchor);
       semantics.dispose();
     },
     variant: _iOS,
   );
 
   testWidgets(
-    'two, then one, then two native buttons under a tooltip: refused each '
-    'time there are two',
+    'two, then one, then two native buttons under a menu: refused each time '
+    'there are two',
     (tester) async {
       GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
-      Widget tooltip({required bool second}) => _app(
-        CloudyTooltip(
-          message: 'Edit or delete',
-          child: Row(
+      Widget menu({required bool second}) => _app(
+        menuAround(
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               CloudyButton(label: 'Edit', onPressed: () {}),
@@ -398,7 +313,7 @@ void main() {
       );
       final refused = <bool>[];
       for (final second in [true, false, true]) {
-        await tester.pumpWidget(tooltip(second: second));
+        await tester.pumpWidget(menu(second: second));
         await tester.pumpAndSettle();
         refused.add(tester.takeException() is FlutterError);
       }

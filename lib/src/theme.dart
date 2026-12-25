@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/mascot.dart';
 import 'package:cloudy_xui/src/pointer_trail.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -85,12 +86,10 @@ ThemeData buildCloudyTheme({
     // The web's `.icon` base, so a bare CloudyIcon sits on the ladder.
     iconTheme: IconThemeData(color: p.text3, size: 16),
     textSelectionTheme: _selection(p),
-    // A bare TextField reaches the family's colours through this theme but not
-    // its 36px ladder or 3px halo (geometry InputDecorationTheme cannot
-    // express); the CloudyInput widget paints those itself.
+    // A bare TextField has the family's words, corners and tones; it cannot
+    // tell what it lies on, as a CloudyInput does.
     inputDecorationTheme: _inputDecoration(p),
-    // A raw SnackBar wears the toast's tone and corners; CloudyToast is the
-    // toast, with its float shadow and timing.
+    // A raw SnackBar has a block's tone and corners; CloudyToast is the toast.
     snackBarTheme: _snackBar(p),
     // Dialogs and sheets: raised tone, r2 corners, no Material shadow.
     dialogTheme: _dialog(p),
@@ -189,6 +188,7 @@ class CloudyPageBackScrub extends StatefulWidget {
     required this.builder,
     required this.child,
     super.key,
+    this.onFinger,
     this.onCommit,
   });
 
@@ -209,6 +209,10 @@ class CloudyPageBackScrub extends StatefulWidget {
     Widget child,
   )
   builder;
+
+  /// Told where the finger is, before the route's own `handle*BackGesture`
+  /// hears of it: which edge it came from and how high it stands.
+  final ValueChanged<PredictiveBackEvent>? onFinger;
 
   /// Runs as the finger lets go for good, before the route pops.
   final VoidCallback? onCommit;
@@ -345,6 +349,7 @@ class _PageBackScrubState extends State<CloudyPageBackScrub>
     _claimedStart = backEvent;
     // Claimed before the value moves, so the first move reads as the pop.
     _PopPose.claim(widget.animation);
+    widget.onFinger?.call(backEvent);
     route.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
   }
@@ -352,6 +357,7 @@ class _PageBackScrubState extends State<CloudyPageBackScrub>
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (_held == null) return;
+    widget.onFinger?.call(backEvent);
     widget.route.handleUpdateBackGestureProgress(
       progress: 1 - backEvent.progress,
     );
@@ -675,38 +681,37 @@ class CloudyCardGround extends InheritedWidget {
       inside != oldWidget.inside || cell != oldWidget.cell;
 }
 
+// The words picked in a field stand on the accent laid thinly over whatever
+// the field lies on: measured over every ground of both themes, the words keep
+// 4.9:1 or more and the ground 1.5:1 or more against it.
 TextSelectionThemeData _selection(CloudyPalette p) => TextSelectionThemeData(
-  cursorColor: p.text,
-  selectionColor: p.accentQuiet,
+  cursorColor: p.accent,
+  selectionColor: p.accent.withValues(alpha: 0.3),
   selectionHandleColor: p.accent,
 );
 
-InputDecorationTheme _inputDecoration(CloudyPalette p) => InputDecorationTheme(
-  filled: true,
-  fillColor: p.well,
-  hintStyle: CloudyType.base.copyWith(height: 1.4, color: p.textPlaceholder),
-  contentPadding: const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
-  border: OutlineInputBorder(
-    borderRadius: CloudyRadii.all,
-    borderSide: BorderSide(color: p.line),
-  ),
-  enabledBorder: OutlineInputBorder(
-    borderRadius: CloudyRadii.all,
-    borderSide: BorderSide(color: p.line),
-  ),
-  focusedBorder: OutlineInputBorder(
-    borderRadius: CloudyRadii.all,
-    borderSide: BorderSide(color: p.accent),
-  ),
-  errorBorder: OutlineInputBorder(
-    borderRadius: CloudyRadii.all,
-    borderSide: BorderSide(color: p.danger),
-  ),
-  focusedErrorBorder: OutlineInputBorder(
-    borderRadius: CloudyRadii.all,
-    borderSide: BorderSide(color: p.danger),
-  ),
-);
+// No line round it: its ground, a groove darker than the page and its blocks,
+// holds it together, and turns to the danger tone when what is in it is wrong.
+InputDecorationTheme _inputDecoration(CloudyPalette p) {
+  const box = OutlineInputBorder(
+    borderRadius: CloudyRadii.allNested,
+    borderSide: BorderSide.none,
+  );
+  return InputDecorationTheme(
+    filled: true,
+    fillColor: WidgetStateColor.resolveWith(
+      (states) => states.contains(WidgetState.error) ? p.dangerQuiet : p.well,
+    ),
+    hintStyle: CloudyType.reading.copyWith(color: p.textPlaceholder),
+    contentPadding: const EdgeInsets.all(CloudySpace.inset),
+    border: box,
+    enabledBorder: box,
+    focusedBorder: box,
+    disabledBorder: box,
+    errorBorder: box,
+    focusedErrorBorder: box,
+  );
+}
 
 SnackBarThemeData _snackBar(CloudyPalette p) => SnackBarThemeData(
   behavior: SnackBarBehavior.floating,
@@ -739,7 +744,8 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
 /// dark) in 0.005 steps, only as far as needed, until it clears its floor, so
 /// every wallpaper hue keeps the sapphire ladder's contrast. The glass accent
 /// text (4.5:1) and accent (3:1) start at the web's glass re-floor and clear
-/// on the worst glass plates. `onAccent` stays
+/// on the worst glass plates. The focus ring is the web's own pick of the
+/// tiers, the accent dark and the accent text light. `onAccent` stays
 /// the const neutral: it is the on-colour, not the wallpaper hue. Each opaque
 /// tier joins the palette's declared channels at its own oklch, so a mix
 /// reads it as the web's `color-mix()` would, never as painted. The quiet fill
@@ -790,6 +796,7 @@ CloudyPalette _accentFromHue(
     accentHover: accentHover,
     accentPress: accentPress,
     accentText: accentText,
+    focusRing: dark ? accent : accentText,
     glassAccent: tier(glassAccentL, t.glassAccentC),
     glassAccentText: tier(glassTextL, t.glassTextC),
     accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
@@ -914,7 +921,8 @@ TextTheme _textTheme(CloudyPalette p) {
 /// palette — the accent stays sapphire. It also installs the
 /// [CloudyHitAreaRouter] that makes every control's touch ring real: 48dp on
 /// Android, and 44pt on iOS for the small controls, and the
-/// [CloudyPointerTrail] that draws the comet and halo behind a mouse.
+/// [CloudyPointerTrail] that draws the comet and halo behind a mouse, and a
+/// [CloudyMascot] whose small head is on; an app's own further down wins.
 class CloudyThemeBuilder extends StatefulWidget {
   /// Constructs a [CloudyThemeBuilder].
   // ignore: unnecessary_type_name_in_constructor
@@ -970,7 +978,9 @@ class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
       // brightness from this theme rather than the app's own.
       child: Theme(
         data: theme,
-        child: CloudyPointerTrail(child: widget.builder(context, theme)),
+        child: CloudyPointerTrail(
+          child: CloudyMascot(child: widget.builder(context, theme)),
+        ),
       ),
     );
   }

@@ -1,23 +1,18 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyProgress: the determinate progress bar (components.css
-// "---- Progress ----"). A 3px surface2 track with an accent pill fill whose
-// width animates over --dur-far (on Android on the default spring). On iOS
-// 26+ the bar is Apple's UIProgressView (native_control.dart): Apple's 4pt
-// track, the accent fill and UIKit's own fill animation.
-import 'dart:math' as math;
-
+// CloudyProgress: how much of a job is done. The line grows by a repaint: a
+// new value builds the widget once and lays nothing out. On iOS 26+ the bar is
+// Apple's UIProgressView (native_control.dart): Apple's 4pt track, the accent
+// fill and UIKit's own fill animation.
+import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/native_control.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
-import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the determinate progress bar. Use it for a value that climbs
-/// to 100 and is then done, never as a busy indicator.
+/// One widget for the determinate progress bar, as wide as it is given. Use it
+/// for a value that climbs to 100 and is then done, never as a busy indicator.
 class CloudyProgress extends StatelessWidget {
   /// Constructs a [CloudyProgress] with a [value] in 0..1.
   // ignore: unnecessary_type_name_in_constructor
@@ -46,53 +41,71 @@ class CloudyProgress extends StatelessWidget {
 
   Widget _drawn(BuildContext context, double clamped) {
     final p = CloudyTokens.of(context).palette;
-    // No reduced-motion block names `.progress-bar`: the width keeps its
-    // transition, on the web's cubic.
-    final travel = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.far,
-      CloudyMotion.standard,
-      reduce: cloudyReduceMotion(context),
-    );
     return Semantics(
       label: semanticLabel,
       value: '${(clamped * 100).round()}%',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(CloudyRadii.pill),
-        child: SizedBox(
+      child: CloudyFollow(
+        to: clamped,
+        builder: (context, done) => SizedBox(
           key: const ValueKey('cloudyProgressTrack'),
-          height: 3,
+          height: 4,
           width: double.infinity,
-          child: ColoredBox(
-            color: p.surface2,
-            child: LayoutBuilder(
-              builder: (context, constraints) =>
-                  TweenAnimationBuilderPreserved<double>(
-                    tween: Tween<double>(end: clamped),
-                    duration: travel.duration,
-                    curve: travel.move,
-                    builder: (context, v, _) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        key: const ValueKey('cloudyProgressFill'),
-                        // A spring dips under an empty bar; a width cannot.
-                        width: math.max(0, constraints.maxWidth * v),
-                        height: 3,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: p.accent,
-                            borderRadius: BorderRadius.circular(
-                              CloudyRadii.pill,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+          child: CustomPaint(
+            painter: CloudyProgressPainter(
+              done: done,
+              free: cloudyFreeLine(p),
+              line: p.accent,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Draws the line, thick as far as it is [done] and thin after that, as a
+/// slider's. Internal: tests read it.
+class CloudyProgressPainter extends CustomPainter {
+  /// Constructs the painter.
+  // ignore: unnecessary_type_name_in_constructor
+  CloudyProgressPainter({
+    required this.done,
+    required this.free,
+    required this.line,
+  }) : super(repaint: done);
+
+  /// How much is done, 0 to 1.
+  final ValueListenable<double> done;
+
+  /// What is left.
+  final Color free;
+
+  /// What is done.
+  final Color line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..clipRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(size.height / 2),
+        ),
+      );
+    cloudyPaintLine(
+      canvas,
+      size,
+      at: size.width * done.value.clamp(0.0, 1.0),
+      ink: line,
+      free: free,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(CloudyProgressPainter oldDelegate) =>
+      oldDelegate.done != done ||
+      oldDelegate.free != free ||
+      oldDelegate.line != line;
 }

@@ -1,0 +1,293 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
+// Caret's eye writes an answer: he is back whatever becomes of it, an answer
+// that was there before is not written again, his ways come in turn, and a
+// frame of it costs next to nothing.
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/caret_act.dart';
+import 'package:cloudy_xui/src/caret_figure.dart';
+import 'package:cloudy_xui/src/caret_pose.dart';
+import 'package:cloudy_xui/src/caret_way.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/drawn_frames.dart';
+
+const _frame = Duration(milliseconds: 16);
+const _said = 'The login loop is fixed, and all tests pass.';
+
+void main() {
+  late StateSetter change;
+
+  // What stands in the chat: the words of its answer, and whether more come.
+  String? text;
+  var arriving = true;
+  const key = ValueKey('chat');
+
+  Widget app({
+    Set<CloudyCaretWay> ways = const {CloudyCaretWay.ducks},
+    bool still = false,
+    bool chat = true,
+  }) => CloudyThemeBuilder(
+    builder: (context, theme) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      builder: (context, app) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: still),
+        child: CloudyMascot(ways: ways, child: app!),
+      ),
+      home: Material(
+        child: RepaintBoundary(
+          key: key,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              if (!chat) return const SizedBox.expand();
+              return CloudyChatView(
+                itemCount: text == null ? 1 : 2,
+                idAt: (i) => i,
+                itemBuilder: (_, i) => i == 0
+                    ? const Text('Is it fixed?')
+                    : CloudyArrivingText(
+                        arriving: arriving,
+                        child: Text(text!),
+                      ),
+                below: const CloudyNowLine(mood: CloudyCaretMood.idle),
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+
+  setUp(() {
+    text = null;
+    arriving = true;
+    CloudyCaretWays.ofApp = CloudyCaretWays(math.Random(1));
+  });
+
+  Future<void> frames(WidgetTester tester, int milliseconds) async {
+    for (var i = 0; i < milliseconds ~/ 16; i++) {
+      await tester.pump(_frame);
+    }
+  }
+
+  Future<Uint8List> pixels(WidgetTester tester) async {
+    final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+    final bytes = await tester.runAsync(() async {
+      final image = await box.toImage();
+      final data = await image.toByteData();
+      image.dispose();
+      return data;
+    });
+    return bytes!.buffer.asUint8List();
+  }
+
+  // How much of the picture has a colour: he and his eye have the only one.
+  Future<int> blue(WidgetTester tester) async {
+    final all = await pixels(tester);
+    var blue = 0;
+    for (var i = 0; i < all.length; i += 4) {
+      if (all[i + 2] - all[i] > 80) blue++;
+    }
+    return blue;
+  }
+
+  test('every way comes before one comes again, and none twice in a row', () {
+    final all = CloudyCaretWay.values.toSet();
+    for (var seed = 0; seed < 20; seed++) {
+      final ways = CloudyCaretWays(math.Random(seed));
+      final drawn = [
+        for (var i = 0; i < 30; i++) ways.of(i, all, nearEdge: true),
+      ];
+      for (var i = 0; i < 30; i += 3) {
+        expect(drawn.sublist(i, i + 3).toSet(), all, reason: '$drawn');
+      }
+      for (var i = 1; i < 30; i++) {
+        expect(drawn[i], isNot(drawn[i - 1]), reason: '$drawn');
+      }
+    }
+  });
+
+  test('an answer keeps its way, a single one comes every time, and he backs '
+      'out only where the edge of the screen is close', () {
+    final all = CloudyCaretWay.values.toSet();
+    final ways = CloudyCaretWays(math.Random(3));
+    final first = ways.of('a', all, nearEdge: true);
+    final between = {
+      for (var i = 0; i < 9; i++) ways.of(i, all, nearEdge: true),
+    };
+    expect(between, all);
+    expect(ways.of('a', all, nearEdge: true), first);
+
+    for (final way in all) {
+      expect(ways.of(way, {way}, nearEdge: true), way);
+      expect(ways.of((way, 2), {way}, nearEdge: true), way);
+    }
+    final far = {
+      for (var i = 0; i < 9; i++) ways.of((i, 3), all, nearEdge: false),
+    };
+    expect(far, {CloudyCaretWay.ducks, CloudyCaretWay.isWiped});
+    expect(
+      ways.of('far', {CloudyCaretWay.backsOut}, nearEdge: false),
+      CloudyCaretWay.ducks,
+    );
+  });
+
+  test('his eye is never smaller than in his face, but for a blink', () {
+    double area(List<Offset> eye) {
+      var sum = 0.0;
+      for (var i = 0; i < 4; i++) {
+        final (a, b) = (eye[i], eye[(i + 1) % 4]);
+        sum += a.dx * b.dy - b.dx * a.dy;
+      }
+      return sum / 2;
+    }
+
+    final face =
+        area(cloudyCaretEye(CloudyCaretPose.still(CloudyCaretMood.idle))) *
+        math.pow(20 / 100 * 44.5, 2);
+    for (final way in CloudyCaretWay.values) {
+      for (final (act, begins) in [
+        (CloudyCaretAct.goes(way), CloudyCaretMood.idle),
+        (CloudyCaretAct.comes(way), null),
+      ]) {
+        final story =
+            (begins == null
+                  ? CloudyCaretStory.standing(act.stands)
+                  : CloudyCaretStory(begins))
+              ..act(act.keys, 0, mood: CloudyCaretMood.idle);
+        for (var ms = 0.0; ms < act.lasts; ms += 4) {
+          final pose = story.at(ms);
+          // It blinks only while it is his: dark.
+          if (!act.isLitAt(ms) && pose[CloudyCaretPart.lid] < 0.97) continue;
+          expect(
+            area(act.eyeAt(ms, pose)),
+            greaterThan(face * 0.97),
+            reason: '$way at $ms, begins: $begins',
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets('he is back and rests once an answer is through, is taken away, '
+      'or gave way to another', (tester) async {
+    // Two seconds: a cat that is lost for good is told from a late one only by
+    // waiting, three times in each of the three ways.
+    for (final way in CloudyCaretWay.values) {
+      await tester.pumpWidget(const SizedBox());
+      text = null;
+      arriving = true;
+      await tester.pumpWidget(app(ways: {way}));
+      await frames(tester, 900);
+      final whole = await blue(tester);
+      expect(whole, greaterThan(100));
+
+      Future<void> isBack(String when) async {
+        await frames(tester, 6000);
+        expect(await blue(tester), closeTo(whole, 25), reason: '$way: $when');
+      }
+
+      // Stopped while he still goes, and again while he comes back.
+      change(() => text = 'The');
+      await frames(tester, 100);
+      change(() => arriving = false);
+      await isBack('stopped at once');
+      change(() {
+        text = _said;
+        arriving = true;
+      });
+      await frames(tester, 1200);
+      change(() => arriving = false);
+      await frames(tester, 480);
+      change(() {
+        text = '$_said $_said';
+        arriving = true;
+      });
+      await frames(tester, 900);
+      change(() => arriving = false);
+      await isBack('went on as he came');
+      change(() {
+        text = '$_said $_said $_said';
+        arriving = true;
+      });
+      await frames(tester, 200);
+      change(() => text = null);
+      await isBack('taken away as he went');
+    }
+  });
+
+  testWidgets('a chat opened in the middle of an answer shows all of it at '
+      'once, and he comes back once it is through', (tester) async {
+    text = _said;
+    arriving = false;
+    await tester.pumpWidget(app());
+    await frames(tester, 900);
+    int ink(Uint8List all) {
+      var ink = 0;
+      for (var i = 0; i < all.length; i += 4) {
+        if (all[i] > 120) ink++;
+      }
+      return ink;
+    }
+
+    final words = ink(await pixels(tester));
+    final whole = await blue(tester);
+    await tester.pumpWidget(app(chat: false));
+    arriving = true;
+    await tester.pumpWidget(app());
+    await tester.pump(_frame);
+    // The cursor alone is blue, and no light letter is missing.
+    expect(ink(await pixels(tester)), closeTo(words, 20));
+    expect(await blue(tester), closeTo(9 * 19, 40));
+
+    change(() => arriving = false);
+    await frames(tester, 6000);
+    expect(await blue(tester), closeTo(whole, 25));
+  });
+
+  testWidgets('a frame of it builds nothing and lays nothing out, and nobody '
+      'asks for one between two blinks or out of sight', (tester) async {
+    await tester.pumpWidget(app());
+    await frames(tester, 900);
+    change(() => text = _said * 6);
+    await frames(tester, 200);
+    var (builds, layouts, words) = (0, 0, 0);
+    final print = debugPrint;
+    debugOnRebuildDirtyWidget = (_, _) => builds++;
+    debugOnProfilePaint = (box) => words += box is RenderParagraph ? 1 : 0;
+    debugPrintLayouts = true;
+    debugPrint = (message, {wrapWidth}) => layouts++;
+    try {
+      await frames(tester, 480);
+    } finally {
+      debugOnRebuildDirtyWidget = null;
+      debugOnProfilePaint = null;
+      debugPrintLayouts = false;
+      debugPrint = print;
+    }
+    expect((builds, layouts, words), (0, 0, 0));
+
+    await frames(tester, 1000);
+    expect((await drawnIn(tester, 4000)).length, inInclusiveRange(7, 9));
+
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push<void>(
+          PageRouteBuilder(
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, _, _) => const Scaffold(),
+          ),
+        )
+        .ignore();
+    await drawnIn(tester, 1000);
+    expect(await drawnIn(tester, 4000), isEmpty);
+  });
+}

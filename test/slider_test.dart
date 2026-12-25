@@ -1,18 +1,19 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudySlider behaviour pins: semantics, the coarse tap floor, the web
-// keyboard contract (arrow +-1, page +-10, home/end bounds), tap-to-jump,
-// drag tracking, bounds clamping, and the track/fill/thumb geometry. The
-// track's geometry is pinned with the value readout off, so the slider's box
-// is the track's; the readout's own pins: slider_value_test.dart.
+// CloudySlider behaviour pins: semantics, keys (arrow +-1, page +-10, home and
+// end the bounds), a tap, and the finger: the knob stands at it in the same
+// frame, and a value changes only when the touch is the slider's and only as
+// far as the app takes it. The geometry is read with the value readout off, so
+// the slider's box is the line's; the readout's own pins:
+// slider_value_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/focus_probe.dart';
-import 'helpers/hit_ring.dart';
+import 'helpers/glide_oracle.dart';
+import 'helpers/painted.dart';
 
 Widget _app(Widget child) {
   return MaterialApp(
@@ -21,12 +22,18 @@ Widget _app(Widget child) {
   );
 }
 
-Widget _appPlatform(TargetPlatform platform, Widget child) {
-  return MaterialApp(
-    theme: buildCloudyTheme().copyWith(platform: platform),
-    home: Center(child: child),
-  );
-}
+/// The knob's radius: its centre keeps this far from both ends.
+const double _radius = 11;
+
+/// Where the knob's centre is on [box] at [share] of its way.
+double _x(Rect box, double share) =>
+    box.left + _radius + share * (box.width - 2 * _radius);
+
+/// The knob's centre as painted, from the slider's start.
+double _knob(WidgetTester tester) => circlesOf(
+  tester,
+  find.byKey(const ValueKey('cloudySliderTrack')),
+).first.centre.dx;
 
 Widget _sample({
   double value = 50,
@@ -60,31 +67,6 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the box is 36 on coarse, its ring the target, and 14 on fine', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      // Under the router an app holds, the 36 box's ring is its target.
-      await tester.pumpWidget(routedApp(platform, _sample()));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getSize(find.byType(CloudySlider)).height,
-        CloudyControls.md,
-        reason: platform.name,
-      );
-      await expectLater(
-        tester,
-        meetsGuideline(iOSTapTargetGuideline),
-        reason: platform.name,
-      );
-    }
-    await tester.pumpWidget(_appPlatform(TargetPlatform.macOS, _sample()));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(CloudySlider)).height, 14);
-    handle.dispose();
-  });
-
   testWidgets('tapping the track jumps to that position', (tester) async {
     var value = 50.0;
     await tester.pumpWidget(
@@ -102,7 +84,7 @@ void main() {
       ),
     );
     final rect = tester.getRect(find.byType(CloudySlider));
-    await tester.tapAt(Offset(rect.left + 150, rect.center.dy));
+    await tester.tapAt(Offset(_x(rect, 0.75), rect.center.dy));
     await tester.pump();
     expect(value, closeTo(75, 0.001));
   });
@@ -128,7 +110,7 @@ void main() {
       Offset(rect.left + 100, rect.center.dy),
     );
     await tester.pump();
-    await gesture.moveTo(Offset(rect.left + 150, rect.center.dy));
+    await gesture.moveTo(Offset(_x(rect, 0.75), rect.center.dy));
     await tester.pump();
     expect(value, closeTo(75, 0.001));
     await gesture.up();
@@ -219,22 +201,6 @@ void main() {
     expect(value, 100);
   });
 
-  testWidgets('the thumb centre rides the fill right edge at the bounds', (
-    tester,
-  ) async {
-    for (final value in [0.0, 50.0, 100.0]) {
-      await tester.pumpWidget(_app(_sample(value: value)));
-      await tester.pumpAndSettle();
-      final thumb = tester.getCenter(
-        find.byKey(const ValueKey('cloudySliderThumb')),
-      );
-      final fill = tester.getRect(
-        find.byKey(const ValueKey('cloudySliderFill')),
-      );
-      expect(thumb.dx, closeTo(fill.right, 0.01), reason: 'value $value');
-    }
-  });
-
   testWidgets('the step values are empty at their bounds', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_app(_sample(value: 100)));
@@ -248,175 +214,194 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the focus ring is 2px at a 4px offset, square, over the '
-      'keyline', (tester) async {
-    FocusManager.instance.highlightStrategy =
-        FocusHighlightStrategy.alwaysTraditional;
-    addTearDown(
-      () => FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.automatic,
-    );
-    await tester.pumpWidget(_app(_sample(autofocus: true)));
-    await tester.pumpAndSettle();
-    final ring = find
-        .ancestor(
-          of: find.byKey(const ValueKey('cloudySliderTrack')),
-          matching: find.byType(CustomPaint),
-        )
-        .first;
-    final box = tester.getSize(ring);
-    // `.slider:focus-visible`: outline 2px at a 4px offset on the square
-    // box (Chrome paints square corners there), over the base 1px bg keyline.
-    expect(
-      tester.renderObject(ring),
-      paints
-        ..drrect(
-          outer: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(1),
-            Radius.zero,
-          ),
-          inner: RRect.fromRectAndRadius(Offset.zero & box, Radius.zero),
-          color: cloudyMocha.bg,
-        )
-        ..drrect(
-          outer: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(6),
-            Radius.zero,
-          ),
-          inner: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(4),
-            Radius.zero,
-          ),
-          color: cloudyMocha.accent,
-        ),
-    );
-  });
-
-  testWidgets('the track, fill and thumb paint the web numbers', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(_sample()));
-    await tester.pumpAndSettle();
-    const p = cloudyMocha;
-
-    final track = tester.widget<Container>(
-      find.byKey(const ValueKey('cloudySliderTrack')),
-    );
-    expect((track.decoration! as BoxDecoration).color, p.surface2);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('cloudySliderTrack'))).height,
-      4,
-    );
-
-    final fill = tester.widget<Container>(
-      find.byKey(const ValueKey('cloudySliderFill')),
-    );
-    expect((fill.decoration! as BoxDecoration).color, p.accent);
-    final fillSize = tester.getSize(
-      find.byKey(const ValueKey('cloudySliderFill')),
-    );
-    expect(fillSize.width, closeTo(100, 0.01));
-    expect(fillSize.height, 4);
-
-    final thumb = tester.widget<Container>(
-      find.byKey(const ValueKey('cloudySliderThumb')),
-    );
-    expect((thumb.decoration! as BoxDecoration).color, p.accent);
-    final thumbSize = tester.getSize(
-      find.byKey(const ValueKey('cloudySliderThumb')),
-    );
-    expect(thumbSize.width, 14);
-    expect(thumbSize.height, 14);
-    // The thumb centre rides the fill's right edge (half the 200px track).
-    final thumbCenter = tester.getCenter(
-      find.byKey(const ValueKey('cloudySliderThumb')),
-    );
-    final trackRect = tester.getRect(
-      find.byKey(const ValueKey('cloudySliderTrack')),
-    );
-    expect(thumbCenter.dx, closeTo(trackRect.left + 100, 0.01));
-  });
-
-  testWidgets('the ring takes a tap at its true x under the router: 48 on '
-      'Android, 44 on iOS', (tester) async {
-    final values = <double>[];
-    var gains = 0;
-    // A tight 200px parent: only the router reaches past it. A pointer-down
-    // focuses the slider, so each landed tap is one focus gain, whatever
-    // value its x picks.
-    Widget slider() {
-      final node = FocusNode();
-      addTearDown(node.dispose);
-      node.addListener(() {
-        if (node.hasFocus) gains++;
-      });
-      return SizedBox(
-        width: 200,
-        child: CloudySlider(
-          value: 0,
-          onChanged: values.add,
-          showValue: false,
-          focusNode: node,
-        ),
-      );
-    }
-
-    await expectPhoneRings(
-      tester,
-      build: slider,
-      box: find.byType(CloudySlider),
-      width: 200,
-      count: () => gains,
-    );
-    for (final (platform, reach) in [
-      (TargetPlatform.android, 5.5),
-      (TargetPlatform.iOS, 3.5),
-    ]) {
-      values.clear();
-      await tester.pumpWidget(
-        routedApp(platform, KeyedSubtree(key: UniqueKey(), child: slider())),
-      );
-      await tester.pumpAndSettle();
-      final box = tester.getRect(find.byType(CloudySlider));
-      // 50px into a 200px track over 0..100 is 25; 150px is 75.
-      await tester.tapAt(Offset(box.left + 50, box.top - reach));
-      await tester.tapAt(Offset(box.left + 150, box.bottom + reach));
-      await tester.pumpAndSettle();
-      expect(values, [25, 75], reason: platform.name);
-    }
-  });
-
-  testWidgets('a focused slider shows the card through its band, bg only on '
-      'the square 1px rim', (tester) async {
+  testWidgets('the knob stands at the finger in every frame, however fast it '
+      'goes, and settles on the step when it lets go', (tester) async {
+    var value = 50.0;
+    var builds = 0;
     await tester.pumpWidget(
       _app(
-        cloudyProbeGround(
-          ground: cloudyMocha.surface1,
-          child: SizedBox(
-            width: 200,
-            child: CloudySlider(value: 50, onChanged: (_) {}, showValue: false),
+        StatefulBuilder(
+          builder: (context, setState) {
+            builds++;
+            return SizedBox(
+              width: 200,
+              child: CloudySlider(
+                value: value,
+                step: 10,
+                onChanged: (v) => setState(() => value = v),
+                showValue: false,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(CloudySlider));
+    // Taken 6px off its centre, the knob keeps the finger's grip.
+    final finger = await tester.startGesture(
+      Offset(_x(box, 0.5) + 6, box.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_knob(tester), closeTo(100, 1e-9));
+    // The first pixels, before the touch is known for a drag.
+    for (final way in [1.0, 4.0, 12.0, 30.0, -60.0, 45.0]) {
+      await finger.moveTo(
+        Offset(_x(box, 0.5) + 6 + way, box.center.dy),
+        timeStamp: const Duration(milliseconds: 16),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_knob(tester), closeTo(100 + way, 1e-9), reason: '$way');
+    }
+    // 145 of 200 is 75.3% of the way: the value is on its step, 80.
+    expect(value, 80);
+    // One build a step the value took, none for the frames between.
+    final built = builds;
+    await finger.moveTo(Offset(_x(box, 0.5) + 6 + 46, box.center.dy));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(builds, built);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_knob(tester), closeTo(_x(box, 0.8) - box.left, 0.2));
+  });
+
+  testWidgets('a drag that begins beside the knob sets the value under the '
+      'finger, and the knob comes over instead of jumping', (tester) async {
+    var value = 90.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => _sample(
+            value: value,
+            onChanged: (v) => setState(() => value = v),
           ),
         ),
       ),
     );
-    final slider = find.byType(CloudySlider);
-    cloudyProbeFocus(tester, find.byKey(const ValueKey('cloudySliderTrack')));
-    await tester.pumpAndSettle();
-    // The focus box is the 14px band the track and thumb ride, centred in
-    // the slider's row.
-    final band = Rect.fromCenter(
-      center: tester.getCenter(slider),
-      width: tester.getSize(slider).width,
-      height: 14,
+    final box = tester.getRect(find.byType(CloudySlider));
+    final from = _knob(tester);
+    final finger = await tester.startGesture(
+      Offset(_x(box, 0.1), box.center.dy),
     );
-    final [inside, rim, corner] = await cloudyProbePixels(tester, [
-      // Above the 4px track, clear of the thumb at the middle.
-      Offset(band.left + 20.5, band.top + 1.5),
-      Offset(band.left + 20.5, band.top - 0.5),
-      Offset(band.left - 0.5, band.top - 0.5),
-    ]);
-    expect(inside, cloudyArgb(cloudyMocha.surface1));
-    expect(rim, cloudyArgb(cloudyMocha.bg));
-    expect(corner, cloudyArgb(cloudyMocha.bg));
+    await finger.moveTo(Offset(_x(box, 0.3), box.center.dy));
+    await tester.pump();
+    expect(value, closeTo(30, 1e-6));
+    expect(_knob(tester), closeTo(from, 1e-6));
+    await tester.pump(const Duration(milliseconds: 60));
+    // The way to the finger is as quick as the finger's own push.
+    final come = glideFrom(
+      downSpring,
+      0,
+      1,
+      0,
+      const Duration(milliseconds: 60),
+    );
+    final there = _x(box, 0.3) - box.left;
+    expect(
+      _knob(tester),
+      closeTo(there + (from - there) * (1 - come.at), 0.01),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_knob(tester), closeTo(there, 0.05));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(value, closeTo(30, 1e-6));
+  });
+
+  testWidgets('a touch that scrolls the list changes no value, and the knob '
+      'goes home', (tester) async {
+    final heard = <double>[];
+    await tester.pumpWidget(
+      _app(
+        ListView(
+          children: [
+            for (var i = 0; i < 20; i++)
+              CloudySlider(value: 50, onChanged: heard.add, showValue: false),
+          ],
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(CloudySlider).at(5));
+    final from = Offset(_x(box, 0.2), box.center.dy);
+    final finger = await tester.startGesture(from);
+    // Sideways at first, then the list takes it.
+    await finger.moveTo(from + const Offset(5, 2));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveTo(from + const Offset(8, -40));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveTo(from + const Offset(8, -140));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+      greaterThan(0),
+    );
+    expect(heard, isEmpty);
+    for (final slider
+        in find
+            .byKey(const ValueKey('cloudySliderTrack'))
+            .evaluate()
+            .toList()) {
+      final knob = circlesOf(
+        tester,
+        find.byElementPredicate((e) => e == slider),
+      ).first.centre.dx;
+      expect(knob, closeTo(_x(Offset.zero & slider.size!, 0.5), 1e-6));
+    }
+  });
+
+  testWidgets('a value the app does not take leaves the knob where the app '
+      'has it, after a drag and after a tap', (tester) async {
+    final heard = <double>[];
+    await tester.pumpWidget(_app(_sample(onChanged: heard.add)));
+    final box = tester.getRect(find.byType(CloudySlider));
+    await tester.dragFrom(
+      Offset(_x(box, 0.5), box.center.dy),
+      const Offset(60, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(heard, isNotEmpty);
+    expect(_knob(tester), closeTo(100, 1e-6));
+    heard.clear();
+    await tester.tapAt(Offset(_x(box, 0.9), box.center.dy));
+    await tester.pumpAndSettle();
+    expect(heard, [90]);
+    expect(_knob(tester), closeTo(100, 1e-6));
+  });
+
+  testWidgets('a new value while the knob is still on its way goes on from '
+      'its place at its speed', (tester) async {
+    late StateSetter set;
+    var value = 0.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return _sample(value: value);
+          },
+        ),
+      ),
+    );
+    double share() => (_knob(tester) - _radius) / (200 - 2 * _radius);
+    set(() => value = 100);
+    await tester.pump();
+    const turn = Duration(milliseconds: 80);
+    await tester.pump(turn);
+    final out = glideFrom(travelSpring, 0, 1, 0, turn);
+    expect(share(), closeTo(out.at, 1e-6));
+    set(() => value = 20);
+    await tester.pump();
+    for (final ms in [16, 48, 96]) {
+      await tester.pump(Duration(milliseconds: ms));
+    }
+    final back = glideFrom(
+      travelSpring,
+      out.at,
+      0.2,
+      out.speed,
+      const Duration(milliseconds: 160),
+    );
+    expect(share(), closeTo(back.at, 1e-6));
   });
 }

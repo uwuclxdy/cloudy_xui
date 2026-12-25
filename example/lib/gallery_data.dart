@@ -2,10 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The gallery's data page: a production services dashboard. Stat cards and
-// a requests chart over the usage meters and ring, then a filter bar over a
-// sortable, selectable services table with its loading and failed states,
-// paged, and a quiet incidents card. A popover on the filter bar opens once
-// per app run, the way a one-time tip does.
+// a requests chart over the usage meters and ring, then a search and a menu of
+// checks over a sortable, selectable services table with its loading and
+// failed states, and a quiet incidents card. A popover on the search opens
+// once per app run, the way a one-time tip does.
 import 'package:cloudy_xui/cloudy_xui.dart';
 // The reading-order node is internal; the card's hand-built row needs it so
 // a reader meets the text before the ring under a right-to-left direction.
@@ -107,15 +107,7 @@ const List<_Service> _services = [
 
 const List<String> _regions = ['us-east-1', 'eu-west-1', 'ap-south-1'];
 
-final List<CloudyFilter> _filterOptions = [
-  for (final status in _Status.values)
-    CloudyFilter(id: status, label: status.name),
-  for (final region in _regions) CloudyFilter(id: region, label: region),
-];
-
-const int _pageSize = 5;
-
-/// The apps whose filter bar tip has opened, keyed by the app's root
+/// The apps whose filter tip has opened, keyed by the app's root
 /// navigator, so the tip shows once per app rather than once per process.
 final Expando<bool> _tipShownIn = Expando<bool>();
 
@@ -157,12 +149,10 @@ class _DataPageState extends State<DataPage> {
     direction: CloudySortDirection.ascending,
   );
   Set<Object> _selected = {};
-  final List<CloudyFilter> _filters = [
-    _filterOptions[_Status.live.index],
-    _filterOptions[_Status.degraded.index],
-  ];
+  final Set<_Status> _statuses = {_Status.live, _Status.degraded};
+  final Set<String> _inRegions = {};
+  bool _filtering = false;
   String _query = '';
-  int _page = 1;
   int _range = 1;
   int _tableState = 0;
   bool _actions = false;
@@ -182,14 +172,11 @@ class _DataPageState extends State<DataPage> {
   }
 
   List<_Service> _visible() {
-    final ids = {for (final f in _filters) f.id};
-    final statuses = _Status.values.where(ids.contains).toSet();
-    final regions = _regions.where(ids.contains).toSet();
     final query = _query.trim().toLowerCase();
     final shown = [
       for (final s in _services)
-        if ((statuses.isEmpty || statuses.contains(s.status)) &&
-            (regions.isEmpty || regions.contains(s.region)) &&
+        if ((_statuses.isEmpty || _statuses.contains(s.status)) &&
+            (_inRegions.isEmpty || _inRegions.contains(s.region)) &&
             s.name.contains(query))
           s,
     ];
@@ -226,19 +213,17 @@ class _DataPageState extends State<DataPage> {
     setState(() => _selected = {});
   }
 
-  void _setFilters(void Function() change) => setState(() {
-    change();
-    _page = 1;
-  });
+  CloudyMenuItem _check<T>(Set<T> ticked, T one, String label) =>
+      CloudyMenuItem(
+        label: label,
+        checked: ticked.contains(one),
+        onToggled: (on) =>
+            setState(() => on ? ticked.add(one) : ticked.remove(one)),
+      );
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final visible = _visible();
-    final pages = (visible.length / _pageSize).ceil().clamp(1, 1 << 20);
-    final page = _page.clamp(1, pages);
-    final loaded = _tableState == 0;
-    final onPage = visible.skip((page - 1) * _pageSize).take(_pageSize);
     final (_, xLabels, production, staging) = _ranges[_range];
     return GalleryPage(
       title: 'Services',
@@ -252,13 +237,6 @@ class _DataPageState extends State<DataPage> {
         ),
       ),
       children: [
-        CloudyBreadcrumb(
-          // The trail lists only screens the gallery has: the root goes home.
-          // The environment has no screen of its own; the top bar's subtitle
-          // names it.
-          items: const ['Acme', 'Services'],
-          onSelected: (_) => Navigator.maybePop(context),
-        ),
         GalleryGrid(
           minWidth: 160,
           children: const [
@@ -416,17 +394,29 @@ class _DataPageState extends State<DataPage> {
               spacing: CloudySpace.s2,
               children: [
                 Expanded(
-                  child: CloudyFilterBar(
-                    filters: _filters,
-                    options: _filterOptions,
-                    onAdd: (f) => _setFilters(() => _filters.add(f)),
-                    onRemove: (f) => _setFilters(
-                      () => _filters.removeWhere((x) => x.id == f.id),
-                    ),
-                    onSearchChanged: (q) => _setFilters(() => _query = q),
-                    searchPlaceholder: 'Search services',
-                    searchLabel: 'Search services',
+                  child: CloudySearchField(
+                    placeholder: 'Search services',
+                    semanticLabel: 'Search services',
+                    onChanged: (q) => setState(() => _query = q),
                   ),
+                ),
+                CloudyMenu(
+                  open: _filtering,
+                  onOpenChanged: (open) => setState(() => _filtering = open),
+                  semanticLabel: 'Filters',
+                  anchor: CloudyButton(
+                    icon: CloudyIcons.filter,
+                    semanticLabel: 'Filters',
+                    variant: CloudyButtonVariant.secondary,
+                    onPressed: () => setState(() => _filtering = !_filtering),
+                  ),
+                  items: [
+                    for (final status in _Status.values)
+                      _check(_statuses, status, status.name),
+                    const CloudyMenuDivider(),
+                    for (final region in _regions)
+                      _check(_inRegions, region, region),
+                  ],
                 ),
                 TapRegion(
                   groupId: _tipGroup,
@@ -516,7 +506,7 @@ class _DataPageState extends State<DataPage> {
                   sortKey: 'rps',
                 ),
               ],
-              rows: [for (final s in onPage) _row(s, p)],
+              rows: [for (final s in _visible()) _row(s, p)],
               sort: _sort,
               onSortChanged: (next) => setState(() => _sort = next),
               selected: _selected,
@@ -542,19 +532,7 @@ class _DataPageState extends State<DataPage> {
                 title: 'No services match',
                 lede: 'Remove a filter or search for another name.',
               ),
-              rowsIn: (_sort.key, _sort.direction, page),
-            ),
-            CloudyPagination(
-              // The pager stays mounted while the table loads or fails, on
-              // the one page the table shows: none of its rows.
-              page: loaded ? page : 1,
-              pageSize: _pageSize,
-              total: loaded ? visible.length : 0,
-              noun: 'services',
-              onPageChanged: (next) {
-                if (!loaded) return;
-                setState(() => _page = next);
-              },
+              rowsIn: (_sort.key, _sort.direction),
             ),
           ],
         ),
@@ -597,7 +575,7 @@ class _DataPageState extends State<DataPage> {
   }
 }
 
-/// The one-time tip hung under the filter bar's info button.
+/// The one-time tip hung under the info button beside the search.
 class _Tip extends StatelessWidget {
   const _Tip({
     required this.link,
@@ -639,7 +617,7 @@ class _Tip extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Status and region chips stay set when you switch '
+                    'Status and region stay set when you switch '
                     'environments. Search narrows within them.',
                     style: CloudyType.sm.copyWith(color: p.text2),
                   ),

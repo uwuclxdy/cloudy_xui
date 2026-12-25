@@ -104,15 +104,13 @@ sealed class CloudyNativeKind<T> {
   /// The control's own screen-reader node: what UIKit's hidden element
   /// read, and the actions a touch on the control takes, each running the
   /// Dart path the control's own event runs ([onChanged], [onPressed], or
-  /// [open] for its primary action). [hint] and
-  /// [expanded] are what a family around it adds (a tooltip's message, a
-  /// menu anchor's open state). Null for a kind with no node of its own: its
-  /// family's nodes speak for it, or it is decorative.
+  /// [open] for its primary action). [expanded] is what a family around it
+  /// adds (a menu anchor's open state). Null for a kind with no node of its
+  /// own: its family's nodes speak for it, or it is decorative.
   SemanticsProperties? semantics({
     required ValueChanged<T>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) => null;
 
@@ -172,11 +170,9 @@ final class CloudyNativeSwitch extends CloudyNativeKind<bool> {
     required ValueChanged<bool>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) => SemanticsProperties(
     label: label,
-    hint: hint,
     expanded: expanded,
     toggled: value,
     enabled: enabled,
@@ -285,7 +281,6 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
     required ValueChanged<double>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) {
     final live = enabled && onChanged != null;
@@ -294,7 +289,6 @@ final class CloudyNativeSlider extends CloudyNativeKind<double> {
     return SemanticsProperties(
       slider: true,
       label: label,
-      hint: hint,
       expanded: expanded,
       enabled: enabled,
       value: text(value),
@@ -320,17 +314,11 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     required this.glyph,
     required this.enabled,
     required this.loading,
-    required this.selected,
     this.tint,
   });
 
-  /// The tier's glass: `fill`, `primary`, `secondary` or `danger`; or
-  /// [plain], a strip action's Apple plain button.
+  /// The tier's glass: `fill`, `primary`, `secondary` or `danger`.
   final String style;
-
-  /// The style of Apple's plain button, no glass and no background: a
-  /// notice strip's action, never a tier of its own.
-  static const String plain = 'plain';
 
   /// Apple's button size: `small`, `medium` or `large`.
   final String size;
@@ -353,10 +341,6 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
 
   /// Whether Apple's activity indicator shows in the image's place.
   final bool loading;
-
-  /// Whether it is its group's selected one (a pager's current page), which
-  /// VoiceOver reads.
-  final bool selected;
 
   @override
   final Color? tint;
@@ -387,17 +371,14 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
     required ValueChanged<Never>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) {
     final live = enabled && !loading;
     return SemanticsProperties(
       button: true,
       label: label,
-      hint: hint,
       expanded: expanded,
       enabled: live,
-      selected: selected ? true : null,
       onTap: live ? onPressed : null,
     );
   }
@@ -409,7 +390,7 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
   Object? get sizeKey => (title, icon, size, loading);
 
   // A tap reaches the button once nothing else wants it; a drag starting on
-  // it scrolls whatever it sits in, a pager's strip included.
+  // it scrolls whatever it sits in.
   @override
   Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
 
@@ -424,12 +405,10 @@ final class CloudyNativeButton extends CloudyNativeKind<Never> {
   /// Native measured each shape at each of Apple's sizes, with its
   /// title's own width taken out, and the title's font: the title's width in
   /// that font goes back in. One tier stands for the four glass ones, which
-  /// UIKit draws alike; the plain button has its own (`plain` under the
-  /// size), which draws a glyph alone in a shorter box.
+  /// UIKit draws alike.
   @override
   CloudyControlSize? measuredSize(double scale) {
-    final sized = _at(cloudyControlMetrics['button'], [size]);
-    final metrics = style == plain ? _at(sized, [plain]) : sized;
+    final metrics = _at(cloudyControlMetrics['button'], [size]);
     final shape = cloudyControlSize(_at(metrics, [_shape]));
     final title = this.title;
     if (shape == null || title == null) return shape;
@@ -654,7 +633,6 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
     required ValueChanged<int>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) {
     final title = _title;
@@ -662,7 +640,6 @@ final class CloudyNativeSelect extends CloudyNativeKind<int> {
       button: true,
       label: label ?? title,
       value: label == null ? null : title,
-      hint: hint,
       expanded: expanded,
       enabled: enabled,
       onTap: enabled ? open : null,
@@ -763,13 +740,8 @@ final class CloudyNativeProgress extends CloudyNativeKind<Never> {
     required ValueChanged<Never>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
-  }) => SemanticsProperties(
-    label: label,
-    value: _uikitPercent(value),
-    hint: hint,
-  );
+  }) => SemanticsProperties(label: label, value: _uikitPercent(value));
 
   /// UIKit's element is 24pt tall around its 4pt bar (iOS 27.0 simulator),
   /// kept as the node's touch target.
@@ -815,14 +787,9 @@ final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
     required ValueChanged<Never>? onChanged,
     required VoidCallback? onPressed,
     required VoidCallback open,
-    required String? hint,
     required bool? expanded,
   }) => switch (label) {
-    final String label => SemanticsProperties(
-      liveRegion: live,
-      label: label,
-      hint: hint,
-    ),
+    final String label => SemanticsProperties(liveRegion: live, label: label),
     null => null,
   };
 
@@ -946,8 +913,8 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
   // flight that change it.
   Object? _shownDomain;
   int _domainsInFlight = 0;
-  // What a family around the control adds (a tooltip's hint, a menu
-  // anchor's open state), and the families it counts itself into.
+  // What a family around the control adds (a menu anchor's open state), and the
+  // families it counts itself into.
   CloudyMergedAdditionsScope? _additions;
   List<CloudyNativeChildren> _counted = const [];
   // The settings row slot the control joined with its width, which the row
@@ -1252,15 +1219,14 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       onPressed: onPressed == null ? null : () => _runNode(onPressed),
       // Present from the first frame, though it opens nothing until the view
       // exists (as the keys): an action gained with no rebuild above a
-      // tooltip or menu anchor never reaches its one-control count, and the
+      // menu anchor never reaches its one-control count, and the
       // select's tap, waiting on the view, would be one.
       open: _runPrimaryAction,
-      hint: _additions?.hint,
       expanded: _additions?.expanded,
     );
     return cloudyFocusRing(
       focused: widget.focused,
-      accent: p.accent,
+      color: p.focusRing,
       radius: (size?.height ?? 0) / 2,
       keyline: p.bg,
       // Zero until native reports the control's size.

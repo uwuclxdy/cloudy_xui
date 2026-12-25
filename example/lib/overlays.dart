@@ -101,14 +101,13 @@ class _OverlaysPageState extends State<OverlaysPage> {
 
   /// Taps the open sheet's grabber where it sits at the half stop: the
   /// sheet's top stands 8 plus 0.5556 of the full stop's height (the window
-  /// under the safe area) above the bottom, the grabber's 44px target right
-  /// below it.
+  /// under the safe area) above the bottom, the grabber's bar 8 below it.
   void _tapGrabber() {
     if (!mounted) return;
     final media = MediaQuery.of(context);
     final full = media.size.height - media.padding.top;
     final top = media.size.height - 8 - 0.5556 * full;
-    final at = Offset(media.size.width / 2, top + 22);
+    final at = Offset(media.size.width / 2, top + 8);
     final viewId = View.of(context).viewId;
     for (final event in [
       PointerDownEvent(viewId: viewId, pointer: 0x7E57, position: at),
@@ -145,6 +144,7 @@ class _OverlaysPageState extends State<OverlaysPage> {
           ),
           CloudyButton(
             label: 'Discard',
+            icon: CloudyIcons.trash,
             variant: CloudyButtonVariant.danger,
             onPressed: () => Navigator.pop(context, true),
           ),

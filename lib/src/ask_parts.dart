@@ -1,0 +1,321 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
+// The small parts the question card and the permission card share: a button, a
+// line that says how things stand, a pill. Internal.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:async';
+
+import 'package:cloudy_xui/src/ask_ground.dart';
+import 'package:cloudy_xui/src/ask_motion.dart';
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/widgets.dart';
+
+/// The drawings of how an ask stands, for both cards.
+abstract final class CloudyAskSigns {
+  /// Its answer has been on its way for long, or nobody gave one in time.
+  static const CloudyIcons late = CloudyIcons.clock;
+
+  /// Answered somewhere else.
+  static const CloudyIcons elsewhere = CloudyIcons.screen;
+
+  /// Refused by the one who was asked.
+  static const CloudyIcons denied = CloudyIcons.x;
+
+  /// Something to look at before going on.
+  static const CloudyIcons warning = CloudyIcons.warning;
+
+  /// Only to be looked at.
+  static const CloudyIcons viewOnly = CloudyIcons.lock;
+
+  /// Somebody is still looking at what it can do.
+  static const CloudyIcons judging = CloudyIcons.shield;
+}
+
+/// The tones of a card's buttons, on a card of [card].
+class CloudyAskTones {
+  /// The tones in [p].
+  CloudyAskTones(this.p, this.card);
+
+  /// The colours.
+  final CloudyPalette p;
+
+  /// The card's tone.
+  final CloudyTone card;
+
+  CloudyToneFills get _tile => CloudyToneFills.of(card, p, nested: true);
+
+  /// A tile of the card.
+  CloudyAskTone get tile =>
+      (says: #tile, fill: _tile.rest, up: _tile.up, ink: p.text);
+
+  /// The one that goes on.
+  CloudyAskTone get main => (
+    says: #main,
+    fill: p.eye,
+    up: CloudyMix.tint(p.inkOnEye, 0.14, p.eye, p),
+    ink: p.inkOnEye,
+  );
+
+  /// One that cannot be pressed yet: no tile.
+  CloudyAskTone get off => (
+    says: #off,
+    fill: _tile.rest.withValues(alpha: 0),
+    up: null,
+    ink: p.text4,
+  );
+}
+
+/// A button of a card, as wide as its place. Its tone fades when it changes.
+class CloudyAskButton extends StatelessWidget {
+  /// Constructs the button.
+  const CloudyAskButton({
+    required this.tone,
+    required this.onPressed,
+    required this.semanticLabel,
+    required this.child,
+    super.key,
+    this.corners = CloudyRadii.allNested,
+  });
+
+  /// Its colours.
+  final CloudyAskTone tone;
+
+  /// Runs on a press.
+  final VoidCallback? onPressed;
+
+  /// What a screen reader calls it.
+  final String semanticLabel;
+
+  /// Its corners.
+  final BorderRadius corners;
+
+  /// A word or a drawing, in [tone]'s ink.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CloudyAskTile(
+    tone: tone,
+    onPressed: onPressed,
+    semanticLabel: semanticLabel,
+    corners: corners,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: CloudyControls.button,
+        minWidth: CloudyControls.button,
+      ),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: IconTheme(
+          data: const IconThemeData(size: 16),
+          child: DefaultTextStyle(
+            style: CloudyType.row,
+            textAlign: TextAlign.center,
+            child: CloudyAskInk(color: tone.ink, says: tone.says, child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Stands [child] in the middle of the first line of a text in [beside], at
+/// any text size.
+class CloudyAskMark extends StatelessWidget {
+  /// Places [child].
+  const CloudyAskMark({required this.beside, required this.child, super.key});
+
+  /// The text's style.
+  final TextStyle beside;
+
+  /// The drawing.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height:
+        MediaQuery.textScalerOf(context).scale(beside.fontSize!) *
+        beside.height!,
+    child: Center(widthFactor: 1, child: child),
+  );
+}
+
+/// One line that says how things stand: a drawing, a strong word if there is
+/// one, and the sentence.
+class CloudyAskLine extends StatelessWidget {
+  /// Constructs the line.
+  const CloudyAskLine(
+    this.words, {
+    required this.icon,
+    super.key,
+    this.strong,
+    this.color,
+    this.loud = false,
+  });
+
+  /// The sentence.
+  final String words;
+
+  /// The drawing before it.
+  final CloudyIcons icon;
+
+  /// A word over it.
+  final String? strong;
+
+  /// The colour of the drawing and of [strong]; null is a quiet line.
+  final Color? color;
+
+  /// Whether the sentence takes [color] too.
+  final bool loud;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        // Its words stand under those of a title or an answer above it.
+        spacing: 10,
+        children: [
+          CloudyAskMark(
+            beside: strong == null ? CloudyType.note : CloudyType.group,
+            child: IconTheme(
+              data: IconThemeData(color: color ?? p.text4, size: 16),
+              child: CloudyIcon(icon),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (strong case final strong?)
+                  Text(
+                    strong,
+                    style: CloudyType.group.copyWith(color: color ?? p.text2),
+                  ),
+                Text(
+                  words,
+                  style: CloudyType.note.copyWith(
+                    color: loud ? color : p.text3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Keeps a card from answering twice: one answer is out until the app says
+/// how it stands now, or has said nothing for a moment.
+class CloudyAskOnce {
+  Timer? _out;
+
+  /// Whether an answer is out.
+  bool get out => _out != null;
+
+  /// Runs [answer] unless one is out.
+  void run(VoidCallback answer) {
+    if (out) return;
+    _out = Timer(CloudyMotion.steady, () => _out = null);
+    answer();
+  }
+
+  /// The app has said how it stands.
+  void told() {
+    _out?.cancel();
+    _out = null;
+  }
+}
+
+/// A quiet drawing that says how an ask stands, where a word would say no more.
+/// A screen reader hears [says].
+class CloudyAskSign extends StatelessWidget {
+  /// Draws [icon].
+  const CloudyAskSign(this.icon, {super.key, this.says});
+
+  /// The drawing.
+  final CloudyIcons icon;
+
+  /// What a screen reader hears; null where something else has told it.
+  final String? says;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: says,
+    child: IconTheme(
+      data: IconThemeData(
+        color: CloudyTokens.of(context).palette.text4,
+        size: 16,
+      ),
+      child: CloudyIcon(icon),
+    ),
+  );
+}
+
+/// Shows a thing while there is one: it unfolds when it comes, folds away with
+/// its words on it, and another one takes its place where it stands.
+class CloudyAskLast<T extends Object> extends StatefulWidget {
+  /// Builds [builder] on [value], or on the last one when it is null.
+  const CloudyAskLast({
+    required this.value,
+    required this.builder,
+    super.key,
+    this.swaps = true,
+  });
+
+  /// What there is now.
+  final T? value;
+
+  /// Whether another value is another thing to see. False for one that only
+  /// builds the same thing anew.
+  final bool swaps;
+
+  /// Builds it; `now` is false for one that leaves.
+  // Read by position at its call sites.
+  // ignore: avoid_positional_boolean_parameters
+  final Widget Function(BuildContext context, T value, bool now) builder;
+
+  @override
+  State<CloudyAskLast<T>> createState() => _CloudyAskLastState<T>();
+}
+
+class _CloudyAskLastState<T extends Object> extends State<CloudyAskLast<T>> {
+  late T? _last = widget.value;
+
+  // One that comes anew does not cross over with what was there long ago.
+  int _come = 0;
+
+  @override
+  void didUpdateWidget(CloudyAskLast<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == null && widget.value != _last) _come++;
+    _last = widget.value ?? _last;
+  }
+
+  @override
+  Widget build(BuildContext context) => CloudyAskFold(
+    open: widget.value != null,
+    words: widget.swaps,
+    child: switch (_last) {
+      null => const SizedBox(width: double.infinity),
+      final last when widget.swaps => CloudyAskSwap<T>(
+        key: ValueKey(_come),
+        value: last,
+        builder: (context, value, now) =>
+            widget.builder(context, value, now && widget.value != null),
+      ),
+      final last => widget.builder(context, last, widget.value != null),
+    },
+  );
+}

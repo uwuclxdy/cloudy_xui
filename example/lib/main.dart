@@ -4,7 +4,7 @@
 // The example's launch: with no launch config, the gallery (gallery.dart);
 // asked for the alert (alert.dart), the overlays (overlays.dart), the
 // controls (controls.dart), the floating panels (panels.dart), the bars
-// (bars.dart), the phone screens (phone_sessions.dart) or the glass check
+// (bars.dart), the lists (show_list.dart) or the glass check
 // (CHECK=1, or XUI_CHECK naming the macOS hit probe's shot; below), the first
 // of those it names, in that order.
 // The glass native check: a two-capsule glass host over scrolling content.
@@ -17,18 +17,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+// The glass core is internal until a chrome surface exports it.
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/glass.dart';
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
 import 'package:cloudy_xui_example/controls.dart';
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
-import 'package:cloudy_xui_example/phone_sessions.dart';
-// The glass core is internal until a chrome surface exports it.
-// ignore: implementation_imports
-import 'package:cloudy_xui/src/glass.dart';
-// ignore: implementation_imports
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui_example/show_list.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,7 +88,7 @@ Widget launchApp(Map<String, String> config) {
     );
   }
   if (config['PHONE'] == '1') {
-    return PhoneApp(dark: config['PHONE_THEME'] != 'light');
+    return ListShowApp(dark: config['PHONE_THEME'] != 'light');
   }
   return checkWanted(config) ? const CheckApp() : const GalleryApp();
 }

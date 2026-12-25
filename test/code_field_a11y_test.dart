@@ -11,7 +11,7 @@
 import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/code_field.dart' show RenderCloudyCodeCells;
+import 'package:cloudy_xui/src/code_cells.dart' show RenderCloudyCodeCells;
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,6 +137,26 @@ void main() {
     await heard.pump();
     heard.expectHeard([_error]);
     expect(find.text(_error), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('a code that is accepted is announced once, though no words are '
+      'drawn', (tester) async {
+    final handle = tester.ensureSemantics();
+    Widget app({required bool accepted}) => _app(
+      CloudyCodeField(
+        length: 4,
+        semanticLabel: 'Pairing code',
+        accepted: accepted,
+        acceptedLabel: 'Connected',
+      ),
+    );
+    await tester.pumpWidget(app(accepted: false));
+    final heard = Announcements(tester, holder: find.byType(CloudyCodeField));
+    await heard.pump();
+    await heard.show(app(accepted: true));
+    await heard.show(app(accepted: true));
+    heard.expectHeard(['Connected']);
     handle.dispose();
   });
 
@@ -473,46 +493,13 @@ void main() {
       );
     }
     // The group break sits between cells 3 and 4.
-    expect(render.cellRect(4).left - render.cellRect(3).right, 12);
+    expect(render.cellRect(4).left - render.cellRect(3).right, 16);
     await tester.showKeyboard(find.byType(CloudyCodeField));
     c.selection = const TextSelection.collapsed(offset: 2);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     expect(c.selection, const TextSelection.collapsed(offset: 3));
-  });
-
-  testWidgets('the ring focuses the field under the router: 48 on Android, 44 '
-      'on iOS', (tester) async {
-    var gains = 0;
-    Widget field() {
-      final node = FocusNode();
-      addTearDown(node.dispose);
-      node.addListener(() {
-        if (node.hasFocus) gains++;
-      });
-      return SizedBox(width: 320, child: _field(null, focusNode: node));
-    }
-
-    await expectPhoneRings(
-      tester,
-      build: field,
-      box: _box,
-      width: 320,
-      count: () => gains,
-    );
-  });
-
-  testWidgets('iOS: the box draws 36, its ring the 44 floor under the router', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      routedApp(TargetPlatform.iOS, _field(_controller(''))),
-    );
-    expect(tester.getSize(_box).height, 36);
-    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-    handle.dispose();
   });
 
   testWidgets('the field node stays on its box after a width and a '

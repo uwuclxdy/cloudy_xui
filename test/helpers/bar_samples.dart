@@ -104,6 +104,12 @@ CloudyTopBar fullTopBar({
       CloudyBarItem(label: 'Save', onPressed: () => taps?.taps.add('save')),
 );
 
+/// The buttons of a drawn top bar that show [icon].
+Finder barIcon(CloudyIcons icon) => find.ancestor(
+  of: find.byWidgetPredicate((w) => w is CloudyIcon && w.icon == icon),
+  matching: find.byType(CloudyPressable),
+);
+
 /// The four items every tab bar test mounts, one with a count chip.
 const List<CloudyTabBarItem> tabItems = [
   CloudyTabBarItem(icon: CloudyIcons.grid, label: 'Home'),

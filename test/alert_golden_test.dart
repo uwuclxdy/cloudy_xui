@@ -2,12 +2,9 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The drawn alert (Android here), open over a page at a phone width: four
-// actions with a message stack at the full width, cancel last (cancel
-// secondary, the preferred fill, another normal primary, destructive danger);
-// two with no message sit in one row, cancel leftmost though passed last,
-// under the title's one hairline. A second set: a long label wrapping inside
-// its button, and three short actions stacking cancel last in a window wide
-// enough for one row. Both brightnesses, both text scales. The
+// actions with a message, one a line, cancel last (cancel plain, the preferred
+// fill, another normal primary, destructive danger with its sign), and two with
+// no message. Both brightnesses, both text scales. The
 // route paints in its own Navigator's Overlay, so each sample carries one,
 // with the window pinned through MediaQuery.
 //
@@ -16,7 +13,7 @@
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/alert.dart';
-import 'package:cloudy_xui/src/modal.dart';
+import 'package:cloudy_xui/src/dialog_route.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
@@ -49,45 +46,15 @@ const List<CloudyAlertAction<String>> _two = [
   ),
 ];
 
-const List<CloudyAlertAction<String>> _wrapped = [
-  CloudyAlertAction(
-    label: 'Cancel',
-    value: 'cancel',
-    role: CloudyAlertRole.cancel,
-  ),
-  CloudyAlertAction(
-    label: 'Delete the project, its 12 files and every share link forever',
-    value: 'delete',
-    role: CloudyAlertRole.destructive,
-  ),
-];
-
-const List<CloudyAlertAction<String>> _three = [
-  CloudyAlertAction(
-    label: 'Cancel',
-    value: 'cancel',
-    role: CloudyAlertRole.cancel,
-  ),
-  CloudyAlertAction(label: 'Save', value: 'save', preferred: true),
-  CloudyAlertAction(
-    label: 'Discard',
-    value: 'discard',
-    role: CloudyAlertRole.destructive,
-  ),
-];
-
 class _Sample extends StatelessWidget {
   /// Constructs one open alert over a page, in its own navigator.
   // ignore: unnecessary_type_name_in_constructor
-  const _Sample({
-    required this.actions,
-    this.message,
-    this.window = const Size(390, 460),
-  });
+  const _Sample({required this.actions, this.message});
 
   final List<CloudyAlertAction<String>> actions;
   final String? message;
-  final Size window;
+
+  static const Size window = Size(390, 460);
 
   @override
   Widget build(BuildContext context) {
@@ -103,10 +70,7 @@ class _Sample extends StatelessWidget {
             CloudyModalRoute<String>(
               barrierDismissible: false,
               barrierLabel: 'Dismiss',
-              themes: InheritedTheme.capture(
-                from: navigator.context,
-                to: navigator.context,
-              ),
+              opener: navigator.context,
               builder: (context) => CloudyAlertPanel<String>(
                 title: 'Delete project?',
                 message: message,
@@ -161,20 +125,8 @@ void main() {
     builder: () => GoldenTestGroup(
       columns: 2,
       children: _corners(const [
-        ('stacked', _Sample(actions: _four, message: 'Its 12 files go too.')),
-        ('row, no message', _Sample(actions: _two)),
-      ]),
-    ),
-  );
-
-  goldenTest(
-    'alert, drawn, a wrapped label and three stacked',
-    fileName: 'alert_drawn_wrap_three',
-    builder: () => GoldenTestGroup(
-      columns: 2,
-      children: _corners(const [
-        ('wrapped label', _Sample(actions: _wrapped)),
-        ('three, wide', _Sample(actions: _three, window: Size(640, 460))),
+        ('four', _Sample(actions: _four, message: 'Its 12 files go too.')),
+        ('two, no message', _Sample(actions: _two)),
       ]),
     ),
   );

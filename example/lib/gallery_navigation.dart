@@ -2,10 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The gallery's navigation page: a team workspace. The tab bar carries the
-// app's four sections; under Home a breadcrumb and underline tabs reach the
-// members, the activity and the pending invites. The workspace's admin
-// sections, which nothing else on the page reaches, sit in a nav rail in the
-// start drawer the top bar's menu opens: one navigation set on screen.
+// app's four sections; under Home tabs reach the members, the activity and the
+// pending invites. The workspace's admin sections, which nothing else on the
+// page reaches, sit in the start drawer the top bar's menu opens: one
+// navigation set on screen.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,16 +13,23 @@ import 'package:material_ui/material_ui.dart';
 /// The workspace's sections, in underline-tab order.
 const List<String> _sections = ['Members', 'Activity', 'Invites'];
 
-/// The workspace's admin sections, in rail order: only the drawer reaches
-/// them.
-const List<CloudyNavItem> _admin = [
-  CloudyNavItem('Settings', icon: CloudyIcons.settings),
-  CloudyNavItem('Billing', icon: CloudyIcons.file),
-  CloudyNavItem('Audit log', icon: CloudyIcons.lock),
-];
-
-const List<CloudyNavGroup> _adminGroups = [
-  CloudyNavGroup(label: 'Admin', items: _admin),
+/// The workspace's admin sections, in the drawer's order: only it reaches them.
+const List<CloudySelectOption<int>> _admin = [
+  CloudySelectOption(
+    value: 0,
+    label: 'Settings',
+    leading: CloudyIcon(CloudyIcons.settings),
+  ),
+  CloudySelectOption(
+    value: 1,
+    label: 'Billing',
+    leading: CloudyIcon(CloudyIcons.file),
+  ),
+  CloudySelectOption(
+    value: 2,
+    label: 'Audit log',
+    leading: CloudyIcon(CloudyIcons.lock),
+  ),
 ];
 
 /// A seat's monthly price, in euros.
@@ -149,20 +156,26 @@ class _NavigationPageState extends State<NavigationPage> {
         }),
         items: _tabItems,
       ),
-      // In a drawer the rail is open at every width: its collapse chevron is
-      // the desktop control of a rail beside the page, which the drawer is
-      // not.
-      drawer: CloudyNavRail(
-        brand: const CloudyNavBrand(name: 'Acme'),
-        groups: _adminGroups,
-        selectedIndex: admin,
-        onSelected: (i) {
-          _show(admin: i);
-          Navigator.pop(context);
-        },
+      drawer: Builder(
+        builder: (context) => ListView(
+          padding:
+              MediaQuery.paddingOf(context) +
+              const EdgeInsets.all(CloudySpace.edge),
+          children: [
+            CloudyChoices<int>(
+              value: admin,
+              semanticLabel: 'Admin',
+              options: _admin,
+              onChanged: (i) {
+                _show(admin: i);
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
       ),
       children: switch (_tab) {
-        0 => _workspace(context),
+        0 => _workspace(),
         1 => const [_Inbox()],
         2 => const [_Files()],
         _ => [
@@ -177,65 +190,45 @@ class _NavigationPageState extends State<NavigationPage> {
     );
   }
 
-  List<Widget> _workspace(BuildContext context) {
-    final admin = _adminSection;
-    final current = admin == null ? _sections[_section] : _admin[admin].label;
-    return [
-      CloudyBreadcrumb(
-        // The full trail needs a wide page; on a phone the root and the
-        // current section are the two crumbs that fit.
-        items: MediaQuery.sizeOf(context).width >= 768
-            ? ['Acme', 'Workspace', current]
-            : ['Acme', current],
-        onSelected: (i) {
-          // The root crumb leaves this screen; the workspace crumb goes back
-          // to the workspace's first section. The current crumb is not
-          // tappable.
-          if (i == 0) Navigator.maybePop(context);
-          if (i == 1) _show();
-        },
+  List<Widget> _workspace() => switch (_adminSection) {
+    null => _tabbed(),
+    0 => [
+      CloudyBlock(
+        children: [
+          CloudySettingRow(
+            label: 'Require two-factor sign-in',
+            description: 'Members without it set it up at next sign-in.',
+            value: _twoFactor,
+            onChanged: (v) => setState(() => _twoFactor = v),
+          ),
+          CloudySettingRow(
+            label: 'Allow guest viewers',
+            description: 'Guests see dashboards, never secrets.',
+            value: _guests,
+            onChanged: (v) => setState(() => _guests = v),
+          ),
+        ],
       ),
-      ...switch (admin) {
-        null => _tabbed(context),
-        0 => [
-          CloudySettingsCard(
-            rows: [
-              CloudySettingRow(
-                label: 'Require two-factor sign-in',
-                description: 'Members without it set it up at next sign-in.',
-                value: _twoFactor,
-                onChanged: (v) => setState(() => _twoFactor = v),
-              ),
-              CloudySettingRow(
-                label: 'Allow guest viewers',
-                description: 'Guests see dashboards, never secrets.',
-                value: _guests,
-                onChanged: (v) => setState(() => _guests = v),
-              ),
-            ],
+    ],
+    1 => [
+      CloudyInfoTable(
+        rows: [
+          CloudyInfoRow(
+            key: 'Plan',
+            value: 'Team, €$_seatPrice a seat a month',
+          ),
+          CloudyInfoRow(key: 'Seats', value: '${_members.length}'),
+          CloudyInfoRow(
+            key: 'Next invoice',
+            value: '€${_members.length * _seatPrice} on Dec 1',
           ),
         ],
-        1 => [
-          CloudyInfoTable(
-            rows: [
-              CloudyInfoRow(
-                key: 'Plan',
-                value: 'Team, €$_seatPrice a seat a month',
-              ),
-              CloudyInfoRow(key: 'Seats', value: '${_members.length}'),
-              CloudyInfoRow(
-                key: 'Next invoice',
-                value: '€${_members.length * _seatPrice} on Dec 1',
-              ),
-            ],
-          ),
-        ],
-        _ => [const _Feed(_audit)],
-      },
-    ];
-  }
+      ),
+    ],
+    _ => [const _Feed(_audit)],
+  };
 
-  List<Widget> _tabbed(BuildContext context) => [
+  List<Widget> _tabbed() => [
     CloudyTabs(
       tabs: [
         CloudyTab('Members', badge: '${_members.length}'),
@@ -476,8 +469,8 @@ class _You extends StatelessWidget {
             const CloudyTag('owner', variant: CloudyTagVariant.accent),
           ],
         ),
-        CloudySettingsCard(
-          rows: [
+        CloudyBlock(
+          children: [
             CloudySettingRow(
               label: 'Email me on failure',
               description: 'Only for services you own.',

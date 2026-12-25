@@ -1,0 +1,1220 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
+// CloudyQuestionCard: one question or several, answered where they stand. The
+// answered card is the same one, turned: what was not picked folds away, and
+// what was loses the look of something to press.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/ask.dart';
+import 'package:cloudy_xui/src/ask_ground.dart';
+import 'package:cloudy_xui/src/ask_motion.dart';
+import 'package:cloudy_xui/src/ask_parts.dart';
+import 'package:cloudy_xui/src/balanced_text.dart';
+import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/input.dart';
+import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/question_draft.dart';
+import 'package:cloudy_xui/src/seen.dart';
+import 'package:cloudy_xui/src/steps_values.dart' show cloudyAskSign;
+import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show TextCapitalization;
+import 'package:flutter/widgets.dart';
+
+/// Asks one thing or several, with options to pick, a line for words of one's
+/// own, and a note.
+///
+/// A single question answers at the tap; one that takes several options, and
+/// every one of several questions, goes on by the arrow at its end. Once
+/// answered the card turns: the rest folds away and the answer stays, on a
+/// quiet block until something is said after it ([followed]), then as plain
+/// text. With [reopen] it stays something to press, and a tap opens the card
+/// again. A refused answer opens it by itself, the answer still picked.
+///
+/// ```dart
+/// CloudyQuestionCard(
+///   questions: const [
+///     CloudyQuestion(
+///       'Which cookie should win when both are set?',
+///       options: [
+///         CloudyQuestionOption('The newest one', note: 'Nobody logs in'),
+///         CloudyQuestionOption('Neither, ask for a login'),
+///       ],
+///     ),
+///   ],
+///   state: ask.state,
+///   answers: ask.answers,
+///   onAnswer: (answers) => reply(ask.id, answers),
+/// )
+/// ```
+///
+/// [onAnswer] runs once per answer: the app says how it stands by [state], in
+/// the same call or later. What is picked and typed is kept while the card
+/// scrolls out of a lazy list; hold a [draft] to keep it longer.
+class CloudyQuestionCard extends StatefulWidget {
+  /// Constructs the card.
+  const CloudyQuestionCard({
+    required this.questions,
+    required this.onAnswer,
+    super.key,
+    this.state = CloudyAskState.open,
+    this.answers,
+    this.reason,
+    this.source,
+    this.readOnly = false,
+    this.onSkip,
+    this.reopen = false,
+    this.followed = true,
+    this.draft,
+    this.words = const CloudyAskWords(),
+  });
+
+  /// What is asked. Other [CloudyQuestion.id]s are another ask: nothing picked
+  /// or typed goes over to it.
+  final List<CloudyQuestion> questions;
+
+  /// Runs with one answer for each question, in their order; one left out is
+  /// [CloudyAnswer.skipped].
+  final ValueChanged<List<CloudyAnswer>> onAnswer;
+
+  /// Where the ask stands.
+  final CloudyAskState state;
+
+  /// The answers it got, by this reader or somebody else; null shows the ones
+  /// given here.
+  final List<CloudyAnswer>? answers;
+
+  /// Why the answer was refused.
+  final String? reason;
+
+  /// Who asks, under the question, when that is not plain.
+  final String? source;
+
+  /// Whether the reader may only look.
+  final bool readOnly;
+
+  /// Runs when every question of several was skipped. Without it the card asks
+  /// for at least one answer.
+  final VoidCallback? onSkip;
+
+  /// Whether an answered card opens again at a tap.
+  final bool reopen;
+
+  /// Whether something was said after it. An answered card stays a quiet block
+  /// until then, and from then on it is text on the page: tell a card that it
+  /// is the last thing in its chat.
+  final bool followed;
+
+  /// What is picked and typed, held by the app.
+  final CloudyQuestionDraft? draft;
+
+  /// The words the card says itself.
+  final CloudyAskWords words;
+
+  @override
+  State<CloudyQuestionCard> createState() => _CloudyQuestionCardState();
+}
+
+class _CloudyQuestionCardState extends State<CloudyQuestionCard>
+    with AutomaticKeepAliveClientMixin {
+  // How long an option stands before a tap picks it: with the way the next
+  // question takes, longer than the second half of a double tap.
+  static const Duration _settles = Duration(milliseconds: 200);
+
+  final CloudyAskOnce _once = CloudyAskOnce();
+  CloudyQuestionDraft? _own;
+  List<CloudyAnswer>? _given;
+  bool _opened = false;
+  bool _missing = false;
+
+  // The option whose preview is open, by question.
+  final Map<Object, Object?> _preview = {};
+
+  CloudyQuestionDraft get _draft =>
+      widget.draft ?? (_own ??= CloudyQuestionDraft());
+
+  bool get _open => !widget.state.settled || _opened;
+
+  // Words typed here live nowhere else.
+  @override
+  bool get wantKeepAlive => widget.draft == null && _open && !_draft.isEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft.addListener(_drafted);
+    _recall();
+  }
+
+  // A card built anew after its answer was refused shows that answer picked. A
+  // draft of the app's own is the app's to fill.
+  void _recall() {
+    final answers = widget.answers;
+    if (widget.state != CloudyAskState.refused ||
+        answers == null ||
+        widget.draft != null ||
+        !_draft.isEmpty) {
+      return;
+    }
+    _draft
+      ..removeListener(_drafted)
+      ..take(widget.questions, answers)
+      ..addListener(_drafted);
+  }
+
+  void _drafted() {
+    setState(() => _missing = false);
+    updateKeepAlive();
+  }
+
+  static bool _sameAsk(List<CloudyQuestion> a, List<CloudyQuestion> b) =>
+      listEquals([for (final q in a) q.id], [for (final q in b) q.id]);
+
+  @override
+  void didUpdateWidget(CloudyQuestionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.draft != widget.draft) {
+      (oldWidget.draft ?? _own)?.removeListener(_drafted);
+      _draft.addListener(_drafted);
+    }
+    if (!_sameAsk(oldWidget.questions, widget.questions)) {
+      _given = null;
+      _opened = _missing = false;
+      _preview.clear();
+      _once.told();
+      if (_own case final own?) {
+        own
+          ..removeListener(_drafted)
+          ..clear()
+          ..addListener(_drafted);
+      }
+    }
+    if (oldWidget.state != widget.state) {
+      _once.told();
+      _opened = false;
+      _recall();
+    }
+    if (!widget.reopen) _opened = false;
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    _once.told();
+    _draft.removeListener(_drafted);
+    _own?.dispose();
+    super.dispose();
+  }
+
+  int get _page => _draft.page.clamp(0, widget.questions.length - 1);
+
+  int _indexOf(CloudyQuestion question) =>
+      widget.questions.indexWhere((q) => q.id == question.id);
+
+  void _pick(CloudyQuestion question, CloudyQuestionOption option) {
+    if (_once.out) return;
+    cloudySelectionTick(context);
+    _draft.part(question).pick(option.id);
+    if (!question.several) _next(question);
+  }
+
+  // The way on from a question that has an answer, or is left without one.
+  void _next(CloudyQuestion question) {
+    final last = widget.questions.length - 1;
+    final at = _indexOf(question);
+    if (at < last) {
+      CloudyOpenedByHand.tell(context);
+      _draft.page = at + 1;
+      return;
+    }
+    final answers = _draft.answers(widget.questions);
+    if (answers.every((answer) => answer.skipped)) {
+      if (last > 0 && widget.onSkip != null) return _once.run(widget.onSkip!);
+      return setState(() => _missing = true);
+    }
+    // Opened again and left as it was: nothing to send.
+    if (_opened && listEquals(answers, widget.answers ?? _given)) {
+      return setState(() => _opened = false);
+    }
+    CloudyOpenedByHand.tell(context);
+    _once.run(() {
+      setState(() {
+        _given = answers;
+        _opened = false;
+      });
+      widget.onAnswer(answers);
+    });
+  }
+
+  CloudyAnswer? _answerTo(CloudyQuestion question) {
+    if (_open) return null;
+    final answers = widget.answers ?? _given;
+    if (answers == null) return null;
+    for (final answer in answers) {
+      if (answer.question == question.id) return answer;
+    }
+    return null;
+  }
+
+  bool get _slow => widget.state == CloudyAskState.slow;
+  bool get _sends => _slow || widget.state == CloudyAskState.sending;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final p = CloudyTokens.of(context).palette;
+    final questions = widget.questions;
+    final many = questions.length > 1;
+    // Answered and shut for good it lies on the page like any other text, but
+    // no sooner than the answer has arrived and something follows it: a line
+    // on a bare page, with nothing after it, would hang in the air.
+    final plain = !_open && !widget.reopen && widget.followed && !_sends;
+    final tone = _open ? CloudyTone.needsYou : CloudyTone.plain;
+    final ground = CloudyToneFills.of(tone, p, nested: false).rest;
+    return CloudySeenScope(
+      after: _settles,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        // Its look says that it was answered.
+        liveRegion: _sends,
+        label: switch (widget.state) {
+          CloudyAskState.sending => widget.words.sending,
+          CloudyAskState.slow => widget.words.slow,
+          _ => null,
+        },
+        child: CloudyAskGround(
+          color: plain ? ground.withValues(alpha: 0) : ground,
+          says: (tone, plain),
+          child: CloudyGround(
+            tone: plain ? null : tone,
+            child: Padding(
+              padding: const EdgeInsets.all(CloudySpace.nested),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (many) CloudyAskFold(open: _open, child: _pager(p)),
+                  CloudyAskPages(
+                    page: _page,
+                    all: !_open,
+                    gap: CloudySpace.part,
+                    children: [
+                      for (final (i, question) in questions.indexed)
+                        _QuestionView(
+                          key: ValueKey(question.id),
+                          card: this,
+                          question: question,
+                          last: i == questions.length - 1,
+                          plain: plain,
+                        ),
+                    ],
+                  ),
+                  if (widget.readOnly)
+                    CloudyAskFold(
+                      open: _open,
+                      words: true,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+                        child: CloudyAskLine(
+                          widget.words.viewOnly,
+                          icon: CloudyAskSigns.viewOnly,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pager(CloudyPalette p) {
+    final words = widget.words;
+    // An ink covers, so the pale one is mixed with what it lies on.
+    final pale = Color.alphaBlend(
+      p.text4.withValues(alpha: 0.4),
+      CloudyToneFills.of(CloudyTone.needsYou, p, nested: false).rest,
+    );
+    Widget step(CloudyIcons icon, String label, int? to) => CloudyPressable(
+      onPressed: to == null ? null : () => _draft.page = to,
+      semanticLabel: label,
+      child: SizedBox.square(
+        dimension: CloudyControls.inRow,
+        child: Center(
+          child: CloudyAskInk(
+            color: to == null ? pale : p.text2,
+            child: CloudyIcon(icon, size: CloudyIconSize.base),
+          ),
+        ),
+      ),
+    );
+    final at = _page;
+    return Row(
+      children: [
+        step(CloudyIcons.chevronLeft, words.back, at == 0 ? null : at - 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Semantics(
+            liveRegion: true,
+            child: CloudyAskSwap<String>(
+              value: words.place(at + 1, widget.questions.length),
+              // Only a digit of it changes.
+              cross: CloudyAskCross.same,
+              builder: (context, place, _) => Text(
+                place,
+                style: CloudyType.word.copyWith(
+                  color: p.text2,
+                  fontFeatures: CloudyType.tnum,
+                ),
+              ),
+            ),
+          ),
+        ),
+        step(
+          CloudyIcons.chevronRight,
+          words.goOn,
+          at == widget.questions.length - 1 ? null : at + 1,
+        ),
+      ],
+    );
+  }
+}
+
+/// One question: its words, its options, and the row for words of one's own.
+class _QuestionView extends StatefulWidget {
+  const _QuestionView({
+    required this.card,
+    required this.question,
+    required this.last,
+    required this.plain,
+    super.key,
+  });
+
+  final _CloudyQuestionCardState card;
+  final CloudyQuestion question;
+  final bool last;
+
+  /// Whether the card lies on the page as text.
+  final bool plain;
+
+  @override
+  State<_QuestionView> createState() => _QuestionViewState();
+}
+
+class _QuestionViewState extends State<_QuestionView> {
+  final FocusNode _writing = FocusNode();
+  final FocusNode _noting = FocusNode();
+  bool _had = false;
+  String _gave = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _writing.addListener(_refocused);
+  }
+
+  void _refocused() => setState(() {});
+
+  @override
+  void dispose() {
+    _writing.dispose();
+    _noting.dispose();
+    super.dispose();
+  }
+
+  _CloudyQuestionCardState get _card => widget.card;
+  CloudyQuestionCard get _ask => _card.widget;
+  CloudyQuestion get _question => widget.question;
+  bool get _open => _card._open;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final question = _question;
+    final part = _card._draft.part(question);
+    final answer = _card._answerTo(question);
+    final live = _open && !_ask.readOnly;
+    final many = _ask.questions.length > 1;
+    final hasRow =
+        !_ask.readOnly && (question.ownWords || question.several || many);
+    // Whoever writes an answer is not looking at the options.
+    final faint =
+        live && !question.several && (part.wrote && part.picked.isEmpty);
+    final options = question.options;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: CloudySpace.between,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: CloudyBalancedText(
+                        child: Text(
+                          question.text,
+                          style: CloudyType.name.copyWith(color: p.text),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Its room is there from the start, so no sign that comes
+                  // sets the question anew.
+                  if (_card._indexOf(question) == 0)
+                    CloudyAskMark(
+                      beside: CloudyType.name,
+                      child: SizedBox.square(dimension: 16, child: _sign()),
+                    ),
+                ],
+              ),
+              if (_ask.source case final source?)
+                Text(source, style: CloudyType.note.copyWith(color: p.text3)),
+            ],
+          ),
+        ),
+        CloudyAskLast<String>(
+          value: _ask.state == CloudyAskState.refused ? _ask.reason : null,
+          builder: (context, reason, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+            child: CloudyAskLine(
+              reason,
+              icon: CloudyAskSigns.warning,
+              color: p.dangerText,
+              loud: true,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final (i, option) in options.indexed)
+          _Option(
+            key: ValueKey(option.id),
+            view: this,
+            option: option,
+            picked: _open
+                ? part.picked.contains(option.id)
+                : answer?.options.contains(option.id) ?? false,
+            note: answer?.note ?? '',
+            faint: faint,
+            live: live,
+            first: i == 0,
+            last: i == options.length - 1 && !hasRow,
+          ),
+        if (hasRow) _row(p, part, live: live, words: answer?.words ?? ''),
+        // Somebody else's words, on a card that never had a row for them.
+        if (!hasRow)
+          CloudyAskFold(
+            open: !_open && (answer?.words.isNotEmpty ?? false),
+            child: CloudyAskTrim(
+              on: widget.plain,
+              child: _said(p, answer?.words ?? ''),
+            ),
+          ),
+        CloudyAskFold(
+          open: !_open && (answer?.skipped ?? false),
+          words: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+            // Where the tick of an answer would stand.
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: CloudyAskSign(CloudyIcons.minus, says: _ask.words.skipped),
+            ),
+          ),
+        ),
+        CloudyAskFold(
+          open: live && _card._missing,
+          words: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+            child: CloudyAskLine(
+              many ? _ask.words.nothingAtAll : _ask.words.nothing,
+              icon: CloudyAskSigns.warning,
+              color: p.warning,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // How the ask stands, where its look does not say so already.
+  Widget _sign() => CloudySwap(
+    focus: false,
+    inTurn: true,
+    state: _ask.state,
+    child: switch (cloudyAskSign(_ask.state, _ask.words, allowed: null)) {
+      _ when _card._opened => null,
+      null => null,
+      (final icon, final says) => Semantics(
+        container: true,
+        // It can come while nobody touches the card.
+        liveRegion: !_card._slow,
+        child: CloudyAskSign(icon, says: _card._slow ? null : says),
+      ),
+    },
+  );
+
+  static const EdgeInsetsGeometry _aroundWords = EdgeInsetsDirectional.fromSTEB(
+    CloudySpace.inset,
+    6,
+    6,
+    6,
+  );
+
+  // Somebody's own words, being written or given: they stand at the very same
+  // place and break in the same lines, so the one can become the other. One
+  // line stands in the middle of the button beside it; more grow the row.
+  Widget _words({required Widget mark, required Widget words, Widget? end}) =>
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: CloudyControls.button,
+              ),
+              child: Center(
+                heightFactor: 1,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CloudyAskMark(
+                      beside: CloudyType.reading,
+                      child: SizedBox(
+                        width: _Tick.size,
+                        child: Center(child: mark),
+                      ),
+                    ),
+                    const SizedBox(width: _Tick.gap),
+                    Expanded(child: words),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          ?end,
+        ],
+      );
+
+  Widget _said(CloudyPalette p, String given) {
+    // They fade with their letters on them once the card opens again.
+    if (given.isNotEmpty) _gave = given;
+    final words = given.isEmpty ? _gave : given;
+    final row = _words(
+      mark: _Tick(on: true, plain: true, p: p),
+      words: CloudyAskCore(
+        style: CloudyType.reading,
+        child: Text(words, style: CloudyType.reading.copyWith(color: p.text)),
+      ),
+      end: _OnwardRoom(skip: _ask.questions.length > 1 ? _ask.words.skip : ''),
+    );
+    if (!_ask.reopen) {
+      final rest = CloudyToneFills.of(CloudyTone.plain, p, nested: true).rest;
+      return CloudyAskGround(
+        color: widget.plain ? rest.withValues(alpha: 0) : rest,
+        corners: CloudyRadii.allNested,
+        child: Padding(padding: _aroundWords, child: row),
+      );
+    }
+    return CloudySlot(
+      tone: CloudyTone.plain,
+      nested: true,
+      first: true,
+      last: true,
+      child: CloudySeenGate(
+        sight: false,
+        onPressed: _open ? null : () => _card._reopen(_question),
+        builder: (context, _, press) => CloudyBlockRow.pressable(
+          onPressed: press,
+          semanticLabel: words,
+          semanticValue: _ask.words.change,
+          minHeight: CloudyControls.rowAnswer,
+          padding: _aroundWords,
+          child: row,
+        ),
+      ),
+    );
+  }
+
+  Widget _row(
+    CloudyPalette p,
+    CloudyQuestionPart part, {
+    required bool live,
+    required String words,
+  }) {
+    final question = _question;
+    final many = _ask.questions.length > 1;
+    final fills = CloudyToneFills.of(CloudyTone.needsYou, p, nested: true);
+    final says = !_open && words.isNotEmpty;
+    // A tap that answers leads away by itself: its button stays as it was
+    // while the question goes.
+    final here = _open && _card._indexOf(question) == _card._page;
+    if (here) {
+      _had = many || question.several
+          ? !part.isEmpty
+          : part.wrote && part.picked.isEmpty;
+    }
+    final has = _had;
+    final end = TextFieldTapRegion(
+      child: _onward(p, has: has, many: many),
+    );
+    return CloudyAskFold(
+      open: live || says,
+      turns: _open,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: question.options.isEmpty ? 0 : CloudySpace.cut,
+        ),
+        child: CloudyAskTrim(
+          on: widget.plain && says,
+          child: CloudyAskPages(
+            page: says ? 1 : 0,
+            cross: CloudyAskCross.same,
+            // The given words take the focus only while they can be pressed.
+            words: true,
+            children: [
+              CloudyAskGround(
+                color: _writing.hasFocus ? fills.up : fills.rest,
+                corners: BorderRadius.vertical(
+                  top: question.options.isEmpty
+                      ? const Radius.circular(CloudyRadii.nested)
+                      : Radius.zero,
+                  bottom: const Radius.circular(CloudyRadii.nested),
+                ),
+                child: ExcludeFocus(
+                  excluding: says,
+                  child: Padding(
+                    padding: _aroundWords,
+                    child: question.ownWords
+                        ? _words(
+                            mark: IconTheme(
+                              data: IconThemeData(color: p.text4, size: 16),
+                              child: const CloudyIcon(CloudyIcons.edit),
+                            ),
+                            words: CloudyInput(
+                              controller: part.words,
+                              focusNode: _writing,
+                              variant: CloudyInputVariant.multiline,
+                              box: CloudyInputPlace.none,
+                              minLines: 1,
+                              maxLines: 5,
+                              placeholder: _ask.words.somethingElse,
+                              semanticLabel: _ask.words.somethingElse,
+                              textCapitalization: TextCapitalization.sentences,
+                              onSubmitted: (_) => _card._next(question),
+                            ),
+                            end: end,
+                          )
+                        : Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            heightFactor: 1,
+                            child: end,
+                          ),
+                  ),
+                ),
+              ),
+              _said(p, words),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Skip while there is no answer to one of several; else the arrow: to the
+  // side it goes on, up it sends.
+  Widget _onward(CloudyPalette p, {required bool has, required bool many}) {
+    final words = _ask.words;
+    final tones = CloudyAskTones(p, CloudyTone.needsYou);
+    final arrow = CloudyAskButton(
+      tone: has ? tones.main : tones.off,
+      onPressed: () => _card._next(_question),
+      semanticLabel: widget.last ? words.send : words.goOn,
+      child: SizedBox.square(
+        dimension: CloudyControls.button,
+        child: Center(
+          child: CloudyIcon(
+            widget.last ? CloudyIcons.arrowUp : CloudyIcons.arrowRight,
+          ),
+        ),
+      ),
+    );
+    if (!many && _question.several) return arrow;
+    return IntrinsicWidth(
+      child: CloudyAskPages(
+        page: has ? 1 : 0,
+        cross: CloudyAskCross.place,
+        children: [
+          if (many)
+            CloudyAskButton(
+              tone: tones.off,
+              onPressed: () => _card._next(_question),
+              semanticLabel: words.skip,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(words.skip, maxLines: 1),
+              ),
+            )
+          else
+            const SizedBox.square(dimension: CloudyControls.button),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            heightFactor: 1,
+            child: arrow,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The room the button at the end of a row of words takes, with nothing in it.
+class _OnwardRoom extends StatelessWidget {
+  const _OnwardRoom({required this.skip});
+
+  /// The words the button may show in place of its arrow.
+  final String skip;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minWidth: CloudyControls.button),
+    child: skip.isEmpty
+        ? null
+        : ExcludeSemantics(
+            child: Opacity(
+              opacity: 0,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(skip, style: CloudyType.row, maxLines: 1),
+              ),
+            ),
+          ),
+  );
+}
+
+/// One option, and the preview that opens in it.
+class _Option extends StatelessWidget {
+  const _Option({
+    required this.view,
+    required this.option,
+    required this.picked,
+    required this.note,
+    required this.faint,
+    required this.live,
+    required this.first,
+    required this.last,
+    super.key,
+  });
+
+  final _QuestionViewState view;
+  final CloudyQuestionOption option;
+  final bool picked;
+  final String note;
+  final bool faint;
+  final bool live;
+  final bool first;
+  final bool last;
+
+  static const Radius _round = Radius.circular(CloudyRadii.nested);
+
+  void _press() {
+    final card = view._card;
+    final question = view._question;
+    if (!card._open) return card._reopen(question);
+    if (option.preview != null && !question.several) {
+      return card._show(question, option);
+    }
+    card._pick(question, option);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final card = view._card;
+    final question = view._question;
+    final open = card._open;
+    final previews = option.preview != null && !question.several;
+    final shows = open && previews && card._preview[question.id] == option.id;
+    // Opened again only by the answer itself.
+    final again = !open && card.widget.reopen && picked;
+    final presses = live || again;
+    final tone = open ? CloudyTone.needsYou : CloudyTone.plain;
+    final fills = CloudyToneFills.of(tone, p, nested: true);
+    // On a quiet card the answer keeps the tile it was picked on.
+    final tiled = presses || !open && picked && !view.widget.plain;
+    final fill = tiled ? fills.rest : fills.rest.withValues(alpha: 0);
+    // An answer that is left alone has no neighbours to be cut from.
+    final corners = !open && picked
+        ? CloudyRadii.allNested
+        : BorderRadius.vertical(
+            top: first ? _round : Radius.zero,
+            bottom: last && !shows ? _round : Radius.zero,
+          );
+    final plain = view.widget.plain;
+    return CloudyAskFold(
+      open: open || picked,
+      faint: faint,
+      turns: open,
+      // An option that cannot be pressed takes no focus by itself.
+      words: !previews,
+      child: Padding(
+        padding: EdgeInsets.only(top: first ? 0 : CloudySpace.cut),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CloudyAskTrim(
+              // Text among text: what cannot be pressed takes no room for it.
+              on: plain ? picked : open && !live,
+              child: CloudySeenGate(
+                sight: false,
+                onPressed: presses ? _press : null,
+                builder: (context, _, press) => CloudyAskGround.pressed(
+                  color: fill,
+                  corners: corners,
+                  live: presses,
+                  builder: (context, draws) => _part(
+                    p,
+                    tone: tone,
+                    draws: draws,
+                    press: press,
+                    again: again,
+                    previews: previews,
+                    shows: shows,
+                  ),
+                ),
+              ),
+            ),
+            if (previews) _previewed(p, shows: shows),
+            if (question.note || note.isNotEmpty)
+              CloudyAskLast<String>(
+                value: !open && picked && note.isNotEmpty ? note : null,
+                builder: (context, note, _) => Padding(
+                  // Under the words of the option.
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    (plain ? 6 : CloudySpace.inset) + _Tick.size + _Tick.gap,
+                    0,
+                    12,
+                    6,
+                  ),
+                  child: Text(
+                    note,
+                    style: CloudyType.note.copyWith(color: p.text3),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _part(
+    CloudyPalette p, {
+    required CloudyTone tone,
+    required bool draws,
+    required VoidCallback? press,
+    required bool again,
+    required bool previews,
+    required bool shows,
+  }) {
+    final question = view._question;
+    final words = view._ask.words;
+    final open = view._open;
+    final says = option.note == null
+        ? option.label
+        : '${option.label}, ${option.note}';
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(option.label, style: CloudyType.row.copyWith(color: p.text)),
+        if (option.note case final note?)
+          Text(note, style: CloudyType.note.copyWith(color: p.text4)),
+      ],
+    );
+    final tick = CloudyAskMark(
+      beside: CloudyType.row,
+      child: _Tick(on: picked, plain: !question.several || !open, p: p),
+    );
+    final content = CloudyAskPressed(
+      child: CloudyAskCore(
+        style: CloudyType.row,
+        child: Row(
+          children: [
+            Expanded(
+              child: question.several
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: _Tick.gap,
+                      children: [
+                        tick,
+                        Expanded(child: text),
+                      ],
+                    )
+                  : CloudyAskShift(
+                      on: picked,
+                      by: _Tick.size + _Tick.gap,
+                      mark: tick,
+                      child: SizedBox(width: double.infinity, child: text),
+                    ),
+            ),
+            if (previews)
+              CloudyAskFold(
+                open: open,
+                words: true,
+                beside: true,
+                child: CloudyTurning(
+                  turned: shows,
+                  child: IconTheme(
+                    data: IconThemeData(color: p.text4, size: 12),
+                    child: const CloudyIcon(CloudyIcons.chevronDown),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    const padding = EdgeInsetsDirectional.fromSTEB(12, 7.5, 20, 7.5);
+    // While its tile fades, a last give of the press keeps the tone it had.
+    final ground = draws ? tone : CloudyTone.needsYou;
+    final part = press == null && !again
+        ? CloudyBlockRow.pressable(
+            onPressed: null,
+            semanticLabel: says,
+            minHeight: CloudyControls.rowAnswer,
+            padding: padding,
+            child: content,
+          )
+        : CloudyBlockRow.pressable(
+            onPressed: press,
+            semanticLabel: says,
+            semanticValue: again ? words.change : null,
+            checked: question.several ? picked : null,
+            selected: question.several || previews ? null : picked,
+            expanded: previews && open ? shows : null,
+            minHeight: CloudyControls.rowAnswer,
+            padding: padding,
+            child: content,
+          );
+    return Semantics(
+      container: true,
+      // An answer that stays shut is text, not a button that is off.
+      excludeSemantics: press == null,
+      label: press == null ? says : null,
+      selected: press == null && picked ? true : null,
+      child: CloudyGround(
+        tone: ground,
+        nested: true,
+        child: draws && press != null
+            ? CloudySlot(
+                tone: tone,
+                nested: true,
+                first: first || again,
+                last: (last && !shows) || again,
+                child: part,
+              )
+            : CloudySlot.none(child: part),
+      ),
+    );
+  }
+
+  Widget _previewed(CloudyPalette p, {required bool shows}) {
+    final card = view._card;
+    final question = view._question;
+    final part = card._draft.part(question);
+    final words = view._ask.words;
+    final fills = CloudyToneFills.of(CloudyTone.needsYou, p, nested: true);
+    // Built once somebody wants to look, and kept while it folds away.
+    return CloudyAskGround(
+      color: fills.rest.withValues(alpha: view._open ? 1 : 0),
+      corners: BorderRadius.vertical(bottom: last ? _round : Radius.zero),
+      under: last ? CloudyRadii.nested : 0,
+      child: CloudyAskLast<WidgetBuilder>(
+        value: shows ? option.preview : null,
+        swaps: false,
+        builder: (context, preview, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Builder(builder: preview),
+              if (question.note && !view._ask.readOnly)
+                CloudyInput(
+                  controller: part.note,
+                  focusNode: shows ? view._noting : null,
+                  placeholder: words.note,
+                  semanticLabel: words.note,
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+              if (!view._ask.readOnly)
+                CloudySeenGate(
+                  sight: false,
+                  onPressed: live ? () => card._pick(question, option) : null,
+                  builder: (context, _, press) => CloudyAskButton(
+                    tone: CloudyAskTones(p, CloudyTone.needsYou).main,
+                    onPressed: press,
+                    semanticLabel: words.pick,
+                    child: Text(words.pick),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+extension on _CloudyQuestionCardState {
+  // Opens again on [question], the answers it shows picked, whoever gave them.
+  void _reopen(CloudyQuestion question) {
+    CloudyOpenedByHand.tell(context);
+    final given = widget.answers ?? _given;
+    if (given != null && !listEquals(given, _draft.answers(widget.questions))) {
+      _draft.take(widget.questions, given);
+    }
+    _draft.page = _indexOf(question);
+    _change(() => _opened = true);
+  }
+
+  void _show(CloudyQuestion question, CloudyQuestionOption option) {
+    CloudyOpenedByHand.tell(context);
+    _change(
+      () => _preview[question.id] = _preview[question.id] == option.id
+          ? null
+          : option.id,
+    );
+  }
+
+  // Extensions are not subclasses, so the state's own setState is out of reach
+  // to the analyzer here.
+  // ignore: invalid_use_of_protected_member
+  void _change(VoidCallback change) => setState(change);
+}
+
+/// The mark of a picked option: a box that is inked in, or, [plain], the bare
+/// check it turns into.
+class _Tick extends StatefulWidget {
+  const _Tick({required this.on, required this.plain, required this.p});
+
+  final bool on;
+  final bool plain;
+  final CloudyPalette p;
+
+  static const double size = 18;
+  static const double gap = 8;
+
+  @override
+  State<_Tick> createState() => _TickState();
+}
+
+class _TickState extends State<_Tick> with TickerProviderStateMixin {
+  late final CloudyGlide _on = CloudyGlide(
+    vsync: this,
+    value: widget.on ? 1 : 0,
+  );
+  late final CloudyGlide _plain = CloudyGlide(
+    vsync: this,
+    value: widget.plain ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_Tick oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.on != widget.on) {
+      _on.go(context, widget.on ? 1 : 0, moves: false);
+    }
+    if (oldWidget.plain != widget.plain) {
+      _plain.go(context, widget.plain ? 1 : 0, moves: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _on.dispose();
+    _plain.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(_Tick.size),
+    painter: _TickPainter(_on, _plain, widget.p),
+  );
+}
+
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.on, this.plain, this.p)
+    : super(repaint: Listenable.merge([on, plain]));
+
+  final CloudyGlide on;
+  final CloudyGlide plain;
+  final CloudyPalette p;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final on = this.on.value.clamp(0.0, 1.0);
+    final plain = this.plain.value.clamp(0.0, 1.0);
+    final box = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(0.75),
+      const Radius.circular(5),
+    );
+    if (plain < 1) {
+      canvas
+        ..drawRRect(
+          box,
+          Paint()..color = p.ink.withValues(alpha: on * (1 - plain)),
+        )
+        ..drawRRect(
+          box,
+          Paint()
+            ..color = p.text4.withValues(alpha: (1 - on) * (1 - plain))
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+    }
+    if (on == 0) return;
+    // The check is drawn in from its short end.
+    final check = Path()
+      ..moveTo(size.width * 0.26, size.height * 0.52)
+      ..lineTo(size.width * 0.43, size.height * 0.69)
+      ..lineTo(size.width * 0.75, size.height * 0.33);
+    final way = check.computeMetrics().first;
+    canvas.drawPath(
+      way.extractPath(0, way.length * on),
+      Paint()
+        ..color = Color.lerp(p.onInk, p.text2, plain)!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter oldDelegate) => oldDelegate.p != p;
+}

@@ -59,6 +59,7 @@ final _landed = <String>{
   'accent-line',
   'accent-glow',
   'on-accent',
+  'focus-ring',
   'eye',
   'ink-on-eye',
   'ink',
@@ -113,6 +114,7 @@ const _skip = <String, String>{
   'cel-press': _celSkip,
   'cel-card': _celSkip,
   'cel-card-hover': _celSkip,
+  'cel-cloud': _celSkip,
   'ground': _skySkip,
   'sky-high': _skySkip,
   'sky-low': _skySkip,
@@ -122,14 +124,14 @@ const _skip = <String, String>{
   'cloud': _skySkip,
   'cloud-blush': _skySkip,
   'cloud-rim': _skySkip,
-  'cloud-shade': _skySkip,
-  'boot-cloud': _bootSkip,
-  'boot-cloud-blush': _bootSkip,
-  'boot-cloud-rim': _bootSkip,
-  'boot-cloud-shade': _bootSkip,
-  'cloud-lit': _bootSkip,
+  'cloud-paper': _skySkip,
+  'cloud-paper-blush': _skySkip,
+  'cloud-pen': _skySkip,
+  'cloud-lit': 'the package has no boot intro',
   'card-glass': _cardGlassSkip,
   'card-glass-hover': _cardGlassSkip,
+  'card-frost': _cardGlassSkip,
+  'card-frost-hover': _cardGlassSkip,
   'row-soft': 'no package widget reads it',
   'fur': 'no package widget reads it',
   'tint-ground':
@@ -137,9 +139,10 @@ const _skip = <String, String>{
       'under it: tintGround stays clear there',
 };
 
-const _celSkip = "no package widget draws the web's hard offset shadow";
+const _celSkip =
+    'its colours land as cel and cardLine; how far a hard shadow lies and how '
+    "wide an outline is are the package's own";
 const _skySkip = "CloudySky does not draw the web's banded sky or its clouds";
-const _bootSkip = 'the package has no boot intro';
 const _cardGlassSkip = "the package's cards are opaque";
 
 /// [path]'s file name alone, so a generated header carries no directory.
@@ -879,6 +882,7 @@ String emit(
     'accentLine',
     'accentGlow',
     'onAccent',
+    'focusRing',
     'eye',
     'inkOnEye',
     'ink',
@@ -976,6 +980,8 @@ String emit(
   }
   decl('BoxShadow', 'accentGlow');
   decl('Color', 'onAccent');
+  b.writeln('  // The keyboard focus ring: the accent dark, accentText light.');
+  decl('Color', 'focusRing');
   b.writeln();
   b.writeln(
     "  // The web's eye blue and the label that reads on it, the ink every outline",
@@ -1191,6 +1197,7 @@ String emit(
     '  accentGlow: ${_glowExpr('accent-glow', _need(d, 'accent-glow'))},',
   );
   b.writeln('  onAccent: ${dcolor('on-accent')},');
+  b.writeln('  focusRing: ${dcolor('focus-ring')},');
   b.writeln('  eye: ${dcolor('eye')},');
   b.writeln('  inkOnEye: ${dcolor('ink-on-eye')},');
   b.writeln('  ink: ${dcolor('ink')},');
@@ -1288,6 +1295,7 @@ String emit(
     '  accentGlow: ${_glowExpr('accent-glow', _need(l, 'accent-glow'))},',
   );
   b.writeln('  onAccent: ${lcolor('on-accent')},');
+  b.writeln('  focusRing: ${lcolor('focus-ring')},');
   b.writeln('  eye: ${lcolor('eye')},');
   b.writeln('  inkOnEye: ${lcolor('ink-on-eye')},');
   b.writeln('  ink: ${lcolor('ink')},');

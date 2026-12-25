@@ -32,14 +32,12 @@ const Rect _strip = Rect.fromLTRB(0, 494, 20, 694);
 /// The glow's alpha at the strip's edge at its peak.
 const double _peak = 0.35;
 
-/// The glow's fade-out after a commit or a cancel.
-const Duration _fade = Duration(milliseconds: 72);
-const Cubic _standard = Cubic(0.2, 0, 0, 1);
-
 void _window(WidgetTester tester) {
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = const Size(400, 800)
+    // An Android phone's own touch slop.
+    ..gestureSettings = const ui.GestureSettings(physicalTouchSlop: 8)
     ..padding = const FakeViewPadding(top: 24, bottom: 16)
     ..viewPadding = const FakeViewPadding(top: 24, bottom: 16)
     ..systemGestureInsets = const FakeViewPadding(
@@ -244,22 +242,24 @@ Future<void> _dragTo(WidgetTester tester, {int edge = 0}) async {
   expect(await _edgeAlpha(tester, end: edge == 1), _near(_alpha(1)));
 }
 
-/// The fade from the peak after [method], sampled at its start, middle and
-/// end.
+/// The fade from the peak after [method]: down without a step up, and gone
+/// inside half a second.
 Future<void> _fadesOut(
   WidgetTester tester,
   String method, {
   bool end = false,
 }) async {
   await _gesture(tester, method);
-  expect(await _edgeAlpha(tester, end: end), _near(_alpha(1)));
-  await tester.pump(_fade ~/ 2);
-  expect(
-    await _edgeAlpha(tester, end: end),
-    _near(_alpha(1 - _standard.transform(0.5))),
-  );
-  await tester.pump(_fade ~/ 2);
-  expect(await _edgeAlpha(tester, end: end), 0);
+  var last = await _edgeAlpha(tester, end: end);
+  expect(last, _near(_alpha(1)));
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    final now = await _edgeAlpha(tester, end: end);
+    expect(now, lessThanOrEqualTo(last));
+    if (i == 0) expect(now, inExclusiveRange(0, last));
+    last = now;
+  }
+  expect(last, 0);
 }
 
 void main() {
@@ -338,7 +338,7 @@ void main() {
       await _open(tester, _page());
       await _dragTo(tester);
       await _gesture(tester, 'cancelBackGesture');
-      await tester.pump(_fade ~/ 4);
+      await tester.pump(const Duration(milliseconds: 50));
       final fading = await _edgeAlpha(tester);
       expect(fading, lessThan(_alpha(1)));
       expect(fading, greaterThan(0));
@@ -531,7 +531,9 @@ void main() {
         'it and the page stays', (tester) async {
       _window(tester);
       final pops = await _open(tester, _page(endDrawer: true));
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openEndDrawer();
+      tester
+          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
+          .openEndDrawer();
       await tester.pumpAndSettle();
       expect(_endContent, findsOneWidget);
       await _gesture(tester, 'startBackGesture', progress: 0.1);
@@ -550,7 +552,9 @@ void main() {
     ) async {
       _window(tester);
       await _open(tester, _page(endDrawer: true), direction: TextDirection.rtl);
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openEndDrawer();
+      tester
+          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
+          .openEndDrawer();
       await tester.pumpAndSettle();
       expect(_endContent, findsOneWidget);
       await _gesture(tester, 'startBackGesture', progress: 0.1, edge: 1);
@@ -596,9 +600,8 @@ void main() {
             final finger = await tester.startGesture(
               Offset(rtl ? 396 : 4, 300),
             );
-            // Material ran its edge drag before Android's start: the
-            // drawer's content is up from the first move's frame, part way,
-            // and nothing opened it.
+            // The menu's drag runs before Android's start: it is up from the
+            // first move's frame, part way, and nothing opened it.
             expect(_drawer, findsNothing);
             for (var frame = 0; frame < frames; frame++) {
               await finger.moveBy(Offset(rtl ? -8 : 8, 0));
@@ -607,7 +610,7 @@ void main() {
             }
             expect(
               tester
-                  .state<ScaffoldState>(find.byType(Scaffold).last)
+                  .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
                   .isDrawerOpen,
               isFalse,
             );
@@ -621,6 +624,13 @@ void main() {
               edge: edge,
             );
             expect(await _edgeAlpha(tester, end: rtl), _near(_alpha(1)));
+            if (!reduce) {
+              expect(
+                tester.getRect(_body).left.abs(),
+                greaterThan(20),
+                reason: 'the page is at the finger',
+              );
+            }
             await _fadesOut(tester, 'commitBackGesture', end: rtl);
             await tester.pumpAndSettle();
             expect(pops.count, 1);
@@ -661,7 +671,7 @@ void main() {
         await _open(tester, _page(endDrawer: true));
         await _dragTo(tester);
         final scaffold = tester.state<ScaffoldState>(
-          find.byType(Scaffold).last,
+          find.bySubtype<Scaffold>().last,
         );
         end ? scaffold.openEndDrawer() : scaffold.openDrawer();
         await tester.pumpAndSettle();
@@ -670,17 +680,19 @@ void main() {
       });
     }
 
-    testWidgets("a drag that carried the drawer past Material's threshold "
+    testWidgets('a drawer held past its half when the back starts '
         'paints nothing', (tester) async {
       _window(tester);
       await _open(tester, _page());
       final finger = await tester.startGesture(const Offset(4, 300));
-      // Past half the drawer's 240 width, Material's own open threshold.
+      // Past half the menu's 320.
       await finger.moveBy(const Offset(20, 0));
-      await finger.moveBy(const Offset(140, 0));
+      await finger.moveBy(const Offset(180, 0));
       await tester.pump(const Duration(milliseconds: 16));
       expect(
-        tester.state<ScaffoldState>(find.byType(Scaffold).last).isDrawerOpen,
+        tester
+            .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
+            .isDrawerOpen,
         isTrue,
       );
       await _gesture(tester, 'startBackGesture');
@@ -953,7 +965,7 @@ void main() {
     ) async {
       _window(tester);
       final pops = await _open(tester, _page());
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+      tester.state<ScaffoldState>(find.bySubtype<Scaffold>().last).openDrawer();
       await tester.pumpAndSettle();
       expect(_drawer, findsOneWidget);
       await _gesture(tester, 'startBackGesture', progress: 0.1);

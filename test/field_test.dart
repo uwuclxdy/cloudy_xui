@@ -1,147 +1,223 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyField behaviour and colour pins: the label is sentence case 12px 500
-// at 1.2 in text3, the hint 12px text4, the error 12px danger with a 14px
-// danger glyph, and an error replaces the hint.
+// CloudyField and CloudyFieldNote: whoever fills something in is told what it
+// is, what is wrong with it and what has happened, by eye and by ear, and the
+// line that says so comes and goes without cutting or jumping.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _app(Widget child) {
-  return MaterialApp(
-    theme: buildCloudyTheme(),
-    home: Center(child: child),
-  );
-}
+import 'helpers/contrast.dart';
 
-Widget _control() => const SizedBox(width: 120, height: 36);
+Widget _app(
+  Widget child, {
+  bool reduce = false,
+  Brightness brightness = Brightness.dark,
+}) => MaterialApp(
+  theme: buildCloudyTheme(brightness: brightness),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 300, child: child),
+    ),
+  ),
+);
+
+const Duration _frame = Duration(milliseconds: 16);
+
+double _height(WidgetTester tester) =>
+    tester.getSize(find.byType(CloudyFieldNote)).height;
 
 void main() {
-  testWidgets('the label is sentence case 12px 500 at 1.2 in text3', (
-    tester,
-  ) async {
+  testWidgets('the most urgent line shows, and every one reads on the page and '
+      'on a block', (tester) async {
+    for (final (brightness, p) in [
+      (Brightness.dark, cloudyMocha),
+      (Brightness.light, cloudyLatte),
+    ]) {
+      for (final (note, words) in [
+        (
+          const CloudyFieldNote(error: 'Wrong', done: 'Saved.', hint: 'Help'),
+          'Wrong',
+        ),
+        (const CloudyFieldNote(done: 'Saved.', hint: 'Help'), 'Saved.'),
+        (const CloudyFieldNote(hint: 'Help'), 'Help'),
+      ]) {
+        await tester.pumpWidget(_app(note, brightness: brightness));
+        await tester.pumpAndSettle();
+        expect(
+          [
+            for (final text in tester.widgetList<Text>(find.byType(Text)))
+              text.data,
+          ],
+          [words],
+        );
+        final ink = tester.widget<Text>(find.text(words)).style!.color!;
+        for (final ground in [p.bg, p.surface1]) {
+          expect(
+            contrastRatio(ink, ground),
+            greaterThanOrEqualTo(4.5),
+            reason: '$brightness $words',
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets(
+    'a line unfolds, folds away and comes back from where it stands',
+    (tester) async {
+      await tester.pumpWidget(_app(const CloudyFieldNote()));
+      expect(_height(tester), 0);
+      await tester.pumpWidget(_app(const CloudyFieldNote(error: 'Wrong')));
+      expect(_height(tester), closeTo(0, 0.01));
+      final heights = <double>[];
+      Future<void> frames(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(_frame);
+          heights.add(_height(tester));
+        }
+      }
+
+      await frames(6);
+      await tester.pumpWidget(_app(const CloudyFieldNote()));
+      heights.add(_height(tester));
+      await frames(4);
+      await tester.pumpWidget(_app(const CloudyFieldNote(error: 'Wrong')));
+      heights.add(_height(tester));
+      await frames(40);
+      for (var i = 1; i < heights.length; i++) {
+        expect(
+          (heights[i] - heights[i - 1]).abs(),
+          lessThan(5),
+          reason: 'frame $i of $heights',
+        );
+      }
+      expect(heights.last, 24, reason: '6 above an 18 line');
+      expect(find.text('Wrong'), findsOneWidget);
+      await tester.pumpWidget(_app(const CloudyFieldNote()));
+      await tester.pumpAndSettle();
+      expect(_height(tester), 0);
+      expect(find.text('Wrong'), findsNothing);
+    },
+  );
+
+  testWidgets('under reduced motion its room stands at once and its words '
+      'still fade', (tester) async {
+    await tester.pumpWidget(_app(const CloudyFieldNote(), reduce: true));
     await tester.pumpWidget(
-      _app(
-        const CloudyField(label: 'Project name', child: SizedBox(width: 120)),
-      ),
+      _app(const CloudyFieldNote(error: 'Wrong'), reduce: true),
     );
-    final text = tester.widget<Text>(find.text('Project name'));
-    expect(text.style!.fontSize, 12);
-    expect(text.style!.fontWeight, CloudyType.w500);
-    expect(text.style!.height, 1.2);
-    expect(text.style!.color, cloudyMocha.text3);
-    expect(text.style!.fontFamily, CloudyType.sansFamily);
-    expect(find.text('PROJECT NAME'), findsNothing);
-  });
-
-  testWidgets('the label drops when unset', (tester) async {
-    await tester.pumpWidget(_app(CloudyField(child: _control())));
-    expect(find.byType(Text), findsNothing);
-  });
-
-  testWidgets('the hint is 12px text4 at the web 1.55 line height', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(const CloudyField(hint: 'my-project', child: SizedBox(width: 120))),
+    expect(_height(tester), 24);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      tester.layers.whereType<OpacityLayer>().map((layer) => layer.alpha),
+      contains(inExclusiveRange(0, 255)),
     );
-    final text = tester.widget<Text>(find.text('my-project'));
-    expect(text.style!.fontSize, 12);
-    expect(text.style!.fontWeight, CloudyType.w400);
-    expect(text.style!.height, 1.55);
-    expect(text.style!.color, cloudyMocha.text4);
+    await tester.pumpAndSettle();
   });
 
-  testWidgets('the error is 12px danger and replaces the hint', (tester) async {
+  testWidgets('a row under the finger stays there while a line unfolds over it '
+      'and folds away', (tester) async {
+    String? error;
+    late StateSetter set;
     await tester.pumpWidget(
-      _app(
-        const CloudyField(
-          hint: 'my-project',
-          error: 'Enter a valid email',
-          child: SizedBox(width: 120),
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Scaffold(
+          body: ListView(
+            children: [
+              StatefulBuilder(
+                builder: (context, setState) {
+                  set = setState;
+                  return CloudyFieldNote(error: error);
+                },
+              ),
+              for (var i = 0; i < 60; i++)
+                SizedBox(height: 40, child: Text('row $i')),
+            ],
+          ),
         ),
       ),
     );
-    expect(find.text('Enter a valid email'), findsOneWidget);
-    expect(find.text('my-project'), findsNothing);
-    final text = tester.widget<Text>(find.text('Enter a valid email'));
-    expect(text.style!.fontSize, 12);
-    expect(text.style!.height, 1.55);
-    expect(text.style!.color, cloudyMocha.danger);
+    final held = find.text('row 6');
+    var at = tester.getCenter(held);
+    final finger = await tester.startGesture(at);
+    Future<void> move() async {
+      at += const Offset(0, -1);
+      await finger.moveBy(const Offset(0, -1));
+      await tester.pump(_frame);
+    }
+
+    for (var i = 0; i < 30; i++) {
+      await move();
+    }
+    final grip = tester.getCenter(held).dy - at.dy;
+    for (final words in ['Wrong', null, 'Wrong again']) {
+      set(() => error = words);
+      for (var i = 0; i < 8; i++) {
+        await move();
+        expect(
+          tester.getCenter(held).dy - at.dy,
+          closeTo(grip, 0.01),
+          reason: '$words, frame $i',
+        );
+      }
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
   });
 
-  testWidgets('the field stacks label, control and hint on the 8px gap', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudyField(
-          label: 'L',
-          hint: 'H',
-          child: SizedBox(key: ValueKey('control'), width: 120, height: 36),
-        ),
-      ),
-    );
-    final label = tester.getRect(find.text('L'));
-    final control = tester.getRect(find.byKey(const ValueKey('control')));
-    final hint = tester.getRect(find.text('H'));
-    expect(control.top - label.bottom, CloudySpace.s2);
-    expect(hint.top - control.bottom, CloudySpace.s2);
+  testWidgets('a screen reader hears an error and a done as they come, a hint '
+      'only when it gets there', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final (note, words, live) in [
+      (const CloudyFieldNote(error: 'Wrong'), 'Wrong', true),
+      (const CloudyFieldNote(done: 'Saved.'), 'Saved.', true),
+      (const CloudyFieldNote(hint: 'Help'), 'Help', false),
+    ]) {
+      await tester.pumpWidget(_app(const CloudyFieldNote()));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(_app(note));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.text(words))
+            .getSemanticsData()
+            .flagsCollection
+            .isLiveRegion,
+        live,
+        reason: words,
+      );
+    }
+    handle.dispose();
   });
 
-  testWidgets('the label names the control and the error describes it', (
-    tester,
-  ) async {
+  testWidgets("the label names the control and the error is in the control's "
+      'own words', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
       _app(
         const CloudyField(
           label: 'Project name',
           error: 'Too short',
-          child: SizedBox(width: 120, height: 36),
+          child: CloudyInput(),
         ),
       ),
     );
-    final data = tester.getSemantics(find.byType(CloudyField));
-    expect(data.label, contains('Project name'));
-    expect(data.label, contains('Too short'));
+    await tester.pumpAndSettle();
+    final data = tester
+        .getSemantics(find.byType(CloudyField))
+        .getSemanticsData();
+    expect(data.label, 'Project name\nToo short');
+    expect(data.flagsCollection.isTextField, isTrue);
     handle.dispose();
-  });
-
-  testWidgets('the error glyph is 14px in danger', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        CloudyField(
-          error: 'Too short',
-          errorIcon: const Icon(Icons.error_outline),
-          child: _control(),
-        ),
-      ),
-    );
-    final theme = tester.widget<IconTheme>(
-      find.descendant(
-        of: find.byType(CloudyField),
-        matching: find.byType(IconTheme),
-      ),
-    );
-    expect(theme.data.color, cloudyMocha.danger);
-    expect(theme.data.size, 14);
-  });
-
-  testWidgets('the light theme paints the latte label colour', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildCloudyTheme(brightness: Brightness.light),
-        home: const Center(
-          child: CloudyField(
-            label: 'Project name',
-            child: SizedBox(width: 120),
-          ),
-        ),
-      ),
-    );
-    final text = tester.widget<Text>(find.text('Project name'));
-    expect(text.style!.color, cloudyLatte.text3);
   });
 }

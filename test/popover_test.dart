@@ -47,7 +47,7 @@ Widget _app(
 const _glassTint = ShapeDecoration(
   color: Color(0xC7262D40),
   shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(20)),
+    borderRadius: BorderRadius.all(Radius.circular(17)),
   ),
 );
 
@@ -73,7 +73,7 @@ final Map<String, Object?> _pane = {
   'w': _size.width,
   'h': _size.height,
   'shape': 'radius',
-  'radius': 20.0,
+  'radius': 17.0,
   'interactive': false,
 };
 
@@ -82,7 +82,7 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   testWidgets(
-    'iOS glass: one native view, one static r2 panel pane the popover size, '
+    'iOS glass: one native view, one static panel pane the popover size, '
     'no glass edge, no shadow, no BackdropFilter',
     (tester) async {
       final native = GlassNative(tester)..install();
@@ -97,8 +97,7 @@ void main() {
       ]);
       final pane = tester.widget<CloudyGlassPane>(find.byType(CloudyGlassPane));
       expect(pane.material, CloudyGlassMaterial.panel);
-      // `--r-2: 20px`: the popover's own corner, on glass too.
-      expect(pane.shape, const CloudyGlassShape.radius(20));
+      expect(pane.shape, const CloudyGlassShape.radius(17));
       expect(pane.interactive, isFalse);
       // Apple's material draws its own rim and depth; Flutter paints the tint.
       expect(_decoration(tester), _glassTint);
@@ -106,35 +105,6 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
-
-  for (final brightness in Brightness.values) {
-    testWidgets(
-      'tonal ${brightness.name}: surface1, r2, elev-float and the lit-2 edge',
-      (tester) async {
-        GlassNative(tester).install();
-        await tester.pumpWidget(_app(_Seen(), brightness: brightness));
-        await tester.pumpAndSettle();
-        final p = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
-        expect(find.byType(UiKitView), findsNothing);
-        expect(find.byType(BackdropFilter), findsNothing);
-        final decoration = _decoration(tester) as BoxDecoration;
-        expect(decoration.color, p.surface1);
-        expect(decoration.borderRadius, CloudyRadii.allR2);
-        expect(decoration.boxShadow, p.elevFloat);
-        // `--lit-2`, by hand from tokens.css: dark `inset 0 1px 0 0
-        // oklch(1 0 0 / 0.100)`, a top edge; light `inset 0 -1px 0 0
-        // oklch(0.55 0.03 268 / 0.145)` = rgb(106 113 132) at 37/255, a
-        // bottom edge.
-        expect(
-          decoration.border,
-          brightness == Brightness.dark
-              ? const Border(top: BorderSide(color: Color(0x1AFFFFFF)))
-              : const Border(bottom: BorderSide(color: Color(0x256A7184))),
-        );
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.android),
-    );
-  }
 
   testWidgets('a Reduce Transparency flip swaps an open popover in place', (
     tester,
@@ -167,17 +137,22 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets('the content clips to r2 (${platform.name})', (tester) async {
+    testWidgets('the content clips to the corners (${platform.name})', (
+      tester,
+    ) async {
       GlassNative(tester).install();
       await tester.pumpWidget(_app(_Seen()));
       await tester.pumpAndSettle();
       final clip = find.ancestor(
         of: find.byKey(const ValueKey('popover-content')),
-        matching: find.byType(ClipRRect),
+        matching: find.descendant(
+          of: find.byType(CloudyGlassPane),
+          matching: find.byType(ClipRRect),
+        ),
       );
       expect(clip, findsOneWidget);
       final widget = tester.widget<ClipRRect>(clip);
-      expect(widget.borderRadius, CloudyRadii.allR2);
+      expect(widget.borderRadius, CloudyRadii.allMenu);
       expect(widget.clipBehavior, Clip.antiAlias);
       // The clip spans the whole panel, inside the pane.
       expect(tester.getSize(clip), _size);
@@ -187,25 +162,6 @@ void main() {
       );
     }, variant: TargetPlatformVariant.only(platform));
   }
-
-  testWidgets(
-    'tonal: the clip paints as an r2 rounded rect over the whole panel',
-    (tester) async {
-      GlassNative(tester).install();
-      await tester.pumpWidget(_app(_Seen()));
-      await tester.pumpAndSettle();
-      expect(
-        tester.renderObject(find.byType(CloudyPopover)),
-        paints..clipRRect(
-          rrect: RRect.fromRectAndRadius(
-            Offset.zero & _size,
-            const Radius.circular(20),
-          ),
-        ),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
 
   testWidgets(
     "glass: the content reads the panel's re-floored palette, tints opaque",

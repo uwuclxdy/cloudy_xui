@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The one-control check under a tooltip counts a control by what it is: a
+// The one-control check of a menu's anchor counts a control by what it is: a
 // node with a control's role and an enabled state is a control even while it
 // can do nothing yet, drawn (Android) and native (iOS 26+) alike. What is not
 // a control (a disabled meter carries an enabled state and no role), or is
@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/menu_anchor.dart';
 
 const _both = TargetPlatformVariant({
   TargetPlatform.iOS,
@@ -29,12 +30,7 @@ const Map<String, Object?> _measured = {
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
   home: Scaffold(
-    body: Center(
-      child: SizedBox(
-        width: 480,
-        child: CloudyTooltip(message: 'More', child: child),
-      ),
-    ),
+    body: Center(child: SizedBox(width: 480, child: menuAround(child))),
   ),
 );
 
@@ -47,7 +43,7 @@ Widget _detector() =>
 Widget _roleTap(Widget child) =>
     Semantics(button: true, label: 'Go', onTap: () {}, child: child);
 
-/// What mounting [child] under the tooltip threw, if anything.
+/// What mounting [child] as a menu's anchor threw, if anything.
 Future<Object?> _thrown(WidgetTester tester, Widget child) async {
   GlassNative(tester)
     ..support = Map.of(_measured)
@@ -56,13 +52,6 @@ Future<Object?> _thrown(WidgetTester tester, Widget child) async {
   await tester.pumpAndSettle();
   return tester.takeException();
 }
-
-/// The tooltip's own refusal, never any other error.
-final Matcher _refusal = isA<FlutterError>().having(
-  (e) => e.message,
-  'message',
-  startsWith('CloudyTooltip wraps exactly one trigger.\n'),
-);
 
 void main() {
   setUp(CloudyGlassSupport.debugReset);
@@ -103,12 +92,10 @@ void main() {
       CloudyButton(label: 'Go', onPressed: () {}),
     ]),
     'a tappable card around an InkWell': () => CloudyCard(
-      semanticLabel: 'One',
       onTap: () {},
       child: InkWell(onTap: () {}, child: const Text('Open')),
     ),
     'a tappable card around a caption and an InkWell': () => CloudyCard(
-      semanticLabel: 'One',
       onTap: () {},
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -136,9 +123,9 @@ void main() {
     ),
   };
   for (final MapEntry(key: name, value: build) in refused.entries) {
-    testWidgets('a tooltip around $name is refused', (tester) async {
+    testWidgets('a menu around $name is refused', (tester) async {
       final semantics = tester.ensureSemantics();
-      expect(await _thrown(tester, build()), _refusal);
+      expect(await _thrown(tester, build()), refusesAnchor);
       semantics.dispose();
     }, variant: _both);
   }
@@ -215,15 +202,15 @@ void main() {
   };
   for (final (expected, shapes) in [(2, counted), (3, countedThree)]) {
     for (final MapEntry(key: name, value: build) in shapes.entries) {
-      testWidgets('a tooltip around $name counts $expected controls', (
+      testWidgets('a menu around $name counts $expected controls', (
         tester,
       ) async {
         final semantics = tester.ensureSemantics();
         final thrown = await _thrown(tester, build());
-        expect(thrown, _refusal);
+        expect(thrown, refusesAnchor);
         expect(
           (thrown! as FlutterError).message,
-          contains('Its child holds $expected controls,'),
+          contains('Its anchor holds $expected controls,'),
         );
         semantics.dispose();
       }, variant: _both);
@@ -240,11 +227,13 @@ void main() {
     ),
     'a disabled input alone': () =>
         const CloudyInput(placeholder: 'Name', enabled: false),
-    'a switch setting row (its switch excluded)': () => CloudySettingsCard(
-      rows: [CloudySettingRow(label: 'Alerts', value: true, onChanged: (_) {})],
+    'a switch setting row (its switch excluded)': () => CloudyBlock(
+      children: [
+        CloudySettingRow(label: 'Alerts', value: true, onChanged: (_) {}),
+      ],
     ),
-    'a disabled switch setting row': () => const CloudySettingsCard(
-      rows: [CloudySettingRow(label: 'Alerts', value: true)],
+    'a disabled switch setting row': () => const CloudyBlock(
+      children: [CloudySettingRow(label: 'Alerts', value: true)],
     ),
     'a field merging an input': () => const CloudyField(
       label: 'Name',
@@ -448,7 +437,7 @@ void main() {
     ),
   };
   for (final MapEntry(key: name, value: build) in kept.entries) {
-    testWidgets('a tooltip around $name is not refused', (tester) async {
+    testWidgets('a menu around $name is not refused', (tester) async {
       final semantics = tester.ensureSemantics();
       expect(await _thrown(tester, build()), isNull);
       semantics.dispose();
@@ -466,7 +455,7 @@ void main() {
     return tester.takeException();
   }
 
-  testWidgets('a tooltip around a busy button alone is not refused', (
+  testWidgets('a menu around a busy button alone is not refused', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -480,7 +469,7 @@ void main() {
     semantics.dispose();
   }, variant: _both);
 
-  testWidgets('a tooltip around a busy and a disabled button counts 2 '
+  testWidgets('a menu around a busy and a disabled button counts 2 '
       'controls', (tester) async {
     final semantics = tester.ensureSemantics();
     final thrown = await thrownBusy(
@@ -490,10 +479,10 @@ void main() {
         const CloudyButton(label: 'Stop', onPressed: null),
       ]),
     );
-    expect(thrown, _refusal);
+    expect(thrown, refusesAnchor);
     expect(
       (thrown! as FlutterError).message,
-      contains('Its child holds 2 controls,'),
+      contains('Its anchor holds 2 controls,'),
     );
     semantics.dispose();
   }, variant: _both);

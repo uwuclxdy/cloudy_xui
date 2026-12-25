@@ -11,6 +11,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/glass.dart' show cloudyGlassPalette;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -215,6 +216,41 @@ void main() {
           );
         }
         _expectAccentLabelClears(theme, reason);
+      }
+    }
+  });
+
+  // 3:1 is what WCAG 1.4.11 asks of a mark. On a card with a hard shadow the
+  // ring's outer edge lies on that shadow, the cel.
+  test('the focus ring holds 3:1 on every ground, at every hue', () {
+    for (final brightness in Brightness.values) {
+      for (final hue in [null, for (var h = 0.0; h < 360; h++) h]) {
+        final p = buildCloudyTheme(
+          brightness: brightness,
+          hue: hue,
+        ).extension<CloudyTokens>()!.palette;
+        final glass = cloudyGlassPalette(p, p.surface1);
+        for (final (ground, ring, color) in [
+          ('bg', p.focusRing, p.bg),
+          ('surface1', p.focusRing, p.surface1),
+          ('surface2', p.focusRing, p.surface2),
+          ('surface3', p.focusRing, p.surface3),
+          ('well', p.focusRing, p.well),
+          ('cel', p.focusRing, p.cel),
+          for (final tint in [p.glassTint, p.glassBarTint])
+            for (final under in const [Color(0xFFFFFFFF), Color(0xFF000000)])
+              (
+                'glass',
+                glass.focusRing,
+                Color(Color.alphaBlend(tint, under).toARGB32()),
+              ),
+        ]) {
+          expect(
+            contrast(ring, color),
+            greaterThanOrEqualTo(3),
+            reason: '${brightness.name} hue $hue on $ground $color',
+          );
+        }
       }
     }
   });

@@ -1,14 +1,10 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The scroll-edge fade beyond the log view (components.css "---- Scroll-edge
-// fade ----", ui.js `initScrollFade`, whose selector names `.modal-body`,
-// `.table-wrap`, `pre`, `.pagination-pages` and `.sidebar-nav`): the modal
-// body fades its block edges, the table wrap its inline edges, each only on
-// the edge with more behind it, off at rest, and the table's own shadow kept,
-// read off painted pixels as the log view's pins are. The code block, the
-// pagination strip and the nav rail's list are read off the mask's own alpha
-// ramp, which no button or row colour can hide.
+// The scroll-edge fade: the modal body fades its block edges, each only on the
+// edge with more behind it, off at rest, read off painted pixels. An app's own
+// strip is read off the mask's own alpha ramp, which no content's colour can
+// hide. A table fades nowhere: a side of it with more behind it ends square.
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -96,7 +92,7 @@ Future<List<int>> _maskAlpha(
   Axis axis,
   List<double> at,
 ) async {
-  final mask = find.ancestor(of: box, matching: find.byType(ShaderMask));
+  final mask = find.ancestor(of: box, matching: find.byType(CloudyScrollFade));
   expect(mask, findsWidgets, reason: 'a scroll-edge mask sits above the box');
   expect(
     tester.getRect(mask.first),
@@ -318,9 +314,7 @@ void main() {
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      final fade = platform == TargetPlatform.android
-          ? CloudySpace.s8
-          : CloudySpace.s6;
+      const fade = CloudySpace.s8;
       testWidgets(
         '${platform.name}: more below fades the bottom edge and not the top; '
         'at the end, the top and not the bottom',
@@ -394,25 +388,18 @@ void main() {
       const ValueKey<(String, Object, int)>(('cloudyTableCell', 'b', 0)),
     );
 
-    Widget table(
-      double width, {
-      Widget nameB = const Text('billing-sync'),
-      Brightness brightness = Brightness.dark,
-      TextDirection direction = TextDirection.ltr,
-      bool onCard = false,
-      TargetPlatform platform = TargetPlatform.macOS,
-    }) {
+    Widget table(double width, {required TextDirection direction}) {
       final box = SizedBox(
         width: width,
-        child: CloudyDataTable(
-          columns: const [
+        child: const CloudyDataTable(
+          columns: [
             CloudyTableColumn(label: 'Service'),
             CloudyTableColumn(label: 'Region'),
             CloudyTableColumn(label: 'Owner'),
             CloudyTableColumn(label: 'P50', numeric: true),
           ],
           rows: [
-            const CloudyTableRow(
+            CloudyTableRow(
               key: 'a',
               cells: [
                 Text('api-gateway'),
@@ -424,13 +411,13 @@ void main() {
             CloudyTableRow(
               key: 'b',
               cells: [
-                nameB,
-                const Text('eu-central-1'),
-                const Text('payments team'),
-                const Text('44ms'),
+                Text('billing-sync'),
+                Text('eu-central-1'),
+                Text('payments team'),
+                Text('44ms'),
               ],
             ),
-            const CloudyTableRow(
+            CloudyTableRow(
               key: 'c',
               cells: [
                 Text('indexer'),
@@ -443,21 +430,16 @@ void main() {
         ),
       );
       return MaterialApp(
-        theme: buildCloudyTheme(brightness: brightness)
-            .copyWith(platform: platform),
+        theme: buildCloudyTheme(),
         home: Directionality(
           textDirection: direction,
           child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
               key: _boundary,
-              // The page behind the wrap, with room under it for the card line.
               child: ColoredBox(
                 color: _red,
-                child: Padding(
-                  padding: const EdgeInsets.all(40),
-                  child: onCard ? CloudyCard(child: box) : box,
-                ),
+                child: Padding(padding: const EdgeInsets.all(40), child: box),
               ),
             ),
           ),
@@ -465,345 +447,38 @@ void main() {
       );
     }
 
-    testWidgets('a wrap that scrolls fades its right edge and not its left; '
-        'at the end, the left and not the right', (tester) async {
-      final shadows = debugDisableShadows;
-      debugDisableShadows = false;
-      try {
-        await tester.pumpWidget(table(200));
-        await tester.pump();
-        var (px, w) = await _pixels(tester);
-        var rect = tester.getRect(wrap);
-        // Row b's middle: its cell padding at the wrap's edges, the page red
-        // behind.
-        final y = tester.getCenter(cell).dy;
-        final surface = cloudyMocha.surface1;
-        final far = _distance(_red, surface);
-
-        expect(
-          _distance(_at(px, w, Offset(rect.left + 2, y)), surface),
-          lessThanOrEqualTo(2),
-          reason: 'rest: the left edge is not faded',
-        );
-        expect(
-          _distance(_at(px, w, Offset(rect.right - 2, y)), _red),
-          lessThan(far ~/ 4),
-          reason: 'rest: the right edge fades to the page behind',
-        );
-        // The wrap's drawn card line (`box-shadow: 0 0 0 1px --card-line`)
-        // paints the pixel row just under the box, outside the fade.
-        final restUnder = _at(
-          px,
-          w,
-          Offset(rect.right - 16, rect.bottom + 0.4),
-        );
-        expect(
-          _distance(restUnder, _red),
-          greaterThan(0),
-          reason: 'the card line',
-        );
-
-        await tester.drag(wrap, const Offset(-5000, 0));
-        await tester.pumpAndSettle();
-        (px, w) = await _pixels(tester);
-        rect = tester.getRect(wrap);
-        expect(
-          _distance(_at(px, w, Offset(rect.right - 2, y)), surface),
-          lessThanOrEqualTo(2),
-          reason: 'end: the right edge is not faded',
-        );
-        expect(
-          _distance(_at(px, w, Offset(rect.left + 2, y)), _red),
-          lessThan(far ~/ 4),
-          reason: 'end: the left edge fades',
-        );
-        // The same pixel under the now-unfaded right end: only the fade moved.
-        expect(
-          _distance(
-            _at(px, w, Offset(rect.right - 16, rect.bottom + 0.4)),
-            restUnder,
-          ),
-          lessThanOrEqualTo(1),
-          reason: 'the card line survives under the fade',
-        );
-      } finally {
-        debugDisableShadows = shadows;
-      }
-    });
-
-    for (final (brightness, _) in [
-      (Brightness.dark, cloudyMocha),
-      (Brightness.light, cloudyLatte),
-    ]) {
+    testWidgets('a side with more behind it ends square, and nothing fades '
+        'over its words; one that ends is round', (tester) async {
       for (final direction in TextDirection.values) {
-        for (final onCard in [false, true]) {
-          final ground = onCard ? 'a card' : 'the page';
-          testWidgets(
-            'a wrap scrolled to its start, middle or end fades inside its '
-            'rounded corners and keeps its card line whole on all four, '
-            '${brightness.name} ${direction.name} on $ground',
-            (tester) async {
-              final shadows = debugDisableShadows;
-              debugDisableShadows = false;
-              try {
-                await tester.pumpWidget(
-                  table(
-                    200,
-                    brightness: brightness,
-                    direction: direction,
-                    onCard: onCard,
-                  ),
-                );
-                await tester.pump();
-                final rect = tester.getRect(wrap);
-                const r = CloudyRadii.r2;
-                // Each corner: its arc's centre, and which way the corner
-                // lies from it.
-                final corners = {
-                  'top-left': (Offset(rect.left + r, rect.top + r), -1.0, -1.0),
-                  'top-right': (
-                    Offset(rect.right - r, rect.top + r),
-                    1.0,
-                    -1.0,
-                  ),
-                  'bottom-left': (
-                    Offset(rect.left + r, rect.bottom - r),
-                    -1.0,
-                    1.0,
-                  ),
-                  'bottom-right': (
-                    Offset(rect.right - r, rect.bottom - r),
-                    1.0,
-                    1.0,
-                  ),
-                };
-                // Pixel centres in each corner's square, 2px past the box:
-                // outside the radius (the card line's arc and the ground past
-                // it), and inside it on the rows' grounds, the band above or
-                // below any cell text.
-                final outside = <String, List<Offset>>{};
-                final inside = <String, List<Offset>>{};
-                for (final MapEntry(key: name, value: (c, sx, sy))
-                    in corners.entries) {
-                  outside[name] = [];
-                  inside[name] = [];
-                  for (var i = 0; i < r + 2; i++) {
-                    for (var j = 0; j < r + 2; j++) {
-                      // A pixel by its index, measured at its centre.
-                      final p = Offset(
-                        (sx < 0 ? c.dx - i : c.dx + i).floorToDouble(),
-                        (sy < 0 ? c.dy - j : c.dy + j).floorToDouble(),
-                      );
-                      final centre = p + const Offset(0.5, 0.5);
-                      final d = (centre - c).distance;
-                      final fromEdge = sy < 0
-                          ? centre.dy - rect.top
-                          : rect.bottom - centre.dy;
-                      // Half a pixel's diagonal past the radius: no part of
-                      // it is in the box.
-                      if (d >= r + 0.71) {
-                        outside[name]!.add(p);
-                      } else if (d <= r - 1.5 &&
-                          fromEdge >= 3 &&
-                          fromEdge <= 9) {
-                        inside[name]!.add(p);
-                      }
-                    }
-                  }
-                  expect(inside[name], isNotEmpty, reason: name);
-                }
-
-                // The state that closes each side: LTR starts with the left
-                // edge closed and ends with the right one; RTL starts at the
-                // right, so the two swap.
-                final leftClosedAtStart = direction == TextDirection.ltr;
-                final (startBytes, startWidth) = await _pixels(tester);
-                await _scrollTo(tester, wrap, end: true);
-                final (endBytes, endWidth) = await _pixels(tester);
-                final reference = <Offset, Color>{};
-                for (final name in corners.keys) {
-                  final left = name.endsWith('left');
-                  final closedAtStart = left == leftClosedAtStart;
-                  final (bytes, width) = closedAtStart
-                      ? (startBytes, startWidth)
-                      : (endBytes, endWidth);
-                  for (final p in [...outside[name]!, ...inside[name]!]) {
-                    reference[p] = _at(bytes, width, p);
-                  }
-                }
-                // The card line's arc is in each reference: over the page, or
-                // over the card's own surface.
-                final backdrop = onCard
-                    ? _at(
-                        startBytes,
-                        startWidth,
-                        Offset(rect.left - 10, rect.center.dy),
-                      )
-                    : _red;
-                for (final name in corners.keys) {
-                  expect(
-                    outside[name]!.any(
-                      (p) => _distance(reference[p]!, backdrop) >= 40,
-                    ),
-                    isTrue,
-                    reason: '$name: the card line arc',
-                  );
-                }
-
-                void expectOpen(
-                  String state,
-                  ByteData bytes,
-                  int width, {
-                  required bool leftOpen,
-                  required bool rightOpen,
-                }) {
-                  for (final name in corners.keys) {
-                    final open = name.endsWith('left') ? leftOpen : rightOpen;
-                    if (!open) continue;
-                    for (final p in outside[name]!) {
-                      expect(
-                        _distance(_at(bytes, width, p), reference[p]!),
-                        lessThanOrEqualTo(2),
-                        reason:
-                            '$name: $p, outside the radius, is not faded '
-                            '($state)',
-                      );
-                    }
-                    // The fade is invisible over a card's own surface, so the
-                    // open side's inside is pinned where the page shows
-                    // through.
-                    if (onCard) continue;
-                    for (final p in inside[name]!) {
-                      expect(
-                        _distance(_at(bytes, width, p), _red),
-                        lessThan(_distance(reference[p]!, _red) - 10),
-                        reason:
-                            '$name: $p, inside the radius, fades to the '
-                            'page ($state)',
-                      );
-                    }
-                  }
-                }
-
-                expectOpen(
-                  'start',
-                  startBytes,
-                  startWidth,
-                  leftOpen: !leftClosedAtStart,
-                  rightOpen: leftClosedAtStart,
-                );
-                expectOpen(
-                  'end',
-                  endBytes,
-                  endWidth,
-                  leftOpen: leftClosedAtStart,
-                  rightOpen: !leftClosedAtStart,
-                );
-                final position = tester
-                    .state<ScrollableState>(
-                      find.descendant(
-                        of: wrap,
-                        matching: find.byType(Scrollable),
-                      ),
-                    )
-                    .position;
-                position.jumpTo(position.maxScrollExtent / 2);
-                await tester.pump();
-                final (midBytes, midWidth) = await _pixels(tester);
-                expectOpen(
-                  'middle',
-                  midBytes,
-                  midWidth,
-                  leftOpen: true,
-                  rightOpen: true,
-                );
-              } finally {
-                debugDisableShadows = shadows;
-              }
-            },
-          );
-        }
-      }
-    }
-
-    testWidgets('a wrap on a phone fades over 32 from the open edge', (
-      tester,
-    ) async {
-      final shadows = debugDisableShadows;
-      debugDisableShadows = false;
-      try {
-        await tester.pumpWidget(table(200, platform: TargetPlatform.android));
-        await tester.pump();
-        final (px, w) = await _pixels(tester);
-        final rect = tester.getRect(wrap);
-        final cellRect = tester.getRect(cell);
-        final y = (cellRect.top + 3).floor();
-        final surface = cloudyMocha.surface1;
-        final far = _distance(_red, surface);
-        // 27.5px in: inside the 32px window and past a 24px one.
-        final xIn = rect.right.floor() - 28;
-        expect(
-          _distance(_at(px, w, Offset(xIn.toDouble(), y.toDouble())), surface),
-          greaterThan(far ~/ 8),
-          reason: 'inside the 32px window',
-        );
-        // 34.5px in: past the window, the surface is whole.
-        final xOut = rect.right.floor() - 35;
-        expect(
-          _distance(_at(px, w, Offset(xOut.toDouble(), y.toDouble())), surface),
-          lessThanOrEqualTo(2),
-          reason: 'past the 32px window',
-        );
-      } finally {
-        debugDisableShadows = shadows;
-      }
-    });
-
-    testWidgets('a wrap with nothing to scroll paints no fade', (tester) async {
-      await tester.pumpWidget(table(760));
-      await tester.pump();
-      final (px, w) = await _pixels(tester);
-      final rect = tester.getRect(wrap);
-      final y = tester.getCenter(cell).dy;
-      for (final x in [rect.left + 2, rect.right - 2]) {
-        expect(
-          _distance(_at(px, w, Offset(x, y)), cloudyMocha.surface1),
-          lessThanOrEqualTo(2),
-          reason: 'x $x',
-        );
-      }
-    });
-    testWidgets('a scroller nested in a cell drives no fade', (tester) async {
-      final inner = ScrollController();
-      addTearDown(inner.dispose);
-      await tester.pumpWidget(
-        table(
-          760,
-          nameB: SizedBox(
-            width: 60,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              controller: inner,
-              child: const Text('billing-sync-with-a-long-name'),
-            ),
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey(direction),
+            child: table(200, direction: direction),
           ),
-        ),
-      );
-      inner.jumpTo(20);
-      await tester.pumpAndSettle();
-      // The guard's preconditions: the cell moved, the wrap has no scroll.
-      expect(inner.offset, 20);
-      expect(_outerMax(tester, wrap), 0);
-      final (px, w) = await _pixels(tester);
-      final rect = tester.getRect(wrap);
-      final y = tester.getCenter(cell).dy;
-      // The wrap fits, so its windows stay shut whatever the cell does.
-      for (final x in [rect.left + 2, rect.right - 2]) {
-        expect(
-          _distance(_at(px, w, Offset(x, y)), cloudyMocha.surface1),
-          lessThanOrEqualTo(2),
-          reason: 'x $x',
         );
+        await tester.pump();
+        final rect = tester.getRect(wrap);
+        final ltr = direction == TextDirection.ltr;
+        final far = ltr ? rect.right - 2 : rect.left + 1;
+        final near = ltr ? rect.left + 1 : rect.right - 2;
+        Future<({bool far, bool near})> round() async {
+          final (px, w) = await _pixels(tester);
+          bool page(double x, double y) =>
+              _distance(_at(px, w, Offset(x, y)), _red) < 2;
+          // Over the words of the row.
+          final row = tester.getRect(cell).top + 4;
+          expect(
+            _distance(_at(px, w, Offset(far, row)), cloudyMocha.surface1),
+            lessThanOrEqualTo(2),
+            reason: '$direction: the ground reaches the edge whole',
+          );
+          return (far: page(far, rect.top + 1), near: page(near, rect.top + 1));
+        }
+
+        expect(await round(), (far: false, near: true), reason: '$direction');
+        await _scrollTo(tester, wrap, end: true);
+        // The first column takes more than half here and goes too.
+        expect(await round(), (far: true, near: false), reason: '$direction');
       }
     });
   });
@@ -827,107 +502,14 @@ void main() {
   String side(TextDirection d, {required bool more}) =>
       (d == TextDirection.ltr) == more ? 'right' : 'left';
 
-  group('code block', () {
-    // `pre` is the scroller and its own box: the mask takes its border and
-    // well, never the head above it or the copy button over it.
-    final pre = find.byKey(const ValueKey('cloudyCodePre'));
-
-    Widget block(
-      String code, {
-      TextDirection? direction,
-      TargetPlatform platform = TargetPlatform.android,
-    }) => page(
-      platform: platform,
-      direction: direction ?? TextDirection.ltr,
-      SizedBox(
-        width: 300,
-        child: CloudyCodeBlock(
-          code: code,
-          fileName: 'deploy.sh',
-          onCopy: () {},
-        ),
-      ),
+  group("an app's own strip", () {
+    final strip = find.descendant(
+      of: find.byType(CloudyScrollFade),
+      matching: find.byType(SingleChildScrollView),
     );
 
-    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      final fade = platform == TargetPlatform.android
-          ? CloudySpace.s8
-          : CloudySpace.s6;
-      for (final d in directions) {
-        final rtl = d == TextDirection.rtl;
-        testWidgets('${platform.name} ${d.name}: a line wider than the box '
-            'fades its ${side(d, more: true)} edge and not its '
-            '${side(d, more: false)}; at the end, the other way round', (
-          tester,
-        ) async {
-          await tester.pumpWidget(
-            block(
-              'kubectl rollout restart ${'x' * 200}',
-              direction: d,
-              platform: platform,
-            ),
-          );
-          await tester.pump();
-          _expectWindows(
-            await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
-            fade: fade,
-            start: rtl,
-            end: !rtl,
-            when: 'rest',
-          );
-          await _scrollTo(tester, pre, end: true);
-          _expectWindows(
-            await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
-            fade: fade,
-            start: !rtl,
-            end: rtl,
-            when: 'end',
-          );
-        });
-      }
-    }
-
-    testWidgets('the code scrolls through the padding to the border, so the '
-        'text itself fades; the copy button stays unmasked', (tester) async {
-      await tester.pumpWidget(block('kubectl rollout restart ${'x' * 200}'));
-      await tester.pump();
-      // `pre` is its own scroller: its padding scrolls with the text, and
-      // only the 1px border sits outside the scrolling area.
-      final scroller = find
-          .descendant(of: pre, matching: find.byType(Scrollable))
-          .first;
-      expect(tester.getRect(scroller), tester.getRect(pre).deflate(1));
-      expect(
-        find.ancestor(
-          of: find.byKey(const ValueKey('cloudyCodeCopy')),
-          matching: find.byType(ShaderMask),
-        ),
-        findsNothing,
-      );
-    });
-
-    testWidgets('code that fits fades neither edge', (tester) async {
-      await tester.pumpWidget(block('ls'));
-      await tester.pump();
-      expect(_outerMax(tester, pre), 0);
-      const fade = CloudySpace.s8;
-      _expectWindows(
-        await _maskAlpha(tester, pre, Axis.horizontal, _edgeSamples(fade)),
-        fade: fade,
-        start: false,
-        end: false,
-        when: 'fits',
-      );
-    });
-  });
-
-  group('pagination strip', () {
-    // `.pagination-pages` is the strip alone: prev, the pages, next; the
-    // count beside it stays out of the mask.
-    final strip = find.byKey(const ValueKey('cloudyPaginationStrip'));
-
-    Widget pager(
-      int total,
+    Widget holding(
+      double length,
       double width, {
       TextDirection? direction,
       TargetPlatform platform = TargetPlatform.android,
@@ -936,20 +518,18 @@ void main() {
       direction: direction ?? TextDirection.ltr,
       SizedBox(
         width: width,
-        child: CloudyPagination(
-          page: 1,
-          pageSize: 10,
-          total: total,
-          noun: 'services',
-          onPageChanged: (_) {},
+        child: CloudyScrollFade(
+          axis: Axis.horizontal,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: length, height: 48),
+          ),
         ),
       ),
     );
 
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      final fade = platform == TargetPlatform.android
-          ? CloudySpace.s8
-          : CloudySpace.s6;
+      const fade = CloudySpace.s8;
       for (final d in directions) {
         final rtl = d == TextDirection.rtl;
         testWidgets('${platform.name} ${d.name}: a strip wider than its slot '
@@ -958,7 +538,7 @@ void main() {
           tester,
         ) async {
           await tester.pumpWidget(
-            pager(400, 360, direction: d, platform: platform),
+            holding(900, 360, direction: d, platform: platform),
           );
           await tester.pump();
           _expectWindows(
@@ -991,82 +571,12 @@ void main() {
     }
 
     testWidgets('a strip that fits fades neither edge', (tester) async {
-      await tester.pumpWidget(pager(30, 760));
+      await tester.pumpWidget(holding(300, 760));
       await tester.pump();
       expect(_outerMax(tester, strip), 0);
       const fade = CloudySpace.s8;
       _expectWindows(
         await _maskAlpha(tester, strip, Axis.horizontal, _edgeSamples(fade)),
-        fade: fade,
-        start: false,
-        end: false,
-        when: 'fits',
-      );
-    });
-  });
-
-  group('nav rail', () {
-    // `.sidebar-nav` is the scrolling list inside the rail's own padding: the
-    // rail's surface and border stay out of the mask.
-    final nav = find.descendant(
-      of: find.byKey(const ValueKey('cloudyNavRail')),
-      matching: find.byType(SingleChildScrollView),
-    );
-
-    Widget rail(int rows, {TargetPlatform platform = TargetPlatform.android}) =>
-        page(
-          platform: platform,
-          SizedBox(
-            height: 320,
-            child: CloudyNavRail(
-              groups: [
-                CloudyNavGroup(
-                  label: 'platform',
-                  items: [
-                    for (var i = 0; i < rows; i++) CloudyNavItem('Row $i'),
-                  ],
-                ),
-              ],
-              selectedIndex: 0,
-              onSelected: (_) {},
-            ),
-          ),
-        );
-
-    for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      final fade = platform == TargetPlatform.android
-          ? CloudySpace.s8
-          : CloudySpace.s6;
-      testWidgets('${platform.name}: a list taller than the rail fades its '
-          'bottom edge and not its top; at the end, the top and not the '
-          'bottom', (tester) async {
-        await tester.pumpWidget(rail(40, platform: platform));
-        await tester.pump();
-        _expectWindows(
-          await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
-          fade: fade,
-          start: false,
-          end: true,
-          when: 'rest',
-        );
-        await _scrollTo(tester, nav, end: true);
-        _expectWindows(
-          await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
-          fade: fade,
-          start: true,
-          end: false,
-          when: 'end',
-        );
-      });
-    }
-
-    testWidgets('a list that fits fades neither edge', (tester) async {
-      await tester.pumpWidget(rail(3));
-      await tester.pump();
-      expect(_outerMax(tester, nav), 0);
-      const fade = CloudySpace.s8;
-      _expectWindows(
-        await _maskAlpha(tester, nav, Axis.vertical, _edgeSamples(fade)),
         fade: fade,
         start: false,
         end: false,

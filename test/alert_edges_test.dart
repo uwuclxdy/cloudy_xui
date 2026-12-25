@@ -37,6 +37,9 @@ const List<CloudyAlertAction<String>> _actions = [
   ),
 ];
 
+/// The drawn alert's card.
+final Finder _dialog = find.byKey(const ValueKey('cloudyModalPanel'));
+
 final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 
 /// An app whose one button opens the alert; what it resolved to lands in
@@ -106,10 +109,10 @@ void main() {
     await tester.pumpWidget(_app(results));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    Navigator.pop(tester.element(find.byType(CloudyModal)));
+    Navigator.pop(tester.element(_dialog));
     await tester.pumpAndSettle();
     expect(results, [null]);
-    expect(find.byType(CloudyModal), findsNothing);
+    expect(_dialog, findsNothing);
   });
 
   testWidgets('Tab reaches the buttons, Escape from one cancels and focus '
@@ -125,18 +128,11 @@ void main() {
     expect(opener.hasFocus, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    final cancel = find.descendant(
-      of: find.byType(CloudyModal),
-      matching: find.byWidgetPredicate(
-        (w) => w is CloudyButton && w.label == 'Cancel',
-      ),
-    );
     expect(
       Focus.of(tester.element(find.text('Cancel'))).hasPrimaryFocus,
       isTrue,
-      reason: 'the first Tab lands on the first action',
+      reason: 'the first Tab lands on the first action of the row',
     );
-    expect(cancel, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(results, ['cancel']);
@@ -155,12 +151,12 @@ void main() {
     await tester.pumpWidget(_app(results));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.byType(CloudyModal), findsNothing);
+    expect(_dialog, findsNothing);
     expect(_presents(native), isEmpty);
     gate.complete();
     await tester.pumpAndSettle();
     expect(_presents(native), hasLength(1));
-    expect(find.byType(CloudyModal), findsNothing);
+    expect(_dialog, findsNothing);
     native.alertReply!.complete(1);
     await tester.pumpAndSettle();
     expect(results, ['delete']);
@@ -302,7 +298,7 @@ void main() {
     final cancel = find.byWidgetPredicate(
       (w) => w is CloudyButton && w.label == 'Cancel',
     );
-    final panel = find.byType(CloudyModal);
+    final panel = _dialog;
     expect(
       tester.getRect(cancel).top,
       greaterThan(tester.getRect(panel).bottom),
@@ -503,7 +499,7 @@ void main() {
     await tester.pumpAndSettle();
     FlutterError.onError = previous;
     expect(thrown, isNull);
-    expect(find.byType(CloudyModal), findsOneWidget);
+    expect(_dialog, findsOneWidget);
     expect(reported.single.exception, isA<RangeError>());
     expect(reported.single.library, 'cloudy_xui');
   }, variant: _iOS);

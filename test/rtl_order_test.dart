@@ -166,15 +166,14 @@ void main() {
       final head = tester.getRect(
         find.byKey(const ValueKey(('cloudyTableHead', 1))),
       );
-      // `.table-wrap td { padding: 10px 16px }`: the text ends one inset in
-      // from the cell's right edge.
+      // The text ends one inset in from the cell's right edge.
       expect(
         cell.right - tester.getRect(find.text('12ms')).right,
-        closeTo(16, 0.5),
+        closeTo(12, 0.5),
       );
       expect(
         head.right - tester.getRect(find.text('P50')).right,
-        closeTo(16, 0.5),
+        closeTo(12, 0.5),
       );
     });
   }

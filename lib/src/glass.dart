@@ -738,14 +738,6 @@ enum CloudyGlassMaterial {
     bar => p.bg,
     panel => p.surface1,
   };
-
-  /// The tonal surface's shadow: a panel floats (`.popover` and `.modal`
-  /// carry `--elev-float`, kept under reduced transparency), a bar has none.
-  /// Native glass draws its own.
-  List<BoxShadow>? tonalShadow(CloudyPalette p) => switch (this) {
-    bar => null,
-    panel => p.elevFloat,
-  };
 }
 
 enum _ShapeKind { capsule, radius, concentric, corners }
@@ -957,7 +949,8 @@ final class CloudyGlassShape {
 
 /// The palette a glass surface's subtree reads (the web glass block): the
 /// text2 and dim text steps, danger, disabled, the first two chart series, the
-/// accent text and the accent re-floored, the quiet fill and the accent line
+/// accent text and the accent re-floored, a focus ring that is the accent with
+/// it, the quiet fill and the accent line
 /// mixed opaque from the re-floored accent onto the surface's own [ground],
 /// the glass icon dim, and [ground] as the tint ground and the glass ground.
 CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) {
@@ -972,6 +965,8 @@ CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) {
     dangerText: p.glassDangerText,
     chartSeries: [...p.glassSeries, ...p.chartSeries.skip(2)],
     accentText: p.glassAccentText,
+    // Another hue's accent can fall under 3:1 here; the light ring never does.
+    focusRing: p.focusRing == p.accent ? p.glassAccent : p.focusRing,
     accentQuiet: CloudyMix.glassQuiet(glass, ground),
     accentLine: CloudyMix.glassLine(glass, ground),
     iconDim: CloudyIconDim.glass,
@@ -1709,7 +1704,6 @@ class _CloudyGlassPaneState extends State<CloudyGlassPane> {
                   color: widget.tonal,
                   borderRadius: widget.tonalRadius,
                   border: widget.tonalBorder,
-                  boxShadow: widget.material.tonalShadow(p),
                 ),
           child: Theme(
             data: glass

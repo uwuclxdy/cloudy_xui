@@ -6,8 +6,7 @@
 // through an `OverlayPortal`, no route, so without a hook the navigator pops
 // the page and the panel dies with it. Covers the back button
 // (`handlePopRoute`) and a committed back gesture; a cancelled gesture leaves
-// the panel open. Families: `CloudyMenu`, `CloudySelect`'s panel and
-// `CloudyCommandPalette`.
+// the panel open. Families: `CloudyMenu` and `CloudySelect`'s panel.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +16,6 @@ final Finder _home = find.byKey(const ValueKey('home'));
 final Finder _second = find.byKey(const ValueKey('second'));
 final Finder _menuPanel = find.byKey(const ValueKey('cloudyMenuPanel'));
 final Finder _selectPanel = find.byKey(const ValueKey('cloudySelectMenu'));
-final Finder _palettePanel = find.byKey(const ValueKey('cloudyPalettePanel'));
 
 /// The OS back gesture through Flutter's own channel, from the left edge.
 Future<void> _gesture(
@@ -110,44 +108,6 @@ class _MenuState extends State<_Menu> {
   );
 }
 
-/// A palette the app holds, opened by a button.
-class _Palette extends StatefulWidget {
-  const new(this.log);
-  final List<bool> log;
-  @override
-  State<_Palette> createState() => _PaletteState();
-}
-
-class _PaletteState extends State<_Palette> {
-  bool _open = false;
-  String _query = '';
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      CloudyButton(
-        label: 'Open palette',
-        onPressed: () => setState(() => _open = true),
-      ),
-      CloudyCommandPalette(
-        open: _open,
-        onOpenChanged: (value) {
-          widget.log.add(value);
-          setState(() => _open = value);
-        },
-        query: _query,
-        onQueryChanged: (value) => setState(() => _query = value),
-        groups: [
-          CloudyPaletteGroup('Go to', [
-            CloudyPaletteItem(label: 'Deploys', onPressed: () {}),
-          ]),
-        ],
-        placeholder: 'Search',
-      ),
-    ],
-  );
-}
-
 Widget _select() => StatefulBuilder(
   builder: (context, setState) => CloudySelect<String>(
     value: 'eu',
@@ -196,22 +156,6 @@ void main() {
         await back(tester);
         expect(_second, findsOneWidget, reason: 'the page stays');
         expect(_selectPanel, findsNothing, reason: 'the panel closed');
-
-        await back(tester);
-        expect(_second, findsNothing);
-      });
-
-      testWidgets('closes an open palette, the page stays', (tester) async {
-        final log = <bool>[];
-        await _openSecond(tester, _Palette(log));
-        await tester.tap(find.text('Open palette'));
-        await tester.pumpAndSettle();
-        expect(_palettePanel, findsOneWidget);
-
-        await back(tester);
-        expect(_second, findsOneWidget, reason: 'the page stays');
-        expect(_palettePanel, findsNothing, reason: 'the palette closed');
-        expect(log, [false]);
 
         await back(tester);
         expect(_second, findsNothing);

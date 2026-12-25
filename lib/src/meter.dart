@@ -1,50 +1,53 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMeter: the meter family (components.css "---- Meter ----"): a level
-// against a capacity. A head of label and reading on one baseline, a sunken
-// pill track whose fill rides scaleX from the left, an optional limit tick
-// standing ABOVE the track, and an optional hint naming what the limit means.
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
+// CloudyMeter: how full something is. One line with a mark on it where a limit
+// lies, in four shapes: under its label, on one line with it, small in a row
+// beside others, and alone.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
-import 'package:cloudy_xui/src/spring.dart';
+import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:cloudy_xui/src/words.dart';
+import 'package:flutter/widgets.dart';
 
-/// The web classes one widget maps onto (`status.md` §The state table).
+/// What a [CloudyMeter] says about its level.
 enum CloudyMeterVariant {
-  /// `.meter`: the reading in `--text`, the fill `--accent`.
+  /// In the accent: the one level that counts here.
   normal,
 
-  /// `.meter.warn`: the fill and the reading take `--warning`.
+  /// Quiet: one of several beside the one that counts, or any level in a row.
+  quiet,
+
+  /// Past its limit, or close to full.
   warn,
 
-  /// `.meter.over`: the meter's error; fill and reading take `--danger`.
+  /// Full, or over what there is.
   over,
 
-  /// `.meter.unknown`: a configured meter with no reading; the reading says
-  /// so in `--text-4` and the track stays empty.
+  /// There is no reading: dots in place of the line, so that it never looks
+  /// like nothing used.
   unknown,
 
-  /// Loading: a skeleton in the reading's slot, the track left empty.
+  /// The reading is on its way: a still placeholder as wide as
+  /// [CloudyMeter.valueText], and an empty line.
   loading,
 }
 
-/// The resolved costume for one state: the fill, the reading and the label.
+/// The colours of one state: the filled part, the reading and the label.
 typedef CloudyMeterColors = ({Color fill, Color value, Color label});
 
 /// The quietest whole-percent share whose painted (8-bit) [composite] over
 /// [track] still clears the 3:1 graphics floor against the track.
 ///
-/// The web picks its disabled meter fills (`.meter[aria-disabled="true"]`, a
-/// `color-mix()` into the track) and the ring's reduced-motion trough
-/// (`--ring-hold-dim`, the painted arc at that opacity) by this rule and
-/// writes the result down per theme. Deriving it holds the rule on the
-/// package's own painted colours and under the dynamic accent; each caller
-/// passes the composite its web rule paints, and the shipped palettes land
-/// on every web share.
+/// Deriving it holds the rule on the package's own painted colours and under
+/// the dynamic accent.
 double cloudyQuietShare(Color track, Color Function(double share) composite) {
   final lt = track.computeLuminance();
   for (var percent = 1; percent < 100; percent++) {
@@ -58,338 +61,472 @@ double cloudyQuietShare(Color track, Color Function(double share) composite) {
 }
 
 /// Resolves a meter's (fill, value, label) for a state. Warn and over colour
-/// the fill and the reading; unknown drops the reading to text4. Disabled
-/// takes both lines to textDisabled and drops the fill to the quiet form of
-/// its state colour, mixed into the well at [cloudyQuietShare].
+/// the line and the reading; one whose feature is off loses its colour whole.
 CloudyMeterColors cloudyMeterColors(
   CloudyPalette p, {
   required CloudyMeterVariant variant,
   required bool enabled,
 }) {
-  final state = switch (variant) {
-    CloudyMeterVariant.warn => p.warning,
-    CloudyMeterVariant.over => p.danger,
-    _ => p.accent,
-  };
   if (!enabled) {
-    Color mix(double share) => CloudyMix.tint(state, share, p.well, p);
-    return (
-      fill: mix(cloudyQuietShare(p.well, mix)),
-      value: p.textDisabled,
-      label: p.textDisabled,
-    );
+    return (fill: p.textDisabled, value: p.textDisabled, label: p.textDisabled);
   }
-  final value = switch (variant) {
-    CloudyMeterVariant.warn => p.warning,
-    CloudyMeterVariant.over => p.danger,
-    CloudyMeterVariant.unknown => p.text4,
-    _ => p.text,
+  return switch (variant) {
+    CloudyMeterVariant.normal || CloudyMeterVariant.loading => (
+      fill: p.accent,
+      value: p.text,
+      label: p.text3,
+    ),
+    CloudyMeterVariant.quiet => (fill: p.text4, value: p.text, label: p.text3),
+    CloudyMeterVariant.warn => (
+      fill: p.warning,
+      value: p.warning,
+      label: p.text3,
+    ),
+    CloudyMeterVariant.over => (
+      fill: p.danger,
+      value: p.danger,
+      label: p.text3,
+    ),
+    CloudyMeterVariant.unknown => (
+      fill: p.text4,
+      value: p.text4,
+      label: p.text3,
+    ),
   };
-  return (fill: state, value: value, label: p.text2);
 }
 
-/// One widget for the meter family. Reach for `CloudyProgress` when the number
-/// climbs to 100 and the job is then done; reach for a meter when the number
-/// can sit anywhere and 100 is a problem.
+enum _MeterShape { stacked, line, small, bar }
+
+/// How full something is: storage, a plan's hours, a budget. Take
+/// `CloudyProgress` for a job that is done at 100; take a meter where 100 is a
+/// problem.
 ///
 /// ```dart
 /// CloudyMeter(
 ///   label: 'Object storage',
+///   note: 'Resets in 3 days',
 ///   value: 0.62,
-///   valueText: '9.2 / 15 GB',
-///   semanticValue: '9.2 GB of 15 GB used',
+///   valueText: '9.2 of 15 GB',
 ///   limit: 0.8,
-///   hint: 'Soft limit at 12 GB. Above it, uploads queue instead of failing.',
+///   hint: 'Above 12 GB uploads wait.',
 /// )
 /// ```
+///
+/// [CloudyMeter.line] puts label, line and reading side by side,
+/// [CloudyMeter.small] is for the end of a row, and [CloudyMeter.bar] is the
+/// line alone. Each takes the width it is given; a new level glides, a new
+/// state fades, and neither builds or lays out anything.
 class CloudyMeter extends StatelessWidget {
-  /// Constructs a [CloudyMeter].
-  // ignore: unnecessary_type_name_in_constructor
+  /// A line under its label and its reading.
   const CloudyMeter({
     required this.label,
     required this.value,
-    required this.valueText,
+    required String this.valueText,
+    super.key,
+    this.variant = CloudyMeterVariant.normal,
+    this.note,
+    this.limit,
+    this.hint,
+    this.semanticValue,
+    this.enabled = true,
+    this.stale = false,
+  }) : _shape = _MeterShape.stacked,
+       labelWidth = 0;
+
+  /// Label, line and reading side by side: several under each other line up,
+  /// as long as their labels fit [labelWidth].
+  const CloudyMeter.line({
+    required this.label,
+    required this.value,
+    required String this.valueText,
     super.key,
     this.variant = CloudyMeterVariant.normal,
     this.limit,
     this.hint,
     this.semanticValue,
     this.enabled = true,
-  });
+    this.stale = false,
+    this.labelWidth = 26,
+  }) : _shape = _MeterShape.line,
+       note = null;
 
-  /// What is being measured, sentence case.
+  /// A short label and a thin line, for the end of a row: its reading is only
+  /// spoken. Give it a width.
+  const CloudyMeter.small({
+    required this.label,
+    required this.value,
+    super.key,
+    this.variant = CloudyMeterVariant.quiet,
+    this.limit,
+    this.semanticValue,
+    this.enabled = true,
+    this.stale = false,
+    this.labelWidth = 22,
+  }) : _shape = _MeterShape.small,
+       valueText = null,
+       note = null,
+       hint = null;
+
+  /// The thin line alone; [label] is only spoken.
+  const CloudyMeter.bar({
+    required this.label,
+    required this.value,
+    super.key,
+    this.variant = CloudyMeterVariant.quiet,
+    this.limit,
+    this.semanticValue,
+    this.enabled = true,
+    this.stale = false,
+  }) : _shape = _MeterShape.bar,
+       valueText = null,
+       note = null,
+       hint = null,
+       labelWidth = 0;
+
+  /// What is being measured.
   final String label;
 
-  /// The level, 0..1 (`--meter-v`).
+  /// The level, 0 to 1.
   final double value;
 
-  /// The visible reading, mono and tabular (`9.2 / 15 GB`, or `–` when
-  /// unknown). Under [CloudyMeterVariant.loading] it only sizes the skeleton.
-  final String valueText;
+  /// The reading as it is shown (`9.2 of 15 GB`, or `–` when unknown). Under
+  /// [CloudyMeterVariant.loading] it only holds the room the reading will
+  /// take.
+  final String? valueText;
 
   /// Which state the meter is in.
   final CloudyMeterVariant variant;
 
-  /// The limit tick's position, 0..1 (`--meter-limit`); null draws no tick.
+  /// A quiet word beside the label: when it starts again, since when it runs.
+  final String? note;
+
+  /// Where a limit lies, 0 to 1; null draws no mark.
   final double? limit;
 
-  /// What the limit means; the tick has no voice of its own.
+  /// A sentence under the line: what the limit means, when it starts again.
   final String? hint;
 
-  /// The announced reading (`aria-valuetext`); defaults to [valueText].
+  /// What a screen reader says for the reading; defaults to [valueText], then
+  /// to the level in percent.
   final String? semanticValue;
 
-  /// False is `[aria-disabled="true"]`: a meter whose feature is off.
+  /// False for a meter whose feature is off.
   final bool enabled;
+
+  /// Whether the reading is from before, and nobody knows whether it still
+  /// holds: the line turns to stripes and [CloudyMeterVariant.normal] loses its
+  /// accent.
+  final bool stale;
+
+  /// The least width of the label, at the plain text size: longer than the
+  /// longest label of the meters that stand under each other.
+  final double labelWidth;
+
+  final _MeterShape _shape;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final colors = cloudyMeterColors(p, variant: variant, enabled: enabled);
-    final reduce = cloudyReduceMotion(context);
-    final empty =
-        variant == CloudyMeterVariant.loading ||
-        variant == CloudyMeterVariant.unknown;
-    final level = empty ? 0.0 : value.clamp(0.0, 1.0);
+    // What is only from before never calls for the eye by its colour, unless it
+    // is a warning.
+    final said = stale && variant == CloudyMeterVariant.normal
+        ? CloudyMeterVariant.quiet
+        : variant;
+    final colors = cloudyMeterColors(p, variant: said, enabled: enabled);
     final loading = variant == CloudyMeterVariant.loading;
-    // One node for the meter, its reading announced as the value; the hint
-    // follows as its own node, since the tick has no voice and the hint is
-    // what names the limit.
-    final meter = Semantics(
+    final empty = loading || variant == CloudyMeterVariant.unknown;
+    final level = empty ? 0.0 : value.clamp(0.0, 1.0);
+    final line = _MeterLine(
+      level: level,
+      limit: limit?.clamp(0.0, 1.0),
+      state: (said, enabled),
+      reading: switch (variant) {
+        CloudyMeterVariant.unknown => CloudyReading.none,
+        _ when stale => CloudyReading.stale,
+        _ => CloudyReading.fresh,
+      },
+      fill: colors.fill,
+      palette: p,
+      height: switch (_shape) {
+        _MeterShape.stacked || _MeterShape.line => CloudyControls.level,
+        _MeterShape.small || _MeterShape.bar => CloudyControls.levelInRow,
+      },
+    );
+    // The hint is a node of its own: the mark has no voice, and the hint is
+    // what names it.
+    final Widget meter = Semantics(
       container: true,
       label: label,
-      value: loading ? null : (semanticValue ?? valueText),
+      value: loading
+          ? null
+          : semanticValue ?? valueText ?? '${(level * 100).round()}%',
       enabled: enabled ? null : false,
       child: ExcludeSemantics(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: CloudySpace.s2,
-          children: [
-            _MeterHead(
-              label: label,
-              valueText: valueText,
-              loading: loading,
-              labelColor: colors.label,
-              valueColor: colors.value,
-            ),
-            _MeterBody(
-              level: level,
-              limit: limit?.clamp(0.0, 1.0),
-              fill: colors.fill,
-              reduce: reduce,
-            ),
-          ],
-        ),
+        child: switch (_shape) {
+          _MeterShape.stacked => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: CloudySpace.nested,
+            children: [_head(p, colors, said), line],
+          ),
+          _MeterShape.line => _line(context, colors, said, line),
+          _MeterShape.small => _small(context, p, line),
+          _MeterShape.bar => line,
+        },
       ),
     );
     if (hint == null) return meter;
+    final under = Text(
+      hint!,
+      key: const ValueKey('cloudyMeterHint'),
+      style: CloudyType.note.copyWith(color: p.text4),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: CloudySpace.s2,
+      spacing: _shape == _MeterShape.stacked ? CloudySpace.nested : 0,
       children: [
         meter,
-        Text(
-          hint!,
-          key: const ValueKey('cloudyMeterHint'),
-          style: CloudyType.xs.copyWith(
-            fontWeight: CloudyType.w400,
-            color: p.text4,
-          ),
-        ),
+        if (_shape == _MeterShape.line)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: _labelRoom(context, CloudyType.note) + CloudySpace.between,
+            ),
+            child: under,
+          )
+        else
+          under,
       ],
     );
   }
-}
 
-/// `.meter-head`: label and reading on one baseline, `--space-3` apart; the
-/// label truncates, the reading never wraps.
-class _MeterHead extends StatelessWidget {
-  /// Constructs the head with its strings and resolved colours.
-  // ignore: unnecessary_type_name_in_constructor
-  const _MeterHead({
-    required this.label,
-    required this.valueText,
-    required this.loading,
-    required this.labelColor,
-    required this.valueColor,
-  });
+  double _labelRoom(BuildContext context, TextStyle style) =>
+      _grown(context, style, labelWidth);
 
-  final String label;
-  final String valueText;
-  final bool loading;
-  final Color labelColor;
-  final Color valueColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final valueStyle = CloudyType.data.copyWith(
-      fontWeight: CloudyType.w500,
-      height: 1.3,
-      color: valueColor,
+  // A label longer than the room the others share takes its own, up to [most].
+  BoxConstraints _labelBox(BuildContext context, TextStyle style, double most) {
+    final room = _labelRoom(context, style);
+    return BoxConstraints(
+      minWidth: room,
+      maxWidth: math.max(room, _grown(context, style, most)),
     );
-    final reading = Text(
-      valueText,
-      key: const ValueKey('cloudyMeterValue'),
-      maxLines: 1,
-      softWrap: false,
-      style: valueStyle,
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      spacing: CloudySpace.s3,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            key: const ValueKey('cloudyMeterLabel'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: CloudyType.fieldLabel.copyWith(
-              height: 1.3,
-              color: labelColor,
+  }
+
+  static double _grown(BuildContext context, TextStyle style, double width) =>
+      MediaQuery.textScalerOf(context).scale(style.fontSize!) /
+      style.fontSize! *
+      width;
+
+  Widget _head(
+    CloudyPalette p,
+    CloudyMeterColors colors,
+    CloudyMeterVariant said,
+  ) => Row(
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
+    spacing: CloudySpace.inset,
+    children: [
+      Expanded(
+        child: Text.rich(
+          TextSpan(
+            text: label,
+            children: [
+              if (note != null)
+                TextSpan(
+                  text: '  $note',
+                  style: CloudyType.note.copyWith(
+                    color: enabled ? p.text4 : colors.label,
+                  ),
+                ),
+            ],
+          ),
+          key: const ValueKey('cloudyMeterLabel'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: CloudyType.group.copyWith(
+            color: enabled ? p.text : colors.label,
+          ),
+        ),
+      ),
+      _Reading(text: valueText!, color: colors.value, state: (said, enabled)),
+    ],
+  );
+
+  Widget _line(
+    BuildContext context,
+    CloudyMeterColors colors,
+    CloudyMeterVariant said,
+    Widget line,
+  ) => Row(
+    children: [
+      ConstrainedBox(
+        constraints: _labelBox(context, CloudyType.note, 96),
+        child: Text(
+          label,
+          key: const ValueKey('cloudyMeterLabel'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: CloudyType.note.copyWith(color: colors.label),
+        ),
+      ),
+      const SizedBox(width: CloudySpace.between),
+      Expanded(child: line),
+      // As wide as "100%", so lines under each other end together.
+      ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: _grown(context, CloudyType.group, 48),
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: CloudySpace.between,
+            ),
+            child: _Reading(
+              text: valueText!,
+              color: colors.value,
+              state: (said, enabled),
             ),
           ),
         ),
-        if (loading)
-          // The skeleton takes the reading's own box: the shape of the
-          // content that is arriving.
-          Stack(
-            children: [
-              Visibility.maintain(visible: false, child: reading),
-              // The reading's text carries the row's baseline; the
-              // childless skeleton has none to give.
-              const Positioned.fill(
-                key: ValueKey('cloudyMeterSkeleton'),
-                child: IgnoreBaseline(
-                  child: CloudySkeleton(
-                    width: double.infinity,
-                    height: double.infinity,
-                  ),
-                ),
+      ),
+    ],
+  );
+
+  Widget _small(BuildContext context, CloudyPalette p, Widget line) => Row(
+    children: [
+      ConstrainedBox(
+        constraints: _labelBox(context, CloudyType.codeLines, 48),
+        child: Text(
+          label,
+          key: const ValueKey('cloudyMeterLabel'),
+          textAlign: TextAlign.end,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: CloudyType.codeLines.copyWith(
+            color: enabled ? p.text4 : p.textDisabled,
+          ),
+        ),
+      ),
+      const SizedBox(width: CloudySpace.nested),
+      Expanded(child: line),
+    ],
+  );
+}
+
+/// The reading, or a placeholder in exactly its room.
+class _Reading extends StatelessWidget {
+  const _Reading({
+    required this.text,
+    required this.color,
+    required this.state,
+  });
+
+  final String text;
+  final Color color;
+  final (CloudyMeterVariant, bool) state;
+
+  @override
+  Widget build(BuildContext context) {
+    const key = ValueKey('cloudyMeterValue');
+    final style = CloudyType.group.copyWith(
+      color: color,
+      fontFeatures: CloudyType.tnum,
+    );
+    final loading = state.$1 == CloudyMeterVariant.loading;
+    return CloudySwap(
+      state: loading,
+      child: loading
+          ? CloudySkeleton.over(
+              key: const ValueKey('cloudyMeterSkeleton'),
+              child: Text(
+                text,
+                key: key,
+                maxLines: 1,
+                softWrap: false,
+                style: style,
               ),
-            ],
-          )
-        else
-          reading,
-      ],
+            )
+          : CloudyClock(
+              builder: (context, vsync) => CloudyWords(
+                text,
+                vsync: vsync,
+                textKey: key,
+                maxLines: 1,
+                softWrap: false,
+                style: style,
+                keeps: AlignmentDirectional.centerEnd,
+              ),
+            ),
     );
   }
 }
 
-/// `.meter-body`: the track and its fill, plus the limit tick in a reserved
-/// `--space-2` strip above the track (6px tall with 2px of air under it).
-class _MeterBody extends StatelessWidget {
-  /// Constructs the body at a [level], with an optional [limit] tick.
-  // ignore: unnecessary_type_name_in_constructor
-  const _MeterBody({
+class _MeterLine extends StatefulWidget {
+  const _MeterLine({
     required this.level,
     required this.limit,
+    required this.state,
+    required this.reading,
     required this.fill,
-    required this.reduce,
+    required this.palette,
+    required this.height,
   });
 
   final double level;
   final double? limit;
+  final Object state;
+  final CloudyReading reading;
   final Color fill;
-  final bool reduce;
-
-  static const double _markWidth = 2;
-  static const double _markHeight = 6;
+  final CloudyPalette palette;
+  final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    // The track clips at its own pill radius, so the fill declares no radius
-    // and the scale cannot distort a cap. scaleX, not width: a value change
-    // is never a layout change; on Android the travel rides the default
-    // spring. Reduced motion keeps the colour's fade and drops the travel to
-    // the value.
-    final travel = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.far,
-      CloudyMotion.standard,
-    );
-    final track = ClipRRect(
-      key: const ValueKey('cloudyMeterTrack'),
-      borderRadius: CloudyRadii.pillAll,
-      child: SizedBox(
-        height: CloudySpace.s2,
-        child: ColoredBox(
-          color: p.well,
-          child: TweenAnimationBuilderPreserved<Color?>(
-            tween: ColorTween(end: fill),
-            duration: CloudyMotion.tint,
-            curve: CloudyMotion.standard,
-            builder: (context, color, _) =>
-                TweenAnimationBuilderPreserved<double>(
-                  tween: Tween<double>(end: level),
-                  duration: reduce ? Duration.zero : travel.duration,
-                  curve: travel.move,
-                  builder: (context, v, _) => Transform.scale(
-                    key: const ValueKey('cloudyMeterFill'),
-                    scaleX: v,
-                    scaleY: 1,
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox.expand(child: ColoredBox(color: color!)),
-                  ),
-                ),
-          ),
-        ),
-      ),
-    );
-    final at = limit;
-    if (at == null) return track;
-    return Stack(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: CloudySpace.s2),
-          child: track,
-        ),
-        // Above the track, never across it: no neutral reads on the track and
-        // on every fill, so the tick stands in the reserved strip.
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: _markHeight,
-          child: CustomSingleChildLayout(
-            delegate: _MarkLayout(at),
-            child: DecoratedBox(
-              key: const ValueKey('cloudyMeterMark'),
-              decoration: BoxDecoration(
-                color: p.text3,
-                borderRadius: CloudyRadii.pillAll,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  State<_MeterLine> createState() => _MeterLineState();
 }
 
-/// Centres the 2x6 tick on the limit: `left: calc(limit * 100%)` with
-/// `translateX(-50%)`.
-class _MarkLayout extends SingleChildLayoutDelegate {
-  /// Constructs the layout for a tick at [limit].
-  // ignore: unnecessary_type_name_in_constructor
-  const _MarkLayout(this.limit);
-
-  final double limit;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints.tight(
-        const Size(_MeterBody._markWidth, _MeterBody._markHeight),
-      );
+class _MeterLineState extends State<_MeterLine> with TickerProviderStateMixin {
+  late final CloudyGaugeRun _run = CloudyGaugeRun(
+    this,
+    level: widget.level,
+    limit: widget.limit,
+    color: widget.fill,
+    state: widget.state,
+    reading: widget.reading,
+  );
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) =>
-      Offset(size.width * limit - childSize.width / 2, 0);
+  void didUpdateWidget(_MeterLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _run.head(
+      context,
+      level: widget.level,
+      limit: widget.limit,
+      color: widget.fill,
+      state: widget.state,
+      palette: widget.palette,
+      reading: widget.reading,
+    );
+  }
 
   @override
-  bool shouldRelayout(_MarkLayout oldDelegate) => oldDelegate.limit != limit;
+  void dispose() {
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    key: const ValueKey('cloudyMeterLine'),
+    size: Size(double.infinity, widget.height),
+    painter: CloudyLinePainter(
+      run: _run,
+      palette: widget.palette,
+      reading: widget.reading,
+      rtl: Directionality.maybeOf(context) == TextDirection.rtl,
+      to: (widget.level, widget.limit, widget.fill),
+    ),
+  );
 }

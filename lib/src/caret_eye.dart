@@ -1,0 +1,242 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
+// Caret's block eye between him and the words it writes. Whoever writes asks
+// for it and gives it back; the times in between are the same for both, so in
+// each frame exactly one of them draws the eye. Internal.
+//
+// Times are those of CloudyEndlessClock.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/caret_act.dart';
+import 'package:cloudy_xui/src/caret_way.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+
+/// Words that his eye writes.
+abstract interface class CloudyWriter {
+  /// What tells this answer from every other one.
+  Object get answer;
+
+  /// The box all its places are in.
+  RenderBox get page;
+
+  /// The line on which it begins, and whether that runs to the left; null
+  /// until the words have been painted for the first time.
+  ({Rect box, bool rtl})? get begins;
+
+  /// How far the cursor has gone on that line; null once it is on another one.
+  double? get ridden;
+
+  /// In how many milliseconds it goes on to the next line, at its speed.
+  double get goesOnIn;
+
+  /// How high the empty room over that line is.
+  double get roomOver;
+}
+
+/// Who has his eye.
+enum CloudyEyeAt {
+  /// He has it.
+  home,
+
+  /// He leaves it alone.
+  leaves,
+
+  /// The words have it.
+  away,
+
+  /// He comes back round it.
+  comes,
+
+  /// He was coming back when more words came: he goes the way he came.
+  turnsBack,
+}
+
+/// Whether he is on his way out, told in each frame of it.
+class CloudyEyeGoes extends ChangeNotifier implements ValueListenable<bool> {
+  CloudyEyeGoes._();
+
+  @override
+  bool get value => _value;
+  bool _value = false;
+
+  void _step(bool goes) {
+    if (!goes && !_value) return;
+    _value = goes;
+    notifyListeners();
+  }
+}
+
+/// His eye, for one line with him on it and the words over it.
+class CloudyCaretEye {
+  /// Draws him anew; null while no line has him.
+  VoidCallback? onChanged;
+
+  /// Tells the line that the eye has gone or is back.
+  VoidCallback? onMoved;
+
+  /// Whether he is on his way out: it speaks up in each of its frames.
+  final CloudyEyeGoes goes = CloudyEyeGoes._();
+
+  /// A frame of the words that it writes: [now].
+  void step(double now) => goes._step(at(now) == CloudyEyeAt.leaves);
+
+  /// How long a part of a way takes under reduced motion.
+  static const double fades = 180;
+
+  CloudyWriter? _writer;
+  CloudyEyeAt _at = CloudyEyeAt.home;
+  double _since = 0;
+  bool _still = false;
+
+  /// The way he goes, once he has been drawn on it.
+  CloudyCaretWay? way;
+
+  /// When the last picture of him was drawn.
+  double seenAt = double.negativeInfinity;
+
+  // Where in his way back he turned, and how fast he goes there.
+  double _turned = 0;
+  double _pace = 1;
+
+  // Whether the words began before he was through, and so take the eye from
+  // him: he stood too far from the place where they begin.
+  bool _cut = false;
+
+  /// Who writes with it.
+  CloudyWriter? get writer => _writer;
+
+  /// The answer it writes or wrote last.
+  Object? get answer => _answer;
+  Object? _answer;
+
+  /// Whether nothing moves on this part of its way.
+  bool get isStill => _still;
+
+  /// When the present part of its way began.
+  double get since => _since;
+
+  /// Where it is [now].
+  CloudyEyeAt at(double now) {
+    if (_at == CloudyEyeAt.leaves && now >= until) return CloudyEyeAt.away;
+    if (_at == CloudyEyeAt.turnsBack && now >= until) return CloudyEyeAt.away;
+    if (_at == CloudyEyeAt.comes && now >= until) return CloudyEyeAt.home;
+    return _at;
+  }
+
+  /// Whether it writes, or is about to.
+  bool get isGone => _at != CloudyEyeAt.home && _at != CloudyEyeAt.comes;
+
+  CloudyCaretAct get _act {
+    final way = this.way ?? CloudyCaretWay.ducks;
+    return _at == CloudyEyeAt.leaves
+        ? CloudyCaretAct.goes(way)
+        : CloudyCaretAct.comes(way);
+  }
+
+  /// When he is through with what he does.
+  double get until => switch (_at) {
+    CloudyEyeAt.home || CloudyEyeAt.away => _since,
+    CloudyEyeAt.turnsBack => _since + _turned / _pace,
+    _ when _still => _since + fades,
+    _ => _since + _act.lasts,
+  };
+
+  /// How far he is in what he does.
+  double stepAt(double now) => _at == CloudyEyeAt.turnsBack
+      ? math.max(0, _turned - (now - _since) * _pace)
+      : now - _since;
+
+  /// Whether he draws the eye [now], and not who writes.
+  bool draws(double now) => switch (at(now)) {
+    CloudyEyeAt.away => false,
+    CloudyEyeAt.leaves => !_still && !(_cut && now >= writesFrom),
+    _ => true,
+  };
+
+  /// From when on the words may come.
+  double get writesFrom => switch (_at) {
+    CloudyEyeAt.leaves => _since + (_still ? fades : CloudyCaretAct.writesAt),
+    CloudyEyeAt.turnsBack => until,
+    _ => _since,
+  };
+
+  /// The words begin too far from him for the eye to stand there when he lets
+  /// go: it goes there at once.
+  void cut() => _cut = true;
+
+  // Past this he has it back, though his shape still swings a little.
+  static const double _isBack = 560;
+
+  // As long as he may take to turn round.
+  static const double _turns = 300;
+
+  /// [writer] has words that come [now]. With [quietly] they were there before
+  /// anybody looked, and he has been gone for as long.
+  void take(
+    CloudyWriter writer,
+    double now, {
+    required bool quietly,
+    required bool still,
+  }) {
+    final (stood, step) = (at(now), stepAt(now));
+    _writer = writer;
+    _answer = writer.answer;
+    if (stood == CloudyEyeAt.away) return;
+    if (stood == CloudyEyeAt.leaves && !quietly) return;
+    if (stood == CloudyEyeAt.turnsBack && !quietly) return;
+    if (quietly || onChanged == null) {
+      way = null;
+      return _go(CloudyEyeAt.away, now);
+    }
+    if (stood == CloudyEyeAt.comes && !_still && step < _isBack) {
+      _turned = step;
+      _pace = math.max(1, step / _turns);
+      return _go(CloudyEyeAt.turnsBack, now);
+    }
+    way = null;
+    _cut = false;
+    _still = still;
+    _go(CloudyEyeAt.leaves, now);
+  }
+
+  /// Whether he was on his way in the frame of [then] and nobody drew him: his
+  /// line is out of sight.
+  bool missedAt(double then) =>
+      _at == CloudyEyeAt.leaves && then > _since && seenAt < then;
+
+  /// Nobody sees him go: the words need not wait.
+  void isUnseen(double now) => _go(CloudyEyeAt.away, now);
+
+  /// [writer] is through: he comes back.
+  void giveBack(CloudyWriter writer, double now, {required bool still}) {
+    if (!identical(_writer, writer)) return;
+    _writer = null;
+    if (_at == CloudyEyeAt.home) return;
+    _still = still;
+    _go(CloudyEyeAt.comes, now);
+  }
+
+  /// He is home again.
+  void isHome() {
+    _at = CloudyEyeAt.home;
+    way = null;
+  }
+
+  void _go(CloudyEyeAt at, double now) {
+    _at = at;
+    _since = now;
+    // Words may be thrown away after the last picture of a frame was drawn.
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      scheduler.addPostFrameCallback((_) => onChanged?.call());
+    }
+    onChanged?.call();
+    onMoved?.call();
+  }
+}

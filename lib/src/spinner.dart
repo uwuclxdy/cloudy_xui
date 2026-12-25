@@ -1,44 +1,42 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
-//
-// CloudySpinner: the loading ring, one family for both web rings. `.spinner`
-// (components.css "---- Spinner (loading outside buttons) ----") is the 14px
-// mark on a solid accent ring, a graphic held to the 3:1 floor;
-// `.btn-loading::after` (components.css "Loading spinner") is the busy
-// button's 12px ring in the button's own label colour.
-// Both are a 2px border with its top side transparent, turning once per the
-// web's `spin 0.6s linear infinite`. Under reduced motion both rest at the
-// unturned frame (the web's `animation: none`): a loading indicator is the one
-// sanctioned loop, and its resting ring still reads as busy. On iOS 26+ the
-// standalone spinner is Apple's medium UIActivityIndicatorView
-// (native_control.dart), tinted the accent in dark and the deeper sapphire in
-// light (a host's colour in both), turning as Apple's does under Reduce
-// Motion too; the busy button's ring stays drawn.
+
+// CloudySpinner: the mark of something under way, an open ring that goes round
+// once in CloudyMotion.turn. Every ring stands where the clock says, so two of
+// them turn together, and only painting turns it. Under reduced motion it
+// rests: an open ring still reads as under way. The controls open a knob of
+// theirs into the same ring while the app is at what they asked for. On iOS 26+
+// a spinner by itself is Apple's UIActivityIndicatorView (native_control.dart),
+// turning as Apple's does under Reduce Motion too; the ring in a control stays
+// drawn.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
+import 'package:cloudy_xui/src/endless.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Which web ring this is.
+/// Where a spinner stands.
 enum CloudySpinnerVariant {
-  /// `.spinner`: the loading mark anywhere a button is not; 14px, the
-  /// accent ring.
+  /// On a page, in a row, over a list: the accent.
   standalone,
 
-  /// `.btn-loading::after`: the busy button's 12px ring, accent-text unless
-  /// the button hands it its own label colour.
+  /// In a busy control, in the ink of its words. It stays the package's own
+  /// on iOS 26+.
   button,
 }
 
-/// One widget for the loading ring.
+/// One widget for the mark of something under way, 16px whatever room it is
+/// given: in a larger one it stands at the start. Reach for a
+/// `CloudyProgress` once it is known how much is done, and for a
+/// `CloudySkeleton` where content is coming.
 ///
 /// ```dart
 /// CloudySpinner(semanticLabel: 'Loading results')
 /// ```
-class CloudySpinner extends StatelessWidget {
+class CloudySpinner extends StatefulWidget {
   /// Constructs a [CloudySpinner].
   // ignore: unnecessary_type_name_in_constructor
   const CloudySpinner({
@@ -48,53 +46,84 @@ class CloudySpinner extends StatelessWidget {
     this.semanticLabel,
   });
 
-  /// Which web ring this is.
+  /// Where it stands.
   final CloudySpinnerVariant variant;
 
-  /// The ring colour where the host sets `currentColor` (a filled button's
-  /// on-colour, a step mark's glyph colour). Null takes the variant's own.
-  /// On iOS 26+ with Liquid Glass it tints Apple's spinner; null there takes
-  /// the accent in dark and the light palette's `accentHover` in light.
+  /// The ring's colour where the host has one (a filled button's ink, a step
+  /// mark's glyph colour). Null takes the variant's own. On iOS 26+ with
+  /// Liquid Glass it tints Apple's spinner; null there takes the accent in
+  /// dark and the light palette's `accentHover` in light.
   final Color? color;
 
-  /// What the spinner announces, politely, as the web's `role="status"`
-  /// wrapper does; on iOS 26+ with Liquid Glass Apple's spinner's own
-  /// Flutter node announces it. Null leaves it decorative on every platform
-  /// (inside a button that already carries the label), as a blank one does;
-  /// a padded one is read trimmed. Inside a `CloudyDataTable` failure or a
+  /// What the spinner announces, politely, as a status; on iOS 26+ with
+  /// Liquid Glass Apple's spinner's own Flutter node announces it. Null
+  /// leaves it decorative on every platform (inside a button that already
+  /// carries the label), as a blank one does; a padded one is read trimmed.
+  /// Inside a `CloudyDataTable` failure or a
   /// page-notice `CloudyCallout` a label built in the frame the failure or
   /// the notice arrives stays readable and posts nothing, the arrival being
   /// one post; one built or relabelled a frame or more later posts its own.
   final String? semanticLabel;
 
   @override
+  State<CloudySpinner> createState() => _CloudySpinnerState();
+}
+
+class _CloudySpinnerState extends State<CloudySpinner> {
+  // Whether the label came in the frame an announcement owner's own region
+  // did: the owner's post says it then.
+  late bool _cameWithOwner;
+
+  static String? _said(CloudySpinner spinner) =>
+      switch (spinner.semanticLabel?.trim()) {
+        final label? when label.isNotEmpty => label,
+        _ => null,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _cameWithOwner = CloudyAnnouncementOwner.arriving(context);
+  }
+
+  @override
+  void didUpdateWidget(CloudySpinner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_said(oldWidget) == _said(widget)) return;
+    _cameWithOwner = CloudyAnnouncementOwner.arriving(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final label = switch (semanticLabel?.trim()) {
-      final String l when l.isNotEmpty => l,
-      _ => null,
-    };
-    return _Voice(
-      label: label,
-      builder: (context, {required live}) {
-        final ring = _Ring(spinner: this, label: label, announces: live);
-        if (variant == CloudySpinnerVariant.button) return ring;
-        return CloudyNativeSwitchover(
-          // Apple's spinner's own Flutter node carries its label; none
-          // without one.
-          builder: (context, {required native}) => native
-              ? CloudyNativeControl<Never>(
-                  kind: CloudyNativeSpinner(
-                    label: label,
-                    live: live,
-                    tint: color ?? _appleTint(context),
-                  ),
-                  onChanged: null,
-                )
-              : ring,
-        );
-      },
+    final label = _said(widget);
+    final live = !CloudyAnnouncementOwner.owns(context) || !_cameWithOwner;
+    if (widget.variant == CloudySpinnerVariant.button) {
+      return _drawn(context, label, live: live);
+    }
+    return CloudyNativeSwitchover(
+      builder: (context, {required native}) => native
+          ? _placed(
+              CloudyNativeControl<Never>(
+                kind: CloudyNativeSpinner(
+                  label: label,
+                  live: live,
+                  tint: widget.color ?? _appleTint(context),
+                ),
+                onChanged: null,
+              ),
+            )
+          : _drawn(context, label, live: live),
     );
   }
+
+  // A room larger than the mark (a stretched column, a full-width row) leaves
+  // it its size, at the start of the room.
+  static Widget _placed(Widget mark) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    widthFactor: 1,
+    heightFactor: 1,
+    child: mark,
+  );
 
   // Apple's spinner fades its spokes as it turns: light takes the palette's
   // deeper sapphire, so its lead spoke holds the 3:1 floor between frames,
@@ -105,166 +134,160 @@ class CloudySpinner extends StatelessWidget {
         ? p.accentHover
         : p.accent;
   }
-}
 
-/// Whether a labelled spinner posts its label itself. Outside an announcement
-/// owner it always does. Under one, a label shown in the owner's first
-/// frame, the one its region arrives in, posts with that region instead, so
-/// the arrival is one post; a label shown or changed in any later frame
-/// posts on its own.
-class _Voice extends StatefulWidget {
-  /// Constructs the voice for [label].
-  // ignore: unnecessary_type_name_in_constructor
-  const _Voice({required this.label, required this.builder});
-
-  final String? label;
-  final Widget Function(BuildContext context, {required bool live}) builder;
-
-  @override
-  State<_Voice> createState() => _VoiceState();
-}
-
-class _VoiceState extends State<_Voice> {
-  /// Whether the label now shown arrived with the owner's region.
-  late bool _arrivedWithOwner;
-
-  @override
-  void initState() {
-    super.initState();
-    _arrivedWithOwner = CloudyAnnouncementOwner.arriving(context);
-  }
-
-  @override
-  void didUpdateWidget(_Voice oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.label != oldWidget.label) {
-      _arrivedWithOwner = CloudyAnnouncementOwner.arriving(context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(
-    context,
-    live: !CloudyAnnouncementOwner.owns(context) || !_arrivedWithOwner,
-  );
-}
-
-/// The web's `spin 0.6s linear infinite`. The web writes this as a keyframe
-/// literal, not a token, so it has no `CloudyMotion` entry.
-const Duration _spinPeriod = Duration(milliseconds: 600);
-
-/// The drawn ring, turning on its own clock.
-class _Ring extends StatefulWidget {
-  /// Constructs the ring [spinner] draws.
-  // ignore: unnecessary_type_name_in_constructor
-  const _Ring({
-    required this.spinner,
-    required this.label,
-    required this.announces,
-  });
-
-  final CloudySpinner spinner;
-
-  /// The trimmed, non-blank label; null leaves the ring decorative.
-  final String? label;
-
-  /// Whether a labelled ring is a live region of its own.
-  final bool announces;
-
-  @override
-  State<_Ring> createState() => _RingState();
-}
-
-class _RingState extends State<_Ring> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    // Preserve, as every package clock is: `repeat` runs whole under the OS
-    // disable-animations flag either way.
-    _controller = AnimationController(
-      vsync: this,
-      duration: _spinPeriod,
-      animationBehavior: AnimationBehavior.preserve,
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (cloudyReduceMotion(context)) {
-      // `animation: none` drops the transform: the ring rests unturned.
-      _controller.reset();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _drawn(BuildContext context, String? label, {required bool live}) {
     final p = CloudyTokens.of(context).palette;
-    final spinner = widget.spinner;
-    final (side, rest) = switch (spinner.variant) {
-      CloudySpinnerVariant.standalone => (14.0, p.accent),
-      CloudySpinnerVariant.button => (12.0, p.accentText),
-    };
-    final ring = AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) => Transform.rotate(
-        angle: _controller.value * 2 * math.pi,
-        child: child,
-      ),
-      child: CustomPaint(
-        size: Size.square(side),
-        painter: CloudyRingPainter(spinner.color ?? rest),
+    final inControl = widget.variant == CloudySpinnerVariant.button;
+    final color = widget.color ?? (inControl ? p.accentText : p.accent);
+    Widget ring = CloudyTurning(
+      turns: true,
+      builder: (context, turn) => CustomPaint(
+        size: const Size.square(2 * cloudyTurningRadius),
+        painter: CloudyRingPainter(color, turn: turn),
       ),
     );
-    final label = widget.label;
+    // A busy control paints its ring into its own canvas.
+    if (!inControl) ring = RepaintBoundary(child: ring);
+    ring = _placed(ring);
     if (label == null) return ring;
     // A boundary, so the live flag stays off a host's node that holds other
     // text (a tappable card). An anchor that merges its whole subtree into
-    // one node (a tooltip) still takes the flag into that node.
+    // one node (a menu's) still takes the flag into that node.
     return Semantics(
       container: true,
-      liveRegion: widget.announces,
+      liveRegion: live,
       label: label,
       child: ring,
     );
   }
 }
 
-/// The web's ring: a 2px border with the top side transparent
-/// (`border: 2px solid; border-top-color: transparent; border-radius: 50%`),
-/// so the gap is the quarter centred on 12 o'clock. Internal: tests read it.
-class CloudyRingPainter extends CustomPainter {
-  /// Constructs the ring painter with its [color].
+/// Keeps a turn for what is drawn on it. It goes round while [turns], and rests
+/// under reduced motion. Internal.
+class CloudyTurning extends StatefulWidget {
+  /// Hands [builder] a turn.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyRingPainter(this.color);
+  const CloudyTurning({required this.turns, required this.builder, super.key});
+
+  /// Whether something is under way.
+  final bool turns;
+
+  /// Builds what is painted on the turn.
+  final Widget Function(BuildContext context, CloudyTurn turn) builder;
+
+  @override
+  State<CloudyTurning> createState() => _CloudyTurningState();
+}
+
+class _CloudyTurningState extends State<CloudyTurning> {
+  final CloudyTurn _turn = CloudyTurn();
+
+  void _look() {
+    if (cloudyReduceMotion(context)) return _turn.rest();
+    _turn.runs = widget.turns && TickerMode.valuesOf(context).enabled;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(CloudyTurning oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.turns != widget.turns) _look();
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _turn);
+}
+
+/// The ring's outer radius, and the width of its line. Internal.
+const double cloudyTurningRadius = 8;
+
+/// See [cloudyTurningRadius].
+const double cloudyTurningLine = 2;
+
+/// Paints a disc of [radius] round [middle] that has [opened] into the ring of
+/// something under way, all of it at 1. Internal.
+void cloudyPaintOpening(
+  Canvas canvas,
+  Offset middle, {
+  required double radius,
+  required Color color,
+  required double opened,
+  required CloudyTurn turn,
+}) {
+  if (opened <= 0) {
+    canvas.drawCircle(middle, radius, Paint()..color = color);
+    return;
+  }
+  double toward(double from, double to, double share) =>
+      from + (to - from) * share;
+  final outer = toward(radius, cloudyTurningRadius, opened);
+  // A hole of a pixel is no hole: it shuts before the disc stands.
+  final hole = ((opened - 0.2) / 0.8).clamp(0.0, 1.0);
+  final line = toward(outer, cloudyTurningLine, hole);
+  cloudyPaintTurning(
+    canvas,
+    Rect.fromCircle(center: middle, radius: outer),
+    color: color,
+    line: line,
+    opened: opened,
+    turn: turn,
+  );
+}
+
+/// Paints the ring that fills [box], open by a quarter where it has [opened]
+/// all the way. Its gap stands at the top when a round begins. Internal.
+void cloudyPaintTurning(
+  Canvas canvas,
+  Rect box, {
+  required Color color,
+  required CloudyTurn turn,
+  double line = cloudyTurningLine,
+  double opened = 1,
+}) {
+  turn.painted();
+  final gap = math.pi / 2 * opened;
+  canvas.drawArc(
+    box.deflate(line / 2),
+    (gap - math.pi) / 2 + turn.value * 2 * math.pi,
+    2 * math.pi - gap,
+    false,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line
+      ..strokeCap = StrokeCap.round
+      ..color = color,
+  );
+}
+
+/// Draws a spinner's ring. Internal: tests read it.
+class CloudyRingPainter extends CustomPainter {
+  /// Constructs the ring painter with its [color], turned by [turn].
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyRingPainter(this.color, {required this.turn})
+    : super(repaint: turn);
 
   /// The ring colour.
   final Color color;
 
-  /// The web's 2px border.
-  static const double stroke = 2;
+  /// How much of a round it stands turned.
+  final CloudyTurn turn;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = color;
-    final rect = (Offset.zero & size).deflate(stroke / 2);
-    canvas.drawArc(rect, -math.pi / 4, 3 * math.pi / 2, false, paint);
-  }
+  void paint(Canvas canvas, Size size) =>
+      cloudyPaintTurning(canvas, Offset.zero & size, color: color, turn: turn);
 
   @override
-  bool shouldRepaint(covariant CloudyRingPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(CloudyRingPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.turn != turn;
 }

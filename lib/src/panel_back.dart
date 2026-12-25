@@ -1,13 +1,13 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// Android back with a drawn panel open (the menu, the select's panel, the
-// command palette) closes the panel and leaves its page. The panels mount
-// through an OverlayPortal, no route of their own, so an open panel holds a
-// local history entry on the route it sits on, as Material's drawer does: the
-// navigator pops that entry before the page, and the route refuses its
-// page-pop gesture preview while it is held, so a committed gesture reaches
-// the navigator as a back button press.
+// Android back with a drawn panel open (the menu, the select's panel, a
+// popover) closes the panel and leaves its page. The panels mount through an
+// OverlayPortal, no route of their own, so an open panel holds a local history
+// entry on the route it sits on, as Material's drawer does: the navigator pops
+// that entry before the page, and the route refuses its page-pop gesture
+// preview while it is held, so a committed gesture reaches the navigator as a
+// back button press.
 //
 // The entry takes every pop of the route, an app's own included, so the claim
 // goes wherever a pop can come from something other than back: each close

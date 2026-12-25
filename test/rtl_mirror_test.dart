@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/painted.dart';
 import 'helpers/rtl.dart';
 
 const _segments = ['Day', 'Week', 'Month'];
@@ -50,12 +51,6 @@ CloudySegmented _segmented({int selected = 0}) => CloudySegmented(
   onSelected: (_) {},
 );
 
-CloudyTabs _tabRow({int selected = 0}) => CloudyTabs(
-  tabs: [for (final t in _tabs) CloudyTab(t)],
-  selectedIndex: selected,
-  onSelected: (_) {},
-);
-
 Widget _sortableNumeric(String label) => SizedBox(
   width: 600,
   child: CloudyDataTable(
@@ -74,48 +69,37 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets('the tabs ink sits under the first tab, at the right edge', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _rtl(
-        CloudyTabs(
-          tabs: const [CloudyTab('Overview'), CloudyTab('Activity')],
-          selectedIndex: 0,
-          onSelected: (_) {},
-        ),
-      ),
-    );
-    final ink = tester.getRect(find.byKey(const ValueKey('cloudyTabsInk')));
-    final body = tester.getRect(find.byKey(const ValueKey('cloudyTabBody0')));
-    expect(ink.left, moreOrLessEquals(body.left));
-    expect(ink.right, moreOrLessEquals(body.right));
-    expect(body.right, moreOrLessEquals(800));
-  });
-
-  testWidgets('the segmented pill sits under the first segment, at the '
-      "track's right", (tester) async {
+  testWidgets('the segmented thumb lies on the first word, at the right of '
+      'the track, and goes with a finger to the left', (tester) async {
+    final picked = <int>[];
     await tester.pumpWidget(
       _rtl(
         CloudySegmented(
           segments: _segments,
           selectedIndex: 0,
-          onSelected: (_) {},
+          onSelected: picked.add,
         ),
       ),
     );
-    final track = tester.getRect(
-      find.byKey(const ValueKey('cloudySegmentedTrack')),
+    final track = find.byWidgetPredicate(
+      (w) =>
+          w is MultiChildRenderObjectWidget &&
+          w.children.firstOrNull is CloudyPressable,
     );
-    final pill = tester.getRect(
-      find.byKey(const ValueKey('cloudySegmentedInk')),
-    );
-    // `.tabs-boxed-wrap { padding: 3px }`.
-    expect(pill.right, moreOrLessEquals(track.right - 3));
-    expect(
-      pill.center.dx,
-      moreOrLessEquals(tester.getCenter(find.text('Day')).dx),
-    );
+    final box = tester.getRect(track);
+    double thumb() =>
+        box.left + boxesOf(tester, track).last.box.outerRect.center.dx;
+    final first = tester.getCenter(find.text(_segments[0]));
+    final second = tester.getCenter(find.text(_segments[1]));
+    expect(second.dx, lessThan(first.dx));
+    expect(thumb(), moreOrLessEquals(first.dx));
+    final finger = await tester.startGesture(first);
+    await finger.moveTo(second);
+    await tester.pump();
+    expect(thumb(), moreOrLessEquals(second.dx));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(picked, [1]);
   });
 
   testWidgets('Tab reaches the selected segment, then leaves the control', (
@@ -213,46 +197,9 @@ void main() {
     expect(first.right, moreOrLessEquals(paragraph.size.width));
   });
 
-  testWidgets('a sortable numeric header keeps the button at the right, its '
-      'glyph on the edge', (tester) async {
-    await tester.pumpWidget(
-      _rtl(
-        SizedBox(
-          width: 600,
-          child: CloudyDataTable(
-            columns: const [
-              CloudyTableColumn(label: 'Service'),
-              CloudyTableColumn(label: 'P50', numeric: true, sortKey: 'p50'),
-            ],
-            rows: const [
-              CloudyTableRow(
-                key: 'a',
-                cells: [Text('api-gateway'), Text('12ms')],
-              ),
-            ],
-            onSortChanged: (_) {},
-          ),
-        ),
-      ),
-    );
-    final head = tester.getRect(
-      find.byKey(const ValueKey(('cloudyTableHead', 1))),
-    );
-    final glyph = tester.getRect(
-      find.byKey(const ValueKey(('cloudyTableSortIcon', 1))),
-    );
-    final label = tester.getRect(find.text('P50'));
-    // `.table-wrap thead th { padding: 10px 16px }`, the 6px `.th-sort` gap.
-    expect(head.right - glyph.right, moreOrLessEquals(16));
-    expect(glyph.left - label.right, moreOrLessEquals(6));
-  });
-
-  // A one-letter label leaves the coarse 44px button wider than its content:
-  // `.th-sort` has no width floor, so Chrome keeps the content on the cell's
-  // right edge in both directions.
   for (final direction in TextDirection.values) {
-    testWidgets('a short sortable numeric header on a touch platform packs '
-        'to the right under ${direction.name}', (tester) async {
+    testWidgets('the name of a column of figures that sorts stands over them '
+        'at the right under ${direction.name}', (tester) async {
       await tester.pumpWidget(
         _rtl(
           _sortableNumeric('N'),
@@ -263,17 +210,8 @@ void main() {
       final head = tester.getRect(
         find.byKey(const ValueKey(('cloudyTableHead', 1))),
       );
-      final glyph = tester.getRect(
-        find.byKey(const ValueKey(('cloudyTableSortIcon', 1))),
-      );
       final label = tester.getRect(find.text('N'));
-      if (direction == TextDirection.rtl) {
-        expect(head.right - glyph.right, moreOrLessEquals(16));
-        expect(glyph.left - label.right, moreOrLessEquals(6));
-      } else {
-        expect(head.right - label.right, moreOrLessEquals(16));
-        expect(label.left - glyph.right, moreOrLessEquals(6));
-      }
+      expect(head.right - label.right, moreOrLessEquals(12));
     });
   }
 
@@ -286,7 +224,16 @@ void main() {
       tester,
     ) async {
       final handle = tester.ensureSemantics();
-      await tester.pumpWidget(app(_tabRow(), platform: TargetPlatform.macOS));
+      await tester.pumpWidget(
+        app(
+          CloudyTabs(
+            tabs: [for (final tab in _tabs) CloudyTab(tab)],
+            selectedIndex: 0,
+            onSelected: (_) {},
+          ),
+          platform: TargetPlatform.macOS,
+        ),
+      );
       expect(_readOrder(tester, _tabs), _tabs);
       handle.dispose();
     });
@@ -315,33 +262,4 @@ void main() {
 
   // A flip mid-slide mirrors the row: the marker lands on its target in the
   // flip's own frame instead of sliding over from the other side.
-  testWidgets('a direction flip mid-slide lands the segmented pill at once', (
-    tester,
-  ) async {
-    Widget at(int selected, TextDirection direction) =>
-        _rtl(_segmented(selected: selected), direction: direction);
-    await tester.pumpWidget(at(0, TextDirection.ltr));
-    await tester.pumpWidget(at(2, TextDirection.ltr));
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.pumpWidget(at(2, TextDirection.rtl));
-    final pill = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final flipped = tester.getRect(pill);
-    await tester.pumpAndSettle();
-    expect(flipped, rectMoreOrLessEquals(tester.getRect(pill)));
-  });
-
-  testWidgets('a direction flip mid-slide lands the tabs ink at once', (
-    tester,
-  ) async {
-    Widget at(int selected, TextDirection direction) =>
-        _rtl(_tabRow(selected: selected), direction: direction);
-    await tester.pumpWidget(at(0, TextDirection.ltr));
-    await tester.pumpWidget(at(2, TextDirection.ltr));
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.pumpWidget(at(2, TextDirection.rtl));
-    final ink = find.byKey(const ValueKey('cloudyTabsInk'));
-    final flipped = tester.getRect(ink);
-    await tester.pumpAndSettle();
-    expect(flipped, rectMoreOrLessEquals(tester.getRect(ink)));
-  });
 }

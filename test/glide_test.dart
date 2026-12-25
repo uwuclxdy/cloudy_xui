@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // CloudyGlide: a move that is turned round goes on from its place at its
 // speed, a held number stands where the finger is, and reduced motion moves
 // nothing.
@@ -80,6 +83,49 @@ void main() {
     await _expectRun(tester, s.glide, from: half.at, to: 0, speed: half.speed);
     await tester.pumpAndSettle();
     expect(s.glide.value, 0);
+  });
+
+  testWidgets('turned round between two frames it stands still in none', (
+    tester,
+  ) async {
+    final s = await _pump(tester);
+    s.glide.go(s.context, 1);
+    await tester.pump();
+    final half = await _expectRun(
+      tester,
+      s.glide,
+      from: 0,
+      to: 1,
+      speed: 0,
+      steps: const [48],
+    );
+    s.glide.go(s.context, 0);
+    expect(s.glide.value, half.at);
+    await _expectRun(tester, s.glide, from: half.at, to: 0, speed: half.speed);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('sent somewhere else before every frame it gets on from rest', (
+    tester,
+  ) async {
+    final s = await _pump(tester);
+    const frame = Duration(milliseconds: 16);
+    // Two at once, before the first frame, are one move.
+    s.glide
+      ..go(s.context, 2)
+      ..go(s.context, 1);
+    await tester.pump(frame);
+    expect(s.glide.value, 0, reason: 'its first frame');
+    var now = (at: 0.0, speed: 0.0);
+    for (var i = 1; i <= 12; i++) {
+      final to = 1 + i / 10;
+      s.glide.go(s.context, to);
+      await tester.pump(frame);
+      now = glideFrom(travelSpring, now.at, to, now.speed, frame);
+      expect(s.glide.value, closeTo(now.at, 1e-6), reason: 'frame $i');
+    }
+    await tester.pumpAndSettle();
+    expect(s.glide.value, 2.2);
   });
 
   testWidgets('a held number stands at the finger and leaves at its speed', (

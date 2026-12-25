@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The independent oracle for the glides: the closed-form response of a mass-1
 // spring, damped under, at or over its critical point, released anywhere at any
 // speed. The stiffness and damping are typed here, never read from the package.

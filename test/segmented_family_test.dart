@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// A segmented control is one control to a tooltip around it, its segments
+// A segmented control is one control to a menu around it, its segments
 // keeping a node each; on iOS 26+ Apple's control sizes from its own titles
 // through the metrics native measures, sent again after a text size change.
 import 'dart:async';
@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/menu_anchor.dart';
 
 const _control = 'cloudy_xui/control';
 
@@ -49,12 +50,10 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   testWidgets(
-    'a tooltip around a drawn segmented control keeps a node per segment',
+    'a menu around a drawn segmented control keeps a node per segment',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _app(CloudyTooltip(message: 'Pick a range', child: _segmented(_short))),
-      );
+      await tester.pumpWidget(_app(menuAround(_segmented(_short))));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
@@ -69,30 +68,21 @@ void main() {
     },
   );
 
-  testWidgets('two segmented controls under one tooltip are refused', (
+  testWidgets('two segmented controls under one menu are refused', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       _app(
-        CloudyTooltip(
-          message: 'Pick a range',
-          child: Column(
+        menuAround(
+          Column(
             mainAxisSize: MainAxisSize.min,
             children: [_segmented(_short), _segmented(_long)],
           ),
         ),
       ),
     );
-    final error = tester.takeException();
-    expect(error, isA<FlutterError>());
-    expect(
-      (error as FlutterError).message,
-      'CloudyTooltip wraps exactly one trigger.\n'
-      'Its child holds 2 controls, which would merge into one node under one '
-      'description.\n'
-      'Wrap each control in its own CloudyTooltip.',
-    );
+    expect(tester.takeException(), refusesAnchor);
     semantics.dispose();
   });
 

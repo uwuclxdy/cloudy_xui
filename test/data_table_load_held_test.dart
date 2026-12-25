@@ -10,15 +10,13 @@
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/data_table.dart' show CloudyTableCellFade;
+import 'package:cloudy_xui/src/table_rows.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart'
-    show ClipRectLayer, OpacityLayer, RenderProxyBox, SemanticsNode;
+    show ClipRectLayer, OpacityLayer, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'helpers/oklab.dart';
 
 const _columns = [
   CloudyTableColumn(label: 'Service', sortKey: 'name'),
@@ -48,10 +46,10 @@ const _wideColumns = [
   CloudyTableColumn(label: 'Owner of record'),
 ];
 
-List<CloudyTableRow> _wideRows() => [
+List<CloudyTableRow> _wideRows([Object page = 0]) => [
   for (var i = 0; i < 3; i++)
     CloudyTableRow(
-      key: i,
+      key: (page, i),
       cells: [
         Text('name-long-identifier-$i'),
         const Text('a-very-long-region-name'),
@@ -91,19 +89,20 @@ double _opacity(WidgetTester tester, Finder f) {
   )) {
     o *= e.opacity;
   }
-  for (final e in tester.widgetList<CloudyTableCellFade>(
-    find.ancestor(of: f, matching: find.byType(CloudyTableCellFade)),
+  for (final cell in tester.renderObjectList<RenderCloudyTableCell>(
+    find.ancestor(of: f, matching: find.byType(CloudyTableCell)),
   )) {
-    o *= e.opacity;
+    o *= (cell.parent! as RenderCloudyTableRows).shownOf(cell);
   }
   return o;
 }
 
 Finder _head(int column) => find.byKey(ValueKey(('cloudyTableHead', column)));
 
-BoxDecoration _ground(WidgetTester tester, int index) =>
-    tester.widget<Table>(find.byType(Table)).children[index + 1].decoration!
-        as BoxDecoration;
+Color _ground(WidgetTester tester, int index) => tester
+    .widget<CloudyTableRows>(find.byType(CloudyTableRows))
+    .grounds[index + 1]
+    .now;
 
 void main() {
   testWidgets('a rowsIn change under loading plays when the rows show', (
@@ -117,7 +116,6 @@ void main() {
     );
     await tester.pumpWidget(_app(t('a')));
     await tester.pumpWidget(_app(t('b', loading: true)));
-    expect(tester.hasRunningAnimations, isFalse);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpWidget(_app(t('b')));
     expect(_opacity(tester, find.text('name-0')), 0);
@@ -125,64 +123,55 @@ void main() {
     expect(_opacity(tester, find.text('name-0')), 1);
   });
 
-  testWidgets('loading under a play settles it, so rows return whole', (
-    tester,
-  ) async {
-    Widget t(Object rowsIn, {bool loading = false}) => CloudyDataTable(
-      columns: _columns,
-      rows: _rows(),
-      rowsIn: rowsIn,
-      loading: loading,
-    );
-    await tester.pumpWidget(_app(t('a')));
-    await tester.pumpWidget(_app(t('b')));
-    await tester.pump(const Duration(milliseconds: 30));
-    await tester.pumpWidget(_app(t('b', loading: true)));
-    expect(tester.hasRunningAnimations, isFalse);
-    await tester.pumpWidget(_app(t('b')));
-    expect(_opacity(tester, find.text('name-0')), 1);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
-
   testWidgets('a hover standing when loading starts does not outlive it', (
     tester,
   ) async {
-    Widget t({bool loading = false}) =>
-        CloudyDataTable(columns: _columns, rows: _rows(), loading: loading);
+    Widget t({bool loading = false}) => CloudyDataTable(
+      columns: _columns,
+      rows: _rows(),
+      loading: loading,
+      onSelectionChanged: (_) {},
+    );
     await tester.pumpWidget(_app(t()));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(find.text('name-1')));
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();
-    expect(_ground(tester, 1).color, cloudyMocha.surface2);
+    expect(_ground(tester, 1), cloudyMocha.surface2);
     await tester.pumpWidget(_app(t(loading: true)));
     await tester.pumpAndSettle();
     await mouse.moveTo(Offset.zero);
     await tester.pumpAndSettle();
     await tester.pumpWidget(_app(t()));
     await tester.pumpAndSettle();
-    expect(_ground(tester, 1).color, isNot(cloudyMocha.surface2));
+    expect(_ground(tester, 1), isNot(cloudyMocha.surface2));
   });
 
-  testWidgets('a hover leaving its row still lands over the tint clock', (
+  testWidgets('a hover leaving its row still lands on its way back', (
     tester,
   ) async {
     await tester.pumpWidget(
-      _app(CloudyDataTable(columns: _columns, rows: _rows())),
+      _app(
+        CloudyDataTable(
+          columns: _columns,
+          rows: _rows(),
+          onSelectionChanged: (_) {},
+        ),
+      ),
     );
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(find.text('name-1')));
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();
-    final tint = _ground(tester, 1).color!;
+    final tint = _ground(tester, 1);
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    final mid = _ground(tester, 1).color!;
-    expect(mid.a, greaterThan(0));
-    expect(mid.a, lessThan(tint.a));
+    final mid = _ground(tester, 1);
+    expect(mid, isNot(cloudyMocha.surface1));
+    expect(mid, isNot(tint));
     await tester.pumpAndSettle();
-    expect(_ground(tester, 1).color!.a, 0);
+    expect(_ground(tester, 1), cloudyMocha.surface1);
   });
 
   testWidgets('sort focus survives a failure flipping the seat in', (
@@ -196,12 +185,12 @@ void main() {
       failureLabel: failure == null ? null : 'nope',
     );
     await tester.pumpWidget(_app(t()));
-    Focus.of(tester.element(find.text('SERVICE'))).requestFocus();
+    Focus.of(tester.element(find.text('Service'))).requestFocus();
     await tester.pump();
-    expect(Focus.of(tester.element(find.text('SERVICE'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Service'))).hasFocus, isTrue);
     await tester.pumpWidget(_app(t(failure: const Text('nope'))));
     await tester.pump();
-    expect(Focus.of(tester.element(find.text('SERVICE'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Service'))).hasFocus, isTrue);
   });
 
   testWidgets('sort focus survives the empty seat arriving after a load', (
@@ -216,13 +205,13 @@ void main() {
           loading: loading,
         );
     await tester.pumpWidget(_app(t()));
-    Focus.of(tester.element(find.text('SERVICE'))).requestFocus();
+    Focus.of(tester.element(find.text('Service'))).requestFocus();
     await tester.pump();
     await tester.pumpWidget(_app(t(loading: true)));
     await tester.pump();
     await tester.pumpWidget(_app(t(rows: const [])));
     await tester.pump();
-    expect(Focus.of(tester.element(find.text('SERVICE'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Service'))).hasFocus, isTrue);
   });
 
   test('loadingRows refuses a negative count', () {
@@ -236,14 +225,15 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    Widget t(Object rowsIn) => CloudyDataTable(
+    Widget t({bool loading = false}) => CloudyDataTable(
       columns: _columns,
       rows: _rows(),
-      rowsIn: rowsIn,
+      loading: loading,
+      loadingRows: 3,
       onSelectionChanged: (_) {},
     );
-    await tester.pumpWidget(_app(t('a')));
-    await tester.pumpWidget(_app(t('b')));
+    await tester.pumpWidget(_app(t(loading: true)));
+    await tester.pumpWidget(_app(t()));
     await tester.pump();
     expect(_opacity(tester, find.text('name-2')), 0);
     expect(
@@ -421,7 +411,7 @@ void main() {
   ) async {
     Future<double> tableWidth(Widget table) async {
       await tester.pumpWidget(_app(table, width: 300));
-      return tester.getSize(find.byType(Table)).width;
+      return tester.getSize(find.byType(CloudyTableRows)).width;
     }
 
     final rows = await tableWidth(
@@ -446,7 +436,11 @@ void main() {
       home: Center(
         child: SizedBox(
           width: 700,
-          child: CloudyDataTable(columns: _columns, rows: _rows()),
+          child: CloudyDataTable(
+            columns: _columns,
+            rows: _rows(),
+            onSelectionChanged: (_) {},
+          ),
         ),
       ),
     );
@@ -458,21 +452,10 @@ void main() {
     await mouse.addPointer(location: tester.getCenter(find.text('name-1')));
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();
-    expect(_ground(tester, 1).color, cloudyLatte.surface2);
+    expect(_ground(tester, 1), cloudyLatte.surface2);
     await mouse.moveTo(Offset.zero);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    // the row's background transition interpolates in Oklab, premultiplied
-    expectWithinLevel(
-      _ground(tester, 1).color!,
-      oklabLerp(
-        cloudyLatte.surface2,
-        cloudyLatte.surface1.withValues(alpha: 0),
-        CloudyMotion.standard.transform(0.5),
-        palette: cloudyLatte,
-      ),
-    );
     await tester.pumpAndSettle();
+    expect(_ground(tester, 1), cloudyLatte.surface1);
   });
 
   group('a failure in a scrolled wrap', () {
@@ -676,7 +659,7 @@ void main() {
     Future<Color> settled(WidgetTester tester) async {
       await tester.pumpWidget(_app(table()));
       await tester.pumpAndSettle();
-      return _ground(tester, 1).color!;
+      return _ground(tester, 1);
     }
 
     testWidgets('back from loading lands tinted on its first frame', (
@@ -686,9 +669,9 @@ void main() {
       await tester.pumpWidget(_app(table(loading: true)));
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
       await tester.pumpAndSettle();
     });
 
@@ -699,7 +682,7 @@ void main() {
       await tester.pumpWidget(_app(table(failure: const Text(_failureText))));
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
     });
 
     testWidgets('a page back lands tinted on its first frame', (tester) async {
@@ -707,31 +690,22 @@ void main() {
       await tester.pumpWidget(_app(table(rows: _rows(1))));
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
     });
 
-    testWidgets('an in-place toggle keeps the tint clock', (tester) async {
+    testWidgets('an in-place toggle crosses over', (tester) async {
       final tint = await settled(tester);
       await tester.pumpWidget(_app(table(selected: const {})));
       await tester.pumpAndSettle();
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color!.a, greaterThan(0));
-      expect(_ground(tester, 1).color!.a, lessThan(tint.a));
+      expect(_ground(tester, 1), isNot(cloudyMocha.surface1));
+      expect(_ground(tester, 1), isNot(tint));
       await tester.pumpAndSettle();
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
     });
-
-    double edgeAlpha(WidgetTester tester) => tester
-        .widget<ColoredBox>(
-          find.byKey(
-            const ValueKey<(String, Object)>(('cloudyTableEdge', 'row-1')),
-          ),
-        )
-        .color
-        .a;
 
     testWidgets('a reload clearing the selection lands its rows untinted', (
       tester,
@@ -740,10 +714,9 @@ void main() {
       await tester.pumpWidget(_app(table(loading: true)));
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table(selected: const {})));
-      expect(_ground(tester, 1).color!.a, 0);
-      expect(edgeAlpha(tester), 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
     });
 
     testWidgets('a page back with the selection cleared lands untinted', (
@@ -753,9 +726,9 @@ void main() {
       await tester.pumpWidget(_app(table(rows: _rows(1))));
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table(selected: const {})));
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), cloudyMocha.surface1);
     });
 
     testWidgets('a retarget mid-tween starts from the live value', (
@@ -766,36 +739,36 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(_app(table()));
       await tester.pump(const Duration(milliseconds: 60));
-      final live = _ground(tester, 1).color!;
-      expect(live.a, greaterThan(0));
-      expect(live.a, lessThan(tint.a));
+      final live = _ground(tester, 1);
+      expect(live, isNot(cloudyMocha.surface1));
+      expect(live, isNot(tint));
       await tester.pumpWidget(_app(table(selected: const {})));
-      expect(_ground(tester, 1).color, live);
+      expect(_ground(tester, 1), live);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color!.a, greaterThan(0));
-      expect(_ground(tester, 1).color!.a, lessThan(live.a));
+      expect(_ground(tester, 1), isNot(cloudyMocha.surface1));
+      expect(_ground(tester, 1), isNot(live));
     });
 
-    testWidgets('a row leaving and returning inside the 120ms lands at its '
+    testWidgets('a row leaving and returning half way lands at its '
         'target, tinted', (tester) async {
       final tint = await settled(tester);
       await tester.pumpWidget(_app(table(rows: _rows(1))));
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
       await tester.pump(const Duration(milliseconds: 30));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
     });
 
-    testWidgets('a row leaving and returning inside the 120ms lands at its '
-        'target, cleared', (tester) async {
-      await settled(tester);
+    testWidgets('a row leaving and returning half way crosses to its new '
+        'target from what is seen', (tester) async {
+      final tint = await settled(tester);
       await tester.pumpWidget(_app(table(rows: _rows(1))));
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pumpWidget(_app(table(selected: const {})));
-      expect(_ground(tester, 1).color!.a, 0);
-      await tester.pump(const Duration(milliseconds: 30));
-      expect(_ground(tester, 1).color!.a, 0);
+      expect(_ground(tester, 1), tint);
+      await tester.pumpAndSettle();
+      expect(_ground(tester, 1), cloudyMocha.surface1);
     });
 
     testWidgets('a landed row holds through a rebuild, then tweens as any', (
@@ -807,59 +780,20 @@ void main() {
       await tester.pumpWidget(_app(table()));
       await tester.pump(const Duration(milliseconds: 30));
       await tester.pumpWidget(_app(table()));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
       await tester.pumpWidget(_app(table(selected: const {})));
-      expect(_ground(tester, 1).color, tint);
+      expect(_ground(tester, 1), tint);
       await tester.pump(const Duration(milliseconds: 60));
-      expect(_ground(tester, 1).color!.a, greaterThan(0));
-      expect(_ground(tester, 1).color!.a, lessThan(tint.a));
+      expect(_ground(tester, 1), isNot(cloudyMocha.surface1));
+      expect(_ground(tester, 1), isNot(tint));
     });
-  });
-
-  testWidgets('the grounds map holds the live tints, not every row tinted', (
-    tester,
-  ) async {
-    Widget page(int i) => CloudyDataTable(
-      columns: _columns,
-      rows: [
-        for (final key in ['picked-$i', 'other-$i'])
-          CloudyTableRow(
-            key: key,
-            cells: [Text(key), const Text('us-east-1'), const Text('12ms')],
-          ),
-      ],
-      selected: {'picked-$i'},
-      onSelectionChanged: (_) {},
-    );
-    for (var i = 0; i < 30; i++) {
-      await tester.pumpWidget(_app(page(i)));
-      await tester.pumpAndSettle();
-    }
-    // The tween's own `begin` is the only reach into the map, so the test
-    // walks the state's tween visitor and reads the private value's field.
-    final state = tester.state<ImplicitlyAnimatedWidgetState>(
-      find
-          .ancestor(
-            of: find.byType(Table),
-            matching: find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
-          )
-          .first,
-    );
-    Tween<dynamic>? seen;
-    // ignore: invalid_use_of_protected_member, the tween is the subject.
-    state.forEachTween((tween, _, _) {
-      seen = tween;
-      return tween;
-    });
-    final keys = (seen!.begin as dynamic).colors as Map<Object, Color>;
-    expect(keys.length, lessThanOrEqualTo(2));
   });
 
   group('intrinsics take the seat', () {
     const seat = SizedBox(width: 500, height: 70);
 
     // What a parent's intrinsic pass sees: the table's outermost box, which
-    // holds the wrap and the seat painted over it outside the fade.
+    // holds the wrap and the seat painted over it.
     RenderBox wrapBox(WidgetTester tester) =>
         tester.renderObject<RenderBox>(find.byType(CloudyDataTable));
 
@@ -917,8 +851,11 @@ void main() {
     int layers(WidgetTester tester) =>
         tester.layers.whereType<OpacityLayer>().length;
 
-    Widget table(Object? rowsIn) =>
-        CloudyDataTable(columns: _columns, rows: _rows(8), rowsIn: rowsIn);
+    Widget table(Object? rowsIn) => CloudyDataTable(
+      columns: _columns,
+      rows: _rows(rowsIn == 'b' ? 8 : 4),
+      rowsIn: rowsIn,
+    );
 
     testWidgets('a table with rowsIn holds none at rest', (tester) async {
       await tester.pumpWidget(_app(table(null)));
@@ -930,24 +867,13 @@ void main() {
       expect(layers(tester), 0);
     });
 
-    testWidgets('mid-play only the cells in flight hold one', (tester) async {
-      await tester.pumpWidget(_app(table('a')));
-      final rest = layers(tester);
-      await tester.pumpWidget(_app(table('b')));
-      await tester.pump(const Duration(milliseconds: 60));
-      // Rows 1 and 2 are in flight at 60ms, the rest wait at nothing.
-      expect(layers(tester), rest + 2 * _columns.length);
-      await tester.pumpAndSettle();
-      expect(layers(tester), rest);
-    });
-
     testWidgets('a fade in a wrap that scrolls stays under its clip', (
       tester,
     ) async {
       Widget wide(Object rowsIn) => _app(
         CloudyDataTable(
           columns: _wideColumns,
-          rows: _wideRows(),
+          rows: _wideRows(rowsIn),
           rowsIn: rowsIn,
         ),
         width: 300,
@@ -964,49 +890,13 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    RenderProxyBox fadeOf(WidgetTester tester, String text) =>
-        tester.renderObject<RenderProxyBox>(
-          find
-              .ancestor(
-                of: find.text(text),
-                matching: find.byType(CloudyTableCellFade),
-              )
-              .first,
-        );
-
-    testWidgets('a fade at rest keeps no layer, played or not', (tester) async {
-      await tester.pumpWidget(_app(table('a')));
-      expect(fadeOf(tester, 'name-0').debugLayer, isNull);
-      await tester.pumpWidget(_app(table('b')));
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(fadeOf(tester, 'name-0').debugLayer, isNotNull);
-      await tester.pumpAndSettle();
-      expect(fadeOf(tester, 'name-0').debugLayer, isNull);
-    });
-
-    testWidgets('a fade sent back to nothing keeps no layer and paints none', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(table('a')));
-      await tester.pumpWidget(_app(table('b')));
-      await tester.pump(const Duration(milliseconds: 60));
-      final fade = fadeOf(tester, 'name-0');
-      expect(fade.debugLayer, isNotNull);
-      expect(fade.paintsChild(fade.child!), isTrue);
-      await tester.pumpWidget(_app(table('c')));
-      expect(fade.debugLayer, isNull);
-      expect(fade.paintsChild(fade.child!), isFalse);
-      await tester.pumpAndSettle();
-      expect(fade.paintsChild(fade.child!), isTrue);
-    });
-
     testWidgets('a narrow wrap at rest keeps its clip off the layer tree', (
       tester,
     ) async {
       Widget wide(Object rowsIn) => _app(
         CloudyDataTable(
           columns: _wideColumns,
-          rows: _wideRows(),
+          rows: _wideRows(rowsIn),
           rowsIn: rowsIn,
         ),
         width: 300,
@@ -1091,7 +981,7 @@ void main() {
       expect(primaryFocus, node);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      expect(Focus.of(tester.element(find.text('SERVICE'))).hasFocus, isTrue);
+      expect(Focus.of(tester.element(find.text('Service'))).hasFocus, isTrue);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -1155,17 +1045,6 @@ void main() {
       expect(changes, isEmpty);
       expect(tick, isEmpty);
     });
-  });
-
-  testWidgets('rowsIn going from null to a value plays', (tester) async {
-    Widget t(Object? rowsIn) =>
-        CloudyDataTable(columns: _columns, rows: _rows(), rowsIn: rowsIn);
-    await tester.pumpWidget(_app(t(null)));
-    await tester.pumpWidget(_app(t('a')));
-    expect(_opacity(tester, find.text('name-0')), 0);
-    expect(tester.hasRunningAnimations, isTrue);
-    await tester.pumpAndSettle();
-    expect(_opacity(tester, find.text('name-0')), 1);
   });
 }
 

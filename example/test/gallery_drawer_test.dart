@@ -2,11 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The Navigation page's drawer: each admin section it holds opens in the
-// page and every way back (the Workspace crumb, the Home tab, the Invite CTA)
-// returns to the tabs; the drawer keeps the OS inset on its outer edge in
+// page and every way back (the Home tab, the Invite CTA) returns to the tabs; the drawer keeps the OS inset on its outer edge in
 // either direction; closing it hands focus back to the Menu button; and
 // every page's Menu is the scaffold's own button at the top bar's start,
-// with no top-bar back on a phone.
+// the way back after it.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
@@ -35,20 +34,20 @@ Future<void> _openNavigation(WidgetTester tester) async {
 Future<void> _pick(WidgetTester tester, String section) async {
   await tester.tap(find.bySemanticsLabel('Menu'));
   await _settle(tester);
-  await tester.tap(
-    find.descendant(
-      of: find.byType(CloudyNavRail),
-      matching: find.text(section),
-    ),
-  );
+  await tester.tap(find.descendant(of: _drawer, matching: find.text(section)));
   await _settle(tester);
 }
 
-String _trailEnd(WidgetTester tester) =>
-    tester.widget<CloudyBreadcrumb>(find.byType(CloudyBreadcrumb)).items.last;
+final Finder _drawer = find.byType(CloudyChoices<int>);
+
+/// Whether the head says that [section] is open.
+Finder _headOf(String section) => find.descendant(
+  of: find.byType(CloudyTopBar),
+  matching: find.text(section),
+);
 
 final Finder _menu = find.byWidgetPredicate(
-  (w) => w is CloudyButton && w.semanticLabel == 'Menu',
+  (w) => w is CloudyPressable && w.semanticLabel == 'Menu',
 );
 
 /// The family pages, in home order.
@@ -66,7 +65,7 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   for (final (section, content) in [
-    ('Settings', find.byType(CloudySettingsCard)),
+    ('Settings', find.byType(CloudyBlock)),
     ('Billing', find.byType(CloudyInfoTable)),
     (
       'Audit log',
@@ -77,17 +76,6 @@ void main() {
         'the tabs', (tester) async {
       await _openNavigation(tester);
       for (final (way, back) in [
-        (
-          'the Workspace crumb',
-          () async {
-            await tester.tap(
-              find.descendant(
-                of: find.byType(CloudyBreadcrumb),
-                matching: find.text('Workspace'),
-              ),
-            );
-          },
-        ),
         (
           'the Home tab',
           () async {
@@ -107,9 +95,9 @@ void main() {
         ),
       ]) {
         await _pick(tester, section);
-        expect(find.byType(CloudyNavRail), findsNothing, reason: 'closed');
+        expect(_drawer, findsNothing, reason: 'closed');
         expect(find.byType(CloudyTabs), findsNothing, reason: section);
-        expect(_trailEnd(tester), section);
+        expect(_headOf(section), findsOneWidget);
         expect(content, findsOneWidget, reason: section);
 
         await back();
@@ -117,8 +105,8 @@ void main() {
         expect(find.byType(CloudyTabs), findsOneWidget, reason: way);
         expect(content, findsNothing, reason: way);
         expect(
-          _trailEnd(tester),
-          way == 'the Invite CTA' ? 'Invites' : 'Members',
+          _headOf(way == 'the Invite CTA' ? 'Invites' : 'Members'),
+          findsOneWidget,
           reason: way,
         );
       }
@@ -160,9 +148,9 @@ void main() {
       await _settle(tester);
       final rect = tester.getRect(find.byKey(column));
       if (direction == TextDirection.ltr) {
-        expect((rect.left, rect.right), (30.0, 252.0));
+        expect((rect.left, rect.right), (30.0, 320.0));
       } else {
-        expect((rect.left, rect.right), (800.0 - 252, 800.0 - 40));
+        expect((rect.left, rect.right), (800.0 - 320, 800.0 - 40));
       }
     });
   }
@@ -184,10 +172,7 @@ void main() {
       'a pick',
       (WidgetTester tester) async {
         await tester.tap(
-          find.descendant(
-            of: find.byType(CloudyNavRail),
-            matching: find.text('Billing'),
-          ),
+          find.descendant(of: _drawer, matching: find.text('Billing')),
         );
       },
     ),
@@ -200,13 +185,13 @@ void main() {
         await _openNavigation(tester);
         await tester.tap(find.bySemanticsLabel('Menu'));
         await _settle(tester);
-        expect(find.byType(CloudyNavRail), findsOneWidget);
+        expect(_drawer, findsOneWidget);
 
         await close(tester);
         await _settle(tester);
-        expect(find.byType(CloudyNavRail), findsNothing, reason: 'closed');
+        expect(_drawer, findsNothing, reason: 'closed');
         // The scaffold's own menu button, on the node it hands it.
-        final menu = tester.widget<CloudyButton>(_menu).focusNode;
+        final menu = tester.widget<CloudyPressable>(_menu).focusNode;
         expect(menu, isNotNull, reason: "the scaffold's menu");
         expect(FocusManager.instance.primaryFocus, menu);
       },
@@ -216,7 +201,7 @@ void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
       "on ${platform.name} every family page's Menu leads the top bar, "
-      'never among its actions, and no page shows a top-bar back',
+      'never among its actions, and the way back shows on each',
       variant: TargetPlatformVariant.only(platform),
       (tester) async {
         tester.view.physicalSize = const Size(1290, 2796);
@@ -241,7 +226,7 @@ void main() {
             isNot(contains('Menu')),
             reason: '$page actions',
           );
-          expect(find.bySemanticsLabel('Back'), findsNothing, reason: page);
+          expect(find.bySemanticsLabel('Back'), findsOneWidget, reason: page);
           if (scaffold.drawer != null) {
             drawers++;
             final title = tester.getRect(

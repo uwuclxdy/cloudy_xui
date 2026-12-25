@@ -1,22 +1,21 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudySegmented behaviour pins: semantics, one height on every platform and
-// the touch ring around it, the ink pill's first-frame placement and its
-// slide, keyboard activation, reduced motion, and the label family.
+// CloudySegmented behaviour pins: semantics, the touch ring, keys, and the
+// thumb, which stands at the finger that drags it, picks the word it is let go
+// over, and never stays where the app has no pick.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/focus_probe.dart';
+import 'helpers/glide_oracle.dart';
 import 'helpers/hit_ring.dart';
-import 'helpers/spring_oracle.dart';
+import 'helpers/painted.dart';
 
 Widget _app(Widget child) {
   return MaterialApp(
@@ -45,6 +44,21 @@ CloudySegmented _sample({
   );
 }
 
+/// The track, its words and its thumb as one render object.
+final Finder _track = find.byWidgetPredicate(
+  (w) =>
+      w is MultiChildRenderObjectWidget &&
+      w.children.firstOrNull is CloudyPressable,
+);
+
+/// The thumb as painted: over the track, the last box of all.
+Rect _thumb(WidgetTester tester) => boxesOf(tester, _track).last.box.outerRect;
+
+/// The word [i]'s place on the track.
+Rect _word(WidgetTester tester, int i) => tester
+    .getRect(find.byType(CloudyPress).at(i))
+    .shift(-tester.getTopLeft(_track));
+
 void main() {
   testWidgets('each segment announces selected, its label and not a button', (
     tester,
@@ -61,266 +75,146 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('segments are 26.4 tall on every platform', (tester) async {
-    final body = find.byType(CloudyPress).first;
-    for (final platform in [
-      TargetPlatform.macOS,
-      TargetPlatform.iOS,
-      TargetPlatform.android,
-    ]) {
-      await tester.pumpWidget(_appPlatform(platform, _sample()));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getSize(body).height,
-        closeTo(26.4, 0.01),
-        reason: platform.name,
-      );
-    }
-  });
-
-  testWidgets('the segment grows with the text scale and never clips', (
-    tester,
-  ) async {
-    final body = find.byType(CloudyPress).first;
-    double expected(double scale) => 12 * scale * 1.2 + 12;
-
-    Future<void> pump(TargetPlatform platform, TextScaler scaler) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildCloudyTheme().copyWith(platform: platform),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: scaler),
-              child: Center(child: _sample()),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
-      for (final scale in [1.0, 1.3]) {
-        await pump(platform, TextScaler.linear(scale));
-        expect(
-          tester.getSize(body).height,
-          closeTo(expected(scale), 0.01),
-          reason: '${platform.name} ${scale}x',
-        );
-      }
-    }
-    // No clip at 2.5x: the box grows to the label line box plus 12.
-    for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
-      await pump(platform, const TextScaler.linear(2.5));
-      final box = tester.getSize(body).height;
-      expect(box, closeTo(expected(2.5), 0.01));
-      expect(
-        tester.getSize(find.text('7d')).height,
-        lessThanOrEqualTo(box),
-        reason: '${platform.name} 2.5x label fits',
-      );
-    }
-  });
-
-  testWidgets(
-    'the ink rests on the selected segment with no first-frame slide',
-    (tester) async {
-      await tester.pumpWidget(_app(_sample()));
-      await tester.pump(); // second frame: the ink is placed, no slide
-      final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-      expect(ink, findsOneWidget);
-      final inkRect = tester.getRect(ink);
-      final seg0 = tester.getRect(find.byType(CloudyPress).at(0));
-      expect(inkRect.left, closeTo(seg0.left, 0.01));
-      expect(inkRect.top, closeTo(seg0.top, 0.01));
-      expect(inkRect.width, closeTo(seg0.width, 0.01));
-      expect(inkRect.height, closeTo(seg0.height, 0.01));
-    },
-  );
-
-  testWidgets('selecting a new segment slides the ink onto it', (tester) async {
+  testWidgets('the thumb stands at the finger in every frame, picks the word '
+      'it is let go over, and one pick is told once', (tester) async {
+    final heard = <int>[];
     var selected = 0;
+    var builds = 0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) {
+            builds++;
+            return _sample(
+              selectedIndex: selected,
+              onSelected: (i) {
+                heard.add(i);
+                setState(() => selected = i);
+              },
+            );
+          },
+        ),
+      ),
+    );
+    final start = _thumb(tester).center.dx;
+    expect(start, closeTo(_word(tester, 0).center.dx, 1e-9));
+    final from = tester.getCenter(find.text('7d'));
+    final finger = await tester.startGesture(from);
+    for (final way in [2.0, 9.0, 30.0, 71.0, 60.0]) {
+      await finger.moveTo(from + Offset(way, 1));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_thumb(tester).center.dx, closeTo(start + way, 1e-6));
+    }
+    expect(builds, 1, reason: 'a drag builds nothing');
+    // Past the last word the finger goes on alone; the thumb waits there.
+    await finger.moveTo(from + const Offset(400, 1));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_thumb(tester).center.dx, closeTo(_word(tester, 2).center.dx, 1e-6));
+    expect(heard, isEmpty, reason: 'nothing is picked on the way');
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(heard, [2]);
+    expect(_thumb(tester), _word(tester, 2));
+  });
+
+  testWidgets('a drag that begins beside the thumb brings it to the finger and '
+      'picks the word under it', (tester) async {
+    final heard = <int>[];
+    var selected = 2;
     await tester.pumpWidget(
       _app(
         StatefulBuilder(
           builder: (context, setState) => _sample(
             selectedIndex: selected,
-            onSelected: (i) => setState(() => selected = i),
+            onSelected: (i) {
+              heard.add(i);
+              setState(() => selected = i);
+            },
           ),
         ),
       ),
     );
-    await tester.pump();
-    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final seg0 = tester.getRect(find.byType(CloudyPress).at(0));
-    expect(tester.getRect(ink).left, closeTo(seg0.left, 0.01));
-
-    await tester.tap(find.byType(CloudyPress).at(2));
+    final from = tester.getCenter(find.text('7d'));
+    final to = tester.getCenter(find.text('30d'));
+    final finger = await tester.startGesture(from);
+    await finger.moveTo(from + const Offset(20, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveTo(to);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_thumb(tester).center.dx, closeTo(_word(tester, 1).center.dx, 0.05));
+    expect(heard, isEmpty);
+    await finger.up();
     await tester.pumpAndSettle();
-
-    final seg2 = tester.getRect(find.byType(CloudyPress).at(2));
-    expect(tester.getRect(ink).left, closeTo(seg2.left, 0.01));
-    expect(tester.getRect(ink).width, closeTo(seg2.width, 0.01));
+    expect(heard, [1]);
   });
 
-  testWidgets('a selection change slides the pill between the two rects', (
+  testWidgets('a pick the app does not take sends the thumb home', (
     tester,
   ) async {
-    var selected = 0;
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        StatefulBuilder(
-          builder: (context, setState) => _sample(
-            selectedIndex: selected,
-            onSelected: (i) => setState(() => selected = i),
-          ),
-        ),
-      ),
+    final heard = <int>[];
+    await tester.pumpWidget(_app(_sample(onSelected: heard.add)));
+    await tester.dragFrom(
+      tester.getCenter(find.text('7d')),
+      const Offset(60, 0),
     );
-    await tester.pump();
-    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final seg0 = tester.getRect(find.byType(CloudyPress).at(0));
-    final seg2 = tester.getRect(find.byType(CloudyPress).at(2));
-
-    await tester.tap(find.byType(CloudyPress).at(2));
-    await tester.pump();
-    await tester.pump(CloudyMotion.slide ~/ 2);
-    final midLeft = tester.getRect(ink).left;
-    expect(midLeft, greaterThan(seg0.left));
-    expect(midLeft, lessThan(seg2.left));
-
     await tester.pumpAndSettle();
-    expect(tester.getRect(ink).left, closeTo(seg2.left, 0.01));
+    expect(heard, [1]);
+    expect(_thumb(tester), _word(tester, 0));
   });
 
-  testWidgets('a selection moved mid-slide starts from where the pill is', (
-    tester,
-  ) async {
-    var selected = 0;
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.macOS,
-        StatefulBuilder(
-          builder: (context, setState) => _sample(
-            selectedIndex: selected,
-            onSelected: (i) => setState(() => selected = i),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final seg0 = tester.getRect(find.byType(CloudyPress).at(0));
-    final seg2 = tester.getRect(find.byType(CloudyPress).at(2));
-
-    await tester.tap(find.byType(CloudyPress).at(2));
-    await tester.pump();
-    await tester.pump(CloudyMotion.slide ~/ 4);
-    final midway = tester.getRect(ink);
-    expect(midway.left, greaterThan(seg0.left));
-    expect(midway.left, lessThan(seg2.left));
-
-    // Back to the first segment before the slide lands: the new slide starts
-    // at the pill's current place, never at the abandoned target.
-    await tester.tap(find.byType(CloudyPress).at(0));
-    await tester.pump();
-    expect(tester.getRect(ink).left, closeTo(midway.left, 0.5));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(ink).left, closeTo(seg0.left, 0.01));
-  });
-
-  testWidgets('android: the pill slides on the default spring', (tester) async {
-    var selected = 0;
-    await tester.pumpWidget(
-      _appPlatform(
-        TargetPlatform.android,
-        StatefulBuilder(
-          builder: (context, setState) => _sample(
-            selectedIndex: selected,
-            onSelected: (i) => setState(() => selected = i),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final from = tester.getRect(find.byType(CloudyPress).at(0));
-    final to = tester.getRect(find.byType(CloudyPress).at(2));
-
-    await tester.tap(find.byType(CloudyPress).at(2));
-    await tester.pump();
-    var elapsed = Duration.zero;
-    for (final step in const [40, 40, 80, 80, 120]) {
-      final d = Duration(milliseconds: step);
-      await tester.pump(d);
-      elapsed += d;
-      final rect = tester.getRect(ink);
-      final reason = 'at ${elapsed.inMilliseconds}ms';
-      expect(
-        rect.left,
-        closeTo(springLerp(m3Default, from.left, to.left, elapsed), 0.01),
-        reason: reason,
-      );
-      expect(
-        rect.width,
-        closeTo(springLerp(m3Default, from.width, to.width, elapsed), 0.01),
-        reason: reason,
-      );
-    }
-    await tester.pumpAndSettle();
-    expect(tester.getRect(ink).left, closeTo(to.left, 0.01));
-  });
-
-  testWidgets('reduced motion lands the pill at once', (tester) async {
+  testWidgets('a pick while the thumb is on its way turns it from its place '
+      'at its speed', (tester) async {
+    late StateSetter set;
     var selected = 0;
     await tester.pumpWidget(
       _app(
-        Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: StatefulBuilder(
-              builder: (context, setState) => _sample(
-                selectedIndex: selected,
-                onSelected: (i) => setState(() => selected = i),
-              ),
-            ),
-          ),
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return _sample(selectedIndex: selected);
+          },
         ),
       ),
     );
+    final [first, second, _] = [
+      for (var i = 0; i < 3; i++) _word(tester, i).center.dx,
+    ];
+    double at() => (_thumb(tester).center.dx - first) / (second - first);
+    set(() => selected = 1);
     await tester.pump();
-    await tester.tap(find.byType(CloudyPress).at(2));
+    const turn = Duration(milliseconds: 70);
+    await tester.pump(turn);
+    final out = glideFrom(travelSpring, 0, 1, 0, turn);
+    expect(at(), closeTo(out.at, 1e-6));
+    set(() => selected = 0);
     await tester.pump();
-    final ink = tester.getRect(
-      find.byKey(const ValueKey('cloudySegmentedInk')),
+    await tester.pump(const Duration(milliseconds: 90));
+    final back = glideFrom(
+      travelSpring,
+      out.at,
+      0,
+      out.speed,
+      const Duration(milliseconds: 90),
     );
-    final seg2 = tester.getRect(find.byType(CloudyPress).at(2));
-    expect(ink.left, closeTo(seg2.left, 0.01));
-    expect(ink.width, closeTo(seg2.width, 0.01));
+    expect(at(), closeTo(back.at, 1e-6));
   });
 
-  testWidgets('the ink tracks live geometry with no slide', (tester) async {
-    var scale = 1.0;
-    var firstLabel = '7d';
-    var width = 400.0;
-    final ink = find.byKey(const ValueKey('cloudySegmentedInk'));
-    final seg0 = find.byType(CloudyPress).at(0);
-
-    Future<void> pump() async {
+  testWidgets('words too wide for their room move closer, then break over more '
+      'lines, and the control fills a width it is made to take', (
+    tester,
+  ) async {
+    Future<List<double>> widths(double? width, {bool tight = false}) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!,
-          ),
+          theme: buildCloudyTheme(),
           home: Center(
-            child: SizedBox(
-              width: width,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: tight ? width! : 0,
+                maxWidth: width ?? double.infinity,
+              ),
               child: CloudySegmented(
-                segments: [firstLabel, '30d', '90d'],
+                segments: const ['On', 'Only while charging', 'Never at night'],
                 selectedIndex: 0,
                 onSelected: (_) {},
               ),
@@ -328,39 +222,38 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      expect(tester.takeException(), isNull);
+      return [for (var i = 0; i < 3; i++) _word(tester, i).width];
     }
 
-    void expectPillMatches() {
-      expect(
-        tester.getRect(ink).left,
-        closeTo(tester.getRect(seg0).left, 0.01),
-      );
-      expect(tester.getRect(ink).top, closeTo(tester.getRect(seg0).top, 0.01));
-      expect(
-        tester.getRect(ink).width,
-        closeTo(tester.getRect(seg0).width, 0.01),
-      );
-      expect(
-        tester.getRect(ink).height,
-        closeTo(tester.getRect(seg0).height, 0.01),
-      );
-    }
-
-    await pump();
-    expectPillMatches();
-
-    scale = 1.3;
-    await pump();
-    expectPillMatches();
-
-    firstLabel = '180d';
-    await pump();
-    expectPillMatches();
-
-    width = 300.0;
-    await pump();
-    expectPillMatches();
+    // 9px of it at each side of a word.
+    const air = 18;
+    bool whole(int i) => !tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byType(CloudyPress).at(i),
+            matching: find.byType(RichText),
+          ),
+        )
+        .didExceedMaxLines;
+    final [on, charging, night] = await widths(null);
+    final all = on + charging + night;
+    final high = tester.getSize(_track).height;
+    final close = await widths(all + 6 - 27);
+    expect(close, [
+      for (final wide in [on, charging, night]) closeTo(wide - 9, 1e-6),
+    ]);
+    expect(tester.getSize(_track).height, high);
+    final short = await widths(260);
+    expect(short[0], closeTo(on - air, 1e-3), reason: 'a word stays whole');
+    expect(short[2], closeTo(night - air, 1e-3));
+    expect(short[1], lessThan(charging - air));
+    expect(tester.getSize(_track).width, closeTo(260, 1e-3));
+    expect(tester.getSize(_track).height, greaterThan(high));
+    expect([whole(0), whole(1), whole(2)], everyElement(isTrue));
+    final wide = await widths(700, tight: true);
+    expect(wide[0] - on, closeTo(wide[1] - charging, 1e-6));
+    expect(tester.getSize(_track).width, 700);
   });
 
   testWidgets('tapping a segment reports its index', (tester) async {
@@ -382,90 +275,6 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump();
     expect(selected, 0);
-  });
-
-  testWidgets('no segment squash under disableAnimations', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: _sample(),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byType(CloudyPress).at(0)),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    final transform = tester
-        .widget<Transform>(
-          find.descendant(
-            of: find.byType(CloudyPress).at(0),
-            matching: find.byType(Transform),
-          ),
-        )
-        .transform;
-    expect(transform.storage[0], closeTo(1.0, 0.001));
-    expect(transform.storage[5], closeTo(1.0, 0.001));
-    await gesture.up();
-  });
-
-  testWidgets('the label never renders in a mono family', (tester) async {
-    await tester.pumpWidget(_app(_sample()));
-    final paragraph = tester.renderObject<RenderParagraph>(find.text('7d'));
-    expect(paragraph.text.style!.fontFamily, CloudyType.sansFamily);
-    expect(paragraph.text.style!.fontFamily, isNot(CloudyType.monoFamily));
-  });
-
-  testWidgets('the focus ring is 2px at a 3px offset', (tester) async {
-    FocusManager.instance.highlightStrategy =
-        FocusHighlightStrategy.alwaysTraditional;
-    addTearDown(
-      () => FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.automatic,
-    );
-    await tester.pumpWidget(_app(_sample(autofocus: true)));
-    await tester.pumpAndSettle();
-    final body = find
-        .ancestor(
-          of: find.text('7d'),
-          matching: find.byType(AnimatedContainerPreserved),
-        )
-        .first;
-    final box = tester.getSize(body);
-    final ring = find.ancestor(of: body, matching: find.byType(CustomPaint));
-    // The segment's corners are the track's 12px (`--r-1`) less its 3px
-    // padding: 9, and the outline's edges round at 9 + 3 and 9 + 5.
-    expect(
-      tester.renderObject(ring.first),
-      paints..drrect(
-        outer: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(5),
-          const Radius.circular(14),
-        ),
-        inner: RRect.fromRectAndRadius(
-          (Offset.zero & box).inflate(3),
-          const Radius.circular(12),
-        ),
-        color: cloudyMocha.accent,
-      ),
-    );
-  });
-
-  testWidgets('the ink pill paints the web selection look', (tester) async {
-    await tester.pumpWidget(_app(_sample()));
-    await tester.pump();
-    final pill = tester.widget<Container>(
-      find.byKey(const ValueKey('cloudySegmentedInk')),
-    );
-    final decoration = pill.decoration! as BoxDecoration;
-    expect(decoration.color, cloudyMocha.surface1);
-    expect(decoration.border, cloudyMocha.litEdge);
-    expect(decoration.boxShadow, hasLength(1));
   });
 
   test('a selectedIndex outside the segments throws', () {
@@ -520,10 +329,10 @@ void main() {
     await tester.pumpAndSettle();
     final first = tester.getRect(find.byType(CloudyPress).at(0));
     final second = tester.getRect(find.byType(CloudyPress).at(1));
-    // Both are under 48 wide, 2px apart: each ring reaches into the other.
+    // Both are under 48 wide and touch: each ring reaches into the other.
     expect(first.width, lessThan(androidTarget));
     expect(second.width, lessThan(androidTarget));
-    expect(second.left - first.right, closeTo(2, 0.01));
+    expect(second.left - first.right, closeTo(0, 0.01));
     for (final (point, owner) in [
       (Offset(first.right - 1, first.center.dy), 0),
       (Offset(second.left + 1, second.center.dy), 1),
@@ -534,54 +343,5 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked, owner, reason: '$point');
     }
-  });
-
-  group('the focus keyline on a card', () {
-    Rect segment(WidgetTester tester, String label) => tester.getRect(
-      find
-          .ancestor(
-            of: find.text(label),
-            matching: find.byType(AnimatedContainerPreserved),
-          )
-          .first,
-    );
-
-    // `.tabs-boxed-wrap.has-ink .tab-box.active { box-shadow: none }`
-    // outranks the base `:focus-visible` keyline: the focused selection
-    // keeps the ink pill's own edge and shadow, the ring alone around it.
-    testWidgets('the focused selection shows the ink pill, no keyline', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app(cloudyProbeGround(ground: cloudyMocha.surface1, child: _sample())),
-      );
-      await tester.pumpAndSettle();
-      final box = segment(tester, '7d');
-      // Inside the pill, before the label's 12px padding; then 1px out.
-      final inside = Offset(box.left + 4.5, box.center.dy);
-      final out = Offset(box.left - 0.5, box.center.dy);
-      final [rest] = await cloudyProbePixels(tester, [out]);
-      cloudyProbeFocus(tester, find.text('7d'));
-      await tester.pumpAndSettle();
-      final [fill, rim] = await cloudyProbePixels(tester, [inside, out]);
-      expect(fill, cloudyArgb(cloudyMocha.surface1));
-      expect(rim, cloudyArgb(rest));
-    });
-
-    testWidgets('a focused segment off the pill shows the track, bg only on '
-        'the 1px rim', (tester) async {
-      await tester.pumpWidget(
-        _app(cloudyProbeGround(ground: cloudyMocha.surface1, child: _sample())),
-      );
-      cloudyProbeFocus(tester, find.text('30d'));
-      await tester.pumpAndSettle();
-      final box = segment(tester, '30d');
-      final [fill, rim] = await cloudyProbePixels(tester, [
-        Offset(box.left + 4.5, box.center.dy),
-        Offset(box.left - 0.5, box.center.dy),
-      ]);
-      expect(fill, cloudyArgb(cloudyMocha.well));
-      expect(rim, cloudyArgb(cloudyMocha.bg));
-    });
   });
 }

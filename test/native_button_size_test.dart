@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
-import 'package:cloudy_xui/src/button.dart' show CloudySelectableButton;
 import 'package:cloudy_xui/src/glass.dart'
     show cloudyControlMetrics, cloudyMeasuredButtonMetrics;
 import 'package:flutter_test/flutter_test.dart';
@@ -275,54 +274,42 @@ void main() {
     variant: _iOS,
   );
 
-  testWidgets(
-    "a plain button and the pager's page both keep UIKit's width under "
-    'their height',
-    (tester) async {
-      final narrow = {
-        ...cloudyMeasuredButtonMetrics,
-        'medium': {
-          'font': 14.0,
-          'title': {'width': 4.0, 'height': 32.0},
-          'glyphTitle': {'width': 44.0, 'height': 34.0},
-          'spinnerTitle': {'width': 45.0, 'height': 35.0},
-          'glyph': {'width': 44.0, 'height': 44.0},
-        },
-      };
-      final native = GlassNative(tester)
-        ..buttonMetrics = narrow
-        ..install();
-      await _later(
-        tester,
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CloudyButton(
-              key: const ValueKey('plain'),
-              label: '1',
-              onPressed: () {},
-            ),
-            CloudySelectableButton(
-              key: const ValueKey('page'),
-              label: '1',
-              selected: true,
-              onPressed: () {},
-            ),
-            _oracle('1'),
-          ],
-        ),
-      );
-      final title = _oracleWidth(tester, '1');
-      expect(4 + title, lessThan(32));
-      expect(_button(tester, 'plain'), Size(onPixelGrid(4 + title), 32));
-      expect(_button(tester, 'page'), Size(onPixelGrid(4 + title), 32));
-      expect(
-        native.barCreated[_control]!.where((p) => p.containsKey('square')),
-        isEmpty,
-      );
-    },
-    variant: _iOS,
-  );
+  testWidgets("a button keeps UIKit's width under its height", (tester) async {
+    final narrow = {
+      ...cloudyMeasuredButtonMetrics,
+      'medium': {
+        'font': 14.0,
+        'title': {'width': 4.0, 'height': 32.0},
+        'glyphTitle': {'width': 44.0, 'height': 34.0},
+        'spinnerTitle': {'width': 45.0, 'height': 35.0},
+        'glyph': {'width': 44.0, 'height': 44.0},
+      },
+    };
+    final native = GlassNative(tester)
+      ..buttonMetrics = narrow
+      ..install();
+    await _later(
+      tester,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CloudyButton(
+            key: const ValueKey('plain'),
+            label: '1',
+            onPressed: () {},
+          ),
+          _oracle('1'),
+        ],
+      ),
+    );
+    final title = _oracleWidth(tester, '1');
+    expect(4 + title, lessThan(32));
+    expect(_button(tester, 'plain'), Size(onPixelGrid(4 + title), 32));
+    expect(
+      native.barCreated[_control]!.where((p) => p.containsKey('square')),
+      isEmpty,
+    );
+  }, variant: _iOS);
 
   testWidgets('a drag starting on the button stays with what it sits in', (
     tester,

@@ -1,39 +1,44 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
-//
-// CloudySlider: the range slider (components.css "---- Range slider ----").
-// A 4px pill track in surface2, an accent fill, and a 14px accent thumb that
-// rides the fill's right edge (the web's real-element slider, not the native
-// range input). The value sits on a step grid (`min + n * step`, 1 by
-// default, as the web's range input); drag, tap and the keyboard land on it,
-// and the readout draws the finer of the step's and the min's decimals. Drag
-// and tap jump to a position; the keyboard steps by the web's contract
-// (arrows +-step, page +-10 steps, home/end the bounds). The focus indication
-// is the web's 2px accent outline at a 4px offset. On iOS 26+ the slider is
-// Apple's UISlider (native_control.dart), its reported drags snapped to the
-// same grid and stepped by the same keys, and rings at the native hosts'
-// shared 3px offset; the web's 4px is the drawn slider's own. Off, the slider
-// takes no input and wears the quiet fill.
+
+// CloudySlider: how much of something, by a knob on a line, both in ink. A
+// finger starts anywhere on the line. The knob stands at it in the frame it
+// moves and rests on a step when it lets go, further on where the hand was
+// fast; the value beside it counts along (slider_value.dart). On iOS 26+ the
+// line and its knob are Apple's UISlider (native_control.dart), its drags
+// landed on the same steps and moved by the same keys.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/control_paint.dart';
+import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
+import 'package:cloudy_xui/src/finger.dart';
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
-import 'package:cloudy_xui/src/meter.dart' show cloudyQuietShare;
 import 'package:cloudy_xui/src/native_control.dart';
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
+import 'package:cloudy_xui/src/slider_value.dart';
+import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/rendering.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the range slider: a value between [min] and [max], drag and
-/// keyboard, its value drawn at the track's trailing end.
+/// One widget for the range slider: a value between [min] and [max], its knob
+/// at the finger from the finger's first pixel, its value drawn at the line's
+/// trailing end. [onChanged] hears each step the finger passes; a touch that
+/// turns out to scroll the list changes nothing.
 ///
 /// The value sits on a step grid: a drag, a tap or a keyboard step lands on
-/// [step]. Inside a `CloudySettingRow`'s slider slot the row draws the value
-/// on its label line on a phone and leaves this widget's own readout beside
-/// the track over 768px, so the value draws once either way.
+/// [step]. A finger that lets go fast carries the knob a little further. The
+/// app holds the value: one it does not take leans the knob a little and brings
+/// it back. Under right-to-left text the line runs from the right, and so do
+/// the arrow keys.
+///
+/// Inside a `CloudySettingRow`'s slider slot the row draws the value on its
+/// label line, so the value draws once.
 class CloudySlider extends StatefulWidget {
   /// Constructs a [CloudySlider].
   // ignore: unnecessary_type_name_in_constructor
@@ -50,6 +55,7 @@ class CloudySlider extends StatefulWidget {
     this.enabled = true,
     this.focusNode,
     this.autofocus = false,
+    this.busy = false,
   }) : assert(min < max, 'CloudySlider: min must be below max'),
        assert(step > 0, 'CloudySlider: step must be above zero');
 
@@ -69,8 +75,7 @@ class CloudySlider extends StatefulWidget {
 
   /// The value's grid: every change lands on `min + n * step`, and the
   /// default readout shows as many decimals as the finer of [step] and [min]
-  /// has. The web's range input steps 1 by default; 0.1 and 0.5 split a
-  /// whole, 5 coarsen it.
+  /// has. 0.1 and 0.5 split a whole, 5 coarsen it.
   final double step;
 
   /// Whether the value is drawn at the track's trailing end, in tabular
@@ -83,7 +88,7 @@ class CloudySlider extends StatefulWidget {
   final String Function(double value)? format;
 
   /// Whether the user can move the slider. Off, it takes no drag, tap or key,
-  /// paints its fill and thumb a quiet step under the accent, draws the value
+  /// quiets the ink of its line and knob, draws the value
   /// in `textDisabled` and drops the screen reader's adjust actions. A
   /// `CloudySettingRow` hosting it turns it off with the row.
   final bool enabled;
@@ -100,139 +105,197 @@ class CloudySlider extends StatefulWidget {
   /// Whether the slider requests focus on mount.
   final bool autofocus;
 
+  /// Whether the app is still at the last change, as a busy
+  /// `CloudyButton(loading:)`: the knob is the same turning ring, and a drag,
+  /// a tap, a key and a screen reader change nothing, while the slider keeps
+  /// its focus and its enabled look. Apple's slider on iOS 26+ shows no ring.
+  final bool busy;
+
   @override
   State<CloudySlider> createState() => _CloudySliderState();
 }
 
-class _CloudySliderState extends State<CloudySlider> {
-  // The web's `.slider` and `.slider-thumb` heights. On coarse the slider
-  // keeps this visual in a --ctl box (CloudyControls.md), its ring keeping
-  // the 44 floor's tap area; nothing it paints moves.
-  static const double _visualHeight = 14;
-  static const double _thumbSize = 14;
+class _CloudySliderState extends State<CloudySlider>
+    with TickerProviderStateMixin
+    implements CloudyDragged {
+  final GlobalKey _line = GlobalKey();
+  final GlobalKey<CloudyFingerState> _finger = GlobalKey();
+  FocusNode? _own;
 
-  late FocusNode _focusNode;
-  final GlobalKey _boxKey = GlobalKey();
+  // Where the knob stands, 0 to 1 of its way: free under a finger, on the
+  // value's step at rest.
+  late final CloudyGlide _knob = CloudyGlide(vsync: this, value: _home)
+    ..addListener(_knobMoved);
+
+  FocusNode get _focus => widget.focusNode ?? (_own ??= FocusNode());
+
+  bool get _held => _finger.currentState?.holds ?? false;
 
   // The value as it draws: on the step grid, except that a bound keeps its
   // own place (an app may end a range off the grid).
   double get _value => cloudySliderShown(widget);
 
-  double get _t {
-    final range = widget.max - widget.min;
-    return ((_value - widget.min) / range).clamp(0.0, 1.0);
+  double get _home => _shareOf(_value);
+
+  double _shareOf(double value) {
+    final share = (value - widget.min) / (widget.max - widget.min);
+    // An open range has no place for its value.
+    return share.isNaN ? 0 : share.clamp(0.0, 1.0);
   }
 
-  bool _coarsePointer(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  // What the number beside the knob reads; a row that draws it brings its own.
+  late final CloudySliderPlace _ownPlace = CloudySliderPlace();
+  late CloudySliderPlace _place = _ownPlace;
+  bool _native = false;
+  double? _read;
+
+  // The value the knob stands at, on its way too, for a slider that is about to
+  // be [next].
+  double _reads(CloudySlider next) {
+    final shown = cloudySliderShown(next);
+    if (_native || cloudyReduceMotion(context)) return shown;
+    final range = next.max - next.min;
+    final share = (shown - next.min) / range;
+    if (!share.isFinite) return shown;
+    final at = _knob.value.clamp(0.0, 1.0);
+    if (!_held && (at - share.clamp(0.0, 1.0)).abs() < 1e-6) return shown;
+    return cloudySliderSnap(next, switch (at) {
+      <= 0.0 => next.min,
+      >= 1.0 => next.max,
+      _ => next.min + at * range,
+    });
   }
 
-  // A disabled slider paints no ring: it leaves the focus order.
-  bool _focusedWhen(bool enabled) =>
-      enabled &&
-      _focusNode.hasFocus &&
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+  void _knobMoved() {
+    final now = _reads(widget);
+    if (now == _read) return;
+    _read = now;
+    // Where nothing travels the number is the app's own, and is there already.
+    if (!cloudyReduceMotion(context)) _place.moved();
+  }
 
   @override
   void initState() {
     super.initState();
-    _focusNode = widget.focusNode ?? FocusNode();
-    _focusNode.addListener(_handleFocusChange);
-    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+    _focus.addListener(_rebuild);
+    FocusManager.instance.addHighlightModeListener(_highlightChanged);
   }
 
   @override
-  void didUpdateWidget(covariant CloudySlider oldWidget) {
+  void didUpdateWidget(CloudySlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
-      if (oldWidget.focusNode == null) _focusNode.dispose();
-      _focusNode = widget.focusNode ?? FocusNode();
-      _focusNode.addListener(_handleFocusChange);
+      (oldWidget.focusNode ?? _own)?.removeListener(_rebuild);
+      if (oldWidget.focusNode == null) {
+        _own?.dispose();
+        _own = null;
+      }
+      _focus.addListener(_rebuild);
     }
+    if (!_held) goHome();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final place = CloudySliderRowScope.maybeOf(context)?.place ?? _ownPlace;
+    if (!identical(place, _place)) _place.leave(_reads);
+    _place = place..join(_reads);
+    if (!_held) goHome();
   }
 
   @override
   void dispose() {
-    _focusNode.removeListener(_handleFocusChange);
-    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
-    if (widget.focusNode == null) _focusNode.dispose();
+    _place.leave(_reads);
+    _ownPlace.dispose();
+    _knob.dispose();
+    _focus.removeListener(_rebuild);
+    FocusManager.instance.removeHighlightModeListener(_highlightChanged);
+    _own?.dispose();
     super.dispose();
   }
 
-  void _handleFocusChange() {
+  void _rebuild() {
     if (mounted) setState(() {});
   }
 
-  void _handleHighlightMode(FocusHighlightMode mode) {
-    if (mounted) setState(() {});
+  void _highlightChanged(FocusHighlightMode mode) => _rebuild();
+
+  // The least comes first in the line.
+  bool get _mirrored => Directionality.of(context) == TextDirection.rtl;
+
+  double get _way =>
+      (_line.currentContext?.size?.width ?? 0) - 2 * _SliderPainter.radius;
+
+  double _shareAt(double x) {
+    final way = _way;
+    if (way <= 0) return _home;
+    final share = ((x - _SliderPainter.radius) / way).clamp(0.0, 1.0);
+    return _mirrored ? 1 - share : share;
   }
 
-  String _fmt(double v) => cloudySliderText(widget, v);
+  @override
+  double get middle =>
+      _SliderPainter.radius +
+      _way * (_mirrored ? 1 - _knob.value : _knob.value);
 
-  // A hosted slider takes the row's name; a bare one names itself.
-  String? _nameOf(BuildContext context) =>
-      CloudySliderRowScope.nameOf(context) ?? widget.semanticLabel;
+  @override
+  bool covers(double x) => (x - middle).abs() <= CloudyControls.hit / 2;
 
-  // The readout's reading: the 12px sm text, stepped off with the slider's
-  // off state.
-  TextStyle _readoutStyle(BuildContext context, bool enabled) {
-    final p = CloudyTokens.of(context).palette;
-    return CloudyType.sm.copyWith(
-      color: enabled ? p.text2 : p.textDisabled,
-      fontFeatures: CloudyType.tnum,
-    );
+  @override
+  void stand(double middle) => _knob.hold(_shareAt(middle));
+
+  @override
+  void reach(double middle) => _commit(_valueAt(_shareAt(middle)));
+
+  // A finger that lets go slower than this, in px a second, means the place it
+  // is at; a faster one carries the knob on by what it is faster.
+  static const double _throws = 600;
+
+  @override
+  void letGo(double middle, double speed) {
+    final beyond = math.max<double>(0, speed.abs() - _throws) * speed.sign;
+    final value = _valueAt(_shareAt(middle + cloudyCarries(beyond)));
+    final to = _shareOf(value);
+    final share = speed / (_mirrored ? -_way : _way);
+    _knob.go(context, to, speed: cloudyEasedInto(to - _knob.value, share));
+    _commit(value);
+    cloudyOnceAnswered(this, () {
+      if (!_held) goHome();
+    });
   }
 
-  /// [control] with the readout, when there is one, at its trailing end. The
-  /// readout keeps the width its widest value reserves where that fits; in a
-  /// slider narrower than the reserve (a long formatter at a large text
-  /// scale) it takes the space beside the gap and ellipsizes, never
-  /// overflows. The value is the slider's own to draw unless a setting row
-  /// draws it on its label line, and the reserve is measured once and sized
-  /// into the readout's box from the same pass.
-  Widget _withReadout(BuildContext context, Widget control, bool enabled) {
-    if (!widget.showValue || CloudySliderRowScope.drawnAbove(context)) {
-      return control;
-    }
-    final style = _readoutStyle(context, enabled);
-    final reserve = _sliderReserve(context, widget, style);
-    return _SliderReadoutRow(
-      reserve: reserve,
-      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      children: [
-        control,
-        CloudySliderValue(
-          slider: widget,
-          textKey: const ValueKey('cloudySliderValue'),
-          style: style,
-          reserve: reserve,
-        ),
-      ],
-    );
+  @override
+  void goHome() {
+    if (_knob.goal != _home || !_knob.moving) _knob.go(context, _home);
   }
 
-  // The web slider jumps immediately on pointerdown, before any movement.
-  void _onPointerDown(PointerDownEvent event) {
-    _focusNode.requestFocus();
-    _updateFromX(event.localPosition.dx);
+  // How far a refused tap brings the knob at the most, in px.
+  static const double _leans = 14;
+
+  void _tap(double x) {
+    _focus.requestFocus();
+    final value = _valueAt(_shareAt(x));
+    if (value == _value) return;
+    widget.onChanged(value);
+    cloudyOnceAnswered(this, () {
+      if (_held || widget.busy || _value == value || _knob.moving) return;
+      final way = _shareOf(value) - _home;
+      cloudyLean(
+        context,
+        _knob,
+        home: _home,
+        by: way.sign * math.min(0.3 * way.abs(), _leans / _way),
+      );
+    });
   }
 
-  // The drag claims the pointer (capture), so the slide keeps tracking a
-  // pointer that drifts off the track vertically.
-  void _onDragUpdate(DragUpdateDetails details) {
-    _updateFromX(details.localPosition.dx);
-  }
-
-  void _updateFromX(double x) {
-    final width = _boxKey.currentContext?.size?.width ?? 0;
-    if (width <= 0) return;
-    final t = (x / width).clamp(0.0, 1.0);
-    // The ends are the app's own bounds, whatever the step grid says.
-    if (t >= 1.0) return _commit(widget.max);
-    if (t <= 0.0) return _commit(widget.min);
-    _commit(widget.min + t * (widget.max - widget.min));
-  }
+  // The ends are the app's own bounds, whatever the step grid says.
+  double _valueAt(double share) => cloudySliderSnap(widget, switch (share) {
+    >= 1 => widget.max,
+    <= 0 => widget.min,
+    _ => widget.min + share * (widget.max - widget.min),
+  });
 
   // The one way a drawn slider's change reaches the app: clamped, on the step
   // grid, and only when it moves.
@@ -256,50 +319,89 @@ class _CloudySliderState extends State<CloudySlider> {
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.home) {
-      _commit(widget.min);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.end) {
-      _commit(widget.max);
-      return KeyEventResult.handled;
-    }
-    final steps = switch (key) {
-      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowRight => 1,
-      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowLeft => -1,
-      LogicalKeyboardKey.pageUp => 10,
-      LogicalKeyboardKey.pageDown => -10,
-      _ => 0,
-    };
-    if (steps == 0) return KeyEventResult.ignored;
-    // An arrow steps the grid from wherever the value sits, a bound included;
-    // a page jumps ten steps at once, landed on the nearest grid point.
-    if (steps.abs() == 1) {
-      _step(steps);
-    } else {
-      _commit(_value + steps * widget.step);
+    // Apple's slider follows the phone's own direction.
+    final right = _mirrored && !_native ? -1 : 1;
+    void to(double value) => widget.busy ? null : _commit(value);
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.home:
+        to(widget.min);
+      case LogicalKeyboardKey.end:
+        to(widget.max);
+      // A page jumps ten steps at once, landed on the nearest grid point.
+      case LogicalKeyboardKey.pageUp:
+        to(_value + 10 * widget.step);
+      case LogicalKeyboardKey.pageDown:
+        to(_value - 10 * widget.step);
+      // An arrow steps the grid from wherever the value sits, a bound included.
+      case LogicalKeyboardKey.arrowUp:
+        if (!widget.busy) _step(1);
+      case LogicalKeyboardKey.arrowDown:
+        if (!widget.busy) _step(-1);
+      case LogicalKeyboardKey.arrowRight:
+        if (!widget.busy) _step(right);
+      case LogicalKeyboardKey.arrowLeft:
+        if (!widget.busy) _step(-right);
+      case _:
+        return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
   }
 
+  // The value stands at the end of [control], unless a row draws it on its
+  // label line.
+  Widget _withValue(Widget control, {required bool enabled}) {
+    final row = CloudySliderRowScope.maybeOf(context);
+    if (!widget.showValue || (row?.drawsValue ?? false)) return control;
+    final p = CloudyTokens.of(context).palette;
+    final style = CloudyType.note.copyWith(
+      color: enabled ? p.text4 : p.textDisabled,
+      fontFeatures: CloudyType.tnum,
+    );
+    final reserve = cloudySliderReserve(context, widget, style);
+    return CloudySliderLine(
+      reserve: reserve,
+      control: control,
+      value: CloudyToneFade(
+        state: enabled,
+        tone: (fill: const Color(0x00000000), ink: style.color!),
+        corners: BorderRadius.zero,
+        child: CloudySliderValue(
+          slider: widget,
+          place: _place,
+          textKey: const ValueKey('cloudySliderValue'),
+          style: style,
+          reserve: reserve,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final row = CloudySliderRowScope.maybeOf(context);
     // A slider in a row's control slot misses the row's slider slot, which
     // names it, draws its value and sizes its track: refuse it with the fix.
-    if (CloudySettingControlScope.inSlot(context) &&
-        !CloudySliderRowScope.hosted(context)) {
+    if (CloudySettingControlScope.inSlot(context) && row == null) {
       throw FlutterError(
         'CloudySettingRow: a slider goes in its slider slot, never control: '
         '(a wrapper around it included): the row names the slider, draws its '
         'value and sizes its track.',
       );
     }
-    final enabled =
-        widget.enabled && (CloudySliderRowScope.enabledOf(context) ?? true);
+    final enabled = widget.enabled && (row?.enabled ?? true);
+    // A slider that is off paints no ring: it leaves the focus order.
+    final focused =
+        enabled &&
+        _focus.hasFocus &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final name = row?.name ?? widget.semanticLabel;
     return CloudyNativeSwitchover(
-      builder: (context, {required native}) =>
-          native ? _apple(context, enabled) : _drawn(context, enabled),
+      builder: (context, {required native}) {
+        _native = native;
+        return native
+            ? _apple(name, enabled: enabled, focused: focused)
+            : _drawn(name, enabled: enabled, focused: focused);
+      },
     );
   }
 
@@ -310,613 +412,233 @@ class _CloudySliderState extends State<CloudySlider> {
   // drag stays Apple's). The readout beside it is ours: UISlider draws none.
   // Native's drag is continuous, so its report is snapped before the app
   // hears it and native is sent back the value the app holds.
-  Widget _apple(BuildContext context, bool enabled) => Focus(
-    focusNode: _focusNode,
-    autofocus: widget.autofocus,
-    canRequestFocus: enabled,
-    onKeyEvent: enabled ? _onKeyEvent : null,
-    includeSemantics: false,
-    child: Listener(
-      onPointerDown: enabled ? (_) => _focusNode.requestFocus() : null,
-      child: _withReadout(
-        context,
-        CloudyNativeControl<double>(
-          kind: CloudyNativeSlider(
-            value: _value,
-            min: widget.min,
-            max: widget.max,
-            enabled: enabled,
-            label: _nameOf(context),
-            text: _fmt,
-            snap: (value) => cloudySliderSnap(widget, value),
-            nextStep: (value, direction) =>
-                cloudySliderStep(widget, value, direction),
-          ),
-          onChanged: enabled ? _commitNative : null,
-          focused: _focusedWhen(enabled),
-        ),
-        enabled,
-      ),
-    ),
-  );
-
-  Widget _drawn(BuildContext context, bool enabled) {
-    final p = CloudyTokens.of(context).palette;
-    final height = _coarsePointer(context) ? CloudyControls.md : _visualHeight;
-    final up = enabled ? cloudySliderStep(widget, _value, 1) : null;
-    final down = enabled ? cloudySliderStep(widget, _value, -1) : null;
-    // Its box under the 44 floor on a phone: the iOS ring keeps its tap area.
-    return CloudySmallTargets(
-      child: CloudyHitArea(
-        child: Focus(
-          focusNode: _focusNode,
-          autofocus: widget.autofocus,
-          canRequestFocus: enabled,
-          onKeyEvent: enabled ? _onKeyEvent : null,
-          child: Semantics(
-            slider: true,
-            enabled: enabled,
-            label: _nameOf(context),
-            value: _fmt(_value),
-            increasedValue: up == null ? null : _fmt(up),
-            decreasedValue: down == null ? null : _fmt(down),
-            // The step action and its announced value are a pair: both, or
-            // neither.
-            onIncrease: up == null ? null : () => _step(1),
-            onDecrease: down == null ? null : () => _step(-1),
-            // The tap action: screen readers activate the slider through it
-            // (the web's pointerdown focuses the slider), and the tap-target
-            // guideline only measures nodes that expose one.
-            onTap: enabled ? () => _focusNode.requestFocus() : null,
-            child: _withReadout(
-              context,
-              // `.slider { cursor: pointer }`.
-              MouseRegion(
-                cursor: enabled
-                    ? SystemMouseCursors.click
-                    : SystemMouseCursors.basic,
-                child: Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: enabled ? _onPointerDown : null,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onHorizontalDragUpdate: enabled ? _onDragUpdate : null,
-                    child: SizedBox(
-                      key: _boxKey,
-                      height: height,
-                      width: double.infinity,
-                      child: Align(
-                        // `.slider:focus-visible` moves the shared outline to a
-                        // 4px offset; the square box keeps square corners.
-                        child: cloudyFocusRing(
-                          focused: _focusedWhen(enabled),
-                          accent: p.accent,
-                          radius: 0,
-                          offset: 4,
-                          keyline: p.bg,
-                          child: SizedBox(
-                            height: _visualHeight,
-                            width: double.infinity,
-                            child: _visual(p, _t, enabled),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+  Widget _apple(String? name, {required bool enabled, required bool focused}) =>
+      Focus(
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        canRequestFocus: enabled,
+        onKeyEvent: enabled ? _onKeyEvent : null,
+        includeSemantics: false,
+        child: Listener(
+          onPointerDown: enabled ? (_) => _focus.requestFocus() : null,
+          child: _withValue(
+            CloudyNativeControl<double>(
+              kind: CloudyNativeSlider(
+                value: _value,
+                min: widget.min,
+                max: widget.max,
+                enabled: enabled,
+                label: name,
+                text: (value) => cloudySliderText(widget, value),
+                snap: (value) => cloudySliderSnap(widget, value),
+                nextStep: (value, direction) =>
+                    cloudySliderStep(widget, value, direction),
               ),
-              enabled,
+              onChanged: enabled && !widget.busy ? _commitNative : null,
+              focused: focused,
             ),
+            enabled: enabled,
+          ),
+        ),
+      );
+
+  Widget _drawn(String? name, {required bool enabled, required bool focused}) {
+    final live = enabled && !widget.busy;
+    final up = live ? cloudySliderStep(widget, _value, 1) : null;
+    final down = live ? cloudySliderStep(widget, _value, -1) : null;
+    return CloudyHitArea(
+      child: Focus(
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        canRequestFocus: enabled,
+        onKeyEvent: enabled ? _onKeyEvent : null,
+        child: Semantics(
+          slider: true,
+          enabled: enabled,
+          label: name,
+          value: cloudySliderText(widget, _value),
+          increasedValue: up == null ? null : cloudySliderText(widget, up),
+          decreasedValue: down == null ? null : cloudySliderText(widget, down),
+          // The step action and its announced value are a pair: both, or
+          // neither.
+          onIncrease: up == null ? null : () => _step(1),
+          onDecrease: down == null ? null : () => _step(-1),
+          // The tap action: screen readers activate the slider through it, and
+          // the tap-target guideline only measures nodes that expose one.
+          onTap: enabled ? _focus.requestFocus : null,
+          child: _withValue(
+            MouseRegion(
+              cursor: enabled
+                  ? SystemMouseCursors.click
+                  : SystemMouseCursors.basic,
+              child: CloudyFinger(
+                key: _finger,
+                live: live,
+                dragged: () => this,
+                answersBeside: true,
+                onTap: _tap,
+                onTaken: _focus.requestFocus,
+                builder: (context, down) =>
+                    _look(down, enabled: enabled, focused: focused),
+              ),
+            ),
+            enabled: enabled,
           ),
         ),
       ),
     );
   }
 
-  // No web rule paints a disabled slider; the family's one disabled-fill
-  // rule is the meter's: the state colour mixed into its track at the
-  // quietest share whose painted composite still clears the 3:1 graphics
-  // floor.
-  Color _quietFill(CloudyPalette p) {
-    Color mix(double share) => CloudyMix.tint(p.accent, share, p.surface2, p);
-    return mix(cloudyQuietShare(p.surface2, mix));
-  }
-
-  // The web geometry: the thumb centre rides the fill's right edge (the
-  // web's `right: -7px`), so it hangs half off each end at the bounds and one
-  // fraction drives both the fill width and the thumb centre.
-  Widget _visual(CloudyPalette p, double t, bool enabled) {
-    final fill = enabled ? p.accent : _quietFill(p);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Align(
-          child: SizedBox(height: 4, width: double.infinity, child: _track(p)),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FractionallySizedBox(
-            widthFactor: t,
-            child: SizedBox(height: 4, child: _fill(p, fill)),
-          ),
-        ),
-        // Align alone centres the thumb inside the track; the translate shifts
-        // it the remaining half-thumb so its centre lands on t*width.
-        Align(
-          alignment: Alignment(-1 + 2 * t, 0),
-          child: Transform.translate(
-            offset: Offset(_thumbSize * t - _thumbSize / 2, 0),
-            child: SizedBox(
-              width: _thumbSize,
-              height: _thumbSize,
-              child: _thumb(fill),
+  Widget _look(
+    ValueListenable<double> down, {
+    required bool enabled,
+    required bool focused,
+  }) {
+    final p = CloudyTokens.of(context).palette;
+    return SizedBox(
+      key: _line,
+      height: CloudyControls.hit,
+      width: double.infinity,
+      child: CloudyFollow(
+        to: enabled ? 1 : 0,
+        moves: false,
+        builder: (context, live) => CloudyFollow(
+          to: widget.busy ? 1 : 0,
+          moves: false,
+          builder: (context, opens) => CloudyTurning(
+            turns: widget.busy,
+            builder: (context, turn) => CustomPaint(
+              key: const ValueKey('cloudySliderTrack'),
+              painter: _SliderPainter(
+                knob: _knob,
+                down: down,
+                live: live,
+                opens: opens,
+                turn: turn,
+                look: (
+                  ink: p.ink,
+                  off: p.textDisabled,
+                  free: cloudyFreeLine(p),
+                  hole: CloudyGround.under(context, p),
+                  ring: focused ? p.focusRing : null,
+                ),
+                mirrored: _mirrored,
+                still: cloudyReduceMotion(context),
+              ),
             ),
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _track(CloudyPalette p) {
-    return Container(
-      key: const ValueKey('cloudySliderTrack'),
-      decoration: BoxDecoration(
-        color: p.surface2,
-        borderRadius: CloudyRadii.pillAll,
-      ),
-    );
-  }
-
-  Widget _fill(CloudyPalette p, Color color) {
-    return Container(
-      key: const ValueKey('cloudySliderFill'),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: CloudyRadii.pillAll,
-      ),
-    );
-  }
-
-  Widget _thumb(Color color) {
-    return Container(
-      key: const ValueKey('cloudySliderThumb'),
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
-}
-
-/// [value] as [slider] writes it, clamped to its range: its
-/// [CloudySlider.format], or the plain number at the finer of the step's and
-/// the min's decimals ("50", "37.3"), the web's reading. The readout and the
-/// slider's screen-reader node both read this one string.
-String cloudySliderText(CloudySlider slider, double value) {
-  final clamped = value.clamp(slider.min, slider.max);
-  final format = slider.format;
-  if (format != null) return format(clamped);
-  final decimals = _valueDecimals(slider);
-  // round() throws on an infinite value and saturates at 2^63 (measured on
-  // the Dart VM), so a whole value past that spells itself.
-  final huge = clamped.abs() >= 9223372036854775808.0;
-  if (decimals == 0) {
-    return !huge && clamped == clamped.roundToDouble()
-        ? clamped.round().toString()
-        : clamped.toString();
-  }
-  if (!clamped.isFinite || huge) return clamped.toString();
-  return clamped.toStringAsFixed(decimals);
-}
-
-/// The decimals [x] is spelled with at 15 significant digits, capped at 20
-/// (the `toStringAsFixed` limit) and none for an infinite value: 1 and 5
-/// write none, 0.1 and 0.5 one, 0.25 two, 0.01 one more, and `0.1 * 3` draws
-/// 0.3 rather than the seventeen digits its float bits spell. The sign is
-/// dropped, so a bound below zero reads its own decimals.
-int cloudySliderDecimals(double x) {
-  if (!x.isFinite) return 0;
-  final text = double.parse(x.abs().toStringAsPrecision(15)).toString();
-  final exponent = text.indexOf('e');
-  final mantissa = exponent < 0 ? text : text.substring(0, exponent);
-  final dot = mantissa.indexOf('.');
-  final fraction = dot < 0
-      ? ''
-      : mantissa.substring(dot + 1).replaceFirst(RegExp(r'0+$'), '');
-  final power = exponent < 0 ? 0 : int.parse(text.substring(exponent + 1));
-  return (fraction.length - power).clamp(0, 20);
-}
-
-/// The decimals a slider's values are spelled and rounded with: the finer of
-/// its [CloudySlider.step]'s and its [CloudySlider.min]'s, so a grid anchored
-/// off whole numbers (min 0.5 with step 1) keeps its halves, and a min below
-/// zero reads its own.
-int _valueDecimals(CloudySlider slider) => math.max(
-  cloudySliderDecimals(slider.step),
-  cloudySliderDecimals(slider.min),
-);
-
-/// [slider]'s value as it draws: its [CloudySlider.value] clamped, on the
-/// step grid, with a bound kept at its own place.
-double cloudySliderShown(CloudySlider slider) {
-  final clamped = slider.value.clamp(slider.min, slider.max);
-  if (clamped == slider.min || clamped == slider.max) return clamped;
-  return cloudySliderSnap(slider, clamped);
-}
-
-/// A value on the `min + n * step` grid, clamped to `min..max` and rounded
-/// to the finer of the step's and the min's decimals; a bound keeps its own
-/// place, and a range or step that makes a grid impossible (an open bound, no
-/// positive step) keeps the value as given.
-double cloudySliderSnap(CloudySlider slider, double value) {
-  final min = slider.min;
-  final max = slider.max;
-  final step = slider.step;
-  final clamped = value.clamp(min, max);
-  if (clamped == min || clamped == max) return clamped;
-  if (!min.isFinite || !max.isFinite || !step.isFinite || step <= 0) {
-    return clamped;
-  }
-  final n = ((clamped - min) / step).roundToDouble();
-  if (!n.isFinite) return clamped;
-  final snapped = (min + n * step).clamp(min, max);
-  final decimals = _valueDecimals(slider);
-  // At a magnitude past 2^63 every double is already whole.
-  if (snapped.abs() >= 9223372036854775808.0) return snapped;
-  if (decimals == 0) return snapped.roundToDouble();
-  // The decimal rounding cleans float drift (0.1 x 3); a value finer than
-  // the decimals can spell (a subnormal step) would round to zero, so it
-  // keeps its own bits.
-  if (snapped.abs() * math.pow(10, decimals).toDouble() < 1) return snapped;
-  return double.parse(snapped.toStringAsFixed(decimals));
-}
-
-/// The first grid value past [from] in [direction] (+1 up, -1 down), clamped
-/// to [slider]'s range: one step where [from] sits on the grid, and the grid
-/// value beside the bound where it does not (max 10 with step 3 steps down to
-/// 9). Null when no grid value lies past [from] in that direction, and on a
-/// range with no grid (an open bound, no positive step) the plain step.
-double? cloudySliderStep(CloudySlider slider, double from, int direction) {
-  final min = slider.min;
-  final max = slider.max;
-  final step = slider.step;
-  final clamped = from.clamp(min, max);
-  if (!min.isFinite || !max.isFinite || !step.isFinite || step <= 0) {
-    final raw = (clamped + direction * step).clamp(min, max);
-    return raw == clamped ? null : raw;
-  }
-  final grid = (clamped - min) / step;
-  if (!grid.isFinite) return null;
-  final nearest = grid.roundToDouble();
-  final index = (grid - nearest).abs() <= 1e-9
-      ? nearest + direction
-      : (direction > 0 ? grid.floorToDouble() + 1 : grid.ceilToDouble() - 1);
-  final next = cloudySliderSnap(slider, min + index * step);
-  return next == clamped ? null : next;
-}
-
-/// Marks a slider a setting row hosts: on a phone the row draws the value on
-/// its label line, its label and description name the slider's screen-reader
-/// node, and its `enabled` reaches the slider. Internal: the package exports
-/// the families, never this scope.
-class CloudySliderRowScope extends InheritedWidget {
-  /// Constructs a [CloudySliderRowScope].
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudySliderRowScope({
-    required super.child,
-    this.name,
-    this.drawsValue = false,
-    this.enabled = true,
-    super.key,
-  });
-
-  /// The name the hosting row gives the slider, its label and description.
-  final String? name;
-
-  /// Whether the row draws the value on its label line (a phone), so the
-  /// slider draws none of its own.
-  final bool drawsValue;
-
-  /// Whether the row lets the slider act.
-  final bool enabled;
-
-  /// Whether a row hosts the slider at [context].
-  static bool hosted(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<CloudySliderRowScope>() !=
-      null;
-
-  /// Whether an ancestor draws the value of the slider at [context].
-  static bool drawnAbove(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<CloudySliderRowScope>()
-          ?.drawsValue ??
-      false;
-
-  /// Whether the hosting row lets the slider act, null outside a row.
-  static bool? enabledOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<CloudySliderRowScope>()
-      ?.enabled;
-
-  /// The name the hosting row gives the slider at [context], null outside a
-  /// row.
-  static String? nameOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<CloudySliderRowScope>()?.name;
-
-  @override
-  bool updateShouldNotify(CloudySliderRowScope oldWidget) =>
-      name != oldWidget.name ||
-      drawsValue != oldWidget.drawsValue ||
-      enabled != oldWidget.enabled;
-}
-
-/// A slider's drawn value: [slider]'s text in [style], end-aligned in a box as
-/// wide as the widest string the step grid can draw (each finite bound's and
-/// one step in, measured through the formatter), so the track beside it keeps
-/// its length while a drag crosses a digit. Kept out of the semantics tree:
-/// the slider's own node reads the value. Internal: the package exports the
-/// families, never this piece.
-class CloudySliderValue extends StatelessWidget {
-  /// Constructs a [CloudySliderValue].
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudySliderValue({
-    required this.slider,
-    required this.style,
-    required this.textKey,
-    this.reserve,
-    super.key,
-  });
-
-  /// The slider whose value, bounds and formatter this draws.
-  final CloudySlider slider;
-
-  /// The shown text's style, merged over the ambient one as a [Text]'s is.
-  final TextStyle style;
-
-  /// The key on the shown [Text].
-  final Key textKey;
-
-  /// The box's width, the widest value the step grid can draw, when the
-  /// caller measured it in this build; null measures it here.
-  final double? reserve;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = reserve ?? _sliderReserve(context, slider, style);
-    return ExcludeSemantics(
-      child: SizedBox(
-        width: width,
-        // The text keeps its own box (the golden set draws a run's box) and
-        // sits at the box's trailing end; a narrower reserve ellipsizes it.
-        child: Stack(
-          alignment: AlignmentDirectional.centerEnd,
-          children: [
-            Text(
-              cloudySliderText(slider, cloudySliderShown(slider)),
-              key: textKey,
-              style: style,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-/// The width of the widest string [slider] draws, measured in [style] at the
-/// ambient text scale and bold-text setting: each finite bound and one step
-/// in, through the formatter as the readout draws it. A slider whose value is
-/// wider than this ellipsizes it rather than growing the reserve.
-double _sliderReserve(
-  BuildContext context,
-  CloudySlider slider,
-  TextStyle style,
-) {
-  var reserve = DefaultTextStyle.of(context).style.merge(style);
-  if (MediaQuery.boldTextOf(context)) {
-    reserve = reserve.merge(const TextStyle(fontWeight: FontWeight.bold));
-  }
-  final scaler = MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
-  final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
-  // An open end reserves nothing, so an app's formatter never meets an
-  // infinite bound; one step in covers a spelling the bounds miss.
-  final candidates = [
-    slider.min,
-    slider.max,
-    if (slider.min.isFinite && slider.step.isFinite && slider.step > 0)
-      slider.min + slider.step,
-  ];
-  final bounds = {
-    for (final candidate in candidates)
-      if (candidate.isFinite) cloudySliderText(slider, candidate),
-  };
-  // An open range leaves no bound to measure, so the shown value is the one
-  // string there is.
-  if (bounds.isEmpty) {
-    bounds.add(cloudySliderText(slider, cloudySliderShown(slider)));
-  }
-  var width = 0.0;
-  for (final bound in bounds) {
-    final painter = TextPainter(
-      text: TextSpan(text: bound, style: reserve),
-      textScaler: scaler,
-      textDirection: direction,
-      maxLines: 1,
-    )..layout();
-    width = math.max(width, painter.width);
-    painter.dispose();
-  }
-  return width;
-}
+/// The ink of the line and the knob, that of one that is off, the line that is
+/// left to go, the knob's inside, and the focus ring where there is one.
+typedef _SliderLook = ({
+  Color ink,
+  Color off,
+  Color free,
+  Color hole,
+  Color? ring,
+});
 
-/// The slider's control and its readout: the readout keeps [reserve] where
-/// that fits beside the gap, and in a narrower slider takes the space that is
-/// left, ellipsizing inside it. A render object rather than a [Row] because
-/// the golden groups size a scenario by its intrinsics, which a two-pass
-/// layout cannot answer.
-class _SliderReadoutRow extends MultiChildRenderObjectWidget {
-  /// Constructs the row: the control, then the readout.
+/// Draws the line, thick as far as the knob and thin after it, and the knob, a
+/// ring of ink round the tone it all lies on. Under a finger it grows and fills
+/// with ink.
+class _SliderPainter extends CustomPainter {
+  /// Constructs the painter.
   // ignore: unnecessary_type_name_in_constructor
-  const _SliderReadoutRow({
-    required this.reserve,
-    required this.textDirection,
-    required super.children,
-  });
+  _SliderPainter({
+    required this.knob,
+    required this.down,
+    required this.live,
+    required this.opens,
+    required this.turn,
+    required this.look,
+    required this.mirrored,
+    required this.still,
+  }) : super(repaint: Listenable.merge([knob, down, live, opens, turn]));
 
-  /// The width the readout's widest value reserves.
-  final double reserve;
+  final ValueListenable<double> knob;
+  final ValueListenable<double> down;
+  final ValueListenable<double> live;
+  final ValueListenable<double> opens;
+  final CloudyTurn turn;
+  final _SliderLook look;
+  final bool mirrored;
 
-  /// Which visual end the control starts at: the readout takes the other.
-  final TextDirection textDirection;
+  /// Whether the knob takes the tone alone under a finger.
+  final bool still;
 
-  @override
-  _RenderSliderReadoutRow createRenderObject(BuildContext context) =>
-      _RenderSliderReadoutRow(reserve, textDirection);
+  /// The knob's. Its centre keeps this far from both ends, so it never hangs
+  /// out of the slider.
+  static const double radius = 11;
 
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderSliderReadoutRow renderObject,
-  ) {
-    renderObject
-      ..reserve = reserve
-      ..textDirection = textDirection;
-  }
-}
-
-class _SliderReadoutParentData extends ContainerBoxParentData<RenderBox>;
-
-class _RenderSliderReadoutRow extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _SliderReadoutParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _SliderReadoutParentData> {
-  /// Constructs the row.
-  // ignore: unnecessary_type_name_in_constructor
-  _RenderSliderReadoutRow(this._reserve, this._textDirection);
-
-  static const double _gap = CloudySpace.s3;
-
-  double _reserve;
-
-  double get reserve => _reserve;
-
-  set reserve(double value) {
-    if (value == _reserve) return;
-    _reserve = value;
-    markNeedsLayout();
-  }
-
-  TextDirection _textDirection;
-
-  TextDirection get textDirection => _textDirection;
-
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
+  static const double _rim = 1.5;
+  static const double _grows = 2;
 
   @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _SliderReadoutParentData) {
-      child.parentData = _SliderReadoutParentData();
+  void paint(Canvas canvas, Size size) {
+    final ink = Color.lerp(look.off, look.ink, live.value.clamp(0.0, 1.0))!;
+    final way = math.max(0, size.width - 2 * radius);
+    final along = radius + knob.value.clamp(0.0, 1.0) * way;
+    canvas.save();
+    if (mirrored) {
+      canvas
+        ..translate(size.width, 0)
+        ..scale(-1, 1);
+    }
+    cloudyPaintLine(canvas, size, at: along, ink: ink, free: look.free);
+    canvas.restore();
+    final at = Offset(mirrored ? size.width - along : along, size.height / 2);
+    // A finger covers it, so it answers by growing out from under it.
+    final wide = still ? radius : radius + _grows * down.value;
+    canvas
+      ..drawCircle(at, wide, Paint()..color = ink)
+      ..drawCircle(
+        at,
+        wide - _rim,
+        Paint()
+          ..color = Color.lerp(look.hole, ink, down.value.clamp(0.0, 1.0))!,
+      );
+    final opened = opens.value.clamp(0.0, 1.0);
+    if (opened > 0) {
+      // The rim pales into the ground of a ring that turns.
+      canvas.drawCircle(
+        at,
+        wide,
+        Paint()..color = look.hole.withValues(alpha: opened),
+      );
+      cloudyPaintTurning(
+        canvas,
+        Rect.fromCircle(center: at, radius: wide),
+        color: ink,
+        line: _rim + (cloudyTurningLine - _rim) * opened,
+        opened: opened,
+        turn: turn,
+      );
+    }
+    if (look.ring case final ring?) {
+      canvas.drawCircle(
+        at,
+        radius + 4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = ring,
+      );
     }
   }
 
-  RenderBox get _control => firstChild!;
-
-  RenderBox get _readout => lastChild!;
-
-  double _readoutWidth(double width) {
-    final room = width - _gap;
-    if (room <= 0) return 0;
-    return math.min(_reserve, room);
-  }
-
-  double _controlWidth(double width) {
-    final room = width - _gap - _readoutWidth(width);
-    return room <= 0 ? 0 : room;
-  }
-
-  // The slider asks for no width of its own: its column's width is its own.
   @override
-  double computeMinIntrinsicWidth(double height) => 0;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) => 0;
-
-  double _intrinsicHeight(double width, double Function(RenderBox, double) of) {
-    if (!width.isFinite) {
-      return math.max(of(_control, width), of(_readout, width));
-    }
-    return math.max(
-      of(_control, _controlWidth(width)),
-      of(_readout, _readoutWidth(width)),
-    );
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) =>
-      _intrinsicHeight(width, (child, w) => child.getMinIntrinsicHeight(w));
-
-  @override
-  double computeMaxIntrinsicHeight(double width) =>
-      _intrinsicHeight(width, (child, w) => child.getMaxIntrinsicHeight(w));
-
-  // Answered from the children's intrinsics: a native control's dry layout is
-  // not its intrinsic one.
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final width = constraints.maxWidth;
-    if (!width.isFinite) return constraints.smallest;
-    return constraints.constrain(
-      Size(
-        width,
-        _intrinsicHeight(width, (child, w) => child.getMaxIntrinsicHeight(w)),
-      ),
-    );
-  }
-
-  @override
-  void performLayout() {
-    final width = constraints.maxWidth;
-    assert(width.isFinite, 'CloudySlider fills its column: bound its width');
-    final control = _control;
-    final readout = _readout;
-    final trackWidth = _controlWidth(width);
-    control.layout(
-      BoxConstraints(
-        minWidth: trackWidth,
-        maxWidth: trackWidth,
-        maxHeight: constraints.maxHeight,
-      ),
-      parentUsesSize: true,
-    );
-    readout.layout(
-      BoxConstraints(
-        maxWidth: _readoutWidth(width),
-        maxHeight: constraints.maxHeight,
-      ),
-      parentUsesSize: true,
-    );
-    size = constraints.constrain(
-      Size(width, math.max(control.size.height, readout.size.height)),
-    );
-    final ltr = _textDirection == TextDirection.ltr;
-    (control.parentData! as _SliderReadoutParentData).offset = Offset(
-      ltr ? 0 : size.width - control.size.width,
-      (size.height - control.size.height) / 2,
-    );
-    (readout.parentData! as _SliderReadoutParentData).offset = Offset(
-      ltr ? size.width - readout.size.width : 0,
-      (size.height - readout.size.height) / 2,
-    );
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
-
-  @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
+  bool shouldRepaint(_SliderPainter oldDelegate) =>
+      oldDelegate.knob != knob ||
+      oldDelegate.down != down ||
+      oldDelegate.live != live ||
+      oldDelegate.opens != opens ||
+      oldDelegate.turn != turn ||
+      oldDelegate.look != look ||
+      oldDelegate.mirrored != mirrored ||
+      oldDelegate.still != still;
 }

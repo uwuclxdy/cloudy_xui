@@ -1,15 +1,21 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// Generates lib/src/icons.dart from the web kit's icon sprite (icons.svg).
+// Generates lib/src/icons.dart from the web kit's icon sprite (icons.svg) and
+// the package's own glyphs (tool/own_icons.svg).
 //
 // Usage: fvm dart run tool/generate_icons.dart <path-to-icons.svg>
 //
 // test/fixtures/icons.svg is the installed web sprite without its opening
 // comment, the input the package pins.
 //
+// tool/own_icons.svg holds what the web set lacks, in the same form and on the
+// same drawing contract. Drawing one: add its <symbol> there and re-run; a
+// glyph taken from Lucide carries the web sprite's comment for it. A glyph the
+// web set gains fails the run until it leaves the package's own.
+//
 // The output carries a generated-file header naming this generator and the
-// input's sha256. A sprite change re-ports by re-running this script; never
+// inputs' sha256. A sprite change re-ports by re-running this script; never
 // hand-edit lib/src/icons.dart. Every element and path command is carried in
 // the sprite's own order and spelling, so lib/src/icon.dart strokes exactly
 // what the browser strokes. Anything the converter cannot carry exactly (a
@@ -32,10 +38,12 @@ void main(List<String> args) {
   }
   final svgPath = args[0];
   final List<int> bytes;
+  final List<int> ownBytes;
   try {
     bytes = File(svgPath).readAsBytesSync();
+    ownBytes = File(ownIconsPath).readAsBytesSync();
   } on FileSystemException catch (e) {
-    stderr.writeln('cannot read the sprite at $svgPath: ${e.message}');
+    stderr.writeln('cannot read the sprite at ${e.path}: ${e.message}');
     exitCode = 66;
     return;
   }
@@ -45,6 +53,8 @@ void main(List<String> args) {
       utf8.decode(bytes),
       sourcePath: svgPath,
       sha: sha256.convert(bytes).toString(),
+      own: utf8.decode(ownBytes),
+      ownSha: sha256.convert(ownBytes).toString(),
     );
   } on FormatException catch (e) {
     stderr.writeln(e.message);
@@ -55,25 +65,41 @@ void main(List<String> args) {
   stdout.writeln('wrote lib/src/icons.dart from $svgPath');
 }
 
+/// Where the package keeps the glyphs the web set lacks.
+const ownIconsPath = 'tool/own_icons.svg';
+
 /// [path]'s file name alone, so a generated header carries no directory.
 String _fileName(String path) {
   final slash = path.lastIndexOf(RegExp(r'[/\\]'));
   return slash < 0 ? path : path.substring(slash + 1);
 }
 
-/// Converts the sprite [svg] into the Dart source of `lib/src/icons.dart`.
-/// [sourcePath] and [sha] go into the header. Throws a [FormatException]
-/// naming the symbol and the element for anything it cannot carry exactly.
+/// Converts the sprite [svg] into the Dart source of `lib/src/icons.dart`, the
+/// glyphs of [own], the package's sprite, after the web's. [sourcePath], [sha]
+/// and [ownSha] go into the header. Throws a [FormatException] naming the
+/// symbol and the element for anything it cannot carry exactly.
 String generateIcons(
   String svg, {
   required String sourcePath,
   required String sha,
+  String? own,
+  String? ownSha,
 }) {
-  final symbols = _parseSprite(svg);
-  if (symbols.isEmpty) {
+  final web = _parseSprite(svg);
+  if (web.isEmpty) {
     throw const FormatException('the sprite holds no <symbol>');
   }
-  final derived = _lucideDerived(svg, symbols);
+  final ours = own == null ? const <_Symbol>[] : _parseSprite(own);
+  final ids = {for (final s in web) s.id};
+  for (final s in ours) {
+    if (ids.contains(s.id)) {
+      throw FormatException(
+        'the web sprite has ${s.id} now: take it out of $ownIconsPath',
+      );
+    }
+  }
+  final symbols = [...web, ...ours];
+  final derived = _lucideDerived('$svg${own ?? ''}', symbols);
   final contract = _sharedContract(symbols);
   final b = StringBuffer()
     ..writeln('// Copyright (c) 2026 uwuclxdy. All rights reserved.')
@@ -85,6 +111,11 @@ String generateIcons(
       '${_fileName(sourcePath)}.',
     )
     ..writeln('// Input sha256: $sha');
+  if (ours.isNotEmpty) {
+    b
+      ..writeln("// The package's own glyphs come from $ownIconsPath.")
+      ..writeln('// Input sha256: $ownSha');
+  }
   if (derived.isNotEmpty) {
     b
       ..writeln('//')
@@ -120,7 +151,8 @@ String generateIcons(
     ..writeln('const StrokeCap _strokeCap = StrokeCap.${contract.cap};')
     ..writeln('const StrokeJoin _strokeJoin = StrokeJoin.${contract.join};')
     ..writeln()
-    ..writeln("/// Every glyph in the web kit's sprite, named after its id.")
+    ..writeln("/// Every glyph: the web kit's, then the package's own, each")
+    ..writeln('/// named after its id.')
     ..writeln('enum CloudyIcons {')
     ..writeln('  // dart format off');
   for (var i = 0; i < symbols.length; i++) {

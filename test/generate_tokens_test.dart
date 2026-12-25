@@ -392,6 +392,7 @@ final Map<String, String> _colours = {
     ...['eye', 'ink-on-eye', 'ink', 'cel', 'accent-2', 'brand-ring'],
     ...['success', 'warning', 'danger', 'danger-text', 'on-danger'],
     ...['success-quiet', 'warning-quiet', 'danger-quiet', 'on-accent'],
+    'focus-ring',
     for (var i = 1; i <= 4; i++) 'chart-series-$i',
     ...['backdrop', 'card-line', 'glass-bar-tint', 'glass-tint'],
     ...['glass-text-2', 'glass-dim', 'glass-danger', 'glass-danger-text'],

@@ -70,31 +70,6 @@ Widget _app({
   ),
 );
 
-Color? _fill(WidgetTester tester) =>
-    (tester
-                .widget<DecoratedBox>(
-                  find
-                      .descendant(
-                        of: find.descendant(
-                          of: find.byKey(
-                            const ValueKey<(String, Object, int)>((
-                              'cloudyTableCell',
-                              'a',
-                              -1,
-                            )),
-                          ),
-                          matching: find.byKey(
-                            const ValueKey('cloudyCheckboxBox'),
-                          ),
-                        ),
-                        matching: find.byType(DecoratedBox),
-                      )
-                      .first,
-                )
-                .decoration
-            as BoxDecoration)
-        .color;
-
 String? _focusedButton() => FocusManager.instance.primaryFocus?.context
     ?.findAncestorWidgetOfExactType<CloudyButton>()
     ?.label;
@@ -123,22 +98,5 @@ void main() {
     await tester.pumpWidget(_app(aLocked: true));
     await tester.pump();
     expect(_focusedButton(), 'Lock');
-  });
-
-  testWidgets('a ticked box fades to the quiet colours as its row locks', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(aLocked: false, selected: const {'a'}));
-    await tester.pumpAndSettle();
-    final p = CloudyTokens.of(tester.element(find.byType(CloudyDataTable)))
-        .palette;
-    expect(_fill(tester), p.accent, reason: 'precondition');
-    await tester.pumpWidget(_app(aLocked: true, selected: const {'a'}));
-    await tester.pump(const Duration(milliseconds: 16));
-    final mid = _fill(tester);
-    expect(mid, isNot(p.accent), reason: 'the fade has started');
-    expect(mid, isNot(p.accentQuiet), reason: 'the fade has not ended');
-    await tester.pumpAndSettle();
-    expect(_fill(tester), p.accentQuiet);
   });
 }

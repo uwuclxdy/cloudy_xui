@@ -7,7 +7,7 @@
 // an advanced disclosure, and a handoff note's chat composer beside its send
 // button; Create checks the fields, marks each bad one and sums them up
 // in a callout at the top, or confirms with a toast. Below it, a pairing
-// code field with switches for its error and busy states.
+// code field with switches for its error, busy and accepted states.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,6 +96,7 @@ class _FormsPageState extends State<FormsPage> {
   double _maxInstances = 6;
   bool _pairExpired = false;
   bool _pairing = false;
+  bool _paired = false;
   Map<String, String> _errors = const {};
   final GlobalKey _summaryKey = GlobalKey();
   final FocusNode _summaryFocus = FocusNode(skipTraversal: true);
@@ -269,8 +270,8 @@ class _FormsPageState extends State<FormsPage> {
                 onChanged: (_) => _edited('instances'),
               ),
             ),
-            CloudySettingsCard(
-              rows: [
+            CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Most instances in a spike',
                   slider: CloudySlider(
@@ -329,8 +330,8 @@ class _FormsPageState extends State<FormsPage> {
               label: 'Email me on failure',
               onChanged: (v) => setState(() => _notify = v),
             ),
-            CloudySettingsCard(
-              rows: [
+            CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Health checks',
                   value: _healthChecks,
@@ -457,11 +458,12 @@ class _FormsPageState extends State<FormsPage> {
                       ? 'That code expired. Ask the computer for a new one.'
                       : null,
                   busy: _pairing,
+                  accepted: _paired,
                 ),
               ],
             ),
-            CloudySettingsCard(
-              rows: [
+            CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Expired code',
                   value: _pairExpired,
@@ -471,6 +473,11 @@ class _FormsPageState extends State<FormsPage> {
                   label: 'Pairing in progress',
                   value: _pairing,
                   onChanged: (v) => setState(() => _pairing = v),
+                ),
+                CloudySettingRow(
+                  label: 'Paired',
+                  value: _paired,
+                  onChanged: (v) => setState(() => _paired = v),
                 ),
               ],
             ),

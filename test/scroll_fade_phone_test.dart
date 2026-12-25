@@ -1,17 +1,13 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The scroll-edge fade's platform length (32 on Android and iOS, 24 on every
-// other platform), its full-strength centre in a box shorter than both
-// windows, its dartdoc, and the package scrollers' silence about scrollbars
-// on a phone. The crossfade is read off painted pixels over black and the
-// mask's shader for a caller.
-import 'dart:io';
+// The scroll-edge fade's length, 32 on every platform, its full-strength
+// centre in a box shorter than both windows, and the package scrollers'
+// silence about scrollbars on a phone. The crossfade is read off painted
+// pixels over black and the mask's shader for a caller.
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/bar_item.dart' show cloudyBarGlyphs;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,10 +18,7 @@ import 'helpers/os_flags.dart';
 const ValueKey<String> _boundary = ValueKey('boundary');
 const ValueKey<String> _scroller = ValueKey('scroller');
 
-double _fadeFor(TargetPlatform platform) =>
-    platform == TargetPlatform.android || platform == TargetPlatform.iOS
-    ? CloudySpace.s8
-    : CloudySpace.s6;
+const double _fade = 32;
 
 /// The mask alpha at pixel [index] across a ramp of [fade] px, for a linear
 /// window from clear at the edge to solid [fade] px in.
@@ -144,39 +137,6 @@ Future<List<int>> _column(
   return out;
 }
 
-Future<List<int>> _shaderAlpha(
-  WidgetTester tester,
-  RenderShaderMask render,
-  Axis axis,
-  List<double> at,
-) async {
-  final size = render.size;
-  final w = size.width.ceil();
-  final h = size.height.ceil();
-  final bytes = await tester.runAsync(() async {
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(
-      Offset.zero & size,
-      Paint()..shader = render.shaderCallback(Offset.zero & size),
-    );
-    final image = await recorder.endRecording().toImage(w, h);
-    final data = await image.toByteData();
-    image.dispose();
-    return data!;
-  });
-  final length = axis == Axis.vertical ? h : w;
-  return [
-    for (final a in at)
-      bytes!.getUint8(
-        (axis == Axis.vertical
-                    ? (a < 0 ? length + a : a).floor() * w + w ~/ 2
-                    : (h ~/ 2) * w + (a < 0 ? length + a : a).floor()) *
-                4 +
-            3,
-      ),
-  ];
-}
-
 void _expectRampPoint(int actual, int index, double fade, String label) {
   expect(
     actual,
@@ -233,7 +193,7 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  group('the fade length follows the platform', () {
+  group('the fade is as long on every platform', () {
     for (final platform in [
       TargetPlatform.android,
       TargetPlatform.iOS,
@@ -243,36 +203,33 @@ void main() {
       TargetPlatform.fuchsia,
     ]) {
       for (final axis in Axis.values) {
-        testWidgets(
-          '${platform.name} ${axis.name}: 32 on a phone, 24 elsewhere, and '
-          'each window opens alone or together',
-          (tester) async {
-            final fade = _fadeFor(platform);
-            await tester.pumpWidget(
-              _direct(axis: axis, length: 200, cross: 120, platform: platform),
-            );
-            await tester.pump();
-            const length = 200.0;
+        testWidgets('${platform.name} ${axis.name}: 32, and '
+            'each window opens alone or together', (tester) async {
+          const fade = _fade;
+          await tester.pumpWidget(
+            _direct(axis: axis, length: 200, cross: 120, platform: platform),
+          );
+          await tester.pump();
+          const length = 200.0;
 
-            // At rest: the start is solid, the end fades over the window.
-            var col = await _column(tester, axis: axis, length: length);
-            _expectSolidEdge(col, start: true, when: 'rest');
-            _expectOpenEnd(col, fade, 'rest');
+          // At rest: the start is solid, the end fades over the window.
+          var col = await _column(tester, axis: axis, length: length);
+          _expectSolidEdge(col, start: true, when: 'rest');
+          _expectOpenEnd(col, fade, 'rest');
 
-            // Scrolled to the end: the end is solid, the start fades.
-            await _jumpTo(tester, 1);
-            col = await _column(tester, axis: axis, length: length);
-            _expectOpenStart(col, fade, 'end');
-            _expectSolidEdge(col, start: false, when: 'end');
+          // Scrolled to the end: the end is solid, the start fades.
+          await _jumpTo(tester, 1);
+          col = await _column(tester, axis: axis, length: length);
+          _expectOpenStart(col, fade, 'end');
+          _expectSolidEdge(col, start: false, when: 'end');
 
-            // In the middle: both windows open, the middle solid.
-            await _jumpTo(tester, 0.5);
-            col = await _column(tester, axis: axis, length: length);
-            _expectOpenStart(col, fade, 'middle');
-            _expectOpenEnd(col, fade, 'middle');
-            expect(col[100], greaterThanOrEqualTo(254));
-          },
-        );
+          // In the middle: both windows open, the middle solid.
+          await _jumpTo(tester, 0.5);
+          col = await _column(tester, axis: axis, length: length);
+          _expectOpenStart(col, fade, 'middle');
+          _expectOpenEnd(col, fade, 'middle');
+          expect(col[100], greaterThanOrEqualTo(254));
+        });
       }
     }
 
@@ -281,7 +238,7 @@ void main() {
         '${platform.name}: a rounded box fades over the same window as a '
         'square one',
         (tester) async {
-          final fade = _fadeFor(platform);
+          const fade = _fade;
           await tester.pumpWidget(
             _direct(
               axis: Axis.vertical,
@@ -303,7 +260,7 @@ void main() {
 
   group('a box shorter than both windows keeps its centre full', () {
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      final fade = _fadeFor(platform);
+      const fade = _fade;
       final lengths = platform == TargetPlatform.android
           ? [4.0, 8.0, 20.0, 31.0, 33.0, 40.0, 50.0, 60.0, 63.0]
           : [4.0, 8.0, 20.0, 31.0, 33.0, 40.0, 47.0];
@@ -396,7 +353,7 @@ void main() {
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
       testWidgets('${platform.name}: the fade keeps its length under reduced '
           'motion', (tester) async {
-        final fade = _fadeFor(platform);
+        const fade = _fade;
         Future<void> check() async {
           await tester.pumpWidget(
             _direct(
@@ -420,72 +377,6 @@ void main() {
         await check();
       });
     }
-
-    testWidgets('a log view at text scale 2.0 on Android fades over 32', (
-      tester,
-    ) async {
-      final text = [
-        for (var i = 0; i < 60; i++)
-          '14:02:${i.toString().padLeft(2, '0')} line $i',
-      ].join('\n');
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(width: 300, child: CloudyLogView(text: text)),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      final mask = tester.renderObject<RenderShaderMask>(
-        find.descendant(
-          of: find.byKey(const ValueKey('cloudyLogFade')),
-          matching: find.byType(ShaderMask),
-        ),
-      );
-      const fade = CloudySpace.s8;
-      final alpha = await _shaderAlpha(tester, mask, Axis.vertical, [
-        0,
-        fade - 4,
-        fade + 2,
-        -(fade - 2),
-        -(fade + 3),
-        -1,
-      ]);
-      expect(alpha[0], greaterThanOrEqualTo(250), reason: 'top closed');
-      expect(alpha[1], greaterThanOrEqualTo(250), reason: 'top closed');
-      expect(alpha[2], greaterThanOrEqualTo(250), reason: 'top closed');
-      expect(alpha[3], closeTo(_rampValue((fade - 3).round(), fade), 5));
-      expect(alpha[4], greaterThanOrEqualTo(250), reason: 'past the window');
-      expect(alpha[5], lessThan(20), reason: 'the bottom edge is clear');
-    });
-  });
-
-  test('the dartdoc states both lengths and why they differ', () {
-    final source = File('lib/src/scroll_fade.dart').readAsStringSync();
-    final at = source.indexOf('class CloudyScrollFade ');
-    expect(at, greaterThan(0));
-    final doc = source
-        .substring(0, at)
-        .split('\n')
-        .reversed
-        .skip(1)
-        .takeWhile((l) => l.trimLeft().startsWith('///'))
-        .toList()
-        .reversed
-        .join('\n');
-    expect(doc, contains('32'));
-    expect(doc, contains('24'));
-    expect(doc, contains('Android'));
-    expect(doc, contains('iOS'));
-    expect(doc, contains('scrollbar'));
   });
 
   group('no package scroller draws a scrollbar on a phone', () {
@@ -531,7 +422,7 @@ void main() {
           ),
           (
             'log view',
-            find.byKey(const ValueKey('cloudyLogScroll')),
+            find.byKey(const ValueKey('cloudyLogView')),
             (tester, platform) async {
               final text = [for (var i = 0; i < 60; i++) 'line $i'].join('\n');
               await tester.pumpWidget(
@@ -545,7 +436,7 @@ void main() {
           ),
           (
             'code block',
-            find.byKey(const ValueKey('cloudyCodePre')),
+            find.byKey(const ValueKey('cloudyCodeLines')),
             (tester, platform) async {
               await tester.pumpWidget(
                 app(
@@ -554,6 +445,7 @@ void main() {
                     child: CloudyCodeBlock(
                       code: 'kubectl rollout restart ${'x' * 200}',
                       fileName: 'deploy.sh',
+                      wraps: false,
                     ),
                   ),
                   platform,
@@ -597,60 +489,6 @@ void main() {
                           ],
                         ),
                       ],
-                    ),
-                  ),
-                  platform,
-                ),
-              );
-              await tester.pumpAndSettle();
-            },
-          ),
-          (
-            'pagination strip',
-            find.byKey(const ValueKey('cloudyPaginationStrip')),
-            (tester, platform) async {
-              await tester.pumpWidget(
-                app(
-                  SizedBox(
-                    width: 120,
-                    child: CloudyPagination(
-                      page: 1,
-                      pageSize: 1,
-                      total: 30,
-                      noun: 'services',
-                      onPageChanged: (_) {},
-                    ),
-                  ),
-                  platform,
-                ),
-              );
-              await tester.pumpAndSettle();
-            },
-          ),
-          (
-            'nav rail',
-            find.descendant(
-              of: find.byKey(const ValueKey('cloudyNavRail')),
-              matching: find.byType(SingleChildScrollView),
-            ),
-            (tester, platform) async {
-              await tester.pumpWidget(
-                app(
-                  SizedBox(
-                    height: 300,
-                    child: CloudyNavRail(
-                      groups: [
-                        for (var g = 0; g < 2; g++)
-                          CloudyNavGroup(
-                            label: 'group $g',
-                            items: [
-                              for (var i = 0; i < 20; i++)
-                                CloudyNavItem('Row $g-$i'),
-                            ],
-                          ),
-                      ],
-                      selectedIndex: 0,
-                      onSelected: (_) {},
                     ),
                   ),
                   platform,
@@ -705,14 +543,6 @@ void main() {
               };
             }
             native.install();
-            if (name == 'pagination strip') {
-              await tester.runAsync(
-                () => cloudyBarGlyphs([
-                  CloudyIcons.chevronLeft,
-                  CloudyIcons.chevronRight,
-                ]),
-              );
-            }
           }
           await pump(tester, platform);
           final scrollable = tester.state<ScrollableState>(

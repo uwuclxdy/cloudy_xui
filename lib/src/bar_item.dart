@@ -17,7 +17,13 @@ import 'package:material_ui/material_ui.dart';
 class CloudyBarItem {
   /// Constructs a [CloudyBarItem].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyBarItem({required this.label, this.icon, this.onPressed});
+  const CloudyBarItem({
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.focusNode,
+    this.id,
+  });
 
   /// The item's name: shown when the item has no [icon], its accessible name
   /// when it has one.
@@ -28,6 +34,15 @@ class CloudyBarItem {
 
   /// Invoked on a tap, Enter, or Space. Null disables the item.
   final VoidCallback? onPressed;
+
+  /// The focus node of the item's button, for an app that moves the focus to
+  /// it; the bar makes its own when null. Apple's bar (iOS 26+) takes no
+  /// focus, and an item folded into the overflow menu has no button.
+  final FocusNode? focusNode;
+
+  /// What a `CloudyPanelRoute` or a page opened by it grows out of. Apple's bar
+  /// (iOS 26+) has no such place, and there they come by themselves.
+  final Object? id;
 }
 
 /// The glyph box the native bars draw: `.icon-lg`, the ladder's 20px rung.

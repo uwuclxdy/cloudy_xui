@@ -209,7 +209,6 @@ void main() {
         onChanged: (_) => taps++,
         onPressed: null,
         open: () {},
-        hint: null,
         expanded: null,
       );
       expect(node(spec(busy: true)).onTap, isNull);
@@ -302,8 +301,8 @@ void main() {
     Widget row(ValueChanged<bool>? onChanged) => _app(
       SizedBox(
         width: 480,
-        child: CloudySettingsCard(
-          rows: [
+        child: CloudyBlock(
+          children: [
             CloudySettingRow(
               label: 'Notifications',
               value: true,

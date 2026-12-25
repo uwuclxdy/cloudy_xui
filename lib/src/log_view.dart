@@ -1,22 +1,23 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
+
+// CloudyLogView: what a program wrote, on the tone code lies on. Its lines wrap
+// instead of widening the page, and past its height it scrolls inside itself.
 //
-// CloudyLogView: terminal output (components.css `pre` and ".log-view", the
-// scroll-edge fade of "---- Scroll-edge fade ----" and ui.js
-// `initScrollFade`). The block-code surface (mono on the well, a line-soft
-// border, r1) capped at 30rem, scrolling inside itself and wrapping instead of
-// widening the page. The edge that has more content behind it fades out. An
-// optional CloudyCodeHead sits flush on top (".code-head + pre"), and the box
-// squares its top corners under it.
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/src/code_head.dart';
-import 'package:cloudy_xui/src/scroll_fade.dart';
+import 'package:cloudy_xui/src/code_lines.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/widgets.dart';
 
-/// One widget for the log view. The text keeps its own line breaks and wraps
-/// anywhere a line is longer than the box; past 30rem the box scrolls. A
-/// [head] labels it the way a code block's strip does.
+/// A program's output. The text keeps its own line breaks and wraps where a
+/// line is longer than the box; past 480 the box scrolls. A [head] names it
+/// the way a code block's strip does.
 ///
 /// ```dart
 /// CloudyLogView(
@@ -26,21 +27,29 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 class CloudyLogView extends StatefulWidget {
   /// Constructs a [CloudyLogView].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyLogView({
     required this.text,
     super.key,
     this.scrollFade = true,
     this.head,
+    this.whole = false,
   });
+
+  /// Whether all lines stand there, however many they are, instead of
+  /// scrolling past 480. For a log inside something that scrolls or shortens
+  /// it by itself, as the details of a step do: a finger on it then moves the
+  /// page, and its last lines are where it ends.
+  final bool whole;
 
   /// The terminal output, lines separated by `\n`.
   final String text;
 
-  /// False is `.no-scroll-fade`: the box scrolls with no edge cue.
+  /// Whether the box shows that there is more: an end with more behind it is
+  /// cut off square, one that ends is round. False gives no cue.
   final bool scrollFade;
 
-  /// The label strip on top; the 30rem cap and the edge fade stay on the log.
+  /// The strip on top; the lines go under it and stop at their height without
+  /// it.
   final CloudyCodeHead? head;
 
   @override
@@ -48,69 +57,95 @@ class CloudyLogView extends StatefulWidget {
 }
 
 class _CloudyLogViewState extends State<CloudyLogView> {
-  // `max-height: 30rem` under `html { font-size: 16px }` and border-box
-  // sizing: the cap holds the border and the padding.
+  // The most room the lines take before they scroll.
   static const double _maxHeight = 480;
 
-  final GlobalKey _logKey = GlobalKey();
+  // Carries the scroller and its place when a head comes or goes.
+  final GlobalKey _lines = GlobalKey();
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final head = widget.head;
-    // Without a head the log is the whole tree, so a tight parent still sizes
-    // it; the global key carries the scroller and its position across adding
-    // or dropping a head.
-    final log = KeyedSubtree(
-      key: _logKey,
-      child: _log(p, headed: head != null),
+    final CloudyLogView(:head, :text, :whole) = widget;
+    final shows = widget.scrollFade && !whole;
+    final padding = EdgeInsets.fromLTRB(
+      CloudySpace.inset,
+      head == null ? CloudySpace.inset : 0,
+      CloudySpace.inset,
+      CloudySpace.inset,
     );
-    if (head == null) return log;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [head, log],
+    final lines = SizedBox(
+      width: double.infinity,
+      child: CloudyCodeLines(code: text, wraps: true),
+    );
+    final log = whole
+        ? Padding(padding: padding, child: lines)
+        : ConstrainedBox(
+            key: const ValueKey('cloudyLogView'),
+            constraints: const BoxConstraints(maxHeight: _maxHeight),
+            child: SingleChildScrollView(
+              key: _lines,
+              controller: _scroll,
+              padding: padding,
+              child: lines,
+            ),
+          );
+    return CloudyCodeGround(
+      clips: true,
+      goesOn: shows ? Axis.vertical : null,
+      startStays: head != null,
+      child: head == null
+          ? log
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head,
+                Flexible(
+                  child: CustomPaint(
+                    foregroundPainter: shows
+                        ? _Seam(
+                            _scroll,
+                            CloudyGround.under(
+                              context,
+                              CloudyTokens.of(context).palette,
+                            ),
+                          )
+                        : null,
+                    child: log,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The cut between the strip and the lines that go under it: it opens as they
+/// do, in the tone of what the box lies on.
+class _Seam extends CustomPainter {
+  _Seam(this.scroll, this.tone) : super(repaint: scroll);
+
+  final ScrollController scroll;
+  final Color tone;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gone = scroll.hasClients ? scroll.offset : 0.0;
+    if (gone <= 0) return;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, math.min(gone, CloudySpace.cut)),
+      Paint()..color = tone,
     );
   }
 
-  Widget _log(CloudyPalette p, {required bool headed}) {
-    final box = Container(
-      key: const ValueKey('cloudyLogView'),
-      constraints: const BoxConstraints(maxHeight: _maxHeight),
-      decoration: BoxDecoration(
-        color: p.well,
-        border: Border.all(color: p.lineSoft),
-        borderRadius: headed
-            ? const BorderRadius.vertical(
-                bottom: Radius.circular(CloudyRadii.r1),
-              )
-            : CloudyRadii.all,
-      ),
-      child: SingleChildScrollView(
-        key: const ValueKey('cloudyLogScroll'),
-        padding: const EdgeInsets.symmetric(
-          horizontal: CloudySpace.s4,
-          vertical: CloudySpace.s3,
-        ),
-        child: SizedBox(
-          width: double.infinity,
-          child: SelectionArea(
-            child: Text(
-              widget.text,
-              key: const ValueKey('cloudyLogText'),
-              style: CloudyType.code.copyWith(height: 1.5, color: p.text2),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (!widget.scrollFade) return box;
-    // Each window runs from transparent at the box's own edge, border
-    // included.
-    return CloudyScrollFade(
-      key: const ValueKey('cloudyLogFade'),
-      axis: Axis.vertical,
-      child: box,
-    );
-  }
+  @override
+  bool shouldRepaint(_Seam oldDelegate) =>
+      scroll != oldDelegate.scroll || tone != oldDelegate.tone;
 }

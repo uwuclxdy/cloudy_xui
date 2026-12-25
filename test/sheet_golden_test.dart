@@ -2,11 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The sheet off glass (Android here), open as its own route over a page, at
-// its half stop (floating 8px in, --r-3 on top, --r-3 + 8 below) and at its
-// full stop (flush, square below, its top at the safe area's), the grabber
-// at its top. Both brightnesses, both text scales. The route paints in its
-// own Navigator's Overlay, so each sample carries one, with the window and
-// its safe area pinned through MediaQuery.
+// its half stop, a card, and at its full stop, a page that runs up behind the
+// status bar, the grabber at its top. Both brightnesses, both text scales. The
+// route paints in its own Navigator's Overlay, so each sample carries one,
+// with the window and its safe area pinned through MediaQuery.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -42,10 +41,7 @@ class _Sample extends StatelessWidget {
             CloudySheetRoute<void>(
               barrierDismissible: true,
               barrierLabel: 'Dismiss',
-              themes: InheritedTheme.capture(
-                from: navigator.context,
-                to: navigator.context,
-              ),
+              opener: navigator.context,
               builder: (context, controller) => _Rows(controller: controller),
             ),
           ],
@@ -65,25 +61,23 @@ class _Rows extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    return ListView(
-      controller: controller,
-      padding: const EdgeInsets.symmetric(horizontal: CloudySpace.s5),
+    return Column(
       children: [
-        Text(
-          'Share deployment',
-          style: CloudyType.md.copyWith(
-            fontWeight: CloudyType.w600,
-            color: p.text,
+        const CloudySheetHead('Share deployment'),
+        Expanded(
+          child: ListView(
+            controller: controller,
+            children: [
+              for (final name in ['Copy link', 'Email', 'Messages', 'Notes'])
+                CloudyBlockRow(
+                  child: Text(
+                    name,
+                    style: CloudyType.row.copyWith(color: p.text),
+                  ),
+                ),
+            ],
           ),
         ),
-        for (final name in ['Copy link', 'Email', 'Messages', 'Notes'])
-          SizedBox(
-            height: CloudyControls.minTarget,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(name, style: TextStyle(color: p.text2)),
-            ),
-          ),
       ],
     );
   }
@@ -136,12 +130,16 @@ void main() {
     fileName: 'sheet_full_tonal',
     builder: _group,
     whilePerforming: (tester) async {
+      // A sheet that has just opened takes no tap yet.
+      await tester.pump(const Duration(seconds: 1));
       for (final grabber
           in find
-              .byKey(const ValueKey('cloudySheetGrabber'))
+              .byKey(const ValueKey('cloudySheetGrabberPill'))
               .evaluate()
               .toList()) {
-        await tester.tap(find.byElementPredicate((e) => e == grabber));
+        await tester.tapAt(
+          tester.getCenter(find.byElementPredicate((e) => e == grabber)),
+        );
       }
       // The settle's own clock, to rest.
       await tester.pumpAndSettle();

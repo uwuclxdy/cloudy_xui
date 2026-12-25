@@ -4,7 +4,7 @@
 // The mouse cursor each family resolves under a mouse at its centre, enabled,
 // busy and disabled, against the web rule it ports (components.css):
 //   clickable: `cursor: pointer` on .btn, .close, .toggle, .checkbox-label /
-//   .radio-label, .tab-box, .tab, .breadcrumb-item, .setting-row with an
+//   .radio-label, .tab-box, .tab, .setting-row with an
 //   enabled toggle, .select-trigger, .legend-toggle, .nav-item,
 //   .disclosure summary, .th-sort, .code-copy, .slider, .swatch,
 //   .card-interactive, a table row holding an enabled select box (the port
@@ -12,14 +12,11 @@
 //   one defers);
 //   a busy `.btn-loading` (a `<button>` with no `disabled`) keeps the
 //   pointer, so a busy button resolves the click hand like an enabled one;
-//   `cursor: default` on `.pagination .btn[aria-current="page"]` and
-//   `.breadcrumb-item.current`;
 //   disabled: `cursor: not-allowed; pointer-events: none` on .btn:disabled,
 //   .toggle:disabled, .input:disabled, .select-trigger:disabled, so the
 //   cursor is whatever sits beneath: here a help-cursor region under every
 //   sample, which a deferring control shows through.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/close.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +69,6 @@ Future<MouseCursor?> _cursorOver(
 
 void main() {
   const click = SystemMouseCursors.click;
-  const arrow = SystemMouseCursors.basic;
 
   final cases = <(String, Widget, Finder, MouseCursor)>[
     (
@@ -94,9 +90,9 @@ void main() {
       click,
     ),
     (
-      'close (a removable tag)',
+      'removable tag',
       CloudyTag('rust', onRemove: () {}, removeLabel: 'Remove rust'),
-      find.byType(CloudyClose),
+      find.byType(CloudyTag),
       click,
     ),
     (
@@ -135,42 +131,6 @@ void main() {
       click,
     ),
     (
-      'pagination page',
-      CloudyPagination(
-        page: 1,
-        pageSize: 10,
-        total: 30,
-        noun: 'rows',
-        onPageChanged: (_) {},
-      ),
-      find.byKey(const ValueKey(('cloudyPage', 2))),
-      click,
-    ),
-    (
-      'pagination current page',
-      CloudyPagination(
-        page: 1,
-        pageSize: 10,
-        total: 30,
-        noun: 'rows',
-        onPageChanged: (_) {},
-      ),
-      find.byKey(const ValueKey(('cloudyPage', 1))),
-      arrow,
-    ),
-    (
-      'pagination previous, disabled on the first page',
-      CloudyPagination(
-        page: 1,
-        pageSize: 10,
-        total: 30,
-        noun: 'rows',
-        onPageChanged: (_) {},
-      ),
-      find.byKey(const ValueKey('cloudyPagePrev')),
-      _beneath,
-    ),
-    (
       'segmented',
       CloudySegmented(
         segments: const ['Day', 'Week'],
@@ -189,18 +149,6 @@ void main() {
       ),
       find.text('Logs'),
       click,
-    ),
-    (
-      'breadcrumb item',
-      CloudyBreadcrumb(items: const ['Home', 'Deploys'], onSelected: (_) {}),
-      find.text('Home'),
-      click,
-    ),
-    (
-      'breadcrumb current',
-      CloudyBreadcrumb(items: const ['Home', 'Deploys'], onSelected: (_) {}),
-      find.text('Deploys'),
-      arrow,
     ),
     (
       'setting row with a switch',
@@ -241,23 +189,6 @@ void main() {
       click,
     ),
     (
-      'nav rail item',
-      SizedBox(
-        height: 300,
-        child: CloudyNavRail(
-          groups: const [
-            CloudyNavGroup(
-              items: [CloudyNavItem('Overview'), CloudyNavItem('Deploys')],
-            ),
-          ],
-          selectedIndex: 0,
-          onSelected: (_) {},
-        ),
-      ),
-      find.text('Deploys'),
-      click,
-    ),
-    (
       'disclosure summary',
       const CloudyDisclosure(title: 'Details', child: Text('Body')),
       find.text('Details'),
@@ -275,8 +206,7 @@ void main() {
         ],
         onSortChanged: (_) {},
       ),
-      // The header paints in the tracked caps.
-      find.text('SERVICE'),
+      find.text('Service'),
       click,
     ),
     (

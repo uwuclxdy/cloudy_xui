@@ -245,35 +245,35 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     final track = tester.getRect(_track);
     // 37.3 of the track, a value no whole step holds.
     await tester.tapAt(
-      Offset(track.left + track.width * 0.373, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.373, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 37);
     expect(_text(tester), '37');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 38);
     expect(_text(tester), '38');
     await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 48);
 
     final gesture = await tester.startGesture(
-      Offset(track.left + track.width * 0.5, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.48, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     await gesture.moveTo(
-      Offset(track.left + track.width * 0.6237, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.6237, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 62);
     await gesture.up();
-    await tester.pump();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a fractional step (0.1) snaps and draws one decimal', (
@@ -293,12 +293,12 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.373, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.373, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 37.3);
     expect(_text(tester), '37.3');
     final node = tester.getSemantics(_slider);
@@ -306,7 +306,7 @@ void main() {
     expect(node.increasedValue, '37.4');
     expect(node.decreasedValue, '37.2');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 37.4);
     expect(_text(tester), '37.4');
     handle.dispose();
@@ -328,16 +328,16 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.373, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.373, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 37.5);
     expect(_text(tester), '37.5');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 38);
     expect(_text(tester), '38.0');
   });
@@ -358,20 +358,20 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.373, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.373, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 35);
     expect(_text(tester), '35');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 40);
     expect(_text(tester), '40');
     await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(value, 90);
   });
 
@@ -426,7 +426,7 @@ void main() {
       // UIKit's tenth of the 1..8 range is 0.7; the step grid rounds it to 2.
       expect(node.increasedValue, '2');
       tester.semantics.increase(find.semantics.byFlag(SemanticsFlag.isSlider));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(heard, [2]);
       handle.dispose();
     },
@@ -461,15 +461,15 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(_text(tester), '0');
       final atMin = tester.getSize(_track).width;
       set(() => value = 0.5);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(_text(tester), '0.5 units');
       expect(tester.getSize(_track).width, atMin, reason: 'one step in');
       set(() => value = 2);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(tester.getSize(_track).width, atMin, reason: 'at max');
     },
   );
@@ -490,15 +490,15 @@ void main() {
     final track = tester.getRect(_track);
     final width = tester.getSize(_track).width;
     final gesture = await tester.startGesture(
-      Offset(track.left + track.width * 0.34, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.34, track.center.dy),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(tester.getSize(_track).width, width, reason: 'after the press');
     for (final fraction in [0.37, 0.643, 0.999]) {
       await gesture.moveTo(
         Offset(track.left + track.width * fraction, track.center.dy),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(
         tester.getSize(_track).width,
         width,
@@ -506,7 +506,7 @@ void main() {
       );
     }
     await gesture.up();
-    await tester.pump();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the drawn node keeps a step wherever one exists, and delivers '
@@ -542,14 +542,14 @@ void main() {
       heard.clear();
       if (c.drawnUp case final up?) {
         tester.semantics.increase(node);
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(heard, [up], reason: '$reason: increase');
       }
       await show(c);
       heard.clear();
       if (c.drawnDown case final down?) {
         tester.semantics.decrease(node);
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(heard, [down], reason: '$reason: decrease');
       }
     }
@@ -598,14 +598,14 @@ void main() {
         heard.clear();
         if (c.nativeUp case final up?) {
           tester.semantics.increase(node);
-          await tester.pump();
+          await tester.pumpAndSettle();
           expect(heard, [up], reason: '$reason: increase');
         }
         await show(c);
         heard.clear();
         if (c.nativeDown case final down?) {
           tester.semantics.decrease(node);
-          await tester.pump();
+          await tester.pumpAndSettle();
           expect(heard, [down], reason: '$reason: decrease');
         }
       }
@@ -635,13 +635,17 @@ void main() {
       ),
     );
     final track = tester.getRect(_track);
-    await tester.tapAt(Offset(track.left + track.width * 0.1, track.center.dy));
-    await tester.pump();
+    await tester.tapAt(
+      Offset(track.left + 11 + (track.width - 22) * 0.1, track.center.dy),
+    );
+    await tester.pumpAndSettle();
     expect(heard, [1.5]);
     expect(_text(tester), '1.5');
     expect(tester.getSemantics(_slider).value, '1.5');
-    await tester.tapAt(Offset(track.left + track.width * 0.3, track.center.dy));
-    await tester.pump();
+    await tester.tapAt(
+      Offset(track.left + 11 + (track.width - 22) * 0.3, track.center.dy),
+    );
+    await tester.pumpAndSettle();
     expect(heard, [1.5, 3.5]);
     expect(_text(tester), '3.5');
     expect(tester.getSemantics(_slider).value, '3.5');
@@ -671,7 +675,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       tester.getSemantics(_slider),
       isSemantics(
@@ -682,10 +686,10 @@ void main() {
       ),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(heard, [9]);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(heard, [9, 6]);
 
     heard.clear();
@@ -706,7 +710,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       tester.getSemantics(_slider),
       isSemantics(
@@ -717,7 +721,7 @@ void main() {
       ),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(heard, [1.5]);
     expect(_text(tester), '1.5');
     handle.dispose();
@@ -823,7 +827,7 @@ void main() {
             ),
           ),
         );
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(_text(tester), c.text, reason: reason);
         expect(tester.getSemantics(_slider).value, c.text, reason: reason);
       }
@@ -890,11 +894,11 @@ void main() {
       final track = tester.getRect(_track);
       await tester.tapAt(
         Offset(
-          track.left + track.width * ((target - min) / (10 - min)),
+          track.left + 11 + (track.width - 22) * ((target - min) / (10 - min)),
           track.center.dy,
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       final reason = 'min $min step $step aiming $target';
       expect(heard, [target], reason: reason);
       expect(_text(tester), _spell(target), reason: reason);
@@ -972,6 +976,7 @@ void main() {
             ),
           ),
         );
+        await tester.pumpAndSettle();
         expect(_text(tester), atMin, reason: 'min $min');
         final track = tester.getRect(_track);
         await tester.tapAt(
@@ -980,7 +985,7 @@ void main() {
             track.center.dy,
           ),
         );
-        await tester.pump();
+        await tester.pumpAndSettle();
         final reason = 'min $min step $step';
         expect(heard, [0.6], reason: reason);
         expect(_text(tester), '0.6', reason: reason);

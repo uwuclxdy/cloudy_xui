@@ -27,10 +27,13 @@ import kotlin.math.roundToInt
  * `cloudy_xui` channel; Android holds one list per view and each call
  * replaces it, so an empty list drops them all. A malformed message or a
  * call with no FlutterView to set answers an error, which Dart reports.
+ *
+ * What a typing box has to know of the keyboards is [Keyboards]' own.
  */
 class CloudyXuiPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var activity: Activity? = null
+    private var keyboards: Keyboards? = null
 
     /** The strips Dart last sent, in logical pixels: set again on a new activity. */
     private var strips: List<List<Double>> = emptyList()
@@ -39,11 +42,14 @@ class CloudyXuiPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
         channel = MethodChannel(binding.binaryMessenger, "cloudy_xui").also {
             it.setMethodCallHandler(this)
         }
+        keyboards = Keyboards(binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         channel = null
+        keyboards?.close()
+        keyboards = null
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) = attach(binding)
@@ -51,17 +57,19 @@ class CloudyXuiPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
         attach(binding)
 
-    override fun onDetachedFromActivityForConfigChanges() {
-        activity = null
-    }
+    override fun onDetachedFromActivityForConfigChanges() = detach()
 
-    override fun onDetachedFromActivity() {
+    override fun onDetachedFromActivity() = detach()
+
+    private fun detach() {
+        keyboards?.detach()
         activity = null
     }
 
     private fun attach(binding: ActivityPluginBinding) {
         val attached = binding.activity
         activity = attached
+        keyboards?.attach(attached)
         if (strips.isEmpty()) return
         // The activity builds its FlutterView after its plugins attach.
         attached.window.decorView.post {

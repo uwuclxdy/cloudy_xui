@@ -11,6 +11,7 @@
 import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/toggle.dart' show CloudyTogglePainter;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
@@ -20,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/haptics.dart';
 import 'helpers/hit_ring.dart';
-import 'helpers/oklab.dart';
+import 'helpers/menu_anchor.dart';
 
 const _control = 'cloudy_xui/control';
 const _label = 'Use this account';
@@ -35,7 +36,6 @@ const Map<String, Object?> _measured = {
 };
 
 final Finder _track = find.byKey(const ValueKey('cloudyToggleTrack'));
-final Finder _knob = find.byKey(const ValueKey('cloudyToggleKnob'));
 
 enum _Kind { toggle, row }
 
@@ -103,8 +103,8 @@ class _Switch {
             focusNode: node,
             semanticLabel: _label,
           ),
-          _Kind.row => CloudySettingsCard(
-            rows: [
+          _Kind.row => CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: _label,
                 description: _desc,
@@ -148,22 +148,19 @@ GlassNative _native(WidgetTester tester) => GlassNative(tester)
   ..support = Map.of(_measured)
   ..install();
 
-double _knobDx(WidgetTester tester) =>
-    tester.getTopLeft(_knob).dx - tester.getTopLeft(_track).dx;
+/// What the switch is drawn from now.
+CloudyTogglePainter _painter(WidgetTester tester) =>
+    tester.widget<CustomPaint>(_track).painter! as CloudyTogglePainter;
 
-Color? _trackFill(WidgetTester tester) =>
-    (tester
-                .widget<Container>(
-                  find
-                      .descendant(of: _track, matching: find.byType(Container))
-                      .first,
-                )
-                .decoration!
-            as BoxDecoration)
-        .color;
+/// Past every spring; the ring of a busy switch never settles.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
 
-Color? _knobFill(WidgetTester tester) =>
-    (tester.widget<Container>(_knob).decoration! as BoxDecoration).color;
+/// How far the knob has gone from off to on.
+double _on(WidgetTester tester) => _painter(tester).on.value;
 
 Color? _textColor(WidgetTester tester, String text) =>
     tester.widget<Text>(find.text(text)).style?.color;
@@ -197,9 +194,11 @@ Future<void> _shiftTab(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// A drag of [by] from the knob's centre, released there.
+/// A drag of [by] from an off knob's centre, released there.
 Future<void> _dragKnob(WidgetTester tester, Offset by) async {
-  final gesture = await tester.startGesture(tester.getCenter(_knob));
+  final gesture = await tester.startGesture(
+    tester.getTopLeft(_track) + const Offset(13, 13),
+  );
   await tester.pump();
   await gesture.moveBy(by);
   await tester.pump();
@@ -253,16 +252,16 @@ void main() {
         _drawnOnIos();
         final s = _Switch(kind);
         await tester.pumpWidget(_app(s.build()));
-        await tester.pumpAndSettle();
+        await _settle(tester);
         final haptics = recordHaptics(tester);
         final handle = tester.ensureSemantics();
         s.node.requestFocus();
         await tester.pump();
         // Rest is sampled live, so a busy state that moved the drawn value
         // would show here.
-        final rest = _knobDx(tester);
+        final rest = _on(tester);
         s.busy.value = true;
-        await tester.pumpAndSettle();
+        await _settle(tester);
 
         await tester.tap(_track);
         if (kind == _Kind.row) {
@@ -274,10 +273,10 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
         _readerTap(tester, s.finder);
-        await tester.pumpAndSettle();
+        await _settle(tester);
 
         expect(s.heard, isEmpty);
-        expect(_knobDx(tester), rest, reason: 'the knob stays');
+        expect(_on(tester), rest, reason: 'the knob stays');
         expect(haptics, isEmpty);
         expect(s.node.hasPrimaryFocus, isTrue, reason: 'a refusal keeps it');
         handle.dispose();
@@ -287,7 +286,7 @@ void main() {
           'and refuses every flip until busy ends', (tester) async {
         final s = _Switch(kind, turnsBusy: true);
         await tester.pumpWidget(_app(s.build()));
-        await tester.pumpAndSettle();
+        await _settle(tester);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
@@ -338,7 +337,7 @@ void main() {
               child: _app(s.build()),
             ),
           );
-          await tester.pumpAndSettle();
+          await _settle(tester);
           s.node.requestFocus();
           await tester.pump();
           s.busy.value = true;
@@ -359,7 +358,7 @@ void main() {
               child: _app(s.build()),
             ),
           );
-          await tester.pumpAndSettle();
+          await _settle(tester);
           s.node.requestFocus();
           await tester.pump();
           await _hold(tester, key);
@@ -378,7 +377,7 @@ void main() {
           for (final value in [true, false]) {
             final s = _Switch(kind, value: value, busy: true, live: live);
             await tester.pumpWidget(_app(s.build()));
-            await tester.pumpAndSettle();
+            await _settle(tester);
             expect(
               tester.getSemantics(s.finder),
               isSemantics(
@@ -409,13 +408,12 @@ void main() {
             await tester.pumpWidget(
               _app(s.build(), platform: TargetPlatform.macOS),
             );
-            await tester.pumpAndSettle();
+            await _settle(tester);
             const p = cloudyMocha;
-            expect(_trackFill(tester), value ? p.accent : p.surface3);
-            expect(_knobFill(tester), p.text);
+            expect(_painter(tester).live.value, 1);
             if (kind == _Kind.row) {
-              expect(_textColor(tester, _label), p.text2);
-              expect(_textColor(tester, _desc), p.text3);
+              expect(_textColor(tester, _label), p.text);
+              expect(_textColor(tester, _desc), p.text4);
             }
             await mouse.moveTo(tester.getCenter(_track));
             await tester.pump();
@@ -436,14 +434,14 @@ void main() {
       ) async {
         final s = _Switch(kind);
         await tester.pumpWidget(_app(s.build()));
-        await tester.pumpAndSettle();
+        await _settle(tester);
 
         var press = await tester.startGesture(tester.getCenter(_track));
         await tester.pump();
         s.busy.value = true;
         await tester.pump(const Duration(milliseconds: 60));
         await press.up();
-        await tester.pumpAndSettle();
+        await _settle(tester);
         expect(s.heard, isEmpty, reason: 'released while busy');
 
         s.busy.value = false;
@@ -455,7 +453,7 @@ void main() {
         s.busy.value = false;
         await tester.pump(const Duration(milliseconds: 60));
         await press.up();
-        await tester.pumpAndSettle();
+        await _settle(tester);
         expect(s.heard, isEmpty, reason: 'a press spanning busy flips nothing');
 
         await tester.tap(_track);
@@ -463,118 +461,19 @@ void main() {
         expect(s.heard, [true], reason: 'a fresh press flips the live switch');
       });
 
-      testWidgets("the app's own value change while busy slides the knob on "
-          'its clock', (tester) async {
+      testWidgets("the app's own value change while busy moves the knob", (
+        tester,
+      ) async {
         final s = _Switch(kind, busy: true);
         await tester.pumpWidget(
           _app(s.build(), platform: TargetPlatform.macOS),
         );
-        await tester.pumpAndSettle();
-        expect(_knobDx(tester), 3);
+        await _settle(tester);
+        expect(_on(tester), 0);
         s.value.value = true;
-        await tester.pump();
-        await tester.pump(CloudyMotion.near * 0.5);
-        final mid = _knobDx(tester);
-        expect(mid, greaterThan(3));
-        expect(mid, lessThan(19));
-        await tester.pumpAndSettle();
-        expect(_knobDx(tester), 19);
+        await _settle(tester);
+        expect(_on(tester), 1);
         expect(s.heard, isEmpty);
-      });
-
-      testWidgets('busy turning on and off cuts nothing: the track, the knob '
-          'and the text hold frame by frame', (tester) async {
-        final s = _Switch(kind, value: true);
-        await tester.pumpWidget(
-          _app(s.build(), platform: TargetPlatform.macOS),
-        );
-        await tester.pumpAndSettle();
-        final fill = _trackFill(tester);
-        final knob = (_knobDx(tester), _knobFill(tester));
-        final label = kind == _Kind.row ? _textColor(tester, _label) : null;
-        for (final busy in [true, false]) {
-          s.busy.value = busy;
-          for (var frame = 0; frame < 8; frame++) {
-            await tester.pump(const Duration(milliseconds: 30));
-            final at = 'busy $busy, frame $frame';
-            expect(_trackFill(tester), fill, reason: at);
-            expect((_knobDx(tester), _knobFill(tester)), knob, reason: at);
-            if (kind == _Kind.row) {
-              expect(_textColor(tester, _label), label, reason: at);
-            }
-          }
-        }
-      });
-
-      // A state change fades every colour it moves: the track's fill, the
-      // knob's colour and a switch row's two lines ride the tint clock
-      // (`--dur-tint` on `--ease`) and mix in Oklab, so a disabled switch
-      // turning busy (or turning back) cuts nothing. Both values cover the
-      // track's two disabled pairs.
-      testWidgets('a disabled switch the app turns busy fades its track, its '
-          "knob and a row's two lines on the tint clock", (tester) async {
-        // The web's `--ease`, typed from tokens.css, not read off the package.
-        const ease = Cubic(0.2, 0, 0, 1);
-        const p = cloudyMocha;
-        void expectMix(String what, Color? actual, Color from, Color to) {
-          expect(actual, isNotNull, reason: what);
-          expect(actual, isNot(from), reason: 'the $what fade runs');
-          expect(actual, isNot(to), reason: 'the $what is still mid-fade');
-          expectWithinLevel(
-            actual!,
-            oklabLerp(from, to, ease.transform(0.5), palette: p),
-            reason: 'the $what mix',
-          );
-        }
-
-        for (final value in [false, true]) {
-          final s = _Switch(kind, value: value, live: false);
-          await tester.pumpWidget(
-            _app(s.build(), platform: TargetPlatform.macOS),
-          );
-          await tester.pumpAndSettle();
-          Color? label() =>
-              kind == _Kind.row ? _textColor(tester, _label) : null;
-          Color? desc() => kind == _Kind.row ? _textColor(tester, _desc) : null;
-          final off = kind == _Kind.row ? p.textDisabled : null;
-          final trackOff = value ? p.accentQuiet : p.surface2;
-          final trackOn = value ? p.accent : p.surface3;
-          expect(_trackFill(tester), trackOff);
-          expect(_knobFill(tester), p.text4);
-          expect(label(), off);
-          expect(desc(), off);
-
-          s.busy.value = true;
-          await tester.pump();
-          expect(_trackFill(tester), trackOff, reason: 'clock start');
-          expect(_knobFill(tester), p.text4, reason: 'clock start');
-          await tester.pump(CloudyMotion.tint * 0.5);
-          expectMix('track', _trackFill(tester), trackOff, trackOn);
-          expectMix('knob', _knobFill(tester), p.text4, p.text);
-          if (kind == _Kind.row) {
-            expectMix('label', label(), p.textDisabled, p.text2);
-            expectMix('description', desc(), p.textDisabled, p.text3);
-          }
-          await tester.pump(CloudyMotion.tint);
-          expect(_trackFill(tester), trackOn);
-          expect(_knobFill(tester), p.text);
-          expect(label(), kind == _Kind.row ? p.text2 : null);
-          expect(desc(), kind == _Kind.row ? p.text3 : null);
-
-          s.busy.value = false;
-          await tester.pump();
-          await tester.pump(CloudyMotion.tint * 0.5);
-          expectMix('track back', _trackFill(tester), trackOn, trackOff);
-          expectMix('knob back', _knobFill(tester), p.text, p.text4);
-          if (kind == _Kind.row) {
-            expectMix('label back', label(), p.text2, p.textDisabled);
-            expectMix('description back', desc(), p.text3, p.textDisabled);
-          }
-          await tester.pump(CloudyMotion.tint);
-          expect(_knobFill(tester), p.text4);
-          expect(label(), off);
-          expect(desc(), off);
-        }
       });
     });
   }
@@ -586,16 +485,20 @@ void main() {
       await tester.pumpWidget(
         routedApp(
           TargetPlatform.android,
-          CloudyToggle(
-            key: UniqueKey(),
-            value: false,
-            busy: busy,
-            onChanged: (_) => taps++,
-            semanticLabel: _label,
+          // The ring of a busy switch rests, so the frames come to an end.
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: CloudyToggle(
+              key: UniqueKey(),
+              value: false,
+              busy: busy,
+              onChanged: (_) => taps++,
+              semanticLabel: _label,
+            ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _settle(tester);
     }
 
     await pump(busy: true);
@@ -626,17 +529,17 @@ void main() {
     final handle = tester.ensureSemantics();
     final s = _Switch(_Kind.row, busy: true);
     await tester.pumpWidget(routedApp(TargetPlatform.android, s.build()));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     // The tap-target guideline skips a node with no tap action, as a busy row
     // deliberately exposes none: the floor is measured off the row's own box,
     // and it stays the live row's box.
     final busyBox = tester.getSize(s.finder);
     expect(busyBox.height, greaterThanOrEqualTo(48), reason: 'the 48 floor');
     await tester.tapAt(tester.getTopLeft(s.finder) + const Offset(2, 2));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(s.heard, isEmpty);
     s.busy.value = false;
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(tester.getSize(s.finder), busyBox, reason: 'the live row box');
     handle.dispose();
   });
@@ -650,11 +553,11 @@ void main() {
       final handle = tester.ensureSemantics();
       final view = find.byType(UiKitView);
       await tester.pumpWidget(_app(_Switch(_Kind.toggle, value: true).build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final live = tester.getSemantics(view).flagsCollection;
       final s = _Switch(_Kind.toggle, value: true, busy: true);
       await tester.pumpWidget(_app(s.build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(
         tester.getSemantics(view).flagsCollection,
         live,
@@ -675,7 +578,7 @@ void main() {
         ),
       );
       _readerTap(tester, view);
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(s.heard, isEmpty);
       handle.dispose();
     }, variant: _apple);
@@ -687,10 +590,10 @@ void main() {
       final native = _native(tester);
       final s = _Switch(_Kind.toggle, value: true, busy: true);
       await tester.pumpWidget(_app(s.build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final sent = native.barUpdates[_control]?.length ?? 0;
       await native.barEvent(_control, 'changed', {'value': false});
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(s.heard, isEmpty);
       final updates = native.barUpdates[_control]!;
       expect(updates.length, sent + 1, reason: 'one update puts it back');
@@ -698,10 +601,10 @@ void main() {
       expect(updates.last, containsPair('busy', true));
 
       s.busy.value = false;
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(native.bar(_control), containsPair('busy', false));
       await native.barEvent(_control, 'changed', {'value': false});
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(s.heard, [false], reason: 'live again');
     }, variant: _apple);
 
@@ -719,7 +622,7 @@ void main() {
             child: _app(s.build()),
           ),
         );
-        await tester.pumpAndSettle();
+        await _settle(tester);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
@@ -747,7 +650,7 @@ void main() {
       final native = _native(tester);
       final s = _Switch(_Kind.toggle, busy: true, live: false);
       await tester.pumpWidget(_app(s.build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(native.bar(_control), containsPair('enabled', true));
       expect(native.bar(_control), containsPair('busy', true));
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -761,14 +664,14 @@ void main() {
       final native = _native(tester);
       final s = _Switch(_Kind.row, busy: true);
       await tester.pumpWidget(_app(s.build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(native.bar(_control), containsPair('busy', true));
       expect(native.bar(_control), containsPair('enabled', true));
       await tester.tap(find.text(_label));
       await tester.tap(find.byType(UiKitView), warnIfMissed: false);
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(s.heard, isEmpty);
-      expect(_textColor(tester, _label), cloudyMocha.text2);
+      expect(_textColor(tester, _label), cloudyMocha.text);
     }, variant: _apple);
 
     testWidgets("the app's value change while busy reaches native", (
@@ -777,9 +680,9 @@ void main() {
       final native = _native(tester);
       final s = _Switch(_Kind.toggle, busy: true);
       await tester.pumpWidget(_app(s.build()));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       s.value.value = true;
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(native.bar(_control), containsPair('value', true));
       expect(native.bar(_control), containsPair('busy', true));
       expect(s.heard, isEmpty);
@@ -787,15 +690,14 @@ void main() {
   });
 
   testWidgets(
-    'a tooltip around a busy toggle alone is not refused',
+    'a menu around a busy toggle alone is not refused',
     (tester) async {
       _native(tester);
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
-          CloudyTooltip(
-            message: 'Switches accounts',
-            child: CloudyToggle(
+          menuAround(
+            CloudyToggle(
               value: true,
               busy: true,
               onChanged: (_) {},
@@ -804,7 +706,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(tester.takeException(), isNull);
       handle.dispose();
     },

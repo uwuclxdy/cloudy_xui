@@ -1,19 +1,14 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu off glass (tonal), on a fine pointer: open at rest under its
-// anchor (rows, a divider, a danger row, an inert row), then a
-// keyboard-focused row (the hover band plus the inset accent ring) and a
-// keyboard-focused danger row (its own tint). Focus is one widget at a time,
-// so each focused state is its own golden per corner. The open menu paints in
-// an Overlay, so each sample carries its own.
+// CloudyMenu off glass, open over its anchor: rows, a cut, a row that cannot
+// be undone, one that cannot be used. The open menu paints in an Overlay, so
+// each sample carries its own.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
@@ -21,22 +16,20 @@ import 'helpers/golden_harness.dart';
 class _Sample extends StatefulWidget {
   /// Constructs one menu in its own overlay.
   // ignore: unnecessary_type_name_in_constructor
-  const _Sample({required this.open});
-
-  final bool open;
+  const _Sample();
 
   @override
   State<_Sample> createState() => _SampleState();
 }
 
 class _SampleState extends State<_Sample> {
-  late bool _open = widget.open;
+  bool _open = true;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: 260,
-      height: 250,
+      height: 300,
       child: Overlay(
         initialEntries: [
           OverlayEntry(
@@ -49,7 +42,6 @@ class _SampleState extends State<_Sample> {
                   onOpenChanged: (open) => setState(() => _open = open),
                   anchor: CloudyButton(
                     label: 'Actions',
-                    autofocus: !widget.open,
                     onPressed: () => setState(() => _open = !_open),
                   ),
                   items: [
@@ -82,12 +74,6 @@ class _SampleState extends State<_Sample> {
   }
 }
 
-Future<void> Function(WidgetTester) _press(LogicalKeyboardKey key) =>
-    (tester) async {
-      await tester.sendKeyEvent(key);
-      await tester.pumpAndSettle();
-    };
-
 void main() {
   goldenTest(
     'menu, tonal, open',
@@ -103,39 +89,9 @@ void main() {
               textScaler: scaler,
               platform: TargetPlatform.macOS,
               singleGround: true,
-              childBuilder: () => const _Sample(open: true),
+              childBuilder: () => const _Sample(),
             ),
       ],
     ),
   );
-  for (final brightness in Brightness.values) {
-    for (final (scaleLabel, scaler) in cloudyGoldenScales) {
-      final corner = '${brightness.name}_$scaleLabel';
-      for (final (state, key) in [
-        ('focused', LogicalKeyboardKey.arrowDown),
-        ('danger_focused', LogicalKeyboardKey.arrowUp),
-      ]) {
-        goldenTest(
-          'menu $state $corner',
-          fileName: 'menu_${state}_$corner',
-          whilePerforming: (tester) async {
-            await _press(key)(tester);
-            return null;
-          },
-          builder: () => GoldenTestGroup(
-            children: [
-              cloudyScenario(
-                name: '$state $corner',
-                brightness: brightness,
-                textScaler: scaler,
-                platform: TargetPlatform.macOS,
-                singleGround: true,
-                childBuilder: () => const _Sample(open: false),
-              ),
-            ],
-          ),
-        );
-      }
-    }
-  }
 }

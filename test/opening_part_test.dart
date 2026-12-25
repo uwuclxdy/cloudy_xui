@@ -1,8 +1,12 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The part a page grows out of: what it may hold, which of several it is, whose
 // state the page wears, and what a double tap does to it.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/opening.dart' show CloudyCover, CloudyOpener;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,7 +58,7 @@ class _ChatState extends State<_Chat> {
 }
 
 Widget _row(BuildContext context, Object id, Widget child, {Object? from}) =>
-    CloudyPart.pressable(
+    CloudyBlockRow.pressable(
       key: ValueKey<Object>(id),
       id: id,
       minHeight: 80,
@@ -182,6 +186,23 @@ class _TabsState extends State<_Tabs> {
   );
 }
 
+/// Something that draws [part], but for [left] of it.
+class _Cover implements CloudyCover {
+  _Cover(this.part);
+
+  final CloudyOpener part;
+  double left = 1;
+
+  @override
+  double leaves(CloudyOpener part) => identical(part, this.part) ? left : 1;
+
+  @override
+  bool get takesGround => false;
+
+  @override
+  void contentChanged(CloudyOpener part) {}
+}
+
 void main() {
   testWidgets('whatever a row holds lives once, and is drawn in the card while '
       'the page goes', (tester) async {
@@ -237,30 +258,50 @@ void main() {
     expect(node.hasFocus, isTrue);
   });
 
-  testWidgets('a row that changes under a resting finger changes in the card', (
-    tester,
-  ) async {
-    final key = GlobalKey<_LivingState>();
+  testWidgets('what something else draws of a row is gone from the row, a '
+      'turning mark on its own layer too, and comes back', (tester) async {
+    const mark = Key('mark');
     await _pump(
       tester,
-      (_) => _Shared(
-        child: CloudyScreen(
-          body: (context, padding) =>
-              ListView(children: [_row(context, 2, _Living(key: key))]),
+      (context) => CloudyScreen(
+        body: (context, padding) => Column(
+          children: [
+            CloudyBlock(
+              children: [
+                _row(
+                  context,
+                  1,
+                  const RepaintBoundary(
+                    key: mark,
+                    child: ColoredBox(
+                      color: Color(0xFFFF8800),
+                      child: SizedBox.square(dimension: 20),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
-    await tester.tap(_rowOf(2));
-    await _run(tester);
-    await backGesture(tester, 'startBackGesture');
-    await backGesture(tester, 'updateBackGestureProgress', progress: 0.95);
-    await _run(tester, 3);
-    _Living.painted.clear();
-    key.currentState!.again();
-    await tester.pump(_frame);
-    expect(_Living.painted, hasLength(1));
-    await backGesture(tester, 'cancelBackGesture');
-    await _run(tester);
+    final part = CloudyOpener.byId(1).single;
+    bool drawn() => tester.renderObject(find.byKey(mark)).debugLayer!.attached;
+    expect(drawn(), isTrue);
+    final cover = _Cover(part);
+    CloudyOpener.cover(cover);
+    addTearDown(() => CloudyOpener.uncover(cover));
+    for (final (left, shown) in [(0.0, false), (0.5, true), (1.0, true)]) {
+      cover.left = left;
+      part.awayChanged();
+      await tester.pump();
+      expect(drawn(), shown, reason: '$left is left');
+      expect(
+        find.byType(CloudyBlockRow),
+        paints..rrect(color: cloudyMocha.surface1),
+        reason: 'the ground stays',
+      );
+    }
   });
 
   group('of two parts with one id the page takes the one in sight:', () {
@@ -362,7 +403,7 @@ void main() {
           body: (context, padding) => ListView(
             children: [
               _row(context, 1, const Text('row')),
-              CloudyPart.pressable(
+              CloudyBlockRow.pressable(
                 onPressed: () => Navigator.push(
                   context,
                   CloudyPageRoute<void>(builder: (_) => const _Chat('side')),
@@ -425,7 +466,7 @@ void main() {
       body: (context, padding) => ListView(
         children: [
           const SizedBox(height: 200),
-          CloudyPart.pressable(
+          CloudyBlockRow.pressable(
             onPressed: () => Navigator.push(
               context,
               CloudyPageRoute<void>(builder: (_) => const _Chat('side')),
@@ -434,7 +475,7 @@ void main() {
             child: const Text('side'),
           ),
           _row(context, 1, const Text('row')),
-          CloudyPart.pressable(
+          CloudyBlockRow.pressable(
             id: 'menu',
             onPressed: () => Navigator.push(
               context,
@@ -444,7 +485,7 @@ void main() {
                 builder: (context) => Column(
                   children: [
                     for (final entry in ['one', 'two'])
-                      CloudyPart.pressable(
+                      CloudyBlockRow.pressable(
                         onPressed: () => Navigator.pop(context, entry),
                         semanticLabel: entry,
                         child: Text(entry),
@@ -524,7 +565,7 @@ void main() {
           (context) => CloudyScreen(
             body: (_, _) => ListView(
               children: [
-                CloudyPart.pressable(
+                CloudyBlockRow.pressable(
                   key: UniqueKey(),
                   minHeight: 90,
                   onPressed: () => heard++,

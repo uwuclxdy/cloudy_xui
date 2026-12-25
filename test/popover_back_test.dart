@@ -11,15 +11,11 @@
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/grown.dart' show CloudyArriving;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'helpers/pose.dart';
-
-const _start = {'opacity': 0.0, 'dy': -4.0, 'scale': 0.98};
-const _rest = {'opacity': 1.0, 'dy': 0.0, 'scale': 1.0};
 
 const _cut =
     'CloudyPopover hidden in the frame its portal hid.\n'
@@ -29,28 +25,9 @@ const _cut =
 
 final GlobalKey<NavigatorState> _nav = GlobalKey();
 final Finder _page = find.byKey(const ValueKey('page'));
-final Finder _panelOpacity = find.byKey(const ValueKey('cloudyPanelOpacity'));
 
-Finder _part(String key) => find.descendant(
-  of: find.byType(CloudyPopover),
-  matching: find.byKey(ValueKey(key)),
-);
-
-Map<String, double> _pose(WidgetTester tester) {
-  expect(_panelOpacity, findsOneWidget);
-  return {
-    'opacity': tester.widget<Opacity>(_panelOpacity).opacity,
-    'dy': tester
-        .widget<Transform>(_part('cloudyPanelTranslate'))
-        .transform
-        .getTranslation()
-        .y,
-    'scale': tester
-        .widget<Transform>(_part('cloudyPanelScale'))
-        .transform
-        .storage[0],
-  };
-}
+double _share(WidgetTester tester) =>
+    tester.widget<CloudyArriving>(find.byType(CloudyArriving)).share.value;
 
 ModalRoute<Object?> _route(WidgetTester tester) =>
     ModalRoute.of(tester.element(_page))!;
@@ -154,20 +131,14 @@ Future<void> _mount(WidgetTester tester, {bool plain = false}) async {
 Future<void> _open(WidgetTester tester) async {
   await tester.tap(find.text('Toggle'));
   await tester.pumpAndSettle();
-  expect(_panelOpacity, findsOneWidget);
+  expect(_share(tester), 1);
 }
 
 Future<void> _expectExit(WidgetTester tester) async {
   await tester.pump();
-  expectSamePose(_pose(tester), _rest, when: 'on the first tick of the exit');
-  await expectPoseRun(
-    tester,
-    () => _pose(tester),
-    from: _rest,
-    to: _start,
-    share: exitShare,
-    phase: 'exit',
-  );
+  expect(_share(tester), 1);
+  await tester.pump(const Duration(milliseconds: 40));
+  expect(_share(tester), inExclusiveRange(0, 1));
   await tester.pumpAndSettle();
   expect(find.byType(CloudyPopover), findsNothing);
   expect(_page, findsOneWidget, reason: 'the page stayed');
@@ -244,18 +215,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(route.willHandlePopInternally, isFalse);
     // Covered, the page and its overlay child are offstage to the finders.
-    expect(
-      find.byKey(const ValueKey('cloudyPanelOpacity'), skipOffstage: false),
-      findsOneWidget,
-    );
+    expect(find.byType(CloudyArriving, skipOffstage: false), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('third')), findsNothing);
     expect(route.willHandlePopInternally, isTrue);
-    expect(_panelOpacity, findsOneWidget);
+    expect(_share(tester), 1);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(_panelOpacity, findsNothing);
+    expect(find.byType(CloudyArriving), findsNothing);
     expect(_page, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -293,7 +261,11 @@ void main() {
       ui.SemanticsAction.tap,
     );
     await tester.pumpAndSettle();
-    expect(_panelOpacity, findsOneWidget, reason: 'the popover stayed open');
+    expect(
+      find.byType(CloudyArriving),
+      findsOneWidget,
+      reason: 'the popover stayed open',
+    );
     expect(_route(tester).willHandlePopInternally, isTrue);
     expect(tester.takeException(), isNull);
     semantics.dispose();

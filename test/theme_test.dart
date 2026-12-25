@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/gauge.dart' show CloudyLinePainter;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -202,33 +203,6 @@ void main() {
     expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
   });
 
-  test('the input decoration theme matches the input family', () {
-    final theme = buildCloudyTheme();
-    final d = theme.inputDecorationTheme;
-    expect(d.filled, isTrue);
-    expect(d.fillColor, cloudyMocha.well);
-    expect(d.hintStyle!.fontSize, 14);
-    expect(d.hintStyle!.height, 1.4);
-    expect(d.hintStyle!.color, cloudyMocha.textPlaceholder);
-    expect(
-      d.contentPadding,
-      const EdgeInsets.symmetric(horizontal: CloudySpace.s3),
-    );
-    final border = d.border! as OutlineInputBorder;
-    expect(border.borderRadius, CloudyRadii.all);
-    expect(border.borderSide.width, 1);
-    expect(border.borderSide.color, cloudyMocha.line);
-    final focused = d.focusedBorder! as OutlineInputBorder;
-    expect(focused.borderSide.width, 1);
-    expect(focused.borderSide.color, cloudyMocha.accent);
-    final error = d.errorBorder! as OutlineInputBorder;
-    expect(error.borderSide.width, 1);
-    expect(error.borderSide.color, cloudyMocha.danger);
-    final focusedError = d.focusedErrorBorder! as OutlineInputBorder;
-    expect(focusedError.borderSide.width, 1);
-    expect(focusedError.borderSide.color, cloudyMocha.danger);
-  });
-
   // Material paints labelMedium on navigation destinations in sentence case,
   // so it takes the web's tab label, `.tab-box`: 500 --t-2/1.2, text-3, no
   // tracking.
@@ -245,11 +219,6 @@ void main() {
       expect(s.color, p.text3);
     });
   }
-
-  test('the text cursor is the field colour, not the accent', () {
-    final theme = buildCloudyTheme();
-    expect(theme.textSelectionTheme.cursorColor, cloudyMocha.text);
-  });
 
   test('a hue swaps the accent role and keeps the sapphire ladder', () {
     const hue = 9.61260077450366; // the stub palette's hue (see below)
@@ -304,10 +273,9 @@ void main() {
     // 4.5:1 on every surface accentText sits on is L 0.365. The sky's peak,
     // #AAB8DA, binds: oklch(0.370 0.150 210.8) paints #00506B, 4.48:1 there,
     // and oklch(0.365 0.150 210.8) paints #004E6A, 4.60:1.
-    expect(
-      theme.extension<CloudyTokens>()!.palette.accentText,
-      const Color(0xFF004E6A),
-    );
+    final p = theme.extension<CloudyTokens>()!.palette;
+    expect(p.accentText, const Color(0xFF004E6A));
+    expect(p.focusRing, const Color(0xFF004E6A), reason: 'the ring goes along');
   });
 
   // A label on a tint of its own hue sinks with the tint; the web's tag
@@ -604,41 +572,45 @@ void main() {
       expect(last, before);
     });
 
-    testWidgets('a rebuild with a fresh theme leaves a running fade at 120ms', (
-      tester,
-    ) async {
-      final fill = find.byKey(const ValueKey('cloudyMeterFill'));
-      Color fillColor() => tester
-          .widget<ColoredBox>(
-            find.descendant(of: fill, matching: find.byType(ColoredBox)),
-          )
-          .color;
-      Widget app(CloudyMeterVariant variant) => MaterialApp(
-        theme: buildCloudyTheme(),
-        home: Center(
-          child: SizedBox(
-            width: 300,
-            child: CloudyMeter(
-              label: 'Object storage',
-              value: 0.62,
-              valueText: '9.2 / 15 GB',
-              variant: variant,
+    testWidgets(
+      'a rebuild with a fresh theme leaves a running fade where it is',
+      (tester) async {
+        Color fillColor() =>
+            (tester
+                        .widget<CustomPaint>(
+                          find.byKey(const ValueKey('cloudyMeterLine')),
+                        )
+                        .painter!
+                    as CloudyLinePainter)
+                .run
+                .color(cloudyMocha);
+        Widget app(CloudyMeterVariant variant) => MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Center(
+            child: SizedBox(
+              width: 300,
+              child: CloudyMeter(
+                label: 'Object storage',
+                value: 0.62,
+                valueText: '9.2 / 15 GB',
+                variant: variant,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpWidget(app(CloudyMeterVariant.normal));
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(app(CloudyMeterVariant.warn));
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(fillColor(), isNot(cloudyMocha.warning));
-      await tester.pumpWidget(app(CloudyMeterVariant.warn));
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(fillColor(), cloudyMocha.warning);
-      // The ticker retires on the frame after the tween's last value.
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(tester.hasRunningAnimations, isFalse);
-    });
+        );
+        await tester.pumpWidget(app(CloudyMeterVariant.normal));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(app(CloudyMeterVariant.warn));
+        await tester.pump(const Duration(milliseconds: 60));
+        final mid = fillColor();
+        expect(mid, isNot(cloudyMocha.accent));
+        expect(mid, isNot(cloudyMocha.warning));
+        await tester.pumpWidget(app(CloudyMeterVariant.warn));
+        expect(fillColor(), mid);
+        await tester.pumpAndSettle();
+        expect(fillColor(), cloudyMocha.warning);
+      },
+    );
   });
 }
 
@@ -674,6 +646,7 @@ CloudyPalette _withLists(
   accentLine: p.accentLine,
   accentGlow: p.accentGlow,
   onAccent: p.onAccent,
+  focusRing: p.focusRing,
   eye: p.eye,
   inkOnEye: p.inkOnEye,
   ink: p.ink,

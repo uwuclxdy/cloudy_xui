@@ -1,42 +1,47 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyPopover: the floating-panel surface (components.css `.popover`,
-// overlays.md §Popover / menu). As the web's, it has no position and no open
-// state, and it owns its motion: popover-in on every mount, popover-out when
-// the CloudyPopoverController that shows it hides it (the web's shell, which
-// marks `.closing` and pulls the node at the exit's end). The consumer places
-// it, in an OverlayPortal as every floating panel mounts. On iOS 26+ it is
-// one static glass pane at --r-2 on its own glass host, Apple's rim standing
-// in for --glass-edge; everywhere else, and under Reduce Transparency, the
-// opaque surface-1 on --r-2 with --elev-float and its --lit-2 edge. The
-// content clips to --r-2 (the web's `overflow: hidden`): the native pane
-// rounds its own material but never the Flutter content above it.
+// CloudyPopover: the floating panel an app places itself. It has no position
+// and no open state, and it owns its motion: it comes out of the edge of its
+// trigger on every mount (grown.dart), and goes back there when the
+// CloudyPopoverController that shows it hides it. The consumer places it, in an
+// OverlayPortal as every floating panel mounts. On iOS 26+ it is one static
+// glass pane on its own glass host; everywhere else, and under Reduce
+// Transparency, an opaque tone inside the ink edge every panel has. The content
+// clips to the corners: the native pane rounds its own material but never the
+// Flutter content above it.
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/grown.dart';
+import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
 import 'package:cloudy_xui/src/panel_back.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/surface.dart';
+import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The floating-panel surface: a tip, a detail panel, anything an app hangs
-/// off a trigger; the menu and the command palette wear it too.
+/// The floating-panel surface: a detail panel, anything an app hangs
+/// off a trigger. A menu that comes out of its button is a `CloudyMenu`, and a
+/// small panel that does is a `CloudyPanelRoute`.
 ///
-/// It enters on the web's popover-in whenever it mounts. It leaves on
-/// popover-out only when its [OverlayPortal] runs on a
-/// [CloudyPopoverController]: that controller's
+/// It grows out of its trigger whenever it mounts, and glides to its new size
+/// when its content changes. Its trigger is the one package control in the
+/// [OverlayPortal.child] it is hung on; where that holds none or several, it
+/// grows out of its [origin]. It goes back only when its [OverlayPortal] runs
+/// on a [CloudyPopoverController]: that controller's
 /// [CloudyPopoverController.hide] plays the exit and hides the portal at its
-/// end. A plain [OverlayPortalController.hide] unmounts the popover in the
-/// frame it hides, so nothing plays an exit; in debug that reports a
-/// [FlutterError] naming the fix.
+/// end; shown again on the way, it turns round where it stands. A plain
+/// [OverlayPortalController.hide] unmounts the popover in the frame it hides,
+/// so nothing plays an exit; in debug that reports a [FlutterError] naming the
+/// fix.
 ///
 /// On Android an open animated popover claims back like the drawn panels do
-/// (the menu, the select's panel, the command palette): a system back, a
-/// committed predictive back or an Escape's maybePop closes it with its exit
-/// and keeps the page, and the next back pops the page. A route pushed over
-/// the page takes the claim off until the page is on top again.
+/// (the menu, the select's panel): a system back, a committed predictive back
+/// or an Escape's maybePop closes it with its exit and keeps the page, and the
+/// next back pops the page. A route pushed over the page takes the claim off
+/// until the page is on top again.
 ///
 /// ```dart
 /// final popover = CloudyPopoverController();
@@ -75,27 +80,16 @@ class CloudyPopover extends StatefulWidget {
     required this.child,
     super.key,
     this.origin = AlignmentDirectional.topStart,
-  }) : _animated = true;
-
-  @internal
-  /// The bare surface, with no clock of its own, for a family that runs
-  /// [cloudyPanelMotion] around it (the menu, the command palette).
-  /// Internal.
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudyPopover.still({required this.child, super.key})
-    : origin = AlignmentDirectional.topStart,
-      _animated = false;
+  });
 
   /// The panel's content, clipped to the panel's corners.
   final Widget child;
 
-  /// The point the entrance and the exit scale about: the corner nearest the
-  /// trigger, the web's per-side `transform-origin`. The default suits a
+  /// The point it grows from and goes back to where it finds no trigger of its
+  /// own, and on glass: the corner nearest what opened it. The default suits a
   /// panel hanging under its trigger's start edge; one hanging from the end
   /// edge takes [AlignmentDirectional.topEnd].
   final AlignmentGeometry origin;
-
-  final bool _animated;
 
   @override
   State<CloudyPopover> createState() => _CloudyPopoverState();
@@ -103,9 +97,9 @@ class CloudyPopover extends StatefulWidget {
 
 /// The [OverlayPortalController] for a portal holding a [CloudyPopover]:
 /// [hide] plays the popover's exit from the pose on screen and hides the
-/// portal at the exit's end, so the overlay child stays mounted for those
-/// 108ms. [isShowing] reads false from [hide] on, and [show] or [toggle]
-/// during the exit carries the popover back in from where it stands.
+/// portal at the exit's end, so the overlay child stays mounted until then.
+/// [isShowing] reads false from [hide] on, and [show] or [toggle] during
+/// the exit carries the popover back in from where it stands.
 ///
 /// A portal whose overlay child holds no [CloudyPopover] hides at once, as
 /// a plain controller does.
@@ -149,17 +143,12 @@ class CloudyPopoverController extends OverlayPortalController {
 }
 
 class _CloudyPopoverState extends State<CloudyPopover>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _reported = false;
 
-  // 0 to 1 over whichever phase plays; the still form builds none.
-  AnimationController? _clock;
+  // How far it is there.
+  CloudyGlide? _share;
   bool _closing = false;
-  CloudyMove _entrance = const CloudyMove(
-    CloudyMotion.near,
-    CloudyMotion.easeOut,
-    CloudyMotion.easeOut,
-  );
 
   // The controller of the portal the popover floats in, read at every build:
   // a CloudyPopoverController plays the exit through it. The cut report
@@ -175,11 +164,6 @@ class _CloudyPopoverState extends State<CloudyPopover>
   // the one the app gave the portal.
   late final CloudyPanelBack _back = CloudyPanelBack(_closeFromBack);
 
-  // Whether a frame has shown the exit _leave() started, and the
-  // interrupted phase's clock to resume it from: read by _reopen().
-  bool _exitShown = false;
-  (double, Duration)? _resume;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -187,22 +171,18 @@ class _CloudyPopoverState extends State<CloudyPopover>
     // mount, and again whenever the route's top state shows, so a route
     // pushed over the page takes the claim off and the page back on top
     // re-holds it.
-    if (widget._animated && !_closing) _back.hold(context);
-    // The entrance reads the platform and reduced motion, which initState
-    // cannot.
-    if (!widget._animated || _clock != null) return;
-    _clock = AnimationController(
-      vsync: this,
-      duration: CloudyMotion.near,
-      animationBehavior: AnimationBehavior.preserve,
-    )..addStatusListener(_onStatus);
-    _enter();
+    if (!_closing) _back.hold(context);
+    // The entrance reads reduced motion, which initState cannot.
+    if (_share != null) return;
+    _share = CloudyGlide(vsync: this)
+      ..addListener(_onShare)
+      ..go(context, 1, moves: false);
   }
 
   @override
   void activate() {
     super.activate();
-    if (_clock != null) _attach();
+    if (_share != null) _attach();
   }
 
   @override
@@ -214,8 +194,8 @@ class _CloudyPopoverState extends State<CloudyPopover>
 
   @override
   void dispose() {
-    if (widget._animated) _back.release();
-    _clock?.dispose();
+    _back.release();
+    _share?.dispose();
     super.dispose();
   }
 
@@ -228,54 +208,59 @@ class _CloudyPopoverState extends State<CloudyPopover>
     portal.hide();
   }
 
-  void _enter() {
-    _entrance = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.near,
-      CloudyMotion.easeOut,
-      reduce: cloudyReduceMotion(context),
-    );
-    _clock!
-      ..duration = _entrance.duration
-      ..forward(from: 0);
+  // The one press in what the portal is hung on, as it stands now: what a
+  // person touched to have the popover.
+  CloudyOpener? _trigger;
+
+  Rect? _triggerNow() {
+    final trigger = _trigger;
+    if (trigger == null || !trigger.mounted) {
+      _trigger = _findTrigger();
+    }
+    final box = _trigger?.box;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(box.getTransformTo(null), _trigger!.look);
+  }
+
+  CloudyOpener? _findTrigger() {
+    final portal = _portalElement;
+    if (portal == null || !portal.mounted) return null;
+    final found = <CloudyOpener>[];
+    // The popover's own presses lie under the portal too.
+    void look(Element element) {
+      if (identical(element, context)) return;
+      if (element case StatefulElement(:final CloudyOpener state)) {
+        found.add(state);
+      } else {
+        element.visitChildren(look);
+      }
+    }
+
+    portal.visitChildren(look);
+    return found.length == 1 ? found.single : null;
   }
 
   void _leave() {
-    setState(() => _closing = true);
+    _closing = true;
     _back.release();
-    // The pose on screen stands on this clock: a show() before any frame has
-    // shown the exit (a trackpad tap-to-click landing down and up in one
-    // frame) resumes the interrupted phase from here instead of replaying it.
-    _resume = (_clock!.value, _clock!.duration!);
-    _exitShown = false;
-    _clock!
-      ..duration = CloudyMotion.outNear
-      ..forward(from: 0);
+    _share!.go(context, 0, moves: false);
+    // Shown and hidden before a frame.
+    if (!_share!.moving) _onShare();
   }
 
   // A show mid-exit, or after the exit ended and before the portal's rebuild
   // drops the popover.
   void _reopen() {
     if (!_closing) return;
-    setState(() => _closing = false);
+    _closing = false;
     _back.hold(context);
-    final resume = _resume;
-    if (_exitShown || resume == null) {
-      _enter();
-      return;
-    }
-    // No frame has shown the exit: no pose was captured at a swap, so the
-    // clock resumes the interrupted phase where it stood and the pose on
-    // screen carries on.
-    _clock!
-      ..duration = resume.$2
-      ..forward(from: resume.$1);
+    _share!.go(context, 1, moves: false);
   }
 
-  void _onStatus(AnimationStatus status) {
+  void _onShare() {
     final portal = _portal;
     if (_closing &&
-        status == AnimationStatus.completed &&
+        !_share!.moving &&
         portal is CloudyPopoverController &&
         identical(portal._popover, this)) {
       portal._left();
@@ -362,212 +347,72 @@ class _CloudyPopoverState extends State<CloudyPopover>
   Widget build(BuildContext context) {
     final nested = cloudyGlassNested(context);
     if (nested) _reportNested();
-    final surface = CloudyPanelSurface(
-      tonal: nested,
-      shape: const CloudyGlassShape.radius(CloudyRadii.r2),
-      tonalRadius: CloudyRadii.allR2,
-      child: widget.child,
-    );
-    final clock = _clock;
-    if (clock == null) return surface;
-    if (_closing) _exitShown = true;
     // _attach() writes the controller binding from build() on purpose: a
     // portal rebuild is the only hook that sees a swap of the controller,
     // and the binding is what the popover's exit and the claim's close run
     // through.
     _attach();
-    return cloudyPanelMotion(
-      clock: clock,
-      closing: _closing,
-      reduce: cloudyReduceMotion(context),
-      entrance: _entrance,
-      enter: CloudyPanelMove.popover,
-      exit: CloudyPanelMove.popover,
-      origin: widget.origin,
-      child: _back.inside(surface),
+    return _back.inside(
+      _Surface(
+        tonal: nested,
+        share: _share!,
+        origin: widget.origin,
+        out: _triggerNow,
+        vsync: this,
+        child: widget.child,
+      ),
     );
   }
 }
 
-/// One end of a floating panel's move: the offset and scale it arrives from
-/// or leaves to (a web keyframe's `translateY(dy) scale(scale)`).
-@immutable
-class CloudyPanelMove {
-  /// Constructs a move.
+/// The panel's ground: glass on iOS 26+, else an opaque tone in an ink edge.
+class _Surface extends StatelessWidget {
+  /// Constructs the surface.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyPanelMove(this.dy, this.scale);
-
-  /// `popover-in` / `popover-out`: from and to 4px up at 0.98.
-  static const CloudyPanelMove popover = CloudyPanelMove(-4, 0.98);
-
-  /// `lift-out`, the palette's exit: 4px up at 0.99.
-  static const CloudyPanelMove lift = CloudyPanelMove(-4, 0.99);
-
-  /// `tooltip-in-top`, a panel that opened upward arriving from below.
-  static const CloudyPanelMove rise = CloudyPanelMove(4, 0.98);
-
-  /// `tooltip-out-top`, that panel leaving downward.
-  static const CloudyPanelMove sink = CloudyPanelMove(4, 0.99);
-
-  /// The vertical offset, logical px.
-  final double dy;
-
-  /// The scale.
-  final double scale;
-}
-
-/// A floating panel's entrance and exit, the measured shape that keeps
-/// native glass with its content: one [Opacity] and one [Transform] around
-/// the whole panel, glass host included, so the glass fades and moves in the
-/// same frame as the Flutter content. The entrance arrives from [enter], its
-/// move and fade on [entrance]'s curves; the exit runs to [exit] on the
-/// standard curve; [reduce] keeps the fades, on the standard curve, and drops
-/// the moves. A swap of the direction (a close mid-entrance or a reopen
-/// mid-exit) carries on from the pose the panel left on screen at the swap,
-/// whatever phase produced it, each phase over its own full duration. [clock]
-/// runs 0 to 1 for whichever of the two is playing, at the panel's own
-/// durations.
-Widget cloudyPanelMotion({
-  required Animation<double> clock,
-  required bool closing,
-  required bool reduce,
-  required CloudyMove entrance,
-  required CloudyPanelMove enter,
-  required CloudyPanelMove exit,
-  required AlignmentGeometry origin,
-  required Widget child,
-}) {
-  return _CloudyPanelMotion(
-    clock: clock,
-    closing: closing,
-    reduce: reduce,
-    entrance: entrance,
-    enter: enter,
-    exit: exit,
-    origin: origin,
-    child: child,
-  );
-}
-
-class _CloudyPanelMotion extends StatefulWidget {
-  /// Constructs the panel motion.
-  // ignore: unnecessary_type_name_in_constructor
-  const _CloudyPanelMotion({
-    required this.clock,
-    required this.closing,
-    required this.reduce,
-    required this.entrance,
-    required this.enter,
-    required this.exit,
+  const _Surface({
+    required this.tonal,
+    required this.share,
     required this.origin,
+    required this.out,
+    required this.vsync,
     required this.child,
   });
 
-  final Animation<double> clock;
-  final bool closing;
-  final bool reduce;
-  final CloudyMove entrance;
-  final CloudyPanelMove enter;
-  final CloudyPanelMove exit;
+  /// Whether it may not join the glass where it stands.
+  final bool tonal;
+
+  final ValueListenable<double> share;
   final AlignmentGeometry origin;
+  final ValueGetter<Rect?> out;
+  final TickerProvider vsync;
+
   final Widget child;
 
   @override
-  State<_CloudyPanelMotion> createState() => _CloudyPanelMotionState();
-}
-
-class _CloudyPanelMotionState extends State<_CloudyPanelMotion> {
-  // The pose the current phase started from: captured on screen at a swap of
-  // the direction, the entrance's own start pose before the first one.
-  double _fromOpacity = 0;
-  double _fromDy = 0;
-  double _fromScale = 1;
-
-  // Whether the current phase started from a pose captured at a swap (true
-  // from the first swap on; a fresh open rebuilds this state).
-  bool _swapped = false;
-
-  // The pose the last frame left on screen, read back at a swap.
-  double _opacity = 0;
-  double _dy = 0;
-  double _scale = 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _fromDy = widget.enter.dy;
-    _fromScale = widget.enter.scale;
-    _dy = widget.reduce ? 0 : widget.enter.dy;
-    _scale = widget.reduce ? 1 : widget.enter.scale;
-  }
-
-  @override
-  void didUpdateWidget(_CloudyPanelMotion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.closing != widget.closing) {
-      _fromOpacity = _opacity;
-      _fromDy = _dy;
-      _fromScale = _scale;
-      _swapped = true;
-    } else if (!_swapped &&
-        !widget.closing &&
-        (oldWidget.enter.dy != widget.enter.dy ||
-            oldWidget.enter.scale != widget.enter.scale)) {
-      // The panel's natural entrance start moved (the menu's flip): follow
-      // it, before any swap has frozen the pose on screen.
-      _fromDy = widget.enter.dy;
-      _fromScale = widget.enter.scale;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final w = widget;
-    return AnimatedBuilder(
-      animation: w.clock,
-      child: w.child,
+    final p = CloudyTokens.of(context).palette;
+    return ListenableBuilder(
+      listenable: CloudyGlassSupport.instance,
       builder: (context, child) {
-        final double opacity;
-        final double dy;
-        final double scale;
-        if (w.closing) {
-          final e = CloudyMotion.standard.transform(w.clock.value);
-          opacity = _fromOpacity * (1 - e);
-          dy = _fromDy + (w.exit.dy - _fromDy) * e;
-          scale = _fromScale + (w.exit.scale - _fromScale) * e;
-        } else {
-          final m = (w.reduce ? CloudyMotion.standard : w.entrance.move)
-              .transform(w.clock.value);
-          final f = (w.reduce ? CloudyMotion.standard : w.entrance.fade)
-              .transform(w.clock.value);
-          opacity = _fromOpacity + (1 - _fromOpacity) * f;
-          dy = _fromDy * (1 - m);
-          scale = _fromScale + (1 - _fromScale) * m;
-        }
-        // The pose this frame leaves on screen, for a swap to read (the
-        // opacity as rendered, clamped; the move dropped under reduce).
-        // Recorded in build, not didUpdateWidget: the caller resets the clock
-        // before the rebuild, so the last build is the only record.
-        _opacity = opacity.clamp(0, 1);
-        _dy = w.reduce ? 0 : dy;
-        _scale = w.reduce ? 1 : scale;
-        // One tree either way, so a reduced-motion flip mid-open keeps the
-        // glass host's state.
-        return Opacity(
-          key: const ValueKey('cloudyPanelOpacity'),
-          opacity: _opacity,
-          child: Transform.translate(
-            key: const ValueKey('cloudyPanelTranslate'),
-            offset: Offset(0, _dy),
-            child: Transform.scale(
-              key: const ValueKey('cloudyPanelScale'),
-              scale: _scale,
-              alignment: w.origin,
-              child: child,
-            ),
-          ),
+        final glass = CloudyGlassSupport.instance.available && !tonal;
+        // One tree either way, so a flip keeps the content's state.
+        return CloudyArriving(
+          key: const ValueKey('cloudyPopoverEdge'),
+          share: share,
+          origin: origin,
+          // Glass moves as one pane: its material takes no other clip.
+          unfold: glass
+              ? null
+              : (out: out, ground: p.surface1, edge: p.ink, vsync: vsync),
+          child: child!,
         );
       },
+      child: CloudyPanelSurface(
+        tonal: tonal,
+        shape: const CloudyGlassShape.radius(CloudyRadii.menu),
+        tonalRadius: CloudyRadii.allMenu,
+        child: CloudyGround(tone: CloudyTone.plain, child: child),
+      ),
     );
   }
 }

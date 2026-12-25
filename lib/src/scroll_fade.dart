@@ -1,40 +1,35 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The scroll-edge fade (components.css "---- Scroll-edge fade ----", ui.js
-// `initScrollFade`): the cue that a scrolling box holds more than it shows,
-// worn by the modal body, the pagination strip and the nav rail's list as
-// ui.js wears it, and past its selector by the log view, the code block's pre
-// and the table wrap, which ui.js leaves to its drawn scrollbar: that bar
-// shows only on a scroll or a pointer's move, so on a touch screen at rest
-// the fade is the only cue. Public, so an app's own scroller wears it too.
+// The scroll-edge fade: the cue that a scrolling box holds more than it shows,
+// worn by the modal body and a long menu. Code, a log and a table show it by
+// their outline instead (cut_side.dart), so that nothing lies over their words.
+// Public, so an app's own scroller wears it too.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The scroll-edge fade's length on [platform]: 32 on a phone (Android and
-/// iOS), 24 on every other platform. A web build takes its browser's platform.
-double cloudyScrollFadeLength(TargetPlatform platform) =>
-    platform == TargetPlatform.android || platform == TargetPlatform.iOS
-    ? CloudySpace.s8
-    : CloudySpace.s6;
+/// How far the fade reaches in from an edge: 32px.
+const double cloudyScrollFadeLength = CloudySpace.s8;
 
-/// Fades [child]'s two edges on [axis], each over 32 px on Android and iOS
-/// and 24 px on every other platform, from transparent at the edge, while
-/// the scroller inside has more content past that edge. Phones draw no
-/// scrollbar, so on a phone the fade is the only cue that content continues
-/// past an edge and gets the longer window. A web build takes its browser's
-/// platform: 32 in a phone's browser, 24 in a desktop's. Off at rest: both
+/// Fades [child]'s two edges on [axis], from transparent at the edge, while the
+/// scroller inside has more content past that edge: over as many px as it
+/// hides there, [cloudyScrollFadeLength] at most, so the fade comes and goes
+/// with the scroll. A touch screen draws no scrollbar, so there the fade is
+/// the only cue that content continues past an edge. Off at rest: both
 /// windows stay closed until that scroller's own metrics open one. The
 /// scroller is the nearest one below on [axis]; one nested inside it drives
 /// nothing.
 ///
 /// It is the web's `initScrollFade` for a box that scrolls: a modal body, a
-/// table wrap, a code block's lines, a pagination strip, a nav list, and an
-/// app's own list or log in the same kind of bounded box. The package's
-/// families wear it already, the multiline `CloudyInput` composer included;
-/// wrap a scroller of your own:
+/// menu too long for the screen, and an app's own list or log in the same kind
+/// of box. Code, a log and a table say by themselves that there is more, and a
+/// `CloudyInput` of several lines fades by itself; wrap a scroller of your own:
 ///
 /// ```dart
 /// SizedBox(
@@ -47,7 +42,6 @@ double cloudyScrollFadeLength(TargetPlatform platform) =>
 /// ```
 class CloudyScrollFade extends StatefulWidget {
   /// Constructs a [CloudyScrollFade].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyScrollFade({
     required this.axis,
     required this.child,
@@ -72,10 +66,13 @@ class CloudyScrollFade extends StatefulWidget {
 }
 
 class _CloudyScrollFadeState extends State<CloudyScrollFade> {
-  // Which painted edge has more behind it: the top or left one, and the
-  // bottom or right one.
-  bool _moreTopLeft = false;
-  bool _moreBottomRight = false;
+  final _Windows _windows = _Windows();
+
+  @override
+  void dispose() {
+    _windows.dispose();
+    super.dispose();
+  }
 
   // ui.js `initScrollFade`'s sync: more behind the scroller's own start edge
   // past 1px of scroll, more behind its end edge while over 1px is still
@@ -85,27 +82,22 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
   // scroll.
   bool _sync(int depth, ScrollMetrics m) {
     if (depth != 0 || m.axis != widget.axis) return false;
-    final behindStart = m.pixels > 1;
-    final behindEnd = m.extentAfter > 1;
+    // Less than a pixel hides nothing.
+    double hidden(double px) =>
+        px > 1 ? math.min(px, cloudyScrollFadeLength) : 0;
+    final behindStart = hidden(m.extentBefore);
+    final behindEnd = hidden(m.extentAfter);
     final reversed = axisDirectionIsReversed(m.axisDirection);
-    final topLeft = reversed ? behindEnd : behindStart;
-    final bottomRight = reversed ? behindStart : behindEnd;
-    if (topLeft != _moreTopLeft || bottomRight != _moreBottomRight) {
-      setState(() {
-        _moreTopLeft = topLeft;
-        _moreBottomRight = bottomRight;
-      });
-    }
+    _windows.open(
+      reversed ? behindEnd : behindStart,
+      reversed ? behindStart : behindEnd,
+    );
     return false;
   }
 
   @override
   Widget build(BuildContext context) {
     final vertical = widget.axis == Axis.vertical;
-    final fade = cloudyScrollFadeLength(Theme.of(context).platform);
-    // A closed window is a zero-length ramp: the web's `--fade-start: 0px`.
-    final topLeft = _moreTopLeft ? fade : 0.0;
-    final bottomRight = _moreBottomRight ? fade : 0.0;
     final radius = widget.borderRadius;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _sync(n.depth, n.metrics),
@@ -117,10 +109,10 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
         // under it. Its blend reaches only its own rect, so a shadow the box
         // casts outside itself keeps its full strength. A platform view inside
         // it is not masked: the engine has no mask mutator for embedded views.
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) => radius == null
-              ? _ramp(bounds, topLeft, bottomRight, vertical: vertical)
+        child: _Mask(
+          windows: _windows,
+          shader: (bounds) => radius == null
+              ? _ramp(bounds, _windows, vertical: vertical)
               // The layer only holds the box apart from what lies under it,
               // so the cut below takes alpha from the box alone.
               : const LinearGradient(
@@ -130,9 +122,8 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
               ? widget.child
               : CustomPaint(
                   foregroundPainter: _RoundedCut(
+                    windows: _windows,
                     borderRadius: radius,
-                    topLeft: topLeft,
-                    bottomRight: bottomRight,
                     vertical: vertical,
                   ),
                   child: widget.child,
@@ -143,23 +134,75 @@ class _CloudyScrollFadeState extends State<CloudyScrollFade> {
   }
 }
 
+/// How many px of content lie behind each painted edge, as far as the fade
+/// reaches. What wears the fade repaints on a change and builds nothing.
+class _Windows extends ChangeNotifier {
+  /// Behind the top or left one, and behind the bottom or right one.
+  double topLeft = 0;
+  double bottomRight = 0;
+
+  void open(double topLeft, double bottomRight) {
+    if (topLeft == this.topLeft && bottomRight == this.bottomRight) return;
+    this.topLeft = topLeft;
+    this.bottomRight = bottomRight;
+    notifyListeners();
+  }
+}
+
+class _Mask extends SingleChildRenderObjectWidget {
+  const _Mask({
+    required this.windows,
+    required this.shader,
+    required super.child,
+  });
+
+  final _Windows windows;
+  final ShaderCallback shader;
+
+  @override
+  _RenderMask createRenderObject(BuildContext context) =>
+      _RenderMask(windows, shader);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMask renderObject) =>
+      renderObject.shaderCallback = shader;
+}
+
+class _RenderMask extends RenderShaderMask {
+  _RenderMask(this._windows, ShaderCallback shader)
+    : super(shaderCallback: shader, blendMode: BlendMode.dstIn);
+
+  final _Windows _windows;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _windows.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _windows.removeListener(markNeedsPaint);
+    super.detach();
+  }
+}
+
 /// The alpha the fade keeps across [bounds]: transparent at an edge whose
-/// window is open, opaque [topLeft] or [bottomRight] px in. With [cut], its
+/// window is open, opaque as many px in as the window is long. With [cut], its
 /// complement: the alpha the fade takes away, none at all past a closed
 /// window's edge, where the gradient clamps to its end colour (a pixel
 /// straddling a fractional edge samples past it).
 Shader _ramp(
   Rect bounds,
-  double topLeft,
-  double bottomRight, {
+  _Windows windows, {
   required bool vertical,
   bool cut = false,
 }) {
   final length = vertical ? bounds.height : bounds.width;
   // A box shorter than both windows open keeps a full-strength band at its
   // centre: each window gives up what would cross into the two centre pixels.
-  var start = topLeft;
-  var end = bottomRight;
+  var start = windows.topLeft;
+  var end = windows.bottomRight;
   if (start > 0 && end > 0 && start + end > length) {
     final cap = math.max<double>(0, (length - 2) / 2);
     start = math.min(start, cap);
@@ -192,30 +235,28 @@ Shader _ramp(
 /// straight ramp fades it. Closed windows take away nothing.
 class _RoundedCut extends CustomPainter {
   /// Constructs the cut.
-  // ignore: unnecessary_type_name_in_constructor
   _RoundedCut({
+    required this.windows,
     required this.borderRadius,
-    required this.topLeft,
-    required this.bottomRight,
     required this.vertical,
-  });
+  }) : super(repaint: windows);
 
+  final _Windows windows;
   final BorderRadius borderRadius;
-  final double topLeft;
-  final double bottomRight;
   final bool vertical;
 
-  // The ramp built for the size painted last: a repaint at the same size
-  // (a scrolling frame) reuses it.
-  Size? _shaderSize;
+  // The ramp built for what was painted last: a repaint at the same size and
+  // the same windows (a scrolling frame) reuses it.
+  (Size, double, double)? _shaderOf;
   Shader? _shader;
 
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    if (_shaderSize != size) {
-      _shaderSize = size;
-      _shader = _ramp(box, topLeft, bottomRight, vertical: vertical, cut: true);
+    final now = (size, windows.topLeft, windows.bottomRight);
+    if (_shaderOf != now) {
+      _shaderOf = now;
+      _shader = _ramp(box, windows, vertical: vertical, cut: true);
     }
     canvas.drawRRect(
       borderRadius.toRRect(box),
@@ -228,7 +269,5 @@ class _RoundedCut extends CustomPainter {
   @override
   bool shouldRepaint(_RoundedCut oldDelegate) =>
       borderRadius != oldDelegate.borderRadius ||
-      topLeft != oldDelegate.topLeft ||
-      bottomRight != oldDelegate.bottomRight ||
       vertical != oldDelegate.vertical;
 }

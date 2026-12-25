@@ -9,7 +9,6 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,14 +49,6 @@ Finder _row(String label) =>
 
 Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
-  await tester.pumpAndSettle();
-}
-
-/// A wheel scroll: no pointer down, so no outside tap closes the panel.
-Future<void> _wheel(WidgetTester tester, Offset at, double dy) async {
-  final mouse = TestPointer(1, PointerDeviceKind.mouse);
-  await tester.sendEventToBinding(mouse.hover(at));
-  await tester.sendEventToBinding(mouse.scroll(Offset(0, dy)));
   await tester.pumpAndSettle();
 }
 
@@ -106,46 +97,6 @@ void main() {
     await tester.tap(_row('Staging'));
     await tester.pumpAndSettle();
     expect(node.hasFocus, isTrue);
-  }, variant: _drawn);
-
-  testWidgets('a scroll while open keeps the side the panel opened on', (
-    tester,
-  ) async {
-    final scroll = ScrollController(initialScrollOffset: 250);
-    addTearDown(scroll.dispose);
-    await tester.pumpWidget(
-      _app(
-        ListView(
-          controller: scroll,
-          children: [
-            const SizedBox(height: 700),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: CloudySelect<_Env>(
-                value: _Env.production,
-                options: _options,
-                onChanged: (_) {},
-              ),
-            ),
-            const SizedBox(height: 2000),
-          ],
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(_box));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getRect(find.byKey(_panel)).bottom,
-      tester.getRect(find.byKey(_box)).top,
-      reason: 'opens up',
-    );
-    await _wheel(tester, const Offset(700, 300), 400);
-    expect(find.byKey(_panel), findsOneWidget, reason: 'still open');
-    expect(
-      tester.getRect(find.byKey(_panel)).bottom,
-      tester.getRect(find.byKey(_box)).top,
-      reason: 'keeps its side',
-    );
   }, variant: _drawn);
 
   testWidgets('the drawn trigger tells the picked value beside its label', (
@@ -213,8 +164,8 @@ void main() {
         Center(
           child: SizedBox(
             width: 900,
-            child: CloudySettingsCard(
-              rows: [
+            child: CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Region',
                   control: CloudySelect<String>(
@@ -233,36 +184,6 @@ void main() {
     expect(alone, greaterThan(200));
     expect(tester.getSize(find.byType(UiKitView)).width, alone);
   }, variant: _iOS);
-
-  for (final variant in [
-    const TargetPlatformVariant({TargetPlatform.android}),
-    _drawn,
-  ]) {
-    testWidgets('a tap elsewhere after a pointer pick drops the focus halo', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app(
-          Align(
-            alignment: Alignment.topLeft,
-            child: CloudySelect<_Env>(
-              value: _Env.production,
-              options: _options,
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.byKey(_box));
-      await tester.pumpAndSettle();
-      await tester.tap(_row('Staging'));
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(600, 500));
-      await tester.pumpAndSettle();
-      final box = tester.widget<Container>(find.byKey(_box));
-      expect((box.decoration! as BoxDecoration).boxShadow, isNull);
-    }, variant: variant);
-  }
 
   testWidgets('a pick whose onChanged moves focus on leaves it there', (
     tester,
@@ -413,44 +334,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(node.hasFocus, isFalse);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
-
-  testWidgets('a tap on a second select moves focus and the panel to it', (
-    tester,
-  ) async {
-    final a = FocusNode();
-    final b = FocusNode();
-    addTearDown(a.dispose);
-    addTearDown(b.dispose);
-    Widget select(String key, FocusNode node) => CloudySelect<_Env>(
-      key: ValueKey(key),
-      value: _Env.production,
-      options: _options,
-      onChanged: (_) {},
-      focusNode: node,
-    );
-    await tester.pumpWidget(
-      _app(
-        Column(
-          children: [
-            select('a', a),
-            const SizedBox(height: 300),
-            select('b', b),
-          ],
-        ),
-      ),
-    );
-    Finder box(String key) => find.descendant(
-      of: find.byKey(ValueKey(key)),
-      matching: find.byKey(_box),
-    );
-    await tester.tap(box('a'));
-    await tester.pumpAndSettle();
-    await tester.tap(box('b'));
-    await tester.pumpAndSettle();
-    expect(b.hasPrimaryFocus, isTrue);
-    expect(a.hasFocus, isFalse);
-    expect(find.byKey(_panel), findsOneWidget);
-  }, variant: _drawn);
 
   testWidgets('an app turning its node away from focus after mount is '
       'honoured', (tester) async {

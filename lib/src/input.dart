@@ -1,42 +1,37 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyInput: the input family (components.css "---- Inputs ----" `.input`,
-// `textarea.input`, `.input[type="number"]`, `.input-wrap.has-icon` +
-// `.input-icon`). One widget for the single-line, multiline and number forms
-// plus a leading icon, on the web's well fill, 1px line border, r1 corners and
-// the 3px accent halo on focus. Every colour, height and radius comes from the
-// token table; the invalid halo is the web's `color-mix(in srgb, danger 30%,
-// transparent)` read as `danger` at 30 percent. A multiline field given a
-// line range is a chat composer: one row as tall as the taller of the control
-// height and the caret the platform paints (the line plus 2 on Apple, the
-// strut's full height elsewhere), growing with its text.
-import 'dart:math' as math;
+// CloudyInput: the text field. One widget for one line, several lines and
+// numbers, in a box of its own, low at the end of a row, or with no box inside
+// a surface that draws its own. The box, the growing lines and the fade are in
+// field_box.dart; this file is the field's text: its keyboard, its Enter, its
+// focus and what the app hands in.
+import 'dart:async' show scheduleMicrotask;
 
+import 'package:cloudy_xui/src/field_box.dart';
+import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart' show CloudyKeyVerdict;
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
-import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
+import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The web input forms. `.input` and `textarea.input` differ by the multiline
-/// costume; `.input[type="number"]` adds the mono tabular digits.
+export 'package:cloudy_xui/src/field_box.dart' show CloudyInputPlace;
+
+/// What a [CloudyInput] holds.
 enum CloudyInputVariant {
-  /// `.input`: single line.
+  /// One line; a longer one runs on sideways.
   text,
 
-  /// `textarea.input`: 80px minimum, grows, 1.55 line height.
+  /// Several lines, growing with the words.
   multiline,
 
-  /// `.input[type="number"]`: mono, tabular figures.
+  /// A number: the number pad, and figures that are all equally wide.
   number,
 }
 
@@ -58,54 +53,36 @@ enum CloudySubmitOn {
   modifierEnter,
 }
 
-/// The resolved input costume for one state. `border` and `value` are opaque;
-/// `halo` is the focus ring (null at rest, hover, invalid and disabled).
-typedef CloudyInputColors = ({
-  Color border,
-  Color? halo,
-  Color value,
-  Color hint,
-});
-
-/// Resolves an input's (border, halo, value, hint) for a state, with the CSS
-/// cascade precedence: disabled outranks everything, focus turns the border
-/// accent and lifts the 3px halo, invalid turns both danger (the halo
-/// `danger` at 30 percent), hover steps the border to surface3 only when
-/// neither focused nor invalid.
-CloudyInputColors cloudyInputColors(
-  CloudyPalette p, {
-  required bool focused,
-  required bool hovered,
-  required bool invalid,
-  required bool disabled,
-}) {
-  if (disabled) {
-    return (
-      border: p.line,
-      halo: null,
-      value: p.textDisabled,
-      hint: p.textDisabled,
-    );
-  }
-  final halo = focused
-      ? (invalid
-            ? CloudyMix.tint(p.danger, 0.30, p.glassGround, p)
-            : p.accentLine)
-      : null;
-  final Color border;
-  if (focused) {
-    border = invalid ? p.danger : p.accent;
-  } else if (invalid) {
-    border = p.danger;
-  } else if (hovered) {
-    border = p.surface3;
-  } else {
-    border = p.line;
-  }
-  return (border: border, halo: halo, value: p.text, hint: p.textPlaceholder);
-}
-
-/// One widget for the input family.
+/// A text field.
+///
+/// It draws its own ground: a groove inside a block, a block of its own on the
+/// page, and a low, round one in a setting row. With [CloudyInputPlace.none] it
+/// is the words alone, for a surface that holds more than the field:
+///
+/// ```dart
+/// CloudyBlock(
+///   children: [
+///     CloudyBlockRow(
+///       child: CloudyInput(
+///         controller: message,
+///         box: CloudyInputPlace.none,
+///         variant: CloudyInputVariant.multiline,
+///         minLines: 1,
+///         maxLines: open ? 10 : 1,
+///         placeholder: 'Message',
+///       ),
+///     ),
+///   ],
+/// )
+/// ```
+///
+/// Its height follows the words with a movement, a line at a time or ten at
+/// once, and keeps the caret in sight in every frame of it. Changing
+/// [maxLines] or the room it is given opens and closes it with everything
+/// still there: the words, the selection and the focus are the field's as long
+/// as it stays in the tree, whatever moves, grows or is rebuilt around it. A
+/// field that changes its parent keeps them with a [GlobalKey]; words that
+/// have to outlive the field live in a [controller] of the app's.
 class CloudyInput extends StatefulWidget {
   /// Constructs a [CloudyInput].
   // ignore: unnecessary_type_name_in_constructor
@@ -115,9 +92,13 @@ class CloudyInput extends StatefulWidget {
     this.onChanged,
     this.placeholder,
     this.variant = CloudyInputVariant.text,
+    this.box,
     this.leading,
+    this.trailing,
     this.invalid = false,
     this.enabled = true,
+    this.readOnly = false,
+    this.showCursor,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
@@ -125,37 +106,63 @@ class CloudyInput extends StatefulWidget {
     this.textInputAction,
     this.keyboardType,
     this.autocorrect,
+    this.enableSuggestions = true,
     this.textCapitalization = TextCapitalization.none,
     this.autofillHints = const <String>[],
+    this.inputFormatters,
     this.minLines,
     this.maxLines,
     this.submitOn = CloudySubmitOn.enter,
+    this.scrollPadding = const EdgeInsets.all(20),
   });
 
-  /// The text controller. One is created and disposed when null.
+  /// The text controller. One is created and disposed when null. A field whose
+  /// controller is taken away goes on with the words it held.
   final TextEditingController? controller;
 
   /// Invoked on every edit.
   final ValueChanged<String>? onChanged;
 
-  /// The hint text inside the control, `textPlaceholder` (or `textDisabled`
-  /// when disabled).
+  /// What stands in the field while it is empty.
   final String? placeholder;
 
-  /// Which web input this is.
+  /// What the field holds.
   final CloudyInputVariant variant;
 
-  /// A leading glyph (14px, `text4`), the web's `.input-icon`.
+  /// Where it stands. Null reads it off what is round it:
+  /// [CloudyInputPlace.inRow] in a setting row, [CloudyInputPlace.alone]
+  /// everywhere else.
+  final CloudyInputPlace? box;
+
+  /// A mark at the start, 18px: a magnifier. A finger on it lands in the field.
   final Widget? leading;
 
-  /// Whether the field is invalid (`aria-invalid`): a danger border, and the
-  /// danger halo on focus.
+  /// A control at the end, beside the last line, at most
+  /// [CloudyControls.button] tall ([CloudyControls.inRow] in a row): a
+  /// microphone, a button that clears. A press on it leaves the field its
+  /// focus and its keyboard. It fades as it comes and goes, and one gives way
+  /// to the next; two of the same type are told apart by their keys.
+  final Widget? trailing;
+
+  /// Whether what it holds is wrong: the ground takes the tone of what has
+  /// stopped, and a screen reader hears that it is invalid.
   final bool invalid;
 
-  /// Whether the field is editable. Off dims the value and placeholder only.
+  /// Whether the field is in use. Off dims the words and takes the focus away;
+  /// a field that only must not change for now is [readOnly].
   final bool enabled;
 
-  /// The focus node. One is created and disposed when null.
+  /// Whether the words can be read and selected but not changed, as
+  /// [TextField.readOnly]: the field keeps its focus and its selection while
+  /// this changes.
+  final bool readOnly;
+
+  /// Whether the caret shows, as [TextField.showCursor]. Null shows it in a
+  /// field that can be typed in.
+  final bool? showCursor;
+
+  /// The focus node. One is created and disposed when null. Focus passes to
+  /// the next node when an app swaps it.
   final FocusNode? focusNode;
 
   /// Whether the input requests focus on mount.
@@ -189,8 +196,12 @@ class CloudyInput extends StatefulWidget {
   final TextInputType? keyboardType;
 
   /// Whether to autocorrect, as [TextField.autocorrect]. Null infers it from
-  /// [autofillHints], as [EditableText] does.
+  /// [autofillHints], as [EditableText] does. Off for an address or a code.
   final bool? autocorrect;
+
+  /// Whether the keyboard offers words, as [TextField.enableSuggestions]. Off
+  /// for an address or a code.
+  final bool enableSuggestions;
 
   /// When the keyboard turns on capitals, as [TextField.textCapitalization].
   final TextCapitalization textCapitalization;
@@ -198,20 +209,21 @@ class CloudyInput extends StatefulWidget {
   /// What the platform's autofill may fill in, as [TextField.autofillHints].
   final Iterable<String>? autofillHints;
 
-  /// The fewest lines a [CloudyInputVariant.multiline] field shows. With
-  /// [minLines] or [maxLines] set, the field is a composer: one line is the
-  /// tallest of the control height and the caret the platform paints (the
-  /// line plus 2 on Apple, the strut's full height elsewhere), each further
-  /// line of text adds one line, and past [maxLines] the text
-  /// scrolls inside under the scroll-edge fade. A user's edit animates the
-  /// height; a mount lays out at its content's height. Unset, a multiline
-  /// field keeps its 80px minimum and grows. Another variant refuses it: a
-  /// debug build reports it.
+  /// What may be typed, as [TextField.inputFormatters].
+  final List<TextInputFormatter>? inputFormatters;
+
+  /// The fewest lines a [CloudyInputVariant.multiline] field shows. Null is
+  /// [maxLines], and 3 without one. Another variant refuses it: a debug build
+  /// reports it.
   final int? minLines;
 
   /// The most lines a [CloudyInputVariant.multiline] field shows before its
-  /// text scrolls; alone, the field rests at that many lines, as
-  /// [TextField.maxLines] does. See [minLines].
+  /// words scroll inside; null for no end. Less room than that is less lines:
+  /// the field never grows past the height it is given.
+  ///
+  /// It can change at any time, and the height follows with a movement. A
+  /// field closed to one line without the keyboard shows the start of its
+  /// words.
   final int? maxLines;
 
   /// Which hardware Enter sends a multiline field with an [onSubmitted]. On
@@ -220,40 +232,26 @@ class CloudyInput extends StatefulWidget {
   /// can send Enter as a key event and cannot be told from a hardware one.
   final CloudySubmitOn submitOn;
 
+  /// How much of what is around the caret a list keeps in sight with it, as
+  /// [TextField.scrollPadding]: more under it for a button the person needs
+  /// next.
+  final EdgeInsets scrollPadding;
+
   @override
   State<CloudyInput> createState() => _CloudyInputState();
 }
 
-// Whether the platform draws a taller caret than its line: Apple's is
-// `cursorHeight + 2`, centred on the strut's full height
-// (rendering/editable.dart `_computeCaretPrototype`, `getLocalRectForCaret`);
-// every other platform draws it `cursorHeight` tall, centred on the same
-// strut, so its ends stand half the strut's rounding past the line box.
-bool _appleCaret() =>
-    defaultTargetPlatform == TargetPlatform.iOS ||
-    defaultTargetPlatform == TargetPlatform.macOS;
-
 class _CloudyInputState extends State<CloudyInput>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late TextEditingController _controller;
   late FocusNode _focusNode;
-  bool _hovered = false;
+  final CloudyFieldScroll _scroll = CloudyFieldScroll();
 
-  // The field keeps its state when it becomes a composer or stops being one,
-  // which puts the composer's box between it and the input's border.
+  // The field keeps its state when its box comes or goes, or a row takes it
+  // in: both put something else between it and this widget.
   final GlobalKey _fieldKey = GlobalKey();
 
-  // The composer's own: the inner field's scroll, which its box keeps on the
-  // caret's line, and the height's clock, which keeps its length under the
-  // OS remove-animations flag; reduced motion lands the height instead.
-  ScrollController? _composerScroll;
-  AnimationController? _growClock;
-
-  // The composer's measured line and the strut's full height, for the style
-  // and text scale they were measured at.
-  (TextStyle, TextScaler, double?)? _lineKey;
-  double _line = 0;
-  double _full = 0;
+  late final CloudyGrowth _growth = CloudyGrowth(context: context, vsync: this);
 
   // The refused params last reported, debug only.
   Set<String> _refused = const {};
@@ -264,9 +262,6 @@ class _CloudyInputState extends State<CloudyInput>
   bool get _multiline => widget.variant == CloudyInputVariant.multiline;
   bool get _number => widget.variant == CloudyInputVariant.number;
 
-  bool get _composer =>
-      _multiline && (widget.minLines != null || widget.maxLines != null);
-
   // A multiline field with a send: its hardware Enter follows submitOn, and
   // its keyboard keeps the newline key.
   bool get _sends => _multiline && widget.onSubmitted != null;
@@ -274,10 +269,42 @@ class _CloudyInputState extends State<CloudyInput>
   @override
   void initState() {
     super.initState();
-    _controller = widget.controller ?? TextEditingController();
+    _controller = (widget.controller ?? TextEditingController())
+      ..addListener(_moved);
+    _was = _controller.value;
     _focusNode = widget.focusNode ?? FocusNode();
     _focusNode.addListener(_handleFocusChange);
     _checkRefused();
+  }
+
+  // Android hangs a handle from the caret on every tap into words, over what
+  // stands under the field. A tap that only begins to write has no use for it:
+  // it comes once a finger holds the field or moves the caret in it.
+  final ValueNotifier<bool> _grips = ValueNotifier(false);
+  late final TextSelectionControls _handles = _CaretHandles(_grips);
+  late TextEditingValue _was;
+  bool _touched = false;
+  Duration _since = Duration.zero;
+
+  void _moved() {
+    final (was, now) = (_was, _controller.value);
+    _was = now;
+    if (was.text != now.text) {
+      _grips.value = false;
+    } else if (_touched && was.selection != now.selection) {
+      _grips.value = true;
+    }
+  }
+
+  void _land(PointerDownEvent event) {
+    _touched = _focusNode.hasFocus;
+    _since = event.timeStamp;
+  }
+
+  // The field moves the caret after it has told of the finger.
+  void _lift(PointerEvent event) {
+    if (event.timeStamp - _since >= kLongPressTimeout) _grips.value = true;
+    scheduleMicrotask(() => _touched = false);
   }
 
   @override
@@ -313,15 +340,22 @@ class _CloudyInputState extends State<CloudyInput>
     super.didUpdateWidget(oldWidget);
     _checkRefused();
     if (oldWidget.focusNode != widget.focusNode) {
+      final focused = _focusNode.hasFocus;
       _focusNode.removeListener(_handleFocusChange);
       if (oldWidget.focusNode == null) _focusNode.dispose();
       _focusNode = widget.focusNode ?? FocusNode();
       _focusNode.addListener(_handleFocusChange);
+      if (focused) _focusNode.requestFocus();
       _joinSlot();
     }
     if (oldWidget.controller != widget.controller) {
+      final words = _controller.value;
+      _controller.removeListener(_moved);
       if (oldWidget.controller == null) _controller.dispose();
-      _controller = widget.controller ?? TextEditingController();
+      _controller =
+          (widget.controller ?? TextEditingController.fromValue(words))
+            ..addListener(_moved);
+      _was = _controller.value;
     }
   }
 
@@ -329,16 +363,17 @@ class _CloudyInputState extends State<CloudyInput>
   void dispose() {
     _focusNode.removeListener(_handleFocusChange);
     if (widget.focusNode == null) _focusNode.dispose();
+    _controller.removeListener(_moved);
     if (widget.controller == null) _controller.dispose();
-    _composerScroll?.dispose();
-    _growClock?.dispose();
+    _grips.dispose();
+    _scroll.dispose();
+    _growth.dispose();
     super.dispose();
   }
 
   void _handleFocusChange() {
-    if (!mounted) return;
-    if (_slot != null) _joinSlot();
-    setState(() {});
+    if (!_focusNode.hasFocus) _grips.value = false;
+    if (mounted && _slot != null) _joinSlot();
   }
 
   // Only a multiline field takes a line range: each refused set reports
@@ -379,37 +414,6 @@ class _CloudyInputState extends State<CloudyInput>
       }
       return true;
     }(), 'checks the refused params in debug builds only');
-  }
-
-  // The composer's line and the strut's full height at [style] under
-  // [scaler] (and the reader's line height override), as the field lays it
-  // out: the inner field forces its strut to the style's height, and the SDK
-  // centres the painted caret on the strut's full box, which rounds to a
-  // different figure than the line.
-  (double, double) _metricsOf(
-    TextStyle style,
-    TextScaler scaler,
-    double? override,
-  ) {
-    final key = (style, scaler, override);
-    if (key == _lineKey) return (_line, _full);
-    final measured = override == null
-        ? style
-        : style.copyWith(height: override);
-    final painter = TextPainter(
-      text: TextSpan(text: ' ', style: measured),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      strutStyle: StrutStyle.fromTextStyle(measured, forceStrutHeight: true),
-    )..layout();
-    _line = painter.preferredLineHeight;
-    _full = painter.getFullHeightForCaret(
-      const TextPosition(offset: 0),
-      Rect.fromLTWH(0, 0, 1, _line),
-    );
-    painter.dispose();
-    _lineKey = key;
-    return (_line, _full);
   }
 
   // A multiline send skips blank and whitespace-only text.
@@ -458,18 +462,21 @@ class _CloudyInputState extends State<CloudyInput>
     return CloudyKeyVerdict.fire.apply(event, () => _send(_controller.text));
   }
 
-  // Whether an Enter the composer does not send is the engine's to type. The
+  // Whether an Enter the field does not send is the engine's to type. The
   // platform is the one the app runs on, never the theme's: the engine under
   // an Android phone types the newline whatever theme it wears. On Android a
   // soft keyboard can send Enter as a key event
   // (InputConnectionAdaptor.sendKeyEvent), so a hardware Enter cannot be
   // told from a soft one: every Enter types a newline there, and the
-  // framework leaves it unhandled for the engine. Web keeps today's
-  // per-platform reading. On iOS the two channels differ (a hardware key is
-  // a key event; a soft keyboard's return is text input), so only a
-  // hardware Enter reaches here.
+  // framework leaves it unhandled for the engine. Web reads the theme's
+  // platform. On iOS the two channels differ (a hardware key is a key event;
+  // a soft keyboard's return is text input), so only a hardware Enter reaches
+  // here.
   bool _engineEnter(BuildContext context) => kIsWeb
-      ? _coarsePointer(context)
+      ? switch (Theme.of(context).platform) {
+          TargetPlatform.iOS || TargetPlatform.android => true,
+          _ => false,
+        }
       : defaultTargetPlatform == TargetPlatform.android;
 
   // Types a newline through the field's own text action, as a typed
@@ -494,45 +501,6 @@ class _CloudyInputState extends State<CloudyInput>
     return KeyEventResult.handled;
   }
 
-  void _setHovered(bool value) {
-    if (_hovered != value) setState(() => _hovered = value);
-  }
-
-  bool _coarsePointer(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
-
-  TextStyle _valueStyle(CloudyPalette p) {
-    final color = widget.enabled ? p.text : p.textDisabled;
-    final base = _multiline
-        ? CloudyType.base
-        : CloudyType.base.copyWith(height: 1.4);
-    final resolved = base.copyWith(color: color);
-    if (_number) {
-      return resolved.copyWith(
-        fontFamily: CloudyType.monoFamily,
-        fontFeatures: CloudyType.tnum,
-      );
-    }
-    return resolved;
-  }
-
-  TextStyle _hintStyle(CloudyPalette p) {
-    final color = widget.enabled ? p.textPlaceholder : p.textDisabled;
-    final base = _multiline
-        ? CloudyType.base
-        : CloudyType.base.copyWith(height: 1.4);
-    final resolved = base.copyWith(color: color);
-    if (_number) {
-      return resolved.copyWith(
-        fontFamily: CloudyType.monoFamily,
-        fontFeatures: CloudyType.tnum,
-      );
-    }
-    return resolved;
-  }
-
   @override
   Widget build(BuildContext context) =>
       CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
@@ -540,660 +508,196 @@ class _CloudyInputState extends State<CloudyInput>
   // Everything the opaque ground holds mixes its tints onto that ground.
   Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = _coarsePointer(context);
-    // 1.4 is the web's `/1.4` line height. A single line on a phone grows
-    // past --ctl when the text scale needs it; a desktop box keeps --ctl.
-    final line =
-        MediaQuery.textScalerOf(context).scale(CloudyType.base.fontSize!) * 1.4;
-    final height = _multiline
-        ? 80.0
-        : (coarse
-              ? math.max(CloudyControls.md, line + (_appleCaret() ? 2 : 0))
-              : CloudyControls.md);
-    final colors = cloudyInputColors(
-      p,
-      focused: _focusNode.hasFocus,
-      hovered: _hovered,
-      invalid: widget.invalid,
-      disabled: !widget.enabled,
+    final figures = _number ? CloudyType.tnum : null;
+    final style = CloudyType.reading.copyWith(
+      color: widget.enabled ? p.text : p.textDisabled,
+      fontFeatures: figures,
     );
+    final line = CloudyTextLine.of(context, style);
+    final box =
+        widget.box ??
+        (CloudySettingControlScope.inSlot(context)
+            ? CloudyInputPlace.inRow
+            : CloudyInputPlace.alone);
+    final maxLines = _multiline ? widget.maxLines : 1;
+    final minLines = _multiline ? widget.minLines ?? widget.maxLines ?? 3 : 1;
+    final look = CloudyFieldLook.of(
+      context,
+      box,
+      line: line.height,
+      single: !_multiline,
+    );
+    final CloudyInput(:leading, :trailing, :onSubmitted) = widget;
+    final hint = widget.placeholder;
+    final start = look.inset + (leading == null ? 0 : CloudyFieldBox.leadRoom);
+    final end = trailing == null ? look.inset : 0.0;
 
-    // The leading icon shifts the text 32px: the web's `.input-icon` at 10px
-    // plus its 14px glyph plus the 8px gap.
-    final textInset = widget.leading == null ? CloudySpace.s3 : CloudySpace.s8;
-    final composer = _composer;
-    var full = 0.0;
-    final EdgeInsets contentPadding;
-    if (composer) {
-      // At 1.0x the row is the control height, the `text` variant's; each
-      // further line adds one line. The row holds the caret's whole
-      // painted height: Apple's line plus 2, and on every other platform the
-      // line tall caret centred on the strut's full box, so the row holds the
-      // strut there. The strut sits centred in the row, the line with it.
-      final (line, strut) = _metricsOf(
-        _valueStyle(p),
-        MediaQuery.textScalerOf(context),
-        MediaQuery.maybeLineHeightScaleFactorOverrideOf(context),
-      );
-      full = strut;
-      const row = CloudyControls.md;
-      final caret = line + (_appleCaret() ? 2 : 0);
-      final holding = math.max(row, math.max(caret, strut));
-      final top = clampDouble((holding - strut) / 2, 0, double.infinity);
-      contentPadding = EdgeInsets.fromLTRB(
-        textInset,
-        top,
-        textInset,
-        clampDouble(holding - line - top, 0, double.infinity),
-      );
-    } else if (_multiline) {
-      contentPadding = EdgeInsets.symmetric(
-        horizontal: textInset,
-        vertical: 10,
-      );
-    } else {
-      // Centre the single line with padding: the InputDecorator's own centring
-      // targets Material's 48px, taller than the box. The scaler keeps the
-      // line centred at 1.3x too.
-      final vertical = ((height - line) / 2).clamp(0.0, double.infinity);
-      contentPadding = EdgeInsets.symmetric(
-        horizontal: textInset,
-        vertical: vertical,
-      );
-    }
-
-    final scroll = composer ? (_composerScroll ??= ScrollController()) : null;
-    Widget field = TextField(
-      key: _fieldKey,
+    final lines = CloudyTextLines(
+      growth: _growth,
       controller: _controller,
-      focusNode: _focusNode,
-      enabled: widget.enabled,
-      // The field's own text cursor; disabled, `.input:disabled` takes
-      // `pointer-events: none`, so the cursor is whatever sits beneath.
-      mouseCursor: widget.enabled ? SystemMouseCursors.text : MouseCursor.defer,
-      onChanged: widget.onChanged,
-      autofocus: widget.autofocus,
-      minLines: composer ? widget.minLines : (_multiline ? null : 1),
-      maxLines: composer ? widget.maxLines : (_multiline ? null : 1),
-      scrollController: scroll,
-      keyboardType:
-          widget.keyboardType ??
-          (_number
-              ? TextInputType.number
-              : (_multiline ? TextInputType.multiline : TextInputType.text)),
-      textInputAction: _sends
-          ? TextInputAction.newline
-          : widget.textInputAction,
-      onSubmitted: _multiline
-          ? (widget.onSubmitted == null ? null : _send)
-          : widget.onSubmitted,
-      onEditingComplete:
-          widget.textInputAction == TextInputAction.send &&
-              widget.onSubmitted != null
-          ? _keepFocus
-          : null,
-      autocorrect: widget.autocorrect,
-      textCapitalization: widget.textCapitalization,
-      autofillHints: widget.autofillHints,
-      style: _valueStyle(p),
-      decoration: InputDecoration(
-        // The composer's rows add up to the control ladder on every
-        // platform, whatever the theme's density.
-        visualDensity: composer ? VisualDensity.standard : null,
-        // The box paints the well, border, radius and halo; the inner field
-        // contributes the text editing only. Every border slot is none and the
-        // fill is off, so the theme's filled outline never paints a second box.
-        filled: false,
-        isDense: true,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        disabledBorder: InputBorder.none,
-        errorBorder: InputBorder.none,
-        focusedErrorBorder: InputBorder.none,
-        contentPadding: contentPadding,
-        hintText: widget.placeholder,
-        hintStyle: _hintStyle(p),
-        // An empty composer stays one row: a long placeholder ends in an
-        // ellipsis rather than growing the box.
-        hintMaxLines: composer ? 1 : null,
+      scroll: _scroll,
+      line: line.height,
+      pad: EdgeInsetsDirectional.fromSTEB(
+        start,
+        look.above,
+        end,
+        look.above,
+      ).resolve(Directionality.of(context)),
+      minLines: minLines,
+      maxLines: maxLines,
+      sideways: !_multiline,
+      child: CloudyInkChange(
+        change: widget.enabled,
+        ink: style.color!,
+        child: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          // Every other platform's own has no handle there.
+          selectionControls: switch (Theme.of(context).platform) {
+            TargetPlatform.android || TargetPlatform.fuchsia => _handles,
+            _ => null,
+          },
+          enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          showCursor: widget.showCursor,
+          // A field that is off leaves the cursor to whatever is beneath.
+          mouseCursor: widget.enabled
+              ? SystemMouseCursors.text
+              : MouseCursor.defer,
+          onChanged: widget.onChanged,
+          autofocus: widget.autofocus,
+          // The lines above decide the height; the field takes what its words
+          // need.
+          maxLines: _multiline ? null : 1,
+          scrollController: _scroll,
+          scrollPadding: widget.scrollPadding,
+          cursorColor: p.accent,
+          cursorHeight: line.caret,
+          keyboardType:
+              widget.keyboardType ??
+              switch (widget.variant) {
+                CloudyInputVariant.text => TextInputType.text,
+                CloudyInputVariant.multiline => TextInputType.multiline,
+                CloudyInputVariant.number => TextInputType.number,
+              },
+          textInputAction: _sends
+              ? TextInputAction.newline
+              : widget.textInputAction,
+          onSubmitted: _multiline
+              ? (onSubmitted == null ? null : _send)
+              : onSubmitted,
+          onEditingComplete:
+              widget.textInputAction == TextInputAction.send &&
+                  onSubmitted != null
+              ? _keepFocus
+              : null,
+          autocorrect: widget.autocorrect,
+          enableSuggestions: widget.enableSuggestions,
+          textCapitalization: widget.textCapitalization,
+          autofillHints: widget.autofillHints,
+          inputFormatters: widget.inputFormatters,
+          style: style,
+          // The box draws all there is, and Flutter's own decoration would be
+          // built again with every letter.
+          decoration: null,
+        ),
       ),
     );
-    if (composer) {
-      field = _ComposerBox(
-        controller: _controller,
-        scroll: scroll!,
-        clock: _growClock ??= AnimationController(
-          vsync: this,
-          animationBehavior: AnimationBehavior.preserve,
-        ),
-        platform: Theme.of(context).platform,
-        reduce: cloudyReduceMotion(context),
-        full: full,
-        child: CloudyScrollFade(axis: Axis.vertical, child: field),
-      );
-    }
-    if (_multiline) {
-      field = Focus(
+
+    final field = Semantics(
+      key: _fieldKey,
+      label: widget.semanticLabel,
+      validationResult: widget.invalid
+          ? SemanticsValidationResult.invalid
+          : SemanticsValidationResult.none,
+      child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
         includeSemantics: false,
         onKeyEvent: _onEnter,
-        child: field,
-      );
-    }
-
-    // A single line is the exact ladder height; a textarea starts at 80px and
-    // grows; a composer is its own lines' height.
-    final BoxConstraints? boxConstraints;
-    if (composer) {
-      boxConstraints = null;
-    } else if (_multiline) {
-      boxConstraints = BoxConstraints(minHeight: height);
-    } else {
-      boxConstraints = BoxConstraints.tightFor(height: height);
-    }
-
-    Widget box = AnimatedContainerPreserved(
-      key: const ValueKey('cloudyInputBox'),
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      constraints: boxConstraints,
-      // The well, radius and halo live here; the child is clipped to the
-      // radius, and the border is a foreground so it does not inset the field
-      // (the field must fill the box it taps on, not 34 inside a 1px border).
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: p.well,
-        borderRadius: CloudyRadii.all,
-        boxShadow: colors.halo == null
-            ? null
-            : [BoxShadow(color: colors.halo!, spreadRadius: 3)],
-      ),
-      child: AnimatedContainerPreserved(
-        key: const ValueKey('cloudyInputBorder'),
-        duration: CloudyMotion.tint,
-        curve: CloudyMotion.standard,
-        foregroundDecoration: BoxDecoration(
-          border: Border.all(color: colors.border),
-          borderRadius: CloudyRadii.all,
+        child: Listener(
+          onPointerDown: _land,
+          onPointerUp: _lift,
+          onPointerCancel: _lift,
+          child: Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              if (hint != null)
+                PositionedDirectional(
+                  start: start,
+                  end: end,
+                  top: look.above,
+                  child: CloudyFieldHint(
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    caret: widget.showCursor ?? !widget.readOnly,
+                    // A hint that is the field's name as well is said once.
+                    child: ExcludeSemantics(
+                      excluding: hint == widget.semanticLabel,
+                      child: Text(
+                        hint,
+                        style: style.copyWith(color: p.textDisabled),
+                        // One line, so a long hint never makes an empty field
+                        // grow.
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              lines,
+            ],
+          ),
         ),
-        child: field,
       ),
     );
 
-    final leading = widget.leading;
-    if (leading != null) {
-      box = Stack(
-        children: [
-          box,
-          Positioned(
-            left: 10,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: IconTheme(
-                data: IconThemeData(color: p.text4, size: 14),
-                child: SizedBox(width: 14, height: 14, child: leading),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final label = widget.semanticLabel;
-    // The TextField is a Material widget; a transparent sheet gives it the
-    // ancestor it requires without painting over the well the box draws.
-    final input = Material(
+    // The field needs a Material above it; a transparent one paints nothing.
+    Widget input = Material(
       type: MaterialType.transparency,
-      child: MouseRegion(
-        onEnter: widget.enabled ? (_) => _setHovered(true) : null,
-        onExit: widget.enabled ? (_) => _setHovered(false) : null,
-        child: label == null ? box : Semantics(label: label, child: box),
+      child: TextFieldTapRegion(
+        child: CloudyFieldBox(
+          key: const ValueKey('cloudyInputBox'),
+          look: look,
+          wrong: widget.invalid && look.fill != null,
+          lead: leading,
+          end: trailing,
+          field: look.fill == null ? field : CloudyHitArea(child: field),
+        ),
       ),
     );
-    // In a setting row the input takes the web's 160px floor beside the text.
+    // In a setting row the input takes a floor of its own beside the text.
     final slot = CloudySettingControlScope.widthOf(context, 160);
-    // Drawn under the 44 floor on a phone: the iOS ring keeps its tap area.
-    return CloudySmallTargets(
-      child: CloudyHitArea(
-        child: slot == null ? input : SizedBox(width: slot, child: input),
-      ),
-    );
+    if (slot != null) input = SizedBox(width: slot, child: input);
+    // Low in a row: the ring keeps the finger's room.
+    return look.fill == null ? input : CloudySmallTargets(child: input);
   }
 }
 
-/// The composer's height box: the field's own height, moving to it when the
-/// user's text changes it, and keeping the caret's whole drawn rect in view
-/// on every frame of the move and of the field's own scroll past its last
-/// line.
-class _ComposerBox extends SingleChildRenderObjectWidget {
-  /// Constructs the box.
+/// Android's handles, the one under a lone caret only while [grips].
+class _CaretHandles extends MaterialTextSelectionControls
+    with TextSelectionHandleControls {
+  // The spelling the rest of the package has.
   // ignore: unnecessary_type_name_in_constructor
-  const _ComposerBox({
-    required this.controller,
-    required this.scroll,
-    required this.clock,
-    required this.platform,
-    required this.reduce,
-    required this.full,
-    required super.child,
-  });
+  _CaretHandles(this.grips);
 
-  final TextEditingController controller;
-  final ScrollController scroll;
-  final AnimationController clock;
-  final TargetPlatform platform;
-  final bool reduce;
-
-  /// The strut's full height at the field's style and scaler: the SDK
-  /// centres the painted caret on it.
-  final double full;
+  final ValueListenable<bool> grips;
 
   @override
-  _RenderComposerBox createRenderObject(BuildContext context) =>
-      _RenderComposerBox(
-        clock,
-        controller: controller,
-        scroll: scroll,
-        platform: platform,
-        reduce: reduce,
-        full: full,
-      );
-
-  @override
-  void updateRenderObject(
+  Widget buildHandle(
     BuildContext context,
-    _RenderComposerBox renderObject,
-  ) {
-    renderObject
-      ..controller = controller
-      ..scroll = scroll
-      ..clock = clock
-      ..platform = platform
-      ..reduce = reduce
-      ..full = full;
-  }
-}
-
-/// Lays the field out at its own height (its lines between its minLines and
-/// maxLines) and sizes itself to that height, or, while a move runs, to the
-/// move's pose. The move's target comes from this layout, in the frame the
-/// text changed: a change the controller announced moves over time, every
-/// other one (a mount, a new controller, a new width or text scale) lands.
-/// While the box is shorter than the field it shows the part holding the
-/// caret's drawn rect; past the field's last line it scrolls the field's own
-/// viewport to that line in the same layout, ahead of the field's own
-/// scroll, which runs after the frame.
-class _RenderComposerBox extends RenderProxyBox {
-  /// Constructs the box.
-  // ignore: unnecessary_type_name_in_constructor
-  _RenderComposerBox(
-    this._clock, {
-    required TextEditingController controller,
-    required this.scroll,
-    required this.platform,
-    required this.reduce,
-    required this.full,
-  }) : _controller = controller,
-       _seen = controller.value;
-
-  /// The field's controller, whose text and caret changes the box follows.
-  TextEditingController get controller => _controller;
-  TextEditingController _controller;
-  set controller(TextEditingController value) {
-    if (identical(value, _controller)) return;
-    if (attached) {
-      _controller.removeListener(_changed);
-      value.addListener(_changed);
-    }
-    _controller = value;
-    // A new controller is a new text, landed as a mount lands it.
-    _seen = value.value;
-    _edited = false;
-    _reveal = false;
-    markNeedsLayout();
-  }
-
-  /// The field's own scroll, past its last line.
-  ScrollController scroll;
-
-  /// The height's clock.
-  AnimationController get clock => _clock;
-  AnimationController _clock;
-  set clock(AnimationController value) {
-    if (identical(value, _clock)) return;
-    if (attached) {
-      _clock.removeListener(_tick);
-      value.addListener(_tick);
-    }
-    _clock = value;
-  }
-
-  /// The platform whose move a height change plays.
-  TargetPlatform platform;
-
-  /// Whether a height change lands at once.
-  bool reduce;
-
-  /// The strut's full height at the field's style and scaler.
-  double full;
-
-  // The controller's value at its last change, and what changed since the
-  // last layout: the text (the height then moves), or the text or the caret
-  // (the caret's line is then brought into view).
-  TextEditingValue _seen;
-  bool _edited = false;
-  bool _reveal = false;
-
-  // The height the field last asked for, where the move toward it started,
-  // and the move; null when no move runs.
-  double? _target;
-  double _from = 0;
-  CloudyMove? _move;
-
-  // How far up the field is shown while the box is shorter than it.
-  double _shift = 0;
-
-  // The height laid out last, the caret's line floor included.
-  double _laid = 0;
-
-  bool _laying = false;
-  final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _controller.addListener(_changed);
-    _clock.addListener(_tick);
-  }
-
-  @override
-  void detach() {
-    _controller.removeListener(_changed);
-    _clock.removeListener(_tick);
-    super.detach();
-  }
-
-  @override
-  void dispose() {
-    _clip.layer = null;
-    super.dispose();
-  }
-
-  void _changed() {
-    final value = _controller.value;
-    final text = value.text != _seen.text;
-    final caret = value.selection != _seen.selection;
-    _seen = value;
-    if (!text && !caret) return;
-    _edited |= text;
-    _reveal = true;
-    markNeedsLayout();
-  }
-
-  void _tick() {
-    if (!_laying) markNeedsLayout();
-  }
-
-  bool get _moving => _move != null && _clock.isAnimating;
-
-  /// The height on screen now.
-  double get _pose {
-    final move = _move;
-    final target = _target ?? 0;
-    if (move == null || !_clock.isAnimating) return target;
-    return _from + (target - _from) * move.move.transform(_clock.value);
-  }
-
-  // Duration follows distance, as the toast stack's moves: `near` under
-  // 12px of travel, a panel's `far` past it, on the standard curve; on
-  // Android the token's spring.
-  CloudyMove _moveFor(double distance) => cloudyMove(
-    platform,
-    distance < 12 ? CloudyMotion.near : CloudyMotion.far,
-    CloudyMotion.standard,
-  );
-
-  void _land(double height) {
-    _clock.stop();
-    _move = null;
-    _target = height;
-    _from = height;
-  }
-
-  // The field's height under [constraints]: its own lines, never stretched
-  // to a taller slot.
-  static BoxConstraints _fieldConstraints(BoxConstraints constraints) =>
-      constraints.copyWith(minHeight: 0);
-
-  @override
-  void performLayout() {
-    final child = this.child!;
-    _laying = true;
-    try {
-      child.layout(_fieldConstraints(constraints), parentUsesSize: true);
-      final natural = child.size.height;
-      final target = _target;
-      if (target == null) {
-        _land(natural);
-      } else if (natural != target) {
-        final pose = _pose;
-        if (_edited && !reduce) {
-          final move = _moveFor((natural - pose).abs());
-          _from = pose;
-          _target = natural;
-          _move = move;
-          _clock
-            ..duration = move.duration
-            ..forward(from: 0);
-        } else {
-          _land(natural);
-        }
-      }
-      _edited = false;
-      final reveal = _reveal;
-      _reveal = false;
-
-      final editable = _editableIn(child);
-      Rect? line;
-      var floor = 0.0;
-      if (editable != null) {
-        _keepInRange(editable, reveal: reveal);
-        floor = editable.preferredLineHeight;
-        final span = editable.hasFocus ? _caretSpan(editable) : null;
-        if (span != null) {
-          floor = span.height;
-          line = MatrixUtils.transformRect(
-            editable.getTransformTo(child),
-            span,
-          );
-        }
-      }
-      _laid = math.max(_pose, math.min(floor, natural));
-      size = constraints.constrain(Size(child.size.width, _laid));
-      final room = math.max(0, natural - size.height).toDouble();
-      var shift = clampDouble(_shift, 0, room);
-      if (line != null) {
-        final least = line.bottom - size.height;
-        if (shift < least) shift = least;
-        if (shift > line.top) shift = line.top;
-        shift = clampDouble(shift, 0, room);
-      }
-      _shift = shift;
-    } finally {
-      _laying = false;
-    }
-  }
-
-  /// The caret's painted rect in [editable]'s own box, read off its selection
-  /// endpoint (the line's bottom), which needs no access to the editable's
-  /// size from this layout: the caret (`cursorHeight`, plus 2 on Apple)
-  /// centred on the strut's full height, as the SDK draws it.
-  Rect? _caretSpan(RenderEditable editable) {
-    final selection = editable.selection;
-    if (selection == null || !selection.isValid) return null;
-    final extent = TextSelection.collapsed(
-      offset: selection.extentOffset,
-      affinity: selection.affinity,
-    );
-    final bottom = editable.getEndpointsForSelection(extent).first.point;
-    final height = editable.cursorHeight + (_appleCaret() ? 2.0 : 0.0);
-    final top = bottom.dy - editable.preferredLineHeight + (full - height) / 2;
-    return Rect.fromLTRB(bottom.dx, top, bottom.dx, top + height);
-  }
-
-  /// The caret's line in [editable]'s own box, off its selection endpoint
-  /// (the line's bottom).
-  static Rect _caretLine(RenderEditable editable) {
-    final selection = editable.selection!;
-    final point = editable
-        .getEndpointsForSelection(
-          TextSelection.collapsed(
-            offset: selection.extentOffset,
-            affinity: selection.affinity,
-          ),
-        )
-        .first
-        .point;
-    return Rect.fromLTRB(
-      point.dx,
-      point.dy - editable.preferredLineHeight,
-      point.dx,
-      point.dy,
+    TextSelectionHandleType type,
+    double textHeight, [
+    VoidCallback? onTap,
+  ]) {
+    final handle = super.buildHandle(context, type, textHeight, onTap);
+    if (type != TextSelectionHandleType.collapsed) return handle;
+    return ValueListenableBuilder<bool>(
+      valueListenable: grips,
+      builder: (context, grips, handle) =>
+          grips ? handle! : const SizedBox.shrink(),
+      child: handle,
     );
   }
-
-  // Past its last line the field scrolls inside. After the controller's
-  // change, with the caret shown, the field's viewport moves to the caret's
-  // line in this layout, holding it a scroll-edge fade's length from an
-  // edge with more beyond it where the viewport has the room; the field's
-  // own reveal after the frame then finds it shown and stays. A text that
-  // shrank under the scroll is brought back into range at once.
-  void _keepInRange(RenderEditable editable, {required bool reveal}) {
-    if (!scroll.hasClients) return;
-    final position = scroll.position;
-    var target = position.pixels;
-    final span = reveal && editable.hasFocus ? _caretSpan(editable) : null;
-    if (span != null &&
-        position.allowImplicitScrolling &&
-        position.hasViewportDimension) {
-      // The editable's own height, as it handed it to its scroll.
-      final view = position.viewportDimension;
-      if (span.height >= view) {
-        target += span.center.dy - view / 2;
-      } else {
-        // The fade clears the text's line; the caret may stand past it.
-        final line = _caretLine(editable);
-        final margin = clampDouble(
-          (view - line.height) / 2,
-          0,
-          cloudyScrollFadeLength(platform),
-        );
-        if (line.top - margin < 0) {
-          target += line.top - margin;
-        } else if (line.bottom + margin > view) {
-          target += line.bottom + margin - view;
-        }
-      }
-    }
-    target = clampDouble(
-      target,
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    if (target == position.pixels) return;
-    // A viewport's own correction: no scroll notification fires inside a
-    // layout. Reapplying the dimensions sends the new metrics once the frame
-    // is done (the scroll-edge fade follows them), and the editable paints
-    // at the new offset this frame.
-    position
-      ..correctBy(target - position.pixels)
-      ..applyContentDimensions(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-    editable.markNeedsPaint();
-  }
-
-  static RenderEditable? _editableIn(RenderObject node) {
-    if (node is RenderEditable) return node;
-    RenderEditable? found;
-    node.visitChildren((child) => found ??= _editableIn(child));
-    return found;
-  }
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final child = this.child;
-    if (child == null) return constraints.smallest;
-    final field = child.getDryLayout(_fieldConstraints(constraints));
-    return constraints.constrain(
-      Size(field.width, _moving ? _laid : field.height),
-    );
-  }
-
-  // The height for a width is the dry layout's at that width, the move's
-  // pose while one runs.
-  double _heightFor(double width) {
-    if (_moving) return _laid;
-    final child = this.child;
-    if (child == null) return 0;
-    if (!width.isFinite) return child.getMaxIntrinsicHeight(width);
-    return child.getDryLayout(BoxConstraints.tightFor(width: width)).height;
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _heightFor(width);
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => _heightFor(width);
-
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) {
-    final distance = super.computeDistanceToActualBaseline(baseline);
-    return distance == null ? null : distance - _shift;
-  }
-
-  bool get _overflows => child != null && child!.size.height > size.height;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null) return;
-    final at = Offset(0, -_shift);
-    if (_overflows) {
-      _clip.layer = context.pushClipRect(
-        needsCompositing,
-        offset,
-        Offset.zero & size,
-        (context, offset) => context.paintChild(child, offset + at),
-        oldLayer: _clip.layer,
-      );
-    } else {
-      _clip.layer = null;
-      context.paintChild(child, offset + at);
-    }
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    final child = this.child;
-    if (child == null) return false;
-    return result.addWithPaintOffset(
-      offset: Offset(0, -_shift),
-      position: position,
-      hitTest: (result, position) => child.hitTest(result, position: position),
-    );
-  }
-
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    transform.translateByDouble(0, -_shift, 0, 1);
-  }
-
-  @override
-  Rect? describeApproximatePaintClip(RenderObject child) =>
-      _overflows ? Offset.zero & size : null;
 }

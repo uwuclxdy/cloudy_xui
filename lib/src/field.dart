@@ -1,47 +1,196 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyField: the field family (components.css "---- Inputs ----" `.field`,
-// `.field-label`, `.field-hint`, `.field-error`). One widget that stacks a
-// sentence-case label over a control, then a hint or an error, on the web's
-// 8px gap. The control owns its own semantics; this is the visual scaffold.
+// CloudyField: a control with its label over it and its note under it, and
+// CloudyFieldNote: that note alone, for any control. The control owns its own
+// semantics; the field adds its words to them.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the field family: label, control, then hint or error.
+/// A control under its label, with a note under it when there is one to give.
+///
+/// ```dart
+/// CloudyField(
+///   label: 'Address',
+///   error: wrong ? 'Enter a name and a port.' : null,
+///   child: CloudyInput(controller: address, invalid: wrong),
+/// )
+/// ```
 class CloudyField extends StatefulWidget {
   /// Constructs a [CloudyField].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyField({
     required this.child,
     super.key,
     this.label,
     this.hint,
     this.error,
+    this.done,
     this.errorIcon,
   });
 
   /// The control the field labels (an input, a select trigger, any widget).
   final Widget child;
 
-  /// The sentence-case label, 12px 500 text3.
+  /// What the control is for, over it.
   final String? label;
 
-  /// The supporting hint under the control, 12px text4. Hidden when [error] is
-  /// set (the web shows one line, and an error outranks a hint).
+  /// See [CloudyFieldNote.hint].
   final String? hint;
 
-  /// The validation error, 12px danger, with [errorIcon] leading when set.
+  /// See [CloudyFieldNote.error].
   final String? error;
 
-  /// The 14px danger glyph before [error] (the web's `.field-error` icon slot).
+  /// See [CloudyFieldNote.done].
+  final String? done;
+
+  /// The mark before [error]; null draws the package's own.
   final Widget? errorIcon;
 
   @override
   State<CloudyField> createState() => _CloudyFieldState();
+}
+
+/// The small line under a control: what is wrong with it, what has just
+/// happened, or what helps to fill it in. It takes no room while there is
+/// nothing to say, unfolds when there is, and one line crosses over into the
+/// next.
+///
+/// ```dart
+/// CloudyFieldNote(
+///   error: failed ? 'Not saved. The computer is offline.' : null,
+///   done: saved ? 'Saved.' : null,
+/// )
+/// ```
+///
+/// The most urgent one shows: [error], else [done], else [hint]. A screen
+/// reader hears the first two as they come.
+class CloudyFieldNote extends StatelessWidget {
+  /// Constructs a [CloudyFieldNote].
+  const CloudyFieldNote({super.key, this.error, this.done, this.hint})
+    : errorIcon = null,
+      _speaks = true;
+
+  // A field's note is part of the control's own node: a live region there
+  // would say the whole control again on every letter.
+  const CloudyFieldNote._inField({
+    required this.error,
+    required this.done,
+    required this.hint,
+    required this.errorIcon,
+  }) : _speaks = false;
+
+  /// What is wrong, in red until it is right.
+  final String? error;
+
+  /// What has just happened, quietly: 'Copied.'. The app takes it away again.
+  final String? done;
+
+  /// What helps to fill the control in.
+  final String? hint;
+
+  /// The mark before [error]; null draws the package's own.
+  final Widget? errorIcon;
+
+  final bool _speaks;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final (kind, words, color, mark) = switch ((error, done, hint)) {
+      (final error?, _, _) => (
+        #error,
+        error,
+        p.dangerText,
+        errorIcon ?? const CloudyIcon(CloudyIcons.error),
+      ),
+      (_, final done?, _) => (
+        #done,
+        done,
+        p.text4,
+        const CloudyIcon(CloudyIcons.check),
+      ),
+      (_, _, final hint) => (#hint, hint, p.text4, null),
+    };
+    return CloudySwap(
+      room: CloudySwapRoom.glides,
+      inTurn: true,
+      child: words == null
+          ? null
+          : CloudyNoteLine(
+              words,
+              key: ValueKey<(Symbol, String)>((kind, words)),
+              color: color,
+              mark: mark,
+              live: _speaks && mark != null,
+            ),
+    );
+  }
+}
+
+/// One line of a note: [mark] beside its first line, then the words. Internal:
+/// the code field builds its message with it.
+class CloudyNoteLine extends StatelessWidget {
+  /// The line saying [words].
+  const CloudyNoteLine(
+    this.words, {
+    required this.color,
+    super.key,
+    this.mark,
+    this.live = false,
+  });
+
+  /// What it says.
+  final String words;
+
+  /// The colour of the words and the mark.
+  final Color color;
+
+  /// What stands before the words.
+  final Widget? mark;
+
+  /// Whether a screen reader says it as it comes.
+  final bool live;
+
+  static const double _markSize = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = CloudyType.note.copyWith(color: color);
+    final line = Padding(
+      padding: const EdgeInsets.only(top: CloudySpace.line),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: CloudySpace.line,
+        children: [
+          if (mark != null)
+            SizedBox(
+              width: _markSize,
+              height:
+                  MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+                  style.height!,
+              child: Center(
+                child: IconTheme(
+                  data: IconThemeData(color: color, size: _markSize),
+                  child: SizedBox.square(dimension: _markSize, child: mark),
+                ),
+              ),
+            ),
+          Expanded(child: Text(words, style: style)),
+        ],
+      ),
+    );
+    return live
+        ? Semantics(container: true, liveRegion: true, child: line)
+        : line;
+  }
 }
 
 /// The controls mounted under one [CloudyField] that keep semantics nodes of
@@ -71,7 +220,6 @@ final class CloudyFieldSemantics extends ChangeNotifier {
 /// field above it merges however deep the control sits. Internal.
 class CloudyFieldScope extends InheritedWidget {
   /// Constructs the scope.
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyFieldScope._({required this.semantics, required super.child});
 
   /// Every enclosing field's counter, nearest first.
@@ -133,28 +281,25 @@ class _CloudyFieldState extends State<CloudyField> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final label = widget.label;
-    final hint = widget.hint;
-    final error = widget.error;
-    final child = widget.child;
     final column = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (label != null) ...[
-          Text(label, style: CloudyType.fieldLabel.copyWith(color: p.text3)),
-          const SizedBox(height: CloudySpace.s2),
-        ],
-        child,
-        if (error != null) ...[
-          const SizedBox(height: CloudySpace.s2),
-          _errorLine(p, error),
-        ] else if (hint != null) ...[
-          const SizedBox(height: CloudySpace.s2),
-          Text(
-            hint,
-            style: CloudyType.sm.copyWith(color: p.text4, height: 1.55),
+        Padding(
+          padding: EdgeInsets.only(
+            bottom: label == null ? 0 : CloudySpace.line,
           ),
-        ],
+          child: label == null
+              ? null
+              : Text(label, style: CloudyType.group.copyWith(color: p.text2)),
+        ),
+        widget.child,
+        CloudyFieldNote._inField(
+          error: widget.error,
+          done: widget.done,
+          hint: widget.hint,
+          errorIcon: widget.errorIcon,
+        ),
       ],
     );
     // The label, hint and error fold into the control's node as the web's
@@ -168,32 +313,10 @@ class _CloudyFieldState extends State<CloudyField> {
       child: _CloudyFieldMerge(semantics: _semantics, child: column),
     );
   }
-
-  Widget _errorLine(CloudyPalette p, String error) {
-    final icon = widget.errorIcon;
-    return Row(
-      children: [
-        if (icon != null) ...[
-          IconTheme(
-            data: IconThemeData(color: p.danger, size: 14),
-            child: SizedBox(width: 14, height: 14, child: icon),
-          ),
-          const SizedBox(width: CloudySpace.s1),
-        ],
-        Expanded(
-          child: Text(
-            error,
-            style: CloudyType.sm.copyWith(color: p.danger, height: 1.55),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _CloudyFieldMerge extends SingleChildRenderObjectWidget {
   /// Constructs the merge.
-  // ignore: unnecessary_type_name_in_constructor
   const _CloudyFieldMerge({required this.semantics, required super.child});
 
   final CloudyFieldSemantics semantics;
@@ -215,7 +338,6 @@ class _CloudyFieldMerge extends SingleChildRenderObjectWidget {
 /// mount in already reads right. Internal.
 class _RenderCloudyFieldMerge extends RenderProxyBox {
   /// Constructs the merge.
-  // ignore: unnecessary_type_name_in_constructor
   _RenderCloudyFieldMerge(this._semantics);
 
   CloudyFieldSemantics _semantics;

@@ -12,8 +12,8 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/pose.dart' show CloudyTintedGround;
 import 'package:cloudy_xui/src/press.dart';
-import 'package:cloudy_xui/src/select.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -864,54 +864,20 @@ void main() {
             color: cloudyMocha.surface1,
           ),
         );
-        // The three elev-float coats, then the surface.
         expect(
           tester.renderObject(panes.last),
-          paints
-            ..rrect()
-            ..rrect()
-            ..rrect()
-            ..rrect(
-              rrect: RRect.fromRectAndRadius(
-                Offset.zero & _actionRect.size,
-                const Radius.circular(CloudyRadii.r2),
-              ),
-              color: cloudyMocha.surface1,
+          paints..rrect(
+            rrect: RRect.fromRectAndRadius(
+              Offset.zero & _actionRect.size,
+              const Radius.circular(CloudyRadii.r2),
             ),
+            color: cloudyMocha.surface1,
+          ),
         );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.android),
     );
   });
-
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets(
-      'a tonal panel floats on elev-float, a bar and native glass carry none',
-      (tester) async {
-        GlassNative(tester).install();
-        await tester.pumpWidget(_app(_Probe()));
-        await tester.pumpAndSettle();
-        // On glass the pane paints its tint (a ShapeDecoration), off glass
-        // its tonal surface (a BoxDecoration).
-        List<BoxShadow>? shadow(Finder pane) => switch (tester
-            .widget<DecoratedBox>(
-              find
-                  .descendant(of: pane, matching: find.byType(DecoratedBox))
-                  .first,
-            )
-            .decoration) {
-          final BoxDecoration d => d.boxShadow,
-          final ShapeDecoration d => d.shadows,
-          final other => throw StateError('pane decoration $other'),
-        };
-        final panes = find.byType(CloudyGlassPane);
-        final glass = platform == TargetPlatform.iOS;
-        expect(shadow(panes.first), isNull);
-        expect(shadow(panes.last), glass ? isNull : cloudyMocha.elevFloat);
-      },
-      variant: TargetPlatformVariant.only(platform),
-    );
-  }
 
   group('every converted tint site, on glass', () {
     // Expected mixes: Chrome's paint of `color-mix(in srgb, var(--c) p%,
@@ -1042,90 +1008,6 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
-    testWidgets(
-      "an invalid select's ring in a card on glass mixes onto the glass tone",
-      (tester) async {
-        GlassNative(tester).install();
-        final node = FocusNode();
-        addTearDown(node.dispose);
-        final press = FocusNode(skipTraversal: true);
-        addTearDown(press.dispose);
-        final fold = AnimationController(vsync: const TestVSync(), value: 1);
-        addTearDown(fold.dispose);
-        late CloudyPalette inCard;
-        await tester.pumpWidget(
-          onGlass(
-            SizedBox(
-              width: 240,
-              child: CloudyCard(
-                child: Builder(
-                  builder: (context) {
-                    inCard = CloudyTokens.of(context).palette;
-                    // The drawn trigger itself: a CloudySelect is Apple's
-                    // wherever glass is on.
-                    return CloudySelectTrigger(
-                      value: 'Region',
-                      onPressed: () {},
-                      invalid: true,
-                      fold: fold,
-                      pressNode: press,
-                      focusNode: node,
-                      onKeyEvent: (_, _) => KeyEventResult.ignored,
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        node.requestFocus();
-        await tester.pumpAndSettle();
-        final box = tester.widget<Container>(
-          find.byKey(const ValueKey('cloudySelectTriggerBox')),
-        );
-        expect(
-          (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF735362,
-        );
-        // The static costume's closed ring, on the same palette.
-        expect(
-          cloudySelectTriggerColors(
-            inCard,
-            expanded: false,
-            focused: true,
-            hovered: false,
-            invalid: true,
-            disabled: false,
-          ).halo!.toARGB32(),
-          0xFF735362,
-        );
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
-
-    testWidgets('the code copy hover lays translucent on its own well', (
-      tester,
-    ) async {
-      GlassNative(tester).install();
-      await tester.pumpWidget(
-        onGlass(
-          SizedBox(
-            width: 320,
-            child: CloudyCodeBlock(code: 'flutter test', onCopy: () {}),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final copy = find.byKey(const ValueKey('cloudyCodeCopy'));
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: tester.getCenter(copy));
-      await tester.pumpAndSettle();
-      expect(boxColor(tester, 'cloudyCodeCopy'), 0xCC31394D);
-      await mouse.removePointer();
-      await tester.pumpAndSettle();
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
-
     testWidgets('every opaque ground resets the tint ground for its subtree', (
       tester,
     ) async {
@@ -1148,8 +1030,8 @@ void main() {
               children: [
                 probe('tone'),
                 CloudyCard(child: probe('card')),
-                CloudySettingsCard(
-                  rows: [
+                CloudyBlock(
+                  children: [
                     CloudySettingRow(label: 'Row', control: probe('settings')),
                   ],
                 ),
@@ -1190,16 +1072,13 @@ void main() {
   });
 
   group('tints on glass', () {
-    // A bar pane (tint ground: mocha bg #1C2233) holding a success tag, and
-    // the same tag inside a card on that pane. On iOS 26+ every button,
-    // a pager's pages included, is Apple's own, so no drawn button costume
-    // sits on glass; the tag does. By hand, `color-mix(in srgb, c p%,
-    // ground)`: success #8FE1A1 14% -> #2C3D43, and inside the card, where
-    // the ground resets, translucent at 0x24.
-    Widget tinted(Key key) => KeyedSubtree(
-      key: key,
-      child: const CloudyTag('live', variant: CloudyTagVariant.success),
-    );
+    // A bar pane (tint ground: mocha bg #1C2233) holding a plain tag, and
+    // the same tag inside a card on that pane. On iOS 26+ every button is
+    // Apple's own, so no drawn button costume sits on glass; the tag does. By
+    // hand, `color-mix(in srgb, c p%, ground)`: ink #CAD4ED 13% -> #33394B, and
+    // inside the card, where the ground resets, translucent at 0x21.
+    Widget tinted(Key key) =>
+        KeyedSubtree(key: key, child: const CloudyTag('live'));
 
     Widget app() => MaterialApp(
       theme: buildCloudyTheme(),
@@ -1227,16 +1106,14 @@ void main() {
       ),
     );
 
-    BoxDecoration body(WidgetTester tester, String where, String key) =>
-        tester
-                .widget<Container>(
-                  find.descendant(
-                    of: find.byKey(ValueKey(where)),
-                    matching: find.byKey(ValueKey(key)),
-                  ),
-                )
-                .decoration!
-            as BoxDecoration;
+    Color body(WidgetTester tester, String where, String key) => tester
+        .widget<CloudyTintedGround>(
+          find.descendant(
+            of: find.byKey(ValueKey(where)),
+            matching: find.byKey(ValueKey(key)),
+          ),
+        )
+        .colour;
 
     testWidgets(
       'a tag mixes opaque on the glass tone, and lays translucent over a card '
@@ -1247,70 +1124,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(CloudyGlassSupport.instance.value, isTrue);
         for (final (where, tag) in [
-          ('onGlass', 0xFF2C3D43),
-          ('onCard', 0x248FE1A1),
+          ('onGlass', 0xFF33394B),
+          ('onCard', 0x21CAD4ED),
         ]) {
-          expect(
-            (body(tester, where, 'cloudyTagBody').color!).toARGB32(),
-            tag,
-            reason: '$where tag',
-          );
+          // By hand from the 8-bit colours, so a level off on a channel.
+          final drawn = body(tester, where, 'cloudyTagBody').toARGB32();
+          for (final shift in [24, 16, 8, 0]) {
+            expect(
+              (drawn >> shift) & 0xFF,
+              closeTo((tag >> shift) & 0xFF, 1),
+              reason: '$where tag',
+            );
+          }
         }
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
   });
 
-  group('the glass ground', () {
-    testWidgets(
-      "an invalid field's ring in a card on glass mixes onto the glass tone",
-      (tester) async {
-        GlassNative(tester).install();
-        final node = FocusNode();
-        addTearDown(node.dispose);
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildCloudyTheme(),
-            home: Align(
-              alignment: Alignment.topLeft,
-              child: CloudyGlassHost(
-                child: CloudyGlassPane(
-                  material: CloudyGlassMaterial.bar,
-                  shape: const CloudyGlassShape.radius(14),
-                  tonal: cloudyMocha.surface1,
-                  tonalRadius: CloudyRadii.allR2,
-                  child: SizedBox(
-                    width: 240,
-                    child: CloudyCard(
-                      child: CloudyInput(
-                        focusNode: node,
-                        invalid: true,
-                        onChanged: (_) {},
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        node.requestFocus();
-        await tester.pumpAndSettle();
-        final box = tester.widget<AnimatedContainer>(
-          find.byKey(const ValueKey('cloudyInputBox')),
-        );
-        // The ring lands outside the field, on what surrounds it, so it mixes
-        // onto the glass ground the card does not reset: glass-danger 30% on
-        // mocha bg, which Chrome paints #735362.
-        expect(
-          (box.decoration! as BoxDecoration).boxShadow!.single.color.toARGB32(),
-          0xFF735362,
-        );
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
-  });
+  group('the glass ground', () {});
 
   testWidgets('a pane with no host names the fix', (tester) async {
     await tester.pumpWidget(

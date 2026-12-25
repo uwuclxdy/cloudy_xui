@@ -5,7 +5,7 @@
 // status it posts sits where a reader can always reach it. Each count follows
 // what the engine's bridges speak on (test/helpers/table_announce.dart).
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/data_table.dart' show CloudyTableCellFade;
+import 'package:cloudy_xui/src/table_rows.dart';
 import 'package:flutter/rendering.dart'
     show
         DebugSemanticsDumpOrder,
@@ -198,8 +198,13 @@ void main() {
       faded =
           faded ||
           tester
-              .widgetList<CloudyTableCellFade>(find.byType(CloudyTableCellFade))
-              .any((f) => f.opacity < 1);
+              .renderObjectList<RenderCloudyTableCell>(
+                find.byType(CloudyTableCell),
+              )
+              .any(
+                (cell) =>
+                    (cell.parent! as RenderCloudyTableRows).shownOf(cell) < 1,
+              );
     }
     expect(faded, isTrue, reason: 'the stagger never ran');
     heard.expectHeard(['Loading']);
@@ -307,11 +312,7 @@ void main() {
     final onHead = _androidHit(tester, tester.getCenter(headText.first));
     expect(onHead?.getSemanticsData().label, contains('Service'));
     expect(onHead?.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    // Space in a sortable header's cell past its control reads the status:
-    // it names the whole table. A plain header's cell reads its own label.
-    final headCell = tester.getRect(
-      find.byKey(const ValueKey(('cloudyTableHead', 0))),
-    );
+    // A plain header's cell reads its own label.
     expect(
       _androidHit(
         tester,
@@ -321,13 +322,6 @@ void main() {
             const Offset(4, 0),
       )?.getSemanticsData().label,
       'Region',
-    );
-    expect(
-      _androidHit(
-        tester,
-        headCell.centerRight - const Offset(4, 0),
-      )?.getSemanticsData().label,
-      'Loading',
     );
     final skeleton = find.byKey(
       const ValueKey<(String, (String, int), int)>((

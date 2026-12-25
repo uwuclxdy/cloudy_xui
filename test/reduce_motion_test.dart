@@ -9,8 +9,11 @@
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/moving.dart' show RenderCloudyTileTrack;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/painted.dart';
 
 /// Inside every package move (the shortest, `outNear`, 108 ms) and past
 /// every snap.
@@ -51,20 +54,6 @@ Widget _tabs(int i) => CloudyTabs(
   onSelected: (_) {},
 );
 
-Widget _rail({required bool collapsed}) => SizedBox(
-  height: 240,
-  child: CloudyNavRail(
-    groups: const [
-      CloudyNavGroup(
-        items: [CloudyNavItem('Overview'), CloudyNavItem('Deploys')],
-      ),
-    ],
-    selectedIndex: 0,
-    collapsed: collapsed,
-    onSelected: (_) {},
-  ),
-);
-
 /// A move under test: its name, the family at its two rests, and the
 /// position the move travels.
 typedef _Move = ({
@@ -77,19 +66,23 @@ final List<_Move> _moves = [
   (
     name: 'segmented ink slide',
     build: ({required on}) => _segmented(on ? 1 : 0),
-    read: (tester) =>
-        tester.getRect(find.byKey(const ValueKey('cloudySegmentedInk'))).left,
+    read: (tester) => boxesOf(
+      tester,
+      find.byWidgetPredicate(
+        (w) =>
+            w is MultiChildRenderObjectWidget &&
+            w.children.firstOrNull is CloudyPressable,
+      ),
+    ).last.box.left,
   ),
   (
-    name: 'tabs ink slide',
+    name: 'tabs tile',
     build: ({required on}) => _tabs(on ? 1 : 0),
-    read: (tester) =>
-        tester.getRect(find.byKey(const ValueKey('cloudyTabsInk'))).left,
-  ),
-  (
-    name: 'nav rail fold',
-    build: ({required on}) => _rail(collapsed: on),
-    read: (tester) => tester.getSize(find.byType(CloudyNavRail)).width,
+    read: (tester) => tester.allRenderObjects
+        .whereType<RenderCloudyTileTrack>()
+        .first
+        .tile!
+        .left,
   ),
 ];
 

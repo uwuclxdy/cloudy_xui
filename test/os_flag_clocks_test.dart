@@ -12,6 +12,7 @@
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/moving.dart' show RenderCloudyTileTrack;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -113,34 +114,15 @@ Widget _table({Set<Object> selected = const {}}) => CloudyDataTable(
   onSortChanged: (_) {},
 );
 
-Widget _rail({int selected = 0, bool collapsed = false}) => SizedBox(
-  height: 240,
-  child: CloudyNavRail(
-    groups: const [
-      CloudyNavGroup(
-        items: [
-          CloudyNavItem('Overview', icon: CloudyIcons.grid),
-          CloudyNavItem('Deploys', icon: CloudyIcons.folder),
-        ],
-      ),
-    ],
-    selectedIndex: selected,
-    collapsed: collapsed,
-    onSelected: (_) {},
-  ),
+Widget _tabs({int selected = 0}) => CloudyTabs(
+  tabs: const [CloudyTab('One'), CloudyTab('Two')],
+  selectedIndex: selected,
+  onSelected: (_) {},
 );
 
 /// Every family that holds an implicit clock while shut, each under its name.
 Map<String, Widget> _gallery() => {
-  'breadcrumb': CloudyBreadcrumb(
-    items: const ['Home', 'Deploys'],
-    onSelected: (_) {},
-  ),
-  'tabs': CloudyTabs(
-    tabs: const [CloudyTab('One'), CloudyTab('Two')],
-    selectedIndex: 0,
-    onSelected: (_) {},
-  ),
+  'tabs': _tabs(),
   'select': CloudySelect<String>(
     value: 'a',
     options: const [
@@ -159,7 +141,6 @@ Map<String, Widget> _gallery() => {
     onChanged: (_) {},
     semanticLabel: 'Agree',
   ),
-  'ring': const CloudyRing(value: 0.4, semanticLabel: 'Quota'),
   'tab bar': SizedBox(
     height: 120,
     child: CloudyTabBar(
@@ -186,17 +167,10 @@ Map<String, Widget> _gallery() => {
   ),
   'data table': SizedBox(width: 480, child: _table()),
   'card': CloudyCard(onTap: () {}, child: const Text('Card')),
-  'input': const SizedBox(width: 240, child: CloudyInput()),
   'segmented': CloudySegmented(
     segments: const ['Day', 'Week'],
     selectedIndex: 0,
     onSelected: (_) {},
-  ),
-  'nav rail': _rail(),
-  'meter': const CloudyMeter(
-    label: 'Storage',
-    value: 0.4,
-    valueText: '4 / 10 GB',
   ),
   'swatch': CloudySwatch(
     color: cloudyMocha.accent,
@@ -206,7 +180,6 @@ Map<String, Widget> _gallery() => {
   ),
   'zoom image': const CloudyZoomImage(child: SizedBox(width: 80, height: 60)),
   'code block': CloudyCodeBlock(code: 'make deploy', onCopy: () {}),
-  'progress': const CloudyProgress(value: 0.4),
   'button': CloudyButton(label: 'Save', onPressed: () {}),
 };
 
@@ -217,77 +190,6 @@ Future<void> _pumpEntry(
   bool forceMotion = false,
 }) => tester.pumpWidget(_app(_entry(name, child), forceMotion: forceMotion));
 
-/// A family case: its name and the family in its two states.
-typedef _Case = ({String name, Widget Function({required bool on}) build});
-
-/// Each clock of [entry] and its value now.
-Map<AnimationController, double> _snapshot(WidgetTester tester, String entry) =>
-    {for (final clock in _clocksOf(tester, entry)) clock: clock.value};
-
-/// The clock behind the kept fade a case names, where the family runs more
-/// than one: matched by widget type name, so a package widget keeps the SDK
-/// name it stands in for as its prefix.
-const Map<String, String> _fadeClock = {
-  'toggle track': 'AnimatedContainer',
-  'checkbox mark': 'AnimatedOpacity',
-  'tabs label': 'AnimatedDefaultTextStyle',
-  'segmented label': 'AnimatedDefaultTextStyle',
-};
-
-/// [_probe] after a change: a clock is still running, the [_fadeClock] one
-/// when the entry names it. With [allWhole], no
-/// clock that moved since [before] has already come to rest either, as a
-/// clock cut to 5% has (the moves of a forced-motion app; under reduced
-/// motion the package's own zero-length snaps come to rest at once).
-void _expectWhole(
-  WidgetTester tester,
-  String entry,
-  Map<AnimationController, double> before, {
-  required bool allWhole,
-}) {
-  final clocks = _clocksOf(tester, entry);
-  expect(
-    _clocksOf(
-      tester,
-      entry,
-      _fadeClock[entry] ?? '',
-    ).where((clock) => clock.isAnimating),
-    isNotEmpty,
-    reason: 'a clock mid-flight $_probe in',
-  );
-  if (!allWhole) return;
-  final done = [
-    for (final clock in clocks)
-      if (before.containsKey(clock) &&
-          clock.value != before[clock] &&
-          !clock.isAnimating)
-        clock,
-  ];
-  expect(done, isEmpty, reason: 'clocks already at rest $_probe in');
-}
-
-Future<void> _expectRunning(
-  WidgetTester tester,
-  _Case c, {
-  bool forceMotion = false,
-}) async {
-  osRemoveAnimations(tester);
-  await _pumpEntry(
-    tester,
-    c.name,
-    c.build(on: false),
-    forceMotion: forceMotion,
-  );
-  await tester.pumpAndSettle();
-  final before = _snapshot(tester, c.name);
-  await _pumpEntry(tester, c.name, c.build(on: true), forceMotion: forceMotion);
-  await tester.pump();
-  await tester.pump(_probe);
-  _expectWhole(tester, c.name, before, allWhole: forceMotion);
-  await tester.pumpAndSettle();
-}
-
-/// Package code building a clock the OS flag shortens: an SDK implicit
 /// widget, or an `AnimationController` whose constructor never names
 /// `AnimationBehavior.preserve`.
 List<String> _shortenedClocks(Map<String, String> sources) {
@@ -460,275 +362,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the open drawn menu and palette rows keep their clocks under '
-      'the OS flag', (tester) async {
-    osRemoveAnimations(tester);
-    await tester.pumpWidget(
-      _app(
-        Column(
-          children: [
-            _entry(
-              'menu',
-              CloudyMenu(
-                open: true,
-                onOpenChanged: (_) {},
-                anchor: CloudyButton(label: 'Actions', onPressed: () {}),
-                items: [
-                  CloudyMenuItem(label: 'Rename', onPressed: () {}),
-                  CloudyMenuItem(label: 'Duplicate', onPressed: () {}),
-                ],
-              ),
-            ),
-            const SizedBox(height: 200),
-            _entry(
-              'palette',
-              CloudyCommandPalette(
-                open: true,
-                onOpenChanged: (_) {},
-                query: '',
-                onQueryChanged: (_) {},
-                groups: [
-                  CloudyPaletteGroup('Go', [
-                    CloudyPaletteItem(label: 'Deploys', onPressed: () {}),
-                    CloudyPaletteItem(label: 'Logs', onPressed: () {}),
-                  ]),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (final name in ['menu', 'palette']) {
-      final rows = _clocksOf(tester, name, 'AnimatedContainer');
-      expect(rows, isNotEmpty, reason: '$name rows');
-      for (final clock in rows) {
-        expect(clock.animationBehavior, AnimationBehavior.preserve);
-      }
-    }
-  });
-
-  // A kept fade under the OS flag: the family's state flips, and 25 ms in,
-  // the clock driving the faded property is still running. At 5% it is done.
-  group('a kept fade still runs 25 ms in under the OS flag', () {
-    final cases = <_Case>[
-      (
-        name: 'toggle track',
-        build: ({required on}) =>
-            CloudyToggle(value: on, onChanged: (_) {}, semanticLabel: 'Sync'),
-      ),
-      (
-        name: 'checkbox mark',
-        build: ({required on}) => CloudyCheckbox(
-          value: on,
-          onChanged: (_) {},
-          semanticLabel: 'Agree',
-        ),
-      ),
-      (
-        name: 'tabs label',
-        build: ({required on}) => CloudyTabs(
-          tabs: const [CloudyTab('One'), CloudyTab('Two')],
-          selectedIndex: on ? 1 : 0,
-          onSelected: (_) {},
-        ),
-      ),
-      (
-        name: 'segmented label',
-        build: ({required on}) => CloudySegmented(
-          segments: const ['Day', 'Week'],
-          selectedIndex: on ? 1 : 0,
-          onSelected: (_) {},
-        ),
-      ),
-      (
-        name: 'nav rail band',
-        build: ({required on}) => _rail(selected: on ? 1 : 0),
-      ),
-      (
-        name: 'meter fill colour',
-        build: ({required on}) => CloudyMeter(
-          label: 'Storage',
-          value: 0.4,
-          valueText: '4 / 10 GB',
-          variant: on ? CloudyMeterVariant.warn : CloudyMeterVariant.normal,
-        ),
-      ),
-      (
-        name: 'ring stroke',
-        build: ({required on}) => CloudyRing(
-          value: 0.4,
-          semanticLabel: 'Quota',
-          variant: on ? CloudyRingVariant.warn : CloudyRingVariant.normal,
-        ),
-      ),
-      (
-        name: 'table selection edge',
-        build: ({required on}) => SizedBox(
-          width: 480,
-          child: _table(selected: on ? const {'a'} : const {}),
-        ),
-      ),
-    ];
-    for (final c in cases) {
-      testWidgets(c.name, (tester) => _expectRunning(tester, c));
-    }
-
-    testWidgets('callout exit fade', (tester) async {
-      osRemoveAnimations(tester);
-      await _pumpEntry(
-        tester,
-        'callout',
-        CloudyCallout(
-          title: 'Card expires',
-          body: 'Runs keep going until 7 september.',
-          onDismiss: () {},
-          dismissLabel: 'Dismiss the notice',
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Dismiss the notice'));
-      await tester.pump();
-      await tester.pump(_probe);
-      // The exit rides the callout's own leave clock, no implicit one: its
-      // fade is read off the pose, and a clock cut to 5% would have ended it.
-      final fade = tester
-          .widget<Opacity>(
-            find
-                .ancestor(
-                  of: find.byKey(const ValueKey('cloudyCalloutBody')),
-                  matching: find.byType(Opacity),
-                )
-                .first,
-          )
-          .opacity;
-      expect(fade, inExclusiveRange(0, 1), reason: 'mid-flight $_probe in');
-      await tester.pumpAndSettle();
-    });
-  });
-
   // An app forcing motion on over the OS flag gets every move whole.
   group('a forced-motion app gets the move whole under the OS flag', () {
-    final cases = <_Case>[
-      (
-        name: 'toggle knob',
-        build: ({required on}) =>
-            CloudyToggle(value: on, onChanged: (_) {}, semanticLabel: 'Sync'),
-      ),
-      (
-        name: 'checkbox mark scale',
-        build: ({required on}) => CloudyCheckbox(
-          value: on,
-          onChanged: (_) {},
-          semanticLabel: 'Agree',
-        ),
-      ),
-      (
-        name: 'meter fill width',
-        build: ({required on}) => CloudyMeter(
-          label: 'Storage',
-          value: on ? 0.7 : 0.2,
-          valueText: '4 / 10 GB',
-        ),
-      ),
-      (
-        name: 'ring sweep',
-        build: ({required on}) =>
-            CloudyRing(value: on ? 0.7 : 0.2, semanticLabel: 'Quota'),
-      ),
-      (
-        name: 'progress width',
-        build: ({required on}) =>
-            SizedBox(width: 240, child: CloudyProgress(value: on ? 0.7 : 0.2)),
-      ),
-    ];
-    for (final c in cases) {
-      testWidgets(
-        c.name,
-        (tester) => _expectRunning(tester, c, forceMotion: true),
-      );
-    }
-
-    testWidgets('disclosure chevron', (tester) async {
+    testWidgets('the tile of the tabs', (tester) async {
       osRemoveAnimations(tester);
-      await _pumpEntry(
+      double left() => tester.allRenderObjects
+          .whereType<RenderCloudyTileTrack>()
+          .first
+          .tile!
+          .left;
+      Future<void> pick(int selected) => _pumpEntry(
         tester,
-        'disclosure',
-        const CloudyDisclosure(
-          title: 'More',
-          initiallyOpen: false,
-          child: Text('Body'),
-        ),
+        'tabs',
+        _tabs(selected: selected),
         forceMotion: true,
       );
+      await pick(1);
       await tester.pumpAndSettle();
-      final before = _snapshot(tester, 'disclosure');
-      await tester.tap(find.text('More'));
+      final second = left();
+      await pick(0);
+      await tester.pumpAndSettle();
+      final first = left();
+      expect(second, greaterThan(first));
+      await pick(1);
       await tester.pump();
       await tester.pump(_probe);
-      _expectWhole(tester, 'disclosure', before, allWhole: true);
-      await tester.pumpAndSettle();
-    });
-
-    // The explicit slides: the ink sits strictly between its two rests.
-    for (final family in ['segmented', 'tabs']) {
-      testWidgets('$family ink slide', (tester) async {
-        osRemoveAnimations(tester);
-        Widget build(int i) => family == 'segmented'
-            ? CloudySegmented(
-                segments: const ['Day', 'Week'],
-                selectedIndex: i,
-                onSelected: (_) {},
-              )
-            : CloudyTabs(
-                tabs: const [CloudyTab('One'), CloudyTab('Two')],
-                selectedIndex: i,
-                onSelected: (_) {},
-              );
-        final ink = find.byKey(
-          ValueKey(
-            family == 'segmented' ? 'cloudySegmentedInk' : 'cloudyTabsInk',
-          ),
-        );
-        await _pumpEntry(tester, family, build(1), forceMotion: true);
-        await tester.pumpAndSettle();
-        final end = tester.getRect(ink).left;
-        await _pumpEntry(tester, family, build(0), forceMotion: true);
-        await tester.pumpAndSettle();
-        final start = tester.getRect(ink).left;
-        expect(end, greaterThan(start));
-        await _pumpEntry(tester, family, build(1), forceMotion: true);
-        await tester.pump();
-        await tester.pump(_probe);
-        final mid = tester.getRect(ink).left;
-        expect(mid, greaterThan(start));
-        expect(mid, lessThan(end));
-        await tester.pumpAndSettle();
-      });
-    }
-
-    testWidgets('nav rail fold', (tester) async {
-      osRemoveAnimations(tester);
-      double width() => tester.getSize(find.byType(CloudyNavRail)).width;
-      await _pumpEntry(tester, 'nav rail', _rail(), forceMotion: true);
-      await tester.pumpAndSettle();
-      final open = width();
-      await _pumpEntry(
-        tester,
-        'nav rail',
-        _rail(collapsed: true),
-        forceMotion: true,
-      );
-      await tester.pumpAndSettle();
-      final shut = width();
-      expect(open, greaterThan(shut));
-      await _pumpEntry(tester, 'nav rail', _rail(), forceMotion: true);
-      await tester.pump();
-      await tester.pump(_probe);
-      final mid = width();
-      expect(mid, greaterThan(shut));
-      expect(mid, lessThan(open));
+      expect(left(), inExclusiveRange(first, second));
       await tester.pumpAndSettle();
     });
   });

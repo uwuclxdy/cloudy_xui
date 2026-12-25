@@ -259,52 +259,6 @@ void main() {
   );
 
   testWidgets(
-    "the native pager: the current page's node is selected, another page's "
-    'node turns the page',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      final native = _native(tester);
-      debugCloudyGlyphRenderer = (_) async => Uint8List.fromList([1, 2, 3]);
-      await tester.runAsync(
-        () => cloudyBarGlyphs([
-          CloudyIcons.chevronLeft,
-          CloudyIcons.chevronRight,
-        ]),
-      );
-      final heard = <int>[];
-      await tester.pumpWidget(
-        _app(
-          SizedBox(
-            width: 380,
-            child: CloudyPagination(
-              page: 2,
-              pageSize: 5,
-              total: 12,
-              noun: 'rows',
-              onPageChanged: heard.add,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(_only('Page 2'), isSemantics(isSelected: true));
-      expect(
-        _only('Page 3'),
-        isSemantics(isSelected: false, hasTapAction: true),
-      );
-      expect(
-        _views(native).map((p) => p['accessibilityHidden']),
-        everyElement(isTrue),
-      );
-      tester.semantics.tap(find.semantics.byLabel('Page 3'));
-      await tester.pump();
-      expect(heard, [3]);
-      semantics.dispose();
-    },
-    variant: _iOS,
-  );
-
-  testWidgets(
     "Apple's select: a button node reading the picked title that opens "
     "Apple's menu",
     (tester) async {
@@ -384,31 +338,21 @@ void main() {
   );
 
   testWidgets(
-    "a tooltip's message is the native control's hint, a menu anchor's "
-    'open state its expanded state, both on the Flutter node',
+    "a menu anchor's open state is the native control's expanded state, on "
+    'the Flutter node',
     (tester) async {
       final semantics = tester.ensureSemantics();
       final native = _native(tester)..menuReply = Completer<Object?>();
       Widget page({required bool open}) => _app(
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CloudyTooltip(
-              message: 'Copy api key',
-              child: CloudyButton(label: 'Copy', onPressed: () {}),
-            ),
-            CloudyMenu(
-              open: open,
-              onOpenChanged: (_) {},
-              anchor: CloudyButton(label: 'More', onPressed: () {}),
-              items: const [CloudyMenuItem(label: 'Rename')],
-            ),
-          ],
+        CloudyMenu(
+          open: open,
+          onOpenChanged: (_) {},
+          anchor: CloudyButton(label: 'More', onPressed: () {}),
+          items: const [CloudyMenuItem(label: 'Rename')],
         ),
       );
       await tester.pumpWidget(page(open: false));
       await tester.pumpAndSettle();
-      expect(_only('Copy'), isSemantics(hint: 'Copy api key'));
       expect(
         _only('More'),
         isSemantics(hasExpandedState: true, isExpanded: false),
@@ -440,8 +384,8 @@ void main() {
         _app(
           SizedBox(
             width: 480,
-            child: CloudySettingsCard(
-              rows: [
+            child: CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Notifications',
                   value: true,

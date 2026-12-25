@@ -73,33 +73,6 @@ final List<_Case> _cases = [
     build: (fire) => CloudyCodeBlock(code: 'ls', onCopy: fire),
   ),
   (
-    name: 'CloudyBreadcrumb link',
-    native: false,
-    link: true,
-    focusOwn: false,
-    build: (fire) => CloudyBreadcrumb(
-      items: const ['Home', 'Docs', 'Page'],
-      onSelected: (_) => fire(),
-    ),
-  ),
-  (
-    name: "CloudyNavRail's brand link",
-    native: false,
-    link: true,
-    focusOwn: false,
-    build: (fire) => SizedBox(
-      height: 400,
-      child: CloudyNavRail(
-        brand: CloudyNavBrand(name: 'cloudy', onPressed: fire),
-        groups: const [
-          CloudyNavGroup(items: [CloudyNavItem('Overview')]),
-        ],
-        selectedIndex: 0,
-        onSelected: (_) {},
-      ),
-    ),
-  ),
-  (
     name: "Apple's CloudyButton",
     native: true,
     link: false,
@@ -330,15 +303,15 @@ void main() {
     }
   }
 
-  // The keys outside CloudyPress that act on Enter hold it too: the command
-  // palette's run hands focus back to its opener, and a drawn select's pick
-  // can move focus where the app sends it.
+  // A press that moves focus holds its key too: a menu's row hands focus back
+  // to the anchor, and a drawn select's pick can move it where the app sends
+  // it.
   for (final (label, key) in _keys.where(
     (k) => k.$2 != LogicalKeyboardKey.space,
   )) {
     testWidgets(
-      "a held $label running the palette's row fires once and no repeat "
-      'reaches an app shortcut',
+      "a held $label running a menu's row fires once and no repeat reaches an "
+      'app shortcut',
       (tester) async {
         var ran = 0;
         var shortcut = 0;
@@ -350,27 +323,15 @@ void main() {
               theme: buildCloudyTheme(),
               home: Center(
                 child: StatefulBuilder(
-                  builder: (context, setState) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CloudyButton(
-                        label: 'Open palette',
-                        onPressed: () => setState(() => open = true),
-                      ),
-                      CloudyCommandPalette(
-                        open: open,
-                        onOpenChanged: (value) => setState(() => open = value),
-                        query: '',
-                        onQueryChanged: (_) {},
-                        groups: [
-                          CloudyPaletteGroup('Go', [
-                            CloudyPaletteItem(
-                              label: 'Settings',
-                              onPressed: () => ran++,
-                            ),
-                          ]),
-                        ],
-                      ),
+                  builder: (context, setState) => CloudyMenu(
+                    open: open,
+                    onOpenChanged: (value) => setState(() => open = value),
+                    anchor: CloudyButton(
+                      label: 'Go',
+                      onPressed: () => setState(() => open = true),
+                    ),
+                    items: [
+                      CloudyMenuItem(label: 'Settings', onPressed: () => ran++),
                     ],
                   ),
                 ),
@@ -379,8 +340,6 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        // Opened from the keyboard, so the run hands focus back to the
-        // opener.
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -389,7 +348,7 @@ void main() {
         await _hold(tester, key);
         expect(ran, 1, reason: 'one run per key press');
         expect(open, isFalse, reason: 'the repeats never reopen it');
-        expect(shortcut, 0, reason: "the run's repeats stay the palette's");
+        expect(shortcut, 0, reason: "the run's repeats stay the menu's");
       },
     );
 

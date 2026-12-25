@@ -5,7 +5,6 @@
 // many flips land before the next frame, frames paused or not, and a reader
 // nothing else rebuilds included.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/surface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,35 +107,6 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_key('c-on'), findsOneWidget);
     expect(_key('b-on'), findsNothing);
-  });
-
-  testWidgets('a route entrance reduces under Reduce Motion as under the '
-      'MediaQuery flag', (tester) async {
-    (Duration, double, double) entrance() {
-      final m = cloudyRouteEntrance(
-        tester.state<NavigatorState>(find.byType(Navigator)),
-      );
-      return (m.duration, m.move.transform(0.3), m.fade.transform(0.3));
-    }
-
-    Widget app({required bool disable}) => MaterialApp(
-      theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: disable),
-        child: child!,
-      ),
-      home: const SizedBox(),
-    );
-
-    await tester.pumpWidget(app(disable: false));
-    final moving = entrance();
-    await tester.pumpWidget(app(disable: true));
-    final reduced = entrance();
-    expect(reduced, isNot(moving));
-    await tester.pumpWidget(app(disable: false));
-    _reduceMotion(tester, on: true);
-    await tester.pump();
-    expect(entrance(), reduced);
   });
 
   testWidgets('a flip back after a burst, then each later flip, reaches '

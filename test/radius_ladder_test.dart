@@ -60,29 +60,6 @@ void main() {
         );
       });
     }
-
-    testWidgets('the KPI tile takes the card corner, r2', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildCloudyTheme(),
-          home: const Center(
-            child: SizedBox(
-              width: 480,
-              child: CloudyStatCard(label: 'Deployments', value: '1,284'),
-            ),
-          ),
-        ),
-      );
-      final box =
-          tester
-                  .widget<Container>(
-                    find.byKey(const ValueKey('cloudyStatCardBody')),
-                  )
-                  .decoration!
-              as BoxDecoration;
-      expect(box.borderRadius, BorderRadius.circular(CloudyRadii.r2));
-      expect(CloudyRadii.r2, 20);
-    });
   });
 
   test('the glass tint is the web 0.78 in both themes', () {

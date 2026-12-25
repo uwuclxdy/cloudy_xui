@@ -2,9 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // CloudyIcon: the icon family (components.css "---- Icons ----",
-// references/icons.md). One widget draws any glyph of the sprite, which
-// tool/generate_icons.dart ports from the web icons.svg into icons.dart, on
-// the web's size ladder. The colour is the ambient IconTheme's, the Flutter
+// references/icons.md). One widget draws any glyph of the set, which
+// tool/generate_icons.dart ports into icons.dart from the web icons.svg and,
+// for what the web lacks, the package's own tool/own_icons.svg, on the web's
+// size ladder. The colour is the ambient IconTheme's, the Flutter
 // form of the web's `currentColor`: every holder in this package (the button,
 // the input, the callout) already states its glyph colour and box
 // through an IconTheme, the way the web holder sets `color`, and Material's

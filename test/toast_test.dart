@@ -1,481 +1,647 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
-//
-// CloudyToast pins, from the web: `.toast` / `.toast-icon` / `.toast-body` /
-// `.toast-title` / `.toast-msg` and the toast's `.close` in components.css,
-// `.toast-stack` beside them, `showToast` / `removeToast` in ui.js, and
-// overlays.md §Toasts. Opaque surface1 plus the float shadow, r2, 16px padding,
-// a 12px gap; the icon in the semantic colour; the title at 500 14/1.3 in
-// text, the message at 12/1.55 in text3, 3px under it; the 30px / 36px close
-// with `.toast .close:hover` (danger on surface2). Entrance: `popover-in`, a
-// fade from 4px up at 0.98 over 180ms, decelerating; exit: `popover-out`, a
-// fade to 4px up at 0.98 over 108ms, then the node goes. Reduced motion keeps
-// the fades. The stack, centred on every width (not the web's bottom-right):
-// 24px up from the safe area's bottom plus the keyboard; under 600px wide 24px
-// in from
-// each side, from 600px 340px wide and centred; newest last, 8px apart, over
-// every route; each toast leaves after 5000ms. The ratio pins are the web's
-// own readings, measured with tools/contrast.mjs on the oklch tokens.
-import 'dart:math' as math;
+
+// CloudyToast and its stack: how it lies on the page, how long each one stays,
+// one that turns into another where it stands, its button, a finger and the
+// keys, and several that come and go at once, read off the screen frame by
+// frame. What they stand over is in toast_clearance_test.dart, the surfaces
+// that hold them in toast_hold_test.dart, onLeave in toast_leave_test.dart.
+import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/toast.dart';
-import 'package:flutter/gestures.dart';
+import 'package:cloudy_xui/src/toast.dart' show cloudyToastTone;
+import 'package:cloudy_xui/src/toast_capsule.dart' show RenderCloudyToastSaid;
+import 'package:cloudy_xui/src/toast_places.dart' show RenderCloudyToastPlaces;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/focus_probe.dart';
-import 'helpers/hit_ring.dart';
-import 'helpers/os_flags.dart';
-import 'helpers/pose.dart';
-import 'helpers/spring_oracle.dart';
+import 'helpers/contrast.dart';
 
-const _title = 'Deploy complete';
-const _message = 'Production updated to v3.2.1.';
+const Duration _frame = Duration(milliseconds: 16);
+const ValueKey<String> _page = ValueKey('page');
 
-final Finder _body = find.byKey(const ValueKey('cloudyToastBody'));
-final Finder _close = find.byKey(const ValueKey('cloudyToastClose'));
-final Finder _page = find.byKey(const ValueKey('page'));
-
-/// The app with the stack installed by its one builder line.
 Widget _app({
   Widget? home,
-  Brightness brightness = Brightness.dark,
-  TargetPlatform platform = TargetPlatform.macOS,
   bool reduceMotion = false,
-  EdgeInsets padding = EdgeInsets.zero,
-  EdgeInsets insets = EdgeInsets.zero,
+  double scale = 1,
+  TextDirection direction = TextDirection.ltr,
+  TargetPlatform platform = TargetPlatform.android,
   bool stack = true,
 }) => MaterialApp(
-  theme: buildCloudyTheme(brightness: brightness).copyWith(platform: platform),
+  theme: buildCloudyTheme().copyWith(platform: platform),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       disableAnimations: reduceMotion,
-      padding: padding,
-      viewInsets: insets,
+      textScaler: TextScaler.linear(scale),
     ),
-    child: stack ? CloudyToastStack(child: child!) : child!,
-  ),
-  home: home ?? const SizedBox(key: ValueKey('page')),
-);
-
-/// A static toast on a 340px column.
-Widget _static({
-  CloudyToastVariant variant = CloudyToastVariant.success,
-  VoidCallback? onDismiss,
-}) => Align(
-  alignment: Alignment.topLeft,
-  child: SizedBox(
-    width: 340,
-    child: CloudyToast(
-      variant: variant,
-      title: _title,
-      message: _message,
-      onDismiss: onDismiss ?? () {},
+    child: Directionality(
+      textDirection: direction,
+      child: stack ? CloudyToastStack(child: child!) : child!,
     ),
   ),
+  home: home ?? const SizedBox.expand(key: _page),
 );
 
-BuildContext _pageContext(WidgetTester tester) => tester.element(_page);
+BuildContext _context(WidgetTester tester) => tester.element(find.byKey(_page));
 
-double _contrast(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+CloudyToastAction _does([VoidCallback? run, String label = 'Undo']) =>
+    CloudyToastAction(label: label, onPressed: run ?? () {});
+
+Finder _toast(String title) =>
+    find.ancestor(of: find.text(title), matching: find.byType(CloudyToast));
+
+Rect _rect(WidgetTester tester, String title) => tester.getRect(_toast(title));
+
+/// How much of [what] the last frame shows, 0 to 1.
+double _shows(WidgetTester tester, Finder what) {
+  var share = 1.0;
+  var at = tester.renderObject(what);
+  while (at.parent != null) {
+    if (at case final RenderCloudyToastSaid said) share *= said.seen;
+    if (at.parent case final RenderCloudyToastPlaces places) {
+      return share * places.seen(at as RenderBox);
+    }
+    at = at.parent!;
+  }
+  return 0;
 }
 
-double _opacity(WidgetTester tester, [Finder? of]) => tester
-    .widget<Opacity>(
-      find.ancestor(of: of ?? _body, matching: find.byType(Opacity)).first,
-    )
-    .opacity;
-
-Offset _translate(WidgetTester tester) {
-  final m = tester
-      .widget<Transform>(find.byKey(const ValueKey('cloudyPanelTranslate')))
-      .transform;
-  return Offset(m.storage[12], m.storage[13]);
+/// Checks that no two toasts in sight touch each other, and that none has
+/// hopped since [last], which it brings up to date.
+void _stands(WidgetTester tester, Map<String, double> last, String when) {
+  final seen = [
+    for (final title in ['A', 'B', 'C', 'D'])
+      if (_toast(title).evaluate().isNotEmpty &&
+          _shows(tester, find.text(title)) > 0)
+        (title, _rect(tester, title)),
+  ];
+  for (final (i, (title, rect)) in seen.indexed) {
+    if (i > 0) {
+      final (over, above) = seen[i - 1];
+      expect(
+        rect.top - above.bottom,
+        greaterThan(4),
+        reason: '$title under $over, $when',
+      );
+    }
+    if (last[title] case final before?) {
+      // Three together share the way of three places.
+      expect((rect.top - before).abs(), lessThan(32), reason: '$title, $when');
+    }
+  }
+  last
+    ..clear()
+    ..addAll({for (final (title, rect) in seen) title: rect.top});
 }
 
-double _scale(WidgetTester tester) => tester
-    .widget<Transform>(find.byKey(const ValueKey('cloudyPanelScale')))
-    .transform
-    .storage[0];
+void _window(WidgetTester tester, Size size) {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+}
 
 void main() {
-  testWidgets('the toast is surface1 with the float shadow, r2, 16 / 12', (
-    tester,
-  ) async {
-    for (final (brightness, p) in [
-      (Brightness.dark, cloudyMocha),
-      (Brightness.light, cloudyLatte),
+  testWidgets('it stands in the middle, as wide as its words and never wider '
+      'than the page, its button at the end', (tester) async {
+    const long = 'The backup stopped at 03:12. The disk on the server is full.';
+    for (final (window, scale, title, message, label, rows) in [
+      (const Size(393, 852), 1.0, 'Saved', null, 'Undo', 1),
+      (const Size(1280, 800), 1.0, long, null, 'Try again', 1),
+      (const Size(393, 852), 1.0, long, null, 'Try again', 2),
+      (const Size(393, 852), 1.0, 'Saved', 'To disk', 'Undo', 2),
+      (const Size(360, 740), 2.0, long, 'To disk', 'Show all of them', 2),
+      (const Size(360, 740), 1.3, 'Donaudampfschifffahrt' * 4, null, 'Undo', 2),
     ]) {
-      await tester.pumpWidget(_app(home: _static(), brightness: brightness));
-      await tester.pumpAndSettle();
-      final box = tester.widget<Container>(_body);
-      final deco = box.decoration! as BoxDecoration;
-      expect(deco.color, p.surface1);
-      expect(deco.borderRadius, CloudyRadii.allR2);
-      expect(deco.boxShadow, p.elevFloat);
-      // Opaque, so the web's `.toast` with no backdrop filter: --elev-float
-      // carries the --lit-2 inset edge, which takes no layout. No glass edge,
-      // no blur behind it.
-      expect(deco.border, p.litEdge2);
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(box.padding, const EdgeInsets.all(16));
-      final body = tester.getRect(_body);
-      final icon = tester.getRect(find.byType(CloudyIcon).first);
-      final close = tester.getRect(_close);
-      expect(icon.size, const Size(16, 16));
-      expect(icon.left, body.left + 16);
-      expect(icon.center.dy, closeTo(body.center.dy, 0.01));
-      expect(close.right, body.right - 16);
-      expect(tester.getTopLeft(find.text(_title)).dx, icon.right + 12);
-      // The row centres every item.
-      expect(icon.center.dy, closeTo(body.center.dy, 0.01));
-      expect(close.center.dy, closeTo(body.center.dy, 0.01));
-    }
-  });
-
-  testWidgets('each variant draws its glyph in its semantic colour', (
-    tester,
-  ) async {
-    for (final (variant, colour, glyph) in [
-      (CloudyToastVariant.info, cloudyMocha.accent, CloudyIcons.info),
-      (CloudyToastVariant.success, cloudyMocha.success, CloudyIcons.success),
-      (CloudyToastVariant.warning, cloudyMocha.warning, CloudyIcons.warning),
-      (CloudyToastVariant.danger, cloudyMocha.danger, CloudyIcons.error),
-    ]) {
-      await tester.pumpWidget(_app(home: _static(variant: variant)));
-      await tester.pumpAndSettle();
-      final icon = find.byType(CloudyIcon).first;
-      expect(tester.widget<CloudyIcon>(icon).icon, glyph, reason: '$variant');
-      expect(
-        tester
-            .widget<IconTheme>(
-              find.ancestor(of: icon, matching: find.byType(IconTheme)).first,
-            )
-            .data
-            .color,
-        colour,
-        reason: '$variant',
-      );
-    }
-  });
-
-  testWidgets('the title and the message take their treatments', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(home: _static()));
-    await tester.pumpAndSettle();
-    final title = tester.widget<Text>(find.text(_title)).style!;
-    expect(title.fontSize, 14);
-    expect(title.fontWeight, FontWeight.w500);
-    expect(title.height, 1.3);
-    expect(title.color, cloudyMocha.text);
-    final message = tester.widget<Text>(find.text(_message)).style!;
-    expect(message.fontSize, 12);
-    expect(message.fontWeight, FontWeight.w400);
-    expect(message.height, 1.55);
-    expect(message.color, cloudyMocha.text3);
-    expect(
-      tester.getTopLeft(find.text(_message)).dy -
-          tester.getBottomLeft(find.text(_title)).dy,
-      3,
-    );
-  });
-
-  test('every text level, glyph and close state clears its floor', () {
-    // WCAG on the hexes Chrome paints, surface1 and surface2 per theme.
-    for (final (p, title, message, icons, hover) in [
-      (cloudyMocha, 11.90, 8.70, [6.49, 8.78, 8.40, 8.44], 7.10),
-      (cloudyLatte, 19.05, 9.86, [6.49, 9.27, 9.63, 9.35], 7.85),
-    ]) {
-      expect(_contrast(p.text, p.surface1), closeTo(title, 0.06));
-      expect(_contrast(p.text3, p.surface1), closeTo(message, 0.06));
-      for (final (i, variant) in CloudyToastVariant.values.indexed) {
-        final ratio = _contrast(cloudyToastStatus(p, variant), p.surface1);
-        expect(ratio, closeTo(icons[i], 0.06), reason: '$variant');
-        expect(ratio, greaterThanOrEqualTo(3));
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(const SizedBox());
+        _window(tester, window);
+        await tester.pumpWidget(_app(scale: scale, direction: direction));
+        CloudyToast.show(
+          _context(tester),
+          title: title,
+          message: message,
+          action: _does(null, label),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final reason = '$title, $window, $direction';
+        final toast = _rect(tester, title);
+        final button = tester.getRect(find.byType(CloudyPressable));
+        final words = tester.getRect(find.text(title));
+        expect(toast.center.dx, window.width / 2, reason: reason);
+        expect(toast.bottom, window.height - 10, reason: reason);
+        // By hand: 12 to each side of a page of at most 568.
+        expect(
+          toast.width,
+          lessThanOrEqualTo(window.width > 568 ? 544 : window.width - 24),
+          reason: reason,
+        );
+        expect(
+          direction == TextDirection.ltr
+              ? toast.right - button.right
+              : button.left - toast.left,
+          moreOrLessEquals(6, epsilon: 0.01),
+          reason: reason,
+        );
+        if (rows == 1) {
+          expect(toast.height, 48, reason: reason);
+          expect(button.center.dy, toast.center.dy, reason: reason);
+        } else {
+          expect(button.top, greaterThan(words.bottom), reason: reason);
+        }
       }
-      final rest = cloudyToastCloseColors(p, hovered: false);
-      expect(rest.glyph, p.text3);
-      expect(rest.fill.a, 0);
-      final hovered = cloudyToastCloseColors(p, hovered: true);
-      expect(hovered.glyph, p.danger);
-      expect(hovered.fill, p.surface2);
-      expect(_contrast(hovered.glyph, hovered.fill), closeTo(hover, 0.06));
-      expect(_contrast(p.text3, p.surface1), greaterThanOrEqualTo(4.5));
     }
   });
 
-  testWidgets('the close is 30px fine and 36px coarse, its glyph 14px', (
-    tester,
-  ) async {
-    for (final (platform, side) in [
-      (TargetPlatform.macOS, 30.0),
-      (TargetPlatform.iOS, 36.0),
-      (TargetPlatform.android, 36.0),
-    ]) {
-      await tester.pumpWidget(_app(home: _static(), platform: platform));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(_close), Size(side, side), reason: '$platform');
-      expect(
-        tester.getSize(
-          find.descendant(of: _close, matching: find.byType(CloudyIcon)),
-        ),
-        const Size(14, 14),
-      );
-    }
-    // The 36 box's 44 ring is the iOS target under the router an app holds.
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(routedApp(TargetPlatform.iOS, _static()));
-    await tester.pumpAndSettle();
-    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-    await tester.pumpWidget(routedApp(TargetPlatform.android, _static()));
-    await tester.pumpAndSettle();
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    handle.dispose();
-  });
-
-  testWidgets('the close hover paints danger on surface2', (tester) async {
-    await tester.pumpWidget(_app(home: _static()));
-    await tester.pumpAndSettle();
-    Color fill() =>
-        (tester.widget<AnimatedContainer>(_close).decoration! as BoxDecoration)
-            .color!;
-    expect(fill().a, 0);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(_close));
-    await tester.pumpAndSettle();
-    expect(fill(), cloudyMocha.surface2);
-    expect(
-      tester
-          .widget<IconTheme>(
-            find
-                .ancestor(
-                  of: find.descendant(
-                    of: _close,
-                    matching: find.byType(CloudyIcon),
-                  ),
-                  matching: find.byType(IconTheme),
-                )
-                .first,
-          )
-          .data
-          .color,
-      cloudyMocha.danger,
-    );
-  });
-
-  testWidgets('the focused close rings over the bg keyline', (tester) async {
-    await tester.pumpWidget(_app(home: _static()));
-    await tester.pumpAndSettle();
-    cloudyProbeFocus(tester, _close);
-    await tester.pumpAndSettle();
-    final box = tester.getSize(_close);
-    final ring = find
-        .ancestor(of: _close, matching: find.byType(CustomPaint))
-        .first;
-    // No `.close` rule sets a box-shadow, so `.toast .close:focus-visible`
-    // keeps the base `0 0 0 1px var(--bg)`.
-    expect(
-      tester.renderObject(ring),
-      paints
-        ..drrect(
-          outer: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(1),
-            const Radius.circular(CloudyRadii.r1 + 1),
-          ),
-          inner: RRect.fromRectAndRadius(
-            Offset.zero & box,
-            const Radius.circular(CloudyRadii.r1),
-          ),
-          color: cloudyMocha.bg,
-        )
-        ..drrect(
-          outer: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(5),
-            const Radius.circular(CloudyRadii.r1 + 5),
-          ),
-          inner: RRect.fromRectAndRadius(
-            (Offset.zero & box).inflate(3),
-            const Radius.circular(CloudyRadii.r1 + 3),
-          ),
-          color: cloudyMocha.accent,
-        ),
-    );
-  });
-
-  testWidgets('it enters on popover-in: a fade from 4px up at 0.98 over '
-      '180ms', (tester) async {
-    await tester.pumpWidget(_app(home: _static()));
-    // The first frame holds the entrance's start: transparent, 4px up, 0.98.
-    expect(_opacity(tester), 0);
-    expect(_translate(tester), const Offset(0, -4));
-    expect(_scale(tester), 0.98);
-    final first = tester.getCenter(_body);
-    // Decelerating: past half the fade at half the time.
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(_opacity(tester), greaterThan(0.5));
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(_opacity(tester), 1);
-    expect(_translate(tester), Offset.zero);
-    expect(_scale(tester), 1);
-    // The shrink sits about the toast's centre, the web's default origin.
-    expect(tester.getCenter(_body) - first, const Offset(0, 4));
-    // The ticker retires on the frame after the tween's last value.
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(tester.hasRunningAnimations, isFalse);
-  });
-
-  testWidgets('android: the move rides the fast spring, the fade keeps '
-      '180ms', (tester) async {
-    await tester.pumpWidget(
-      _app(home: _static(), platform: TargetPlatform.android),
-    );
-    var elapsed = Duration.zero;
-    for (final step in const [30, 30, 60, 60, 120]) {
-      final d = Duration(milliseconds: step);
-      await tester.pump(d);
-      elapsed += d;
-      final ms = elapsed.inMilliseconds;
-      expect(
-        _opacity(tester),
-        closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
-        reason: 'opacity at ${ms}ms',
-      );
-      final x = springAt(m3Fast, elapsed);
-      expect(
-        _translate(tester).dy,
-        closeTo(-4 * (1 - x), 1e-6),
-        reason: 'move at ${ms}ms',
-      );
-      expect(
-        _scale(tester),
-        closeTo(0.98 + 0.02 * x, 1e-6),
-        reason: 'scale at ${ms}ms',
-      );
-    }
-    await tester.pumpAndSettle();
-    expect(_translate(tester), Offset.zero);
-    expect(_scale(tester), 1);
-  });
-
-  testWidgets('dismissing leaves on popover-out over 108ms, then calls back', (
-    tester,
-  ) async {
-    var dismissed = 0;
-    await tester.pumpWidget(_app(home: _static(onDismiss: () => dismissed++)));
-    await tester.pumpAndSettle();
-    await tester.tap(_close);
-    await tester.pump();
-    expect(_opacity(tester), 1);
-    await tester.pump(const Duration(milliseconds: 107));
-    expect(dismissed, 0);
-    expect(_opacity(tester), lessThan(0.1));
-    expect(_translate(tester).dy, lessThan(-3.5));
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(_opacity(tester), 0);
-    expect(_translate(tester), const Offset(0, -4));
-    expect(_scale(tester), 0.98);
-    // The exit completes on the first frame past its 108ms.
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(dismissed, 1);
-  });
-
-  for (final os in [false, true]) {
-    testWidgets('reduced motion keeps the fades and drops the moves'
-        '${os ? ' (the OS flag)' : ''}', (tester) async {
-      if (os) osRemoveAnimations(tester);
-      await tester.pumpWidget(_app(home: _static(), reduceMotion: true));
-      final first = tester.getTopLeft(_body);
-      expect(_opacity(tester), 0);
-      await tester.pump(const Duration(milliseconds: 90));
-      expect(tester.getTopLeft(_body), first);
-      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(_body), first);
-      await tester.tap(_close);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 54));
-      expect(tester.getTopLeft(_body), first);
-      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-    });
-  }
-
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
-    testWidgets('a dismiss 60ms into the entrance leaves from the pose on '
-        'screen (${platform.name})', (tester) async {
-      var dismissed = 0;
-      await tester.pumpWidget(
-        _app(
-          home: _static(onDismiss: () => dismissed++),
-          platform: platform,
-        ),
-      );
-      Map<String, double> pose() => {
-        'opacity': _opacity(tester),
-        'dy': _translate(tester).dy,
-        'scale': _scale(tester),
-      };
-      await tester.pump(const Duration(milliseconds: 60));
-      final shown = pose();
-      expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
-      await tester.tap(_close);
-      await tester.pump();
-      expectSamePose(pose(), shown, when: 'on the dismiss frame');
-      // popover-out: 4px up from the rest, at 0.98.
-      await expectPoseRun(
-        tester,
-        pose,
-        from: shown,
-        to: const {'opacity': 0, 'dy': -4, 'scale': 0.98},
-        share: exitShare,
-        phase: 'exit',
-      );
-      expect(dismissed, 0);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(_opacity(tester), 0);
-      expect(_translate(tester).dy, closeTo(-4, 1e-6));
-      expect(_scale(tester), closeTo(0.98, 1e-6));
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(dismissed, 1);
-    });
-  }
-
-  testWidgets('reduced motion turned on mid-entrance drops the move at once', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(home: _static()));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(_translate(tester).dy, lessThan(0));
-    await tester.pumpWidget(_app(home: _static(), reduceMotion: true));
-    await tester.pump();
-    expect(_translate(tester), Offset.zero);
-    expect(_scale(tester), 1);
-  });
-
-  // The stack sits above the navigator, so no route's Material encloses a
-  // shown toast; without its own, Flutter's fallback text style underlines
-  // every line in yellow, which the CI goldens' block text cannot show.
-  testWidgets('a shown toast draws its text undecorated', (tester) async {
+  testWidgets('it stays 5 s, 8 with something to press, and one that stays '
+      'until it is told to go', (tester) async {
     await tester.pumpWidget(_app());
-    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
-    await tester.pumpAndSettle();
-    for (final line in [_title, _message]) {
-      final text = tester.renderObject<RenderParagraph>(find.text(line)).text;
-      expect(
-        text.style!.decoration ?? TextDecoration.none,
-        TextDecoration.none,
-        reason: line,
-      );
+    final context = _context(tester);
+    CloudyToast.show(context, title: 'plain');
+    CloudyToast.show(context, title: 'undo', action: _does());
+    final done = CloudyToast.show(context, title: 'runs', stays: true);
+    Future<List<String>> at(int ms) async {
+      await tester.pump(Duration(milliseconds: ms));
+      await tester.pump(const Duration(milliseconds: 1));
+      // The longest way out.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      return [
+        for (final t in ['plain', 'undo', 'runs'])
+          if (find.text(t).evaluate().isNotEmpty) t,
+      ];
     }
-    await tester.pump(const Duration(seconds: 6));
+
+    await tester.pump();
+    expect(await at(4500), ['plain', 'undo', 'runs']);
+    expect(await at(200), ['undo', 'runs']);
+    expect(await at(2000), ['undo', 'runs']);
+    expect(await at(200), ['runs']);
+    expect(await at(60000), ['runs']);
+    done();
     await tester.pumpAndSettle();
+    expect(find.byType(CloudyToast), findsNothing);
+  });
+
+  testWidgets('the same words wake the toast that is there: one toast, its '
+      'time anew, every caller told once', (tester) async {
+    await tester.pumpWidget(_app());
+    final log = <String>[];
+    void show(String who) => CloudyToast.show(
+      _context(tester),
+      title: 'Could not switch',
+      action: _does(() => log.add('$who tries')),
+      onLeave: () => log.add('$who left'),
+    );
+    show('first');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 7));
+    final rest = _rect(tester, 'Could not switch');
+    show('second');
+    await tester.pump();
+    await tester.pump(_frame);
+    await tester.pump(_frame);
+    // It nods: up a little, then back into its place.
+    expect(_rect(tester, 'Could not switch').top, lessThan(rest.top));
+    await tester.pumpAndSettle();
+    expect(_rect(tester, 'Could not switch'), rest);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(log, ['second tries', 'first left', 'second left']);
+    // Gone, the same words bring a new one.
+    show('third');
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudyToast), findsOneWidget);
+  });
+
+  testWidgets('one that runs turns into its result where it stands: never two '
+      'texts at once, no letter cut, its time from then on', (tester) async {
+    await tester.pumpWidget(_app());
+    final left = <String>[];
+    VoidCallback show(String title, {bool runs = false}) => CloudyToast.show(
+      _context(tester),
+      id: 'files',
+      title: title,
+      running: runs,
+      stays: runs,
+      action: runs ? null : _does(),
+      onLeave: () => left.add(title),
+    );
+    final stop = show('Sending 3 files', runs: true);
+    // Its mark turns for good: nothing settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final foot = _rect(tester, 'Sending 3 files').bottom;
+    for (final to in [
+      '3 files sent',
+      'Two of the three files are still here',
+    ]) {
+      final from = to.startsWith('3') ? 'Sending 3 files' : '3 files sent';
+      show(to);
+      await tester.pump();
+      final place = tester.getCenter(find.text(to)).dx;
+      var width = tester.getSize(find.byType(CloudyToast)).width;
+      final widths = <double>{};
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(_frame);
+        final toast = tester.getRect(find.byType(CloudyToast));
+        expect(toast.bottom, foot);
+        expect((toast.width - width).abs(), lessThan(40), reason: 'frame $i');
+        width = toast.width;
+        widths.add(width);
+        final old = find.text(from).evaluate().isEmpty
+            ? 0.0
+            : _shows(tester, find.text(from));
+        final now = _shows(tester, find.text(to));
+        expect(old * now, 0, reason: 'frame $i: $old and $now');
+        // It comes up straight in its last place.
+        expect(tester.getCenter(find.text(to)).dx, closeTo(place, 0.01));
+        if (now > 0) {
+          final words = tester.getRect(find.text(to));
+          expect(words.left, greaterThan(toast.left), reason: 'frame $i');
+        }
+      }
+      expect(widths.length, greaterThan(8), reason: 'the width glides');
+      expect(_shows(tester, find.text(to)), 1);
+    }
+    expect(find.byType(CloudyToast), findsOneWidget);
+    // What the first call can take back is over.
+    stop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(left, isEmpty);
+    await tester.pump(const Duration(milliseconds: 6000));
+    expect(left, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pumpAndSettle();
+    expect(left, [
+      'Sending 3 files',
+      '3 files sent',
+      'Two of the three files are still here',
+    ]);
+    // Pushed off meanwhile, its result comes as a new one.
+    show('Sending 3 files', runs: true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.fling(find.byType(CloudyToast), const Offset(80, 0), 1500);
+    await tester.pump();
+    show('3 files sent');
+    await tester.pumpAndSettle();
+    expect(_toast('3 files sent'), findsOneWidget);
+  });
+
+  testWidgets('its action runs once however often it is tapped, and takes the '
+      'toast with it', (tester) async {
+    await tester.pumpWidget(_app());
+    var undone = 0;
+    void show() => CloudyToast.show(
+      _context(tester),
+      title: 'Deleted',
+      action: _does(() => undone++),
+    );
+    show();
+    await tester.pumpAndSettle();
+    final at = tester.getCenter(find.text('Undo'));
+    await tester.tapAt(at);
+    await tester.pump(_frame);
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+    expect(find.byType(CloudyToast), findsNothing);
+
+    // A screen reader's taps go past the pointer's way.
+    final semantics = tester.ensureSemantics();
+    show();
+    await tester.pumpAndSettle();
+    final undo = find.semantics.byLabel('Undo');
+    tester.semantics
+      ..tap(undo)
+      ..tap(undo);
+    await tester.pumpAndSettle();
+    expect(undone, 2);
+    semantics.dispose();
+  });
+
+  testWidgets('a finger holds it and pushes it off to either side: half way '
+      'back or let go early it stays', (tester) async {
+    _window(tester, const Size(393, 852));
+    await tester.pumpWidget(_app());
+    var left = 0;
+    void show() =>
+        CloudyToast.show(_context(tester), title: 'A', onLeave: () => left++);
+    show();
+    await tester.pumpAndSettle();
+    final rest = _rect(tester, 'A');
+    Future<TestGesture> push(double by) async {
+      final finger = await tester.startGesture(rest.center);
+      for (var i = 0; i < 5; i++) {
+        await finger.moveBy(Offset(by / 5, 0), timeStamp: _frame * (i + 1) * 4);
+        await tester.pump(_frame);
+      }
+      expect(_rect(tester, 'A').left, closeTo(rest.left + by, 0.01));
+      return finger;
+    }
+
+    Future<void> letGo(TestGesture finger, {required bool stays}) async {
+      await tester.pump(const Duration(milliseconds: 200));
+      await finger.up(timeStamp: const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyToast), stays ? findsOneWidget : findsNothing);
+      if (stays) expect(_rect(tester, 'A'), rest);
+    }
+
+    var finger = await push(60);
+    expect(_shows(tester, find.text('A')), lessThan(1));
+    // Held past its time it waits.
+    await tester.pump(const Duration(seconds: 6));
+    expect(left, 0);
+    await letGo(finger, stays: true);
+    // Far out, and on its way back as the finger lets go.
+    finger = await push(180);
+    for (var i = 0; i < 4; i++) {
+      await finger.moveBy(const Offset(-4, 0), timeStamp: _frame * (20 + i));
+      await tester.pump(_frame);
+    }
+    await finger.up(timeStamp: _frame * 24);
+    await tester.pumpAndSettle();
+    expect(_rect(tester, 'A'), rest);
+    expect(left, 0);
+    for (final side in [-1.0, 1.0]) {
+      await letGo(await push(150 * side), stays: false);
+      show();
+      await tester.pumpAndSettle();
+      // A flick is short and quick.
+      await tester.timedDrag(
+        find.text('A'),
+        Offset(30 * side, 0),
+        const Duration(milliseconds: 40),
+        frequency: 120,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyToast), findsNothing);
+      show();
+      await tester.pumpAndSettle();
+    }
+    expect(left, 4);
+  });
+
+  testWidgets('the keys: its button takes the focus, which holds its time, and '
+      'Escape sends it away', (tester) async {
+    await tester.pumpWidget(_app());
+    var undone = 0;
+    CloudyToast.show(
+      _context(tester),
+      title: 'Deleted',
+      action: _does(() => undone++),
+    );
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(find.text('Undo'))).requestFocus();
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudyToast), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudyToast), findsNothing);
+    expect(undone, 0);
+  });
+
+  testWidgets('it rises 56 out from behind the edge, its words once they are '
+      'clear of it; sent away half way it turns round where it is', (
+    tester,
+  ) async {
+    _window(tester, const Size(393, 852));
+    await tester.pumpWidget(_app());
+    final drop = CloudyToast.show(_context(tester), title: 'A');
+    await tester.pump();
+    // The middle, which the growing leaves alone: 48 high, 10 over the edge.
+    double middle() => _rect(tester, 'A').center.dy;
+    final stood = [middle()];
+    expect(stood.first, 818 + 56);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(_frame);
+      stood.add(middle());
+      final words = tester.getRect(find.text('A'));
+      if (_shows(tester, find.text('A')) > 0) {
+        expect(words.bottom, lessThan(852 + 4), reason: 'frame $i');
+      }
+    }
+    drop();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(_frame);
+      if (_toast('A').evaluate().isEmpty) break;
+      stood.add(middle());
+    }
+    expect(_toast('A'), findsNothing);
+    final top = stood.reduce((a, b) => a < b ? a : b);
+    expect(top, lessThan(818 + 30));
+    for (var i = 1; i < stood.length; i++) {
+      expect((stood[i] - stood[i - 1]).abs(), lessThan(14), reason: '$stood');
+    }
+  });
+
+  testWidgets('whatever comes and goes at once, no toast in sight lies over '
+      'another and none hops', (tester) async {
+    _window(tester, const Size(393, 852));
+    final drop = <String, VoidCallback>{};
+    late BuildContext context;
+    void show(String title) => drop[title] = CloudyToast.show(
+      context,
+      title: title,
+      message: title == 'A' ? 'Two lines\nof words' : null,
+      stays: true,
+    );
+    TestGesture? finger;
+    final cases = <String, (String, Map<int, FutureOr<void> Function()>)>{
+      'three together': (
+        '',
+        {
+          0: () => ['A', 'B', 'C'].forEach(show),
+        },
+      ),
+      'one for another': (
+        'A',
+        {
+          0: () {
+            drop['A']!();
+            show('B');
+          },
+        },
+      ),
+      'one for another that is half gone': (
+        'AB',
+        {0: () => drop['B']!(), 5: () => show('C')},
+      ),
+      'one sent away again half way': (
+        'A',
+        {0: () => show('B'), 6: () => drop['B']!()},
+      ),
+      'the oldest': ('ABC', {0: () => drop['A']!()}),
+      'the middle one, then the last': (
+        'ABC',
+        {0: () => drop['B']!(), 4: () => drop['C']!()},
+      ),
+      'a fourth': ('ABC', {0: () => show('D')}),
+      'the same words again': ('AB', {0: () => show('B')}),
+      'a finger takes the lower one': (
+        'AB',
+        {
+          0: () async =>
+              finger = await tester.startGesture(_rect(tester, 'B').center),
+          for (var i = 1; i < 9; i++)
+            i: () => finger!.moveBy(const Offset(20, 0)),
+          9: () => finger!.up(),
+        },
+      ),
+    };
+    for (final MapEntry(key: name, value: (up, steps)) in cases.entries) {
+      await tester.pumpWidget(_app());
+      context = _context(tester);
+      up.split('').forEach(show);
+      await tester.pumpAndSettle();
+      final last = <String, double>{};
+      for (var i = 0; i < 50; i++) {
+        await steps[i]?.call();
+        await tester.pump(_frame);
+        _stands(tester, last, '$name, frame $i');
+      }
+      await tester.pumpAndSettle();
+      _stands(tester, last, '$name, at the end');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets(
+    'three show at a time, and no more than leave a third of the page '
+    'free: the oldest goes, every one tells',
+    (tester) async {
+      _window(tester, const Size(393, 852));
+      await tester.pumpWidget(_app());
+      final left = <String>[];
+      void show(String t, {String? message}) => CloudyToast.show(
+        _context(tester),
+        title: t,
+        message: message,
+        onLeave: () => left.add(t),
+      );
+      List<String> up() => [
+        for (final t in [
+          'A',
+          'B',
+          'C',
+          'D',
+          'N0',
+          'N1',
+          'N2',
+          'N3',
+          'N4',
+          'N5',
+        ])
+          if (_toast(t).evaluate().isNotEmpty) t,
+      ];
+      ['A', 'B', 'C', 'D'].forEach(show);
+      await tester.pumpAndSettle();
+      expect(up(), ['B', 'C', 'D']);
+      for (var i = 0; i < 6; i++) {
+        show('N$i');
+      }
+      await tester.pumpAndSettle();
+      expect(up(), ['N3', 'N4', 'N5']);
+      expect(left.toSet(), {'A', 'B', 'C', 'D', 'N0', 'N1', 'N2'});
+      expect(left, hasLength(7));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(scale: 2));
+      show('A', message: 'one two three four five six seven eight ' * 3);
+      show('B', message: 'one two three four five six seven eight ' * 3);
+      show('C', message: 'one two three four five six seven eight ' * 3);
+      await tester.pumpAndSettle();
+      expect(up(), ['B', 'C']);
+    },
+  );
+
+  testWidgets('under reduced motion a toast stands in its place and only '
+      'fades', (tester) async {
+    _window(tester, const Size(393, 852));
+    await tester.pumpWidget(_app(reduceMotion: true));
+    final context = _context(tester);
+    CloudyToast.show(context, title: 'A');
+    await tester.pumpAndSettle();
+    final drop = CloudyToast.show(context, title: 'B');
+    await tester.pump();
+    final a = _rect(tester, 'A');
+    final b = _rect(tester, 'B');
+    expect(b.bottom, 842);
+    expect(a.bottom, b.top - 8);
+    final shown = <double>[];
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(_frame);
+      expect((_rect(tester, 'A'), _rect(tester, 'B')), (a, b));
+      shown.add(_shows(tester, find.text('B')));
+      if (i == 6) drop();
+    }
+    expect(shown.toSet().length, greaterThan(6), reason: 'it fades: $shown');
+    await tester.pumpAndSettle();
+    expect(_rect(tester, 'A').bottom, 842);
+  });
+
+  testWidgets('a toast over a foreign dialog takes its own taps, and leaves '
+      'the page every other', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      _app(
+        home: GestureDetector(
+          key: _page,
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps++,
+        ),
+      ),
+    );
+    final context = _context(tester);
+    var undone = 0;
+    CloudyToast.show(context, title: 'A');
+    CloudyToast.show(context, title: 'B', action: _does(() => undone++));
+    await tester.pumpAndSettle();
+    final b = _rect(tester, 'B');
+    // Between two toasts, and beside one.
+    await tester.tapAt(Offset(400, b.top - 4));
+    await tester.tapAt(Offset(b.left - 10, b.center.dy));
+    expect(taps, 2);
+    showDialog<void>(
+      context: context,
+      builder: (_) => const Dialog(child: SizedBox(height: 100)),
+    ).ignore();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(undone, 1);
+    expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('no undecorated text over the navigator', (tester) async {
+    await tester.pumpWidget(_app());
+    CloudyToast.show(
+      _context(tester),
+      title: 'Saved',
+      message: 'To disk',
+      action: _does(),
+    );
+    await tester.pumpAndSettle();
+    for (final text in ['Saved', 'To disk', 'Undo']) {
+      final style = tester
+          .renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style!;
+      expect(style.decoration, isNot(TextDecoration.underline));
+    }
   });
 
   testWidgets('show without a stack throws, naming the builder line', (
@@ -483,268 +649,81 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(stack: false));
     expect(
-      () => CloudyToast.show(
-        _pageContext(tester),
-        title: _title,
-        message: _message,
-      ),
+      () => CloudyToast.show(_context(tester), title: 'Saved'),
       throwsA(
         isA<FlutterError>().having(
-          (e) => e.message,
+          (e) => e.toString(),
           'message',
-          allOf(
-            contains('CloudyToastStack'),
-            contains(
-              'MaterialApp(builder: (context, child) => '
-              'CloudyToastStack(child: child!))',
-            ),
-          ),
+          contains('CloudyToastStack(child: child!)'),
         ),
       ),
     );
   });
 
-  // Under 600px wide (Material's compact window class) the toast spans the
-  // safe area less 24px on each side; from 600px wide it is 340px, centred in
-  // the safe area. 24px up from the safe area's bottom plus the keyboard
-  // either way.
-  Future<Rect> showAt(
-    WidgetTester tester,
-    Size window, {
-    EdgeInsets padding = EdgeInsets.zero,
-    EdgeInsets insets = EdgeInsets.zero,
-  }) async {
-    // A fresh stack per call, so a loop never reads an earlier toast.
-    await tester.pumpWidget(const SizedBox());
-    tester.view.physicalSize = window;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(padding: padding, insets: insets));
-    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
-    await tester.pumpAndSettle();
-    return tester.getRect(_body);
-  }
-
-  testWidgets('from 600px wide the stack centres a 340px toast, 24px up', (
-    tester,
-  ) async {
-    final body = await showAt(tester, const Size(800, 600));
-    expect(body.width, 340);
-    expect(body.left, 230);
-    expect(body.bottom, 576);
-  });
-
-  testWidgets('at exactly 600px wide the toast is 340px and centred', (
-    tester,
-  ) async {
-    final body = await showAt(tester, const Size(600, 800));
-    expect(body.width, 340);
-    expect(body.left, 130);
-  });
-
-  testWidgets('under 600px wide the toast keeps 24px on each side', (
-    tester,
-  ) async {
-    // A 412px phone, a 360px one, and the last
-    // width before the breakpoint.
-    for (final width in [412.0, 360.0, 599.0]) {
-      final body = await showAt(tester, Size(width, 800));
-      expect(body.left, 24, reason: 'left at $width');
-      expect(body.right, width - 24, reason: 'right at $width');
-      expect(body.bottom, 800 - 24, reason: 'bottom at $width');
-    }
-  });
-
-  testWidgets('a phone keeps 24px inside each side of the safe area', (
-    tester,
-  ) async {
-    final body = await showAt(
-      tester,
-      const Size(412, 900),
-      padding: const EdgeInsets.only(left: 30, right: 10, bottom: 34),
-      insets: const EdgeInsets.only(bottom: 300),
-    );
-    expect(body.left, 30 + 24);
-    expect(body.right, 412 - 10 - 24);
-    expect(body.bottom, 900 - 300 - 34 - 24);
-  });
-
-  testWidgets('the window width picks the layout, never the safe area width', (
-    tester,
-  ) async {
-    // A 620 window whose safe area is 560 wide keeps the wide layout.
-    final body = await showAt(
-      tester,
-      const Size(620, 800),
-      padding: const EdgeInsets.symmetric(horizontal: 30),
-    );
-    expect(body.width, 340);
-    expect(body.center.dx, 310);
-  });
-
-  testWidgets('a wide window centres the toast in the safe area', (
-    tester,
-  ) async {
-    final body = await showAt(
-      tester,
-      const Size(800, 600),
-      padding: const EdgeInsets.only(left: 40, right: 10, bottom: 34),
-      insets: const EdgeInsets.only(bottom: 300),
-    );
-    expect(body.width, 340);
-    // The safe area runs 40..790, so its centre is 415.
-    expect(body.center.dx, 415);
-    expect(body.bottom, 600 - 300 - 34 - 24);
-  });
-
-  testWidgets('a newer toast lands under the older one, 8px apart', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    final context = _pageContext(tester);
-    CloudyToast.show(context, title: 'first', message: _message);
-    await tester.pump(const Duration(milliseconds: 500));
-    CloudyToast.show(
-      context,
-      title: 'second',
-      message: _message,
-      variant: CloudyToastVariant.danger,
-    );
-    await tester.pumpAndSettle();
-    final bodies = _body.evaluate().toList();
-    expect(bodies, hasLength(2));
-    final first = tester.getRect(
-      find.ancestor(of: find.text('first'), matching: _body),
-    );
-    final second = tester.getRect(
-      find.ancestor(of: find.text('second'), matching: _body),
-    );
-    expect(second.bottom, 600 - 24);
-    expect(second.top - first.bottom, 8);
-  });
-
-  testWidgets('each toast leaves after 5000ms, the node after its exit', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    CloudyToast.show(_pageContext(tester), title: _title, message: _message);
-    await tester.pump();
-    // An exit starts its clock on the first frame after its timer, so frame
-    // through the last stretch: any earlier timer has a frame to show in.
-    await tester.pump(const Duration(milliseconds: 4900));
-    for (var t = 4900; t < 4999; t += 11) {
-      await tester.pump(const Duration(milliseconds: 11));
-    }
-    expect(_opacity(tester), 1);
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump(const Duration(milliseconds: 54));
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
-    await tester.pump(const Duration(milliseconds: 54));
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
-    expect(_body, findsNothing);
-  });
-
-  testWidgets('the returned callback dismisses early; the close does too', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    final context = _pageContext(tester);
-    final dismiss = CloudyToast.show(context, title: _title, message: _message);
-    await tester.pumpAndSettle();
-    dismiss();
-    await tester.pump();
-    await tester.pump(CloudyMotion.outNear);
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
-    expect(_body, findsNothing);
-    // A second call is a no-op.
-    dismiss();
-    await tester.pump();
-    CloudyToast.show(context, title: _title, message: _message);
-    await tester.pumpAndSettle();
-    await tester.tap(_close);
-    await tester.pump();
-    await tester.pump(CloudyMotion.outNear);
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
-    expect(_body, findsNothing);
-  });
-
-  testWidgets('a dismiss before the stack builds leaves no toast behind', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    final context = _pageContext(tester);
-    // `CloudyToast.show(...)()`: the toast's state does not exist yet when
-    // the early dismiss runs, so the dismissal has to outlive the call.
-    CloudyToast.show(context, title: _title, message: _message)();
-    await tester.pump();
-    await tester.pump(CloudyMotion.outNear);
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
-    expect(_body, findsNothing);
-    // Nothing is left to leave later either: past the 5000ms life, the stack
-    // stays empty.
-    await tester.pump(const Duration(milliseconds: 5000));
-    await tester.pump();
-    expect(_body, findsNothing);
-    // The stack still shows and retires the next toast.
-    CloudyToast.show(context, title: _title, message: _message);
-    await tester.pumpAndSettle();
-    expect(_body, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 5000));
-    await tester.pumpAndSettle();
-    expect(_body, findsNothing);
-  });
-
-  testWidgets('the stack sits over a dialog, and lets the page take taps', (
-    tester,
-  ) async {
-    var pageTaps = 0;
-    await tester.pumpWidget(
-      _app(
-        home: GestureDetector(
-          key: const ValueKey('page'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => pageTaps++,
-          child: const SizedBox.expand(),
-        ),
-      ),
-    );
-    final context = _pageContext(tester);
-    // A tap where no toast is still reaches the page.
-    await tester.tapAt(const Offset(700, 560));
-    expect(pageTaps, 1);
-    showDialog<void>(
-      context: context,
-      builder: (_) => const Dialog(child: SizedBox(height: 100)),
-    );
-    await tester.pumpAndSettle();
-    CloudyToast.show(context, title: _title, message: _message);
-    await tester.pumpAndSettle();
-    // The close answers over the dialog's barrier.
-    await tester.tap(_close);
-    await tester.pump();
-    await tester.pump(CloudyMotion.outNear);
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
-    expect(_body, findsNothing);
-    expect(find.byType(Dialog), findsOneWidget);
-  });
-
-  testWidgets('a toast is a status over a live region', (tester) async {
-    // ui.js `showToast` sets `role="status"` on every toast. The framework
-    // forbids a role and a live region on one node, so the role node wraps
-    // the live one, the callout's construction.
+  testWidgets('a reader hears one status, its button by its name, and can send '
+      'it away; what it turns into is heard too', (tester) async {
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(home: _static()));
-    await tester.pumpAndSettle();
-    final live = tester.getSemantics(_body);
-    expect(live.flagsCollection.isLiveRegion, isTrue);
-    expect(live.label, '$_title\n$_message');
-    expect(live.parent!.getSemanticsData().role, SemanticsRole.status);
-    expect(find.bySemanticsLabel('Dismiss'), findsOneWidget);
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(platform: platform));
+      void show(String title) => CloudyToast.show(
+        _context(tester),
+        id: 'one',
+        title: title,
+        message: 'One session',
+        dismissLabel: 'Take it away',
+        action: _does(),
+      );
+      show('Deleting');
+      await tester.pumpAndSettle();
+      final body = find.byKey(const ValueKey('cloudyToastBody'));
+      final live = tester.getSemantics(body);
+      expect(live.flagsCollection.isLiveRegion, isTrue);
+      expect(live.label, 'Deleting\nOne session');
+      show('Deleted');
+      await tester.pump();
+      await tester.pump(_frame);
+      expect(tester.getSemantics(body).label, 'Deleted\nOne session');
+      await tester.pumpAndSettle();
+      final status = live.parent!.getSemanticsData();
+      expect(status.role, SemanticsRole.status);
+      expect(find.semantics.byLabel('Undo'), findsOne);
+      // Android has a name of its own for it.
+      expect(status.customSemanticsActionIds ?? [], [
+        if (platform == TargetPlatform.iOS)
+          CustomSemanticsAction.getIdentifier(
+            const CustomSemanticsAction(label: 'Take it away'),
+          ),
+      ]);
+      tester.semantics.performAction(
+        find.semantics.byAction(SemanticsAction.dismiss),
+        SemanticsAction.dismiss,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudyToast), findsNothing);
+    }
     handle.dispose();
+  });
+
+  test('its words clear 4.5:1 on every ground and its sign 3:1, and the ground '
+      'can be told from a row of its own tone', () {
+    for (final p in [cloudyMocha, cloudyLatte]) {
+      for (final variant in CloudyToastVariant.values) {
+        final tone = cloudyToastTone(p, variant);
+        final row = switch (variant) {
+          CloudyToastVariant.info => p.surface1,
+          CloudyToastVariant.success => p.successQuiet,
+          CloudyToastVariant.warning => p.warningQuiet,
+          CloudyToastVariant.danger => p.dangerQuiet,
+        };
+        expect(contrastRatio(p.text, tone.ground), greaterThan(4.5));
+        expect(contrastRatio(p.text2, tone.ground), greaterThan(4.5));
+        expect(contrastRatio(p.text, tone.button), greaterThan(4.5));
+        expect(contrastRatio(p.text, tone.up), greaterThan(4.5));
+        expect(contrastRatio(tone.sign, tone.ground), greaterThan(3));
+        expect(contrastRatio(tone.ground, row), greaterThan(1.1));
+        expect(contrastRatio(tone.ground, p.bg), greaterThan(1.1));
+      }
+    }
   });
 }

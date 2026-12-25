@@ -86,54 +86,31 @@ void main() {
     expect(tester.getRect(_body), const Rect.fromLTWH(0, 0, 390, 844));
   });
 
-  testWidgets('a top bar at 768px: padding top 47 + 52, the body full screen', (
+  testWidgets('a top bar: padding top 47 + 52, the body full screen', (
     tester,
   ) async {
-    sizeWindow(tester, width: 768);
+    sizeWindow(tester);
     final probe = BodyProbe();
     await tester.pumpWidget(
       barApp(CloudyScaffold(topBar: fullTopBar(), body: probeBody(probe))),
     );
     expect(probe.data!.padding, const EdgeInsets.only(top: 99, bottom: 34));
     expect(probe.data!.viewPadding, const EdgeInsets.only(top: 47, bottom: 34));
-    expect(tester.getRect(_body), const Rect.fromLTWH(0, 0, 768, 844));
+    expect(tester.getRect(_body), const Rect.fromLTWH(0, 0, 390, 844));
     expect(
       tester.getRect(find.byType(CloudyTopBar)),
-      const Rect.fromLTWH(0, 0, 768, 99),
+      const Rect.fromLTWH(0, 0, 390, 99),
     );
   });
 
-  testWidgets('a top bar at 769px: padding top 47 + 56', (tester) async {
-    sizeWindow(tester, width: 769);
-    final probe = BodyProbe();
-    await tester.pumpWidget(
-      barApp(CloudyScaffold(topBar: fullTopBar(), body: probeBody(probe))),
-    );
-    expect(probe.data!.padding, const EdgeInsets.only(top: 103, bottom: 34));
-    expect(probe.data!.viewPadding, const EdgeInsets.only(top: 47, bottom: 34));
-    expect(tester.getRect(_body), const Rect.fromLTWH(0, 0, 769, 844));
-    expect(
-      tester.getRect(find.byType(CloudyTopBar)),
-      const Rect.fromLTWH(0, 0, 769, 103),
-    );
-  });
-
-  testWidgets('no OS inset: the bar alone, 52 and 56', (tester) async {
-    sizeWindow(tester, width: 768, top: 0, bottom: 0);
+  testWidgets('no OS inset: the bar alone, 52', (tester) async {
+    sizeWindow(tester, top: 0, bottom: 0);
     final probe = BodyProbe();
     await tester.pumpWidget(
       barApp(CloudyScaffold(topBar: fullTopBar(), body: probeBody(probe))),
     );
     expect(probe.data!.padding, const EdgeInsets.only(top: 52));
     expect(tester.getSize(find.byType(CloudyTopBar)).height, 52);
-    sizeWindow(tester, width: 769, top: 0, bottom: 0);
-    await tester.pumpWidget(
-      barApp(CloudyScaffold(topBar: fullTopBar(), body: probeBody(probe))),
-    );
-    // The bar's height runs to its new base on the fold steps' clock.
-    await tester.pumpAndSettle();
-    expect(probe.data!.padding, const EdgeInsets.only(top: 56));
-    expect(tester.getSize(find.byType(CloudyTopBar)).height, 56);
   });
 
   testWidgets('the floating action button rides 16px above the tab bar', (
@@ -158,9 +135,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     final fab = tester.getRect(find.byKey(const ValueKey('fab')));
-    // The capsule's top: 844 - 34 inset - 8 gap - 56.4 capsule = 745.6; the
-    // FAB keeps Material's 16px margin above it, 16px in from the edge.
-    expect(fab.bottom, closeTo(745.6 - 16, 1e-9));
+    // The bar's top: 844 - 34 inset - 8 gap - 52 = 750; the FAB keeps
+    // Material's 16px margin above it, 16px in from the edge.
+    expect(fab.bottom, 750 - 16);
     expect(fab.right, 390 - 16);
   });
 
@@ -173,6 +150,7 @@ void main() {
       () => cloudyBarGlyphs([
         CloudyIcons.search,
         CloudyIcons.bell,
+        CloudyIcons.chevronLeft,
         ...tabItems.map((item) => item.icon),
       ]),
     );
@@ -224,7 +202,7 @@ void main() {
         ),
       ),
     );
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    final scaffold = tester.widget<Scaffold>(find.bySubtype<Scaffold>());
     expect(scaffold.appBar, isNull);
     expect(scaffold.bottomNavigationBar, isNull);
     expect(scaffold.backgroundColor, const Color(0xFF123456));
@@ -233,21 +211,17 @@ void main() {
       const ValueKey('fab'),
     );
     expect((scaffold.bottomSheet! as SizedBox).key, const ValueKey('sheet'));
-    // Each drawer reaches Material inside the scaffold's own watch, which
-    // Material mounts with the app's drawer on each open.
-    expect(scaffold.drawer, isNotNull);
     expect(find.byKey(const ValueKey('drawer')), findsNothing);
-    tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
+    tester.state<ScaffoldState>(find.bySubtype<Scaffold>()).openDrawer();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('drawer')), findsOneWidget);
-    tester.state<ScaffoldState>(find.byType(Scaffold)).closeDrawer();
+    tester.state<ScaffoldState>(find.bySubtype<Scaffold>()).closeDrawer();
     await tester.pumpAndSettle();
-    expect(scaffold.endDrawer, isNotNull);
     expect(find.byKey(const ValueKey('endDrawer')), findsNothing);
-    tester.state<ScaffoldState>(find.byType(Scaffold)).openEndDrawer();
+    tester.state<ScaffoldState>(find.bySubtype<Scaffold>()).openEndDrawer();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('endDrawer')), findsOneWidget);
-    tester.state<ScaffoldState>(find.byType(Scaffold)).closeEndDrawer();
+    tester.state<ScaffoldState>(find.bySubtype<Scaffold>()).closeEndDrawer();
     await tester.pumpAndSettle();
     // A tap on the bar lands on the bar, never on the body under it.
     final bar = tester.getRect(find.byType(CloudyTopBar));

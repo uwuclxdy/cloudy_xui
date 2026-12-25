@@ -161,7 +161,7 @@ class FoundationsPage extends StatelessWidget {
         ),
         GallerySection(
           title: 'Icons',
-          lede: '${CloudyIcons.values.length} glyphs, drawn from the web set.',
+          lede: '${CloudyIcons.values.length} glyphs.',
           children: [
             Wrap(
               spacing: CloudySpace.s2,

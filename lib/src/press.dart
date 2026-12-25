@@ -98,8 +98,9 @@ class CloudyPress extends StatefulWidget {
   /// The focus node this press container wires keyboard activation onto.
   final FocusNode focusNode;
 
-  /// The label the semantics node announces.
-  final String semanticLabel;
+  /// The label the semantics node announces; null lets what the control holds
+  /// speak for itself, a live region or a control in it on a node of its own.
+  final String? semanticLabel;
 
   /// The value the semantics node announces after its label (a select's
   /// picked option); null announces none.
@@ -257,6 +258,7 @@ class _CloudyPressState extends State<CloudyPress> {
   Offset? _downPosition;
 
   void _onPointerDown(PointerDownEvent event) {
+    if (event.pointer == cloudyTakenPointer) return;
     _downPosition = event.position;
     _setPressed(true);
   }
@@ -345,12 +347,15 @@ class _CloudyPressState extends State<CloudyPress> {
           // the tap-target guideline only measures nodes that expose one.
           onTap: _enabled ? () => widget.onPressed?.call() : null,
           child: ExcludeSemantics(
+            excluding: widget.semanticLabel != null,
             child: MouseRegion(
               cursor: _pointerLive ? widget.cursor : MouseCursor.defer,
               onEnter: _pointerLive ? (_) => _setHovered(true) : null,
               onExit: _pointerLive ? (_) => _setHovered(false) : null,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                // The node above carries the tap.
+                excludeFromSemantics: true,
                 onTap: _enabled ? () => widget.onPressed?.call() : null,
                 child: Listener(
                   // Opaque like the tap above it: a press landing on an
@@ -399,6 +404,11 @@ class _CloudyPressState extends State<CloudyPress> {
   }
 }
 
+/// The finger whose tap something that lies over the page has taken, a page
+/// closing into its row. What lies under it can be scrolled by that finger and
+/// shows no press. Internal: the openings set it.
+int? cloudyTakenPointer;
+
 /// Keeps a disabled [CloudyPress] under it a keyboard stop, the web's
 /// `aria-disabled` control: it takes and holds focus and shows its ring, and
 /// refuses Enter and Space with no callback. A `disabled` control on the web
@@ -439,8 +449,8 @@ enum CloudyKeyVerdict {
   /// focus (the control leaves the tree, opens an alert) leaks none of its
   /// repeats to the app. A null [onFire] fires nothing and still keeps the
   /// event: a focused busy or disabled control's refusal. A handler that
-  /// acts on a key of its own outside [cloudyActivationKey] (the palette's
-  /// Enter, a select opening on ArrowDown) holds it the same way, through
+  /// acts on a key of its own outside [cloudyActivationKey] (a select opening
+  /// on ArrowDown) holds it the same way, through
   /// `CloudyKeyVerdict.fire.apply` on the keydown.
   ///
   /// The hold stops the focus tree: every [Shortcuts], [Actions] and
@@ -535,36 +545,36 @@ KeyEventResult _onHeldKey(KeyEvent event) {
   return KeyEventResult.ignored;
 }
 
-/// The focus ring every focusable control shares: a 2px [accent] outline at
-/// an [offset] of 3px over a 1px [keyline] (the web's `:focus-visible`, whose
-/// `box-shadow: 0 0 0 1px var(--bg)` keeps the ring readable on an accent
-/// fill). Like the web's `outline` it takes no layout: it paints outside
-/// [child]'s box, so an ancestor that clips (the web's `overflow: hidden`)
-/// clips it too. The keyline is a ring just outside the box, never a
-/// `BoxShadow` on it: a Flutter shadow fills the whole spread rect under the
-/// box, so a clear or translucent box would show bg through itself, where the
-/// web's box-shadow paints only outside the border box.
+/// The focus ring every focusable control shares: a 2px outline in [color], the
+/// palette's `focusRing`, at an [offset] of 3px over a 1px [keyline] (the web's
+/// `:focus-visible`, whose `box-shadow: 0 0 0 1px var(--bg)` keeps the ring
+/// readable on an accent fill). Like the web's `outline` it takes no layout: it
+/// paints outside [child]'s box, so an ancestor that clips (the web's
+/// `overflow: hidden`) clips it too. The keyline is a ring just outside the
+/// box, never a `BoxShadow` on it: a Flutter shadow fills the whole spread rect
+/// under the box, so a clear or translucent box would show bg through itself,
+/// where the web's box-shadow paints only outside the border box.
 ///
 /// The ring's corners follow the box's [radius] as the web's outline does:
 /// each of its edges rounds at the radius plus that edge's distance from the
 /// box (the inner edge at r + 3, the outer at r + 5 at the 3px offset), and a
 /// square box keeps square corners. A box whose corners differ passes them
-/// as [corners], which then stand in for [radius] corner by corner. The
-/// slider passes the web's 4px [offset].
+/// as [corners], which then stand in for [radius] corner by corner. The slider
+/// draws the same ring round its knob itself.
 /// An [offset] of -2 lays the ring inside the box, painted over its own fill:
 /// the web's inset ring for a row whose outside belongs to its neighbours
 /// (the disclosure summary, a menu row), and such a row keeps no keyline.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
-  required Color accent,
+  required Color color,
   required double radius,
   BorderRadius? corners,
   double offset = 3,
   Color? keyline,
 }) {
   final painter = _FocusRingPainter(
-    color: focused ? accent : null,
+    color: focused ? color : null,
     corners: corners ?? BorderRadius.circular(radius),
     offset: offset,
     keyline: focused ? keyline : null,

@@ -1,91 +1,52 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyLabel: the eyebrow `.label` (tokens.css "---- Utilities ----"), the
-// tracked caps that are the system's signature: 11px weight 500 at the one
-// tracking value, uppercased by the widget as the web's `text-transform` does.
-// The caps have three places only: section eyebrows, table headers and
-// navigation-list group labels.
+// CloudyLabel: the small heading over a group.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/widgets.dart';
 
-/// Which colour the eyebrow takes. The web colours `.label` by where it sits.
+/// How far the label steps back.
 enum CloudyLabelTone {
-  /// `.label`: text-3, the bare treatment (a palette or shortcut group head).
+  /// Over a group of rows.
   standard,
 
-  /// `.section-head > .label`, `.hero-copy > .label`: text-4, the eyebrow over
-  /// a section or a hero. Never the accent: an accent eyebrow down a page
-  /// turns the signature into wallpaper.
+  /// Quieter: over a heading or a section that speaks for itself.
   eyebrow,
 }
 
-/// One widget for the eyebrow label. Write [text] as authored; the widget
-/// uppercases it and a screen reader still hears the authored string.
+/// The small heading over a group, in [CloudyType.group], as it is written.
 ///
 /// ```dart
-/// CloudyLabel('Components', tone: CloudyLabelTone.eyebrow)
+/// CloudyLabel('Notifications')
 /// ```
 class CloudyLabel extends StatelessWidget {
   /// Constructs a [CloudyLabel].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyLabel(
     this.text, {
     super.key,
     this.tone = CloudyLabelTone.standard,
   });
 
-  /// The label as authored; painted uppercase.
+  /// The label, sentence case.
   final String text;
 
-  /// Which colour the label takes.
+  /// How far it steps back.
   final CloudyLabelTone tone;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    return CloudyCaps(
-      text,
-      color: switch (tone) {
-        CloudyLabelTone.standard => p.text3,
-        CloudyLabelTone.eyebrow => p.text4,
-      },
-    );
-  }
-}
-
-/// The caps costume every tracked label paints with. Internal: the package
-/// exports [CloudyLabel]; the annotation reuses this for its accent-2 label.
-class CloudyCaps extends StatelessWidget {
-  /// Constructs the caps text in [color]. [nowrap] keeps it on one line.
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudyCaps(
-    this.text, {
-    required this.color,
-    super.key,
-    this.nowrap = false,
-  });
-
-  /// The text as authored.
-  final String text;
-
-  /// The ink colour.
-  final Color color;
-
-  /// The web's `white-space: nowrap`.
-  final bool nowrap;
-
-  @override
-  Widget build(BuildContext context) {
     return Text(
-      text.toUpperCase(),
-      semanticsLabel: text,
-      maxLines: nowrap ? 1 : null,
-      softWrap: !nowrap,
-      style: CloudyType.scaled(
-        CloudyType.label.copyWith(color: color),
-        MediaQuery.textScalerOf(context),
+      text,
+      style: CloudyType.group.copyWith(
+        color: switch (tone) {
+          CloudyLabelTone.standard => p.text3,
+          CloudyLabelTone.eyebrow => p.text4,
+        },
       ),
     );
   }

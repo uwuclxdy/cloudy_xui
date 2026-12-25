@@ -90,8 +90,8 @@ void main() {
       ..physicalSize = const Size(874, 402);
     await tester.pumpWidget(
       _app(
-        CloudySettingsCard(
-          rows: [
+        CloudyBlock(
+          children: [
             CloudySettingRow(
               label: 'Environment',
               control: CloudySelect<_Env>(

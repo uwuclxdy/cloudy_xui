@@ -1,12 +1,10 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyButton's long label: one line ending in `…` inside whatever room the
-// button is given, at every size and variant, the button staying on the
-// control ladder (coarse 36, fine 30 / 36 / 44) and a screen reader hearing
-// the whole label. The phone case: `Switch to <a 20-char name>` beside
-// `Save` on a 320 dp screen at text scale 2.0, where coarse draws 36 and the
-// large size grows to its line.
+// CloudyButton's long label: a second line, then `…`, inside whatever room the
+// button is given, at every size and variant, the button as high as its lines
+// and a screen reader hearing the whole label. The phone case: `Switch to <a
+// 20-char name>` beside `Save` on a 320 dp screen at text scale 2.0.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart' show CloudyPress;
 import 'package:flutter/rendering.dart';
@@ -88,59 +86,50 @@ double _oneLine(RenderParagraph paragraph) {
   return height;
 }
 
-/// Expects [key]'s label drawn on one line ending in `…`, inside its box.
-void _expectCut(WidgetTester tester, String key) {
+/// Expects [key]'s label drawn on two lines, inside its box, the second one
+/// ending in `…` where [cut].
+void _expectTwoLines(WidgetTester tester, String key, {bool cut = false}) {
   final paragraph = _paragraph(tester, key);
-  expect(paragraph.maxLines, 1);
   expect(paragraph.overflow, TextOverflow.ellipsis);
-  expect(paragraph.didExceedMaxLines, isTrue, reason: '$key is cut');
-  // A fine small button's 28px content box is under one 2.0x line (28.8):
-  // the line keeps the control's height rather than growing it.
-  expect(paragraph.size.height, lessThanOrEqualTo(_oneLine(paragraph)));
+  expect(paragraph.didExceedMaxLines, cut, reason: '$key is cut');
+  expect(
+    paragraph.size.height,
+    moreOrLessEquals(2 * _oneLine(paragraph), epsilon: 2),
+  );
   final label = paragraph.localToGlobal(Offset.zero) & paragraph.size;
   final body = _body(tester, key);
   expect(label.left, greaterThanOrEqualTo(body.left));
   expect(label.right, lessThanOrEqualTo(body.right));
 }
 
-// At the tests' 2.0x a phone draws every size 36 but the large one, whose
-// 16px label at 1.2 lays out a 38 line (38.4, whole in the test font) inside
-// its 1px edges.
-double _ladder(TargetPlatform platform, CloudyButtonSize size) =>
-    platform == TargetPlatform.android || platform == TargetPlatform.iOS
-    ? (size == CloudyButtonSize.lg ? 40 : 36)
-    : switch (size) {
-        CloudyButtonSize.sm => 30,
-        CloudyButtonSize.md => 36,
-        CloudyButtonSize.lg => 44,
-      };
+// At the tests' 2.0x: an 18px line for a small button and a 20px one for the
+// others, twice as high, and the space above and below them.
+double _high(CloudyButtonSize size, int lines) => switch (size) {
+  CloudyButtonSize.sm => 36 * lines + 14,
+  CloudyButtonSize.md => 40 * lines + 16,
+  CloudyButtonSize.lg => 40 * lines + 20,
+};
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
     testWidgets(
-      '320 dp at 2.0x, ${platform.name}: the switch label ends in … beside '
-      'Save, no overflow, both on the ladder',
+      '320 dp at 2.0x, ${platform.name}: the switch label takes a second line '
+      'beside Save, no overflow, both as high as their lines',
       (tester) async {
         _window(tester, 320);
         await tester.pumpWidget(_app(_row(), platform: platform));
         expect(tester.takeException(), isNull);
-        _expectCut(tester, 'long');
+        _expectTwoLines(tester, 'long');
         expect(_paragraph(tester, 'save').didExceedMaxLines, isFalse);
-        expect(
-          _body(tester, 'long').height,
-          _ladder(platform, CloudyButtonSize.sm),
-        );
-        expect(
-          _body(tester, 'save').height,
-          _ladder(platform, CloudyButtonSize.md),
-        );
+        expect(_body(tester, 'long').height, _high(CloudyButtonSize.sm, 2));
+        expect(_body(tester, 'save').height, _high(CloudyButtonSize.md, 1));
         expect(_body(tester, 'save').right, lessThanOrEqualTo(320));
       },
     );
   }
 
   testWidgets('the account card: a switch button in a 320 dp column at 2.0x '
-      'ends in … with no overflow', (tester) async {
+      'says its whole label with no overflow', (tester) async {
     _window(tester, 320);
     await tester.pumpWidget(
       _app(
@@ -161,12 +150,12 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    _expectCut(tester, 'long');
-    expect(_body(tester, 'long').width, 320);
+    _expectTwoLines(tester, 'long');
+    expect(_body(tester, 'long').width, lessThanOrEqualTo(320));
   });
 
   testWidgets('every size and variant, with and without a glyph, busy or '
-      'not, coarse and fine: one line ending in …, on the ladder', (
+      'not, coarse and fine: two lines ending in …, as high as they are', (
     tester,
   ) async {
     _window(tester, 200);
@@ -203,10 +192,10 @@ void main() {
                   '${platform.name} ${size.name} ${variant.name} '
                   'icon: ${icon != null} loading: $loading';
               expect(tester.takeException(), isNull, reason: shape);
-              _expectCut(tester, 'long');
+              _expectTwoLines(tester, 'long', cut: true);
               expect(
                 _body(tester, 'long').height,
-                _ladder(platform, size),
+                _high(size, 2),
                 reason: shape,
               );
             }
@@ -220,7 +209,7 @@ void main() {
     _window(tester, 320);
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_app(_row()));
-    _expectCut(tester, 'long');
+    _expectTwoLines(tester, 'long');
     final node = tester.getSemantics(
       find.descendant(
         of: find.byKey(const ValueKey('long')),
@@ -247,7 +236,27 @@ void main() {
     );
   });
 
-  testWidgets("an app's text defaults never reach the label's one line", (
+  testWidgets('a label that two lines can hold loses no letter', (
+    tester,
+  ) async {
+    for (final width in [140.0, 130.0, 120.0]) {
+      _window(tester, width);
+      await tester.pumpWidget(
+        _app(
+          scale: 1,
+          CloudyButton(
+            key: const ValueKey('long'),
+            label: 'Allow for this project',
+            onPressed: () {},
+          ),
+        ),
+      );
+      _expectTwoLines(tester, 'long');
+      expect(_body(tester, 'long').height, 56, reason: '$width');
+    }
+  });
+
+  testWidgets("an app's text defaults never reach the label's two lines", (
     tester,
   ) async {
     _window(tester, 320);
@@ -262,23 +271,19 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    _expectCut(tester, 'long');
+    _expectTwoLines(tester, 'long');
   });
 
-  for (final (script, label, natural) in const [
-    ('CJK', '切り替え先: 東京本社の開発用アカウント', TextDirection.ltr),
-    ('Hangul', '전환: 서울 본사 개발용 계정으로 바꾸기', TextDirection.ltr),
-    ('Arabic', 'التبديل إلى حساب التطوير الرئيسي', TextDirection.rtl),
-    (
-      'emoji',
-      'Switch to 👩‍👩‍👧‍👦🚀 team 🇯🇵 night shift',
-      TextDirection.ltr,
-    ),
+  for (final (script, label) in const [
+    ('CJK', '切り替え先: 東京本社の開発用アカウント'),
+    ('Hangul', '전환: 서울 본사 개발용 계정으로 바꾸기'),
+    ('Arabic', 'التبديل إلى حساب التطوير الرئيسي'),
+    ('emoji', 'Switch to 👩‍👩‍👧‍👦🚀 team 🇯🇵 night shift'),
   ]) {
     for (final direction in TextDirection.values) {
       testWidgets(
-        '$script, ${direction.name}: the label ends in … with no overflow, '
-        'the reader hears it whole',
+        '$script, ${direction.name}: the label takes two lines with no '
+        'overflow, the reader hears it whole',
         (tester) async {
           _window(tester, 320);
           final handle = tester.ensureSemantics();
@@ -286,27 +291,9 @@ void main() {
             _app(_row(label: label), direction: direction),
           );
           expect(tester.takeException(), isNull);
-          _expectCut(tester, 'long');
           final paragraph = _paragraph(tester, 'long');
+          _expectTwoLines(tester, 'long', cut: paragraph.didExceedMaxLines);
           expect(paragraph.textDirection, direction);
-          // The cut falls at the logical end: in its own direction the
-          // first cluster keeps its place at the line's start edge.
-          if (direction == natural) {
-            final first = paragraph
-                .getBoxesForSelection(
-                  TextSelection(
-                    baseOffset: 0,
-                    extentOffset: label.characters.first.length,
-                  ),
-                )
-                .first;
-            switch (direction) {
-              case TextDirection.ltr:
-                expect(first.left, 0);
-              case TextDirection.rtl:
-                expect(first.right, paragraph.size.width);
-            }
-          }
           expect(
             tester
                 .getSemantics(

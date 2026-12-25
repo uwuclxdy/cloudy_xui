@@ -1,140 +1,168 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyTabBar: the bottom tab bar: one floating capsule, the selection
-// reported by index as CloudyTabs does, drawn in the shape of Apple's iOS 26
-// tab bar from reference shots: the items spread evenly across the capsule,
-// each its icon over its label, a dark pill under the selected one. The web
-// ships no bottom bar, so each item's type and states are the boxed segment's
-// (components.css "---- Tabs (boxed segmented control) ----"): a `.tab-box`
-// (6px 12px, 500 12/1.2, `text-3` at rest, `text-2` on a surface-2 hover, the
-// press squash) in a track padded 3px with a 2px gap. The selection is one
-// shared pill under the items that slides from the old one to the new one,
-// the web's boxed-tabs ink (`.tabs-boxed-ink`): it rides `cloudyMove`'s
-// slide clock (`CloudyMotion.slideCurve` off Android, `CloudySpring.standard`
-// on it), its first placement lands un-animated (`.no-slide`), a re-place (a
-// width or item-count change) never slides from a stale rect, and a change
-// mid-slide carries on from the pill's pose on screen. Reduced motion keeps
-// the web's opacity transition where its block drops the transform one: the
-// pill fades out where it stood and in where it lands, on the tint clock,
-// never travelling. Where Apple's own bar draws instead (iOS 26+ with Liquid
-// Glass) no slide clock runs at all. The segment's own selection fill drops
-// once the ink exists (`.tabs-boxed-wrap.has-ink .tab-box.active`); the items
-// keep the hover tint and the label colour transition, the hover fill below
-// the pill so the slide stays visible across it. The pill is `--well`,
-// the web's sunken tone (the boxed track's own ground), the one surface token
-// darker than the capsule's tone in both themes; it is opaque, so it resets
-// the tint ground
-// as every opaque ground does. On it the selection reads the accent label
-// (`.tab.active .tab-badge`'s pair). A count chip is `.tab-badge` at the
-// icon's corner; the selected item's chip lays no fill of its own over the
-// pill. The coarse block floors an item at 44.
+// CloudyTabBar: the tabs at the foot of an app. Each is its drawing beside its
+// word, the open one on a tile, the light. It slides to the tab that opens or
+// lies under a finger that slides over the bar, and a tab takes its colour,
+// drawing and word as one, by as much of it as lies there (tab_light.dart): a
+// slide paints and does nothing else.
 //
-// The capsule wears the panel material (`--surface-1`): the shots float it
-// as a raised surface over the page, in the capsule's own tone under the
-// panel's float shadow. On iOS with Liquid Glass (26+) the bar is Apple's own
-// UITabBar instead (native_bar.dart): Apple's glass, lens and adaptive item
-// colours, the sprite glyphs, Onest, the chip in the web's colours and the
-// selection in sapphire. Under either bar sits the top bar's page-colour fade
-// mirrored: the page colour along the bottom edge through the home indicator,
-// clear just above the capsule, so Apple's labels keep the ground their style
-// assumes.
+// In a `CloudyFoot` the bar lies on the foot's block; anywhere else it is a
+// block of its own. Where a word does not fit beside its drawing it goes under
+// it, on every tab at once.
+//
+// On iOS with Liquid Glass (26+) the bar is Apple's own UITabBar instead
+// (native_bar.dart): Apple's glass, lens and adaptive item colours, the sprite
+// glyphs, Onest and the selection in sapphire, over a page-colour fade.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/foot.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
+import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/tab_light.dart';
+import 'package:cloudy_xui/src/tab_pages.dart';
+import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart'
+    show precisionErrorTolerance, visibleForTesting;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The float gap between the capsule and the OS bottom inset.
-const double cloudyTabBarGap = CloudySpace.s2;
-
-// `.tabs-boxed-wrap { padding: 3px; gap: 2px }`, `.tab-box { padding: 6px
-// 12px }`, the icon's 4px over its label, `.tab-badge { padding: 2px 5px }`.
-const double _trackPad = 3;
-const double _trackGap = 2;
-const double _padY = 6;
-const double _padX = 12;
-const double _iconGap = CloudySpace.s1;
-const double _badgePadX = 5;
-const double _badgePadY = 2;
-
-/// The widest an item spreads, so a wide window keeps a phone-sized capsule.
-const double _itemMaxWidth = 96;
-
-// `500 var(--t-2)/1.2` and `.tab-badge`'s `500 10px/1`.
-const TextStyle _labelStyle = TextStyle(
-  fontFamily: CloudyType.sansFamily,
-  fontSize: 12,
-  height: 1.2,
-  fontWeight: CloudyType.w500,
-);
-const TextStyle _badgeStyle = TextStyle(
-  fontFamily: CloudyType.sansFamily,
-  fontSize: 10,
-  height: 1,
-  fontWeight: CloudyType.w500,
-);
-
-bool _coarse(BuildContext context) {
-  final platform = Theme.of(context).platform;
-  return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-}
-
-/// An item's height: its padding round the icon over the label, floored at
-/// 44 on a coarse pointer.
-double _itemHeight(BuildContext context) {
-  final line =
-      MediaQuery.textScalerOf(context).scale(_labelStyle.fontSize!) *
-      _labelStyle.height!;
-  final natural = CloudyIconSize.lg.px + _iconGap + line + 2 * _padY;
-  return _coarse(context) && natural < CloudyControls.minTarget
-      ? CloudyControls.minTarget
-      : natural;
-}
+/// The space between the bar's block and the OS bottom inset.
+const double cloudyTabBarGap = CloudySpace.edge;
 
 /// Apple's UITabBar extent before the native bar reports its own, the OS
 /// inset not included: 49, as the iOS 27 simulator reported it (83 over a
 /// 34pt home indicator).
 const double cloudyNativeTabBarHeight = 49;
 
-/// The package-drawn capsule's own height; the float gap and the OS inset
-/// below it are not included.
-double cloudyTabBarHeight(BuildContext context) =>
-    _itemHeight(context) + 2 * _trackPad;
+const double _pad = CloudySpace.nested;
+const double _glyph = CloudyControls.glyph;
+// The number is a pill, and the drawing stands in the middle of its place.
+const double _place = CloudyControls.pill;
+const double _between = CloudySpace.joined;
+const double _under = 2;
+const double _side = 6;
+const TextStyle _word = CloudyType.group;
+
+/// How the tabs stand in a width: their word beside the drawing or under it,
+/// at a scale it fits in, and how high the tile is.
+typedef _Fit = ({bool beside, TextScaler scaler, double tile});
+
+double _lineOf(TextScaler scaler) =>
+    (scaler.scale(_word.fontSize!) * _word.height! - precisionErrorTolerance)
+        .ceilToDouble();
+
+_Fit _fit(BuildContext context, List<CloudyTabBarItem> items, double width) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  final place = (width - 2 * _pad) / items.length - 2 * _side;
+  double widest(TextScaler scaler) {
+    var most = 0.0;
+    for (final item in items) {
+      final painter = TextPainter(
+        text: TextSpan(text: item.label, style: _word),
+        textScaler: scaler,
+        textDirection: direction,
+        maxLines: 1,
+      )..layout();
+      most = math.max(most, painter.width.ceilToDouble());
+      painter.dispose();
+    }
+    return most;
+  }
+
+  final words = widest(scaler);
+  if (words + _place + _between <= place) {
+    return (
+      beside: true,
+      scaler: scaler,
+      tile: math.max(CloudyControls.button, _lineOf(scaler) + 2 * _side),
+    );
+  }
+  // Under its drawing a word has the whole place. One that is still too wide
+  // grows only as far as it fits, and never under its own size.
+  final size = _word.fontSize!;
+  final fits = words <= place
+      ? scaler
+      : TextScaler.linear(
+          math.max(1, scaler.scale(size) / size * place / words),
+        );
+  return (
+    beside: false,
+    scaler: fits,
+    tile: math.max(
+      CloudyControls.hit,
+      _glyph + _under + _lineOf(fits) + 2 * _side,
+    ),
+  );
+}
+
+/// How wide the bar's block is in a window: a phone's width, or the column.
+double _blockWidth(BuildContext context) {
+  final media = MediaQuery.of(context);
+  final room =
+      media.size.width - media.padding.horizontal - 2 * CloudySpace.edge;
+  return room.clamp(0.0, CloudyLayout.column - 2 * CloudySpace.edge);
+}
+
+/// The package-drawn [bar]'s own height in a scaffold; the gap and the OS
+/// inset below it are not included.
+double cloudyTabBarHeight(BuildContext context, CloudyTabBar bar) =>
+    _fit(context, bar.items, _blockWidth(context)).tile + 2 * _pad;
 
 /// One item of a [CloudyTabBar].
 @immutable
 class CloudyTabBarItem {
   /// Constructs a [CloudyTabBarItem].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyTabBarItem({required this.icon, required this.label, this.badge});
 
   /// The item's glyph.
   final CloudyIcons icon;
 
-  /// The item's name, sentence case: its semantics label wherever the bar
-  /// shows it or not.
+  /// The item's name, sentence case.
   final String label;
 
-  /// The count chip's text; null draws none.
+  /// How much waits in a tab that is not open, a short number: it has the
+  /// place of the [icon] while the light is not on the tab, and another number
+  /// comes where the old one stood. A screen reader hears it after the name
+  /// either way. Null draws none.
   final String? badge;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CloudyTabBarItem &&
+      other.icon == icon &&
+      other.label == label &&
+      other.badge == badge;
+
+  @override
+  int get hashCode => Object.hash(icon, label, badge);
 }
 
-/// One widget for the bottom tab bar: one floating capsule of items, one
-/// selected. Mount it through `CloudyScaffold`, which floats it over the
-/// page and hands the page its height.
+/// The tabs of an app, one of them open.
+///
+/// As the last child of a `CloudyFoot` it shares the foot's block and leaves
+/// for the keyboard; in `CloudyScaffold(tabBar:)` it floats over the page,
+/// which gets its height as padding. `CloudyTabPages` slides the pages with it.
+///
+/// A finger that slides over it takes the light along, and with [pages] the
+/// pages too; it opens the tab it lets go of. One that goes away from the bar
+/// opens none.
 ///
 /// ```dart
 /// CloudyTabBar(
@@ -144,158 +172,103 @@ class CloudyTabBarItem {
 ///   ],
 ///   selectedIndex: index,
 ///   onSelected: (i) => setState(() => index = i),
+///   pages: pages, // the controller of the CloudyTabPages above
 /// )
 /// ```
 class CloudyTabBar extends StatefulWidget {
   /// Constructs a [CloudyTabBar].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyTabBar({
     required this.selectedIndex,
     required this.onSelected,
     required this.items,
     super.key,
+    this.pages,
   }) : assert(items.length > 0, 'CloudyTabBar: items is empty'),
        assert(
          selectedIndex >= 0 && selectedIndex < items.length,
          'CloudyTabBar: selectedIndex is outside the items',
        );
 
-  /// The index of the selected item.
+  /// The index of the open tab.
   final int selectedIndex;
 
-  /// Invoked with an item's index on a tap, Enter, or Space.
+  /// Invoked with an item's index on a tap, Enter, or Space; the open tab's
+  /// own too, which an app answers by going to the start of its page. A finger
+  /// that slides over the bar invokes it as it lets go of another tab.
   final ValueChanged<int> onSelected;
 
   /// The items, start to end.
   final List<CloudyTabBarItem> items;
+
+  /// The pages behind the tabs, which go along under a finger that slides over
+  /// the bar; null leaves them until it lets go.
+  final CloudyTabPagesController? pages;
 
   @override
   State<CloudyTabBar> createState() => _CloudyTabBarState();
 }
 
 class _CloudyTabBarState extends State<CloudyTabBar>
-    with SingleTickerProviderStateMixin {
-  late List<FocusNode> _focusNodes;
+    with TickerProviderStateMixin {
   late final CloudyGlassSupport _support;
-  late final AnimationController _slideController;
-  late final CurvedAnimation _slide;
-  // One channel per item, kept across a new item list so an item's hover
-  // survives it: the item's own [CloudyPress] reports its resolved state
-  // here, and the item's hover fill reads it. The bar keeps no hover
-  // tracker of its own.
-  late final List<ValueNotifier<CloudyPressResolved>> _fillChannels;
+
+  late CloudyTabLight _light = _lightOf(widget);
+
+  // Those of the sets of tabs before this one, which may still be leaving.
+  final List<CloudyTabLight> _lightsBefore = [];
+  late final CloudyGlide _down = CloudyGlide(vsync: this);
+
+  CloudyTabLight _lightOf(CloudyTabBar bar) =>
+      CloudyTabLight(this, count: bar.items.length, open: bar.selectedIndex);
 
   @override
   void initState() {
     super.initState();
-    _focusNodes = List.generate(widget.items.length, (_) => FocusNode());
-    _fillChannels = List.generate(
-      widget.items.length,
-      (_) => ValueNotifier((transform: Matrix4.identity(), hovered: false)),
-    );
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
     cloudyHoldForProbe();
-    // The pill's slide runs whenever the package's reduced-motion reading is
-    // off, which an app can force through `MediaQuery` (Reduce Motion
-    // overrides it), so the OS disable-animations flag must not cut it to the
-    // 5% a normal controller runs under it.
-    _slideController = AnimationController(
-      vsync: this,
-      duration: CloudyMotion.slide,
-      value: 1, // rest: the pill sits under the selected item
-      animationBehavior: AnimationBehavior.preserve,
-    );
-    _slide = CurvedAnimation(
-      parent: _slideController,
-      curve: CloudyMotion.slideCurve,
-    );
+    CloudyFootPlace.takeTabs(context);
   }
 
   @override
   void didUpdateWidget(covariant CloudyTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final to = widget.selectedIndex;
     if (oldWidget.items.length != widget.items.length) {
-      for (final node in _focusNodes) {
-        node.dispose();
-      }
-      _focusNodes = List.generate(widget.items.length, (_) => FocusNode());
-      _syncFillChannels();
-      _slideController.value = 1; // a new item list lands, never slides
-    } else if (oldWidget.selectedIndex != widget.selectedIndex) {
-      if (cloudyNativeApple()) {
-        _slideController.value = 1; // Apple's bar draws no pill: no clock
-      } else if (cloudyReduceMotion(context)) {
-        // The web's reduced-motion block keeps the ink's opacity transition
-        // and drops its transform one: the pill fades out where it stood
-        // and in where it lands, on the tint clock, never travelling.
-        final fade = cloudyMove(
-          Theme.of(context).platform,
-          CloudyMotion.tint,
-          CloudyMotion.standard,
-          reduce: true,
-        );
-        _slide.curve = fade.fade;
-        _slideController
-          ..duration = fade.duration
-          ..forward(from: 0);
-      } else {
-        final slide = cloudyMove(
-          Theme.of(context).platform,
-          CloudyMotion.slide,
-          CloudyMotion.slideCurve,
-        );
-        _slide.curve = slide.move;
-        _slideController
-          ..duration = slide.duration
-          ..forward(from: 0);
-      }
+      // Another set of tabs: one gives way to the other, each with its light.
+      _lightsBefore.add(_light);
+      _light = _lightOf(widget);
+      _slides = false;
+    } else if (cloudyNativeApple()) {
+      _light.put(to);
+    } else if (_light.open != to && (!_slides || _away)) {
+      _light.go(context, to);
     }
   }
 
   @override
   void dispose() {
     _support.removeListener(_onSupport);
-    for (final node in _focusNodes) {
-      node.dispose();
+    for (final light in _lightsBefore) {
+      light.dispose();
     }
-    for (final channel in _fillChannels) {
-      channel.dispose();
-    }
-    _slide.dispose();
-    _slideController.dispose();
+    _lightsBefore.clear();
+    _light.dispose();
+    _down.dispose();
+    _gap.dispose();
     super.dispose();
   }
 
-  void _onSupport() {
-    if (cloudyNativeApple()) {
-      // A bar that swaps to Apple's draws no pill: a slide still running
-      // when the answer lands has nothing left to paint, so it stops now
-      // rather than scheduling frames to the end of its clock.
-      _slideController.value = 1;
-      // Apple's bar unmounts every item's press, and a channel keeps what
-      // its press last reported: cleared here, a drawn bar built later
-      // starts each fill unhovered, as its new press starts.
-      for (final channel in _fillChannels) {
-        channel.value = (transform: Matrix4.identity(), hovered: false);
-      }
-    }
-    setState(() {});
+  // The row of an earlier set of tabs is gone: its light goes with it.
+  void _lightGone(CloudyTabLight light) {
+    if (identical(light, _light)) return;
+    if (!_lightsBefore.remove(light)) return;
+    light.dispose();
   }
 
-  // A new item list appends or drops channels; the kept ones stay, so an
-  // item whose slot survives the change keeps its fill. A channel's value
-  // is written by the item's own [CloudyPress], never by the bar.
-  void _syncFillChannels() {
-    final count = widget.items.length;
-    while (_fillChannels.length > count) {
-      _fillChannels.removeLast().dispose();
-    }
-    _fillChannels.addAll(
-      List.generate(
-        count - _fillChannels.length,
-        (_) => ValueNotifier((transform: Matrix4.identity(), hovered: false)),
-      ),
-    );
+  void _onSupport() {
+    // Apple's bar draws no light: one still on its way has nowhere to be.
+    if (cloudyNativeApple()) _light.put(widget.selectedIndex);
+    setState(() {});
   }
 
   // A new item ticks; the selected one pressed again does not.
@@ -304,10 +277,107 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     widget.onSelected(i);
   }
 
+  void _sink({required bool down}) => _down.go(
+    context,
+    down ? 1 : 0,
+    spring: down ? CloudyMotion.fingerDown : CloudyMotion.fingerUp,
+    moves: false,
+  );
+
+  // The open tab lies on the light, so the light answers for its press.
+  void _press(int i, {required bool down}) {
+    if (down && i != widget.selectedIndex) return;
+    _sink(down: down);
+  }
+
+  // A finger that slides over the bar. The light closes the gap to it on a
+  // spring of its own and lies under it from then on.
+  bool _slides = false;
+  bool _away = false;
+  double _finger = 0;
+  int _near = 0;
+  late final CloudyGlide _gap = CloudyGlide(vsync: this)..addListener(_follow);
+
+  // How far beside the bar a finger may go before it wants no tab any more.
+  static const double _off = 56;
+
+  double _tabAt(Offset at, Size size) {
+    final count = widget.items.length;
+    final along = at.dx / size.width * count - 0.5;
+    return (Directionality.of(context) == TextDirection.rtl
+            ? count - 1 - along
+            : along)
+        .clamp(0.0, count - 1.0);
+  }
+
+  void _take(double finger) {
+    _finger = finger;
+    _gap
+      ..hold(_light.at - finger)
+      ..go(context, 0, spring: CloudyMotion.fingerDown);
+  }
+
+  void _slideStart(Offset at, Size size) {
+    _slides = true;
+    _away = false;
+    _near = _light.at.round();
+    _sink(down: true);
+    _take(_tabAt(at, size));
+  }
+
+  void _slide(Offset at, Size size) {
+    if (!_slides) return;
+    final away = at.dy < -_off || at.dy > size.height + _off;
+    final finger = _tabAt(at, size);
+    if (away != _away) {
+      _away = away;
+      _sink(down: !away);
+      if (away) return _land(widget.selectedIndex, 0);
+      return _take(finger);
+    }
+    if (away) return;
+    _finger = finger;
+    _follow();
+  }
+
+  void _follow() {
+    if (!_slides || _away) return;
+    final at = _finger + _gap.value;
+    _light.follow(at);
+    widget.pages?.follow(at);
+    final near = _finger.round();
+    if (near == _near) return;
+    _near = near;
+    cloudySelectionTick(context);
+  }
+
+  // Let go in a hurry it goes on to the tab it is on its way to.
+  void _slideEnd(double speed) {
+    if (!_slides) return;
+    _slides = false;
+    if (_away) return;
+    _sink(down: false);
+    final last = widget.items.length - 1;
+    final to = (_finger + speed * 0.08).round().clamp(0, last);
+    _land(to, speed);
+    if (to == widget.selectedIndex) return;
+    widget.onSelected(to);
+    // An app that keeps its selection has the light back.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _slides || _light.open == widget.selectedIndex) return;
+      _land(widget.selectedIndex, 0);
+    });
+  }
+
+  void _land(int to, double speed) {
+    _light.go(context, to, speed: speed);
+    widget.pages?.land(to, speed);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // The bar is one control to a tooltip or a menu anchor around it, drawn
-    // or Apple's; Apple's platform view node carries no action and no role.
+    // The bar is one control to a menu anchor around it, drawn or Apple's;
+    // Apple's platform view node carries no action and no role.
     if (cloudyNativeApple()) {
       return CloudyControlFamily(
         unseen: true,
@@ -315,116 +385,43 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       );
     }
     final p = CloudyTokens.of(context).palette;
-    const material = CloudyGlassMaterial.panel;
-    final height = _itemHeight(context);
+    if (CloudyGround.maybeOf(context) != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _tabs(context, _fit(context, widget.items, constraints.maxWidth)),
+      );
+    }
     final media = MediaQuery.of(context);
-    final room =
-        media.size.width - media.padding.horizontal - 2 * CloudySpace.s4;
-    final width = (widget.items.length * _itemMaxWidth + 2 * _trackPad).clamp(
-      0.0,
-      room > 0 ? room : 0.0,
-    );
-    final reduceMotion = cloudyReduceMotion(context);
-    // The slide repaints the track alone: neither the capsule around it nor
-    // the page under it.
-    final track = RepaintBoundary(
-      child: Padding(
-        padding: const EdgeInsets.all(_trackPad),
-        child: Stack(
-          children: [
-            // A hovered item's fill paints below the shared pill, so its tint
-            // stays and the pill stays visible across it. It holds no state
-            // of its own: it reads the item's own press state through its
-            // channel.
-            IgnorePointer(
-              child: Row(
-                spacing: _trackGap,
-                children: [
-                  for (var i = 0; i < widget.items.length; i++)
-                    Expanded(
-                      child: _HoverFill(
-                        index: i,
-                        height: height,
-                        selected: i == widget.selectedIndex,
-                        channel: _fillChannels[i],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            _PillTrack(
-              key: const ValueKey('cloudyTabBarPillTrack'),
-              itemCount: widget.items.length,
-              selectedIndex: widget.selectedIndex,
-              slide: _slide,
-              reduceMotion: reduceMotion,
-              itemGap: _trackGap,
-              textDirection: Directionality.of(context),
-              children: [
-                // The pill paints under its items (`pointer-events: none`),
-                // the way `ui.js` builds the ink first in the wrap.
-                IgnorePointer(
-                  child: DecoratedBox(
-                    key: const ValueKey('cloudyTabBarPill'),
-                    decoration: BoxDecoration(
-                      color: p.well,
-                      borderRadius: CloudyRadii.pillAll,
-                    ),
-                  ),
-                ),
-                CloudyControlFamily(
-                  child: CloudyReadingOrder(
-                    child: Row(
-                      spacing: _trackGap,
-                      children: [
-                        for (var i = 0; i < widget.items.length; i++)
-                          Expanded(
-                            child: _Item(
-                              key: ValueKey('cloudyTabBarItem$i'),
-                              index: i,
-                              item: widget.items[i],
-                              selected: i == widget.selectedIndex,
-                              height: height,
-                              focusNode: _focusNodes[i],
-                              onPressed: () => _select(i),
-                              resolved: _fillChannels[i],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
     final inset = media.padding.bottom;
+    final width = _blockWidth(context);
+    final fit = _fit(context, widget.items, width);
     return Stack(
       children: [
         Positioned.fill(
           child: _fade(
             p.bg,
             inset: inset,
-            extent: inset + cloudyTabBarGap + cloudyTabBarHeight(context),
+            extent: inset + cloudyTabBarGap + fit.tile + 2 * _pad,
           ),
         ),
-        // The capsule floats its gap over the OS inset.
         Padding(
-          padding: EdgeInsets.only(bottom: inset + cloudyTabBarGap),
+          padding: EdgeInsets.only(
+            left: media.padding.left,
+            right: media.padding.right,
+            bottom: inset + cloudyTabBarGap,
+          ),
           child: Center(
             heightFactor: 1,
             child: SizedBox(
               width: width,
-              child: CloudyGlassHost(
-                child: CloudyGlassPane(
-                  material: material,
-                  shape: const CloudyGlassShape.capsule(),
-                  tonal: material.ground(p),
-                  tonalRadius: CloudyRadii.pillAll,
-                  interactive: true,
-                  child: track,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: p.surface1,
+                  borderRadius: CloudyRadii.allBlock,
+                ),
+                child: CloudyGround(
+                  tone: CloudyTone.plain,
+                  child: Builder(builder: (context) => _tabs(context, fit)),
                 ),
               ),
             ),
@@ -433,10 +430,103 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       ],
     );
   }
+
+  // A tab as last handed to the tree, for what it was made of: another one that
+  // opens builds none of it.
+  final Map<int, (Object, Widget)> _made = {};
+
+  Widget _tab(int i, CloudyTabBarItem item, _Fit fit, CloudyPalette p) {
+    final open = i == widget.selectedIndex;
+    final of = (item, fit, open, _light, p);
+    if (_made[i] case (final had, final made) when had == of) return made;
+    final made = Expanded(
+      child: Listener(
+        onPointerDown: (_) => _press(i, down: true),
+        onPointerUp: (_) => _press(i, down: false),
+        onPointerCancel: (_) => _press(i, down: false),
+        child: CloudyPressable(
+          key: ValueKey('cloudyTabBarItem$i'),
+          onPressed: () => _select(i),
+          button: false,
+          selected: open,
+          pressedFill: cloudyPressBesideLight(p),
+          semanticLabel: item.badge == null
+              ? item.label
+              : '${item.label} ${item.badge}',
+          child: _Item(item, fit, light: _light, index: i, open: open),
+        ),
+      ),
+    );
+    _made[i] = (of, made);
+    return made;
+  }
+
+  Widget _tabs(BuildContext context, _Fit fit) {
+    final p = CloudyTokens.of(context).palette;
+    final items = widget.items;
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.all(_pad),
+        child: CloudySwap(
+          state: items.length,
+          inTurn: true,
+          child: _LightSet(
+            light: _light,
+            gone: _lightGone,
+            child: Builder(
+              builder: (context) {
+                Size size() => (context.findRenderObject()! as RenderBox).size;
+                return GestureDetector(
+                  excludeFromSemantics: true,
+                  onHorizontalDragStart: (drag) =>
+                      _slideStart(drag.localPosition, size()),
+                  onHorizontalDragUpdate: (drag) =>
+                      _slide(drag.localPosition, size()),
+                  onHorizontalDragEnd: (drag) {
+                    final ltr = Directionality.of(context) == TextDirection.ltr;
+                    final along =
+                        (drag.primaryVelocity ?? 0) /
+                        size().width *
+                        items.length;
+                    _slideEnd(ltr ? along : -along);
+                  },
+                  onHorizontalDragCancel: () {
+                    if (!_slides) return;
+                    _slides = false;
+                    _sink(down: false);
+                    if (!_away) _land(widget.selectedIndex, 0);
+                  },
+                  child: _TileRow(
+                    key: const ValueKey('cloudyTabBarTiles'),
+                    light: _light,
+                    down: _down,
+                    still: cloudyReduceMotion(context),
+                    mirrored: Directionality.of(context) == TextDirection.rtl,
+                    fill: p.surface2,
+                    pressed: p.surface3,
+                    child: CloudyControlFamily(
+                      child: CloudyReadingOrder(
+                        child: Row(
+                          children: [
+                            for (final (i, item) in items.indexed)
+                              _tab(i, item, fit, p),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The fade under the bar: the page colour, solid through the OS inset (the
-/// home indicator), clear at the bar's top edge, just above the capsule.
+/// home indicator), clear at the bar's top edge.
 Widget _fade(Color bg, {required double inset, required double extent}) =>
     CloudyBarFade(
       key: const ValueKey('cloudyTabBarFade'),
@@ -446,423 +536,267 @@ Widget _fade(Color bg, {required double inset, required double extent}) =>
       bottom: true,
     );
 
-class _PillTrackParentData extends ContainerBoxParentData<RenderBox>;
-
-/// The track holding the shared pill and the items: the pill lays out tight
-/// to the selected item's rect and slides to the next one on [slide], the
-/// items painting over it. Its first child is the pill, its last the items.
-class _PillTrack extends MultiChildRenderObjectWidget {
-  /// Constructs the pill track.
-  // ignore: unnecessary_type_name_in_constructor
-  const _PillTrack({
-    required this.itemCount,
-    required this.selectedIndex,
-    required this.slide,
-    required this.reduceMotion,
-    required this.itemGap,
-    required this.textDirection,
-    required super.children,
-    super.key,
+/// One tab's drawing, or the number that has its place, and its word.
+class _Item extends StatefulWidget {
+  const _Item(
+    this.item,
+    this.fit, {
+    required this.light,
+    required this.index,
+    required this.open,
   });
 
-  final int itemCount;
-  final int selectedIndex;
-  final Animation<double> slide;
-  final bool reduceMotion;
-  final double itemGap;
-  final TextDirection textDirection;
+  final CloudyTabBarItem item;
+  final _Fit fit;
+  final CloudyTabLight light;
+  final int index;
+  final bool open;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPillTrack(
-    itemCount: itemCount,
-    selectedIndex: selectedIndex,
-    slide: slide,
-    reduceMotion: reduceMotion,
-    itemGap: itemGap,
-    textDirection: textDirection,
+  State<_Item> createState() => _ItemState();
+}
+
+class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
+  // How much of a number there is, wherever the light lies.
+  late final CloudyGlide _waits = CloudyGlide(
+    vsync: this,
+    value: widget.item.badge == null ? 0 : 1,
   );
 
-  @override
-  void updateRenderObject(BuildContext context, _RenderPillTrack renderObject) {
-    renderObject
-      ..itemCount = itemCount
-      ..selectedIndex = selectedIndex
-      ..slide = slide
-      ..reduceMotion = reduceMotion
-      ..itemGap = itemGap
-      ..textDirection = textDirection;
-  }
-}
-
-class _RenderPillTrack extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _PillTrackParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _PillTrackParentData> {
-  /// Constructs the pill track's render box.
-  // ignore: unnecessary_type_name_in_constructor
-  _RenderPillTrack({
-    required this._itemCount,
-    required this._selectedIndex,
-    required this._slide,
-    required this._reduceMotion,
-    required this._itemGap,
-    required this._textDirection,
-  });
-
-  int _itemCount;
-  int _selectedIndex;
-  Animation<double> _slide;
-  bool _reduceMotion;
-  double _itemGap;
-  TextDirection _textDirection;
-
-  // The item rects as last laid out, the pill's pose as last painted, and
-  // where a running slide started: the start is the one thing a layout
-  // cannot re-derive, since it is where the pill stood when the selection
-  // moved. A re-derive happens only in performLayout's rect-compare below,
-  // which clears the start whenever the geometry changed.
-  List<Rect> _itemRects = const [];
-  Rect? _pillRect;
-  Rect? _from;
-
-  int get itemCount => _itemCount;
-  set itemCount(int value) {
-    if (value == _itemCount) return;
-    _itemCount = value;
-    markNeedsLayout();
-  }
-
-  int get selectedIndex => _selectedIndex;
-  set selectedIndex(int value) {
-    if (value == _selectedIndex) return;
-    final composited = alwaysNeedsCompositing;
-    _selectedIndex = value;
-    _from = _pillRect;
-    if (composited != alwaysNeedsCompositing) markNeedsCompositingBitsUpdate();
-    markNeedsPaint();
-  }
-
-  double get itemGap => _itemGap;
-  set itemGap(double value) {
-    if (value == _itemGap) return;
-    _itemGap = value;
-    markNeedsLayout();
-  }
-
-  Animation<double> get slide => _slide;
-  set slide(Animation<double> value) {
-    if (identical(value, _slide)) return;
-    if (attached) _slide.removeListener(markNeedsPaint);
-    _slide = value;
-    if (attached) _slide.addListener(markNeedsPaint);
-    markNeedsPaint();
-  }
-
-  bool get reduceMotion => _reduceMotion;
-  set reduceMotion(bool value) {
-    if (value == _reduceMotion) return;
-    _reduceMotion = value;
-    markNeedsCompositingBitsUpdate();
-    markNeedsPaint();
-  }
-
-  TextDirection get textDirection => _textDirection;
-
-  // A flip mirrors the row, so the pill lands, never slides across it.
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
+  // It leaves as the number it was.
+  String? _number;
 
   @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _slide.addListener(markNeedsPaint);
-  }
-
-  @override
-  void detach() {
-    _slide.removeListener(markNeedsPaint);
-    super.detach();
-  }
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _PillTrackParentData) {
-      child.parentData = _PillTrackParentData();
-    }
-  }
-
-  // The items spread evenly across the content's width, `itemGap` between
-  // them (the `Expanded` row's own rule); under RTL the row mirrors.
-  List<Rect> _deriveRects(Size content) {
-    final span = (content.width - (_itemCount - 1) * _itemGap) / _itemCount;
-    final rtl = _textDirection == TextDirection.rtl;
-    return [
-      for (var i = 0; i < _itemCount; i++)
-        Rect.fromLTWH(
-          rtl
-              ? content.width - (i + 1) * span - i * _itemGap
-              : i * (span + _itemGap),
-          0,
-          span,
-          content.height,
-        ),
-    ];
-  }
-
-  Rect _targetRect() =>
-      _itemRects[_selectedIndex.clamp(0, _itemRects.length - 1)];
-
-  /// Where the pill stands on screen: the selected item's rect, or on the
-  /// way to it from where a slide started. The slide ends when its clock
-  /// does: a spring passes 1 on the way. A reduced-motion fade shows both
-  /// rects, and this reads as whichever one the fade leaves visible.
-  Rect _pillPose() {
-    final to = _targetRect();
-    final from = _from;
-    if (from == null || _slide.isCompleted) {
-      _from = null;
-      return to;
-    }
-    if (_reduceMotion) return _slide.value < 0.5 ? from : to;
-    return Rect.lerp(from, to, _slide.value)!;
-  }
-
-  bool _rectsEqual(List<Rect> a, List<Rect> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
-
-  // A reduced-motion fade paints the pill through opacity layers: an
-  // ancestor's clip takes its layer form only for a child that says so.
-  @override
-  bool get alwaysNeedsCompositing =>
-      firstChild != null && _reduceMotion && _from != null;
-
-  // The pill paints first: the items paint over it, the way the web's ink
-  // sits under its segments. The travel is the paint offset's, the pill's
-  // laid-out box never leaves the selected item's rect, so a slide never
-  // relays out.
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final from = _from;
-    if (_reduceMotion && from != null && !_slide.isCompleted) {
-      // No travel: the pill fades out where it stood while the other fades
-      // in where it lands, both on the tint clock.
-      final t = _slide.value.clamp(0.0, 1.0);
-      _pillRect = t < 0.5 ? from : _targetRect();
-      _paintPill(context, offset, from, 1 - t);
-      _paintPill(context, offset, _targetRect(), t);
-    } else {
-      _paintPill(context, offset, _pillRect = _pillPose(), 1);
-    }
-    var child = childAfter(firstChild!);
-    while (child != null) {
-      context.paintChild(
-        child,
-        (child.parentData! as _PillTrackParentData).offset + offset,
-      );
-      child = childAfter(child);
-    }
-  }
-
-  void _paintPill(
-    PaintingContext context,
-    Offset offset,
-    Rect rect,
-    double opacity,
-  ) {
-    // The pane clips nothing of its own, and a spring passes 1 on the way:
-    // past the end items the pill paints outside the capsule's rounded end.
-    // The web's ink never leaves its wrap, so the pill is clipped to the
-    // pane's outline: the track's box grown by the pane's pad, a stadium.
-    final bounds = Rect.fromLTRB(
-      -_trackPad,
-      -_trackPad,
-      size.width + _trackPad,
-      size.height + _trackPad,
-    );
-    context.pushClipRRect(
-      alwaysNeedsCompositing,
-      offset,
-      bounds,
-      RRect.fromRectAndRadius(bounds, Radius.circular(bounds.height / 2)),
-      (context, offset) => _paintPillAt(context, offset, rect, opacity),
-    );
-  }
-
-  void _paintPillAt(
-    PaintingContext context,
-    Offset offset,
-    Rect rect,
-    double opacity,
-  ) {
-    final at = rect.topLeft + offset;
-    final alpha = (opacity.clamp(0.0, 1.0) * 255).round();
-    if (alpha == 0) return;
-    if (alpha == 255) {
-      context.paintChild(firstChild!, at);
-      return;
-    }
-    context.pushOpacity(
-      at,
-      alpha,
-      (context, offset) => context.paintChild(firstChild!, offset),
-    );
-  }
-
-  // The pill's paint bounds follow its on-screen pose, not its laid-out box.
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    if (identical(child, firstChild)) {
-      final pill = _pillRect;
-      if (pill != null) {
-        transform.translateByDouble(pill.left, pill.top, 0, 1);
-        return;
-      }
-    }
-    super.applyPaintTransform(child, transform);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
-
-  // The pill is out of flow; the items decide the intrinsic extent.
-  @override
-  double computeMinIntrinsicWidth(double height) =>
-      lastChild!.getMinIntrinsicWidth(height);
-
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      lastChild!.getMaxIntrinsicWidth(height);
-
-  @override
-  double computeMinIntrinsicHeight(double width) =>
-      lastChild!.getMinIntrinsicHeight(width);
-
-  @override
-  double computeMaxIntrinsicHeight(double width) =>
-      lastChild!.getMaxIntrinsicHeight(width);
-
-  @override
-  void performLayout() {
-    final content = lastChild!..layout(constraints, parentUsesSize: true);
-    size = constraints.constrain(content.size);
-    final rects = _deriveRects(content.size);
-    if (!_rectsEqual(rects, _itemRects)) {
-      // A new item list or a new geometry: re-placed, never a stale slide.
-      _itemRects = rects;
-      _from = null;
-      _pillRect = null;
-    }
-    final target = _itemRects[_selectedIndex.clamp(0, _itemRects.length - 1)];
-    final pillChild = firstChild!;
-    final data = pillChild.parentData! as _PillTrackParentData;
-    pillChild.layout(BoxConstraints.tight(target.size));
-    data.offset = target.topLeft;
-  }
-}
-
-/// One item's hover fill: the track paints it below the shared pill, so a
-/// hovered item keeps its tint while the pill stays visible across it. It
-/// keeps no hover state or transform of its own: the item's [CloudyPress]
-/// reports its resolved state into [channel], the fill's tint rides the
-/// reported hover and its box wears the reported transform, so the fill and
-/// the item body move and tint together on every frame.
-class _HoverFill extends StatefulWidget {
-  /// Constructs one item's hover fill.
-  // ignore: unnecessary_type_name_in_constructor
-  const _HoverFill({
-    required this.index,
-    required this.height,
-    required this.selected,
-    required this.channel,
-  });
-
-  final int index;
-  final double height;
-  final bool selected;
-  final ValueListenable<CloudyPressResolved> channel;
-
-  @override
-  State<_HoverFill> createState() => _HoverFillState();
-}
-
-class _HoverFillState extends State<_HoverFill> {
-  late bool _hovered;
-
-  @override
-  void initState() {
-    super.initState();
-    _hovered = widget.channel.value.hovered;
-    widget.channel.addListener(_onChannel);
-  }
-
-  @override
-  void didUpdateWidget(covariant _HoverFill oldWidget) {
+  void didUpdateWidget(_Item oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.channel, widget.channel)) {
-      oldWidget.channel.removeListener(_onChannel);
-      _hovered = widget.channel.value.hovered;
-      widget.channel.addListener(_onChannel);
-    }
+    final to = widget.item.badge == null ? 0.0 : 1.0;
+    if (_waits.goal != to) _waits.go(context, to, moves: false);
   }
 
   @override
   void dispose() {
-    widget.channel.removeListener(_onChannel);
+    _waits.dispose();
     super.dispose();
-  }
-
-  // A hover change is reported from the item's own pointer events, so it may
-  // rebuild the decoration here; a transform change is reported from the
-  // press's animation frames, inside its build, where a sibling widget may
-  // only repaint, so it sets the fill's transform on its render box alone.
-  void _onChannel() {
-    final state = widget.channel.value;
-    if (state.hovered != _hovered) {
-      _hovered = state.hovered;
-      setState(() {});
-      return;
-    }
-    (context.findRenderObject()! as RenderTransform).transform =
-        state.transform;
   }
 
   @override
   Widget build(BuildContext context) {
+    final _Item(:item, :fit, :light, :index, :open) = widget;
     final p = CloudyTokens.of(context).palette;
-    final state = widget.channel.value;
-    _hovered = state.hovered;
-    return Transform(
-      transform: state.transform,
-      alignment: Alignment.center,
-      child: AnimatedContainerPreserved(
-        key: ValueKey('cloudyTabBarHoverFill${widget.index}'),
-        duration: CloudyMotion.tint,
-        curve: CloudyMotion.standard,
-        height: widget.height,
-        // One box in every state, clear unless hovered and unselected: a
-        // hover change, and the selection a click makes, fade its colour on
-        // the tint clock, where a box added or dropped would cut.
-        decoration: BoxDecoration(
-          color: state.hovered && !widget.selected ? p.surface2 : null,
-          borderRadius: CloudyRadii.pillAll,
+    final (rest, lit) = (p.text4, CloudyMix.accentLabel(p));
+    final built = open ? lit : rest;
+    Widget inked(Widget child) => CloudyTabInk(
+      light: light,
+      index: index,
+      rest: rest,
+      lit: lit,
+      asLit: open,
+      declared: p.declared,
+      child: child,
+    );
+    final word = inked(
+      Text(
+        item.label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        textScaler: fit.scaler,
+        style: _word.copyWith(color: built),
+      ),
+    );
+    _number = item.badge ?? _number;
+    final drawing = CloudyTabPlace(
+      light: light,
+      index: index,
+      waits: _waits,
+      height: fit.beside ? _place : _glyph,
+      still: cloudyReduceMotion(context),
+      drawing: inked(
+        IconTheme(
+          data: IconThemeData(color: built, size: _glyph),
+          child: CloudyIcon(item.icon),
         ),
+      ),
+      badge: switch (_number) {
+        // As large as its place: the name beside it grows.
+        final number? => MediaQuery.withNoTextScaling(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: _place),
+            child: CloudyTag(number, variant: CloudyTagVariant.warning),
+          ),
+        ),
+        null => null,
+      },
+    );
+    return SizedBox(
+      height: fit.tile,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _side),
+        child: fit.beside
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: _between,
+                children: [
+                  drawing,
+                  Flexible(child: word),
+                ],
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: _under,
+                children: [drawing, word],
+              ),
       ),
     );
   }
 }
 
+/// Tells [gone] which light went with this row of tabs when it leaves.
+class _LightSet extends StatefulWidget {
+  const _LightSet({
+    required this.light,
+    required this.gone,
+    required this.child,
+  });
+
+  final CloudyTabLight light;
+  final ValueChanged<CloudyTabLight> gone;
+
+  /// The row of tabs.
+  final Widget child;
+
+  @override
+  State<_LightSet> createState() => _LightSetState();
+}
+
+class _LightSetState extends State<_LightSet> {
+  @override
+  void didUpdateWidget(_LightSet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A row of tabs come back for the same count takes this light instead.
+    if (!identical(oldWidget.light, widget.light)) {
+      final gone = widget.gone;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        gone(oldWidget.light);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.gone(widget.light);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Where the tile of the bar whose tabs [box] draws is now. Internal.
+@visibleForTesting
+Rect debugCloudyTabTile(RenderObject box) => (box as _RenderTileRow).tile;
+
+/// The tabs on their light.
+class _TileRow extends SingleChildRenderObjectWidget {
+  const _TileRow({
+    required this.light,
+    required this.down,
+    required this.still,
+    required this.mirrored,
+    required this.fill,
+    required this.pressed,
+    required super.child,
+    super.key,
+  });
+
+  final CloudyTabLight light;
+  final CloudyGlide down;
+  final bool still;
+  final bool mirrored;
+  final Color fill;
+  final Color pressed;
+
+  @override
+  _RenderTileRow createRenderObject(BuildContext context) =>
+      _RenderTileRow(light, down)..take(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTileRow renderObject) =>
+      renderObject.take(this);
+}
+
+class _RenderTileRow extends RenderProxyBox {
+  _RenderTileRow(this._light, this._down);
+
+  CloudyTabLight _light;
+  final CloudyGlide _down;
+  bool _still = false;
+  bool _mirrored = false;
+  Color _fill = const Color(0x00000000);
+  Color _pressed = const Color(0x00000000);
+
+  void take(_TileRow row) {
+    if (!identical(row.light, _light)) {
+      if (attached) {
+        _light.removeListener(markNeedsPaint);
+        row.light.addListener(markNeedsPaint);
+      }
+      _light = row.light;
+    }
+    _still = row.still;
+    _mirrored = row.mirrored;
+    _fill = row.fill;
+    _pressed = row.pressed;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _light.addListener(markNeedsPaint);
+    _down.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _light.removeListener(markNeedsPaint);
+    _down.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  Rect _boxAt(double at) {
+    final width = size.width / _light.count;
+    final from = _mirrored ? _light.count - 1 - at : at;
+    final box = Offset(from * width, 0) & Size(width, size.height);
+    if (_still) return box;
+    return box.deflate(math.min(CloudyMotion.sink, width * 0.04) * _down.value);
+  }
+
+  /// The tile as drawn now.
+  Rect get tile => _boxAt(_light.at);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final fill = Color.lerp(_fill, _pressed, _down.value.clamp(0.0, 1.0))!;
+    void lay(Rect box, double share) => context.canvas.drawRRect(
+      CloudyRadii.allNested.toRRect(box.shift(offset)),
+      Paint()..color = fill.withValues(alpha: fill.a * share),
+    );
+    if (_light.steps) {
+      for (var i = 0; i < _light.count; i++) {
+        if (_light.on(i) > 0) lay(_boxAt(i.toDouble()), _light.on(i));
+      }
+    } else {
+      lay(tile, 1);
+    }
+    super.paint(context, offset);
+  }
+}
+
+// MARK: Apple's bar
+
 class _NativeTabBar extends StatefulWidget {
   /// Constructs the native tab bar.
-  // ignore: unnecessary_type_name_in_constructor
   const _NativeTabBar({required this.bar});
 
   final CloudyTabBar bar;
@@ -977,158 +911,6 @@ class _NativeTabBarState extends State<_NativeTabBar> {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _Item extends StatelessWidget {
-  /// Constructs one item.
-  // ignore: unnecessary_type_name_in_constructor
-  const _Item({
-    required this.index,
-    required this.item,
-    required this.selected,
-    required this.height,
-    required this.focusNode,
-    required this.onPressed,
-    required this.resolved,
-    super.key,
-  });
-
-  final int index;
-  final CloudyTabBarItem item;
-  final bool selected;
-  final double height;
-  final FocusNode focusNode;
-  final VoidCallback onPressed;
-
-  /// The bar's channel for this item: the press reports its resolved state
-  /// here for the hover fill under the pill.
-  final ValueNotifier<CloudyPressResolved> resolved;
-
-  @override
-  Widget build(BuildContext context) {
-    final badge = item.badge;
-    return CloudyPress(
-      onPressed: onPressed,
-      focusNode: focusNode,
-      button: false,
-      selected: selected,
-      semanticLabel: badge == null ? item.label : '${item.label} $badge',
-      resolved: resolved,
-      builder: (
-        context, {
-        required hovered,
-        required pressed,
-        required focused,
-      }) => _body(context, hovered: hovered, focused: focused),
-    );
-  }
-
-  Widget _body(
-    BuildContext context, {
-    required bool hovered,
-    required bool focused,
-  }) {
-    final p = CloudyTokens.of(context).palette;
-    final scaler = MediaQuery.textScalerOf(context);
-    final ink = selected
-        ? CloudyMix.accentLabel(p)
-        : hovered
-        ? p.text2
-        : p.text3;
-    // `.tab-box`'s `color` transition: the label and the glyph's
-    // `currentColor` share the one property.
-    final content = TweenAnimationBuilderPreserved<Color?>(
-      tween: ColorTween(end: ink),
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      builder: (context, tint, _) {
-        final color = tint ?? ink;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _icon(p, scaler, color),
-            const SizedBox(height: _iconGap),
-            SizedBox(
-              height: scaler.scale(_labelStyle.fontSize!) * _labelStyle.height!,
-              child: Center(
-                widthFactor: 1,
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: _labelStyle.copyWith(color: color),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-    return cloudyFocusRing(
-      focused: focused,
-      accent: p.accent,
-      radius: CloudyRadii.pill,
-      // The selection drops the keyline: `.tab-box.active` sets its own
-      // box-shadow and `.tabs-boxed-wrap.has-ink .tab-box.active` sets none,
-      // either outranking the base `:focus-visible` one.
-      keyline: selected ? null : p.bg,
-      child: AnimatedContainerPreserved(
-        key: const ValueKey('cloudyTabBarItemBody'),
-        duration: CloudyMotion.tint,
-        curve: CloudyMotion.standard,
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: _padX),
-        alignment: Alignment.center,
-        child: content,
-      ),
-    );
-  }
-
-  Widget _icon(CloudyPalette p, TextScaler scaler, Color ink) {
-    final glyph = IconTheme(
-      data: IconThemeData(
-        color: ink,
-        // `.navbar-link svg { opacity: var(--icon-dim) }`, 1 when active.
-        opacity: selected ? 1 : p.iconDim,
-      ),
-      child: CloudyIcon(item.icon, size: CloudyIconSize.lg),
-    );
-    final badge = item.badge;
-    if (badge == null) return glyph;
-    final chip = Container(
-      key: ValueKey('cloudyTabBarBadge$index'),
-      height:
-          scaler.scale(_badgeStyle.fontSize!) * _badgeStyle.height! +
-          2 * _badgePadY,
-      padding: const EdgeInsets.symmetric(horizontal: _badgePadX),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected ? null : p.surface2,
-        borderRadius: CloudyRadii.pillAll,
-      ),
-      child: Text(
-        badge,
-        maxLines: 1,
-        softWrap: false,
-        style: _badgeStyle.copyWith(
-          color: selected ? CloudyMix.accentLabel(p) : p.text3,
-        ),
-      ),
-    );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        glyph,
-        // The chip rides the glyph's top end corner.
-        PositionedDirectional(
-          top: -CloudySpace.s1,
-          start: CloudySpace.s3,
-          child: chip,
-        ),
-      ],
     );
   }
 }

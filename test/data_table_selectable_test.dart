@@ -13,6 +13,7 @@
 //    unavailable: no tap, no toggle, still a keyboard stop, focus kept
 // The expected colours are the palette's fields, never the code under test.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/table_rows.dart' show CloudyTableRows;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -87,36 +88,6 @@ FocusNode _boxFocus(WidgetTester tester, Object? row) => Focus.of(
   ),
 );
 
-BoxDecoration _boxDecoration(WidgetTester tester, Object row) =>
-    tester
-            .widget<DecoratedBox>(
-              find
-                  .descendant(
-                    of: find.descendant(
-                      of: _selectCell(row),
-                      matching: find.byKey(const ValueKey('cloudyCheckboxBox')),
-                    ),
-                    matching: find.byType(DecoratedBox),
-                  )
-                  .first,
-            )
-            .decoration
-        as BoxDecoration;
-
-Color _mark(WidgetTester tester, Object row) => tester
-    .widget<ColoredBox>(
-      find
-          .descendant(
-            of: find.descendant(
-              of: _selectCell(row),
-              matching: find.byKey(const ValueKey('cloudyCheckboxBox')),
-            ),
-            matching: find.byType(ColoredBox),
-          )
-          .last,
-    )
-    .color;
-
 CloudyPalette _palette(WidgetTester tester) =>
     CloudyTokens.of(tester.element(find.byType(CloudyDataTable))).palette;
 
@@ -127,33 +98,6 @@ void main() {
   });
 
   group('a row that cannot be selected', () {
-    for (final brightness in Brightness.values) {
-      testWidgets('paints the disabled box, quiet when its key is selected, '
-          '${brightness.name}', (tester) async {
-        await tester.pumpWidget(_app(_rows(), brightness: brightness));
-        await tester.pumpAndSettle();
-        final p = _palette(tester);
-        expect(_box(tester, 'b').onChanged, isNull);
-        var d = _boxDecoration(tester, 'b');
-        expect(d.color, p.well, reason: 'unticked fill');
-        expect(
-          (d.border! as Border).top.color,
-          p.line,
-          reason: 'unticked line',
-        );
-
-        await tester.pumpWidget(
-          _app(_rows(), selected: const {'b'}, brightness: brightness),
-        );
-        await tester.pumpAndSettle();
-        d = _boxDecoration(tester, 'b');
-        expect(d.color, p.accentQuiet, reason: 'ticked fill');
-        expect(_mark(tester, 'b'), p.text4, reason: 'ticked mark');
-        // the selectable rows keep the live box
-        expect(_box(tester, 'a').onChanged, isNotNull);
-      });
-    }
-
     testWidgets('takes no tap on its box or its text', (tester) async {
       final changes = <Set<Object>>[];
       await tester.pumpWidget(_app(_rows(), onSelectionChanged: changes.add));
@@ -195,8 +139,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('selected and hovered keeps the selection tint and the text4 '
-        'mark: a ticked box never sits on the hover ground', (tester) async {
+    testWidgets('one that is selected takes no tone from a mouse: nothing '
+        'happens there', (tester) async {
       await tester.pumpWidget(_app(_rows(), selected: const {'b'}));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -204,11 +148,10 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       final p = _palette(tester);
-      final rowGround =
-          tester.widget<Table>(find.byType(Table)).children[2].decoration!
-              as BoxDecoration;
-      expect(rowGround.color, CloudyMix.rowSelected(p));
-      expect(_mark(tester, 'b'), p.text4);
+      final rowGround = tester
+          .widget<CloudyTableRows>(find.byType(CloudyTableRows))
+          .grounds[2];
+      expect(rowGround.now, p.surface2);
       await mouse.removePointer();
     });
   });

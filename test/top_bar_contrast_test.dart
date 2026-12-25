@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The top bar's text on its grounds, both brightnesses. The slab: the title
-// (`text`) and an icon control's glyph (`text-3`) on surface-1. The title on
+// The top bar's text on its grounds, both brightnesses. Drawn on the page: the
+// title, an icon, the facts and a notice's words. The title on
 // the fade under Apple's bar, composited over white and over black (the web's
 // worst-case plates) to the 8-bit pixel a screen paints before its luminance
 // is read.
@@ -20,9 +20,10 @@ const _plates = {'white': Color(0xFFFFFFFF), 'black': Color(0xFF000000)};
 
 void main() {
   for (final (name, p) in [('dark', cloudyMocha), ('light', cloudyLatte)]) {
-    test('$name slab: title and glyph on surface-1 clear 4.5:1', () {
-      expect(contrast(p.text, p.surface1), greaterThanOrEqualTo(4.5));
-      expect(contrast(p.text3, p.surface1), greaterThanOrEqualTo(4.5));
+    test('$name: what stands on the page clears 4.5:1', () {
+      for (final ink in [p.text, p.text3, p.text4, p.warning]) {
+        expect(contrast(ink, p.bg), greaterThanOrEqualTo(4.5));
+      }
     });
   }
 

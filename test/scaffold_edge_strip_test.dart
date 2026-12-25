@@ -275,7 +275,7 @@ void main() {
       expect(view.rects, [const Rect.fromLTRB(0, 184, 68, 384)]);
     });
 
-    testWidgets("the strip's width is the drag Material's drawer takes: a "
+    testWidgets("the strip's width is the drag the drawer takes there: a "
         "swipe starting inside it opens the drawer, one just past it doesn't", (
       tester,
     ) async {
@@ -335,7 +335,7 @@ void main() {
       await _open(tester, _app(_page(bars: true)));
       final strip = _expected(tester, width: 20);
       expect(view.rects, [strip]);
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+      tester.state<ScaffoldState>(find.bySubtype<Scaffold>().last).openDrawer();
       await tester.pump();
       await tester.pump();
       expect(view.rects, isEmpty);
@@ -661,7 +661,7 @@ void main() {
       await _open(tester, _app(_page(bars: true)));
       final before = view.rects.single;
       expect(before, _expected(tester, width: 20));
-      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
       final after = _expected(tester, width: 20);
@@ -820,7 +820,9 @@ void main() {
       await _open(tester, _app(_page(endDrawer: true)));
       final strip = view.rects.single;
       expect(strip, const Rect.fromLTRB(0, 494, 20, 694));
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openEndDrawer();
+      tester
+          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
+          .openEndDrawer();
       await tester.pump();
       expect(_endContent, findsOneWidget);
       await tester.pump();
@@ -837,7 +839,7 @@ void main() {
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page(endDrawer: true)));
       final strip = view.rects.single;
-      await tester.dragFrom(const Offset(396, 300), const Offset(-160, 0));
+      await tester.dragFrom(const Offset(396, 300), const Offset(-220, 0));
       await tester.pumpAndSettle();
       expect(_endContent, findsOneWidget);
       expect(view.rects, isEmpty);
@@ -856,10 +858,10 @@ void main() {
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page(endDrawer: true)));
       final strip = view.rects.single;
-      await tester.dragFrom(const Offset(396, 300), const Offset(-160, 0));
+      await tester.dragFrom(const Offset(396, 300), const Offset(-220, 0));
       await tester.pumpAndSettle();
       expect(view.rects, isEmpty);
-      await tester.dragFrom(const Offset(200, 300), const Offset(160, 0));
+      await tester.dragFrom(const Offset(200, 300), const Offset(220, 0));
       await tester.pumpAndSettle();
       expect(_endContent, findsNothing);
       expect(view.rects, [strip]);
@@ -879,7 +881,9 @@ void main() {
       );
       const strip = Rect.fromLTRB(732, 184, 800, 384);
       expect(view.rects, [strip]);
-      tester.state<ScaffoldState>(find.byType(Scaffold).last).openEndDrawer();
+      tester
+          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
+          .openEndDrawer();
       await tester.pumpAndSettle();
       expect(_endContent, findsOneWidget);
       expect(view.rects, isEmpty);

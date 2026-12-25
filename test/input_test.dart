@@ -1,345 +1,319 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyInput behaviour pins: the text styles, the five states (rest, hover,
-// focus, invalid, disabled), the leading icon, the height ladder and the
-// semantics. The exact colours live in input_colors_test.dart.
+// CloudyInput: which ground it stands on, that every word in it reads there,
+// what a finger, a mouse and a screen reader reach, and what a change from the
+// app leaves alone. Its growing lines are in input_lines_test.dart, its
+// keyboard in input_composer_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/field_box.dart' show RenderCloudyFieldBox;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/contrast.dart';
 import 'helpers/hit_ring.dart';
 
-Widget _app(Widget child) {
-  return MaterialApp(
-    theme: buildCloudyTheme(),
-    home: Scaffold(body: Center(child: child)),
-  );
+Widget _app(
+  Widget child, {
+  Brightness brightness = Brightness.dark,
+  TargetPlatform? platform,
+  double scale = 1,
+}) => MaterialApp(
+  theme: buildCloudyTheme(brightness: brightness).copyWith(platform: platform),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: Center(child: SizedBox(width: 320, child: child)),
+  ),
+);
+
+Widget _inBlock(Widget child) =>
+    CloudyBlock(children: [CloudyBlockRow(child: child)]);
+
+Finder get _box => find.byKey(const ValueKey('cloudyInputBox'));
+
+RenderCloudyFieldBox _ground(WidgetTester tester) =>
+    tester.renderObject<RenderCloudyFieldBox>(_box);
+
+TextEditingController _words(String text) {
+  final words = TextEditingController(text: text);
+  addTearDown(words.dispose);
+  return words;
 }
 
-Widget _appPlatform(TargetPlatform platform, Widget child) {
-  return MaterialApp(
-    theme: buildCloudyTheme().copyWith(platform: platform),
-    home: Scaffold(body: Center(child: child)),
-  );
-}
-
-Finder _box() => find.byKey(const ValueKey('cloudyInputBox'));
-
-BoxDecoration _decoration(WidgetTester tester) {
-  return tester.widget<AnimatedContainer>(_box()).decoration! as BoxDecoration;
-}
-
-Border _border(WidgetTester tester) {
-  final inner = tester.widget<AnimatedContainer>(
-    find.byKey(const ValueKey('cloudyInputBorder')),
-  );
-  return (inner.foregroundDecoration! as BoxDecoration).border! as Border;
+FocusNode _node() {
+  final node = FocusNode();
+  addTearDown(node.dispose);
+  return node;
 }
 
 void main() {
-  testWidgets('the border follows the rounded corners of its box', (
+  testWidgets('its words, its hint and its marks read on every ground it '
+      'takes', (tester) async {
+    for (final (brightness, p) in [
+      (Brightness.dark, cloudyMocha),
+      (Brightness.light, cloudyLatte),
+    ]) {
+      final grounds = <Color>{};
+      for (final invalid in [false, true]) {
+        for (final wrap in <Widget Function(Widget)>[(w) => w, _inBlock]) {
+          await tester.pumpWidget(
+            _app(
+              wrap(CloudyInput(placeholder: 'A name', invalid: invalid)),
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+          grounds.add(_ground(tester).fill!);
+          final field = tester.widget<TextField>(find.byType(TextField));
+          for (final ink in [
+            field.style!.color!,
+            tester.widget<Text>(find.text('A name')).style!.color!,
+          ]) {
+            expect(
+              contrastRatio(ink, _ground(tester).fill!),
+              greaterThanOrEqualTo(4.5),
+              reason: '$brightness $invalid $ink',
+            );
+          }
+          expect(
+            contrastRatio(p.text4, _ground(tester).fill!),
+            greaterThanOrEqualTo(3),
+          );
+        }
+      }
+      expect(grounds, {p.surface1, p.track, p.dangerQuiet});
+    }
+  });
+
+  testWidgets('its height is the same on every platform, low in a row, and a '
+      'finger there still reaches 48 on Android and 44 on iOS', (tester) async {
+    for (final platform in TargetPlatform.values) {
+      await tester.pumpWidget(
+        _app(_inBlock(const CloudyInput()), platform: platform),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(_box).height, 48, reason: platform.name);
+    }
+    var gains = 0;
+    await expectPhoneRings(
+      tester,
+      build: () {
+        final node = _node();
+        node.addListener(() {
+          if (node.hasFocus) gains++;
+        });
+        return SizedBox(
+          width: 160,
+          child: CloudyInput(focusNode: node, box: CloudyInputPlace.inRow),
+        );
+      },
+      box: find.byType(CloudyInput),
+      width: 160,
+      count: () => gains,
+    );
+  });
+
+  testWidgets('one line stands in the middle of its box at every text size, '
+      'and none is cut', (tester) async {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      for (final box in [CloudyInputPlace.alone, CloudyInputPlace.inRow]) {
+        await tester.pumpWidget(
+          _app(
+            _inBlock(CloudyInput(controller: _words('desk'), box: box)),
+            scale: scale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final ground = tester.getRect(_box);
+        final line = tester.getRect(find.byType(EditableText));
+        expect(
+          line.center.dy,
+          closeTo(ground.center.dy, 0.5),
+          reason: '$scale $box',
+        );
+        expect(line.height, lessThan(ground.height), reason: '$scale $box');
+      }
+    }
+  });
+
+  testWidgets('a finger or a mouse on its edge or on its mark lands in the '
+      'words; one on the control at its end leaves it the focus', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(const SizedBox(width: 240, child: CloudyInput())),
-    );
-    final inner = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('cloudyInputBorder')),
-    );
-    final border = inner.foregroundDecoration! as BoxDecoration;
-    expect(border.borderRadius, CloudyRadii.all);
-    expect(_decoration(tester).borderRadius, CloudyRadii.all);
-  });
-
-  testWidgets('text renders 14px 400 at 1.4 in the text colour', (
-    tester,
-  ) async {
-    final controller = TextEditingController(text: 'my-project');
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      _app(CloudyInput(controller: controller, onChanged: (_) {})),
-    );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.style!.fontSize, 14);
-    expect(field.style!.fontWeight, CloudyType.w400);
-    expect(field.style!.height, 1.4);
-    expect(field.style!.fontFamily, CloudyType.sansFamily);
-    expect(field.style!.color, cloudyMocha.text);
-  });
-
-  testWidgets('number renders mono with tabular figures', (tester) async {
-    await tester.pumpWidget(
-      _app(CloudyInput(variant: CloudyInputVariant.number, onChanged: (_) {})),
-    );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.style!.fontFamily, CloudyType.monoFamily);
-    expect(field.style!.fontFeatures, CloudyType.tnum);
-  });
-
-  testWidgets('multiline renders 1.55 and an 80px minimum', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        CloudyInput(variant: CloudyInputVariant.multiline, onChanged: (_) {}),
-      ),
-    );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.style!.height, 1.55);
-    expect(field.maxLines, isNull);
-    expect(tester.getSize(_box()).height, greaterThanOrEqualTo(80));
-  });
-
-  testWidgets('the placeholder renders in textPlaceholder', (tester) async {
-    await tester.pumpWidget(
-      _app(CloudyInput(placeholder: 'my-project', onChanged: (_) {})),
-    );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.decoration!.hintText, 'my-project');
-    expect(field.decoration!.hintStyle!.color, cloudyMocha.textPlaceholder);
-  });
-
-  testWidgets('disabled dims the value and placeholder only', (tester) async {
-    final controller = TextEditingController(text: 'my-project');
-    addTearDown(controller.dispose);
+    final focus = _node();
+    final words = _words('a draft');
+    var pressed = 0;
     await tester.pumpWidget(
       _app(
         CloudyInput(
-          controller: controller,
-          placeholder: 'hint',
-          enabled: false,
-          onChanged: (_) {},
+          controller: words,
+          focusNode: focus,
+          leading: const CloudyIcon(CloudyIcons.search),
+          trailing: CloudyPressable(
+            onPressed: () => pressed++,
+            semanticLabel: 'Speak',
+            child: const SizedBox.square(dimension: 40),
+          ),
         ),
       ),
     );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.style!.color, cloudyMocha.textDisabled);
-    expect(field.decoration!.hintStyle!.color, cloudyMocha.textDisabled);
-    final decoration = _decoration(tester);
-    expect(decoration.color, cloudyMocha.well);
-    expect(_border(tester).top.color, cloudyMocha.line);
-    expect(decoration.boxShadow, isNull);
+    final box = tester.getRect(_box);
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      for (final at in [
+        box.topLeft + const Offset(1, 1),
+        tester.getCenter(find.byType(CloudyIcon)),
+        // Under the control, which is lower than the box.
+        box.bottomRight - const Offset(26, 2),
+      ]) {
+        focus.unfocus();
+        await tester.pump();
+        await tester.tapAt(at, kind: kind);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(focus.hasFocus, isTrue, reason: '$kind $at');
+      }
+      await tester.tap(find.bySemanticsLabel('Speak'), kind: kind);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(focus.hasFocus, isTrue, reason: '$kind on the control');
+    }
+    expect(pressed, 2);
   });
 
-  testWidgets('focus paints a 1px accent border and a 3px accent-line halo', (
-    tester,
-  ) async {
-    final node = FocusNode();
-    addTearDown(node.dispose);
-    await tester.pumpWidget(
-      _app(CloudyInput(focusNode: node, onChanged: (_) {})),
-    );
-    node.requestFocus();
-    await tester.pump();
-    final decoration = _decoration(tester);
-    expect(_border(tester).top.width, 1);
-    expect(_border(tester).top.color, cloudyMocha.accent);
-    final shadow = decoration.boxShadow!.single;
-    expect(shadow.color, cloudyMocha.accentLine);
-    expect(shadow.spreadRadius, 3);
-    expect(shadow.blurRadius, 0);
-  });
-
-  testWidgets('invalid keeps danger on focus with a danger halo', (
-    tester,
-  ) async {
-    final node = FocusNode();
-    addTearDown(node.dispose);
-    await tester.pumpWidget(
-      _app(CloudyInput(focusNode: node, invalid: true, onChanged: (_) {})),
-    );
-    expect(_border(tester).top.color, cloudyMocha.danger);
-    expect(_decoration(tester).boxShadow, isNull);
-    node.requestFocus();
-    await tester.pump();
-    final decoration = _decoration(tester);
-    expect(_border(tester).top.color, cloudyMocha.danger);
-    expect(
-      decoration.boxShadow!.single.color,
-      cloudyMocha.danger.withValues(alpha: 0.30),
-    );
-  });
-
-  testWidgets(
-    'hover steps the border to surface3 when not focused or invalid',
-    (tester) async {
-      await tester.pumpWidget(_app(CloudyInput(onChanged: (_) {})));
-      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await gesture.addPointer(location: Offset.zero);
-      await gesture.moveTo(tester.getCenter(find.byType(CloudyInput)));
-      await tester.pump();
-      expect(_border(tester).top.color, cloudyMocha.surface3);
-      await gesture.removePointer();
-      await tester.pump();
-    },
-  );
-
-  testWidgets('the leading icon is 14px text4 and shifts the text 32px', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(CloudyInput(leading: const Icon(Icons.search), onChanged: (_) {})),
-    );
-    // The icon theme nearest the glyph: the input's own opaque ground
-    // re-provides the ambient one above it.
-    final theme = tester.widget<IconTheme>(
-      find
-          .ancestor(
-            of: find.byIcon(Icons.search),
-            matching: find.byType(IconTheme),
-          )
-          .first,
-    );
-    expect(theme.data.color, cloudyMocha.text4);
-    expect(theme.data.size, 14);
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(
-      field.decoration!.contentPadding!.resolve(TextDirection.ltr).left,
-      CloudySpace.s8,
-    );
-  });
-
-  testWidgets('the height ladder is 36 fine and 36 on iOS and Android, the '
-      'ring the target', (tester) async {
+  testWidgets('a screen reader hears its name, its words and that they are '
+      'wrong, and the control at its end apart from it', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
-      _appPlatform(TargetPlatform.macOS, CloudyInput(onChanged: (_) {})),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_box()).height, 36.0);
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      // Under the router an app holds, the 36 box's ring is its target; the
-      // swap lands the router and the phone's ring on the node in one pump.
-      await tester.pumpWidget(
-        routedApp(
-          platform,
-          SizedBox(width: 240, child: CloudyInput(onChanged: (_) {})),
+      _app(
+        CloudyInput(
+          controller: _words('desk'),
+          semanticLabel: 'Address',
+          invalid: true,
+          trailing: CloudyPressable(
+            onPressed: () {},
+            semanticLabel: 'Speak',
+            child: const SizedBox.square(dimension: 40),
+          ),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getSize(_box()).height, 36.0, reason: platform.name);
-      await expectLater(
-        tester,
-        meetsGuideline(iOSTapTargetGuideline),
-        reason: platform.name,
-      );
-    }
+      ),
+    );
+    final data = tester
+        .getSemantics(find.byType(EditableText))
+        .getSemanticsData();
+    expect(data.label, 'Address');
+    expect(data.value, 'desk');
+    expect(data.flagsCollection.isTextField, isTrue);
+    expect(data.validationResult, SemanticsValidationResult.invalid);
+    expect(
+      tester.semantics.simulatedAccessibilityTraversal().map((n) => n.label),
+      ['Address', 'Speak'],
+    );
     handle.dispose();
   });
 
-  testWidgets('the inner field paints no border or fill of its own', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(CloudyInput(onChanged: (_) {})));
-    final decorator = tester.widget<InputDecorator>(
-      find.byType(InputDecorator),
-    );
-    final d = decorator.decoration;
-    expect(d.filled, isFalse);
-    expect(d.border, InputBorder.none);
-    expect(d.enabledBorder, InputBorder.none);
-    expect(d.focusedBorder, InputBorder.none);
-    expect(d.disabledBorder, InputBorder.none);
-    expect(d.errorBorder, InputBorder.none);
-    expect(d.focusedErrorBorder, InputBorder.none);
-  });
-
-  testWidgets('the single-line value centres in the box at 1.0x and 1.3x', (
-    tester,
-  ) async {
-    for (final scaler in [TextScaler.noScaling, const TextScaler.linear(1.3)]) {
-      final controller = TextEditingController(text: 'my-project');
-      addTearDown(controller.dispose);
+  testWidgets('a screen reader hears the hint of an empty field, never beside '
+      'words, and one that is the name as well once', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final (name, empty) in [
+      ('Address', 'Address\ndesk:8443'),
+      ('desk:8443', 'desk:8443'),
+    ]) {
+      final words = _words('');
       await tester.pumpWidget(
         _app(
-          Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: scaler),
-              child: CloudyInput(controller: controller, onChanged: (_) {}),
-            ),
+          CloudyInput(
+            key: ValueKey(name),
+            controller: words,
+            semanticLabel: name,
+            placeholder: 'desk:8443',
           ),
         ),
       );
-      final box = tester.getCenter(_box());
-      final text = tester.getCenter(find.text('my-project'));
-      expect(
-        (text.dy - box.dy).abs(),
-        lessThanOrEqualTo(0.5),
-        reason: '$scaler',
-      );
+      String label() => tester.getSemantics(find.byType(EditableText)).label;
+      expect(label(), empty);
+      words.text = 'my desk';
+      await tester.pumpAndSettle();
+      expect(label(), name);
+      words.clear();
+      await tester.pumpAndSettle();
+      expect(label(), empty);
     }
-  });
-
-  testWidgets('number uses the numeric keyboard and a mono placeholder', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        CloudyInput(
-          variant: CloudyInputVariant.number,
-          placeholder: '0',
-          onChanged: (_) {},
-        ),
-      ),
-    );
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.keyboardType, TextInputType.number);
-    expect(field.decoration!.hintStyle!.fontFamily, CloudyType.monoFamily);
-  });
-
-  testWidgets('swapping to an external focus node adopts it', (tester) async {
-    final external = FocusNode();
-    addTearDown(external.dispose);
-    await tester.pumpWidget(_app(CloudyInput(onChanged: (_) {})));
-    final internal = tester
-        .widget<TextField>(find.byType(TextField))
-        .focusNode!;
-    expect(internal, isNot(same(external)));
-    await tester.pumpWidget(
-      _app(CloudyInput(focusNode: external, onChanged: (_) {})),
-    );
-    final now = tester.widget<TextField>(find.byType(TextField)).focusNode!;
-    expect(now, same(external));
-  });
-
-  testWidgets('semantics carries the label and the text field role', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      _app(CloudyInput(semanticLabel: 'Project name', onChanged: (_) {})),
-    );
-    expect(find.bySemanticsLabel('Project name'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.byType(TextField)).flagsCollection.isTextField,
-      isTrue,
-    );
     handle.dispose();
   });
 
-  testWidgets('the ring focuses the field under the router: 48 on Android, 44 '
-      'on iOS', (tester) async {
-    var gains = 0;
-    // A fresh node per field, so each landed tap is one focus gain.
-    Widget field() {
-      final node = FocusNode();
-      addTearDown(node.dispose);
-      node.addListener(() {
-        if (node.hasFocus) gains++;
-      });
-      return SizedBox(
-        width: 240,
-        child: CloudyInput(focusNode: node, onChanged: (_) {}),
+  testWidgets('a field that is off takes no focus; one that is only read keeps '
+      'its focus and selection while it changes', (tester) async {
+    final focus = _node();
+    final words = _words('a draft');
+    Widget at({bool enabled = true, bool readOnly = false}) => _app(
+      CloudyInput(
+        controller: words,
+        focusNode: focus,
+        enabled: enabled,
+        readOnly: readOnly,
+      ),
+    );
+    await tester.pumpWidget(at());
+    await tester.showKeyboard(find.byType(EditableText));
+    words.selection = const TextSelection(baseOffset: 2, extentOffset: 7);
+    for (final readOnly in [true, false]) {
+      await tester.pumpWidget(at(readOnly: readOnly));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      expect(
+        words.selection,
+        const TextSelection(baseOffset: 2, extentOffset: 7),
       );
     }
+    await tester.pumpWidget(at(enabled: false));
+    await tester.tap(_box, warnIfMissed: false);
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
+    expect(words.text, 'a draft');
+  });
 
-    await expectPhoneRings(
-      tester,
-      build: field,
-      box: find.byType(CloudyInput),
-      width: 240,
-      count: () => gains,
+  testWidgets('a number takes the number pad and what the app lets in', (
+    tester,
+  ) async {
+    final words = _words('');
+    await tester.pumpWidget(
+      _app(
+        CloudyInput(
+          controller: words,
+          variant: CloudyInputVariant.number,
+          inputFormatters: [
+            TextInputFormatter.withFunction(
+              (old, now) => now.text.length > 3 ? old : now,
+            ),
+          ],
+        ),
+      ),
     );
-    expect(tester.getSize(_box()).height, 36);
+    await tester.showKeyboard(find.byType(EditableText));
+    expect(
+      tester.testTextInput.setClientArgs!['inputType'],
+      containsPair('name', 'TextInputType.number'),
+    );
+    await tester.enterText(find.byType(EditableText), '100');
+    await tester.enterText(find.byType(EditableText), '1000');
+    expect(words.text, '100');
+  });
+
+  testWidgets('a long line fades at the end that hides more of it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(CloudyInput(controller: _words('a long name ' * 12))),
+    );
+    await tester.pump();
+    ShaderMaskLayer mask() => tester.layers.whereType<ShaderMaskLayer>().single;
+    expect(mask().maskRect!.width, closeTo(320 - 24 + 4, 0.01));
+    await tester.pumpWidget(_app(CloudyInput(controller: _words('short'))));
+    await tester.pump();
+    expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
   });
 }

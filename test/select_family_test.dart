@@ -86,10 +86,12 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
 bool _expanded(WidgetTester tester, Key key) =>
     tester
         .widget<CloudyPress>(
-          find.descendant(
-            of: find.byKey(key),
-            matching: find.byType(CloudyPress),
-          ),
+          find
+              .descendant(
+                of: find.byKey(key),
+                matching: find.byType(CloudyPress),
+              )
+              .first,
         )
         .expanded ??
     false;
@@ -112,7 +114,9 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   group('drawn', () {
-    testWidgets('opening one select closes the other', (tester) async {
+    testWidgets('with one select open a tap on another only closes it', (
+      tester,
+    ) async {
       const a = ValueKey('a');
       const b = ValueKey('b');
       await tester.pumpWidget(
@@ -136,9 +140,8 @@ void main() {
         find.descendant(of: find.byKey(b), matching: find.byKey(_box)),
       );
       await tester.pumpAndSettle();
-      expect(_expanded(tester, a), isFalse);
-      expect(_expanded(tester, b), isTrue);
-      expect(find.byKey(_panel), findsOneWidget);
+      expect(find.byKey(_panel), findsNothing);
+      expect(_expanded(tester, b), isFalse);
     }, variant: _drawn);
 
     testWidgets('a tap on a disabled select focuses nothing', (tester) async {
@@ -161,34 +164,6 @@ void main() {
       expect(node.hasFocus, isFalse);
       expect(find.byKey(_panel), findsNothing);
     }, variant: _drawn);
-
-    testWidgets(
-      'reduced motion: a reopen mid-exit fades on from the opacity on screen',
-      (tester) async {
-        await tester.pumpWidget(_app(Center(child: _select()), reduce: true));
-        await tester.tap(find.byKey(_box));
-        await tester.pumpAndSettle();
-        double opacity() => tester
-            .widget<Opacity>(
-              find.ancestor(
-                of: find.byKey(_panel),
-                matching: find.byType(Opacity),
-              ),
-            )
-            .opacity;
-        await tester.tap(find.byKey(_box));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 36));
-        final shown = opacity();
-        expect(shown, inExclusiveRange(0.05, 0.95));
-        await tester.tap(find.byKey(_box));
-        await tester.pump();
-        expect(opacity(), closeTo(shown, 0.02));
-        await tester.pumpAndSettle();
-        expect(opacity(), 1);
-      },
-      variant: _drawn,
-    );
 
     for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
       testWidgets(
@@ -351,64 +326,6 @@ void main() {
       },
       variant: _drawn,
     );
-
-    testWidgets(
-      'the panel hangs off the seam at the trigger width, its rows under the '
-      'value',
-      (tester) async {
-        await tester.pumpWidget(_app(Center(child: _select())));
-        await tester.tap(find.byKey(_box));
-        await tester.pumpAndSettle();
-        final trigger = tester.getRect(find.byKey(_box));
-        final panel = tester.getRect(find.byKey(_panel));
-        expect(panel.top, trigger.bottom);
-        expect(panel.left, trigger.left);
-        expect(panel.width, trigger.width);
-        final value = tester.getTopLeft(
-          find.descendant(
-            of: find.byKey(_box),
-            matching: find.text('Production'),
-          ),
-        );
-        expect(tester.getTopLeft(_row('Staging')).dx, value.dx);
-      },
-      variant: _drawn,
-    );
-
-    testWidgets('with no room below it opens upward, fused to the top edge', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app(Align(alignment: Alignment.bottomCenter, child: _select())),
-      );
-      await tester.tap(find.byKey(_box));
-      await tester.pumpAndSettle();
-      final trigger = tester.getRect(find.byKey(_box));
-      final panel = tester.getRect(find.byKey(_panel));
-      expect(panel.bottom, trigger.top);
-      final radius =
-          (tester.widget<Container>(find.byKey(_box)).decoration!
-                      as BoxDecoration)
-                  .borderRadius!
-              as BorderRadius;
-      expect(radius.topLeft.x, 0);
-      expect(radius.bottomLeft.x, CloudyRadii.r1);
-    }, variant: _drawn);
-
-    testWidgets('reduced motion fades the panel in place', (tester) async {
-      await tester.pumpWidget(_app(Center(child: _select()), reduce: true));
-      await tester.tap(find.byKey(_box));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 90));
-      final trigger = tester.getRect(find.byKey(_box));
-      expect(tester.getRect(find.byKey(_panel)).top, trigger.bottom);
-      final fade = tester.widget<Opacity>(
-        find.ancestor(of: find.byKey(_panel), matching: find.byType(Opacity)),
-      );
-      expect(fade.opacity, greaterThan(0));
-      expect(fade.opacity, lessThan(1));
-      await tester.pumpAndSettle();
-    }, variant: _drawn);
   });
 
   group('native', () {
@@ -577,8 +494,8 @@ void main() {
             Center(
               child: SizedBox(
                 width: 600,
-                child: CloudySettingsCard(
-                  rows: [
+                child: CloudyBlock(
+                  children: [
                     CloudySettingRow(label: 'Environment', control: _select()),
                   ],
                 ),
@@ -733,29 +650,25 @@ void main() {
         await tester.pumpWidget(_app(Center(child: _select())));
         await tester.pumpAndSettle();
         final own = tester.getSize(find.byType(UiKitView)).width;
-        Widget card(Widget control) => CloudySettingsCard(
-          rows: [CloudySettingRow(label: 'Environment', control: control)],
+        Widget card(Widget control) => CloudyBlock(
+          children: [CloudySettingRow(label: 'Environment', control: control)],
         );
         await tester.pumpWidget(_app(card(_select())));
         await tester.pumpAndSettle();
         var view = tester.getRect(find.byType(UiKitView));
-        final row = tester.getRect(
-          find.byKey(const ValueKey('cloudySettingSurface')),
-        );
+        final row = tester.getRect(find.byType(CloudySettingRow));
         expect(view.width, own);
-        expect(view.right, row.right - 20, reason: 'beside, at the end');
+        expect(view.right, row.right - 6, reason: 'beside, at the end');
         expect(view.center.dy, closeTo(row.center.dy, 0.5));
         // A wrapped select pairs as the bare one does, as the web's `:has()`
         // rule reads through wrappers.
         await tester.pumpWidget(_app(card(KeyedSubtree(child: _select()))));
         await tester.pumpAndSettle();
         view = tester.getRect(find.byType(UiKitView));
-        final wrapped = tester.getRect(
-          find.byKey(const ValueKey('cloudySettingSurface')),
-        );
+        final wrapped = tester.getRect(find.byType(CloudySettingRow));
         expect(view.width, own);
-        expect(view.right, wrapped.right - 20, reason: 'wrapped, at the end');
-        expect(wrapped.height, 56);
+        expect(view.right, wrapped.right - 6, reason: 'wrapped, at the end');
+        expect(wrapped.height, 48);
         expect(view.center.dy, closeTo(wrapped.center.dy, 0.5));
       },
       variant: _iOS,

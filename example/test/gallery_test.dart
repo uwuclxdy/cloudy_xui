@@ -13,7 +13,6 @@ import 'package:cloudy_xui_example/gallery_frame.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,37 +31,29 @@ const _families = <Type>[
   CloudyMenu,
   CloudySpinner,
   CloudyProgress,
-  CloudyPagination,
   CloudySettingRow,
-  CloudySettingsCard,
   CloudyTopBar,
   CloudyTabBar,
   CloudyScaffold,
   CloudyPopover,
-  CloudyCommandPalette,
   CloudyField,
   CloudyInput,
   CloudyCodeField,
   CloudyScrollFade,
   CloudyCheckbox,
   CloudyTabs,
-  CloudyTooltip,
   CloudyCard,
   CloudyTag,
   CloudyCallout,
   CloudyAvatar,
-  CloudyBreadcrumb,
   CloudyDisclosure,
   CloudyDataTable,
-  CloudyFilterBar,
-  CloudyNavRail,
   CloudyEmptyState,
   CloudyStatCard,
   CloudyChart,
   CloudyMeter,
   CloudyRing,
   CloudySkeleton,
-  CloudyKeycap,
   CloudyInfoTable,
   CloudyCopyChip,
   CloudyCodeBlock,
@@ -86,15 +77,7 @@ const _families = <Type>[
 ];
 
 /// The check screens the launch config picks today, each reachable from home.
-const _rigs = [
-  'phone',
-  'check',
-  'bars',
-  'overlays',
-  'panels',
-  'controls',
-  'alert',
-];
+const _rigs = ['check', 'bars', 'overlays', 'panels', 'controls', 'alert'];
 
 final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
 final RegExp _space = RegExp(r'\s');
@@ -235,7 +218,7 @@ String _code(WidgetTester tester, Finder editable) =>
     tester.widget<EditableText>(editable).controller.text;
 
 /// The families no gallery source constructs: a family the package builds
-/// inside another one (the sona in the nav rail's brand) is on screen without
+/// inside another one (a tag in a table's cell) is on screen without
 /// the gallery placing it, so presence alone cannot show the gallery uses it.
 List<Type> _unconstructed(Iterable<String> sources) {
   final text = sources.map(codeOnly).join('\n');
@@ -335,7 +318,7 @@ void main() {
     expect(
       find.ancestor(
         of: row,
-        matching: find.byType(CloudySettingsCard, skipOffstage: false),
+        matching: find.byType(CloudyBlock, skipOffstage: false),
       ),
       findsOneWidget,
     );
@@ -363,18 +346,17 @@ void main() {
     expect(
       find.ancestor(
         of: row,
-        matching: find.byType(CloudySettingsCard, skipOffstage: false),
+        matching: find.byType(CloudyBlock, skipOffstage: false),
       ),
       findsOneWidget,
     );
   });
 
   testWidgets('the forms page holds a text field row in a settings card of '
-      'more than one row, and focusing it lights the band', (tester) async {
+      'more than one row, and names it', (tester) async {
     tester.view.physicalSize = const Size(393 * 3, 852 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final boundary = GlobalKey();
     await tester.pumpWidget(
       CloudyThemeBuilder(
         brightness: Brightness.dark,
@@ -384,7 +366,7 @@ void main() {
           home: GalleryTheme(
             dark: true,
             onToggle: () {},
-            child: RepaintBoundary(key: boundary, child: const FormsPage()),
+            child: const FormsPage(),
           ),
         ),
       ),
@@ -395,19 +377,12 @@ void main() {
       matching: find.byType(CloudySettingRow),
     );
     expect(row, findsOneWidget, reason: 'one text field in a setting row');
-    final card = find.ancestor(
-      of: row,
-      matching: find.byType(CloudySettingsCard),
-    );
+    final card = find.ancestor(of: row, matching: find.byType(CloudyBlock));
     expect(card, findsOneWidget, reason: 'in a settings card');
     expect(
       find.descendant(of: card, matching: find.byType(CloudySettingRow)),
       findsAtLeastNWidgets(2),
       reason: 'a card of more than one row',
-    );
-    final surface = find.descendant(
-      of: row,
-      matching: find.byKey(const ValueKey('cloudySettingSurface')),
     );
     final semantics = tester.ensureSemantics();
     final fieldNode = tester.getSemantics(
@@ -415,53 +390,6 @@ void main() {
     );
     expect(fieldNode.label, 'Pool prefix', reason: 'the field is named');
     semantics.dispose();
-    final palette = CloudyTokens.of(tester.element(card)).palette;
-    int distance(Color a, Color b) {
-      int ch(double v) => (v * 255).round();
-      return [
-        (ch(a.r) - ch(b.r)).abs(),
-        (ch(a.g) - ch(b.g)).abs(),
-        (ch(a.b) - ch(b.b)).abs(),
-      ].reduce((x, y) => x > y ? x : y);
-    }
-
-    Future<Color> bandPixel() async {
-      final origin = tester.getTopLeft(find.byKey(boundary));
-      final rect = tester.getRect(surface).shift(-origin);
-      final render =
-          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final width = render.size.width.round();
-      final data = (await tester.runAsync(() async {
-        final image = await render.toImage();
-        final bytes = await image.toByteData();
-        image.dispose();
-        return bytes!;
-      }))!;
-      final at = Offset(rect.left + 16.5, rect.center.dy);
-      final i = (at.dy.floor() * width + at.dx.floor()) * 4;
-      return Color.fromARGB(
-        data.getUint8(i + 3),
-        data.getUint8(i),
-        data.getUint8(i + 1),
-        data.getUint8(i + 2),
-      );
-    }
-
-    final field = find.descendant(of: row, matching: find.byType(CloudyInput));
-    await Scrollable.ensureVisible(tester.element(field), alignment: 0.5);
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(distance(await bandPixel(), palette.surface1), 0, reason: 'rest');
-    await tester.showKeyboard(field);
-    // Focus lands a frame late; then the tint clock settles the band.
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(CloudyMotion.tint);
-    await tester.pump(const Duration(milliseconds: 16));
-    final editable = tester.widget<EditableText>(
-      find.descendant(of: row, matching: find.byType(EditableText)),
-    );
-    expect(editable.focusNode.hasFocus, isTrue, reason: 'focused');
-    expect(distance(await bandPixel(), palette.surface2), 0, reason: 'band');
   });
 
   // The composer's own send button sends on every platform and leaves the
@@ -638,50 +566,6 @@ void main() {
     }
   });
 
-  testWidgets('the trailing info table sample sits in a zero-padded card', (
-    tester,
-  ) async {
-    await _home(tester);
-    await _open(tester, 'content');
-    final table = find.byWidgetPredicate(
-      (w) => w is CloudyInfoTable && w.layout == CloudyInfoLayout.trailing,
-      skipOffstage: false,
-    );
-    expect(table, findsOneWidget);
-    final card = tester.widget<CloudyCard>(
-      find
-          .ancestor(
-            of: table,
-            matching: find.byType(CloudyCard, skipOffstage: false),
-          )
-          .first,
-    );
-    expect(
-      card.padding,
-      EdgeInsets.zero,
-      reason: 'the app\'s shape: the rows bleed to the card\'s edges',
-    );
-    // The inset the table no longer carries lives on the sample's own title.
-    expect(
-      tester
-          .widget<Padding>(
-            find
-                .ancestor(
-                  of: find.text('Canary runner', skipOffstage: false),
-                  matching: find.byType(Padding, skipOffstage: false),
-                )
-                .first,
-          )
-          .padding,
-      const EdgeInsets.fromLTRB(
-        CloudySpace.s5,
-        CloudySpace.s5,
-        CloudySpace.s5,
-        0,
-      ),
-    );
-  });
-
   testWidgets('the on-demand surfaces open from a gallery button', (
     tester,
   ) async {
@@ -696,7 +580,7 @@ void main() {
       for (final (id, opened) in [
         ('toast', find.byType(CloudyToast)),
         ('modal', find.byType(CloudyModal)),
-        ('alert', find.byType(CloudyModal)),
+        ('alert', find.byKey(const ValueKey('cloudyModalPanel'))),
         ('sheet', find.byKey(const ValueKey('gallerySheetBody'))),
       ]) {
         final trigger = find.byKey(ValueKey(('galleryShow', id)));
@@ -724,7 +608,7 @@ void main() {
   ) async {
     await _home(tester);
     Brightness brightness() =>
-        Theme.of(tester.element(find.byType(Scaffold).first)).brightness;
+        Theme.of(tester.element(find.bySubtype<Scaffold>().first)).brightness;
     expect(brightness(), Brightness.dark);
     await tester.tap(find.byKey(const ValueKey('galleryTheme')));
     await _settle(tester);
@@ -733,7 +617,7 @@ void main() {
     for (final page in _entries(tester).where((id) => !_rigs.contains(id))) {
       await _open(tester, page);
       expect(
-        Theme.of(tester.element(find.byType(Scaffold).last)).brightness,
+        Theme.of(tester.element(find.bySubtype<Scaffold>().last)).brightness,
         Brightness.light,
         reason: page,
       );

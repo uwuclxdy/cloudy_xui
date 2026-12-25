@@ -20,24 +20,6 @@ final Map<String, Widget Function()> readingOrderScenes = {
     onSelected: (_) {},
   ),
   'segmented': _segmented,
-  'pager': _pager,
-  'labelled pager': () => CloudyPagination(
-    page: 2,
-    pageSize: 5,
-    total: 12,
-    noun: 'services',
-    onPageChanged: (_) {},
-    semanticLabel: 'Pages',
-  ),
-  'filter bar': () => CloudyFilterBar(
-    filters: const [
-      CloudyFilter(id: 'a', label: 'env: prod'),
-      CloudyFilter(id: 'b', label: 'region: eu'),
-    ],
-    onRemove: (_) {},
-    onSearchChanged: (_) {},
-    searchLabel: 'Search services',
-  ),
   'tab bar': () => CloudyTabBar(
     items: const [
       CloudyTabBarItem(label: 'Home', icon: CloudyIcons.search),
@@ -70,14 +52,7 @@ final Map<String, Widget Function()> readingOrderScenes = {
     onDismiss: () {},
     dismissLabel: 'Dismiss',
   ),
-  'chart error': () => const CloudyChart(
-    semanticLabel: 'Requests served',
-    xLabels: chartDays,
-    yAxis: chartAxis,
-    error: (title: 'No data', body: 'The feed failed.'),
-  ),
   'chart legend': chartLineSample,
-  'chart key': chartBarSample,
   'tappable card holding a text-only callout': () => CloudyCard(
     onTap: () {},
     child: const CloudyCallout(title: 'Billing', body: 'Card expires soon.'),
@@ -136,14 +111,7 @@ final Map<String, Widget Function()> readingOrderScenes = {
     ),
     failureLabel: 'Services',
   ),
-  'info table': () => const CloudyInfoTable(
-    rows: [
-      CloudyInfoRow(key: 'Region', value: 'eu-west-1'),
-      CloudyInfoRow(key: 'Owner', value: 'platform'),
-    ],
-  ),
-  'info table trailing': () => CloudyInfoTable(
-    layout: CloudyInfoLayout.trailing,
+  'info table': () => CloudyInfoTable(
     rows: [
       const CloudyInfoRow(key: 'Region', value: 'eu-west-1'),
       const CloudyInfoRow.text(key: 'Access', text: 'Reads sessions only'),
@@ -167,19 +135,10 @@ final Map<String, Widget Function()> readingOrderScenes = {
 /// The scenes whose rows are Apple's controls on iOS 26+.
 final Map<String, Widget Function()> nativeReadingOrderScenes = {
   'native segmented': _segmented,
-  'native pager': _pager,
 };
 
 Widget _segmented() => CloudySegmented(
   segments: const ['Day', 'Week', 'Month'],
   selectedIndex: 0,
   onSelected: (_) {},
-);
-
-Widget _pager() => CloudyPagination(
-  page: 2,
-  pageSize: 5,
-  total: 12,
-  noun: 'services',
-  onPageChanged: (_) {},
 );

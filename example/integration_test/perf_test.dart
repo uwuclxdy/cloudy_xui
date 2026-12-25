@@ -5,16 +5,15 @@
 // binding records frame timings. Every run reports the glass value the app
 // itself probed (so the run's arm is read off the app, never off what the
 // launcher set) and the live window size, beside the frame summary.
-import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
-
-import 'package:cloudy_xui_example/bars.dart';
 // The glass core is internal until a chrome surface exports it.
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/glass.dart';
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui_example/bars.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();

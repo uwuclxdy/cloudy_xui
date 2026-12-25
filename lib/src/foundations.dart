@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The package's own sizes: type, spacing, corners, control heights, the page
 // column, motion and the dimmed icon. Hand-kept, unlike the colours beside them
 // in tokens.dart: a web kit change never moves a value here.
@@ -122,8 +125,8 @@ abstract final class CloudyType {
     fontWeight: w500,
   );
 
-  /// A KPI value: mono, tabular, tracked at -0.03em. One of two mono slots
-  /// outside code; the other is [kbd].
+  /// A KPI value: mono, tabular, tracked at -0.03em. The one mono slot outside
+  /// code.
   static const TextStyle statValue = TextStyle(
     fontFamily: monoFamily,
     fontSize: 34,
@@ -148,14 +151,6 @@ abstract final class CloudyType {
     fontSize: 12,
     height: 1,
     fontWeight: w400,
-  );
-
-  /// A keycap's glyph.
-  static const TextStyle kbd = TextStyle(
-    fontFamily: monoFamily,
-    fontSize: 11,
-    height: 1,
-    fontWeight: w500,
   );
 
   // The phone scale: each style is named for what it sets. Each centres its
@@ -235,11 +230,66 @@ abstract final class CloudyType {
     letterSpacing: 0,
   );
 
+  /// The one figure a card or a ring is about, 24/700, its digits equally wide
+  /// so a counting number stands still.
+  static const TextStyle figure = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 24,
+    height: 30 / 24,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: FontWeight.w700,
+    fontFeatures: tnum,
+    letterSpacing: 0,
+  );
+
   /// Lines of code, mono 12/400.
   static const TextStyle codeLines = TextStyle(
     fontFamily: monoFamily,
     fontSize: 12,
     height: 19 / 12,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w400,
+    letterSpacing: 0,
+  );
+
+  /// One character of a code in its box, mono 17/500.
+  static const TextStyle cell = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 17,
+    height: 22 / 17,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w500,
+    fontFeatures: tnum,
+    letterSpacing: 0,
+  );
+
+  /// The heading of a chapter in running text, 18/600, between a [title] and
+  /// a [name].
+  static const TextStyle chapter = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 18,
+    height: 24 / 18,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w600,
+    letterSpacing: 0,
+  );
+
+  /// The strong word in a [reading], and the lowest heading in running text,
+  /// 15/600.
+  static const TextStyle strong = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 15,
+    height: 22 / 15,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w600,
+    letterSpacing: 0,
+  );
+
+  /// A code word inside a [reading], mono 13/400.
+  static const TextStyle codeWord = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 13,
+    height: 22 / 13,
     leadingDistribution: TextLeadingDistribution.even,
     fontWeight: w400,
     letterSpacing: 0,
@@ -323,8 +373,54 @@ abstract final class CloudySpace {
   /// 18px, one speaker to the next.
   static const double speaker = 18;
 
+  /// 4px, one message to the next by the same person.
+  static const double joined = 4;
+
   /// 3px, how far a menu stands past the button it grew out of.
   static const double lap = 3;
+
+  /// 6px, a control to the small line under it and to the label over it.
+  static const double line = 6;
+
+  /// 24px, how far what scrolls inside a field fades at an edge with more
+  /// behind it.
+  static const double fade = 24;
+
+  /// 4px, one box of a code to the next.
+  static const double cell = 4;
+
+  /// 16px, one group of a code's boxes to the next.
+  static const double cellGroup = 16;
+
+  /// 10px, a row's mark or drawing to the text beside it.
+  static const double beside = 10;
+
+  /// 14px, a sheet's edge to what lies in it: the room its handle stands in.
+  static const double handle = 14;
+
+  /// 16px, the words of a dialog to its buttons.
+  static const double answers = 16;
+
+  /// 6px, one point of a list to the next, and a mark to the words it leads.
+  static const double point = 6;
+
+  /// 16px, how far a list's points stand in, at the least.
+  static const double hang = 16;
+
+  /// 20px, what stands over a heading in running text.
+  static const double chapter = 20;
+
+  /// 10px, a text to the button under it.
+  static const double action = 10;
+
+  /// 16px, the top of a notice to its first line.
+  static const double notice = 16;
+
+  /// 5px, how far the cross on a file stands out over its corner.
+  static const double crossOver = 5;
+
+  /// 10px, one file of a pile to the next.
+  static const double pileStep = 10;
 }
 
 /// Corner radii. [r1] is the default; [sharp] is opt-in.
@@ -366,6 +462,12 @@ abstract final class CloudyRadii {
   /// 18px: a sent message.
   static const double message = 18;
 
+  /// 10px: one box of a code.
+  static const double cell = 10;
+
+  /// 5px: the ground of a code word, and the smallest marks.
+  static const double word = 5;
+
   /// [block] on every corner.
   static const BorderRadius allBlock = BorderRadius.all(Radius.circular(block));
 
@@ -373,6 +475,9 @@ abstract final class CloudyRadii {
   static const BorderRadius allNested = BorderRadius.all(
     Radius.circular(nested),
   );
+
+  /// [cell] on every corner.
+  static const BorderRadius allCell = BorderRadius.all(Radius.circular(cell));
 
   /// [menu] on every corner.
   static const BorderRadius allMenu = BorderRadius.all(Radius.circular(menu));
@@ -424,8 +529,65 @@ abstract final class CloudyControls {
   /// 36px, a segmented pick and a field inside a row, as drawn.
   static const double inRow = 36;
 
+  /// 72px, the least width of an action a pushed row uncovers.
+  static const double swipeAction = 72;
+
   /// 44 by 26, a switch.
   static const Size toggle = Size(44, 26);
+
+  /// 40 by 48, one box of a code; a wide place makes it up to 60 wide.
+  static const Size cell = Size(40, 48);
+
+  /// 40px, the name over a group of rows, inside the group's tray.
+  static const double groupHead = 40;
+
+  /// 20px, the place a row keeps at its start for a mark or a drawing.
+  static const double mark = 20;
+
+  /// 18px, a drawing in a row's [mark], and the icon that leads a notice.
+  static const double glyph = 18;
+
+  /// 14px, the arrow at a row's end.
+  static const double arrow = 14;
+
+  /// 36 by 4, the handle of a sheet, as drawn; the finger reaches [hit].
+  static const Size handle = Size(36, 4);
+
+  /// 10px, the line of a meter.
+  static const double level = 10;
+
+  /// 6px, the line of a meter in a row, beside others.
+  static const double levelInRow = 6;
+
+  /// 14px, a ring at the end of a row.
+  static const double ringInRow = 14;
+
+  /// 20px, a ring in a page's head.
+  static const double ringInHead = 20;
+
+  /// 24px, a pill.
+  static const double pill = 24;
+
+  /// 16px, an icon in a control or beside a line of text.
+  static const double glyphInText = 16;
+
+  /// 10px, the small stone that carries a state's colour.
+  static const double stone = 10;
+
+  /// 128px, the place of a drawing on a page that explains.
+  static const double drawing = 128;
+
+  /// 64px, a picture or a file in the typing box.
+  static const double attachment = 64;
+
+  /// 152px, the width of a file shown by its name.
+  static const double attachmentCard = 152;
+
+  /// 28px, a file in the pile of a typing box at rest.
+  static const double pile = 28;
+
+  /// 20px, the cross that takes a file out; the finger reaches [hit].
+  static const double cross = 20;
 }
 
 /// The page column. A full-bleed bar holds its content to
@@ -437,6 +599,16 @@ abstract final class CloudyLayout {
   /// The column a phone page keeps in a wider window: the 528 reading measure
   /// with [CloudySpace.text] on both sides.
   static const double column = 528 + 2 * CloudySpace.text;
+
+  /// The side menu's full width.
+  static const double menu = 320;
+
+  /// The least of the page that stays in sight beside an open side menu.
+  static const double besideMenu = 64;
+
+  /// The most of its row somebody else's message takes; one's own leaves 32px
+  /// free at its start.
+  static const double message = 0.855;
 }
 
 /// Motion. Duration follows distance: [tint] (no travel), [near] (under
@@ -446,7 +618,7 @@ abstract final class CloudyMotion {
   /// A colour, an opacity or a border.
   static const Duration tint = Duration(milliseconds: 120);
 
-  /// Toasts, popovers, tooltips.
+  /// Toasts, popovers.
   static const Duration near = Duration(milliseconds: 180);
 
   /// Sheets and panels.
@@ -629,30 +801,38 @@ abstract final class CloudyMotion {
     damping: 32,
   );
 
-  /// A sent message on its way sideways, let go at [leadsSpeed]: it takes the
-  /// lead and is nearly there while the way up has only begun.
-  static const SpringDescription leads = SpringDescription(
-    mass: 1,
-    stiffness: 418,
-    damping: 49,
-  );
-
-  /// The speed [leads] starts at, in whole ways a second.
-  static const double leadsSpeed = 24;
-
-  /// A sent message on its way up, from rest: it follows and brakes softly.
+  /// A sent message on its way into the chat, let go at [followsSpeed], and
+  /// what goes along with it from rest: it brakes for long and lands softly.
   static const SpringDescription follows = SpringDescription(
     mass: 1,
     stiffness: 170,
     damping: 26,
   );
 
+  /// The speed a sent message sets out at, in whole ways a second: it is fast
+  /// at first.
+  static const double followsSpeed = 8;
+
+  /// A side menu on its way open, from the speed the finger had.
+  static const SpringDescription menuOpens = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 37.04,
+  );
+
+  /// A side menu on its way shut: it never swings past.
+  static const SpringDescription menuCloses = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 38.99,
+  );
+
   /// How far each side of a pressed part sinks, in px, at most.
   static const double sink = 3;
 
   // The phone's fixed times, for what no finger moves.
-  /// The typing box taking one more line.
-  static const Duration grow = Duration(milliseconds: 200);
+  /// What would travel, under reduced motion: it fades in or out in place.
+  static const Duration still = Duration(milliseconds: 180);
 
   /// A chat scrolling to its end.
   static const Duration toEnd = Duration(milliseconds: 360);
@@ -663,8 +843,40 @@ abstract final class CloudyMotion {
   /// One turn of the mark of something running.
   static const Duration turn = Duration(milliseconds: 1100);
 
+  /// How long a list that was read anew says that it worked.
+  static const Duration worked = Duration(milliseconds: 600);
+
+  /// How long a list that could not be read anew says so.
+  static const Duration notWorked = Duration(milliseconds: 1400);
+
+  /// How long a message is on its way before it breathes: by then a person
+  /// begins to wonder whether it went.
+  static const Duration sending = Duration(seconds: 2);
+
   /// How long an answer can still be changed.
   static const Duration reopen = Duration(seconds: 2);
+
+  /// How long a message at the bottom stays.
+  static const Duration told = Duration(seconds: 5);
+
+  /// How long a message at the bottom stays when it offers something to press.
+  static const Duration offered = Duration(seconds: 8);
+
+  /// How long something stands still before a press on it counts.
+  static const Duration steady = Duration(milliseconds: 500);
+
+  /// How long "Copied" stands.
+  static const Duration copied = Duration(milliseconds: 1600);
+
+  /// New words of a dictation coming up.
+  static const Duration words = Duration(milliseconds: 260);
+
+  /// One bar of the line a voice draws.
+  static const Duration voice = Duration(milliseconds: 60);
+
+  /// How long the words of a dictation take to stand for good once they have
+  /// been put right.
+  static const Duration settled = Duration(milliseconds: 440);
 }
 
 /// A piecewise-linear [Curve] through sampled stops; between two stops the

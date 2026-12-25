@@ -1,10 +1,10 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The drawer's edge strip on Android. A CloudyScaffold with a drawer claims a
+// The side menu's edge strip on Android. A page with a side menu claims a
 // strip of the drawer's screen edge from the system back gesture, through
 // the plugin's `setGestureExclusion` (android/), so a swipe starting there
-// reaches Material's edge drag and opens the drawer while the rest of that
+// reaches the menu's own drag and opens it while the rest of that
 // edge still goes back; and while a back swipe runs from that edge, the
 // strip glows, so a user who meant to open the drawer sees where to swipe.
 //
@@ -14,10 +14,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart' show cloudyReport;
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:cloudy_xui/src/theme.dart'
     show CloudyTokens, cloudyPageDragClaimed;
-import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -27,10 +27,9 @@ import 'package:material_ui/material_ui.dart';
 /// exclusions per edge (`View.setSystemGestureExclusionRects`).
 const double _stripHeight = 200;
 
-/// The width Material's drawer takes an edge drag in when the scaffold sets
-/// no `drawerEdgeDragWidth`, before the safe inset it adds: material_ui's
-/// `_kEdgeDragWidth` (`drawer.dart`).
-const double _materialEdgeDragWidth = 20;
+/// How far from the screen's edge a finger takes hold of a menu over
+/// everything, before the safe inset.
+const double _edgeWidth = 20;
 
 /// The glow's alpha at the strip's edge at its peak.
 const double _glowPeak = 0.35;
@@ -39,9 +38,8 @@ const double _glowPeak = 0.35;
 const double _glowFull = 0.25;
 
 /// The width of the strip at the drawer's edge of a scaffold whose safe
-/// inset on that edge is [inset]: the width of Material's edge drag there.
-/// Internal.
-double cloudyEdgeStripWidth(double inset) => _materialEdgeDragWidth + inset;
+/// inset on that edge is [inset]. Internal.
+double cloudyEdgeStripWidth(double inset) => _edgeWidth + inset;
 
 /// The strip in a scaffold of [size], in its own coordinates: [width] wide
 /// on the drawer's edge (the right one when [end]), 200 tall, centred on the
@@ -121,7 +119,7 @@ PredictiveBackEvent? _backRunFor;
 /// whether the drawer's edge is the right one, [drawerShown] whether the
 /// start drawer's content is on screen, [endDrawerShown] whether the end
 /// drawer's is, and [drawerOpen] whether the start drawer is open or opening
-/// past Material's threshold. Internal.
+/// past its half. Internal.
 class CloudyEdgeStrip extends StatefulWidget {
   /// Constructs the strip.
   // ignore: unnecessary_type_name_in_constructor
@@ -133,6 +131,7 @@ class CloudyEdgeStrip extends StatefulWidget {
     required this.drawerShown,
     required this.endDrawerShown,
     required this.drawerOpen,
+    required this.pageShift,
     super.key,
   });
 
@@ -149,18 +148,21 @@ class CloudyEdgeStrip extends StatefulWidget {
   final bool end;
 
   /// Whether the start drawer's content is on screen: from the open's first
-  /// frame until Material dismisses it, the span its edge drag is gone.
+  /// frame until the last of it has left the screen.
   final ValueListenable<bool> drawerShown;
 
   /// Whether the end drawer's content is on screen: from the open's first
-  /// frame until Material dismisses it, however it was opened or closed, the
+  /// frame until the last of it has left, however it was opened or closed, the
   /// span no swipe can open the start drawer.
   final ValueListenable<bool> endDrawerShown;
 
-  /// Whether the start drawer is open or opening past Material's threshold
-  /// (`Scaffold.onDrawerChanged`): a drawer one touch only pulled part way
-  /// is no open drawer.
+  /// Whether the start drawer is open, or held past its half: a drawer one
+  /// touch only pulled part way is no open drawer.
   final ValueListenable<bool> drawerOpen;
+
+  /// How far the menu has moved the page sideways now: the strip belongs to
+  /// the screen's edge, not to the page's.
+  final double Function() pageShift;
 
   @override
   State<CloudyEdgeStrip> createState() => _CloudyEdgeStripState();
@@ -209,8 +211,8 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
         ?..animation?.addStatusListener(_onRouteStatus)
         ..secondaryAnimation?.addStatusListener(_onRouteStatus);
     }
-    // The OS, where the gesture and its exclusion exist, and a theme whose
-    // Material drawer takes an edge drag (none on a desktop platform).
+    // The OS, where the gesture and its exclusion exist, under a theme of the
+    // platforms held in the hand.
     _android =
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
@@ -318,8 +320,8 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   /// ahead of it takes the back first: each route from the page's own up to
   /// the root is its navigator's current route, and no open drawn panel
   /// (`CloudyPanelBack`) holds the back on any of them. A local history
-  /// entry is no cover itself: Material's drawer takes one with the edge
-  /// drag that starts a back swipe from that edge.
+  /// entry is no cover itself: an app's own takes one back and leaves the
+  /// page.
   bool get _uncovered {
     for (var route = _route; route != null;) {
       if (!route.isCurrent || CloudyPanelBack.claimsBackOn(route)) {
@@ -375,7 +377,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   }
 
   /// Claims a swipe from this strip's edge unless the start drawer is open
-  /// (or opening past Material's threshold) or the end drawer is on screen:
+  /// (or held past its half) or the end drawer is on screen:
   /// a drawer this touch only pulled part way is no open drawer, so its
   /// swipe glows as any back swipe from the edge does.
   @override
@@ -407,7 +409,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
     // the edge it lights until its fade ends.
     final rect = MatrixUtils.transformRect(
       box.getTransformTo(ground),
-      box.strip,
+      box.strip.translate(-widget.pageShift(), 0),
     );
     final color = CloudyTokens.of(context).palette.accent;
     final glow = _glow;
@@ -547,16 +549,20 @@ class _GlowLayer extends StatefulWidget {
 
 class _GlowLayerState extends State<_GlowLayer>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _strength = AnimationController(
+  late final CloudyGlide _strength = CloudyGlide(
     vsync: this,
-    animationBehavior: AnimationBehavior.preserve,
-  )..addStatusListener(_onStatus);
+    value: widget.glow.target,
+  )..addListener(_onStrength);
 
   @override
   void initState() {
     super.initState();
     widget.glow.addListener(_onGlow);
-    _strength.value = widget.glow.target;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     // Released before its first frame: the fade starts now.
     if (!widget.glow._lit) _onGlow();
   }
@@ -571,21 +577,19 @@ class _GlowLayerState extends State<_GlowLayer>
   void _onGlow() {
     final glow = widget.glow;
     if (!glow._lit) {
-      _strength.animateBack(
-        0,
-        duration: CloudyMotion.outTint,
-        curve: CloudyMotion.standard,
-      );
+      _strength.go(context, 0, moves: false);
+      _onStrength();
       return;
     }
     // A fade still running from the last gesture runs on until the new
     // drag's glow passes it; a re-swipe held below it lets the fade end.
-    if (_strength.isAnimating && glow.target < _strength.value) return;
-    _strength.value = glow.target;
+    if (_strength.moving && glow.target < _strength.value) return;
+    _strength.hold(glow.target);
   }
 
-  void _onStatus(AnimationStatus status) {
-    if (status.isDismissed && !widget.glow._lit) widget.glow._faded();
+  void _onStrength() {
+    if (widget.glow._lit || _strength.moving || _strength.value > 0) return;
+    widget.glow._faded();
   }
 
   @override
@@ -618,7 +622,7 @@ class _GlowPainter extends CustomPainter {
     required this.end,
   }) : super(repaint: glow);
 
-  final Animation<double> glow;
+  final ValueListenable<double> glow;
   final Rect rect;
   final Color color;
   final bool end;

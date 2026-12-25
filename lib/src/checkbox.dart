@@ -1,49 +1,32 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyCheckbox: the checkbox/radio family (components.css
-// "---- Checkbox / radio ----"): a `.checkbox-label` / `.radio-label` of a
-// 16px box and a label.
+// CloudyCheckbox: a box that is ticked, and a dot that is picked, each with its
+// words or bare. Ink, the hand's tone, comes in from the edge until the box is
+// full, and its tick is drawn into it; a dot is what the ink leaves open.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/control_paint.dart';
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
-/// The resolved costume for one state: the box fill, border and mark colour.
-typedef CloudyCheckboxColors = ({Color fill, Color border, Color mark});
-
-/// Resolves a checkbox's (fill, border, mark) for a state. Checked and
-/// indeterminate fill and border accent with an onAccent mark (the web's merged
-/// `:checked` / `:indeterminate` rule); disabled, they go quiet the way a
-/// disabled on-toggle does: fill and border accentQuiet, mark text4 (the web's
-/// `:disabled:checked` / `:disabled:indeterminate` rule), so the box still
-/// reads checked and no longer reads live. Unchecked fill well, border line,
-/// disabled or not (a disabled one paints them at half opacity), its mark
-/// onAccent (it only shows when filled).
-CloudyCheckboxColors cloudyCheckboxColors(
-  CloudyPalette p, {
-  required bool filled,
-  required bool disabled,
-}) {
-  if (!filled) return (fill: p.well, border: p.line, mark: p.onAccent);
-  return disabled
-      ? (fill: p.accentQuiet, border: p.accentQuiet, mark: p.text4)
-      : (fill: p.accent, border: p.accent, mark: p.onAccent);
-}
-
-/// The web classes one widget maps onto. `.checkbox-label` paints a check or an
-/// indeterminate bar; `.radio-label` paints a dot and sits in a mutually
-/// exclusive group.
+/// Which of the two a [CloudyCheckbox] is.
 enum CloudyCheckboxVariant {
-  /// `.checkbox-label`: a check mark, or the indeterminate bar when
-  /// [CloudyCheckbox.value] is null.
+  /// Any number of a set: a tick, or a bar when [CloudyCheckbox.value] is
+  /// null.
   checkbox,
 
-  /// `.radio-label`: a dot, one-of-a-set.
+  /// One of a set: a dot.
   radio,
 }
 
@@ -57,11 +40,10 @@ enum CloudyCheckboxVariant {
 /// )
 /// ```
 ///
-/// A null [value] (checkbox only) is the indeterminate bar; a label-less form
-/// names itself through [semanticLabel].
-class CloudyCheckbox extends StatefulWidget {
+/// A null [value] (checkbox only) stands for some of a set, not all; a
+/// label-less form names itself through [semanticLabel].
+class CloudyCheckbox extends StatelessWidget {
   /// Constructs a [CloudyCheckbox].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyCheckbox({
     required this.value,
     required this.onChanged,
@@ -87,14 +69,14 @@ class CloudyCheckbox extends StatefulWidget {
   /// (null steps to true), a radio selects. Null means disabled.
   final ValueChanged<bool>? onChanged;
 
-  /// Which web control this is.
+  /// Which of the two this is.
   final CloudyCheckboxVariant variant;
 
-  /// The optional visible label, sentence case, beside the box. A label longer
-  /// than the width the checkbox is given wraps, the box centred on the
-  /// wrapped lines; straight in a `Row`, which gives its children no width
-  /// limit, wrap the checkbox in `Flexible` for that (`Expanded` would stretch
-  /// it to the row).
+  /// The optional visible label, sentence case, beside the box, the two one
+  /// target at least a row high. A label longer than the width the checkbox is
+  /// given wraps, the box centred on the wrapped lines; straight in a `Row`,
+  /// which gives its children no width limit, wrap the checkbox in `Flexible`
+  /// for that (`Expanded` would stretch it to the row).
   final String? label;
 
   /// The semantics label. Defaults to [label]; required for the bare form.
@@ -107,239 +89,250 @@ class CloudyCheckbox extends StatefulWidget {
   /// Whether the checkbox requests focus on mount.
   final bool autofocus;
 
-  @override
-  State<CloudyCheckbox> createState() => _CloudyCheckboxState();
-}
-
-class _CloudyCheckboxState extends State<CloudyCheckbox> {
-  late FocusNode _focusNode;
-
-  bool get _enabled => widget.onChanged != null;
-
-  // Checked and indeterminate both paint the filled box (the web's merged
-  // `:checked` / `:indeterminate` rule).
-  bool get _filled => widget.value != false;
-
-  // The tap's next value: a checkbox steps false -> true -> false (null steps
-  // to true); a radio always selects.
-  bool get _nextValue =>
-      widget.variant == CloudyCheckboxVariant.radio || widget.value != true;
-
-  // The web's coarse-pointer block: the box grows to 20px and the row carries
-  // the 44px floor. Reads the theme's platform, as the button does.
-  bool _coarse(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode = widget.focusNode ?? FocusNode();
-  }
-
-  @override
-  void didUpdateWidget(covariant CloudyCheckbox oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      if (oldWidget.focusNode == null) _focusNode.dispose();
-      _focusNode = widget.focusNode ?? FocusNode();
-    }
-  }
-
-  @override
-  void dispose() {
-    if (widget.focusNode == null) _focusNode.dispose();
-    super.dispose();
-  }
+  bool get _radio => variant == CloudyCheckboxVariant.radio;
 
   // A press that changes the value ticks; a radio pressed on itself does not.
-  void _press() {
-    final next = _nextValue;
-    if (next != widget.value) cloudySelectionTick(context);
-    widget.onChanged!(next);
+  void _press(BuildContext context) {
+    final next = _radio || value != true;
+    if (next != value) cloudySelectionTick(context);
+    onChanged!(next);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = _coarse(context);
-    final reduce = cloudyReduceMotion(context);
-    return CloudyPress(
-      onPressed: _enabled ? _press : null,
-      focusNode: _focusNode,
-      autofocus: widget.autofocus,
-      semanticLabel: widget.semanticLabel ?? widget.label ?? '',
-      // No jelly press (the web's press block names .btn and .tab-box only);
-      // the checkbox announces its own checked/mixed state, the radio its
-      // exclusive group.
-      squash: false,
-      button: false,
-      checked: widget.value,
-      mixed: widget.value == null ? true : null,
-      inMutuallyExclusiveGroup: widget.variant == CloudyCheckboxVariant.radio,
-      builder:
-          (context, {required hovered, required pressed, required focused}) {
-            final box = _box(p, coarse, reduce, focused);
-            final label = widget.label;
-            if (label == null) return box;
-            // The label steps to text on hover (fine pointer), the web's
-            // `.checkbox-label:hover`; a disabled row dims it and takes no
-            // pointer, `.checkbox-label:has(input:disabled)`.
-            final color = !_enabled
-                ? p.textDisabled
-                : hovered
-                ? p.text
-                : p.text2;
-            // A loose fit, as the web's anonymous flex item: a long label
-            // wraps beside the box, a short one still hugs its text.
-            final row = Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                box,
-                const SizedBox(width: CloudySpace.s2),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: CloudyType.base.copyWith(color: color),
-                  ),
-                ),
-              ],
-            );
-            return coarse
-                ? ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: CloudyControls.minTarget,
+    final enabled = onChanged != null;
+    final ink = enabled ? p.text : p.textDisabled;
+    final box = _Box(value: value, radio: _radio, enabled: enabled);
+    final label = this.label;
+    return CloudyPressable(
+      onPressed: enabled ? () => _press(context) : null,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      semanticLabel: semanticLabel ?? label ?? '',
+      checked: value,
+      mixed: value == null ? true : null,
+      inMutuallyExclusiveGroup: _radio,
+      // The box answers with its tick; a tile under it would be one more box.
+      pressedFill: const Color(0x00000000),
+      corners: label != null
+          ? CloudyRadii.allNested
+          : _radio
+          ? CloudyRadii.pillAll
+          : const BorderRadius.all(Radius.circular(_BoxPainter.corner)),
+      child: label == null
+          ? box
+          : ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: CloudyControls.row),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: CloudySpace.inset,
+                children: [
+                  box,
+                  Flexible(
+                    child: CloudyToneFade(
+                      state: enabled,
+                      tone: (fill: const Color(0x00000000), ink: ink),
+                      corners: BorderRadius.zero,
+                      child: Text(
+                        label,
+                        style: CloudyType.row.copyWith(color: ink),
+                      ),
                     ),
-                    child: row,
-                  )
-                : row;
-          },
-    );
-  }
-
-  // The box: 16px fine / 20px coarse, well fill and line border, accent on
-  // checked and indeterminate (accentQuiet when disabled); the mark (check /
-  // dot / bar) is onAccent (text4 when disabled) inset 3px. The box colours
-  // ride --dur-tint / --ease; the mark scales 0.4 -> 1 and fades on --dur-near
-  // / --ease-out, the scale on Android the fast spring (reduced motion snaps
-  // the scale and keeps the fade); its colour snaps, as the web's `::after`
-  // background does.
-  Widget _box(CloudyPalette p, bool coarse, bool reduce, bool focused) {
-    final colors = cloudyCheckboxColors(
-      p,
-      filled: _filled,
-      disabled: !_enabled,
-    );
-    final size = coarse ? 20.0 : 16.0;
-    // The web's mark lives in the ::after inset box (components.css,
-    // `.checkbox-label input[type="checkbox"]::after { inset: 3px }`): the
-    // 1px border and the 3px inset take 4 a side, so the mark is box - 8.
-    final markSize = size - 8;
-    final pop = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.near,
-      CloudyMotion.easeOut,
-    );
-    // Unchecked and disabled, the box fades toward its ground as the live box
-    // at half: it rides the box's tint clock, so an enabled-to-disabled change
-    // fades rather than cutting, and it composites over whatever it sits on.
-    // A filled disabled box keeps its quiet costume whole; the label is
-    // outside this veil and keeps its full-strength colour.
-    final box = AnimatedOpacityPreserved(
-      opacity: _enabled || _filled ? 1 : 0.5,
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      child: AnimatedContainerPreserved(
-        key: const ValueKey('cloudyCheckboxBox'),
-        width: size,
-        height: size,
-        duration: CloudyMotion.tint,
-        curve: CloudyMotion.standard,
-        decoration: BoxDecoration(
-          color: colors.fill,
-          border: Border.all(color: colors.border),
-          shape: widget.variant == CloudyCheckboxVariant.radio
-              ? BoxShape.circle
-              : BoxShape.rectangle,
-          borderRadius: widget.variant == CloudyCheckboxVariant.radio
-              ? null
-              : BorderRadius.circular(CloudyRadii.r1 / 2),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedOpacityPreserved(
-              opacity: _filled ? 1 : 0,
-              duration: CloudyMotion.near,
-              curve: CloudyMotion.easeOut,
-              child: AnimatedScalePreserved(
-                scale: _filled ? 1 : 0.4,
-                duration: reduce ? Duration.zero : pop.duration,
-                curve: pop.move,
-                child: _mark(colors.mark, markSize),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-    return cloudyFocusRing(
-      focused: focused,
-      accent: p.accent,
-      radius: widget.variant == CloudyCheckboxVariant.radio
-          ? size / 2
-          : CloudyRadii.r1 / 2,
-      // The web's `box-shadow: 0 0 0 1px var(--bg)`.
-      keyline: p.bg,
-      child: box,
     );
   }
+}
 
-  // The mark in [color]: the radio dot, the indeterminate 2px bar, or the
-  // check polygon.
-  Widget _mark(Color color, double markSize) {
-    if (widget.variant == CloudyCheckboxVariant.radio) {
-      return Container(
-        width: markSize,
-        height: markSize,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
+class _Box extends StatefulWidget {
+  const _Box({required this.value, required this.radio, required this.enabled});
+
+  final bool? value;
+  final bool radio;
+  final bool enabled;
+
+  @override
+  State<_Box> createState() => _BoxState();
+}
+
+class _BoxState extends State<_Box> with TickerProviderStateMixin {
+  late final CloudyGlide _full = CloudyGlide(vsync: this, value: _filled);
+  // 0 is the tick, 1 the bar. A box that empties keeps the mark it had.
+  late final CloudyGlide _bar = CloudyGlide(
+    vsync: this,
+    value: widget.value == null ? 1 : 0,
+  );
+
+  double get _filled => widget.value == false ? 0 : 1;
+
+  @override
+  void didUpdateWidget(_Box oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    if (widget.value != false) {
+      final bar = widget.value == null ? 1.0 : 0.0;
+      // No mark is drawn yet: the new one has nothing to come from.
+      if (_full.value <= _BoxPainter.marks) {
+        _bar.hold(bar);
+      } else {
+        _bar.go(context, bar, moves: false);
+      }
     }
-    if (widget.value == null) {
-      return Container(width: markSize, height: 2, color: color);
-    }
-    return ClipPath(
-      clipper: const _CheckMarkClipper(),
-      child: SizedBox(
-        width: markSize,
-        height: markSize,
-        child: ColoredBox(color: color),
+    _full.go(context, _filled, moves: false);
+  }
+
+  @override
+  void dispose() {
+    _full.dispose();
+    _bar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    return CloudyFollow(
+      to: widget.enabled ? 1 : 0,
+      moves: false,
+      builder: (context, live) => SizedBox.square(
+        key: const ValueKey('cloudyCheckboxBox'),
+        dimension: 20,
+        child: CustomPaint(
+          painter: _BoxPainter(
+            full: _full,
+            bar: _bar,
+            live: live,
+            radio: widget.radio,
+            empty: p.text4,
+            ink: p.ink,
+            onInk: p.onInk,
+            off: p.textDisabled,
+            still: cloudyReduceMotion(context),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// The web's check polygon (components.css `.checkbox-label input::after`):
-/// a filled six-point mark in the inset box, coordinates as percentages of the
-/// mark's own size.
-class _CheckMarkClipper extends CustomClipper<Path> {
-  /// Constructs the clipper.
-  // ignore: unnecessary_type_name_in_constructor
-  const _CheckMarkClipper();
+class _BoxPainter extends CustomPainter {
+  _BoxPainter({
+    required this.full,
+    required this.bar,
+    required this.live,
+    required this.radio,
+    required this.empty,
+    required this.ink,
+    required this.onInk,
+    required this.off,
+    required this.still,
+  }) : super(repaint: Listenable.merge([full, bar, live]));
+
+  final ValueListenable<double> full;
+  final ValueListenable<double> bar;
+  final ValueListenable<double> live;
+  final bool radio;
+  final Color empty;
+  final Color ink;
+  final Color onInk;
+  final Color off;
+  final bool still;
+
+  static const double corner = 6;
+  static const double _line = 1.5;
+  static const double _stroke = 2;
+  static const double _dot = 4;
+
+  /// How far along the ink has closed the box and its mark begins.
+  static const double marks = 0.6;
+
+  // An empty ring looks larger than a full disc of its size: it is drawn this
+  // much smaller a side.
+  static const double _ringLess = 0.5;
 
   @override
-  Path getClip(Size size) {
-    return Path()
-      ..moveTo(size.width * 0.14, size.height * 0.44)
-      ..lineTo(0, size.height * 0.65)
-      ..lineTo(size.width * 0.50, size.height)
-      ..lineTo(size.width, size.height * 0.16)
-      ..lineTo(size.width * 0.80, 0)
-      ..lineTo(size.width * 0.43, size.height * 0.62)
-      ..close();
+  void paint(Canvas canvas, Size size) {
+    final share = full.value.clamp(0.0, 1.0);
+    final alive = live.value.clamp(0.0, 1.0);
+    final ink = Color.lerp(off, this.ink, alive)!;
+    final line = Color.lerp(Color.lerp(off, empty, alive), ink, share)!;
+    final half = size.height / 2;
+    final box = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radio ? half : corner),
+    ).deflate(radio ? _ringLess * (1 - share) : 0);
+    // How thick the ink is from the edge inwards.
+    void edge(double thick, Color color) =>
+        canvas.drawDRRect(box, box.deflate(thick), Paint()..color = color);
+    Color mark(double alpha) => onInk.withValues(alpha: onInk.a * alpha);
+    if (still) {
+      edge(_line, line);
+      canvas.drawRRect(
+        box,
+        Paint()..color = ink.withValues(alpha: ink.a * share),
+      );
+    }
+    final centre = size.center(Offset.zero);
+    if (radio) {
+      if (still) {
+        canvas.drawCircle(centre, _dot, Paint()..color = mark(share));
+        return;
+      }
+      final hole = _line + (half - _dot - _line) * share;
+      canvas.drawCircle(centre, half - hole, Paint()..color = mark(share));
+      edge(hole, line);
+      return;
+    }
+    if (!still) {
+      final open = (half - _line) * math.max(0, 1 - share / marks);
+      canvas.drawDRRect(
+        box,
+        RRect.fromRectAndRadius(
+          Rect.fromCircle(center: centre, radius: open),
+          Radius.circular(math.min(corner - _line, open * 0.6)),
+        ),
+        Paint()..color = line,
+      );
+    }
+    // The tick, or the bar it turns into, is drawn from its start once the ink
+    // has come in under it; it fades in whole where nothing moves.
+    final drawn = still ? 1.0 : (share - marks) / (1 - marks);
+    if (drawn <= 0 || share == 0) return;
+    final barred = bar.value.clamp(0.0, 1.0);
+    Offset point(double x, double y, double barX) =>
+        centre + Offset.lerp(Offset(x, y), Offset(barX, 0), barred)!;
+    final [start, knee, end] = [
+      point(-4.5, 0.4, -4),
+      point(-1.4, 3.5, -1.2),
+      point(4.5, -3.2, 4),
+    ];
+    final whole =
+        (Path()
+              ..moveTo(start.dx, start.dy)
+              ..lineTo(knee.dx, knee.dy)
+              ..lineTo(end.dx, end.dy))
+            .computeMetrics()
+            .single;
+    canvas.drawPath(
+      whole.extractPath(0, whole.length * drawn),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = mark(still ? share : 1),
+    );
   }
 
   @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+  bool shouldRepaint(_BoxPainter oldDelegate) =>
+      oldDelegate.radio != radio ||
+      oldDelegate.empty != empty ||
+      oldDelegate.ink != ink ||
+      oldDelegate.onInk != onInk ||
+      oldDelegate.off != off ||
+      oldDelegate.still != still;
 }

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/painted.dart';
 
 const Map<String, Object?> _iOSGlass = {
   'available': true,
@@ -74,7 +75,7 @@ void main() {
     final width = tester.getSize(_track).width;
     for (final next in [74.0, 100.0, 0.0]) {
       set(() => value = next);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(_text(tester), _whole(next));
       expect(tester.getSize(_track).width, width, reason: '$next');
     }
@@ -87,7 +88,7 @@ void main() {
     await tester.pumpWidget(_app(CloudySlider(value: 0, onChanged: heard.add)));
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.75, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.75, track.center.dy),
     );
     await tester.pump();
     expect(heard, [closeTo(75, 0.001)]);
@@ -169,6 +170,7 @@ void main() {
       await tester.pumpWidget(
         _app(CloudySlider(value: v, onChanged: _noSlide)),
       );
+      await tester.pumpAndSettle();
       expect(tester.getSemantics(_slider).value, _text(tester), reason: '$v');
     }
     handle.dispose();
@@ -204,6 +206,7 @@ void main() {
     await tester.pumpWidget(
       _app(const CloudySlider(value: 1e20, max: 1e21, onChanged: _noSlide)),
     );
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(_text(tester), '100000000000000000000.0');
     expect(tester.getSemantics(_slider).value, _text(tester));
@@ -231,6 +234,52 @@ void main() {
     expect(_text(tester), '3 instances');
     expect(heard.where((v) => !v.isFinite), isEmpty);
   });
+
+  for (final inRow in [false, true]) {
+    testWidgets('a tap on the line: in every frame the number is the one the '
+        'knob stands at, ${inRow ? 'in a row' : 'by itself'}', (tester) async {
+      var value = 30.0;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) {
+              final slider = CloudySlider(
+                value: value,
+                step: 5,
+                onChanged: (next) => setState(() => value = next),
+              );
+              return Material(
+                child: inRow
+                    ? CloudySettingRow(label: 'Keep for', slider: slider)
+                    : slider,
+              );
+            },
+          ),
+        ),
+      );
+      final track = tester.getRect(_track);
+      // The knob's centre keeps 11 px from both ends.
+      double at(double value) => 11 + value / 100 * (track.width - 22);
+      final number = inRow
+          ? find.byKey(const ValueKey('cloudySettingValue'))
+          : _value;
+      double knob() => circlesOf(tester, _track).first.centre.dx;
+      String written() => tester.widget<Text>(number).data!;
+
+      await tester.tapAt(track.topLeft + Offset(at(80), track.height / 2));
+      final seen = <String>{};
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        // The multiple of 5 nearest to the knob.
+        final nearest = (knob() - 11) / (track.width - 22) * 100 / 5;
+        expect(written(), '${nearest.round() * 5}', reason: 'frame $i');
+        seen.add(written());
+      }
+      expect(value, 80);
+      expect(written(), '80');
+      expect(seen, containsAll(<String>['30', '50', '80']));
+    });
+  }
 
   testWidgets("iOS 26+: the value draws beside Apple's slider", (tester) async {
     GlassNative(tester)

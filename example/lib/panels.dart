@@ -2,13 +2,12 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The panels' screen: a plate (stripes, white or black) filling the page
-// under the openers of the three floating panels: the menu, a popover and
-// the command palette (also on Cmd/Ctrl+K). Shown when the launch config
-// (see bars.dart: the environment plus `bars.env` in the app's temp
-// directory) sets PANELS=1. It picks the theme (PANEL_THEME dark | light),
-// the plate (PANEL_PLATE stripes | white | black) and what opens on launch
-// (PANEL_OPEN menu | popover | palette), so a device run can screenshot an
-// open panel.
+// under the openers of the two floating panels: the menu and a popover. Shown
+// when the launch config (see bars.dart: the environment plus `bars.env` in the
+// app's temp directory) sets PANELS=1. It picks the theme (PANEL_THEME dark |
+// light), the plate (PANEL_PLATE stripes | white | black) and what opens on
+// launch (PANEL_OPEN menu | popover), so a device run can screenshot an open
+// panel.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +31,7 @@ class PanelsApp extends StatelessWidget {
   /// The plate under the page: stripes, white or black.
   final String plate;
 
-  /// What opens on launch: menu, popover or palette, or null for nothing.
+  /// What opens on launch: menu or popover, or null for nothing.
   final String? open;
 
   @override
@@ -48,7 +47,7 @@ class PanelsApp extends StatelessWidget {
   }
 }
 
-/// The page: the plate, the three openers and the last result.
+/// The page: the plate, the two openers and the last result.
 class PanelsPage extends StatefulWidget {
   /// Constructs the page.
   const PanelsPage({super.key, this.plate = 'stripes', this.open});
@@ -65,11 +64,9 @@ class PanelsPage extends StatefulWidget {
 
 class _PanelsPageState extends State<PanelsPage> {
   late bool _menu = widget.open == 'menu';
-  late bool _palette = widget.open == 'palette';
   final CloudyPopoverController _popover = CloudyPopoverController();
   final LayerLink _popoverLink = LayerLink();
   final Object _popoverGroup = Object();
-  String _query = '';
   String _result = 'none';
 
   @override
@@ -85,13 +82,6 @@ class _PanelsPageState extends State<PanelsPage> {
   void _ran(String what) => setState(() => _result = what);
 
   void _togglePopover() => setState(_popover.toggle);
-
-  // The web's palette opens on an empty field every time; the package leaves
-  // the query to the app.
-  void _setPalette(bool open) => setState(() {
-    if (open && !_palette) _query = '';
-    _palette = open;
-  });
 
   @override
   Widget build(BuildContext context) {
@@ -153,10 +143,6 @@ class _PanelsPageState extends State<PanelsPage> {
                       ),
                     ),
                   ),
-                  CloudyButton(
-                    label: 'Open palette',
-                    onPressed: () => _setPalette(true),
-                  ),
                   ColoredBox(
                     color: p.bg,
                     child: Text(
@@ -167,34 +153,6 @@ class _PanelsPageState extends State<PanelsPage> {
                 ],
               ),
             ),
-          ),
-          CloudyCommandPalette(
-            open: _palette,
-            onOpenChanged: _setPalette,
-            query: _query,
-            onQueryChanged: (query) => setState(() => _query = query),
-            placeholder: 'Search commands',
-            groups: [
-              CloudyPaletteGroup('Navigate', [
-                CloudyPaletteItem(
-                  label: 'Go to logs',
-                  icon: CloudyIcons.terminal,
-                  keys: const ['G', 'L'],
-                  onPressed: () => _ran('palette go to logs'),
-                ),
-                CloudyPaletteItem(
-                  label: 'Go to settings',
-                  icon: CloudyIcons.settings,
-                  onPressed: () => _ran('palette go to settings'),
-                ),
-              ]),
-              CloudyPaletteGroup('Deploy', [
-                CloudyPaletteItem(
-                  label: 'Redeploy production',
-                  onPressed: () => _ran('palette redeploy'),
-                ),
-              ]),
-            ],
           ),
         ],
       ),

@@ -634,8 +634,8 @@ void main() {
         _app(
           SizedBox(
             width: 480,
-            child: CloudySettingsCard(
-              rows: [
+            child: CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Notifications',
                   value: true,
@@ -877,8 +877,8 @@ void main() {
         _app(
           SizedBox(
             width: 480,
-            child: CloudySettingsCard(
-              rows: [
+            child: CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Notifications',
                   value: true,

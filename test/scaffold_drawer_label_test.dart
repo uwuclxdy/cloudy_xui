@@ -16,9 +16,7 @@ import 'helpers/glass_native.dart';
 
 const String _navbar = 'cloudy_xui/navbar';
 
-final Finder _menu = find.byWidgetPredicate(
-  (w) => w is CloudyButton && w.icon == CloudyIcons.menu,
-);
+final Finder _menu = barIcon(CloudyIcons.menu);
 
 /// A scaffold whose label the test renames live, as a locale switch would.
 class _Host extends StatefulWidget {
@@ -67,7 +65,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(barApp(const _Host(label: 'Sections')));
     await tester.pumpAndSettle();
-    expect(tester.widget<CloudyButton>(_menu).semanticLabel, 'Sections');
+    expect(tester.widget<CloudyPressable>(_menu).semanticLabel, 'Sections');
     expect(_spoken(tester), 'Sections');
     expect(find.bySemanticsLabel('Menu'), findsNothing);
     handle.dispose();
@@ -84,7 +82,7 @@ void main() {
     expect(_spoken(tester), 'Menu');
     tester.state<_HostState>(find.byType(_Host)).rename('Sections');
     await tester.pump();
-    expect(tester.widget<CloudyButton>(_menu).semanticLabel, 'Sections');
+    expect(tester.widget<CloudyPressable>(_menu).semanticLabel, 'Sections');
     expect(_spoken(tester), 'Sections');
     expect(find.bySemanticsLabel('Menu'), findsNothing);
     handle.dispose();

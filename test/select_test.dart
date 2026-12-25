@@ -4,8 +4,8 @@
 // CloudySelect: one whole select taking typed options. On iOS with Liquid Glass
 // it is Apple's menu button, a `select` kind in a `cloudy_xui/control` platform
 // view fed the options as data; everywhere else it is the package's trigger
-// over the ported web `.select-menu` panel. The value is always one of the
-// options; `onChanged: null` disables it.
+// that grows into the options. The value is one of the options, or null while
+// none is picked; `onChanged: null` disables it.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +37,8 @@ const _drawn = TargetPlatformVariant({
 
 Widget _select({
   required ValueChanged<_Env>? onChanged,
-  _Env value = _Env.production,
+  _Env? value = _Env.production,
+  String placeholder = 'Choose',
   List<CloudySelectOption<_Env>> options = _options,
   bool invalid = false,
   FocusNode? focusNode,
@@ -49,6 +50,7 @@ Widget _select({
     body: Center(
       child: CloudySelect<_Env>(
         value: value,
+        placeholder: placeholder,
         options: options,
         onChanged: onChanged,
         invalid: invalid,
@@ -116,47 +118,6 @@ void main() {
         isSemantics(isSelected: false),
       );
       semantics.dispose();
-    }, variant: _drawn);
-
-    // `.select-menu { box-shadow: var(--elev-float) }`: the float shadow
-    // carries the --lit-2 inset edge, which paints inside the open outline and
-    // takes no layout
-    testWidgets('the open panel wears --elev-float with its --lit-2 edge', (
-      tester,
-    ) async {
-      for (final (brightness, p) in [
-        (Brightness.dark, cloudyMocha),
-        (Brightness.light, cloudyLatte),
-      ]) {
-        await tester.pumpWidget(
-          _select(onChanged: (_) {}, brightness: brightness),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Production'));
-        await tester.pumpAndSettle();
-        final decorations = tester
-            .widgetList<DecoratedBox>(
-              find.descendant(
-                of: find.byKey(_panel),
-                matching: find.byType(DecoratedBox),
-              ),
-            )
-            .map((d) => d.decoration)
-            .whereType<BoxDecoration>()
-            .toList();
-        expect(
-          decorations.where((d) => d.boxShadow == p.elevFloat),
-          hasLength(1),
-          reason: '$brightness',
-        );
-        expect(
-          decorations.where((d) => d.border == p.litEdge2),
-          hasLength(1),
-          reason: '$brightness',
-        );
-        await tester.tapAt(Offset.zero);
-        await tester.pumpAndSettle();
-      }
     }, variant: _drawn);
 
     testWidgets('a tap on an option hears its value once and closes', (
@@ -305,6 +266,136 @@ void main() {
       expect(short, long);
       expect(long, lessThan(800));
     }, variant: _drawn);
+
+    testWidgets('with none picked it says so and reads it to a screen reader, '
+        'takes the first pick, and keeps its width', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final value = ValueNotifier<_Env?>(null);
+      addTearDown(value.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder(
+          valueListenable: value,
+          builder: (context, env, _) => _select(
+            value: env,
+            placeholder: 'Choose an environment',
+            onChanged: (next) => value.value = next,
+          ),
+        ),
+      );
+      final select = find.byType(CloudySelect<_Env>);
+      final wide = tester.getSize(select).width;
+      expect(
+        tester.getSemantics(find.text('Choose an environment')),
+        isSemantics(label: 'Environment', value: 'Choose an environment'),
+      );
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(_row('Staging'));
+      await tester.pumpAndSettle();
+      expect(value.value, _Env.staging);
+      expect(find.text('Staging'), findsOneWidget);
+      expect(find.text('Choose an environment'), findsNothing);
+      expect(tester.getSize(select).width, wide);
+      semantics.dispose();
+    }, variant: _drawn);
+
+    testWidgets('a pick the app refuses closes it and leaves what was there', (
+      tester,
+    ) async {
+      final heard = <_Env>[];
+      await tester.pumpWidget(_select(onChanged: heard.add));
+      await tester.tap(find.byType(CloudySelect<_Env>));
+      await tester.pumpAndSettle();
+      await tester.tap(_row('Local'));
+      await tester.pumpAndSettle();
+      expect(heard, [_Env.local]);
+      expect(find.byKey(_panel), findsNothing);
+      expect(find.text('Production'), findsOneWidget);
+    }, variant: _drawn);
+
+    // Where the row stands on a screen 600 high, and which way it opens.
+    for (final (at, up) in [
+      (Alignment.topCenter, false),
+      (Alignment.bottomCenter, true),
+    ]) {
+      testWidgets('in a setting row at the $at the options come out of the row '
+          'where there is room for them, and are picked there', (tester) async {
+        _Env? heard;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Scaffold(
+              body: Align(
+                alignment: at,
+                child: CloudySettingRow(
+                  label: 'Environment',
+                  control: CloudySelect<_Env>(
+                    value: _Env.production,
+                    options: _options,
+                    onChanged: (value) => heard = value,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final row = tester.getRect(find.byType(CloudySettingRow));
+        await tester.tap(find.text('Production'));
+        await tester.pumpAndSettle();
+        final options = tester.getRect(find.byKey(_panel));
+        expect((options.left, options.right), (row.left, row.right));
+        expect(
+          up ? options.bottom : options.top,
+          up ? row.top : row.bottom,
+          reason: 'the row stays free',
+        );
+        expect(options.top, greaterThanOrEqualTo(8));
+        expect(options.bottom, lessThanOrEqualTo(600 - 8));
+        await tester.tap(_row('Local'));
+        await tester.pumpAndSettle();
+        expect(heard, _Env.local);
+        expect(find.byKey(_panel), findsNothing);
+      });
+    }
+
+    testWidgets('the picked one of a long list comes to lie on the trigger, '
+        'the first and the last as near to it as the screen lets them', (
+      tester,
+    ) async {
+      for (final picked in [0, 20, 39]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCloudyTheme(),
+            home: Scaffold(
+              key: ValueKey(picked),
+              body: Center(
+                child: CloudySelect<int>(
+                  value: picked,
+                  options: [
+                    for (var i = 0; i < 40; i++)
+                      CloudySelectOption(value: i, label: 'Voice $i'),
+                  ],
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final trigger = tester.getCenter(find.byType(CloudySelect<int>)).dy;
+        await tester.tap(find.byType(CloudySelect<int>));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(_row('Voice $picked')).dy,
+          picked == 20
+              ? closeTo(trigger, 0.5)
+              : inInclusiveRange(trigger - 200, trigger + 200),
+          reason: '$picked',
+        );
+        expect(_row('Voice $picked').hitTestable(), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+      }
+    }, variant: _drawn);
   });
 
   group('native', () {
@@ -333,6 +424,31 @@ void main() {
       expect(find.text('Production'), findsNothing);
       expect(find.byKey(_panel), findsNothing);
       semantics.dispose();
+    }, variant: _iOS);
+
+    testWidgets("with none picked Apple's button shows a row of its own that "
+        'says so and takes no pick, and a pick hears the right value', (
+      tester,
+    ) async {
+      final native = GlassNative(tester)..install();
+      final heard = <_Env>[];
+      await tester.pumpWidget(
+        _select(value: null, placeholder: 'None yet', onChanged: heard.add),
+      );
+      await tester.pumpAndSettle();
+      final params = native.bar(_control);
+      expect(params['options'], [
+        'None yet',
+        'Production',
+        'Staging',
+        'Development',
+        'Local',
+      ]);
+      expect(params['optionsEnabled'], [false, true, true, false, true]);
+      expect(params['value'], 0);
+      await native.barEvent(_control, 'changed', {'value': 2});
+      await tester.pump();
+      expect(heard, [_Env.staging]);
     }, variant: _iOS);
 
     testWidgets(

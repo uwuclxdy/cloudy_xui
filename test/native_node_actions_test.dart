@@ -3,9 +3,8 @@
 //
 // A screen reader's action on an iOS 26+ native control's own Flutter node
 // runs as a touch on the control does: a throw in the app's callback is
-// reported naming the control, as a native event's is; the picked segment's
-// node picks nothing, as Apple's segment reports no change there; and each
-// segment's node carries a wrapping tooltip's message as its hint.
+// reported naming the control, as a native event's is; and the picked segment's
+// node picks nothing, as Apple's segment reports no change there.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -106,32 +105,4 @@ void main() {
     },
     variant: _iOS,
   );
-
-  testWidgets("a tooltip's message is each native segment node's hint", (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    GlassNative(tester).install();
-    await tester.pumpWidget(
-      _app(
-        CloudyTooltip(
-          message: 'Range of the chart',
-          child: CloudySegmented(
-            segments: const ['Day', 'Week'],
-            selectedIndex: 0,
-            onSelected: (_) {},
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(
-      {
-        for (final label in ['Day', 'Week']) label: _node(label).hint,
-      },
-      {'Day': 'Range of the chart', 'Week': 'Range of the chart'},
-    );
-    semantics.dispose();
-  }, variant: _iOS);
 }

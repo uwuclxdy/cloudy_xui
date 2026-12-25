@@ -4,8 +4,8 @@
 // showCloudyAlert: resolves to the picked action's typed value. On iOS with
 // Liquid Glass it presents Apple's UIAlertController through the plugin's
 // `cloudy_xui` channel (`presentAlert`, the reply the picked action's index);
-// everywhere else it is the package's modal, its actions mapped by role (cancel
-// = secondary, destructive = danger, the one preferred = fill, other normals =
+// everywhere else it is the package's own,its actions mapped by role (cancel
+// = primary, destructive = danger, the one preferred = fill, other normals =
 // primary). No scrim tap dismisses it; Escape and back run the cancel action.
 import 'dart:async';
 
@@ -39,6 +39,9 @@ const List<CloudyAlertAction<String>> _noCancel = [
     role: CloudyAlertRole.destructive,
   ),
 ];
+
+/// The drawn alert's card.
+final Finder _dialog = find.byKey(const ValueKey('cloudyModalPanel'));
 
 final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 const _drawn = TargetPlatformVariant({
@@ -79,6 +82,8 @@ Future<List<String?>> _show(
     ).then(results.add),
   );
   await tester.pumpAndSettle();
+  // An answer that destroys takes no tap before it has stood for a while.
+  await tester.pump(CloudyMotion.steady);
   return results;
 }
 
@@ -97,12 +102,12 @@ void main() {
       tester,
     ) async {
       await _show(tester);
-      expect(find.byType(CloudyModal), findsOneWidget);
+      expect(_dialog, findsOneWidget);
       expect(find.text('Delete project?'), findsOneWidget);
       expect(find.text('Its 12 files go too.'), findsOneWidget);
       CloudyButtonVariant variant(String label) =>
           tester.widget<CloudyButton>(_button(label)).variant;
-      expect(variant('Cancel'), CloudyButtonVariant.secondary);
+      expect(variant('Cancel'), CloudyButtonVariant.primary);
       expect(variant('Archive'), CloudyButtonVariant.primary);
       expect(variant('Export'), CloudyButtonVariant.fill);
       expect(variant('Delete'), CloudyButtonVariant.danger);
@@ -115,7 +120,7 @@ void main() {
       await tester.tap(_button('Delete'));
       await tester.pumpAndSettle();
       expect(results, ['delete']);
-      expect(find.byType(CloudyModal), findsNothing);
+      expect(_dialog, findsNothing);
     }, variant: _drawn);
 
     testWidgets('Escape runs the cancel action', (tester) async {
@@ -123,7 +128,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(results, ['cancel']);
-      expect(find.byType(CloudyModal), findsNothing);
+      expect(_dialog, findsNothing);
     }, variant: _drawn);
 
     testWidgets('back runs the cancel action', (tester) async {
@@ -131,7 +136,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(results, ['cancel']);
-      expect(find.byType(CloudyModal), findsNothing);
+      expect(_dialog, findsNothing);
     }, variant: _drawn);
 
     testWidgets('a tap on the scrim closes nothing', (tester) async {
@@ -139,7 +144,7 @@ void main() {
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(results, isEmpty);
-      expect(find.byType(CloudyModal), findsOneWidget);
+      expect(_dialog, findsOneWidget);
     }, variant: _drawn);
 
     testWidgets('with no cancel action, Escape and back close nothing', (
@@ -151,7 +156,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(results, isEmpty);
-      expect(find.byType(CloudyModal), findsOneWidget);
+      expect(_dialog, findsOneWidget);
     }, variant: _drawn);
 
     testWidgets('two preferred actions fail the debug assert', (tester) async {
@@ -190,7 +195,7 @@ void main() {
           {'label': 'Delete', 'role': 'destructive'},
         ]);
         expect(args, containsPair('preferred', 2));
-        expect(find.byType(CloudyModal), findsNothing);
+        expect(_dialog, findsNothing);
         native.alertReply!.complete(0);
         await tester.pumpAndSettle();
       },
@@ -244,7 +249,7 @@ void main() {
         ..alertReply = Completer<Object?>();
       await _show(tester);
       expect(_presents(native), hasLength(1));
-      expect(find.byType(CloudyModal), findsNothing);
+      expect(_dialog, findsNothing);
       native.alertReply!.complete(0);
       await tester.pumpAndSettle();
     }, variant: _iOS);
@@ -255,7 +260,7 @@ void main() {
         ..install();
       await _show(tester);
       expect(_presents(native), isEmpty);
-      expect(find.byType(CloudyModal), findsOneWidget);
+      expect(_dialog, findsOneWidget);
     }, variant: _iOS);
   });
 }

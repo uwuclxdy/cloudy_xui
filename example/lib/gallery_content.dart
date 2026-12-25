@@ -192,8 +192,8 @@ class _ContentPageState extends State<ContentPage> {
                 ),
               ],
             ),
-            CloudySettingsCard(
-              rows: [
+            CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Canary reachable',
                   description: 'Off shows the strip; on folds it away.',
@@ -251,56 +251,49 @@ class _ContentPageState extends State<ContentPage> {
               title: 'Details',
               children: [
                 CloudyInfoTable(
+                  layout: CloudyInfoLayout.keyColumn,
                   rows: [
                     CloudyInfoRow(key: 'Commit', value: '4f2a9c1'),
                     CloudyInfoRow(key: 'Branch', value: 'main'),
-                    CloudyInfoRow(key: 'Author', value: 'Mia Chen'),
-                    CloudyInfoRow(key: 'Started', value: '14:02 UTC'),
-                    CloudyInfoRow(key: 'Build time', value: '3 min 41 s'),
+                    CloudyInfoRow.text(key: 'Author', text: 'Mia Chen'),
+                    CloudyInfoRow.text(key: 'Started', text: '14:02 UTC'),
+                    CloudyInfoRow.text(key: 'Build time', text: '3 min 41 s'),
                   ],
                 ),
               ],
             ),
             GallerySection(
-              title: 'Trailing info table',
+              title: 'Details in a group',
               children: [
-                CloudyCard(
-                  // The app's shape: a card with no inset of its own, its
-                  // title and the space under the table the sample's; the
-                  // table's content 20 in, its hairlines to the card's edges.
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          CloudySpace.s5,
-                          CloudySpace.s5,
-                          CloudySpace.s5,
-                          0,
+                CloudyGroup(
+                  'Canary runner',
+                  children: [
+                    CloudyInfoTable(
+                      rows: [
+                        const CloudyInfoRow.text(
+                          key: 'State',
+                          text: 'Working',
+                          mark: CloudyStateMark(CloudyMarkState.working),
                         ),
-                        child: GalleryCardHead('Canary runner'),
-                      ),
-                      CloudyInfoTable(
-                        layout: CloudyInfoLayout.trailing,
-                        rows: [
-                          const CloudyInfoRow(key: 'Name', value: 'eu-7'),
-                          const CloudyInfoRow.text(
-                            key: 'Access',
-                            text: 'Pulls images and drains nodes in eu-west-1',
+                        CloudyInfoRow(
+                          key: 'Name',
+                          value: 'eu-7',
+                          onCopy: () => _copy('eu-7'),
+                        ),
+                        const CloudyInfoRow.text(
+                          key: 'Access',
+                          text: 'Pulls images and drains nodes in eu-west-1',
+                        ),
+                        CloudyInfoRow.child(
+                          key: 'Host',
+                          child: CloudyCopyChip(
+                            value: _runnerHost,
+                            onCopy: () => _copy(_runnerHost),
                           ),
-                          CloudyInfoRow.child(
-                            key: 'Host',
-                            child: CloudyCopyChip(
-                              value: _runnerHost,
-                              onCopy: () => _copy(_runnerHost),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: CloudySpace.s5),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),

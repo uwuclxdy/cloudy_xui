@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/menu_anchor.dart';
 
 const _control = 'cloudy_xui/control';
 
@@ -92,19 +93,12 @@ void main() {
   );
 
   testWidgets(
-    'a tooltip around a segmented control is never refused: one control, '
+    'a menu around a segmented control is never refused: one control, '
     'however many segments',
     (tester) async {
       GlassNative(tester).install();
       final semantics = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _app(
-          CloudyTooltip(
-            message: 'Pick a range',
-            child: _segmented('s', _short),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_app(menuAround(_segmented('s', _short))));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       semantics.dispose();

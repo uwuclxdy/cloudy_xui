@@ -131,8 +131,14 @@ void main() {
       'CloudyBarItem? cta',
       'Key? key',
       'List<CloudyBarItem> actions',
+      'Object? titleTag',
+      'String? spokenFacts',
       'String? subtitle',
       'String? title',
+      'Widget? details',
+      'Widget? end',
+      'Widget? facts',
+      'Widget? mark',
     ]);
   });
 
@@ -140,6 +146,8 @@ void main() {
     expect(_parameters(CloudyBarItem.new), [
       '(() => void)? onPressed',
       'CloudyIcons? icon',
+      'FocusNode? focusNode',
+      'Object? id',
       'required String label',
     ]);
   });
@@ -151,10 +159,12 @@ void main() {
       'CloudyIcons? icon',
       'FocusNode? focusNode',
       'Key? key',
+      'Object? id',
       'String? label',
       'String? semanticLabel',
       'bool autofocus',
       'bool loading',
+      'bool round',
       'required (() => void)? onPressed',
     ]);
   });

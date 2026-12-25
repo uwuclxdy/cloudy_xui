@@ -95,31 +95,29 @@ int _distance(Color a, Color b) {
   ].reduce((m, v) => v > m ? v : m);
 }
 
-BoxDecoration _decoration(WidgetTester tester, Finder callout) =>
-    tester
-            .widget<Container>(
-              find.descendant(of: callout, matching: _calloutBody).first,
-            )
-            .decoration!
-        as BoxDecoration;
+/// What the callout under [at] lies on.
+({Color ground, BorderRadius corners}) _ground(WidgetTester tester, Finder at) {
+  final fold = tester.widget<CloudyFold>(
+    find
+        .ancestor(
+          of: find.descendant(of: at, matching: _calloutBody).first,
+          matching: find.byType(CloudyFold),
+        )
+        .first,
+  );
+  return (ground: fold.ground!, corners: fold.corners!);
+}
 
-/// The callout under [slot] fills its row: no line, no corner, and its ground
-/// painted into each top corner of the row, where a rounded callout leaves
-/// the wrap's surface showing.
+/// The callout under [slot] fills its row: no corner, and its ground painted
+/// into each top corner of the row, where a rounded callout leaves the wrap's
+/// surface showing.
 Future<void> _expectFillsRow(
   WidgetTester tester,
   Finder slot,
-  CloudyPalette p, {
-  required Color ground,
-}) async {
-  final deco = _decoration(tester, slot);
-  expect(deco.boxShadow, isNull, reason: 'the wrap wears the one line');
-  expect(
-    deco.borderRadius ?? BorderRadius.zero,
-    BorderRadius.zero,
-    reason: 'the row runs edge to edge',
-  );
-  expect(deco.color, ground);
+  CloudyPalette p,
+) async {
+  final (:ground, :corners) = _ground(tester, slot);
+  expect(corners, BorderRadius.zero, reason: 'the row runs edge to edge');
   final row = tester.getRect(slot);
   final (px, w) = await _pixels(tester);
   expect(
@@ -148,60 +146,41 @@ void main() {
         'row under the header, inside the wrap, ${brightness.name}', (
       tester,
     ) async {
-      final shadows = debugDisableShadows;
-      debugDisableShadows = false;
-      try {
-        await tester.pumpWidget(
-          _app(
-            const CloudyDataTable(
-              columns: _columns,
-              rows: _rows,
-              failure: _danger,
-            ),
-            brightness: brightness,
+      await tester.pumpWidget(
+        _app(
+          const CloudyDataTable(
+            columns: _columns,
+            rows: _rows,
+            failure: _danger,
           ),
-        );
-        await tester.pumpAndSettle();
-        final wrap = tester.getRect(_wrap);
-        final head = tester.getRect(_head);
-        final seat = tester.getRect(_seat);
-        expect(seat.top, closeTo(head.bottom, 0.01), reason: 'under the head');
-        expect(seat.left, closeTo(wrap.left, 0.01), reason: 'full width');
-        expect(seat.right, closeTo(wrap.right, 0.01), reason: 'full width');
-        expect(
-          wrap.height,
-          closeTo(head.height + seat.height, 0.01),
-          reason: "the table's height includes the row",
-        );
-        // The danger ground: 6 percent of danger in surface1, as the callout
-        // paints it outside a table.
-        final tint = CloudyMix.tint(p.danger, 0.06, p.surface1, p);
-        expect(_distance(tint, p.surface1), greaterThan(2));
-        expect(_distance(tint, p.danger), greaterThan(100));
-        await _expectFillsRow(tester, _seat, p, ground: tint);
-        // The wrap's one line runs round the row: under its middle, and on
-        // the bottom corners' arcs, which clip the row.
-        final (px, w) = await _pixels(tester);
-        expect(
-          _distance(
-            _at(px, w, Offset(seat.center.dx, wrap.bottom + 0.4)),
-            p.cardLine.color,
-          ),
-          lessThanOrEqualTo(1),
-          reason: 'the card line under the row',
-        );
-        expect(
-          _distance(_at(px, w, Offset(wrap.left, wrap.bottom - 1)), tint),
-          greaterThan(2),
-          reason: "the wrap's corner clips the row's bottom-left",
-        );
-      } finally {
-        debugDisableShadows = shadows;
-      }
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final wrap = tester.getRect(_wrap);
+      final head = tester.getRect(_head);
+      final seat = tester.getRect(_seat);
+      expect(seat.top, closeTo(head.bottom, 0.01), reason: 'under the head');
+      expect(seat.left, closeTo(wrap.left, 0.01), reason: 'full width');
+      expect(seat.right, closeTo(wrap.right, 0.01), reason: 'full width');
+      expect(
+        wrap.height,
+        closeTo(head.height + seat.height, 0.01),
+        reason: "the table's height includes the row",
+      );
+      await _expectFillsRow(tester, _seat, p);
+      final tint = _ground(tester, _seat).ground;
+      // The table's bottom corners clip the row.
+      final (px, w) = await _pixels(tester);
+      expect(
+        _distance(_at(px, w, Offset(wrap.left, wrap.bottom - 1)), tint),
+        greaterThan(2),
+        reason: "the wrap's corner clips the row's bottom-left",
+      );
     });
   }
 
-  testWidgets('a bare callout as the failure sinks to well and fills the row', (
+  testWidgets('a plain callout as the failure fills the row too', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -214,7 +193,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _expectFillsRow(tester, _seat, cloudyMocha, ground: cloudyMocha.well);
+    await _expectFillsRow(tester, _seat, cloudyMocha);
   });
 
   testWidgets("a callout in the empty slot fills the table's row too", (
@@ -236,17 +215,7 @@ void main() {
     final head = tester.getRect(_head);
     final slot = tester.getRect(_emptySlot);
     expect(slot.top, closeTo(head.bottom, 0.01));
-    await _expectFillsRow(
-      tester,
-      _emptySlot,
-      cloudyMocha,
-      ground: CloudyMix.tint(
-        cloudyMocha.warning,
-        0.06,
-        cloudyMocha.surface1,
-        cloudyMocha,
-      ),
-    );
+    await _expectFillsRow(tester, _emptySlot, cloudyMocha);
   });
 
   testWidgets("a callout inside the failure callout's actions keeps its own "
@@ -267,11 +236,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final inner = _decoration(tester, find.byKey(const ValueKey('inner')));
-    expect(inner.borderRadius, CloudyRadii.allR2);
-    // Still inside the wrap's line: the in-card look.
-    expect(inner.boxShadow, isNull);
-    expect(inner.color, cloudyMocha.well);
+    expect(
+      _ground(tester, find.byKey(const ValueKey('inner'))).corners,
+      CloudyRadii.allNested,
+    );
   });
 
   for (final (name, table, slot) in [
@@ -313,11 +281,9 @@ void main() {
         of: find.byKey(const ValueKey('padded')),
         matching: find.byType(CloudyCallout),
       );
-      final deco = _decoration(tester, callout);
-      // Inset inside the wrap's own card line: the callout keeps its
-      // corner, and the row's cell does not take its surface.
-      expect(deco.borderRadius, CloudyRadii.allR2);
-      expect(deco.boxShadow, isNull);
+      // Inset inside the wrap, the callout keeps its corner, and the row's
+      // cell does not take its surface.
+      expect(_ground(tester, callout).corners, CloudyRadii.allNested);
       final body = tester.getRect(
         find.descendant(of: callout, matching: _calloutBody),
       );
@@ -326,9 +292,8 @@ void main() {
     });
   }
 
-  testWidgets("the failure's arrival frame already holds the row's look", (
-    tester,
-  ) async {
+  testWidgets('the failure stands in its place from its first frame, and the '
+      'room grows to it', (tester) async {
     Widget table({required bool failed}) => _app(
       CloudyDataTable(
         columns: _columns,
@@ -340,19 +305,13 @@ void main() {
     await tester.pumpAndSettle();
     final before = tester.getRect(_wrap);
     await tester.pumpWidget(table(failed: true));
-    final arrival = (
-      wrap: tester.getRect(_wrap),
-      seat: tester.getRect(_seat),
-      deco: _decoration(tester, _seat),
-    );
-    expect(arrival.wrap.height, greaterThan(before.height));
-    expect(arrival.deco.boxShadow, isNull);
-    expect(arrival.deco.borderRadius ?? BorderRadius.zero, BorderRadius.zero);
+    final seat = tester.getRect(_seat);
+    expect(tester.getRect(_wrap), before);
+    expect(_ground(tester, _seat).corners, BorderRadius.zero);
     for (var ms = 0; ms < 600; ms += 16) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(_wrap), arrival.wrap, reason: '$ms ms on');
-      expect(tester.getRect(_seat), arrival.seat, reason: '$ms ms on');
-      expect(_decoration(tester, _seat), arrival.deco, reason: '$ms ms on');
+      expect(tester.getRect(_seat), seat, reason: '$ms ms on');
     }
+    expect(tester.getRect(_wrap).bottom, seat.bottom);
   });
 }

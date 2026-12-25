@@ -26,7 +26,8 @@ Widget _app(
   ValueChanged<int> onSelected, {
   List<String> segments = _segments,
 }) => MaterialApp(
-  theme: buildCloudyTheme(),
+  // On a dark page the ring is the accent's own colour.
+  theme: buildCloudyTheme(brightness: Brightness.light),
   home: Center(
     child: CloudySegmented(
       segments: segments,
@@ -77,10 +78,10 @@ void main() {
               j != i
                   ? paintsNothing
                   : j == selected
-                  ? (paints..drrect(color: p.accent))
+                  ? (paints..drrect(color: p.focusRing))
                   : (paints
                       ..drrect(color: p.bg)
-                      ..drrect(color: p.accent)),
+                      ..drrect(color: p.focusRing)),
               reason: '$reason: segment $j',
             );
           }

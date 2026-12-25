@@ -1,0 +1,725 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
+// The parts of a chat that can mislead the person reading it: a change that is
+// shown wrong, words that never come, a message whose failure nobody hears of,
+// a page left blank.
+import 'dart:typed_data';
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/fade.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/contrast.dart';
+
+const _window = Size(393, 600);
+
+Future<void> _show(
+  WidgetTester tester,
+  Widget child, {
+  Brightness brightness = Brightness.dark,
+}) async {
+  tester.view
+    ..physicalSize = _window
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    CloudyThemeBuilder(
+      brightness: brightness,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: Material(child: child),
+      ),
+    ),
+  );
+}
+
+Future<Uint8List> _pixels(WidgetTester tester, Key key) async {
+  final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  final bytes = await tester.runAsync(() async {
+    final image = await box.toImage();
+    final data = await image.toByteData();
+    image.dispose();
+    return data;
+  });
+  return bytes!.buffer.asUint8List();
+}
+
+/// How many of [pixels] show anything: RGBA, on a clear ground.
+int _ink(Uint8List pixels) {
+  var ink = 0;
+  for (var i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] > 60) ink++;
+  }
+  return ink;
+}
+
+void main() {
+  test('a change says which lines went, which came, and which letters', () {
+    const signs = {
+      CloudyDiffKind.same: ' ',
+      CloudyDiffKind.added: '+',
+      CloudyDiffKind.removed: '-',
+    };
+    String row(CloudyDiffLine line) => [
+      signs[line.change],
+      line.text,
+      for (final range in line.changed) '[${range.textInside(line.text)}]',
+    ].join();
+    String written(CloudyDiff change) => change.lines.map(row).join('\n');
+
+    for (final (before, after, expected) in [
+      ('a\nb\nc', 'a\nb\nc', ' a\n b\n c'),
+      ('', 'a\nb\n', '+a\n+b'),
+      ('a\nb\n', '', '-a\n-b'),
+      // What went stands over what came for it.
+      ('a\nb\nc\nd', 'a\nx\nc\nd\ne', ' a\n-b\n+x\n c\n d\n+e'),
+      // A line put in twice: one of the two is the old one.
+      ('a\nb', 'a\na\nb', ' a\n+a\n b'),
+      // Line ends are no change.
+      ('a\r\nb\r\n', 'a\nb\n', ' a\n b'),
+      (
+        "import { options } from './config';",
+        "import { options, path } from './config';",
+        "-import { options } from './config';\n"
+            "+import { options, path } from './config';[, path]",
+      ),
+    ]) {
+      expect(written(CloudyDiff.between(before, after)), expected);
+    }
+    final change = CloudyDiff.between('a\nb\nc', 'a\nx\ny\nc');
+    expect((change.added, change.removed), (2, 1));
+  });
+
+  test('a change between two long texts keeps every line of both', () {
+    final before = [for (var i = 0; i < 3000; i++) 'old $i'];
+    final after = [for (var i = 0; i < 3000; i++) 'new $i'];
+    final lines = CloudyDiff.between(before.join('\n'), after.join('\n')).lines;
+    Iterable<String> of(CloudyDiffKind change) =>
+        lines.where((line) => line.change == change).map((line) => line.text);
+    expect(of(CloudyDiffKind.removed), before);
+    expect(of(CloudyDiffKind.added), after);
+  });
+
+  testWidgets('new words are hidden at first and all there a third of a second '
+      'later, the last ones too', (tester) async {
+    const key = ValueKey('text');
+    var text = 'The first words.';
+    var arriving = true;
+    late StateSetter change;
+    await _show(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: RepaintBoundary(
+          key: key,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return CloudyArrivingText(
+                arriving: arriving,
+                child: SizedBox(width: 300, height: 400, child: Text(text)),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    Future<Uint8List> plain(String words) async {
+      change(() {
+        text = words;
+        arriving = false;
+      });
+      await tester.pumpAndSettle();
+      final pixels = await _pixels(tester, key);
+      change(() => arriving = true);
+      await tester.pump();
+      return pixels;
+    }
+
+    // More than the box shows: the cursor behind them is out of the picture.
+    const short = 'The first words.';
+    final long = '$short ${List.filled(60, 'and more of them').join(' ')}';
+    final whole = await plain(long);
+    final before = await plain(short);
+
+    change(() => text = long);
+    await tester.pump();
+    // Nothing but the cursor.
+    expect(_ink(await _pixels(tester, key)), lessThan(_ink(before) + 200));
+    for (var i = 0; i < 21; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(await _pixels(tester, key), whole);
+
+    // The last ones come in the moment nothing more will.
+    expect(await plain(short), before);
+    change(() => text = '$short And');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    change(() {
+      text = long;
+      arriving = false;
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_ink(await _pixels(tester, key)), lessThan(_ink(whole) / 2));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(await _pixels(tester, key), whole);
+  });
+
+  testWidgets('words that come one by one never hide what was seen', (
+    tester,
+  ) async {
+    const key = ValueKey('text');
+    var text = 'One';
+    late StateSetter change;
+    await _show(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: RepaintBoundary(
+          key: key,
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return CloudyArrivingText(arriving: true, child: Text(text));
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    var seen = 0;
+    for (var word = 0; word < 24; word++) {
+      change(() => text += ' word$word');
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final ink = _ink(await _pixels(tester, key));
+        // A letter on the edge may sit a hair to either side of it.
+        expect(ink, greaterThanOrEqualTo(seen - 12), reason: 'word $word');
+        seen = ink;
+      }
+    }
+    expect(seen, greaterThan(400));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a message that was not taken says so to a screen reader, with '
+      'its reason and its way out', (tester) async {
+    var back = 0;
+    Widget message(CloudyMessageState state) => Align(
+      alignment: Alignment.topCenter,
+      child: CloudyMessage(
+        text: 'Is the shop up?',
+        state: state,
+        reason: state == CloudyMessageState.failed ? 'Busy.' : null,
+        action: state == CloudyMessageState.failed
+            ? CloudyButton(label: 'Back', onPressed: () => back++)
+            : null,
+      ),
+    );
+    await _show(tester, message(CloudyMessageState.sending));
+    expect(tester.getSemantics(find.text('Is the shop up?')).value, 'Sending');
+    await _show(tester, message(CloudyMessageState.failed));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(find.text('Is the shop up?')).value, 'Not sent');
+    expect(find.text('Busy.'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    expect(back, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'no word shows how a message stands, so a screen reader hears it, '
+    'of files alone too',
+    (tester) async {
+      const file = CloudyAttachmentTile(name: 'bill.pdf', note: '48 KB');
+      for (final (state, said) in [
+        (CloudyMessageState.queued, 'Queued'),
+        (CloudyMessageState.sent, ''),
+        (CloudyMessageState.seen, 'Seen'),
+      ]) {
+        await _show(tester, CloudyMessage(text: 'Go on', state: state));
+        expect(tester.getSemantics(find.text('Go on')).value, said);
+        await _show(
+          tester,
+          CloudyMessage(state: state, attachments: const [file]),
+        );
+        final heard = [
+          for (final word in ['Queued', 'Seen'])
+            if (find.semantics.byLabel(word).evaluate().isNotEmpty) word,
+        ];
+        expect(heard.join(), said);
+        await _show(tester, const SizedBox());
+      }
+    },
+  );
+
+  testWidgets('a file that cannot go keeps its size in sight, and a screen '
+      'reader hears why', (tester) async {
+    await _show(
+      tester,
+      const CloudyAttachmentTile(
+        name: 'film.mov',
+        note: '48 MB',
+        reason: 'Too large',
+        state: CloudyAttachmentState.refused,
+      ),
+    );
+    expect(find.text('48 MB'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('film.mov')).value,
+      '48 MB, Too large',
+    );
+  });
+
+  testWidgets('one that was not taken is sent again by the button beside it, '
+      'however wide it is, and by nothing else', (tester) async {
+    final long = 'a line of a message that is wide ' * 4;
+    for (final text in ['Short', long]) {
+      var sent = 0;
+      Widget message(CloudyMessageState state) => Align(
+        alignment: Alignment.topCenter,
+        child: CloudyMessage(
+          text: text,
+          state: state,
+          reason: state == CloudyMessageState.failed ? 'Busy.' : null,
+          onSendAgain: () => sent++,
+        ),
+      );
+      final button = find.semantics.byLabel('Send again');
+      await _show(tester, message(CloudyMessageState.sending));
+      expect(button, findsNothing);
+      await _show(tester, message(CloudyMessageState.failed));
+      await tester.pumpAndSettle();
+      final place = tester.getCenter(find.bySemanticsLabel('Send again'));
+      await tester.tapAt(place);
+      expect(sent, 1);
+      // On its way out it sends nothing more.
+      await _show(tester, message(CloudyMessageState.sending));
+      await tester.pump(const Duration(milliseconds: 32));
+      await tester.tapAt(place);
+      await tester.pumpAndSettle();
+      expect(sent, 1);
+      expect(button, findsNothing);
+      await _show(tester, const SizedBox());
+    }
+  });
+
+  testWidgets('no state moves the words of a message or the one below it', (
+    tester,
+  ) async {
+    for (final text in ['On my way', 'words that fill a whole line ' * 5]) {
+      Widget messages(CloudyMessageState state) => ListView(
+        children: [
+          CloudyMessage(text: text, state: state),
+          const CloudyMessage(text: 'The next one'),
+        ],
+      );
+      Offset at(String text) => tester.getTopLeft(find.text(text));
+      await _show(tester, messages(CloudyMessageState.queued));
+      final stood = (at(text), at('The next one'));
+      for (final state in [
+        CloudyMessageState.sending,
+        CloudyMessageState.sent,
+        CloudyMessageState.seen,
+      ]) {
+        await _show(tester, messages(state));
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 32));
+          expect((at(text), at('The next one')), stood, reason: '$state');
+        }
+      }
+      await _show(tester, const SizedBox());
+    }
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('every word of a message on its way can be read all through '
+        'its breath, ${brightness.name}', (tester) async {
+      const key = ValueKey('page');
+      await _show(
+        tester,
+        const RepaintBoundary(
+          key: key,
+          // What a message fades into.
+          child: Material(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: CloudyMessage(
+                text: '/review it',
+                code: true,
+                state: CloudyMessageState.sending,
+                attachments: [
+                  CloudyAttachmentTile(name: 'bill.pdf', note: '48 KB'),
+                ],
+              ),
+            ),
+          ),
+        ),
+        brightness: brightness,
+      );
+      final p = CloudyTokens.of(tester.element(find.byKey(key))).palette;
+      final wide = tester.getSize(find.byKey(key)).width.round();
+      final strengths = <double>{};
+      for (var i = 0; i < 24; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        final pixels = await _pixels(tester, key);
+        Color drawn(Offset at) {
+          final i = 4 * (at.dy.round() * wide + at.dx.round());
+          return Color.fromARGB(255, pixels[i], pixels[i + 1], pixels[i + 2]);
+        }
+
+        final texts = find.descendant(
+          of: find.byKey(key),
+          matching: find.byWidgetPredicate((w) => w is RichText),
+        );
+        expect(texts, findsNWidgets(3));
+        for (final element in texts.evaluate()) {
+          final paragraph = element.renderObject! as RenderParagraph;
+          var strength = 1.0;
+          for (RenderObject? at = paragraph; at != null; at = at.parent) {
+            if (at is RenderCloudyFade) strength *= at.opacity;
+          }
+          strengths.add(strength);
+          final ground = drawn(
+            paragraph.localToGlobal(Offset.zero) - const Offset(4, 0),
+          );
+          void read(TextStyle? style, InlineSpan span) {
+            if (span is! TextSpan) return;
+            final own = style?.merge(span.style) ?? span.style;
+            if (span.text?.trim().isNotEmpty ?? false) {
+              final ink = Color.alphaBlend(
+                own!.color!.withValues(alpha: strength),
+                p.bg,
+              );
+              expect(
+                contrastRatio(ink, ground),
+                greaterThanOrEqualTo(4.5),
+                reason: '"${span.text}" at $strength',
+              );
+            }
+            for (final child in span.children ?? const <InlineSpan>[]) {
+              read(own, child);
+            }
+          }
+
+          read(null, paragraph.text);
+        }
+      }
+      // It did breathe.
+      expect(strengths.length, greaterThan(8));
+      await _show(tester, const SizedBox());
+    });
+  }
+
+  testWidgets('where nothing may move, a message on its way for long stands '
+      'still', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _show(
+      tester,
+      const CloudyMessage(text: 'Go on', state: CloudyMessageState.sending),
+    );
+    final strengths = <double>{};
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+      strengths.add(
+        tester
+            .renderObject<RenderCloudyFade>(
+              find.ancestor(
+                of: find.text('Go on'),
+                matching: find.byType(CloudyFade),
+              ),
+            )
+            .opacity,
+      );
+    }
+    expect(strengths, hasLength(1));
+  });
+
+  testWidgets('what a message holds lives on when it is taken, read, or gets '
+      'a neighbour', (tester) async {
+    Widget message(CloudyMessageState state, {bool joined = false}) => Align(
+      alignment: Alignment.topCenter,
+      child: CloudyMessage(
+        state: state,
+        joinsAbove: joined,
+        above: joined ? null : const Text('Mira'),
+        reason: state == CloudyMessageState.queued ? 'Waiting.' : null,
+        child: const TextField(),
+      ),
+    );
+    await _show(tester, message(CloudyMessageState.queued));
+    await tester.enterText(find.byType(TextField), 'half a sentence');
+    for (final next in [
+      message(CloudyMessageState.sent),
+      message(CloudyMessageState.seen),
+      message(CloudyMessageState.seen, joined: true),
+    ]) {
+      await _show(tester, next);
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.text('half a sentence'), findsOneWidget);
+    }
+    await tester.pumpAndSettle();
+  });
+
+  group('in the chat', () {
+    late CloudyChatController chat;
+    late List<int> ids;
+    late StateSetter change;
+
+    setUp(() => chat = CloudyChatController());
+    tearDown(() => chat.dispose());
+
+    Future<void> show(
+      WidgetTester tester,
+      Widget Function(int id) row, {
+      int count = 30,
+    }) {
+      ids = [for (var i = 0; i < count; i++) i];
+      return _show(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return CloudyChatView(
+              controller: chat,
+              itemCount: ids.length,
+              idAt: (i) => ids[i],
+              itemBuilder: (context, i) => row(ids[i]),
+            );
+          },
+        ),
+      );
+    }
+
+    testWidgets('a sent message that is taken back leaves no blank page', (
+      tester,
+    ) async {
+      await show(tester, (id) => SizedBox(height: 60, child: Text('row $id')));
+      change(() => ids.add(99));
+      chat.sent(99);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 99')).top, moreOrLessEquals(0));
+      change(() => ids.remove(99));
+      await tester.pumpAndSettle();
+      expect(chat.atEnd, isTrue);
+      expect(tester.getRect(find.text('row 29')).top, _window.height - 60);
+    });
+
+    CloudySteps steps(int lines, {bool more = false}) => CloudySteps(
+      title: 'Read all of it',
+      steps: [
+        CloudyStep(
+          id: 'step',
+          kind: CloudyStepKind.read,
+          words: 'Read it',
+          details: (context) =>
+              SizedBox(height: 20.0 * lines, child: const Text('the details')),
+        ),
+        if (more)
+          const CloudyStep(
+            id: 'more',
+            kind: CloudyStepKind.read,
+            words: 'Read more',
+          ),
+      ],
+    );
+
+    testWidgets('what a tap opens at the lower edge comes into sight and '
+        'counts as nothing new', (tester) async {
+      await show(
+        tester,
+        (id) =>
+            id == 29 ? steps(9) : SizedBox(height: 60, child: Text('row $id')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.text('Read it')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('the details')).bottom,
+        greaterThan(tester.getRect(find.text('Read it')).bottom),
+      );
+      expect(tester.getRect(find.byType(CloudySteps)).bottom, lessThan(601));
+      expect(chat.newBelow, isFalse);
+    });
+
+    testWidgets('a step that is opened stays where it is while the answer '
+        'under it goes on', (tester) async {
+      var lines = 2;
+      await show(
+        tester,
+        (id) => switch (id) {
+          29 => steps(3),
+          30 => SizedBox(height: 20.0 * lines, child: const Text('answer')),
+          _ => SizedBox(height: 60, child: Text('row $id')),
+        },
+        count: 31,
+      );
+      await tester.pumpAndSettle();
+      Future<void> writes(int more, [void Function()? look]) async {
+        for (var line = 0; line < more; line++) {
+          change(() => lines++);
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            look?.call();
+          }
+        }
+      }
+
+      await writes(3);
+      expect(chat.atEnd, isTrue);
+      await tester.tapAt(tester.getCenter(find.text('Read it')));
+      // Until it has unfolded.
+      await writes(10);
+      final at = tester.getRect(find.text('the details')).top;
+      await writes(
+        20,
+        () => expect(tester.getRect(find.text('the details')).top, at),
+      );
+      expect(chat.atEnd, isFalse);
+    });
+
+    testWidgets('a screen reader hears of something new below, which only a '
+        'dot shows', (tester) async {
+      ids = [for (var i = 0; i < 30; i++) i];
+      await _show(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return Column(
+              children: [
+                Expanded(
+                  child: CloudyChatView(
+                    controller: chat,
+                    itemCount: ids.length,
+                    idAt: (i) => ids[i],
+                    itemBuilder: (context, i) =>
+                        SizedBox(height: 60, child: Text('row ${ids[i]}')),
+                  ),
+                ),
+                CloudyJumpRow(controller: chat, child: const Text('the box')),
+              ],
+            );
+          },
+        ),
+      );
+      chat.show(5);
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('To the end'), findsOneWidget);
+      change(() => ids.add(99));
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('New below'), findsOneWidget);
+    });
+
+    testWidgets('steps are still open when they come back into reach', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        (id) =>
+            id == 29 ? steps(3) : SizedBox(height: 60, child: Text('row $id')),
+        count: 60,
+      );
+      ids = [...ids.skip(30), ...ids.take(30)];
+      change(() {});
+      chat.toEnd();
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.text('Read it')));
+      await tester.pumpAndSettle();
+      expect(find.text('the details'), findsOneWidget);
+      chat.show(45);
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudySteps), findsNothing);
+      chat.toEnd();
+      await tester.pumpAndSettle();
+      expect(find.text('the details'), findsOneWidget);
+    });
+
+    testWidgets('a group opens with every step in it shut, also one that was '
+        'open before the group was out of reach', (tester) async {
+      var more = false;
+      await show(
+        tester,
+        (id) => id == 29
+            ? steps(3, more: more)
+            : SizedBox(height: 60, child: Text('row $id')),
+        count: 60,
+      );
+      ids = [...ids.skip(30), ...ids.take(30)];
+      change(() {});
+      chat.toEnd();
+      await tester.pumpAndSettle();
+      Future<void> tap(String words) async {
+        await tester.tapAt(tester.getCenter(find.text(words)));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> away() async {
+        chat.show(45);
+        await tester.pumpAndSettle();
+        expect(find.byType(CloudySteps), findsNothing);
+      }
+
+      Future<void> back() async {
+        chat.toEnd();
+        await tester.pumpAndSettle();
+      }
+
+      // Another step joins the open one while nobody sees them.
+      await tap('Read it');
+      expect(find.text('the details'), findsOneWidget);
+      await away();
+      more = true;
+      await back();
+      await tap('Read all of it');
+      expect(find.text('Read more'), findsOneWidget);
+      expect(find.text('the details'), findsNothing);
+
+      // The group is shut over an open one.
+      await tap('Read it');
+      expect(find.text('the details'), findsOneWidget);
+      await tap('Read all of it');
+      await tap('Read all of it');
+      expect(find.text('Read more'), findsOneWidget);
+      expect(find.text('the details'), findsNothing);
+
+      await tap('Read it');
+      await tap('Read all of it');
+      await away();
+      await back();
+      await tap('Read all of it');
+      expect(find.text('Read more'), findsOneWidget);
+      expect(find.text('the details'), findsNothing);
+    });
+
+    testWidgets('a jump the app orders waits for the finger that holds the '
+        'page', (tester) async {
+      await show(tester, (id) => SizedBox(height: 60, child: Text('row $id')));
+      final finger = await tester.startGesture(const Offset(200, 300));
+      await finger.moveBy(const Offset(0, 100));
+      await tester.pump();
+      final at = tester.getRect(find.text('row 25')).top;
+      chat.toEnd();
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(tester.getRect(find.text('row 25')).top, at);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 29')).bottom, _window.height);
+    });
+  });
+}

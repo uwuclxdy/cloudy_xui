@@ -63,14 +63,11 @@ void main() {
       final text = tester.getRect(find.text(_long));
       final box = tester.getRect(_box);
       expect(text.right, lessThanOrEqualTo(390));
-      // The text starts 8px past the box, the web's --space-2 gap.
-      expect(text.left, box.right + 8);
+      expect(text.left, box.right + 12);
       // It wraps onto more than one line.
       expect(_lines(tester, _long), greaterThan(1));
-      // The box keeps its size (`flex-shrink: 0`): 20px coarse, 16px fine.
-      final side = platform == TargetPlatform.android ? 20.0 : 16.0;
-      expect(box.size, Size(side, side));
-      // `align-items: center`: the box sits centred on the wrapped block.
+      // The box keeps its size and sits centred on the wrapped block.
+      expect(box.size, const Size(20, 20));
       expect(box.center.dy, closeTo(text.center.dy, 0.5));
     });
   }
@@ -98,13 +95,13 @@ void main() {
         .getMaxIntrinsicWidth(double.infinity);
     expect(
       tester.getSize(find.byType(CloudyCheckbox)).width,
-      closeTo(box.width + 8 + natural, 0.01),
+      closeTo(box.width + 12 + natural, 0.01),
     );
-    expect(text.left, box.right + 8);
+    expect(text.left, box.right + 12);
   });
 
   testWidgets('android: a three-line label centres the box on the lines, not '
-      'on the 44px floor', (tester) async {
+      'on the row', (tester) async {
     const label =
         '$_long, then to every canary region in turn, waiting for '
         'each one to report healthy';
@@ -118,7 +115,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_lines(tester, label), greaterThanOrEqualTo(3));
     final text = tester.getRect(find.text(label));
-    expect(text.height, greaterThan(44), reason: 'taller than the floor');
+    expect(text.height, greaterThan(48), reason: 'taller than the row');
     expect(tester.getRect(_box).center.dy, closeTo(text.center.dy, 0.5));
   });
 
@@ -139,7 +136,7 @@ void main() {
     final box = tester.getRect(_box);
     expect(_lines(tester, _long), greaterThan(1));
     expect(box.left, greaterThan(text.right), reason: 'box at the start');
-    expect(text.right, box.left - 8);
+    expect(text.right, box.left - 12);
     expect(text.left, greaterThanOrEqualTo(0));
   });
 }

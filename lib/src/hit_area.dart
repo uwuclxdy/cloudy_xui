@@ -5,14 +5,13 @@
 // 48x48 rect centred on it reaches it, from every pointer but a mouse and a
 // trackpad, which keep the box. The rows that are themselves the target lay
 // out at the 44 floor on a touch platform; every control drawn under it (the
-// buttons, the fields, the select's trigger and options, the menu's rows at
-// 36 or 40, and the small ones: the filter chip, the drawn segmented
-// control, the breadcrumb, the chart's legend toggle, the notice strip's
-// action, the copy chip) sits under [CloudySmallTargets], which grows its
-// ring to 44x44 on iOS too. A ring takes a tap over plain ground and over a
-// tappable around the control (a card, a list row); over a neighbouring
-// tappable's own pixels (a control box, a platform view, a tap handler, a
-// linked text span with a recognizer) the tap stays there. Three surfaces
+// buttons, the fields, the select's trigger, and the small ones: the drawn
+// segmented control, the notice strip's action, the copy chip) sits under
+// [CloudySmallTargets], which grows its ring to 44x44 on iOS too. A ring takes
+// a tap over plain ground and over a tappable around the control (a card, a
+// list row); over a neighbouring tappable's own pixels (a control box, a
+// platform view, a tap handler, a linked text span with a recognizer) the tap
+// stays there. Three surfaces
 // escape it: a slider track that handles its own pointer still gives the
 // ring's tap to the control whose ring holds it, a raw Listener surface
 // taking pointer-down stops the ring so the tap reaches nothing, and a span
@@ -27,7 +26,7 @@
 // control to the control whose ring holds it. A control grown past its look
 // to the coarse floor names that growth a touch band, the same ring inside its
 // box, on every platform and with no router. A widget that adds to a
-// control's node (a tooltip, a menu's anchor) merges it through
+// control's node (a menu's anchor) merges it through
 // [RenderCloudyMergedControl], which keeps the ring as the merged node's rect,
 // and hands what it adds to an iOS 26+ native control under it instead
 // ([CloudyMergedAdditions]).
@@ -98,12 +97,9 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
 }
 
 /// Marks the controls under it as drawn below the touch floor (the buttons,
-/// the fields, the select's trigger, the pager's buttons, the menu's and the
-/// palette's rows, the filter chip, the drawn segmented control, the
-/// breadcrumb, the chart's legend toggle, the notice strip's action, the copy
-/// chip): on iOS their [CloudyHitArea] ring reaches the 44pt floor, as every
-/// control's reaches 48dp on Android.
-/// Internal.
+/// the fields, the select's trigger, the drawn segmented control, the notice
+/// strip's action, the copy chip): on iOS their [CloudyHitArea] ring reaches
+/// the 44pt floor, as every control's reaches 48dp on Android. Internal.
 class CloudySmallTargets extends InheritedWidget {
   /// Constructs the marker.
   // ignore: unnecessary_type_name_in_constructor
@@ -312,7 +308,7 @@ final class _TouchTarget implements HitTestTarget {
 }
 
 /// One semantics node for a control and the widget around it that adds to
-/// it (a tooltip's description, a menu's expanded state). Every package
+/// it (a menu's expanded state). Every package
 /// control is a node of its own ([RenderCloudyHitArea]), so the control's
 /// node merges into this one, and this node keeps the control's touch ring
 /// as its rect. A subclass adds its state in
@@ -324,10 +320,10 @@ final class _TouchTarget implements HitTestTarget {
 /// merge would fold into one. While [natives] counts either, this node
 /// merges and adds nothing ([mergesControl] false), a plain container: a
 /// native control's node carries what the family adds
-/// ([CloudyMergedAdditions]), a native segment's node the message only, and a
-/// drawn family's targets neither. Apple's tab bar, whose only Flutter node
-/// is its platform view's with no action and no control role, carries
-/// neither and counts through [CloudyNativeChildren.unseen].
+/// ([CloudyMergedAdditions]), a [CloudyControlFamily]'s targets nothing.
+/// Apple's tab bar, whose only Flutter node is its platform view's with no
+/// action and no control role, carries nothing either and counts through
+/// [CloudyNativeChildren.unseen].
 abstract class RenderCloudyMergedControl extends RenderProxyBox {
   CloudyNativeChildren? _natives;
   // Whether the one-control check refused the controls now under this node,
@@ -435,7 +431,7 @@ abstract class RenderCloudyMergedControl extends RenderProxyBox {
         (data.flagsCollection.isEnabled != Tristate.none &&
             _hasControlRole(data.flagsCollection));
     final inner = _countAll(nodes, held: held || acts);
-    // A merging node (a tooltip's, a menu anchor's) also reports the actions
+    // A merging node (a menu anchor's) also reports the actions
     // of the nodes under it: it is a control of its own only when none of
     // them is.
     if (n.mergeAllDescendantsIntoThisNode && inner > 0) return inner;
@@ -563,12 +559,17 @@ class CloudyHitAreaRouter extends SingleChildRenderObjectWidget {
 class RenderCloudyHitAreaRouter extends RenderProxyBox {
   final Set<RenderCloudyHitArea> _areas = {};
 
+  /// Whether the hit test that runs only asks what is drawn at a place. A ring
+  /// is not drawn, and to look for one takes a walk over every control there
+  /// is.
+  static bool looksOnly = false;
+
   // The routed control's entries go in first, so its recognizers join the
   // gesture arena ahead of every ancestor's (a tappable card around it, the
   // list it scrolls in) exactly as a tap on its own box would.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final area = _routeFor(position);
+    final area = looksOnly ? null : _routeFor(position);
     if (area != null) {
       result.addWithPaintTransform(
         transform: area.getTransformTo(this),
@@ -874,27 +875,23 @@ final class _CloudyFamilyTag extends SemanticsTag {
   _CloudyFamilyTag() : super('CloudyControlFamily');
 }
 
-/// What a family adds to the one control it wraps (a tooltip's message as
-/// its hint, a menu anchor's open state), for a native control under it to
-/// carry on its own node, and the family's [natives] it counts itself into.
-/// Nested families combine, the nearer one's value winning. Internal.
+/// What a family adds to the one control it wraps (a menu anchor's open
+/// state), for a native control under it to carry on its own node, and the
+/// family's [natives] it counts itself into. Nested families combine, the
+/// nearer one's value winning. Internal.
 class CloudyMergedAdditions extends StatelessWidget {
-  /// Adds [hint] or [expanded] to the control in [child].
+  /// Adds [expanded] to the control in [child].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyMergedAdditions({
     required this.natives,
     required this.child,
     super.key,
-    this.hint,
     this.expanded,
   });
 
   /// The family's count of the controls under it that keep nodes of their
   /// own: native controls and [CloudyControlFamily]s.
   final CloudyNativeChildren natives;
-
-  /// The tooltip's message, read after the control's label.
-  final String? hint;
 
   /// The menu's open state, for its anchor.
   final bool? expanded;
@@ -910,7 +907,6 @@ class CloudyMergedAdditions extends StatelessWidget {
   Widget build(BuildContext context) {
     final outer = of(context);
     return CloudyMergedAdditionsScope._(
-      hint: hint ?? outer?.hint,
       expanded: expanded ?? outer?.expanded,
       natives: [natives, ...?outer?.natives],
       child: child,
@@ -923,14 +919,10 @@ class CloudyMergedAdditionsScope extends InheritedWidget {
   /// Constructs the scope.
   // ignore: unnecessary_type_name_in_constructor
   const CloudyMergedAdditionsScope._({
-    required this.hint,
     required this.expanded,
     required this.natives,
     required super.child,
   });
-
-  /// The nearest tooltip's message.
-  final String? hint;
 
   /// The nearest menu anchor's open state.
   final bool? expanded;
@@ -940,7 +932,5 @@ class CloudyMergedAdditionsScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(CloudyMergedAdditionsScope oldWidget) =>
-      hint != oldWidget.hint ||
-      expanded != oldWidget.expanded ||
-      !listEquals(natives, oldWidget.natives);
+      expanded != oldWidget.expanded || !listEquals(natives, oldWidget.natives);
 }

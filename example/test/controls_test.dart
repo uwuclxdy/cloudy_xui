@@ -1,9 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The controls' screen off glass (the test platform): the buttons, the pager,
-// and the setting rows' switches and slider each take the user's press or
-// change and show it as the receipt.
+// The controls' screen off glass (the test platform): the buttons and the
+// setting rows' switches and slider each take the user's press or change and
+// show it as the receipt.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/controls.dart';
 import 'package:flutter/foundation.dart' show ValueKey;
@@ -48,9 +48,7 @@ void main() {
     expect(find.textContaining('Last: slider 0 '), findsOneWidget);
   });
 
-  testWidgets('a button and the pager report their press as the receipt', (
-    tester,
-  ) async {
+  testWidgets('a button reports its press as the receipt', (tester) async {
     await tester.pumpWidget(const ControlsApp());
     await _settle(tester);
     await _tap(tester, find.text('Danger off'));
@@ -58,9 +56,6 @@ void main() {
 
     await _tap(tester, find.text('Danger'));
     expect(find.text('Last: button danger'), findsOneWidget);
-
-    await _tap(tester, find.bySemanticsLabel('Next page'));
-    expect(find.text('Last: page 2'), findsOneWidget);
   });
 
   testWidgets('on Android a tap 1px above a button in a wrapped row '
@@ -108,7 +103,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(CloudySettingsCard),
+          of: find.byType(CloudyBlock),
           matching: find.byType(CloudyToggle),
         ),
         findsNothing,
@@ -133,7 +128,7 @@ void main() {
     expect(tester.widget(toggle), isA<CloudySettingRow>());
     expect(find.bySemanticsLabel('Beta features'), findsOneWidget);
     expect(
-      find.ancestor(of: toggle, matching: find.byType(CloudySettingsCard)),
+      find.ancestor(of: toggle, matching: find.byType(CloudyBlock)),
       findsOneWidget,
     );
     await _tap(tester, toggle);
@@ -161,7 +156,7 @@ void main() {
     expect(row.busy, isTrue, reason: 'the rig holds it busy');
     expect(row.value, isTrue);
     expect(
-      find.ancestor(of: toggle, matching: find.byType(CloudySettingsCard)),
+      find.ancestor(of: toggle, matching: find.byType(CloudyBlock)),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('Syncing'), findsOneWidget);
@@ -213,7 +208,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.ancestor(of: row, matching: find.byType(CloudySettingsCard)),
+      find.ancestor(of: row, matching: find.byType(CloudyBlock)),
       findsOneWidget,
     );
   });
@@ -230,7 +225,7 @@ Finder _rowOf(Finder of) =>
 
 /// The settings card holding [row].
 Finder _cardOf(Finder row) =>
-    find.ancestor(of: row, matching: find.byType(CloudySettingsCard));
+    find.ancestor(of: row, matching: find.byType(CloudyBlock));
 
 /// Scrolls the controls list until [finder] is built and on screen.
 Future<void> _reach(WidgetTester tester, Finder finder) async {

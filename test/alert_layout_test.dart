@@ -1,14 +1,15 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The drawn alert's layout: actions that do not fit one row stack at the
-// alert's full width; cancel sits leftmost in a row and last in a stack
-// whatever order the app passes; no message drops the body; any role may be the
-// preferred action, which native marks and the drawn path fills only for a
-// normal action.
+// The drawn alert's layout: two actions whose words fit share a row, cancel at
+// its start, else every action has a line of its own at the alert's full width,
+// cancel the lowest, whatever order the app passes; no message drops
+// the body; any role may be the preferred action, which native marks and the
+// drawn path fills only for a normal action.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -52,6 +53,7 @@ Future<void> _show(
   WidgetTester tester, {
   required List<CloudyAlertAction<String>> actions,
   String? message = 'Its 12 files go too.',
+  TextDirection direction = TextDirection.ltr,
 }) async {
   tester.view
     ..physicalSize = const Size(390, 844)
@@ -61,6 +63,8 @@ Future<void> _show(
   await tester.pumpWidget(
     MaterialApp(
       theme: buildCloudyTheme(),
+      builder: (context, page) =>
+          Directionality(textDirection: direction, child: page!),
       home: Builder(
         builder: (c) {
           context = c;
@@ -88,50 +92,107 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets('a stack of actions takes the full width, cancel last', (
-    tester,
-  ) async {
-    await _show(tester, actions: _four);
-    final rects = {
-      for (final label in ['Cancel', 'Archive', 'Export', 'Delete'])
-        label: tester.getRect(_button(label)),
-    };
-    final width = rects['Export']!.width;
-    for (final rect in rects.values) {
-      expect(rect.width, width);
-      expect(rect.left, rects['Export']!.left);
+  testWidgets('two whose words fit share a row that is read from cancel to the '
+      'other, whatever the order passed', (tester) async {
+    const plain = [
+      CloudyAlertAction(label: 'Later', value: 'later'),
+      CloudyAlertAction(label: 'Now', value: 'now', preferred: true),
+    ];
+    final semantics = tester.ensureSemantics();
+    for (final (actions, order) in [
+      (_two, ['Cancel', 'Delete']),
+      (_two.reversed.toList(), ['Cancel', 'Delete']),
+      (plain, ['Later', 'Now']),
+    ]) {
+      for (final direction in TextDirection.values) {
+        await _show(tester, actions: actions, direction: direction);
+        final [start, end] = [
+          for (final l in order) tester.getRect(_button(l)),
+        ];
+        // By hand: 390 less 8 to the screen's edge and 6 to the card's, twice,
+        // and 6 between them.
+        final (left, right) = direction == TextDirection.ltr
+            ? (start, end)
+            : (end, start);
+        expect((left.left, left.width), (14.0, 178.0));
+        expect((right.left, right.width), (198.0, 178.0));
+        expect((left.top, left.height), (right.top, 48.0));
+        expect([
+          for (final node in tester.semantics.simulatedAccessibilityTraversal())
+            if (order.contains(node.label)) node.label,
+        ], order);
+        final tabbed = <String>[];
+        for (var i = 0; i < 2; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          tabbed.addAll([
+            for (final label in order)
+              if (Focus.of(
+                tester.element(
+                  find.descendant(
+                    of: _button(label),
+                    matching: find.text(label),
+                  ),
+                ),
+              ).hasPrimaryFocus)
+                label,
+          ]);
+        }
+        expect(tabbed, order);
+        await tester.pumpWidget(const SizedBox());
+      }
     }
-    expect(width, greaterThan(200));
-    final lowest = rects.values
-        .map((r) => r.top)
-        .reduce((a, b) => a > b ? a : b);
-    expect(rects['Cancel']!.top, lowest);
+    semantics.dispose();
   }, variant: _drawn);
 
-  testWidgets('a row of two puts cancel on the left, whatever the order '
-      'passed', (tester) async {
-    await _show(tester, actions: _two);
-    final cancel = tester.getRect(_button('Cancel'));
-    final delete = tester.getRect(_button('Delete'));
-    expect(cancel.top, delete.top, reason: 'one row');
-    expect(cancel.left, lessThan(delete.left));
+  testWidgets('else each has the whole width, cancel is the lowest, whatever '
+      'the order passed', (tester) async {
+    const long = [
+      CloudyAlertAction(
+        label: 'Not until tomorrow',
+        value: 'cancel',
+        role: CloudyAlertRole.cancel,
+      ),
+      CloudyAlertAction(label: 'Publish it for everybody', value: 'publish'),
+    ];
+    const longOrder = ['Publish it for everybody', 'Not until tomorrow'];
+    for (final (actions, order) in [
+      (_four, ['Archive', 'Export', 'Delete', 'Cancel']),
+      (long, longOrder),
+      (long.reversed.toList(), longOrder),
+    ]) {
+      await _show(tester, actions: actions);
+      final rects = [for (final l in order) tester.getRect(_button(l))];
+      // By hand: 390 less 8 to the screen's edge and 6 to the card's, twice.
+      expect(
+        [for (final r in rects) (r.left, r.width)],
+        [for (final _ in order) (14.0, 362.0)],
+      );
+      for (var i = 1; i < rects.length; i++) {
+        expect(rects[i].top, rects[i - 1].bottom + 6);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   }, variant: _drawn);
 
   testWidgets('no message drops the body', (tester) async {
     await _show(tester, actions: _two);
-    final withMessage = tester.getSize(find.byType(CloudyModal)).height;
+    final withMessage = tester
+        .getSize(find.byKey(const ValueKey('cloudyModalPanel')))
+        .height;
     final line = tester.getSize(find.text('Its 12 files go too.')).height;
     await tester.pumpWidget(const SizedBox.shrink());
     await _show(tester, actions: _two, message: null);
-    final without = tester.getSize(find.byType(CloudyModal)).height;
-    // The body is the message line plus its padding and hairline: an empty
-    // body would leave the padding behind.
-    expect(withMessage - without, greaterThan(line + 30));
+    final without = tester
+        .getSize(find.byKey(const ValueKey('cloudyModalPanel')))
+        .height;
+    // The body is the message line and the 6 over it: an empty body would
+    // leave those behind.
+    expect(withMessage - without, line + 6);
   }, variant: _drawn);
 
-  testWidgets('a preferred cancel keeps its secondary tier on the drawn path', (
-    tester,
-  ) async {
+  testWidgets('a preferred cancel is not filled on the drawn path, and with '
+      'nothing that destroys it steps back', (tester) async {
     await _show(
       tester,
       actions: const [

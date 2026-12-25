@@ -18,7 +18,7 @@ typedef DrawnCluster = ({String text, Rect rect});
 List<DrawnCluster> drawnClusters(WidgetTester tester, Finder of) {
   final out = <DrawnCluster>[];
   // A paragraph widget may be a `RichText` subclass seating its own
-  // `RenderParagraph` (the info table's values).
+  // `RenderParagraph` (a code word's).
   final paragraphs = find.descendant(
     of: of,
     matching: find.byWidgetPredicate((widget) => widget is RichText),
@@ -30,6 +30,11 @@ List<DrawnCluster> drawnClusters(WidgetTester tester, Finder of) {
     var start = 0;
     for (final cluster in text.characters) {
       final end = start + cluster.length;
+      // What only steers the line breaks of an address draws nothing.
+      if (cluster == '\u{FEFF}' || cluster == '\u{2009}') {
+        start = end;
+        continue;
+      }
       final boxes = paragraph.getBoxesForSelection(
         TextSelection(baseOffset: start, extentOffset: end),
       );

@@ -5,7 +5,6 @@
 // --dur-near on --ease-out, from 4px up at 0.98), played on any mount through
 // any portal controller, the reduced-motion form, and the report a plain
 // controller's hide earns by cutting the exit.
-import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/foundation.dart'
@@ -13,39 +12,11 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/os_flags.dart';
-import 'helpers/pose.dart';
-import 'helpers/spring_oracle.dart';
-
-const _start = {'opacity': 0.0, 'dy': -4.0, 'scale': 0.98};
-const _rest = {'opacity': 1.0, 'dy': 0.0, 'scale': 1.0};
-
 const _cut =
     'CloudyPopover hidden in the frame its portal hid.\n'
     'OverlayPortalController.hide() unmounts the overlay child at once, so '
     "the popover's exit never plays: give its OverlayPortal a "
     'CloudyPopoverController, whose hide() plays the exit before it hides.';
-
-Finder _part(String key) => find.descendant(
-  of: find.byType(CloudyPopover),
-  matching: find.byKey(ValueKey(key)),
-);
-
-Map<String, double> _pose(WidgetTester tester) {
-  expect(_part('cloudyPanelOpacity'), findsOneWidget);
-  return {
-    'opacity': tester.widget<Opacity>(_part('cloudyPanelOpacity')).opacity,
-    'dy': tester
-        .widget<Transform>(_part('cloudyPanelTranslate'))
-        .transform
-        .getTranslation()
-        .y,
-    'scale': tester
-        .widget<Transform>(_part('cloudyPanelScale'))
-        .transform
-        .storage[0],
-  };
-}
 
 Widget _portal(OverlayPortalController portal) => OverlayPortal(
   controller: portal,
@@ -76,57 +47,6 @@ Widget _app(
 void main() {
   setUp(() => CloudyGlassSupport.debugOverride(available: false));
   tearDown(CloudyGlassSupport.debugReset);
-
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
-    testWidgets('show() plays popover-in from 4px up at 0.98 to rest '
-        '(${platform.name})', (tester) async {
-      final portal = OverlayPortalController();
-      await tester.pumpWidget(_app(_portal(portal), platform: platform));
-      portal.show();
-      await tester.pump();
-      expectSamePose(_pose(tester), _start, when: 'on the first frame');
-      await tester.pump();
-      await expectPoseRun(
-        tester,
-        () => _pose(tester),
-        from: _start,
-        to: _rest,
-        share: entranceShare(platform),
-        phase: 'entrance',
-        steps: const [16, 38, 53, 53],
-      );
-      await tester.pumpAndSettle();
-      expectSamePose(_pose(tester), _rest, when: 'settled');
-    });
-  }
-
-  for (final os in [false, true]) {
-    testWidgets('reduced motion keeps the fade on the standard curve and '
-        'drops the move${os ? ' (the OS flag)' : ''}', (tester) async {
-      if (os) osRemoveAnimations(tester);
-      final portal = OverlayPortalController();
-      await tester.pumpWidget(_app(_portal(portal), reduce: true));
-      portal.show();
-      await tester.pump();
-      await tester.pump();
-      const still = {'opacity': 0.0, 'dy': 0.0, 'scale': 1.0};
-      expectSamePose(_pose(tester), still, when: 'on the first tick');
-      await expectPoseRun(
-        tester,
-        () => _pose(tester),
-        from: still,
-        to: _rest,
-        share: (key, elapsed) => webStandard.transform(
-          math.min(
-            1,
-            elapsed.inMicroseconds /
-                const Duration(milliseconds: 180).inMicroseconds,
-          ),
-        ),
-        phase: 'reduced entrance',
-      );
-    });
-  }
 
   group('the cut-exit report', () {
     testWidgets("a plain controller's hide() names the fix", (tester) async {

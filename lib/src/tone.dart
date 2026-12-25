@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The tones a block speaks in, and what a pressed part of each turns to.
 // Colours only: the shapes live in block.dart and pressable.dart.
 //
@@ -40,6 +43,10 @@ extension CloudyHandTones on CloudyPalette {
 /// The fills one tone takes. Internal: the block and the part read them.
 @immutable
 class CloudyToneFills {
+  /// The fills of a groove: what lies in one goes up by one step.
+  factory CloudyToneFills.groove(CloudyPalette p) =>
+      CloudyToneFills._(p.track, p._dark ? p.surface1 : p.surface3);
+
   /// The fills of [tone] in [p]: its block's, or with [nested] those of a
   /// block lying inside that block.
   factory CloudyToneFills.of(
@@ -105,13 +112,29 @@ class CloudyGround extends InheritedTheme {
     required super.child,
     super.key,
     this.nested = false,
+    this.inGroove = false,
   });
+
+  /// Lays [child] in a groove, on [CloudyHandTones.track]: what stands inside
+  /// a field that lies in a block.
+  const CloudyGround.groove({required super.child, super.key})
+    : tone = CloudyTone.plain,
+      nested = true,
+      inGroove = true;
 
   /// The block's tone; null on the page.
   final CloudyTone? tone;
 
   /// Whether that block lies inside another.
   final bool nested;
+
+  /// Whether it is a groove, sunk into its block, and no block.
+  final bool inGroove;
+
+  /// The fills of this ground; the page has none.
+  CloudyToneFills fills(CloudyPalette p) => inGroove
+      ? CloudyToneFills.groove(p)
+      : CloudyToneFills.of(tone!, p, nested: nested);
 
   /// The ground at [context]; null on the page.
   static CloudyGround? maybeOf(BuildContext context) {
@@ -120,25 +143,25 @@ class CloudyGround extends InheritedTheme {
   }
 
   /// The fill of what a part at [context] lies on.
-  static Color under(BuildContext context, CloudyPalette p) {
-    final ground = maybeOf(context);
-    if (ground == null) return p.bg;
-    return CloudyToneFills.of(ground.tone!, p, nested: ground.nested).rest;
-  }
+  static Color under(BuildContext context, CloudyPalette p) =>
+      maybeOf(context)?.fills(p).rest ?? p.bg;
 
   /// The fill a part without one of its own takes under a finger at
   /// [context]: one tone above what it lies on.
-  static Color up(BuildContext context, CloudyPalette p) {
-    final ground = maybeOf(context);
-    if (ground == null) return p.surface1;
-    return CloudyToneFills.of(ground.tone!, p, nested: ground.nested).up;
-  }
+  static Color up(BuildContext context, CloudyPalette p) =>
+      maybeOf(context)?.fills(p).up ?? p.surface1;
 
   @override
-  Widget wrap(BuildContext context, Widget child) =>
-      CloudyGround(tone: tone, nested: nested, child: child);
+  Widget wrap(BuildContext context, Widget child) => CloudyGround(
+    tone: tone,
+    nested: nested,
+    inGroove: inGroove,
+    child: child,
+  );
 
   @override
   bool updateShouldNotify(CloudyGround oldWidget) =>
-      tone != oldWidget.tone || nested != oldWidget.nested;
+      tone != oldWidget.tone ||
+      nested != oldWidget.nested ||
+      inGroove != oldWidget.inGroove;
 }

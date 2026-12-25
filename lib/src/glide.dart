@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The one movement: a number that travels on the package's springs. A move
 // that is turned round goes on from where it stands at the speed it has, and
 // something under a finger stands at the finger until the finger lets go.
@@ -8,6 +11,7 @@ import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// A number that moves the way everything in the package moves.
@@ -36,6 +40,7 @@ class CloudyGlide implements ValueListenable<double> {
        _clock = AnimationController.unbounded(value: value, vsync: vsync);
 
   final AnimationController _clock;
+  late CloudySpringRun _run;
   double _goal;
 
   /// The spring [go] runs unless the call names another.
@@ -83,13 +88,12 @@ class CloudyGlide implements ValueListenable<double> {
       return;
     }
     _clock.animateWith(
-      SpringSimulation(
+      _run = CloudySpringRun(
         spring ?? this.spring,
         from,
         to,
         starting,
-        snapToEnd: true,
-        tolerance: cloudyGlideTolerance,
+        goesOn: starting != 0 || moving && _run._seen,
       ),
     );
   }
@@ -107,6 +111,76 @@ class CloudyGlide implements ValueListenable<double> {
 /// When a glide between 0 and 1 counts as arrived: within a thousandth, moving
 /// under a fiftieth a second. Internal.
 const Tolerance cloudyGlideTolerance = Tolerance(velocity: 0.02);
+
+/// A spring from one number to another, leaving at a speed. Internal: every
+/// move of the package runs on one.
+///
+/// Flutter starts the clock of a move begun between two frames in the next
+/// one, so a number that was already moving, turned round by a tap or let go by
+/// a finger, would stand still for that frame, and one that is sent somewhere
+/// else before every frame would never set out. This one counts the time since
+/// the last frame in.
+class CloudySpringRun extends Simulation {
+  /// Runs [spring] from [from] at [speed] a second toward [to]. [goesOn] says
+  /// that it takes over from a run that has had a frame, which one with a speed
+  /// does.
+  CloudySpringRun(
+    SpringDescription spring,
+    double from,
+    double to,
+    double speed, {
+    bool? goesOn,
+  }) : _run = SpringSimulation(
+         spring,
+         from,
+         to,
+         speed,
+         snapToEnd: true,
+         tolerance: cloudyGlideTolerance,
+       ),
+       _seen = goesOn ?? speed != 0,
+       _late = (goesOn ?? speed != 0) && _betweenFrames ? null : 0;
+
+  // Two frames of a 60 Hz screen: after a longer gap a move that went on would
+  // leap.
+  static const double _most = 2 / 60;
+
+  static bool get _betweenFrames =>
+      switch (SchedulerBinding.instance.schedulerPhase) {
+        SchedulerPhase.idle || SchedulerPhase.postFrameCallbacks => true,
+        _ => false,
+      };
+
+  final SpringSimulation _run;
+  final Duration _since = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+
+  // Whether it, or the run it took over from, has had a frame.
+  bool _seen;
+
+  // How far ahead of its clock it is, in seconds; null before its first frame.
+  double? _late;
+
+  double _at(double time) {
+    if (!_betweenFrames) {
+      _seen = true;
+      if (_late == null) {
+        final gap =
+            SchedulerBinding.instance.currentSystemFrameTimeStamp - _since;
+        _late = (gap.inMicroseconds / 1e6 / timeDilation).clamp(0.0, _most);
+      }
+    }
+    return time + (_late ?? 0);
+  }
+
+  @override
+  double x(double time) => _run.x(_at(time));
+
+  @override
+  double dx(double time) => _run.dx(_at(time));
+
+  @override
+  bool isDone(double time) => _run.isDone(_at(time));
+}
 
 /// Builds from a number that glides after [to]: the shape for a state that
 /// changes by itself or on a tap (a switch, a fold, a tone). A part a finger
@@ -165,4 +239,14 @@ class _CloudyGlideBuilderState extends State<CloudyGlideBuilder>
     builder: widget.builder,
     child: widget.child,
   );
+}
+
+/// Runs [change], which builds, now, or after the frame when a glide that had
+/// no way to go ended within a build. Internal.
+void cloudyOutOfBuild(VoidCallback change) {
+  final scheduler = SchedulerBinding.instance;
+  if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+    return change();
+  }
+  scheduler.addPostFrameCallback((_) => change());
 }

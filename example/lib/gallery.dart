@@ -19,7 +19,20 @@ import 'package:cloudy_xui_example/gallery_surfaces.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
-import 'package:cloudy_xui_example/phone_sessions.dart';
+import 'package:cloudy_xui_example/show_app.dart';
+import 'package:cloudy_xui_example/show_caret.dart';
+import 'package:cloudy_xui_example/show_chat.dart';
+import 'package:cloudy_xui_example/show_choosing.dart';
+import 'package:cloudy_xui_example/show_content.dart';
+import 'package:cloudy_xui_example/show_controls.dart';
+import 'package:cloudy_xui_example/show_data.dart';
+import 'package:cloudy_xui_example/show_fields.dart';
+import 'package:cloudy_xui_example/show_frame.dart';
+import 'package:cloudy_xui_example/show_list.dart';
+import 'package:cloudy_xui_example/show_overlays.dart';
+import 'package:cloudy_xui_example/show_questions.dart';
+import 'package:cloudy_xui_example/show_rows.dart';
+import 'package:cloudy_xui_example/show_typing.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The gallery app.
@@ -47,7 +60,8 @@ class _GalleryAppState extends State<GalleryApp> {
           debugShowCheckedModeBanner: false,
           title: 'cloudy_xui gallery',
           theme: theme,
-          builder: (context, child) => CloudyToastStack(child: child!),
+          builder: (context, child) =>
+              CloudyToastStack(child: CloudyFlight(child: child!)),
           home: const GalleryHome(),
         ),
       ),
@@ -64,6 +78,132 @@ typedef _Entry = ({
   CloudyIconTileVariant tone,
   WidgetBuilder page,
 });
+
+/// The parts in use: each page is a small app that uses them for what they are
+/// for.
+// PLACEHOLDER(copy): the titles and the summaries.
+final List<_Entry> _shows = [
+  (
+    id: 'app',
+    title: 'One app of all the parts',
+    summary: 'The sessions of a coding agent: a list, a chat that answers, accounts, settings',
+    icon: CloudyIcons.terminal,
+    tone: CloudyIconTileVariant.accent,
+    page: (context) {
+      final theme = GalleryTheme.of(context);
+      return ShowApp(
+        onDark: (dark) => dark == theme.dark ? null : theme.onToggle(),
+      );
+    },
+  ),
+  (
+    id: 'chat',
+    title: 'Chats',
+    summary: 'A coding agent at work, and three friends who plan a weekend',
+    icon: CloudyIcons.speaker,
+    tone: CloudyIconTileVariant.accent,
+    page: (_) => const ShowChat(),
+  ),
+  (
+    id: 'box',
+    title: 'The typing box',
+    summary: 'Files, a voice, a model, and a computer that refuses',
+    icon: CloudyIcons.mic,
+    tone: CloudyIconTileVariant.accent2,
+    page: (_) => const StartPage(),
+  ),
+  (
+    id: 'frame',
+    title: 'The frame of an app',
+    summary: 'A side menu, tabs, a head that tells more, a page for the camera',
+    icon: CloudyIcons.phone,
+    tone: CloudyIconTileVariant.success,
+    page: (_) => const FramePage(),
+  ),
+  (
+    id: 'reading',
+    title: 'Text and notices',
+    summary:
+        'A server that reports: notices, a log, code, an answer that arrives',
+    icon: CloudyIcons.book,
+    tone: CloudyIconTileVariant.warning,
+    page: (_) => const ServerPage(),
+  ),
+  (
+    id: 'sessions',
+    title: 'Sessions and chats',
+    summary: 'Rows that glide when something changes, a pull that reads anew, a page out of its row',
+    icon: CloudyIcons.folder,
+    tone: CloudyIconTileVariant.accent,
+    page: (_) => const AgentSessionsPage(),
+  ),
+  (
+    id: 'mascot',
+    title: 'Caret',
+    summary: 'The mascot in every state, small and large, and the plain marks in his place',
+    icon: CloudyIcons.clock,
+    tone: CloudyIconTileVariant.accent2,
+    page: (_) => const ShowCaret(),
+  ),
+  (
+    id: 'questions',
+    title: 'Questions and permissions',
+    summary: 'An agent that asks before it acts, and friends who pick a day',
+    icon: CloudyIcons.shield,
+    tone: CloudyIconTileVariant.success,
+    page: (_) => const ShowQuestions(),
+  ),
+  (
+    id: 'typing',
+    title: 'Text fields',
+    summary: 'Connecting to a computer: labelled fields, a code, a search and a note',
+    icon: CloudyIcons.edit,
+    tone: CloudyIconTileVariant.warning,
+    page: (_) => const ShowFields(),
+  ),
+  (
+    id: 'backup',
+    title: 'Buttons and switches',
+    summary: 'A backup that runs, waits and fails for want of a connection',
+    icon: CloudyIcons.settings,
+    tone: CloudyIconTileVariant.danger,
+    page: (_) => const ShowControls(),
+  ),
+  (
+    id: 'choices',
+    title: 'Menus and picks',
+    summary:
+        'A library of recordings: menus, filters, a search over every command',
+    icon: CloudyIcons.menu,
+    tone: CloudyIconTileVariant.accent,
+    page: (_) => const ChoosingPage(),
+  ),
+  (
+    id: 'sheets',
+    title: 'Sheets and questions',
+    summary: 'A sheet with pages, a dialog, a question before something is deleted, toasts',
+    icon: CloudyIcons.external,
+    tone: CloudyIconTileVariant.accent2,
+    page: (_) => const OverlaysShow(),
+  ),
+  (
+    id: 'groups',
+    title: 'Groups and folds',
+    summary:
+        'A home server: groups, cards, folds, tabs, a trail and a side menu',
+    icon: CloudyIcons.grid,
+    tone: CloudyIconTileVariant.success,
+    page: (_) => const ShowRows(),
+  ),
+  (
+    id: 'usage',
+    title: 'Numbers',
+    summary: 'What a plan has left, how services run, and the table they are compared in',
+    icon: CloudyIcons.chart,
+    tone: CloudyIconTileVariant.warning,
+    page: (_) => const UsagePage(),
+  ),
+];
 
 /// The family pages, together every family the package draws in a page.
 final List<_Entry> _pages = [
@@ -90,9 +230,7 @@ final List<_Entry> _pages = [
   (
     id: 'navigation',
     title: 'Navigation',
-    summary:
-        'A team workspace: the tab bar, a nav rail in a drawer, breadcrumb, '
-        'tabs and avatars',
+    summary: 'A team workspace: the tab bar, a drawer, tabs and avatars',
     icon: CloudyIcons.grid,
     tone: CloudyIconTileVariant.success,
     page: (_) => const NavigationPage(),
@@ -129,14 +267,6 @@ final List<_Entry> _pages = [
 
 /// The check screens, each at the default its launch config gives it.
 final List<_Entry> _rigs = [
-  (
-    id: 'phone',
-    title: 'Phone screens',
-    summary: 'A list of sessions, a chat out of its row, and settings',
-    icon: CloudyIcons.folder,
-    tone: CloudyIconTileVariant.accent,
-    page: (_) => const SessionsPage(),
-  ),
   (
     id: 'check',
     title: 'Glass check',
@@ -216,8 +346,8 @@ class GalleryHome extends StatelessWidget {
             ),
           ],
         ),
-        CloudySettingsCard(
-          rows: [
+        CloudyBlock(
+          children: [
             CloudySettingRow(
               key: const ValueKey('galleryTheme'),
               label: 'Dark theme',
@@ -226,6 +356,10 @@ class GalleryHome extends StatelessWidget {
               onChanged: (_) => theme.onToggle(),
             ),
           ],
+        ),
+        GallerySection(
+          title: 'In use', // PLACEHOLDER(copy)
+          children: [for (final entry in _shows) _EntryRow(entry, shows: true)],
         ),
         GallerySection(
           title: 'Pages',
@@ -247,9 +381,13 @@ class GalleryHome extends StatelessWidget {
 
 /// A home row: the tile, the title over its summary, the chevron.
 class _EntryRow extends StatelessWidget {
-  _EntryRow(this.entry) : super(key: ValueKey(('galleryEntry', entry.id)));
+  _EntryRow(this.entry, {this.shows = false})
+    : super(key: ValueKey((shows ? 'galleryShow' : 'galleryEntry', entry.id)));
 
   final _Entry entry;
+
+  /// Whether it opens one of the pages of [_shows].
+  final bool shows;
 
   @override
   Widget build(BuildContext context) {
@@ -257,8 +395,12 @@ class _EntryRow extends StatelessWidget {
     return CloudyCard(
       semanticLabel: entry.title,
       padding: const EdgeInsets.all(CloudySpace.s4),
-      onTap: () =>
-          Navigator.push(context, MaterialPageRoute<void>(builder: entry.page)),
+      onTap: () => Navigator.push(
+        context,
+        shows
+            ? CloudyPageRoute<void>(builder: entry.page)
+            : MaterialPageRoute<void>(builder: entry.page),
+      ),
       child: Row(
         spacing: CloudySpace.s4,
         children: [

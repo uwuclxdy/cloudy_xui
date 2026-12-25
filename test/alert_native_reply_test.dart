@@ -102,7 +102,7 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(_calls(native, 'presentAlert'), hasLength(1));
-      expect(find.byType(CloudyModal), findsNothing);
+      expect(find.byKey(const ValueKey('cloudyModalPanel')), findsNothing);
       native.alertReply!.complete(0);
       await tester.pumpAndSettle();
     },

@@ -1,64 +1,44 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyStatCard: the KPI tile (components.css ".stat-card" / ".stat-value" /
-// ".stat-delta" / ".stat-spark"). The card surface with the drawn line and the
-// card's r2 corners; a sentence-case label, the mono tabular value, a delta
-// line that colours only through its up/down tone, and an optional sparkline
-// whose line, area and end dot are all built from the points by
-// [CloudySparklinePainter] (the web ui.js derives the area and the end mark
-// from the polyline a consumer writes).
+// CloudyStatCard: one figure with its name, how it changed and the line it came
+// along. The line, the area under it and the mark at its end are all built from
+// the points by [CloudySparklinePainter].
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/chart_marks.dart'
+    show CloudyChartCurve, cloudyUnderLine;
+import 'package:cloudy_xui/src/loading_swap.dart';
+import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/skeleton.dart';
+import 'package:cloudy_xui/src/springs.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/words.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
-/// The delta direction. Null [CloudyStatCard.deltaTone] is a neutral delta
-/// (text-3); [up] and [down] tint it success or danger like the web's
-/// `.stat-delta.up` / `.stat-delta.down`.
+/// Whether a change is good news. Null [CloudyStatCard.deltaTone] says neither.
 enum CloudyDeltaTone {
-  /// The `.stat-delta.up` tone: success.
+  /// Good: success.
   up,
 
-  /// The `.stat-delta.down` tone: danger.
+  /// Bad: danger.
   down,
 }
 
-/// The marks the web's `ui.js` derives from one polyline's points
-/// (`drawLineMarks`), so a caller hands over the line and never the area or
-/// the end mark: the `line` through [points], the flat `area` under it (the
-/// points, then [floor] under the last and the first point, closed), and the
-/// `end` mark's centre on the last point. The sparkline and the chart both
-/// draw from it. [points] must not be empty.
-({Path line, Path area, Offset end}) cloudyLineMarks(
-  List<Offset> points,
-  double floor,
-) {
-  final line = Path()..moveTo(points.first.dx, points.first.dy);
-  for (final p in points.skip(1)) {
-    line.lineTo(p.dx, p.dy);
-  }
-  final area = Path()..moveTo(points.first.dx, points.first.dy);
-  for (final p in points.skip(1)) {
-    area.lineTo(p.dx, p.dy);
-  }
-  area
-    ..lineTo(points.last.dx, floor)
-    ..lineTo(points.first.dx, floor)
-    ..close();
-  return (line: line, area: area, end: points.last);
-}
-
-/// Paints a sparkline from normalized points: line (1.5px, round), the flat
-/// 16 percent tint under it down to the box floor, and a 6px round mark on the
-/// last point. x and y are both 0..1, y growing down, matching the web's
-/// stretched `viewBox="0 0 100 28"` (series colour `--chart-series-1`).
+/// Paints a sparkline from normalized points as a chart paints its line: curved
+/// through them, over a tint that goes out toward the box floor, with a round
+/// mark on the last one. x and y are both 0..1, y growing down.
 class CloudySparklinePainter extends CustomPainter {
   /// Constructs the painter with [points] and the series [color].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudySparklinePainter(this.points, this.color);
 
-  /// The polyline points, normalized (x and y in 0..1, y grows down).
+  /// The points of the line, from start to end, normalized (x and y in 0..1, y
+  /// grows down).
   final List<Offset> points;
 
   /// The line, area and end-dot colour.
@@ -67,32 +47,30 @@ class CloudySparklinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty) return;
-    final scaled = <Offset>[
-      for (final p in points) Offset(p.dx * size.width, p.dy * size.height),
-    ];
-    final marks = cloudyLineMarks(scaled, size.height);
-    if (scaled.length >= 2) {
+    Offset place(double x, double y) => Offset(x * size.width, y * size.height);
+    if (points.length >= 2) {
+      final curve = CloudyChartCurve.through(points);
+      final line = curve.path(place);
       canvas
         ..drawPath(
-          marks.line,
+          curve.under(line, place, floor: 1),
+          Paint()..shader = cloudyUnderLine(Offset.zero & size, color),
+        )
+        ..drawPath(
+          line,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round
             ..color = color,
-        )
-        // The area: ui.js's polygon down to the box floor, filled at 0.16.
-        ..drawPath(
-          marks.area,
-          Paint()
-            ..style = PaintingStyle.fill
-            ..color = color.withValues(alpha: 0.16),
         );
     }
-    // The end mark: the web's zero-length round-capped line, stroke-width 6
-    // (its diameter), drawn as a filled circle of radius 3.
-    canvas.drawCircle(marks.end, 3, Paint()..color = color);
+    canvas.drawCircle(
+      place(points.last.dx, points.last.dy),
+      3,
+      Paint()..color = color,
+    );
   }
 
   @override
@@ -100,21 +78,98 @@ class CloudySparklinePainter extends CustomPainter {
       oldDelegate.color != color || !listEquals(oldDelegate.points, points);
 }
 
-/// One widget for the KPI tile. The value is the mono tabular readout; the
-/// sparkline is drawn from its points and carries no axes or numbers.
+/// The line under a figure. New points of the same count glide to their
+/// places, each from where it stands.
+class _Sparkline extends StatefulWidget {
+  const _Sparkline(this.points, this.color);
+
+  final List<Offset> points;
+  final Color color;
+
+  @override
+  State<_Sparkline> createState() => _SparklineState();
+}
+
+class _SparklineState extends State<_Sparkline> with TickerProviderStateMixin {
+  late final CloudySpringClock _clock;
+  List<(CloudySpring, CloudySpring)> _points = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = CloudySpringClock(this);
+    _stand();
+  }
+
+  void _stand() => _points = [
+    for (final Offset(:dx, :dy) in widget.points)
+      (CloudySpring(_clock, dx), CloudySpring(_clock, dy)),
+  ];
+
+  @override
+  void didUpdateWidget(_Sparkline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final points = widget.points;
+    if (listEquals(points, oldWidget.points)) return;
+    if (points.length != _points.length || cloudyReduceMotion(context)) {
+      for (final (x, y) in _points) {
+        x.hold(x.goal);
+        y.hold(y.goal);
+      }
+      return _stand();
+    }
+    for (final (i, (x, y)) in _points.indexed) {
+      x.go(points[i].dx);
+      y.go(points[i].dy);
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _SparklineRun(_clock, _points, widget.color));
+}
+
+class _SparklineRun extends CustomPainter {
+  _SparklineRun(CloudySpringClock clock, this.points, this.color)
+    : super(repaint: clock);
+
+  final List<(CloudySpring, CloudySpring)> points;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => CloudySparklinePainter([
+    for (final (x, y) in points) Offset(x.value, y.value),
+  ], color).paint(canvas, size);
+
+  @override
+  bool shouldRepaint(_SparklineRun oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.color != color;
+}
+
+/// One number a page is about: its name, the figure, how it changed, and the
+/// line it came along.
 ///
 /// ```dart
 /// CloudyStatCard(
 ///   label: 'Deployments',
-///   value: '1,284',
-///   delta: '12% vs last month',
+///   value: count, // null while it is still read
+///   delta: '12% more than last month',
 ///   deltaTone: CloudyDeltaTone.up,
 ///   sparkline: const [Offset(0, 0.7), Offset(0.5, 0.4), Offset(1, 0.2)],
 /// )
 /// ```
+///
+/// It is a block of its own, or a nested one inside another. While [value] is
+/// null a placeholder of the figure's own height stands in its place and the
+/// rest crosses over it.
 class CloudyStatCard extends StatelessWidget {
   /// Constructs a [CloudyStatCard].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyStatCard({
     required this.label,
     required this.value,
@@ -124,80 +179,95 @@ class CloudyStatCard extends StatelessWidget {
     this.sparkline,
   });
 
-  /// The sentence-case label above the value.
+  /// What is counted.
   final String label;
 
-  /// The mono tabular value.
-  final String value;
+  /// The figure; null while it is still read.
+  final String? value;
 
-  /// An optional delta line under the value.
+  /// How it changed.
   final String? delta;
 
-  /// The delta's direction; null keeps it neutral (text-3).
+  /// Whether that is good or bad; null says neither.
   final CloudyDeltaTone? deltaTone;
 
-  /// Optional sparkline points (normalized x/y, y grows down).
+  /// The line under it, its points normalized (x and y 0 to 1, y growing
+  /// down).
   final List<Offset>? sparkline;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final deltaColor = switch (deltaTone) {
-      null => p.text3,
-      CloudyDeltaTone.up => p.success,
-      CloudyDeltaTone.down => p.danger,
-    };
-    // The web's `@media (max-width: 768px)`, inclusive, steps `.stat-value`
-    // down to --t-6; its `-0.03em` tracking re-resolves at that size.
-    const stat = CloudyType.statValue;
-    final valueSize = MediaQuery.sizeOf(context).width <= 768
-        ? CloudyType.xl.fontSize!
-        : stat.fontSize!;
-    final valueTracking = stat.letterSpacing! / stat.fontSize! * valueSize;
-    return Container(
-      key: const ValueKey('cloudyStatCardBody'),
-      padding: const EdgeInsets.all(CloudySpace.s5),
-      decoration: BoxDecoration(
-        color: p.surface1,
-        borderRadius: BorderRadius.circular(CloudyRadii.r2),
-        boxShadow: [p.cardLine],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: CloudyType.xs.copyWith(height: 1, color: p.text3)),
-          const SizedBox(height: CloudySpace.s3),
-          Text(
-            value,
-            style: CloudyType.scaled(
-              stat.copyWith(
-                fontSize: valueSize,
-                letterSpacing: valueTracking,
-                color: p.text,
+    final CloudyStatCard(:value, :delta, :sparkline) = this;
+    return CloudyBlock(
+      children: [
+        CloudyBlockRow(
+          minHeight: CloudyControls.rowStory,
+          padding: const EdgeInsets.all(CloudySpace.inset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: CloudyType.note.copyWith(color: p.text3)),
+              CloudyLoadingSwap(
+                waiting: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CloudySkeleton.line(
+                      style: CloudyType.figure,
+                      width: 88,
+                    ),
+                    if (delta != null) const CloudySkeleton.line(width: 120),
+                    if (sparkline != null) ...const [
+                      SizedBox(height: CloudySpace.part),
+                      CloudySkeleton(width: double.infinity, height: _spark),
+                    ],
+                  ],
+                ),
+                child: value == null
+                    ? null
+                    : CloudyClock(
+                        builder: (context, vsync) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CloudyWords(
+                              value,
+                              vsync: vsync,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: CloudyType.figure.copyWith(color: p.text),
+                            ),
+                            CloudyWords(
+                              delta,
+                              vsync: vsync,
+                              style: CloudyType.note.copyWith(
+                                color: switch (deltaTone) {
+                                  null => p.text4,
+                                  CloudyDeltaTone.up => p.success,
+                                  CloudyDeltaTone.down => p.danger,
+                                },
+                              ),
+                            ),
+                            if (sparkline != null) ...[
+                              const SizedBox(height: CloudySpace.part),
+                              SizedBox(
+                                height: _spark,
+                                width: double.infinity,
+                                child: _Sparkline(sparkline, p.chartSeries[0]),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
               ),
-              MediaQuery.textScalerOf(context),
-            ),
+            ],
           ),
-          if (delta != null) ...[
-            const SizedBox(height: CloudySpace.s2),
-            Text(
-              delta!,
-              style: CloudyType.sm.copyWith(height: 1, color: deltaColor),
-            ),
-          ],
-          if (sparkline != null) ...[
-            const SizedBox(height: CloudySpace.s3),
-            SizedBox(
-              height: 28,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: CloudySparklinePainter(sparkline!, p.chartSeries[0]),
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  static const double _spark = 28;
 }

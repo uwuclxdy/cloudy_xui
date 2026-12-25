@@ -1,60 +1,39 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyProse: a document's blocks (components.css "---- Prose ----"),
-// set on the phone page's scale: h2-h4 each one step under the web's, h1 at 24
-// (off the ladder) on a 14px body, the body at --t-3 / 1.65 in text2, and the
-// space above a heading tightened one step with it (40 / 32 / 24 / 20).
+// CloudyProse: running text of headings, paragraphs, lists and quotes, with
+// code blocks and tables among them.
 //
-// One gap stands between two blocks, chosen by the block below (`.prose >
-// * + *`, the heading rules and `:is(h2..h6) + *`), the first block taking
-// none; a quote and a list item hold a flow of their own with the same gaps,
-// and a nested list in an item takes the item gap. A list's markers hang in
-// its 20px indent on the item's first baseline (`li::marker`, outside), the
-// web's marker ladder by depth. Inline code is the web's `code` pill laid out
-// left to right whatever the paragraph's direction, a part of the paragraph's
-// one screen-reader label. h1-h4 balance their lines (tokens.css
-// `text-wrap: balance`); h5 and h6 fold onto h4's look and wrap plainly, as the
-// web's rule names only h1-h4. No prose text takes an ambient text setting:
-// every size, weight, tracking, line height, wrap and alignment is the
-// family's.
+// Text that arrives a few words at a time hands the whole answer in anew with
+// each of them. A block that says what it said before keeps its built widget,
+// so a word costs the block it joins and nothing above it: no build, no
+// layout. What is kept holds data alone; colours, text sizes and direction are
+// read where they are drawn, so a theme or a text size that changes reaches a
+// kept block too. What stood keeps its place while more arrives, and a block
+// that joins comes up where it stands.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/balanced_text.dart';
+import 'package:cloudy_xui/src/code_block.dart';
+import 'package:cloudy_xui/src/code_row.dart';
+import 'package:cloudy_xui/src/glued_text.dart';
+import 'package:cloudy_xui/src/pose.dart';
+import 'package:cloudy_xui/src/prose_table.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-// tokens.css `--page-narrow`, the prose measure.
-const double _pageNarrow = 528;
-
-// The prose h1: the web's h1 rule (600, 1.1, -0.03em) at 24px on the phone
-// page's 14px body, a size off the type ladder (the web's h1 is 46).
-const double _h1Size = 24;
-
-// components.css `.prose` line height.
-const double _bodyHeight = 1.65;
-
-// tokens.css h4 line height, which `.prose :is(h5, h6)` repeats.
-const double _h4Height = 1.3;
-
-// The space between a bullet's ink and its item's text at text scale 1.0.
-const double _bulletGap = 6.25;
-
-// Onest's U+2022 ink box, in em: 0.222 wide, its centre 0.3655 above the
-// baseline (the glyph's outline bounds, 59..281 x 256..475 of 1000 units).
-const double _bulletEm = 0.222;
-const double _bulletRiseEm = 0.3655;
+// The widest line that still reads well.
+const double _measure = CloudyLayout.column - 2 * CloudySpace.text;
 
 const Key _markerKey = ValueKey('cloudyProseMarker');
-const Key _codeKey = ValueKey('cloudyProseCode');
 
-/// A document laid out as the web's `.prose`: headings, paragraphs, lists,
-/// quotes, and a `CloudyCodeBlock` or `CloudyDataTable` seated as a block.
-///
-/// The column stops at 528 (the web's `--page-narrow`) and sits at the
-/// slot's start edge, so a wider slot leaves its end side empty.
+/// Running text: headings, paragraphs, lists and quotes, and a
+/// `CloudyCodeBlock`, a `CloudyProseTable` or a `CloudyDataTable` among them.
 ///
 /// ```dart
 /// CloudyProse(children: [
@@ -71,55 +50,174 @@ const Key _codeKey = ValueKey('cloudyProseCode');
 /// ])
 /// ```
 ///
-/// Each block takes one gap above it, chosen by its own class: 40, 32, 24 or
-/// 20 above a heading of level 1 to 4, 12 below any heading, 16 between other
-/// blocks, none above the first. A block wrapped in another widget counts as
-/// a plain block. A `CloudyProse` as a list item or a quote's child lays its
-/// blocks out as that item's or quote's own flow.
-class CloudyProse extends StatelessWidget {
+/// In a list inset by [CloudySpace.edge] its text starts [CloudySpace.text]
+/// from the screen, as the text in every block does, while a code block or a
+/// table takes the whole width. The column stops at the reading measure and
+/// stands at the slot's start.
+///
+/// Text that grows costs only the block that grows. Hand the whole answer in
+/// again with each word: a heading, a paragraph, a list, a quote, a code block
+/// and a [CloudyProseTable] that say what they said before are neither built
+/// nor laid out again. A widget of your own among them, a `CloudyDataTable`
+/// included, is compared by identity, so hand the same instance in while it
+/// has not changed.
+///
+/// Blocks stand [CloudySpace.part] apart. A heading takes
+/// [CloudySpace.chapter] above it and holds what follows close, and what one
+/// point of a list says stands closer together than the point and the next one,
+/// so whatever belongs together also stands together. A `CloudyProse` as a list
+/// item or a quote's child lays its blocks out as that item's or quote's own.
+class CloudyProse extends StatefulWidget {
   /// Constructs a [CloudyProse].
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudyProse({required this.children, super.key});
+  const CloudyProse({
+    required this.children,
+    super.key,
+    this.textInset = CloudySpace.inset,
+  });
 
   /// The blocks, in reading order.
   final List<Widget> children;
 
-  /// Inline code for a [CloudyProseParagraph]'s span: the web's `code` pill,
-  /// mono 12 in text3 on the well, laid out left to right in any direction
-  /// and never broken; one wider than the line runs past the paragraph's end.
-  /// A screen reader reads it in place inside the paragraph's label.
-  static InlineSpan code(String code) => WidgetSpan(
-    alignment: PlaceholderAlignment.baseline,
-    baseline: TextBaseline.alphabetic,
-    child: _InlineCode(code),
-  );
+  /// How far the text stands in from the column's sides. 0 where what holds
+  /// the text already insets it: a `CloudyBlockRow`, a card, a sheet.
+  final double textInset;
+
+  /// A code word for a [CloudyProseParagraph]'s span, on a quiet ground of its
+  /// own, left to right in any direction. It keeps to one line and breaks only
+  /// when it alone is wider than one; the punctuation behind it stays with it.
+  /// A screen reader and a copy get it as plain text.
+  static InlineSpan code(String code) => CloudyCodeSpan(code);
+
+  /// An address in running text: it breaks only after a dot, so a host reads
+  /// piece by piece and never ends a line on half a name. A screen reader and
+  /// a copy get it as plain text.
+  static InlineSpan address(String address) => CloudyAddressSpan(address);
+
+  /// [words] in running text that lead to [address]: a press on them hands it
+  /// to [onOpen]. They break like any other words. A screen reader hears a
+  /// link, and a copy gets the words. Hand the same function in with every
+  /// build, a method of a state for one, or the paragraph is built anew each
+  /// time.
+  static InlineSpan link(
+    String words,
+    String address, {
+    required ValueChanged<String> onOpen,
+  }) => CloudyLinkSpan(words, address: address, onOpen: onOpen);
 
   @override
-  Widget build(BuildContext context) {
+  State<CloudyProse> createState() => _CloudyProseState();
+}
+
+class _CloudyProseState extends State<CloudyProse> {
+  late List<Widget> _blocks = widget.children;
+  Widget? _built;
+
+  @override
+  void didUpdateWidget(CloudyProse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final blocks = _keep(_blocks, widget.children);
+    if (identical(blocks, _blocks) && oldWidget.textInset == widget.textInset) {
+      return;
+    }
+    _blocks = blocks;
+    _built = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _built = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => _built ??= _build(context);
+
+  Widget _build(BuildContext context) {
     final scope = _ProseScope.maybeOf(context);
-    if (scope != null) return _Blocks(flow: scope.flow, blocks: children);
+    if (scope != null) return _Blocks(flow: scope.flow, blocks: _blocks);
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _pageNarrow),
+        constraints: BoxConstraints(maxWidth: _measure + 2 * widget.textInset),
         child: _ProseScope(
           flow: _Flow.page,
+          inset: widget.textInset,
           lists: 0,
           orderedLists: 0,
           quoted: false,
-          child: _Blocks(flow: _Flow.page, blocks: children),
+          child: _Blocks(flow: _Flow.page, blocks: _blocks),
         ),
       ),
     );
   }
 }
 
-/// A heading of [level] 1 to 4 (5 and 6 draw as 4, the web's fold), a header
-/// node of its level to a screen reader, its lines balanced at levels 1 to 4
-/// (`h1, h2, h3, h4 { text-wrap: balance }`) and wrapped plainly at 5 and 6.
-class CloudyProseHeading extends StatelessWidget {
+/// [now] with each block that says what the one at its place in [was] says
+/// exchanged for that one; [was] itself when all do.
+List<Widget> _keep(List<Widget> was, List<Widget> now) {
+  var same = was.length == now.length;
+  final kept = <Widget>[];
+  for (final (i, block) in now.indexed) {
+    if (i < was.length && _says(was[i], block)) {
+      kept.add(was[i]);
+    } else {
+      kept.add(block);
+      same = false;
+    }
+  }
+  return same ? was : kept;
+}
+
+bool _allSay(List<Widget> a, List<Widget> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!_says(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+/// Whether [a] and [b] draw the same. Only the package's own blocks are read,
+/// and never a subclass of one; anything else is the same only as itself.
+bool _says(Widget a, Widget b) {
+  if (identical(a, b)) return true;
+  if (a.runtimeType != b.runtimeType || a.key != b.key) return false;
+  final type = a.runtimeType;
+  if (a is CloudyProseParagraph && type == CloudyProseParagraph) {
+    return a.span == (b as CloudyProseParagraph).span;
+  }
+  if (a is CloudyProseHeading && type == CloudyProseHeading) {
+    b as CloudyProseHeading;
+    return a.level == b.level && a.text == b.text;
+  }
+  if (a is CloudyProseList && type == CloudyProseList) {
+    b as CloudyProseList;
+    return a.ordered == b.ordered &&
+        a.start == b.start &&
+        _allSay(a.items, b.items);
+  }
+  if (a is CloudyProseQuote && type == CloudyProseQuote) {
+    return _says(a.child, (b as CloudyProseQuote).child);
+  }
+  if (a is CloudyProse && type == CloudyProse) {
+    b as CloudyProse;
+    return a.textInset == b.textInset && _allSay(a.children, b.children);
+  }
+  if (a is CloudyCodeBlock && type == CloudyCodeBlock) {
+    b as CloudyCodeBlock;
+    return a.showsWhat(b) && a.onCopy == b.onCopy;
+  }
+  if (a is CloudyProseTable && type == CloudyProseTable) {
+    return a.showsWhat(b as CloudyProseTable);
+  }
+  return false;
+}
+
+/// A heading of [level] 1 to 6, a header node of its level to a screen
+/// reader. Levels 4 to 6 draw alike. Its lines are balanced, so none ends on a
+/// lone word; one that arrives word by word fills line by line instead, so no
+/// word of it changes its line.
+class CloudyProseHeading extends StatefulWidget {
   /// Constructs a [CloudyProseHeading].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyProseHeading({required this.level, required this.text, super.key})
     : assert(level >= 1 && level <= 6, 'CloudyProseHeading: level is 1 to 6');
 
@@ -129,55 +227,53 @@ class CloudyProseHeading extends StatelessWidget {
   /// The heading text.
   final String text;
 
-  // The drawn step: h5 and h6 fold onto h4 (`.prose :is(h5, h6)`).
-  int get _step => math.min(level, 4);
-
-  // The web's heading rule one step down the ladder: tokens.css h1 (x3l) at
-  // 24, h2 (xl) at lg's 20, h3 (lg) at md's 16, h4 (500, 1.3) at base's 14.
-  TextStyle _style() => switch (_step) {
-    1 => _stepped(CloudyType.x3l, _h1Size),
-    2 => _stepped(CloudyType.xl, CloudyType.lg.fontSize!),
-    3 => _stepped(CloudyType.lg, CloudyType.md.fontSize!),
-    _ => CloudyType.base.copyWith(
-      fontWeight: CloudyType.w500,
-      height: _h4Height,
-    ),
+  TextStyle get _style => switch (level) {
+    1 => CloudyType.title,
+    2 => CloudyType.chapter,
+    3 => CloudyType.name,
+    _ => CloudyType.strong,
   };
 
-  // [style]'s weight, line height and em tracking at [size].
-  static TextStyle _stepped(TextStyle style, double size) => style.copyWith(
-    fontSize: size,
-    letterSpacing: style.letterSpacing! / style.fontSize! * size,
-  );
+  @override
+  State<CloudyProseHeading> createState() => _CloudyProseHeadingState();
+}
+
+class _CloudyProseHeadingState extends State<CloudyProseHeading> {
+  bool _grew = false;
+
+  @override
+  void didUpdateWidget(CloudyProseHeading oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text == oldWidget.text) return;
+    _grew = widget.text.startsWith(oldWidget.text);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final style = CloudyType.scaled(
-      _style(),
-      MediaQuery.textScalerOf(context),
-    ).copyWith(color: p.text);
-    final paragraph = _ProseText(TextSpan(text: text), style: style);
+    final text = _ProseText(
+      TextSpan(text: widget.text),
+      style: widget._style.copyWith(color: p.text),
+    );
     return Semantics(
       container: true,
       header: true,
-      headingLevel: level,
-      child: Align(
-        alignment: AlignmentDirectional.topStart,
-        // tokens.css balances `h1, h2, h3, h4` only; h5 and h6 fold onto h4's
-        // look and take the web's plain wrap.
-        child: level <= 4 ? CloudyBalancedText(child: paragraph) : paragraph,
+      headingLevel: widget.level,
+      child: _Inset(
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          child: _grew ? text : CloudyBalancedText(child: text),
+        ),
       ),
     );
   }
 }
 
-/// A paragraph of [span] in the prose body face (14 / 1.65, text2; text3 in
-/// a quote), its own node to a screen reader. Inline code is
-/// [CloudyProse.code]; a span's own style (a bold run) sits on the body face.
+/// A paragraph of [span] in [CloudyType.reading], its own node to a screen
+/// reader. A code word is [CloudyProse.code]; a span's own style (a bold run,
+/// a link) sits on the paragraph's.
 class CloudyProseParagraph extends StatelessWidget {
   /// Constructs a [CloudyProseParagraph].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyProseParagraph(this.span, {super.key});
 
   /// The paragraph's text.
@@ -189,25 +285,32 @@ class CloudyProseParagraph extends StatelessWidget {
     final quoted = _ProseScope.maybeOf(context)?.quoted ?? false;
     return Semantics(
       container: true,
-      child: _ProseText(
-        span,
-        style: _body.copyWith(color: quoted ? p.text3 : p.text2),
+      child: _Inset(
+        child: _ProseText(
+          span,
+          style: CloudyType.reading.copyWith(color: quoted ? p.text2 : p.text),
+        ),
       ),
     );
   }
 }
 
-/// A list of [items], numbered when [ordered], each item's marker hanging in
-/// the list's 20px indent on the item's first baseline, in text4. Items stand
-/// 8 apart. The markers follow the web's ladder: unordered disc, ring, then
-/// square by how many lists hold this one; ordered `1.`, `a.`, then `i.` by
-/// how many ordered lists hold it.
+/// A list of [items], numbered when [ordered], each marker on its item's first
+/// line. Numbers count from [start] and end beside the words they lead, one
+/// under the other, in a column with room for two figures or for the widest of
+/// them, so the words stay where they are when the tenth item arrives.
+/// The markers change with the depth: a disc, a ring, then a square; `1.`,
+/// `a.`, then `i.`.
 ///
 /// An item is one block; an item of several blocks is a [CloudyProse].
-class CloudyProseList extends StatelessWidget {
+class CloudyProseList extends StatefulWidget {
   /// Constructs a [CloudyProseList].
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudyProseList({required this.items, super.key, this.ordered = false});
+  const CloudyProseList({
+    required this.items,
+    super.key,
+    this.ordered = false,
+    this.start = 1,
+  });
 
   /// The items, in order.
   final List<Widget> items;
@@ -215,82 +318,124 @@ class CloudyProseList extends StatelessWidget {
   /// Whether the items are numbered; false draws bullets.
   final bool ordered;
 
+  /// The first item's number, for a list that goes on after something else.
+  final int start;
+
+  @override
+  State<CloudyProseList> createState() => _CloudyProseListState();
+}
+
+class _CloudyProseListState extends State<CloudyProseList> {
+  late List<Widget> _items = widget.items;
+  List<_ListRow> _rows = const [];
+  final _Comings _comings = _Comings();
+
+  @override
+  void didUpdateWidget(CloudyProseList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _items = _keep(_items, widget.items);
+  }
+
+  static const TextStyle _number = CloudyType.reading;
+
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     final scope = _ProseScope.maybeOf(context);
     final lists = scope?.lists ?? 0;
     final orderedLists = scope?.orderedLists ?? 0;
     final scaler = MediaQuery.textScalerOf(context);
-    final markerStyle = _body.copyWith(
-      color: p.text4,
-      fontFeatures: CloudyType.tnum,
+    final scale = scaler.scale(_number.fontSize!) / _number.fontSize!;
+    final labels = [
+      if (widget.ordered)
+        for (var i = 0; i < _items.length; i++)
+          _counter(widget.start + i, orderedLists),
+    ];
+    final hang = math.max(
+      CloudySpace.hang * scale,
+      labels.isEmpty
+          ? 0.0
+          : _widest(context, [...labels, _roomy(orderedLists)], scaler) +
+                CloudySpace.point * scale,
     );
-    final size = _body.fontSize!;
-    final scale = scaler.scale(size) / size;
-    return Semantics(
-      container: true,
-      role: SemanticsRole.list,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, item) in items.indexed) ...[
-            if (i > 0) const SizedBox(height: CloudySpace.s2),
-            Semantics(
-              container: true,
-              role: SemanticsRole.listItem,
-              child: _ProseItem(
-                indent: CloudySpace.s5,
-                gap: ordered ? 0 : _bulletGap * scale,
-                textDirection: Directionality.of(context),
-                marker: KeyedSubtree(
-                  key: _markerKey,
-                  child: ordered
-                      ? _textMarker(_counter(i + 1, orderedLists), markerStyle)
-                      : _Bullet(
-                          shape: _BulletShape.values[math.min(lists, 2)],
-                          color: p.text4,
-                          em: scaler.scale(size),
-                        ),
-                ),
-                content: _ProseScope(
-                  flow: _Flow.item,
-                  lists: lists + 1,
-                  orderedLists: orderedLists + (ordered ? 1 : 0),
-                  quoted: scope?.quoted ?? false,
-                  child: _Blocks(flow: _Flow.item, blocks: [item]),
-                ),
-              ),
-            ),
-          ],
-        ],
+    final rows = <_ListRow>[];
+    for (final (i, item) in _items.indexed) {
+      final row = _ListRow(
+        item: item,
+        label: widget.ordered ? labels[i] : null,
+        over: i == 0 ? 0 : _Blocks._afterPoint(_items[i - 1]),
+        hang: hang,
+        scale: scale,
+        lists: lists,
+        orderedLists: orderedLists,
+        quoted: scope?.quoted ?? false,
+      );
+      rows.add(i < _rows.length && _rows[i].draws(row) ? _rows[i] : row);
+    }
+    _rows = rows;
+    return _Inset(
+      child: Semantics(
+        container: true,
+        role: SemanticsRole.list,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _comings.of(rows),
+        ),
       ),
     );
   }
 
-  // Chrome's marker string, `"1. "`: the trailing space is the marker's own
-  // gap to the text. A screen reader hears the label alone; a selection never
-  // takes it.
-  static Widget _textMarker(String label, TextStyle style) =>
-      SelectionContainer.disabled(
-        child: _ProseText(
-          TextSpan(text: '$label '),
-          style: style,
-          semanticsLabel: label,
-        ),
-      );
+  // Digits are all of one width, so among the labels only the longest can be
+  // the widest; letters are few enough to measure each.
+  static double _widest(
+    BuildContext context,
+    List<String> labels,
+    TextScaler scaler,
+  ) {
+    final longest = labels.fold(0, (n, label) => math.max(n, label.length));
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    );
+    final style = _number.copyWith(
+      fontFeatures: CloudyType.tnum,
+      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+    );
+    var widest = 0.0;
+    final measured = <int>{};
+    for (final label in labels) {
+      if (label.length < longest) continue;
+      if (int.tryParse(label.substring(0, label.length - 1)) != null &&
+          !measured.add(label.length)) {
+        continue;
+      }
+      painter
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    return widest;
+  }
 
-  // The item's marker label at [orderedLists] ordered lists deep: decimal,
-  // then `.prose ol ol`'s lower-alpha, then `ol ol ol`'s lower-roman.
+  // The item's label at [orderedLists] ordered lists deep. Letters and roman
+  // numerals count from one; what they cannot say is said in digits.
   static String _counter(int n, int orderedLists) => switch (orderedLists) {
     0 => '$n.',
     1 => '${_alpha(n)}.',
     _ => '${_roman(n)}.',
   };
 
-  // CSS `lower-alpha`: a..z, then aa, ab, and on.
+  // The label a column has room for from the start: few lists get past it.
+  static String _roomy(int orderedLists) => switch (orderedLists) {
+    0 => '10.',
+    1 => 'm.',
+    _ => 'viii.',
+  };
+
+  // a..z, then aa, ab, and on.
   static String _alpha(int n) {
+    if (n < 1) return '$n';
     final letters = <String>[];
     for (var rest = n; rest > 0; rest = (rest - 1) ~/ 26) {
       letters.add(String.fromCharCode(0x61 + (rest - 1) % 26));
@@ -298,8 +443,6 @@ class CloudyProseList extends StatelessWidget {
     return letters.reversed.join();
   }
 
-  // CSS `lower-roman`, defined for 1 to 3999; outside it CSS falls back to
-  // decimal.
   static String _roman(int n) {
     if (n < 1 || n > 3999) return '$n';
     const steps = [
@@ -329,49 +472,196 @@ class CloudyProseList extends StatelessWidget {
   }
 }
 
-/// A quote of [child] (the web's `.prose blockquote`): a 2px text4 bar on its
-/// start edge, its content inset 20 past the bar, its paragraphs in text3.
-/// A quote of several blocks takes a [CloudyProse] as its [child].
-class CloudyProseQuote extends StatelessWidget {
+/// One item of a list with its marker, built from data alone.
+class _ListRow extends StatelessWidget {
+  const _ListRow({
+    required this.item,
+    required this.label,
+    required this.over,
+    required this.hang,
+    required this.scale,
+    required this.lists,
+    required this.orderedLists,
+    required this.quoted,
+  });
+
+  final Widget item;
+
+  /// Its number; null draws a bullet.
+  final String? label;
+
+  /// The room between it and the item over it.
+  final double over;
+  final double hang;
+  final double scale;
+
+  /// How many lists, and how many ordered ones, hold this one's list.
+  final int lists;
+  final int orderedLists;
+  final bool quoted;
+
+  bool draws(_ListRow other) =>
+      identical(item, other.item) &&
+      label == other.label &&
+      over == other.over &&
+      hang == other.hang &&
+      scale == other.scale &&
+      lists == other.lists &&
+      orderedLists == other.orderedLists &&
+      quoted == other.quoted;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final label = this.label;
+    final em = CloudyType.reading.fontSize! * scale;
+    return Padding(
+      padding: EdgeInsets.only(top: over),
+      child: Semantics(
+        container: true,
+        role: SemanticsRole.listItem,
+        child: _ProseItem(
+          indent: hang,
+          gap: label == null ? null : CloudySpace.point * scale,
+          textDirection: Directionality.of(context),
+          marker: KeyedSubtree(
+            key: _markerKey,
+            child: label == null
+                ? _Bullet(
+                    shape: _BulletShape.values[math.min(lists, 2)],
+                    color: p.text4,
+                    em: em,
+                  )
+                // A selection never takes a number.
+                : SelectionContainer.disabled(
+                    child: _ProseText(
+                      TextSpan(text: label),
+                      style: CloudyType.reading.copyWith(
+                        color: p.text4,
+                        fontFeatures: CloudyType.tnum,
+                      ),
+                    ),
+                  ),
+          ),
+          content: _FurtherIn(
+            by: hang,
+            child: _ProseScope(
+              flow: _Flow.item,
+              inset: 0,
+              lists: lists + 1,
+              orderedLists: orderedLists + (label == null ? 0 : 1),
+              quoted: quoted,
+              child: _Blocks(flow: _Flow.item, blocks: [item]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stands what is in [child] in, [by] further than what holds it, and tells
+/// the code in there so. The text round it is inset too, and the code is not.
+class _FurtherIn extends StatelessWidget {
+  const _FurtherIn({required this.by, required this.child});
+
+  final double by;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CloudyCodeFurtherIn(
+    by:
+        CloudyCodeFurtherIn.of(context) +
+        by +
+        2 * (_ProseScope.maybeOf(context)?.inset ?? 0),
+    child: child,
+  );
+}
+
+/// A quote of [child]: quieter text beside a bar at its start. A quote of
+/// several blocks takes a [CloudyProse] as its [child].
+class CloudyProseQuote extends StatefulWidget {
   /// Constructs a [CloudyProseQuote].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyProseQuote({required this.child, super.key});
 
   /// The quoted block.
   final Widget child;
 
   @override
+  State<CloudyProseQuote> createState() => _CloudyProseQuoteState();
+}
+
+class _CloudyProseQuoteState extends State<CloudyProseQuote> {
+  late Widget _child = widget.child;
+
+  @override
+  void didUpdateWidget(CloudyProseQuote oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_says(_child, widget.child)) _child = widget.child;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scope = _ProseScope.maybeOf(context);
-    return Container(
-      decoration: BoxDecoration(
-        border: BorderDirectional(start: BorderSide(color: p.text4, width: 2)),
-      ),
-      padding: const EdgeInsetsDirectional.only(start: CloudySpace.s5),
-      child: _ProseScope(
-        flow: _Flow.quote,
-        lists: scope?.lists ?? 0,
-        orderedLists: scope?.orderedLists ?? 0,
-        quoted: true,
-        child: _Blocks(flow: _Flow.quote, blocks: [child]),
+    return _Inset(
+      child: CustomPaint(
+        painter: _QuoteBar(
+          p.text4.withValues(alpha: 0.4),
+          Directionality.of(context),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: CloudySpace.hang),
+          child: _FurtherIn(
+            by: CloudySpace.hang,
+            child: _ProseScope(
+              flow: _Flow.quote,
+              inset: 0,
+              lists: scope?.lists ?? 0,
+              orderedLists: scope?.orderedLists ?? 0,
+              quoted: true,
+              child: _Blocks(flow: _Flow.quote, blocks: [_child]),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-// The prose body face: components.css `.prose` at --t-3.
-final TextStyle _body = CloudyType.base.copyWith(height: _bodyHeight);
+class _QuoteBar extends CustomPainter {
+  const _QuoteBar(this.color, this.direction);
+
+  final Color color;
+  final TextDirection direction;
+
+  static const double _width = 3;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = direction == TextDirection.ltr ? 0.0 : size.width - _width;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left, 0, _width, size.height),
+        const Radius.circular(_width / 2),
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_QuoteBar oldDelegate) =>
+      color != oldDelegate.color || direction != oldDelegate.direction;
+}
 
 /// Which flow a run of blocks stands in.
 enum _Flow { page, item, quote }
 
 /// The flow, depth and colour a block reads from the blocks around it.
 class _ProseScope extends InheritedWidget {
-  /// Constructs the scope.
-  // ignore: unnecessary_type_name_in_constructor
   const _ProseScope({
     required this.flow,
+    required this.inset,
     required this.lists,
     required this.orderedLists,
     required this.quoted,
@@ -380,6 +670,9 @@ class _ProseScope extends InheritedWidget {
 
   /// The flow this scope's blocks stand in.
   final _Flow flow;
+
+  /// How far this scope's text stands in from the sides.
+  final double inset;
 
   /// How many lists hold this scope.
   final int lists;
@@ -396,318 +689,151 @@ class _ProseScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_ProseScope oldWidget) =>
       flow != oldWidget.flow ||
+      inset != oldWidget.inset ||
       lists != oldWidget.lists ||
       orderedLists != oldWidget.orderedLists ||
       quoted != oldWidget.quoted;
 }
 
+/// Stands text in from the column's sides, where the blocks beside it take
+/// the whole width.
+class _Inset extends StatelessWidget {
+  const _Inset({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(
+      horizontal: _ProseScope.maybeOf(context)?.inset ?? 0,
+    ),
+    child: child,
+  );
+}
+
 /// [blocks] one under another at the full width, each a gap below the one
-/// above it.
-class _Blocks extends StatelessWidget {
-  /// Constructs the flow.
-  // ignore: unnecessary_type_name_in_constructor
+/// above it. One that joins them later comes up where it stands.
+class _Blocks extends StatefulWidget {
   const _Blocks({required this.flow, required this.blocks});
 
   final _Flow flow;
   final List<Widget> blocks;
 
-  // The space above [below]: a list first in or inside an item takes the
-  // item gap (`.prose li > :is(ul, ol)`), the first block none, a block under
-  // a heading the short gap (`:is(h2..h6) + *`, every level here), a heading
-  // its level's gap, any other block the flow gap.
+  // One rule: the room says how much two blocks belong together. Text carries
+  // some of its room inside its lines; a block with a ground has none, so it
+  // takes a little more where they stand close.
   double _gap(Widget? above, Widget below) {
-    if (flow == _Flow.item && below is CloudyProseList) return CloudySpace.s2;
-    if (above == null) return 0;
-    if (above is CloudyProseHeading) return CloudySpace.s3;
-    if (below is CloudyProseHeading) {
-      return switch (below._step) {
-        1 => CloudySpace.s10,
-        2 => CloudySpace.s8,
-        3 => CloudySpace.s6,
-        _ => CloudySpace.s5,
-      };
+    if (above == null) {
+      // A point that is nothing but a list starts under the words before it.
+      return flow == _Flow.item && below is CloudyProseList
+          ? CloudySpace.point
+          : 0;
     }
-    return CloudySpace.s4;
+    final grounds = !_isText(above) || !_isText(below);
+    final close = grounds ? CloudySpace.beside : CloudySpace.point;
+    if (above is CloudyProseHeading) return close;
+    if (below is CloudyProseHeading) return CloudySpace.chapter;
+    return flow == _Flow.item ? close : CloudySpace.part;
   }
 
+  static bool _isText(Widget block) =>
+      block is CloudyProseParagraph ||
+      block is CloudyProseHeading ||
+      block is CloudyProseList ||
+      block is CloudyProseQuote ||
+      block is CloudyProse;
+
+  /// What stands between the point [above] and the one under it: more than
+  /// inside a point that says more than one thing.
+  static double _afterPoint(Widget above) =>
+      above is CloudyProse &&
+          above.children.skip(1).any((block) => block is! CloudyProseList)
+      ? CloudySpace.part
+      : CloudySpace.point;
+
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (i, block) in blocks.indexed) ...[
-        if (_gap(i == 0 ? null : blocks[i - 1], block) case final gap
-            when gap > 0)
-          SizedBox(height: gap),
-        block,
+  State<_Blocks> createState() => _BlocksState();
+}
+
+/// Parts one under another, of which some join later: each of those comes up
+/// where it stands.
+class _Comings {
+  // How many were there from the start.
+  int? _first;
+
+  // The parts that joined and what draws them: one that says what it said
+  // keeps its widget.
+  Map<int, (Widget, Widget)> _came = {};
+
+  List<Widget> of(List<Widget> parts) {
+    final first = _first = math.min(_first ?? parts.length, parts.length);
+    _came = {
+      for (var i = first; i < parts.length; i++)
+        i: (parts[i], _coming(i, parts[i])),
+    };
+    return [for (final (i, part) in parts.indexed) _came[i]?.$2 ?? part];
+  }
+
+  Widget _coming(int i, Widget part) {
+    if (_came[i] case (final was, final built) when identical(was, part)) {
+      return built;
+    }
+    return cloudyComing(
+      key: part.key == null ? null : ValueKey<Key>(part.key!),
+      child: part,
+    );
+  }
+}
+
+class _BlocksState extends State<_Blocks> {
+  final _Comings _comings = _Comings();
+
+  @override
+  Widget build(BuildContext context) {
+    final blocks = widget.blocks;
+    final drawn = _comings.of(blocks);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, block) in blocks.indexed) ...[
+          if (widget._gap(i == 0 ? null : blocks[i - 1], block) case final gap
+              when gap > 0)
+            SizedBox(height: gap),
+          drawn[i],
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 /// Prose text in [style] alone: no ambient text setting reaches it (an app's
 /// tracking, decoration, line count, wrap, alignment or text height), the
 /// lines start at the start edge and wrap whole.
 class _ProseText extends StatelessWidget {
-  /// Constructs the text.
-  // ignore: unnecessary_type_name_in_constructor
-  const _ProseText(
-    this.span, {
-    required this.style,
-    this.textDirection,
-    this.textScaler,
-    this.softWrap = true,
-    this.semanticsLabel,
-  });
+  const _ProseText(this.span, {required this.style});
 
   final InlineSpan span;
   final TextStyle style;
-  final TextDirection? textDirection;
-  final TextScaler? textScaler;
-  final bool softWrap;
-  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) => DefaultTextStyle(
     style: const TextStyle(inherit: false),
     overflow: TextOverflow.visible,
     textHeightBehavior: const TextHeightBehavior(),
-    child: Text.rich(
-      span,
-      style: style,
-      textAlign: TextAlign.start,
-      textDirection: textDirection,
-      textScaler: textScaler,
-      softWrap: softWrap,
-      semanticsLabel: semanticsLabel,
-    ),
+    child: cloudyHoldsGlue(span)
+        ? CloudyGluedText(span, style: style)
+        : Text.rich(span, style: style, textAlign: TextAlign.start),
   );
 }
 
-/// The inline code pill. Its text lays out left to right at the code's own
-/// size: the paragraph scales a placeholder's child itself, so the text
-/// reads no text scale of its own. A screen reader hears the code as a part
-/// of the paragraph's label, in the paragraph's direction.
-class _InlineCode extends StatelessWidget {
-  /// Constructs the inline code.
-  // ignore: unnecessary_type_name_in_constructor
-  const _InlineCode(this.code);
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final direction = Directionality.of(context);
-    return Semantics(
-      label: code,
-      textDirection: direction,
-      child: ExcludeSemantics(
-        child: _CodePill(
-          key: _codeKey,
-          fill: p.well,
-          line: p.lineSoft,
-          textDirection: direction,
-          child: _ProseText(
-            TextSpan(text: code),
-            style: CloudyType.code.copyWith(color: p.text3),
-            textDirection: TextDirection.ltr,
-            textScaler: TextScaler.noScaling,
-            softWrap: false,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The web's `code` box around a text: a 1px [line] border and 6px of
-/// padding take inline room, while the border and 2px padding above and
-/// below paint outside the box without growing the line, as an inline box's
-/// block padding does.
-class _CodePill extends SingleChildRenderObjectWidget {
-  /// Constructs the pill.
-  // ignore: unnecessary_type_name_in_constructor
-  const _CodePill({
-    required this.fill,
-    required this.line,
-    required this.textDirection,
-    required super.child,
-    super.key,
-  });
-
-  final Color fill;
-  final Color line;
-  final TextDirection textDirection;
-
-  @override
-  _RenderCodePill createRenderObject(BuildContext context) =>
-      _RenderCodePill(fill, line, textDirection);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderCodePill renderObject) {
-    renderObject
-      ..fill = fill
-      ..line = line
-      ..textDirection = textDirection;
-  }
-}
-
-/// Lays its text out on one line at its own width; a pill wider than the
-/// room it is given keeps that width and runs past its box on the end side
-/// of [textDirection], every character drawn.
-class _RenderCodePill extends RenderBox
-    with RenderObjectWithChildMixin<RenderBox> {
-  /// Constructs the pill.
-  // ignore: unnecessary_type_name_in_constructor
-  _RenderCodePill(this._fill, this._line, this._textDirection);
-
-  // `code`'s 1px border and 6px inline padding.
-  static const double _inline = 7;
-
-  // `code`'s 1px border and 2px block padding.
-  static const double _block = 3;
-
-  Color _fill;
-
-  /// The pill's fill.
-  Color get fill => _fill;
-  set fill(Color value) {
-    if (value == _fill) return;
-    _fill = value;
-    markNeedsPaint();
-  }
-
-  Color _line;
-
-  /// The pill's border colour.
-  Color get line => _line;
-  set line(Color value) {
-    if (value == _line) return;
-    _line = value;
-    markNeedsPaint();
-  }
-
-  TextDirection _textDirection;
-
-  /// The paragraph's direction: the pill overhangs on its end side.
-  TextDirection get textDirection => _textDirection;
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
-
-  // The pill at its own width.
-  Size _natural(Size text) => Size(text.width + 2 * _inline, text.height);
-
-  // The text's x in a box of [width] holding a pill of [natural]: past the
-  // inline edge on the start side, the overhang on the end side.
-  double _textDx(double width, Size natural) =>
-      _textDirection == TextDirection.ltr
-      ? _inline
-      : width - natural.width + _inline;
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! BoxParentData) child.parentData = BoxParentData();
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(const BoxConstraints(), parentUsesSize: true);
-    final natural = _natural(child.size);
-    size = constraints.constrain(natural);
-    (child.parentData! as BoxParentData).offset = Offset(
-      _textDx(size.width, natural),
-      0,
-    );
-  }
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final child = this.child;
-    if (child == null) return constraints.smallest;
-    return constraints.constrain(
-      _natural(child.getDryLayout(const BoxConstraints())),
-    );
-  }
-
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
-      child?.getDistanceToActualBaseline(baseline);
-
-  @override
-  double? computeDryBaseline(
-    covariant BoxConstraints constraints,
-    TextBaseline baseline,
-  ) => child?.getDryBaseline(const BoxConstraints(), baseline);
-
-  double _width() =>
-      (child?.getMaxIntrinsicWidth(double.infinity) ?? 0) + 2 * _inline;
-
-  double _height() => child?.getDryLayout(const BoxConstraints()).height ?? 0;
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _width();
-
-  @override
-  double computeMaxIntrinsicWidth(double height) => _width();
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _height();
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => _height();
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null) return;
-    final textOffset = (child.parentData! as BoxParentData).offset;
-    final natural = _natural(child.size);
-    final pill = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        offset.dx + textOffset.dx - _inline,
-        offset.dy - _block,
-        natural.width,
-        natural.height + 2 * _block,
-      ),
-      const Radius.circular(CloudyRadii.r1),
-    );
-    context.canvas
-      ..drawRRect(pill, Paint()..color = _fill)
-      ..drawDRRect(pill, pill.deflate(1), Paint()..color = _line);
-    context.paintChild(child, offset + textOffset);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    final child = this.child;
-    if (child == null) return false;
-    return result.addWithPaintOffset(
-      offset: (child.parentData! as BoxParentData).offset,
-      position: position,
-      hitTest: (result, transformed) =>
-          child.hitTest(result, position: transformed),
-    );
-  }
-}
-
-/// An unordered marker's shape: Chrome's disc, circle and square.
+/// An unordered marker's shape.
 enum _BulletShape { disc, ring, square }
 
-/// A bullet of [shape] in [color], its box its ink, sized and raised as
-/// Onest's bullet at a font size of [em]; it answers the baseline its ink
-/// sits on, so the item seats it as it seats a text marker.
+/// A bullet of [shape] in [color], its box its ink, sized and raised for a
+/// font size of [em]; it answers the baseline its ink sits on, so the item
+/// seats it as it seats a number.
 class _Bullet extends LeafRenderObjectWidget {
-  /// Constructs the bullet.
-  // ignore: unnecessary_type_name_in_constructor
   const _Bullet({required this.shape, required this.color, required this.em});
 
   final _BulletShape shape;
@@ -728,13 +854,17 @@ class _Bullet extends LeafRenderObjectWidget {
 }
 
 class _RenderBullet extends RenderBox {
-  /// Constructs the bullet.
-  // ignore: unnecessary_type_name_in_constructor
   _RenderBullet(this._shape, this._color, this._em);
 
-  _BulletShape _shape;
+  // The bullet's side, and how far its centre stands over the line, in em: on
+  // the middle of Onest's small letters.
+  static const double _sideEm = 0.28;
+  static const double _riseEm = 0.3;
 
-  /// The bullet's shape.
+  /// The side of a bullet at a font size of [em].
+  static double sideOf(double em) => _sideEm * em;
+
+  _BulletShape _shape;
   _BulletShape get shape => _shape;
   set shape(_BulletShape value) {
     if (value == _shape) return;
@@ -743,8 +873,6 @@ class _RenderBullet extends RenderBox {
   }
 
   Color _color;
-
-  /// The bullet's colour.
   Color get color => _color;
   set color(Color value) {
     if (value == _color) return;
@@ -753,8 +881,6 @@ class _RenderBullet extends RenderBox {
   }
 
   double _em;
-
-  /// The font size the bullet is sized at.
   double get em => _em;
   set em(double value) {
     if (value == _em) return;
@@ -762,10 +888,10 @@ class _RenderBullet extends RenderBox {
     markNeedsLayout();
   }
 
-  double get _side => _bulletEm * _em;
+  double get _side => sideOf(_em);
 
   // The ink's top to the baseline it sits on.
-  double get _baseline => _bulletRiseEm * _em + _side / 2;
+  double get _baseline => _riseEm * _em + _side / 2;
 
   @override
   bool get sizedByParent => true;
@@ -818,12 +944,10 @@ class _RenderBullet extends RenderBox {
   }
 }
 
-/// A list item: its marker hanging in the [indent] on the start side, [gap]
-/// short of the content, on the content's first baseline; the content laid
-/// out at the width past the indent.
+/// A list item: its marker in the [indent], where the text round the list
+/// begins or a [gap] before the content, on the content's first baseline; the
+/// content laid out at the width past the indent.
 class _ProseItem extends MultiChildRenderObjectWidget {
-  /// Constructs the item.
-  // ignore: unnecessary_type_name_in_constructor
   _ProseItem({
     required this.indent,
     required this.gap,
@@ -833,7 +957,10 @@ class _ProseItem extends MultiChildRenderObjectWidget {
   }) : super(children: [marker, content]);
 
   final double indent;
-  final double gap;
+
+  /// The room between the marker and the content; null stands the marker at
+  /// the indent's start.
+  final double? gap;
   final TextDirection textDirection;
 
   @override
@@ -855,17 +982,25 @@ class _ItemParentData extends ContainerBoxParentData<RenderBox>;
 typedef _ItemPlacement = ({Size size, Offset marker, Offset content});
 
 /// Lays out an item's two children, the marker then the content. The marker
-/// lays out at its own size and may run past the item's start edge (a wide
-/// number), as the web's outside marker does; the item grows to hold it
-/// above and below. Answers the intrinsic sizes, dry layout and baselines an
-/// ancestor asks for from the same placement it lays out.
+/// lays out at its own size; the item grows to hold it above and below.
+/// Answers the intrinsic sizes, dry layout and baselines an ancestor asks for
+/// from the same placement it lays out.
 class _RenderProseItem extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ItemParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ItemParentData> {
-  /// Constructs the item.
-  // ignore: unnecessary_type_name_in_constructor
   _RenderProseItem(this._indent, this._gap, this._textDirection);
+
+  double? _gap;
+
+  /// The room between the marker's end and the content; null stands the marker
+  /// at the indent's start.
+  double? get gap => _gap;
+  set gap(double? value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
 
   double _indent;
 
@@ -874,16 +1009,6 @@ class _RenderProseItem extends RenderBox
   set indent(double value) {
     if (value == _indent) return;
     _indent = value;
-    markNeedsLayout();
-  }
-
-  double _gap;
-
-  /// The space between the marker's box and the content.
-  double get gap => _gap;
-  set gap(double value) {
-    if (value == _gap) return;
-    _gap = value;
     markNeedsLayout();
   }
 
@@ -937,9 +1062,14 @@ class _RenderProseItem extends RenderBox
     );
     final ltr = _textDirection == TextDirection.ltr;
     final contentLeft = ltr ? _indent : size.width - _indent - content.width;
+    // How far the marker reaches out from the content, its own width included.
+    final reach = switch (_gap) {
+      null => _indent,
+      final gap => gap + marker.width,
+    };
     final markerLeft = ltr
-        ? contentLeft - _gap - marker.width
-        : contentLeft + content.width + _gap;
+        ? contentLeft - reach
+        : contentLeft + content.width + reach - marker.width;
     return (
       size: size,
       marker: Offset(markerLeft, markerTop),

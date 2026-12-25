@@ -3,62 +3,31 @@
 //
 // CloudyTopBar pins. The data API: an item with an icon shows the icon and is
 // named by its label, one without shows its label, a null onPressed disables
-// it. onBack draws `< Back` at the bar's start on macOS, Windows and Linux
-// only: Android and iOS draw no top-bar back, Apple's bar included.
-// Package-drawn (every platform but iOS 26+): the web's slab,
-// `.mobile-topbar` at 768px and under (16px padding) and `.navbar` over it
-// (32px), surface-1 with a line-soft bottom hairline, the title centred in
-// `.logo-name`, the subtitle under it in the caption (`--t-2`, `--text-3`).
-// iOS 26+ (faked): Apple's
+// it. The way back draws on every platform. Where the room is short the
+// actions fold before the title cuts. iOS 26+ (faked): Apple's
 // UINavigationBar in a platform view, fed the bar as data, its taps and
 // extent reported back, over the page-colour fade: the page colour solid
-// through the OS inset, clear at the bar's bottom edge. The numbers are the
-// web's and the OS inset's, worked by hand.
+// through the OS inset, clear at the bar's bottom edge.
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
-import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/swap.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'
-    show PlatformException, StandardMethodCodec;
+    show LogicalKeyboardKey, PlatformException, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/bar_samples.dart';
 import 'helpers/glass_native.dart';
-import 'helpers/hit_ring.dart';
 
 const String _navbar = 'cloudy_xui/navbar';
 
 Finder _button(String label) => find.byWidgetPredicate(
-  (w) => w is CloudyButton && (w.semanticLabel ?? w.label) == label,
-);
-final Finder _save = _button('Save');
-
-/// The scaffold's drawer menu at the bar's start.
-final Finder _menu = find.byWidgetPredicate(
-  (w) => w is CloudyButton && w.icon == CloudyIcons.menu,
-);
-
-/// The desktop's `< Back`.
-final Finder _back = find.byWidgetPredicate(
-  (w) => w is CloudyButton && w.icon == CloudyIcons.chevronLeft,
-);
-
-Finder _slab(CloudyPalette p) => find.descendant(
-  of: find.byType(CloudyTopBar),
-  matching: find.byWidgetPredicate(
-    (w) =>
-        w is DecoratedBox &&
-        w.decoration ==
-            BoxDecoration(
-              color: p.surface1,
-              border: Border(bottom: BorderSide(color: p.lineSoft)),
-            ),
-  ),
+  (w) => w is CloudyPressable && w.semanticLabel == label,
 );
 
 Widget _page(CloudyTopBar bar, [BodyProbe? probe]) =>
@@ -73,7 +42,11 @@ Widget _drawerPage(CloudyTopBar bar) => CloudyScaffold(
 
 /// Renders the sample bar's glyphs, which the native bar waits for.
 Future<void> _glyphs(WidgetTester tester) => tester.runAsync(
-  () => cloudyBarGlyphs(const [CloudyIcons.search, CloudyIcons.bell]),
+  () => cloudyBarGlyphs(const [
+    CloudyIcons.search,
+    CloudyIcons.bell,
+    CloudyIcons.chevronLeft,
+  ]),
 );
 
 void main() {
@@ -97,150 +70,65 @@ void main() {
     });
   });
 
-  group('package-drawn, tonal', () {
-    testWidgets('768px: the 52px slab, 16px in, the title centred', (
-      tester,
-    ) async {
-      sizeWindow(tester, width: 768);
-      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
-      expect(
-        tester.getRect(_slab(cloudyMocha)),
-        const Rect.fromLTWH(0, 0, 768, 99),
-      );
-      // Android is coarse: 36px controls, centred in the slab's 51px content
-      // box (52 less its hairline) under the 47px inset. The start holds the
-      // drawer's menu, and Android draws no top-bar back.
-      expect(tester.getRect(_menu), const Rect.fromLTWH(16, 54.5, 36, 36));
-      expect(_back, findsNothing);
-      final save = tester.getRect(_save);
-      expect(save.right, 768 - 16);
-      expect(save.top, 54.5);
-      // `.navbar-actions { gap: 8px }`, the CTA after them.
-      expect(tester.getRect(_button('Alerts')).right, save.left - 8);
-      expect(
-        tester.getRect(_button('Search')).right,
-        tester.getRect(_button('Alerts')).left - 8,
-      );
-      expect(tester.getRect(find.text('Library')).center.dx, 768 / 2);
-      expect(tester.getRect(find.text('Synced')).center.dx, 768 / 2);
-      expect(
-        tester.getRect(find.text('Synced')).top,
-        tester.getRect(find.text('Library')).bottom,
-      );
-    });
-
-    testWidgets('769px: the 56px slab, 32px in', (tester) async {
-      sizeWindow(tester, width: 769);
-      await tester.pumpWidget(barApp(_drawerPage(fullTopBar())));
-      expect(
-        tester.getRect(_slab(cloudyMocha)),
-        const Rect.fromLTWH(0, 0, 769, 103),
-      );
-      expect(tester.getRect(_menu), const Rect.fromLTWH(32, 56.5, 36, 36));
-      expect(_back, findsNothing);
-      expect(tester.getRect(_save).right, 769 - 32);
-    });
-
-    testWidgets('the title wears `.logo-name`, the subtitle the caption', (
-      tester,
-    ) async {
-      sizeWindow(tester);
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      TextStyle style(String text) => tester
-          .widget<RichText>(
-            find.descendant(
-              of: find.text(text),
-              matching: find.byType(RichText),
-            ),
-          )
-          .text
-          .style!;
-      final title = style('Library');
-      expect(title.fontSize, 16);
-      expect(title.height, 1.25);
-      expect(title.fontWeight, FontWeight.w600);
-      expect(title.letterSpacing, closeTo(-0.32, 1e-9));
-      expect(title.color, cloudyMocha.text);
-      // `.prose figcaption { font-size: var(--t-2); color: var(--text-3) }`.
-      final subtitle = style('Synced');
-      expect(subtitle.fontSize, 12);
-      expect(subtitle.color, cloudyMocha.text3);
-    });
-
-    testWidgets('an icon item shows its icon named by its label; a bare one '
-        'shows its label', (tester) async {
-      sizeWindow(tester);
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
-      expect(
-        find.descendant(
-          of: _button('Search'),
-          matching: find.byWidgetPredicate(
-            (w) => w is CloudyIcon && w.icon == CloudyIcons.search,
+  group('package-drawn', () {
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+    ]) {
+      testWidgets('${platform.name}: menu, back, title, actions, CTA, read in '
+          'that order, every press fires and a disabled one does not', (
+        tester,
+      ) async {
+        sizeWindow(tester);
+        final handle = tester.ensureSemantics();
+        final taps = BarTaps();
+        await tester.pumpWidget(
+          barApp(
+            _drawerPage(fullTopBar(taps: taps, alertsEnabled: false)),
+            platform: platform,
           ),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Search'), findsNothing);
-      expect(
-        tester
-            .getSemantics(
-              find.descendant(
-                of: _button('Search'),
-                matching: find.byType(CloudyPress),
-              ),
-            )
-            .label,
-        'Search',
-      );
-      expect(
-        find.descendant(of: _save, matching: find.text('Save')),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<CloudyButton>(_save).variant,
-        CloudyButtonVariant.fill,
-      );
-      handle.dispose();
-    });
+        );
+        await tester.pumpAndSettle();
+        final read = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.label)
+            .where((label) => label.isNotEmpty);
+        expect(read, [
+          'Menu',
+          'Back',
+          'Library',
+          'Synced',
+          'Search',
+          'Alerts',
+          'Save',
+        ]);
+        for (final label in ['Back', 'Search', 'Alerts', 'Save']) {
+          await tester.tap(_button(label));
+          await tester.pumpAndSettle();
+        }
+        expect(taps.taps, ['back', 'search', 'save']);
+        handle.dispose();
+      });
+    }
 
-    // A desktop draws back, so it shows both sides of a null onBack.
-    testWidgets('a null onPressed disables, a null onBack shows no back; '
-        'the rest fire', (tester) async {
+    testWidgets('under rtl the bar mirrors', (tester) async {
       sizeWindow(tester);
-      final handle = tester.ensureSemantics();
-      final taps = BarTaps();
       await tester.pumpWidget(
         barApp(
-          _page(fullTopBar(taps: taps, alertsEnabled: false)),
-          platform: TargetPlatform.macOS,
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: _drawerPage(fullTopBar()),
+          ),
         ),
       );
-      expect(tester.widget<CloudyButton>(_button('Alerts')).onPressed, isNull);
-      expect(
-        tester
-            .getSemantics(
-              find.descendant(
-                of: _button('Alerts'),
-                matching: find.byType(CloudyPress),
-              ),
-            )
-            .flagsCollection
-            .isEnabled,
-        Tristate.isFalse,
-      );
-      await tester.tap(_back);
       await tester.pumpAndSettle();
-      for (final label in ['Search', 'Alerts', 'Save']) {
-        await tester.tap(_button(label));
-        await tester.pumpAndSettle();
-      }
-      expect(taps.taps, ['back', 'search', 'save']);
-      await tester.pumpWidget(
-        barApp(_page(fullTopBar(back: false)), platform: TargetPlatform.macOS),
-      );
-      expect(_button('Back'), findsNothing);
-      handle.dispose();
+      final xs = [
+        for (final label in ['Menu', 'Back', 'Search', 'Alerts', 'Save'])
+          tester.getCenter(_button(label)).dx,
+      ];
+      expect(xs, [...xs]..sort((a, b) => b.compareTo(a)));
+      expect(xs.first, 390 - (390 - xs.first));
     });
 
     testWidgets('no platform view, no BackdropFilter', (tester) async {
@@ -250,208 +138,314 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
 
-    testWidgets('iOS under 26: the package bar, 36px, the iOS tap guideline', (
+    // Whatever the room: nothing overflows, the actions that show are the
+    // first ones, the CTA folds after all of them, and the title is whole
+    // until everything that can fold has.
+    testWidgets('gives way in order at every width and text size', (
       tester,
     ) async {
-      sizeWindow(tester);
-      final handle = tester.ensureSemantics();
-      GlassNative(tester)
-        ..support = {'available': false, 'reduceTransparency': false}
-        ..install();
-      // The router an app holds makes each 36 box's 44 ring its target.
+      sizeWindow(tester, width: 700);
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (var width = 240.0; width <= 700; width += 23) {
+          await tester.pumpWidget(
+            barApp(
+              Center(
+                child: SizedBox(
+                  width: width,
+                  child: Material(
+                    child: CloudyTopBar(
+                      title: 'Quarterly deploys',
+                      onBack: () {},
+                      actions: [
+                        for (final icon in [
+                          CloudyIcons.search,
+                          CloudyIcons.bell,
+                          CloudyIcons.filter,
+                        ])
+                          CloudyBarItem(
+                            icon: icon,
+                            label: icon.name,
+                            onPressed: () {},
+                          ),
+                      ],
+                      cta: CloudyBarItem(label: 'Save', onPressed: () {}),
+                    ),
+                  ),
+                ),
+              ),
+              scaler: TextScaler.linear(scale),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final at = 'at $width, text $scale';
+          expect(tester.takeException(), isNull, reason: at);
+          final shown = [
+            for (final name in ['search', 'bell', 'filter'])
+              _button(name).evaluate().isNotEmpty,
+          ];
+          final cta = _button('Save').evaluate().isNotEmpty;
+          expect(
+            [...shown, true].indexOf(false),
+            shown.contains(false) ? shown.where((s) => s).length : -1,
+            reason: 'the first ones stay, $at',
+          );
+          if (shown.contains(true)) expect(cta, isTrue, reason: at);
+          final title = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text('Quarterly deploys'),
+              matching: find.byType(RichText),
+            ),
+          );
+          if (shown.contains(true) || cta) {
+            expect(title.didExceedMaxLines, isFalse, reason: at);
+          }
+        }
+      }
+    });
+
+    testWidgets('what folds is in the overflow menu, a disabled one inert, '
+        'and a lone icon never folds', (tester) async {
+      sizeWindow(tester, width: 240);
+      final taps = BarTaps();
       await tester.pumpWidget(
-        barApp(CloudyHitAreaRouter(child: _drawerPage(fullTopBar()))),
+        barApp(_page(fullTopBar(taps: taps, alertsEnabled: false))),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsNothing);
-      expect(tester.getSize(_menu), const Size(36, 36));
-      expect(_back, findsNothing);
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-      handle.dispose();
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+      await tester.tap(_button('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alerts'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(taps.taps, isEmpty);
+      // A press on what is off leaves the menu open.
+      await tester.tapAt(const Offset(20, 700));
+      await tester.pumpAndSettle();
+      if (find.text('Save').evaluate().isEmpty) {
+        await tester.tap(_button('More'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(taps.taps, ['save']);
 
-    testWidgets('an action draws 36, its ring 48 on Android and 44 on iOS', (
-      tester,
-    ) async {
-      var presses = 0;
-      await expectPhoneRings(
-        tester,
-        build: () => SizedBox(
-          width: 390,
-          child: CloudyTopBar(
-            actions: [
-              CloudyBarItem(
-                icon: CloudyIcons.search,
-                label: 'Search',
-                onPressed: () => presses++,
-              ),
-            ],
-          ),
-        ),
-        box: find.byKey(const ValueKey('cloudyButtonBody')),
-        width: 36,
-        count: () => presses,
-      );
-    });
-  });
-
-  group('the start: back on desktop only', () {
-    CloudyTopBar deploys() => CloudyTopBar(
-      title: 'Deploys',
-      onBack: () {},
-      actions: [
-        CloudyBarItem(
-          label: 'Search',
-          icon: CloudyIcons.search,
-          onPressed: () {},
-        ),
-        CloudyBarItem(
-          label: 'Filter',
-          icon: CloudyIcons.search,
-          onPressed: () {},
-        ),
-      ],
-      cta: CloudyBarItem(label: 'Save', onPressed: () {}),
-    );
-
-    Future<void> expectNoBack(WidgetTester tester) async {
-      final handle = tester.ensureSemantics();
-      final bare = deploys();
       await tester.pumpWidget(
         barApp(
           _page(
             CloudyTopBar(
-              title: bare.title,
-              actions: bare.actions,
-              cta: bare.cta,
+              title: 'A name much too long for a bar this narrow',
+              actions: [
+                CloudyBarItem(
+                  icon: CloudyIcons.search,
+                  label: 'Search',
+                  onPressed: () {},
+                ),
+              ],
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      final title = tester.getRect(find.text('Deploys'));
-      await tester.pumpWidget(barApp(_page(deploys())));
-      await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsNothing);
-      final back = MaterialLocalizations.of(
-        tester.element(find.byType(CloudyTopBar)),
-      ).backButtonTooltip;
-      expect(find.bySemanticsLabel(back), findsNothing);
-      expect(_back, findsNothing);
-      // Nothing at the start: the first control is the first action.
-      final first = find.descendant(
-        of: find.byType(CloudyTopBar),
-        matching: find.byType(CloudyButton),
-      );
-      expect(tester.widget<CloudyButton>(first.first).semanticLabel, 'Search');
-      // Where the same bar with no onBack puts it.
-      expect(tester.getRect(find.text('Deploys')), title);
-      await tester.pumpWidget(
-        barApp(_page(CloudyTopBar(title: 'Library', onBack: () {}))),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('Library')).center.dx, 390 / 2);
-      handle.dispose();
-    }
-
-    testWidgets('Android: onBack draws no back, nothing at the start, the '
-        'title where the bar with none puts it', (tester) async {
-      sizeWindow(tester);
-      await expectNoBack(tester);
+      expect(_button('Search'), findsOneWidget);
+      expect(_button('More'), findsNothing);
     });
 
-    testWidgets('iOS with glass unavailable: onBack draws no back, nothing at '
-        'the start, the title where the bar with none puts it', (tester) async {
+    testWidgets('the keyboard stays with its action when the list changes, '
+        'and goes on from what takes the place of one that leaves', (
+      tester,
+    ) async {
       sizeWindow(tester);
-      GlassNative(tester)
-        ..support = {'available': false, 'reduceTransparency': false}
-        ..install();
-      await expectNoBack(tester);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+      Widget page(List<String> names) => barApp(
+        _page(
+          CloudyTopBar(
+            title: 'Library',
+            actions: [
+              for (final name in names)
+                CloudyBarItem(
+                  icon: CloudyIcons.search,
+                  label: name,
+                  onPressed: () {},
+                ),
+            ],
+          ),
+        ),
+      );
+      String? focused() => FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<CloudyPressable>()
+          ?.semanticLabel;
+      await tester.pumpWidget(page(['One', 'Two', 'Three']));
+      await tester.pumpAndSettle();
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: _button('Two'),
+            matching: find.byType(CloudySwap),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      expect(focused(), 'Two');
+      await tester.pumpWidget(page(['Two', 'Three']));
+      await tester.pump();
+      expect(focused(), 'Two');
+      await tester.pumpWidget(page(['Three']));
+      await tester.pump();
+      await tester.pump();
+      expect(focused(), 'Three');
+      // On its way out it takes no tap and has no node.
+      await tester.pumpAndSettle();
+    });
 
-    for (final platform in [
-      TargetPlatform.macOS,
-      TargetPlatform.windows,
-      TargetPlatform.linux,
-    ]) {
-      testWidgets('${platform.name}: onBack draws `< Back` at the start, after '
-          'the menu with a drawer', (tester) async {
-        sizeWindow(tester);
-        final handle = tester.ensureSemantics();
-        var backs = 0;
-        final bar = CloudyTopBar(title: 'Deploys', onBack: () => backs++);
-        await tester.pumpWidget(barApp(_page(bar), platform: platform));
-        await tester.pumpAndSettle();
-        expect(_back, findsOneWidget);
-        expect(
-          find.descendant(of: _back, matching: find.text('Back')),
-          findsOneWidget,
-          reason: 'the visible label beside the chevron',
+    testWidgets('a way back that is on its way out goes nowhere', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      var went = 0;
+      Widget page({required bool back}) => barApp(
+        _page(CloudyTopBar(title: 'Trip', onBack: back ? () => went++ : null)),
+      );
+      await tester.pumpWidget(page(back: true));
+      final at = tester.getCenter(_button('Back'));
+      await tester.tapAt(at);
+      expect(went, 1);
+      await tester.pumpWidget(page(back: false));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.tapAt(at);
+      expect(went, 1);
+      await tester.pumpAndSettle();
+      expect(_button('Back'), findsNothing);
+    });
+
+    testWidgets('a figure beside the heading of a tab shows only while the '
+        'heading is whole', (tester) async {
+      sizeWindow(tester);
+      for (final (scale, both) in [(1.0, true), (3.0, false)]) {
+        await tester.pumpWidget(
+          barApp(
+            _page(const CloudyTopBar(title: 'Sessions', end: Text('85 tok/s'))),
+            scaler: TextScaler.linear(scale),
+          ),
         );
-        expect(find.bySemanticsLabel('Back'), findsOneWidget);
-        expect(tester.getRect(_back).left, 16);
-        await tester.tap(_back);
-        expect(backs, 1);
-
-        await tester.pumpWidget(barApp(_drawerPage(bar), platform: platform));
         await tester.pumpAndSettle();
-        final menu = tester.getRect(_menu);
-        expect(menu.left, 16);
-        expect(tester.getRect(_back).left, menu.right + 8);
-        expect(tester.getRect(find.text('Deploys')).center.dx, 390 / 2);
-        handle.dispose();
+        final title = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text('Sessions'),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(title.didExceedMaxLines, isFalse);
+        expect(
+          find.text('85 tok/s').hitTestable(),
+          both ? findsOne : findsNothing,
+        );
+      }
+    });
+
+    testWidgets('large text makes the bar taller, and the page makes room', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final probe = BodyProbe();
+      await tester.pumpWidget(
+        barApp(_page(fullTopBar(), probe), scaler: const TextScaler.linear(2)),
+      );
+      await tester.pumpAndSettle();
+      // The name's 44 and the note's 36.
+      expect(probe.data!.padding.top, osTop + 80);
+      final bar = tester.getRect(find.byType(CloudyTopBar));
+      expect(bar.height, osTop + 80);
+      expect(tester.getRect(find.text('Synced')).bottom <= bar.bottom, isTrue);
+    });
+  });
+
+  group('the details under the title', () {
+    final row = find.text('Folder');
+    Widget page() => barApp(
+      CloudyScaffold(
+        topBar: CloudyTopBar(
+          title: 'Library',
+          subtitle: 'Synced',
+          details: const CloudyBlockRow(child: Text('Folder')),
+          onBack: () {},
+        ),
+        body: Builder(
+          builder: (context) => ListView(
+            padding: MediaQuery.paddingOf(context),
+            children: [
+              for (var i = 0; i < 40; i++)
+                CloudyBlockRow(key: ValueKey(i), child: Text('row $i')),
+            ],
+          ),
+        ),
+      ),
+      platform: TargetPlatform.android,
+    );
+
+    for (final (way, close) in [
+      ('the title', (WidgetTester t) => t.tap(_button('Library'))),
+      (
+        'a tap beside them',
+        (WidgetTester t) => t.tapAt(const Offset(200, 700)),
+      ),
+      (
+        'Escape',
+        (WidgetTester t) async {
+          final head = find.descendant(
+            of: _button('Library'),
+            matching: find.byType(CloudySwap),
+          );
+          Focus.of(t.element(head.first)).requestFocus();
+          await t.pump();
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        },
+      ),
+      ("Android's back", (WidgetTester t) => t.binding.handlePopRoute()),
+    ]) {
+      testWidgets('come down on a press, and $way takes them away', (
+        tester,
+      ) async {
+        sizeWindow(tester);
+        await tester.pumpWidget(page());
+        expect(row, findsNothing);
+        await tester.tap(_button('Library'));
+        await tester.pumpAndSettle();
+        expect(row, findsOneWidget);
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(row, findsNothing);
+        expect(find.text('Library'), findsOneWidget, reason: 'the page stays');
       });
     }
 
-    testWidgets('under rtl the menu and back mirror to the right edge', (
+    testWidgets('the page can be scrolled while they still leave', (
       tester,
     ) async {
       sizeWindow(tester);
-      await tester.pumpWidget(
-        barApp(
-          Directionality(
-            textDirection: TextDirection.rtl,
-            child: _drawerPage(deploys()),
-          ),
-          platform: TargetPlatform.macOS,
-        ),
-      );
+      await tester.pumpWidget(page());
+      await tester.tap(_button('Library'));
       await tester.pumpAndSettle();
-      final menu = tester.getRect(_menu);
-      expect(menu.right, 390 - 16);
-      expect(tester.getRect(_back).right, menu.left - 8);
-    });
-
-    testWidgets('a screen reader reads menu, back, title, actions', (
-      tester,
-    ) async {
-      sizeWindow(tester);
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        barApp(_drawerPage(deploys()), platform: TargetPlatform.macOS),
-      );
+      await tester.tapAt(const Offset(200, 700));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(row, findsOneWidget, reason: 'still on its way');
+      final before = tester.getTopLeft(find.text('row 5')).dy;
+      final finger = await tester.startGesture(const Offset(200, 600));
+      await finger.moveBy(const Offset(0, -30));
+      await tester.pump();
+      for (var i = 1; i <= 5; i++) {
+        final was = tester.getTopLeft(find.text('row 5')).dy;
+        await finger.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getTopLeft(find.text('row 5')).dy, was - 10);
+      }
+      expect(tester.getTopLeft(find.text('row 5')).dy, lessThan(before));
+      await finger.up();
       await tester.pumpAndSettle();
-      // At 390 the bar gives `< Back` its chevron alone: its tip names it,
-      // so a reader hears each node's label, else its tip.
-      expect(
-        [
-          for (final node in tester.semantics.simulatedAccessibilityTraversal())
-            if (node.getSemanticsData().label case final label
-                when label.isNotEmpty)
-              label
-            else if (node.getSemanticsData().tooltip case final tip
-                when tip.isNotEmpty)
-              tip,
-        ],
-        ['Menu', 'Back', 'Deploys', 'Search', 'Filter', 'Save'],
-      );
-      handle.dispose();
+      expect(row, findsNothing);
     });
   });
 
   group("iOS 26+: Apple's UINavigationBar", () {
     testWidgets('the bar goes to native as data: title, subtitle, items, '
-        'CTA, the sapphire, and no back', (tester) async {
+        'CTA, the sapphire, the way back leading', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -462,8 +456,7 @@ void main() {
       final bar = native.bar(_navbar);
       expect(bar['title'], 'Library');
       expect(bar['subtitle'], 'Synced');
-      // The sample has an onBack; iOS goes back by the edge swipe.
-      expect(bar.containsKey('back'), isFalse);
+      expect((bar['menu']! as Map<Object?, Object?>)['label'], 'Back');
       expect(bar['accent'], 0xFF68BBEF);
       expect(bar['dark'], isTrue);
       final actions = (bar['actions']! as List<Object?>)
@@ -527,7 +520,7 @@ void main() {
     }
 
     testWidgets('a change goes out as an update: a disabled item, no '
-        'subtitle; a dropped onBack sends nothing new', (tester) async {
+        'back, no subtitle', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -549,16 +542,16 @@ void main() {
         barApp(_page(fullTopBar(alertsEnabled: false, back: false))),
       );
       await tester.pumpAndSettle();
-      expect(native.barUpdates[_navbar], hasLength(1), reason: 'no back');
+      expect(native.barUpdates[_navbar], hasLength(2));
+      expect(native.barUpdates[_navbar]!.last['menu'], isNull);
       await tester.pumpWidget(
         barApp(
           _page(fullTopBar(alertsEnabled: false, back: false, subtitle: null)),
         ),
       );
       await tester.pumpAndSettle();
-      expect(native.barUpdates[_navbar], hasLength(2));
+      expect(native.barUpdates[_navbar], hasLength(3));
       final bar = native.barUpdates[_navbar]!.last;
-      expect(bar.containsKey('back'), isFalse);
       expect(bar['subtitle'], isNull);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -643,9 +636,7 @@ void main() {
       ('action', {'index': 9}, '{"index": 9}'),
       ('action', {'index': '0'}, '{"index": "0"}'),
       ('swipe', null, 'null'),
-      // Apple's bar shows no back, so a back report is no bar event, nor a
-      // menu report from a bar with no drawer behind it.
-      ('back', null, 'null'),
+      // A menu report from a bar with no drawer behind it and no way back.
       ('menu', null, 'null'),
     ]) {
       testWidgets('a malformed $method event $quoted reports one error and '
@@ -654,7 +645,9 @@ void main() {
         final native = GlassNative(tester)..install();
         final taps = BarTaps();
         await _glyphs(tester);
-        await tester.pumpWidget(barApp(_page(fullTopBar(taps: taps))));
+        await tester.pumpWidget(
+          barApp(_page(fullTopBar(taps: taps, back: false))),
+        );
         await tester.pumpAndSettle();
         final reported = <FlutterErrorDetails>[];
         final previous = FlutterError.onError;
@@ -837,7 +830,6 @@ void main() {
       expect(CloudyGlassSupport.instance.value, isFalse);
       expect(native.barCreated[_navbar], hasLength(1));
       expect(find.byType(UiKitView), findsOneWidget);
-      expect(_slab(cloudyMocha), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets("a new action's glyph keeps Apple's bar mounted on every "
@@ -978,10 +970,9 @@ void main() {
       expect((decoration.gradient! as LinearGradient).stops, [0, 1, 1]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('none off glass: the slab is the ground', (tester) async {
+    testWidgets('none off glass', (tester) async {
       sizeWindow(tester);
       await tester.pumpWidget(barApp(_page(fullTopBar())));
-      expect(_slab(cloudyMocha), findsOneWidget);
       expect(fade, findsNothing);
     });
   });

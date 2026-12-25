@@ -1,46 +1,81 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The top bar off glass (Android and Linux here, and everywhere native glass
-// is off): the web's slab at 52 (a 390px window) and 56 (a 900px window), the
-// title, two actions and the filled CTA on its row, and `< Back` at its start
-// on Linux only (Android goes back by the system back). Coarse (Android, 44px
-// controls) and fine (Linux, 36px), both brightnesses, both text scales.
+// The drawn top bar on the page: a tab's large heading beside the menu button,
+// the head of one thing with its mark, its facts and the arrow of its details,
+// and a bar with two actions and the filled one.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
 import 'package:alchemist/alchemist.dart';
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/top_bar.dart' show CloudyTopBarMenu;
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/bar_samples.dart';
 import 'helpers/golden_harness.dart';
 import 'helpers/setting_row_samples.dart' show windowSample;
 
-Widget _bar(double width) =>
-    windowSample(width, SizedBox(width: width, child: fullTopBar()));
+final List<(String, CloudyTopBar)> _bars = [
+  (
+    'tab',
+    CloudyTopBar(
+      title: 'Sessions',
+      end: const Text('85 tok/s'),
+      actions: [
+        CloudyBarItem(
+          icon: CloudyIcons.search,
+          label: 'Search',
+          onPressed: () {},
+        ),
+      ],
+    ),
+  ),
+  (
+    'one thing',
+    CloudyTopBar(
+      title: 'Fix the login loop',
+      mark: const CloudyIcon(CloudyIcons.check),
+      facts: const Text('web-shop'),
+      details: const SizedBox(),
+      onBack: () {},
+    ),
+  ),
+  ('actions', fullTopBar()),
+];
 
 void main() {
   goldenTest(
-    'top bar, tonal',
+    'top bar, drawn',
     fileName: 'top_bar_tonal',
     builder: () => GoldenTestGroup(
       columns: 2,
       children: [
-        for (final (form, width) in [('52', 390.0), ('56', 900.0)])
-          for (final (pointer, platform) in [
-            ('coarse', TargetPlatform.android),
-            ('fine', TargetPlatform.linux),
-          ])
-            for (final brightness in Brightness.values)
-              for (final (label, scaler) in cloudyGoldenScales)
-                cloudyScenario(
-                  name: '$form $pointer ${brightness.name} $label',
-                  brightness: brightness,
-                  textScaler: scaler,
-                  platform: platform,
-                  singleGround: true,
-                  childBuilder: () => _bar(width),
+        for (final (name, bar) in _bars)
+          for (final brightness in Brightness.values)
+            for (final (label, scaler) in cloudyGoldenScales)
+              cloudyScenario(
+                name: '$name ${brightness.name} $label',
+                brightness: brightness,
+                textScaler: scaler,
+                singleGround: true,
+                childBuilder: () => windowSample(
+                  320,
+                  SizedBox(
+                    width: 320,
+                    child: CloudyTopBarMenu(
+                      item: name == 'tab'
+                          ? CloudyBarItem(
+                              icon: CloudyIcons.menu,
+                              label: 'Menu',
+                              onPressed: () {},
+                            )
+                          : null,
+                      child: bar,
+                    ),
+                  ),
                 ),
+              ),
       ],
     ),
   );

@@ -6,52 +6,14 @@
 // order: in an rtl subtree of an ltr app and in a whole rtl app alike. Each
 // expected order is the family's order under left-to-right text.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/bar_item.dart' show cloudyBarGlyphs;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/chart_samples.dart';
-import 'helpers/glass_native.dart';
 import 'helpers/rtl.dart';
 import 'helpers/rtl_scenes.dart';
 
-CloudyPagination _pager() => CloudyPagination(
-  page: 2,
-  pageSize: 5,
-  total: 12,
-  noun: 'services',
-  onPageChanged: (_) {},
-);
-
-const _pagerOrder = [
-  '6-10 of 12 services',
-  'Previous page',
-  'Page 1',
-  'Page 2',
-  'Page 3',
-  'Next page',
-];
-
 final _families = <String, (Widget Function(), List<String>)>{
-  'the pager': (_pager, _pagerOrder),
-  'the filter bar': (
-    () => CloudyFilterBar(
-      filters: const [
-        CloudyFilter(id: 'a', label: 'env: prod'),
-        CloudyFilter(id: 'b', label: 'region: eu'),
-      ],
-      onRemove: (_) {},
-      onSearchChanged: (_) {},
-      searchLabel: 'Search services',
-    ),
-    [
-      'Search services',
-      'env: prod',
-      'Remove env: prod filter',
-      'region: eu',
-      'Remove region: eu filter',
-    ],
-  ),
   "the drawn tab bar's items": (
     () => CloudyTabBar(
       items: const [
@@ -76,15 +38,15 @@ final _families = <String, (Widget Function(), List<String>)>{
   ),
   'the info table': (
     readingOrderScenes['info table']!,
-    ['Region', 'eu-west-1', 'Owner', 'platform'],
+    ['Region, eu-west-1', 'Access, Reads sessions only', 'Computer', 'Copy'],
   ),
   "the code block's head": (
     readingOrderScenes['code block']!,
-    ['main.ts', 'ts', 'const a = 1;'],
+    ['main.ts', 'const a = 1;'],
   ),
   "the log view's head": (
     readingOrderScenes['log view']!,
-    ['edge-1.log', 'tail', '12:00 INFO start'],
+    ['edge-1.log\ntail', '12:00 INFO start'],
   ),
   // A page notice's text merges into its live region, which announces it.
   "a page notice's text, action and close": (
@@ -204,22 +166,5 @@ void main() {
       expect(readOrder(tester).where(legend.contains), legend);
       handle.dispose();
     });
-
-    testWidgets("a screen reader reads Apple's pager buttons first to last in "
-        '$shape', (tester) async {
-      final handle = tester.ensureSemantics();
-      GlassNative(tester).install();
-      await tester.runAsync(
-        () => cloudyBarGlyphs([
-          CloudyIcons.chevronLeft,
-          CloudyIcons.chevronRight,
-        ]),
-      );
-      await tester.pumpWidget(app(_pager()));
-      await tester.pumpAndSettle();
-      expect(find.byType(UiKitView), findsNWidgets(5));
-      expect(readOrder(tester), _pagerOrder);
-      handle.dispose();
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   }
 }

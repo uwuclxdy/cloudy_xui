@@ -1,205 +1,552 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyCard: the card family (components.css "---- Card ----"). One opaque
-// surface-1 box with the drawn card line (--card-line), r2 corners and the
-// web's default 20px padding. A static card never moves; an interactive card
-// (onTap set) is the whole surface as a button: a mouse shows the click hand,
-// a fine pointer's hover lifts it 2px (on Android on the fast spring; not under
-// reduced motion), its focus ring with it, and swaps the line for the
-// contact-2 coats (p.elev2), Enter or Space
-// activate it, and focus draws a 2px accent outline. No border, no lit edge,
-// no shadow at rest beyond the drawn line.
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/press.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
+// The cards: a block that holds one thing of any shape, the title such a card
+// leads with, and the card that leads to a page and says the one thing that
+// matters there now.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/button.dart' show CloudyButton;
+import 'package:cloudy_xui/src/callout.dart' show CloudyReadAt;
+import 'package:cloudy_xui/src/group.dart' show CloudyMark;
+import 'package:cloudy_xui/src/pair.dart';
+import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/row.dart' show CloudyRowArrow;
+import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/with_buttons.dart';
+import 'package:cloudy_xui/src/words.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the card family. A static card takes no [onTap]; an
-/// interactive card is the whole surface as a button:
+/// One thing of any shape on a block of its own.
 ///
 /// ```dart
 /// CloudyCard(
-///   onTap: open,
-///   semanticLabel: 'Open deployment',
-///   child: const Text('Deployment #1284'),
+///   child: Column(
+///     children: [
+///       CloudyCardTitle('nightly', pills: const [CloudyTag('live')]),
+///       BuildFacts(build),
+///     ],
+///   ),
 /// )
 /// ```
-class CloudyCard extends StatefulWidget {
-  /// Constructs a [CloudyCard].
-  // ignore: unnecessary_type_name_in_constructor
+///
+/// Its buttons are handed to the card, which keeps them at the end edge and
+/// lets nothing follow one: the [titleAction] stands on the title's line where
+/// that has room for it, and at the foot with the [actions] where it has not.
+///
+/// ```dart
+/// CloudyCard(
+///   title: const CloudyCardTitle('Q4 pricing page', note: 'Draft'),
+///   hint: 'Edited 3 minutes ago',
+///   actions: [
+///     CloudyButton(label: 'Discard', onPressed: discard),
+///     CloudyButton(
+///       label: 'Delete',
+///       variant: CloudyButtonVariant.danger,
+///       onPressed: delete,
+///     ),
+///   ],
+/// )
+/// ```
+///
+/// With [onTap] the whole card is one button, and what lies in it takes no
+/// press of its own. Rows that belong together are a `CloudyBlock` instead,
+/// and a card that leads to a page is a [CloudyShortcutCard].
+class CloudyCard extends StatelessWidget {
+  /// A card round [child].
   const CloudyCard({
     super.key,
+    this.title,
+    this.titleAction,
     this.child,
+    this.hint,
+    this.actions = const [],
+    this.tone,
     this.onTap,
+    this.id,
     this.semanticLabel,
-    this.padding = const EdgeInsets.all(CloudySpace.s5),
+    this.padding = const EdgeInsets.all(CloudySpace.inset),
     this.focusNode,
     this.autofocus = false,
-  });
+    this.cloud = false,
+  }) : assert(
+         titleAction == null || title != null,
+         "CloudyCard: a titleAction is the title's button; a card without a "
+         'title takes its buttons as actions',
+       ),
+       assert(
+         onTap == null || (titleAction == null && actions.length == 0),
+         'CloudyCard: a card with onTap is one button and holds no other',
+       );
 
-  /// The card's content. Null paints an empty surface.
+  /// What it is called, over the [child].
+  final CloudyCardTitle? title;
+
+  /// The one small button that belongs to the [title]. It stands at the end of
+  /// the title's line; where that would take the title a line, it goes to the
+  /// foot, before the [actions].
+  final Widget? titleAction;
+
+  /// What the card holds; null leaves it empty.
   final Widget? child;
 
-  /// Invoked on a tap release, Enter, or Space. Null selects the static form:
-  /// no hover lift, no button role, no keyboard activation.
+  /// A count or a short hint at the start of the foot, on the line of the
+  /// [actions] where it has room there and over them where it has not.
+  final String? hint;
+
+  /// The buttons at the foot, at its end: under each other from the edge where
+  /// they have no room on one line. For two that fill the width, lay out a row
+  /// of your own as the last part of the [child].
+  final List<Widget> actions;
+
+  /// What the card says by its tone; null is the tone it lies on, plain on
+  /// the page.
+  final CloudyTone? tone;
+
+  /// Runs on a tap, Enter or Space. Null makes it a card that only shows.
   final VoidCallback? onTap;
 
-  /// The semantics label. Defaults to the child's own text when null.
+  /// What a page grows out of the card by: see `CloudyBlockRow.id`.
+  final Object? id;
+
+  /// What a screen reader calls a card with [onTap]; null reads out what is in
+  /// it.
   final String? semanticLabel;
 
-  /// The card's inner padding. The web default is 20px (`--space-5`).
+  /// The space round [child].
   final EdgeInsetsGeometry padding;
 
-  /// The focus node the interactive card wires keyboard activation onto. One
-  /// is created and disposed when null.
+  /// The focus node of a card with [onTap]; it makes its own when null.
   final FocusNode? focusNode;
 
-  /// Whether the interactive card requests focus on mount.
+  /// Whether a card with [onTap] takes focus when it appears.
   final bool autofocus;
 
+  /// Whether the card floats over a hard shadow like a cloud: for the one small
+  /// card of a page that is meant to stand out. It reaches [CloudySpace.nested]
+  /// past the card's right and lower edge.
+  final bool cloud;
+
   @override
-  State<CloudyCard> createState() => _CloudyCardState();
+  Widget build(BuildContext context) {
+    final child = CloudyOpaqueGround(
+      kind: CloudyGroundKind.card,
+      child: _AsWide(
+        child: title == null && hint == null && actions.isEmpty
+            ? this.child
+            : _Parts(this),
+      ),
+    );
+    final ground = CloudyGround.maybeOf(context);
+    // The one row of a block, straight in its place: a card laid beside
+    // others in a line that has no end keeps its own width.
+    final card = CloudySlot(
+      tone: tone ?? ground?.tone ?? CloudyTone.plain,
+      nested: ground != null,
+      first: true,
+      last: true,
+      child: onTap == null
+          ? CloudyBlockRow(minHeight: 0, padding: padding, child: child)
+          : CloudyBlockRow.pressable(
+              minHeight: 0,
+              padding: padding,
+              onPressed: onTap,
+              id: id,
+              semanticLabel: semanticLabel,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              child: child,
+            ),
+    );
+    if (!cloud) return card;
+    return CustomPaint(
+      painter: _Cloud(
+        CloudyTokens.of(context).palette.cel,
+        ground == null ? CloudyRadii.allBlock : CloudyRadii.allNested,
+      ),
+      child: card,
+    );
+  }
 }
 
-class _CloudyCardState extends State<CloudyCard> {
-  late FocusNode _focusNode;
-  bool _hovered = false;
+/// The title of a card over what it holds, and the foot under both.
+class _Parts extends StatelessWidget {
+  const _Parts(this.card);
 
-  bool get _interactive => widget.onTap != null;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode = widget.focusNode ?? FocusNode();
-    _focusNode.addListener(_handleFocusChange);
-    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
-  }
-
-  @override
-  void didUpdateWidget(covariant CloudyCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      if (oldWidget.focusNode == null) _focusNode.dispose();
-      _focusNode = widget.focusNode ?? FocusNode();
-    }
-  }
-
-  @override
-  void dispose() {
-    _focusNode.removeListener(_handleFocusChange);
-    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
-    if (widget.focusNode == null) _focusNode.dispose();
-    super.dispose();
-  }
-
-  void _handleFocusChange() {
-    if (mounted) setState(() {});
-  }
-
-  void _handleHighlightMode(FocusHighlightMode mode) {
-    if (mounted) setState(() {});
-  }
-
-  void _setHovered(bool value) {
-    if (_hovered != value) setState(() => _hovered = value);
-  }
-
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
-      cloudyActivationKey(
-        event,
-        takes: _interactive,
-      ).apply(event, widget.onTap);
-
-  // The web's `.card-interactive:hover` replaces the drawn line with the
-  // `--contact-2` coats (tokens.dart's elev2).
-  List<BoxShadow> _shadows(CloudyPalette p, bool hovered) {
-    return hovered ? p.elev2 : <BoxShadow>[p.cardLine];
-  }
+  final CloudyCard card;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = cloudyReduceMotion(context);
-    final hovered = _interactive && _hovered;
-    final focused =
-        _interactive &&
-        _focusNode.hasFocus &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
-    final lift = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.tint,
-      CloudyMotion.standard,
-    );
-    // Reduced motion keeps the coats' `box-shadow` transition: the web's
-    // reduced block drops only the lift.
-    final box = AnimatedContainerPreserved(
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      decoration: BoxDecoration(
-        color: p.surface1,
-        borderRadius: CloudyRadii.allR2,
-        boxShadow: _shadows(p, hovered),
-      ),
-      padding: widget.padding,
-      child: switch (widget.child) {
-        final child? => CloudyOpaqueGround(
-          kind: CloudyGroundKind.card,
-          child: child,
-        ),
-        null => null,
-      },
-    );
-    // The ring rides inside the lift: the web's outline moves with the
-    // card's `translateY(-2px)`.
-    final card = TweenAnimationBuilderPreserved<double>(
-      // Reduced motion keeps the coats and drops the lift, as the web's
-      // `.card-interactive:hover { transform: none }` does.
-      tween: Tween(end: hovered && !reduce ? -2 : 0),
-      duration: reduce ? Duration.zero : lift.duration,
-      curve: reduce ? Curves.linear : lift.move,
-      builder: (context, dy, child) =>
-          Transform.translate(offset: Offset(0, dy), child: child),
-      child: _interactive
-          // No keyline: `.card`'s own `box-shadow` (the drawn line, the
-          // hover's contact coats) outranks the base `:focus-visible` one,
-          // equal specificity with components.css after tokens.css.
-          ? cloudyFocusRing(
-              focused: focused,
-              accent: p.accent,
-              radius: CloudyRadii.r2,
-              child: box,
-            )
-          : box,
-    );
-
-    if (!_interactive) return card;
-
-    return Focus(
-      focusNode: _focusNode,
-      autofocus: widget.autofocus,
-      canRequestFocus: true,
-      onKeyEvent: _onKeyEvent,
-      child: Semantics(
-        button: true,
-        enabled: true,
-        label: widget.semanticLabel,
-        onTap: widget.onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => _setHovered(true),
-          onExit: (_) => _setHovered(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: card,
+    final CloudyCard(:title, :titleAction, :child, :hint, :actions) = card;
+    // Without a button the card's texts still join the node round it.
+    final apart = titleAction != null || actions.isNotEmpty;
+    return Semantics(
+      container: apart,
+      explicitChildNodes: apart,
+      textDirection: Directionality.of(context),
+      child: CloudyWithButtons(
+        buttons: [?titleAction],
+        footButtons: actions,
+        wrap: (button) => CloudyReadAt(1, apart: apart, child: button),
+        room: const CloudyButtonRoom(gap: CloudySpace.inset, lineIsRow: true),
+        words: CloudySwap(
+          room: CloudySwapRoom.glides,
+          late: false,
+          child: CloudyReadAt(
+            0,
+            apart: apart,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title != null)
+                  CloudyWordsPlace(CloudyWordsSpot.first, child: title),
+                if (child != null)
+                  Padding(
+                    key: const ValueKey('child'),
+                    padding: EdgeInsets.only(
+                      top: title == null ? 0 : CloudySpace.inset,
+                    ),
+                    child: child,
+                  ),
+                if (hint != null)
+                  CloudyWordsPlace(
+                    CloudyWordsSpot.hint,
+                    child: CloudyClock(
+                      builder: (context, vsync) => CloudyWords(
+                        hint,
+                        vsync: vsync,
+                        style: CloudyType.note.copyWith(color: p.text4),
+                      ),
+                    ),
+                  ),
+                const CloudyWordsPlace(CloudyWordsSpot.foot),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _Cloud extends CustomPainter {
+  const _Cloud(this.color, this.corners);
+
+  final Color color;
+  final BorderRadius corners;
+
+  static const Offset _off = Offset(CloudySpace.nested, CloudySpace.nested);
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRRect(corners.toRRect(_off & size), Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_Cloud oldDelegate) =>
+      color != oldDelegate.color || corners != oldDelegate.corners;
+}
+
+/// Hands its child the whole width where there is one, and its own width in a
+/// line that has no end.
+class _AsWide extends SingleChildRenderObjectWidget {
+  const _AsWide({super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) => _RenderAsWide();
+}
+
+class _RenderAsWide extends RenderProxyBox {
+  BoxConstraints _wide(BoxConstraints constraints) =>
+      constraints.hasBoundedWidth
+      ? constraints.tighten(width: constraints.maxWidth)
+      : constraints;
+
+  @override
+  void performLayout() => size =
+      (child?..layout(_wide(constraints), parentUsesSize: true))?.size ??
+      computeSizeForNoChild(_wide(constraints));
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      super.computeDryLayout(_wide(constraints));
+}
+
+/// What a card or a page's part is called, with what is to be known about it
+/// at the end of the line: pills, an age. They go under the title where the
+/// line is too short for both.
+///
+/// ```dart
+/// CloudyCardTitle(
+///   'nightly',
+///   note: 'Every day at 3:00',
+///   pills: const [CloudyTag('live'), CloudyTag('2 waiting')],
+/// )
+/// ```
+class CloudyCardTitle extends StatefulWidget {
+  /// The title [title].
+  const CloudyCardTitle(
+    this.title, {
+    super.key,
+    this.note,
+    this.pills = const [],
+    this.large = false,
+  });
+
+  /// The name.
+  final String title;
+
+  /// A quiet line under the name.
+  final String? note;
+
+  /// What ends the line, in order: tags and words. Several of them break into
+  /// lines of their own. A button is none of them, since the card's text would
+  /// follow it once it goes under the title: it is the card's
+  /// [CloudyCard.titleAction], and debug builds report one in here.
+  final List<Widget> pills;
+
+  /// Whether this is the one thing the page is about, set as large as a page's
+  /// title.
+  final bool large;
+
+  @override
+  State<CloudyCardTitle> createState() => _CloudyCardTitleState();
+}
+
+class _CloudyCardTitleState extends State<CloudyCardTitle>
+    with TickerProviderStateMixin {
+  // Whether the button among the pills was reported, debug only.
+  bool _refused = false;
+
+  // A button can sit in anything an app wraps round it, so the built pills are
+  // looked through.
+  void _checkPills() {
+    assert(() {
+      if (widget.pills.isEmpty || _refused) return true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _refused || !_holdsButton(context as Element)) return;
+        _refused = true;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: FlutterError.fromParts([
+              ErrorSummary('CloudyCardTitle: pills hold a button.'),
+              ErrorDescription(
+                'Where the title "${widget.title}" leaves its pills no room '
+                "they go under it, and the card's text would follow the "
+                'button.',
+              ),
+              ErrorHint(
+                'Pass the title to CloudyCard.title and the button to '
+                'CloudyCard.titleAction.',
+              ),
+            ]),
+            library: 'cloudy_xui',
+          ),
+        );
+      });
+      return true;
+    }(), 'looks for a button among the pills in debug builds only');
+  }
+
+  static bool _holdsButton(Element at) {
+    if (at.widget is CloudyButton) return true;
+    var holds = false;
+    at.visitChildElements((child) => holds = holds || _holdsButton(child));
+    return holds;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _checkPills();
+    final p = CloudyTokens.of(context).palette;
+    final CloudyCardTitle(:title, :note, :pills, :large) = widget;
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: (large ? CloudyType.title : CloudyType.name).copyWith(
+              color: p.text,
+            ),
+          ),
+        ),
+        CloudyWords(
+          note,
+          key: ValueKey(title),
+          vsync: this,
+          style: CloudyType.note.copyWith(color: p.text4),
+        ),
+      ],
+    );
+    if (pills.isEmpty) return text;
+    return CloudyPair(
+      text: text,
+      end: DefaultTextStyle.merge(
+        style: CloudyType.note.copyWith(color: p.text4),
+        child: Wrap(
+          spacing: CloudySpace.nested,
+          runSpacing: CloudySpace.nested,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: pills,
+        ),
+      ),
+    );
+  }
+}
+
+/// A card that leads to a page and says the one thing that matters there now.
+///
+/// ```dart
+/// CloudyShortcutCard(
+///   'Jobs',
+///   leading: const CloudyIcon(CloudyIcons.terminal),
+///   figure: '2 need you',
+///   aside: '4 min',
+///   line: 'Which cookie should win when both are set?',
+///   tone: CloudyTone.needsYou,
+///   onPressed: () => open(Section.jobs),
+/// )
+/// ```
+class CloudyShortcutCard extends StatefulWidget {
+  /// A card that leads to [title].
+  const CloudyShortcutCard(
+    this.title, {
+    required this.figure,
+    required this.onPressed,
+    super.key,
+    this.leading,
+    this.aside,
+    this.line,
+    this.child,
+    this.tone,
+    this.id,
+    this.semanticLabel,
+  });
+
+  /// Where it leads.
+  final String title;
+
+  /// A drawing before [title].
+  final Widget? leading;
+
+  /// The one thing to know, in a word or three.
+  final String figure;
+
+  /// A small fact at the end of the figure's line: an age, a share.
+  final String? aside;
+
+  /// One line that explains the figure.
+  final String? line;
+
+  /// Anything more, under the line: a gauge, the first row of the page. It
+  /// takes no press of its own, and a screen reader hears it only through
+  /// [semanticLabel].
+  final Widget? child;
+
+  /// What the card says by its tone; the figure takes its colour from it.
+  final CloudyTone? tone;
+
+  /// Runs on a press; null leaves the card without one.
+  final VoidCallback? onPressed;
+
+  /// What the page grows out of the card by: see `CloudyBlockRow.id`.
+  final Object? id;
+
+  /// What a screen reader says for the card; null says its texts.
+  final String? semanticLabel;
+
+  @override
+  State<CloudyShortcutCard> createState() => _CloudyShortcutCardState();
+}
+
+class _CloudyShortcutCardState extends State<CloudyShortcutCard>
+    with TickerProviderStateMixin {
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final CloudyShortcutCard(:title, :figure, :aside, :line, :tone) = widget;
+    final says = switch (tone) {
+      CloudyTone.needsYou => p.warning,
+      CloudyTone.stopped => p.dangerText,
+      _ => p.text,
+    };
+    final figureText = CloudyWords(
+      figure,
+      key: ValueKey(('figure', title)),
+      vsync: this,
+      style: CloudyType.title.copyWith(color: says),
+    );
+    return CloudyBlock(
+      tone: tone,
+      children: [
+        CloudyBlockRow.pressable(
+          onPressed: widget.onPressed,
+          id: widget.id,
+          semanticLabel:
+              widget.semanticLabel ?? [title, figure, ?line, ?aside].join(', '),
+          padding: const EdgeInsets.all(CloudySpace.inset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (widget.leading case final leading?) ...[
+                    CloudyMark(child: leading),
+                    const SizedBox(width: CloudySpace.beside),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: CloudyType.word.copyWith(color: p.text3),
+                    ),
+                  ),
+                  CloudyRowArrow(colour: p.text4),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (aside case final aside?)
+                CloudyPair(
+                  text: figureText,
+                  underGap: 0,
+                  end: CloudyWords(
+                    aside,
+                    key: ValueKey(('aside', title)),
+                    vsync: this,
+                    keeps: AlignmentDirectional.centerEnd,
+                    style: CloudyType.note.copyWith(
+                      color: p.text4,
+                      fontFeatures: CloudyType.tnum,
+                    ),
+                  ),
+                )
+              else
+                figureText,
+              CloudyWords(
+                line,
+                key: ValueKey(('line', title)),
+                vsync: this,
+                style: CloudyType.note.copyWith(color: p.text4),
+              ),
+              if (widget.child case final child?)
+                Padding(
+                  padding: const EdgeInsets.only(top: CloudySpace.between),
+                  child: child,
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

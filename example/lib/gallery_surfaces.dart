@@ -2,10 +2,10 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The gallery's overlays page: every surface that opens on demand, each
-// from the action that would open it in an app. A discard modal and a
-// delete alert, a share sheet, toasts in three tones, a view menu with
-// checkbox rows, a build popover, a tooltip, and the command palette from
-// its button or Cmd/Ctrl+K. The page holds no text input or inner scroll,
+// from the action that would open it in an app. A dialog to pick a folder, an
+// alert that destroys and one whose answer takes a while and fails once, a
+// share sheet, toasts in three tones, a view menu with checkbox rows and a
+// build popover. The page holds no text input or inner scroll,
 // so the page column is its one scrollable.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_frame.dart';
@@ -39,39 +39,66 @@ class _SurfacesPageState extends State<SurfacesPage> {
   bool _menu = false;
   bool _showPaused = true;
   bool _groupByRegion = false;
-  bool _palette = false;
-  String _query = '';
   final CloudyPopoverController _popover = CloudyPopoverController();
   final LayerLink _popoverLink = LayerLink();
   final Object _popoverGroup = Object();
 
   void _heard(String what) => setState(() => _last = what);
 
-  Future<void> _discard() async {
-    final discard = await showCloudyModal<bool>(
+  // PLACEHOLDER(copy): the words of the dialogs are invented.
+  Future<void> _move() async {
+    final picked = await showCloudyModal<String>(
       context: context,
       builder: (context) => CloudyModal(
-        head: const Text('Discard this draft?'),
-        body: const Text(
-          'Your edits to the Q4 pricing page will be lost. This cannot be '
-          'undone.',
+        head: const Text('Move to'),
+        nested: true,
+        body: CloudyBlock(
+          children: [
+            for (final folder in const ['Pricing', 'Launch', 'Archive'])
+              CloudyBlockRow.pressable(
+                semanticLabel: folder,
+                onPressed: () => Navigator.pop(context, folder),
+                child: Text(folder),
+              ),
+          ],
         ),
-        actions: [
-          CloudyButton(
-            label: 'Keep editing',
-            variant: CloudyButtonVariant.secondary,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          CloudyButton(
-            label: 'Discard',
-            variant: CloudyButtonVariant.danger,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
       ),
     );
     if (!mounted) return;
-    _heard(discard == true ? 'Draft discarded' : 'Kept editing');
+    _heard(picked == null ? 'Left where it was' : 'Moved to $picked');
+  }
+
+  // The first try does not go through.
+  bool _reached = false;
+
+  Future<String?> _publishing() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    final reached = _reached;
+    _reached = true;
+    return reached ? null : 'cdn.example.com is unreachable.';
+  }
+
+  Future<void> _publish() async {
+    final published = await showCloudyAlert<bool>(
+      context: context,
+      title: 'Publish the page?',
+      message: 'Everyone with the link sees it at once.',
+      actions: [
+        CloudyAlertAction(
+          label: 'Publish',
+          value: true,
+          preferred: true,
+          work: _publishing,
+        ),
+        const CloudyAlertAction(
+          label: 'Cancel',
+          value: false,
+          role: CloudyAlertRole.cancel,
+        ),
+      ],
+    );
+    if (!mounted) return;
+    _heard(published == true ? 'Page published' : 'Not published');
   }
 
   Future<void> _delete() async {
@@ -89,6 +116,7 @@ class _SurfacesPageState extends State<SurfacesPage> {
           label: 'Delete',
           value: 'delete',
           role: CloudyAlertRole.destructive,
+          icon: CloudyIcons.trash,
         ),
       ],
     );
@@ -108,22 +136,53 @@ class _SurfacesPageState extends State<SurfacesPage> {
     _heard(picked == null ? 'Sheet closed' : 'Shared with $picked');
   }
 
-  void _toast(CloudyToastVariant variant, String title, String message) {
-    CloudyToast.show(context, variant: variant, title: title, message: message);
+  // PLACEHOLDER(copy): the words of the toasts are invented.
+  // What runs turns into its result in place: both have the same id.
+  Future<void> _deploy() async {
+    CloudyToast.show(
+      context,
+      id: 'deploy',
+      title: 'Deploying checkout',
+      running: true,
+      stays: true,
+    );
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    CloudyToast.show(
+      context,
+      id: 'deploy',
+      title: 'Deploy complete',
+      variant: CloudyToastVariant.success,
+    );
   }
 
-  void _setPalette(bool open) => setState(() {
-    if (open && !_palette) _query = '';
-    _palette = open;
-  });
+  void _archive() => CloudyToast.show(
+    context,
+    title: 'Project archived',
+    icon: const CloudyIcon(CloudyIcons.folder),
+    action: CloudyToastAction(
+      label: 'Undo',
+      onPressed: () => _heard('Project brought back'),
+    ),
+  );
+
+  void _quota() => CloudyToast.show(
+    context,
+    title: 'Build minutes at 90%',
+    message: 'New builds queue once the cycle runs out.',
+    variant: CloudyToastVariant.warning,
+  );
+
+  void _test() => CloudyToast.show(
+    context,
+    title: 'Build 4813 failed. 3 tests failed in ledger.',
+    variant: CloudyToastVariant.danger,
+    action: CloudyToastAction(label: 'Try again', onPressed: _test),
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final apple = switch (Theme.of(context).platform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => true,
-      _ => false,
-    };
     return GalleryPage(
       title: 'Overlays',
       subtitle: 'Last: $_last',
@@ -132,34 +191,24 @@ class _SurfacesPageState extends State<SurfacesPage> {
           title: 'Dialogs',
           children: [
             CloudyCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: CloudySpace.s4,
-                children: [
-                  const GalleryCardHead(
-                    'Q4 pricing page',
-                    detail: 'Draft · edited 3 minutes ago',
-                  ),
-                  Wrap(
-                    spacing: CloudySpace.s2,
-                    runSpacing: CloudySpace.s2,
-                    children: [
-                      CloudyButton(
-                        key: _show('modal'),
-                        label: 'Discard draft',
-                        variant: CloudyButtonVariant.secondary,
-                        onPressed: _discard,
-                      ),
-                      CloudyButton(
-                        key: _show('alert'),
-                        label: 'Delete project',
-                        variant: CloudyButtonVariant.danger,
-                        onPressed: _delete,
-                      ),
-                    ],
-                  ),
-                ],
+              title: const CloudyCardTitle(
+                'Q4 pricing page',
+                note: 'Draft · edited 3 minutes ago',
               ),
+              actions: [
+                CloudyButton(
+                  key: _show('modal'),
+                  label: 'Move',
+                  onPressed: _move,
+                ),
+                CloudyButton(label: 'Publish', onPressed: _publish),
+                CloudyButton(
+                  key: _show('alert'),
+                  label: 'Delete project',
+                  variant: CloudyButtonVariant.danger,
+                  onPressed: _delete,
+                ),
+              ],
             ),
           ],
         ),
@@ -196,29 +245,22 @@ class _SurfacesPageState extends State<SurfacesPage> {
                   key: _show('toast'),
                   label: 'Deploy',
                   variant: CloudyButtonVariant.fill,
-                  onPressed: () => _toast(
-                    CloudyToastVariant.success,
-                    'Deploy complete',
-                    'Production runs checkout v3.2.1.',
-                  ),
+                  onPressed: _deploy,
+                ),
+                CloudyButton(
+                  label: 'Archive',
+                  variant: CloudyButtonVariant.secondary,
+                  onPressed: _archive,
                 ),
                 CloudyButton(
                   label: 'Check quota',
                   variant: CloudyButtonVariant.secondary,
-                  onPressed: () => _toast(
-                    CloudyToastVariant.warning,
-                    'Build minutes at 90%',
-                    'New builds queue once the cycle runs out.',
-                  ),
+                  onPressed: _quota,
                 ),
                 CloudyButton(
                   label: 'Run tests',
                   variant: CloudyButtonVariant.secondary,
-                  onPressed: () => _toast(
-                    CloudyToastVariant.danger,
-                    'Build 4813 failed',
-                    '3 tests failed in ledger.',
-                  ),
+                  onPressed: _test,
                 ),
               ],
             ),
@@ -285,78 +327,19 @@ class _SurfacesPageState extends State<SurfacesPage> {
                     ),
                   ),
                 ),
-                CloudyTooltip(
-                  message: 'Copy deploy link',
-                  child: CloudyButton(
-                    icon: CloudyIcons.copy,
-                    semanticLabel: 'Copy link',
-                    variant: CloudyButtonVariant.secondary,
-                    onPressed: () {
-                      Clipboard.setData(
-                        const ClipboardData(
-                          text: 'https://deploy.acme.dev/checkout/4812',
-                        ),
-                      );
-                      _heard('Link copied');
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        GallerySection(
-          title: 'Command palette',
-          children: [
-            Wrap(
-              spacing: CloudySpace.s2,
-              runSpacing: CloudySpace.s2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
                 CloudyButton(
-                  label: 'Search commands',
-                  icon: CloudyIcons.search,
+                  icon: CloudyIcons.copy,
+                  semanticLabel: 'Copy link',
                   variant: CloudyButtonVariant.secondary,
-                  onPressed: () => _setPalette(true),
+                  onPressed: () {
+                    Clipboard.setData(
+                      const ClipboardData(
+                        text: 'https://deploy.acme.dev/checkout/4812',
+                      ),
+                    );
+                    _heard('Link copied');
+                  },
                 ),
-                Text('or press', style: CloudyType.sm.copyWith(color: p.text3)),
-                CloudyKeycap(label: apple ? '⌘' : 'Ctrl'),
-                const CloudyKeycap(label: 'K'),
-              ],
-            ),
-            CloudyCommandPalette(
-              open: _palette,
-              onOpenChanged: _setPalette,
-              query: _query,
-              onQueryChanged: (query) => setState(() => _query = query),
-              placeholder: 'Search commands',
-              groups: [
-                CloudyPaletteGroup('Navigate', [
-                  CloudyPaletteItem(
-                    label: 'Go to logs',
-                    icon: CloudyIcons.terminal,
-                    keys: const ['G', 'L'],
-                    onPressed: () => _heard('Went to logs'),
-                  ),
-                  CloudyPaletteItem(
-                    label: 'Go to settings',
-                    icon: CloudyIcons.settings,
-                    keys: const ['G', 'S'],
-                    onPressed: () => _heard('Went to settings'),
-                  ),
-                ]),
-                CloudyPaletteGroup('Deploy', [
-                  CloudyPaletteItem(
-                    label: 'Redeploy production',
-                    icon: CloudyIcons.refresh,
-                    onPressed: () => _heard('Redeploy queued'),
-                  ),
-                  CloudyPaletteItem(
-                    label: 'Roll back checkout',
-                    icon: CloudyIcons.undo,
-                    onPressed: () => _heard('Rollback queued'),
-                  ),
-                ]),
               ],
             ),
           ],

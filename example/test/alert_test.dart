@@ -3,11 +3,10 @@
 //
 // The alert's screen off glass (the test platform): each button opens the
 // package's drawn alert, a pick shows as the receipt, and ALERT_OPEN opens
-// the first one at launch; cancel lands where Apple puts it whatever order
-// ALERT_REVERSE passes.
+// the first one at launch; cancel lands last whatever order ALERT_REVERSE
+// passes.
 import 'dart:math' as math;
 
-import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,9 +31,8 @@ void main() {
     expect(find.text('Last: keep'), findsOneWidget);
   });
 
-  testWidgets('cancel leads the pair and ends the stack, whatever the order', (
-    tester,
-  ) async {
+  testWidgets('cancel begins a row of two and is the lowest of more, whatever '
+      'the order', (tester) async {
     for (final reverse in [false, true]) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(AlertApp(reverse: reverse));
@@ -65,7 +63,7 @@ void main() {
   testWidgets('ALERT_OPEN opens the first alert at launch', (tester) async {
     await tester.pumpWidget(const AlertApp(openAtLaunch: true));
     await tester.pumpAndSettle();
-    expect(find.byType(CloudyModal), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloudyModalPanel')), findsOneWidget);
     expect(find.text('Archive'), findsOneWidget);
   });
 }

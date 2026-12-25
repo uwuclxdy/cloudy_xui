@@ -11,7 +11,7 @@ import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
-import 'package:cloudy_xui_example/phone_sessions.dart';
+import 'package:cloudy_xui_example/show_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Each screen's launch key, first wins.
@@ -21,7 +21,7 @@ const _order = <(String, Type)>[
   ('CONTROLS', ControlsApp),
   ('PANELS', PanelsApp),
   ('BARS', BarsApp),
-  ('PHONE', PhoneApp),
+  ('PHONE', ListShowApp),
   ('CHECK', CheckApp),
 ];
 

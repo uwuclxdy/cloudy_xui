@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/painted.dart';
 
 const String _control = 'cloudy_xui/control';
 
@@ -25,21 +26,8 @@ const Map<String, Object?> _iOSGlass = {
 };
 
 final Finder _track = find.byKey(const ValueKey('cloudySliderTrack'));
-final Finder _fill = find.byKey(const ValueKey('cloudySliderFill'));
-final Finder _thumb = find.byKey(const ValueKey('cloudySliderThumb'));
 final Finder _value = find.byKey(const ValueKey('cloudySliderValue'));
 final Finder _slider = find.byType(CloudySlider);
-
-double _contrast(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  final hi = la > lb ? la : lb;
-  final lo = la > lb ? lb : la;
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-Color _paint(WidgetTester tester, Finder finder) =>
-    (tester.widget<Container>(finder).decoration! as BoxDecoration).color!;
 
 Widget _app(Widget child) => MaterialApp(
   theme: buildCloudyTheme(),
@@ -92,8 +80,8 @@ Future<void> _expectNoFocus(
   expect(node.hasFocus, isFalse);
 }
 
-/// The focus ring around [ringAt] (`cloudyFocusRing`'s CustomPaint): an accent
-/// drrect while focused, nothing otherwise.
+/// The focus ring around [ringAt] (`cloudyFocusRing`'s CustomPaint): a drrect
+/// while focused, nothing otherwise.
 Finder _ring(Finder ringAt) =>
     find.ancestor(of: ringAt, matching: find.byType(CustomPaint)).first;
 
@@ -120,15 +108,15 @@ void main() {
     );
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.75, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.75, track.center.dy),
     );
     await tester.pump();
     final gesture = await tester.startGesture(
-      Offset(track.left + track.width * 0.25, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.25, track.center.dy),
     );
     await tester.pump();
     await gesture.moveTo(
-      Offset(track.left + track.width * 0.8, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.8, track.center.dy),
     );
     await tester.pump();
     await gesture.up();
@@ -144,7 +132,7 @@ void main() {
     expect(heard, isEmpty);
   });
 
-  testWidgets('a disabled slider paints the quiet fill and drops its adjust '
+  testWidgets('a disabled slider quiets its value and drops its adjust '
       'actions', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
@@ -157,18 +145,8 @@ void main() {
         ),
       ),
     );
-    const p = cloudyMocha;
-    final fill = _paint(tester, _fill);
-    final thumb = _paint(tester, _thumb);
-    expect(fill, isNot(p.accent), reason: 'the live accent reads as on');
-    expect(thumb, fill, reason: 'the thumb takes the fill one tone down');
-    expect(
-      _contrast(fill, p.surface2),
-      greaterThanOrEqualTo(3.0),
-      reason: 'the fill keeps the 3:1 graphics floor on its track',
-    );
     final value = tester.widget<Text>(_value);
-    expect(value.style!.color, p.textDisabled);
+    expect(value.style!.color, cloudyMocha.textDisabled);
     expect(
       tester.getSemantics(_slider),
       isSemantics(
@@ -182,14 +160,11 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('an enabled slider keeps the accent and its actions', (
-    tester,
-  ) async {
+  testWidgets('an enabled slider keeps its actions', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
       _app(CloudySlider(value: 40, semanticLabel: 'Volume', onChanged: (_) {})),
     );
-    expect(_paint(tester, _fill), cloudyMocha.accent);
     expect(
       tester.getSemantics(_slider),
       isSemantics(
@@ -213,8 +188,8 @@ void main() {
       MaterialApp(
         theme: buildCloudyTheme(),
         home: Scaffold(
-          body: CloudySettingsCard(
-            rows: [
+          body: CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: 'Workers',
                 enabled: false,
@@ -228,15 +203,15 @@ void main() {
     await tester.pumpAndSettle();
     final track = tester.getRect(_track);
     await tester.tapAt(
-      Offset(track.left + track.width * 0.75, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.75, track.center.dy),
     );
     await tester.pump();
     final gesture = await tester.startGesture(
-      Offset(track.left + track.width * 0.25, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.25, track.center.dy),
     );
     await tester.pump();
     await gesture.moveTo(
-      Offset(track.left + track.width * 0.8, track.center.dy),
+      Offset(track.left + 11 + (track.width - 22) * 0.8, track.center.dy),
     );
     await tester.pump();
     await gesture.up();
@@ -246,10 +221,6 @@ void main() {
       tester.getSemantics(_slider),
       isSemantics(hasIncreaseAction: false, hasDecreaseAction: false),
     );
-    final fill = _paint(tester, _fill);
-    expect(fill, isNot(cloudyMocha.accent));
-    expect(fill, _paint(tester, _thumb));
-    expect(_contrast(fill, cloudyMocha.surface2), greaterThanOrEqualTo(3.0));
     handle.dispose();
   });
 
@@ -262,8 +233,8 @@ void main() {
     addTearDown(node.dispose);
     await _expectNoFocus(
       tester,
-      CloudySettingsCard(
-        rows: [
+      CloudyBlock(
+        children: [
           CloudySettingRow(
             label: 'Workers',
             enabled: false,
@@ -302,8 +273,8 @@ void main() {
       addTearDown(row.dispose);
       await _expectNoFocus(
         tester,
-        CloudySettingsCard(
-          rows: [
+        CloudyBlock(
+          children: [
             CloudySettingRow(
               label: 'Workers',
               enabled: false,
@@ -346,8 +317,8 @@ void main() {
         MaterialApp(
           theme: buildCloudyTheme(),
           home: Scaffold(
-            body: CloudySettingsCard(
-              rows: [
+            body: CloudyBlock(
+              children: [
                 CloudySettingRow(
                   label: 'Workers',
                   enabled: false,
@@ -396,8 +367,8 @@ void main() {
             children: [
               TextButton(onPressed: () {}, child: const Text('Before')),
               if (rowed)
-                CloudySettingsCard(
-                  rows: [
+                CloudyBlock(
+                  children: [
                     CloudySettingRow(
                       label: 'Workers',
                       enabled: enabled,
@@ -425,7 +396,8 @@ void main() {
           );
           Future<void> pumpBody({required bool enabled}) => tester.pumpWidget(
             MaterialApp(
-              theme: buildCloudyTheme(),
+              // On a dark page the ring is the accent's own colour.
+              theme: buildCloudyTheme(brightness: Brightness.light),
               home: Scaffold(
                 body: Align(
                   alignment: Alignment.topCenter,
@@ -438,18 +410,18 @@ void main() {
           await pumpBody(enabled: true);
           node.requestFocus();
           await tester.pumpAndSettle();
-          expect(
-            tester.renderObject(_ring(ringAt())),
-            paints
-              ..drrect(color: cloudyMocha.bg)
-              ..drrect(color: cloudyMocha.accent),
-            reason: 'focused and enabled, the ring paints over its keyline',
-          );
+          bool rung() => nativeLeg
+              ? ringsOf(tester, _ring(ringAt())).contains(cloudyLatte.focusRing)
+              : circlesOf(
+                  tester,
+                  _track,
+                ).any((circle) => circle.color == cloudyLatte.focusRing);
+          expect(rung(), isTrue, reason: 'focused and enabled');
           await pumpBody(enabled: false);
           expect(tester.takeException(), isNull);
           expect(
-            tester.renderObject(_ring(ringAt())),
-            paintsExactlyCountTimes(#drawDRRect, 0),
+            rung(),
+            isFalse,
             reason: 'the first frame after disabling paints no ring',
           );
           await tester.pump();

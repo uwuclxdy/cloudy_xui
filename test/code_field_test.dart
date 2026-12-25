@@ -8,11 +8,13 @@
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/code_field.dart' show RenderCloudyCodeCells;
+import 'package:cloudy_xui/src/code_cells.dart' show RenderCloudyCodeCells;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/haptics.dart' show recordHaptics;
 
 final RegExp _crockford = RegExp(r'^[0-9A-HJKMNP-TV-Z]$');
 final RegExp _space = RegExp(r'\s');
@@ -41,10 +43,6 @@ String? pairingCodeChar(String char) {
 
 const String _code = 'K7M4Q9TX';
 
-/// The cells' left edges at 320 wide, two groups of four: each cell
-/// (320 - 3 * 4 * 2 - 12) / 8 = 35.5 wide, 4 apart in a group, 12 between.
-const List<double> _lefts = [0, 39.5, 79, 118.5, 166, 205.5, 245, 284.5];
-
 Widget _app(
   Widget field, {
   TargetPlatform platform = TargetPlatform.macOS,
@@ -70,10 +68,14 @@ CloudyCodeField _field(
   ValueChanged<String>? onChanged,
   ValueChanged<String>? onCompleted,
   bool busy = false,
+  bool accepted = false,
+  String? errorText,
   FocusNode? focusNode,
   int length = 8,
   List<int>? groups = const [4, 4],
 }) => CloudyCodeField(
+  accepted: accepted,
+  errorText: errorText,
   length: length,
   groups: groups,
   normalize: normalize,
@@ -354,24 +356,34 @@ void main() {
       expect(c.selection, _at(2));
     });
 
-    testWidgets('a tap on a cell puts the caret there, clamped to the '
-        "code's length", (tester) async {
-      final c = _controller(tester, 'K7M');
+    testWidgets('a tap picks a sign, and the next one typed takes its place, '
+        'in a full code too; past the last one it writes on', (tester) async {
+      final c = _controller(tester, _code);
+      final completed = <String>[];
       final node = FocusNode();
       addTearDown(node.dispose);
-      await tester.pumpWidget(_app(_field(c, focusNode: node)));
+      await tester.pumpWidget(
+        _app(_field(c, focusNode: node, onCompleted: completed.add)),
+      );
       final box = tester.getRect(_cells);
-      Offset cell(int i) => Offset(box.left + _lefts[i] + 17.75, box.center.dy);
+      Offset cell(int i) => box.topLeft + _render(tester).cellRect(i).center;
       await tester.tapAt(cell(1));
       await tester.pump();
       expect(node.hasFocus, isTrue);
-      expect(c.selection, _at(1));
-      await tester.tapAt(cell(6));
+      expect(c.selection, _range(1, 2));
+      await _type(tester, c, 'b');
+      expect(c.text, 'KBM4Q9TX');
+      expect(c.selection, _at(2));
+      // Nothing was wrong with it: the person hands it on.
+      expect(completed, isEmpty);
+      await tester.tapAt(cell(1));
       await tester.pump();
-      expect(c.selection, _at(3));
-      await tester.tapAt(cell(0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
       await tester.pump();
-      expect(c.selection, _at(0));
+      expect(c.text, 'KM4Q9TX');
+      await tester.tapAt(cell(7));
+      await tester.pump();
+      expect(c.selection, _at(7));
     });
 
     testWidgets('a held Backspace repeats as the text field does', (
@@ -805,8 +817,9 @@ void main() {
 
   group('busy', () {
     testWidgets('keeps focus and its Tab stop, refuses typing, Backspace and '
-        'paste, reads enabled, shows the spinner, and gives input back with '
-        'no lost value', (tester) async {
+        'paste, reads enabled, and gives input back with no lost value', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       final c = _controller(tester, 'K7');
       _clipboard(tester, 'abcd-efgh');
@@ -826,7 +839,6 @@ void main() {
       await tester.pumpWidget(app(busy: true));
       await tester.pump();
       expect(node.hasFocus, isTrue);
-      expect(find.byType(CloudySpinner), findsOneWidget);
       await _type(tester, c, 'm');
       await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
       await tester.pump();
@@ -847,19 +859,76 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('leaving busy fades the spinner out and unmounts it', (
+    testWidgets('an accepted code takes no edit', (tester) async {
+      final c = _controller(tester, _code);
+      final changes = <String>[];
+      _clipboard(tester, 'abcd-efgh');
+      await tester.pumpWidget(_app(_field(c, onChanged: changes.add)));
+      await _focus(tester);
+      await tester.pumpWidget(
+        _app(_field(c, onChanged: changes.add, accepted: true)),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+      await _paste(tester);
+      expect(c.text, _code);
+      expect(changes, isEmpty);
+    });
+  });
+
+  group('a refused code', () {
+    testWidgets('begins anew with the next sign, and is handed on again once '
+        'it is put right by one', (tester) async {
+      final c = _controller(tester, _code);
+      final completed = <String>[];
+      Widget app() =>
+          _app(_field(c, errorText: 'Wrong.', onCompleted: completed.add));
+      await tester.pumpWidget(app());
+      await _focus(tester);
+      await _type(tester, c, 'b');
+      expect(c.text, 'B');
+      expect(completed, isEmpty);
+      c.value = const TextEditingValue(
+        text: _code,
+        selection: TextSelection(baseOffset: 7, extentOffset: 8),
+      );
+      await tester.pump();
+      await _type(tester, c, 'z');
+      expect(c.text, 'K7M4Q9TZ');
+      expect(completed, ['K7M4Q9TZ']);
+    });
+
+    testWidgets('the phone tells how the code went, once for each answer', (
       tester,
     ) async {
-      final c = _controller(tester, 'K7');
-      Widget app({required bool busy}) => _app(_field(c, busy: busy));
-      await tester.pumpWidget(app(busy: true));
-      await tester.pump();
-      expect(find.byType(CloudySpinner), findsOneWidget);
-      await tester.pumpWidget(app(busy: false));
-      // The fade-out ends by unmounting the spinner: one left mounted keeps
-      // its own clock running and the tree never settles.
-      await tester.pumpAndSettle();
-      expect(find.byType(CloudySpinner), findsNothing);
+      final c = _controller(tester, _code);
+      final played = recordHaptics(tester);
+      Future<void> show({String? error, bool accepted = false}) async {
+        await tester.pumpWidget(
+          _app(
+            _field(c, errorText: error, accepted: accepted),
+            platform: TargetPlatform.android,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show();
+      await show(error: 'Wrong.');
+      await show(error: 'Wrong.');
+      expect(played, ['HapticFeedbackType.errorNotification']);
+      await tester.pumpWidget(
+        _app(
+          _field(c, busy: true, errorText: 'Wrong.'),
+          platform: TargetPlatform.android,
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await show(error: 'Wrong.');
+      expect(played, hasLength(2));
+      await show(accepted: true);
+      await show(accepted: true);
+      expect(played.skip(2), ['HapticFeedbackType.successNotification']);
     });
   });
 
@@ -1016,8 +1085,7 @@ void main() {
     c.selection = const TextSelection.collapsed(offset: 2);
     await tester.pumpAndSettle();
     // The caret after the emoji stands in cell 1, the second cell.
-    expect(_render(tester).rule(1), (color: cloudyMocha.accent, width: 2.0));
-    expect(_render(tester).rule(0), (color: cloudyMocha.text4, width: 1.0));
+    expect([for (var i = 0; i < 3; i++) _render(tester).litOf(i)], [0, 1, 0]);
   });
 
   group('a controller the app owns', () {
@@ -1104,14 +1172,12 @@ void main() {
       await tester.pumpWidget(_app(_field(c, length: 6, groups: [3, 3])));
       await tester.pump();
       expect(tester.takeException(), isNull);
-      // (320 - 2 * 2 * 4 - 12) / 6 = 48.67 a cell, past the 44 cap: each cell
-      // takes 44 and the field rests at 292, start-aligned.
-      expect(_render(tester).cellRect(5).right, moreOrLessEquals(292));
+      // (320 - 2 * 2 * 4 - 16) / 6 = 48 a cell.
+      expect(_render(tester).cellRect(5).right, moreOrLessEquals(320));
       expect(
         _render(tester).cellRect(3).left,
-        moreOrLessEquals(3 * 44 + 2 * 4 + 12),
+        moreOrLessEquals(3 * 48 + 2 * 4 + 16),
       );
-      expect(_render(tester).caretRect, isNotNull);
       await tester.pumpWidget(_app(_field(c, length: 12, groups: [4, 4, 4])));
       await tester.pump();
       expect(tester.takeException(), isNull);

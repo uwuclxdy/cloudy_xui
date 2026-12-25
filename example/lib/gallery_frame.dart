@@ -3,7 +3,7 @@
 //
 // The gallery's shared frame: the app-level theme switch every route reads,
 // and the page every gallery screen is built on, a CloudyScaffold whose top
-// bar flips the theme (and goes back on desktop) over one eagerly built
+// bar flips the theme (and goes back) over one eagerly built
 // scroll column.
 import 'dart:math' as math;
 
@@ -38,7 +38,7 @@ class GalleryTheme extends InheritedWidget {
 }
 
 /// One gallery screen: the top bar (the scaffold's menu when the page has a
-/// drawer, back on desktop, title, the theme switch, an optional CTA), an
+/// drawer, back, title, the theme switch, an optional CTA), an
 /// optional tab bar, an optional start drawer, and [children] in one scroll
 /// column, every child built when the page opens.
 class GalleryPage extends StatefulWidget {
@@ -65,7 +65,7 @@ class GalleryPage extends StatefulWidget {
   /// The top bar's filled action.
   final CloudyBarItem? cta;
 
-  /// Whether the top bar shows back, which it draws on desktop only.
+  /// Whether the top bar shows the way back.
   final bool back;
 
   /// Whether the top bar carries the theme switch.
@@ -77,10 +77,9 @@ class GalleryPage extends StatefulWidget {
   /// The tab bar floating over the page's bottom edge.
   final CloudyTabBar? tabBar;
 
-  /// The start drawer's column (a nav rail of sections nothing else on the
-  /// page reaches), opened by the scaffold's menu at the top bar's start,
-  /// which takes focus back when it closes; the page shows no other side
-  /// column, as one screen carries one navigation set.
+  /// The start drawer's column (a list of sections nothing else on the page
+  /// reaches), opened by the scaffold's menu at the top bar's start, which
+  /// takes focus back when it closes.
   final Widget? drawer;
 
   /// The page content, top to bottom.
@@ -102,49 +101,28 @@ class _GalleryPageState extends State<GalleryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = GalleryTheme.of(context);
-    final p = CloudyTokens.of(context).palette;
     final drawer = widget.drawer;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return DrawerTheme(
-      // The theme sets no drawer scrim, so Material's `Colors.black54` would
-      // show.
-      data: DrawerTheme.of(context).copyWith(scrimColor: p.backdrop),
-      child: CloudyScaffold(
-        topBar: CloudyTopBar(
-          title: widget.title,
-          subtitle: widget.subtitle,
-          onBack: widget.back ? () => Navigator.maybePop(context) : null,
-          actions: [
-            if (widget.themeAction)
-              CloudyBarItem(
-                icon: theme.dark ? CloudyIcons.sun : CloudyIcons.moon,
-                label: theme.dark ? 'Light theme' : 'Dark theme',
-                onPressed: theme.onToggle,
-              ),
-          ],
-          cta: widget.cta,
-        ),
-        tabBar: widget.tabBar,
-        drawer: drawer == null
-            ? null
-            // `.sidebar` as the drawer: 252px on its own surface, floating
-            // on `--elev-float` over the backdrop.
-            : DecoratedBox(
-                decoration: BoxDecoration(boxShadow: p.elevFloat),
-                child: Drawer(
-                  width: 252,
-                  backgroundColor: p.surface1,
-                  shape: const RoundedRectangleBorder(),
-                  // The start drawer keeps the OS inset on its outer edge,
-                  // which is the right one in a right-to-left page.
-                  child: SafeArea(left: !rtl, right: rtl, child: drawer),
-                ),
-              ),
-        body: _PageBody(
-          controller: _scroll,
-          sky: widget.sky,
-          children: widget.children,
-        ),
+    return CloudyScaffold(
+      topBar: CloudyTopBar(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        onBack: widget.back ? () => Navigator.maybePop(context) : null,
+        actions: [
+          if (widget.themeAction)
+            CloudyBarItem(
+              icon: theme.dark ? CloudyIcons.sun : CloudyIcons.moon,
+              label: theme.dark ? 'Light theme' : 'Dark theme',
+              onPressed: theme.onToggle,
+            ),
+        ],
+        cta: widget.cta,
+      ),
+      tabBar: widget.tabBar,
+      drawer: drawer == null ? null : SafeArea(child: drawer),
+      body: _PageBody(
+        controller: _scroll,
+        sky: widget.sky,
+        children: widget.children,
       ),
     );
   }

@@ -1,42 +1,38 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
-//
-// CloudyToggle: the toggle family (components.css "---- Toggle ----"): the
-// bare `.toggle`, named for a screen reader only. A labelled switch is a
-// setting row (setting_row.dart), which draws this file's track itself. On
-// iOS 26+ the track is Apple's UISwitch (native_control.dart).
+
+// CloudyToggle: a switch by itself, named for a screen reader only. Off it is a
+// line with a small knob of ink; on, the same shape is inked in, and the knob,
+// a little larger, is the tone it lies on. On its way the ink comes up in the
+// line as far as the knob has gone. A tap flips it, a finger drags or throws
+// the knob, and while the app is at it the knob is an open ring that turns. A
+// switch with words is a CloudySettingRow, which holds the same track. On iOS
+// 26+ it is Apple's (apple_toggle.dart).
+import 'package:cloudy_xui/src/apple_toggle.dart';
+import 'package:cloudy_xui/src/control_paint.dart';
+import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
+import 'package:cloudy_xui/src/finger.dart';
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/native_control.dart';
-import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
+import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The resolved costume for one state: the track fill and the knob colour.
-typedef CloudyToggleColors = ({Color track, Color knob});
-
-/// Resolves a toggle's (track, knob) for a state. Disabled moves the FILLS one
-/// step quieter (`.toggle:disabled`: off surface3 -> surface2, on accent ->
-/// accentQuiet) and the knob to text4 (the web comment measures it 3:1 against
-/// both tracks). Enabled: off surface3 / on accent, knob text.
-CloudyToggleColors cloudyToggleColors(
-  CloudyPalette p, {
-  required bool on,
-  required bool disabled,
-}) {
-  if (disabled) {
-    return (track: on ? p.accentQuiet : p.surface2, knob: p.text4);
-  }
-  return (track: on ? p.accent : p.surface3, knob: p.text);
-}
-
-/// The bare switch, named through [semanticLabel] (the web's bare `.toggle`
-/// takes its `aria-label`). A switch with a visible label is a
-/// `CloudySettingRow`: its label and description on the left, the switch at
-/// the row's trailing end, the whole row one target.
+/// The bare switch, named through [semanticLabel]. A tap flips it, and the
+/// knob goes along with a finger that drags it. A switch with a visible label
+/// is a `CloudySettingRow`: its label and description on the left, the switch
+/// at the row's trailing end, the whole row one target.
+///
+/// The app holds the state: a flip it does not take leans the knob a little and
+/// brings it back.
 class CloudyToggle extends StatefulWidget {
   /// Constructs a [CloudyToggle].
   // ignore: unnecessary_type_name_in_constructor
@@ -53,16 +49,17 @@ class CloudyToggle extends StatefulWidget {
   /// The switch state: true = on.
   final bool value;
 
-  /// Invoked with the toggled value on a tap, Enter, or Space. Null means
-  /// disabled, unless [busy].
+  /// Invoked with the toggled value on a tap, a drag past the middle, Enter, or
+  /// Space. Null means disabled, unless [busy].
   final ValueChanged<bool>? onChanged;
 
   /// Whether a request the switch started is still running, as a busy
-  /// `CloudyButton(loading:)`: a tap, a drag, Enter, Space and a screen
-  /// reader's tap flip nothing and call no [onChanged], while the switch
-  /// keeps its Tab stop, the focus it holds, its enabled colours, the click
-  /// cursor and an enabled node reading its current [value]. A new [value]
-  /// from the app still moves the knob. Outranks a null [onChanged].
+  /// `CloudyButton(loading:)`: the knob is the same turning ring, and a tap, a
+  /// drag, Enter, Space and a screen reader's tap flip nothing and call no
+  /// [onChanged], while the switch keeps its Tab stop, the focus it holds, its
+  /// enabled colours, the click cursor and an enabled node reading its current
+  /// [value]. A new [value] from the app still moves the knob. Outranks a null
+  /// [onChanged].
   final bool busy;
 
   /// The name a screen reader reads.
@@ -80,170 +77,61 @@ class CloudyToggle extends StatefulWidget {
 }
 
 class _CloudyToggleState extends State<CloudyToggle> {
-  late FocusNode _focusNode;
+  final GlobalKey<CloudyToggleTrackState> _track = GlobalKey();
+  FocusNode? _own;
 
-  // A busy switch looks and reads enabled, as a busy button does.
-  bool get _enabled => widget.onChanged != null || widget.busy;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode = widget.focusNode ?? FocusNode();
-  }
+  FocusNode get _focus => widget.focusNode ?? (_own ??= FocusNode());
 
   @override
-  void didUpdateWidget(covariant CloudyToggle oldWidget) {
+  void didUpdateWidget(CloudyToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      if (oldWidget.focusNode == null) _focusNode.dispose();
-      _focusNode = widget.focusNode ?? FocusNode();
-    }
+    if (widget.focusNode == null || _own == null) return;
+    _own!.dispose();
+    _own = null;
   }
 
   @override
   void dispose() {
-    if (widget.focusNode == null) _focusNode.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => CloudyNativeSwitchover(
     builder: (context, {required native}) => native
-        ? _AppleToggle(toggle: widget, focusNode: _focusNode)
+        ? CloudyAppleToggle(toggle: widget, focusNode: _focus)
         : _drawn(context),
   );
 
   Widget _drawn(BuildContext context) {
-    final onChanged = widget.onChanged;
-    return CloudyPress(
-      onPressed: onChanged == null
-          ? null
-          : () => cloudyToggleFlip(context, onChanged, value: widget.value),
-      busy: widget.busy,
-      focusNode: _focusNode,
+    final CloudyToggle(:onChanged, :busy) = widget;
+    return CloudyPressable(
+      onPressed: onChanged == null ? null : () => _track.currentState!.flip(),
+      busy: busy,
+      focusNode: _focus,
       autofocus: widget.autofocus,
       semanticLabel: widget.semanticLabel,
-      // The web's press block names .btn and .tab-box only, so a switch gets no
-      // jelly press; it announces its own state instead of a button role.
-      squash: false,
-      button: false,
       toggled: widget.value,
-      builder:
-          (context, {required hovered, required pressed, required focused}) =>
-              CloudyToggleTrack(
-                value: widget.value,
-                enabled: _enabled,
-                focused: focused,
-              ),
-    );
-  }
-}
-
-/// The toggle on iOS 26+: Apple's switch takes its own touches, and its own
-/// Flutter node reads its label and state and flips it; the toggle keeps its
-/// place in the focus order and the keys the drawn one answers.
-class _AppleToggle extends StatefulWidget {
-  /// Constructs the native toggle.
-  // ignore: unnecessary_type_name_in_constructor
-  const _AppleToggle({required this.toggle, required this.focusNode});
-
-  final CloudyToggle toggle;
-  final FocusNode focusNode;
-
-  @override
-  State<_AppleToggle> createState() => _AppleToggleState();
-}
-
-class _AppleToggleState extends State<_AppleToggle> {
-  // A busy switch keeps its stop and its keys, and flips nothing.
-  bool get _enabled => widget.toggle.onChanged != null || widget.toggle.busy;
-
-  bool get _live => widget.toggle.onChanged != null && !widget.toggle.busy;
-
-  // The press container tracks its own ring on the drawn path.
-  bool get _focused =>
-      widget.focusNode.hasFocus &&
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
-    super.dispose();
-  }
-
-  void _handleHighlightMode(FocusHighlightMode mode) {
-    if (mounted) setState(() {});
-  }
-
-  void _flip() => cloudyToggleFlip(
-    context,
-    widget.toggle.onChanged!,
-    value: widget.toggle.value,
-  );
-
-  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) =>
-      cloudyActivationKey(
-        event,
-        takes: _enabled,
-      ).apply(event, _live ? _flip : null);
-
-  @override
-  Widget build(BuildContext context) {
-    final toggle = widget.toggle;
-    return Focus(
-      focusNode: widget.focusNode,
-      autofocus: toggle.autofocus,
-      canRequestFocus: _enabled,
-      includeSemantics: false,
-      onFocusChange: (_) => setState(() {}),
-      onKeyEvent: _onKeyEvent,
-      child: CloudyNativeControl<bool>(
-        kind: CloudyNativeSwitch(
-          value: toggle.value,
-          enabled: _enabled,
-          busy: toggle.busy,
-          label: toggle.semanticLabel,
-        ),
-        // No Dart tick: Apple documents its switch playing its own haptic
-        // (https://developer.apple.com/design/human-interface-guidelines/playing-haptics);
-        // unmeasured on a device. A flip native reports while busy reaches
-        // no app callback, and the control is set back to [toggle]'s value.
-        onChanged: _live ? toggle.onChanged : null,
-        focused: _focused,
+      corners: CloudyRadii.pillAll,
+      pressedFill: const Color(0x00000000),
+      child: CloudyToggleTrack(
+        key: _track,
+        value: widget.value,
+        enabled: onChanged != null || busy,
+        // The press draws the ring.
+        focused: false,
+        busy: busy,
+        onChanged: onChanged,
       ),
     );
   }
 }
 
-/// A switch the user flips through its own press: the selection tick, then
-/// the next value. The toggle and a setting row's own switch both flip here.
-void cloudyToggleFlip(
-  BuildContext context,
-  ValueChanged<bool> onChanged, {
-  required bool value,
-}) {
-  cloudySelectionTick(context);
-  onChanged(!value);
-}
-
-/// The web's coarse-pointer block (`@media (pointer: coarse)`): on iOS and
-/// Android the track grows to 44x26 (its proportions kept). Reads the theme's
-/// platform, as the button does.
-bool cloudyToggleCoarse(BuildContext context) {
-  final platform = Theme.of(context).platform;
-  return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-}
-
-/// The switch's track and knob, drawn for a control that owns the press: the
-/// bare toggle, or a setting row that is one target. Internal: the
-/// package exports the families, never this piece.
-class CloudyToggleTrack extends StatelessWidget {
+/// The switch as drawn, for a control that owns the press: the bare toggle, or
+/// a setting row that is one target. It has the drag, and takes the press
+/// through [CloudyToggleTrackState.flip]. Internal: the package exports the
+/// families, never this piece.
+class CloudyToggleTrack extends StatefulWidget {
   /// Constructs a [CloudyToggleTrack].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyToggleTrack({
@@ -251,77 +139,286 @@ class CloudyToggleTrack extends StatelessWidget {
     required this.enabled,
     required this.focused,
     super.key,
+    this.busy = false,
+    this.onChanged,
   });
 
   /// The switch state: true = on.
   final bool value;
 
-  /// Whether the owning control can act; off steps the fills quieter.
+  /// Whether the owning control can act; off quiets its ink.
   final bool enabled;
 
   /// Whether the owning control holds keyboard focus: the ring and keyline.
   final bool focused;
 
-  // The track: 38x22 fine / 44x26 coarse, radius pill, the knob 16px fine /
-  // 20px coarse at a 3px inset. The track colour and the knob's colour ride
-  // --dur-tint / --ease, the knob's slide --dur-near / --ease, on Android the
-  // fast spring (reduced motion snaps the slide and keeps the fades, the web's
-  // "fades stay, transforms go").
+  /// Whether the app is still at the last flip: see [CloudyToggle.busy].
+  final bool busy;
+
+  /// Hears what the switch is asked to be; null for one that only shows a
+  /// state, which no finger drags.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  State<CloudyToggleTrack> createState() => CloudyToggleTrackState();
+}
+
+/// Holds the knob, for a finger that drags it and a press that flips it.
+/// Internal.
+class CloudyToggleTrackState extends State<CloudyToggleTrack>
+    with SingleTickerProviderStateMixin
+    implements CloudyDragged {
+  static final double _edge = CloudyControls.toggle.height / 2;
+  static final double _way = CloudyControls.toggle.width - 2 * _edge;
+
+  final GlobalKey<CloudyFingerState> _finger = GlobalKey();
+  late final CloudyGlide _knob = CloudyGlide(vsync: this, value: _home);
+
+  double get _home => widget.value ? 1 : 0;
+
+  // On lies at the end of the line.
+  bool get _mirrored => Directionality.of(context) == TextDirection.rtl;
+
+  /// Asks the app for the other state.
+  void flip() => _ask(!widget.value);
+
+  void _ask(bool on) {
+    cloudySelectionTick(context);
+    widget.onChanged!(on);
+    cloudyOnceAnswered(this, () {
+      if (widget.value == on || (_finger.currentState?.holds ?? false)) return;
+      if (_knob.goal != _home) return goHome();
+      if (widget.busy) return;
+      cloudyLean(context, _knob, home: _home, by: on ? _leans : -_leans);
+    });
+  }
+
+  // How far a refused tap brings the knob, in shares of its way.
+  static const double _leans = 0.3;
+
+  double _shareAt(double middle) {
+    final share = (middle - _edge) / _way;
+    return (_mirrored ? 1 - share : share).clamp(0.0, 1.0);
+  }
+
+  @override
+  double get middle =>
+      _edge + _way * (_mirrored ? 1 - _knob.value : _knob.value);
+
+  // So short a way: the knob is in the hand wherever the finger lands.
+  @override
+  bool covers(double x) => true;
+
+  @override
+  void stand(double middle) => _knob.hold(_shareAt(middle));
+
+  @override
+  void reach(double middle) {}
+
+  @override
+  void letGo(double middle, double speed) {
+    final share = speed / (_mirrored ? -_way : _way);
+    final on = _shareAt(middle) + cloudyCarries(share) > 0.5;
+    _knob.go(context, on ? 1 : 0, speed: share, moves: false);
+    if (on != widget.value) _ask(on);
+  }
+
+  @override
+  void goHome() => _knob.go(context, _home, moves: false);
+
+  @override
+  void didUpdateWidget(CloudyToggleTrack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    if (!(_finger.currentState?.holds ?? false)) goHome();
+  }
+
+  @override
+  void dispose() {
+    _knob.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final coarse = cloudyToggleCoarse(context);
-    final reduce = cloudyReduceMotion(context);
-    final colors = cloudyToggleColors(p, on: value, disabled: !enabled);
-    final trackW = coarse ? 44.0 : 38.0;
-    final trackH = coarse ? 26.0 : 22.0;
-    final knob = coarse ? 20.0 : 16.0;
-    final slide = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.near,
-      CloudyMotion.standard,
-    );
-    final box = AnimatedContainerPreserved(
-      key: const ValueKey('cloudyToggleTrack'),
-      width: trackW,
-      height: trackH,
-      duration: CloudyMotion.tint,
-      curve: CloudyMotion.standard,
-      decoration: BoxDecoration(
-        color: colors.track,
-        borderRadius: CloudyRadii.pillAll,
-      ),
-      child: AnimatedAlignPreserved(
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        duration: reduce ? Duration.zero : slide.duration,
-        curve: slide.move,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: TweenAnimationBuilderPreserved<Color?>(
-            tween: ColorTween(end: colors.knob),
-            duration: CloudyMotion.tint,
-            curve: CloudyMotion.standard,
-            builder: (context, knobColour, _) => Container(
-              key: const ValueKey('cloudyToggleKnob'),
-              width: knob,
-              height: knob,
-              decoration: BoxDecoration(
-                color: knobColour,
-                shape: BoxShape.circle,
+    final CloudyToggleTrack(:busy, :enabled, :onChanged) = widget;
+    return _Reach(
+      child: cloudyFocusRing(
+        focused: widget.focused,
+        color: p.focusRing,
+        radius: CloudyRadii.pill,
+        keyline: p.bg,
+        child: CloudyFinger(
+          key: _finger,
+          live: onChanged != null && !busy,
+          dragged: () => this,
+          early: false,
+          // What gives way under it is the press round the switch.
+          builder: (context, _) => CloudyFollow(
+            to: enabled ? 1 : 0,
+            moves: false,
+            builder: (context, live) => CloudyFollow(
+              to: busy ? 1 : 0,
+              moves: false,
+              builder: (context, opens) => CloudyTurning(
+                turns: busy,
+                builder: (context, turn) => CustomPaint(
+                  key: const ValueKey('cloudyToggleTrack'),
+                  size: CloudyControls.toggle,
+                  painter: CloudyTogglePainter(
+                    on: _knob,
+                    live: live,
+                    opens: opens,
+                    turn: turn,
+                    ink: p.ink,
+                    onInk: p.onInk,
+                    off: p.textDisabled,
+                    mirrored: _mirrored,
+                    still: cloudyReduceMotion(context),
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    return cloudyFocusRing(
-      focused: focused,
-      accent: p.accent,
-      radius: CloudyRadii.pill,
-      // The web's `box-shadow: 0 0 0 1px var(--bg)` separating an accent
-      // track from the accent ring.
-      keyline: p.bg,
-      child: box,
+  }
+}
+
+/// Finds a finger that lands a little beside [child], where whatever holds it
+/// has the room.
+class _Reach extends SingleChildRenderObjectWidget {
+  /// Reaches round [child].
+  // ignore: unnecessary_type_name_in_constructor
+  const _Reach({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderReach();
+}
+
+class _RenderReach extends RenderProxyBox {
+  static final double _beside =
+      (CloudyControls.hit - CloudyControls.toggle.height) / 2;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final box = Offset.zero & size;
+    if (!box.inflate(_beside).contains(position)) return false;
+    return super.hitTest(
+      result,
+      position: Offset(
+        position.dx.clamp(0, size.width - 0.01),
+        position.dy.clamp(0, size.height - 0.01),
+      ),
     );
   }
+}
+
+/// Draws a switch from how far it is [on] and how [live] it is. Internal:
+/// tests read it.
+class CloudyTogglePainter extends CustomPainter {
+  /// Constructs the painter.
+  // ignore: unnecessary_type_name_in_constructor
+  CloudyTogglePainter({
+    required this.on,
+    required this.live,
+    required this.opens,
+    required this.turn,
+    required this.ink,
+    required this.onInk,
+    required this.off,
+    required this.mirrored,
+    required this.still,
+  }) : super(repaint: Listenable.merge([on, live, opens, turn]));
+
+  /// How far the knob has gone from off to on.
+  final ValueListenable<double> on;
+
+  /// 1 while the switch can act, 0 while it cannot.
+  final ValueListenable<double> live;
+
+  /// How far the knob has opened into the ring of something under way.
+  final ValueListenable<double> opens;
+
+  /// How far that ring has turned.
+  final CloudyTurn turn;
+
+  /// The ring, the filled track, and the knob while off.
+  final Color ink;
+
+  /// The knob on the filled track.
+  final Color onInk;
+
+  /// [ink] of a switch that cannot act.
+  final Color off;
+
+  /// Whether on lies at the left.
+  final bool mirrored;
+
+  /// Whether the knob fades from one end to the other instead of going there.
+  final bool still;
+
+  static const double _line = 1.5;
+  static const double _small = 7;
+  static const double _grown = 9;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final share = on.value.clamp(0.0, 1.0);
+    final opened = opens.value.clamp(0.0, 1.0);
+    final ink = Color.lerp(off, this.ink, live.value.clamp(0.0, 1.0))!;
+    final half = size.height / 2;
+    Color faded(Color color, double alpha) =>
+        color.withValues(alpha: color.a * alpha);
+    // The outline stays; the ink comes up inside it.
+    final track = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(half),
+    );
+    canvas
+      ..drawRRect(track, Paint()..color = faded(ink, share))
+      ..drawRRect(
+        track.deflate(_line / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = _line
+          ..color = ink,
+      );
+    // The knob, open by as much as something is under way.
+    void knob(double share, double radius, Color color) => cloudyPaintOpening(
+      canvas,
+      Offset(
+        half + (size.width - size.height) * (mirrored ? 1 - share : share),
+        half,
+      ),
+      radius: radius,
+      color: color,
+      opened: opened,
+      turn: turn,
+    );
+    if (still) {
+      knob(0, _small, faded(ink, 1 - share));
+      knob(1, _grown, faded(onInk, share));
+      return;
+    }
+    knob(
+      share,
+      _small + (_grown - _small) * share,
+      Color.lerp(ink, onInk, share)!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(CloudyTogglePainter oldDelegate) =>
+      oldDelegate.on != on ||
+      oldDelegate.live != live ||
+      oldDelegate.opens != opens ||
+      oldDelegate.turn != turn ||
+      oldDelegate.ink != ink ||
+      oldDelegate.onInk != onInk ||
+      oldDelegate.off != off ||
+      oldDelegate.mirrored != mirrored ||
+      oldDelegate.still != still;
 }

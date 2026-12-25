@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The block: its four tones with rows cut apart, a nested block, a row under a
 // finger, and a bare row beside them.
 //
@@ -13,12 +16,12 @@ import 'helpers/golden_harness.dart';
 Widget _row(String label, CloudyPalette p, {bool pressable = true}) {
   final text = Text(label, style: CloudyType.row.copyWith(color: p.text));
   return pressable
-      ? CloudyPart.pressable(
+      ? CloudyBlockRow.pressable(
           onPressed: () {},
           semanticLabel: label,
           child: text,
         )
-      : CloudyPart(child: text);
+      : CloudyBlockRow(child: text);
 }
 
 Widget _blocks(CloudyPalette p) => SizedBox(
@@ -33,7 +36,7 @@ Widget _blocks(CloudyPalette p) => SizedBox(
           tone: tone,
           children: [
             _row('First', p),
-            CloudyPart(
+            CloudyBlockRow(
               padding: const EdgeInsets.all(CloudySpace.nested),
               child: CloudyBlock(
                 children: [_row('Nested', p), _row('Nested', p)],

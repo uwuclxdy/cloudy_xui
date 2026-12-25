@@ -34,7 +34,6 @@ void main() {
       CloudyType.statValue,
       CloudyType.data,
       CloudyType.code,
-      CloudyType.kbd,
     ];
     for (final style in sans) {
       expect(

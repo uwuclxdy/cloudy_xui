@@ -1,348 +1,121 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyTag pins: the pill (components.css "---- Tag / Pill ----" `.tag`:
-// 500 11px/1, 3px 8px padding, a 1px border, pill corners, a 5px gap), the
-// 6px `.tag-dot` in the tag's own text colour, each variant's text, fill and
-// edge against the colours Chrome paints for the web kit's recipes,
-// and the chip form (`.filter-chip` + its `.close`: a 16px pill remove with an
-// 8px glyph and a 4px end padding; on a touch platform the same chip is the
-// remove target, reached through the platform's touch floor around it).
+// A pill: every colour reads on whatever it lies on, words that do not fit end
+// in dots and are heard whole, and one that does something is a button a
+// finger can hit.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:cloudy_xui/src/tag.dart' show cloudyTagColors;
+import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/focus_probe.dart';
+import 'helpers/contrast.dart';
 import 'helpers/hit_ring.dart';
 
-Widget _app(
-  Widget child, {
-  Brightness brightness = Brightness.dark,
-  TargetPlatform platform = TargetPlatform.macOS,
-}) => MaterialApp(
-  theme: buildCloudyTheme(brightness: brightness).copyWith(platform: platform),
-  home: Center(child: child),
+Widget _app(Widget child, {double scale = 1}) => MaterialApp(
+  theme: buildCloudyTheme(),
+  home: MediaQuery(
+    data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+    child: Center(child: child),
+  ),
 );
 
-final Finder _body = find.byKey(const ValueKey('cloudyTagBody'));
-final Finder _dot = find.byKey(const ValueKey('cloudyTagDot'));
-final Finder _close = find.byKey(const ValueKey('cloudyTagClose'));
-
-/// The colours Chrome paints for each variant's web recipe (computed style
-/// through a 1x1 canvas), as 0xAARRGGBB: text, fill. A status fill is the
-/// recipe on a transparent ground.
-const _webDark = <CloudyTagVariant, (int, int)>{
-  CloudyTagVariant.standard: (0xFFC5CEE5, 0xFF31394D),
-  CloudyTagVariant.accent: (0xFF8DD8FF, 0xFF33415A),
-  CloudyTagVariant.success: (0xFFA1E4B3, 0x248FE1A1),
-  CloudyTagVariant.warning: (0xFFE7CF8E, 0x24E6C873),
-  CloudyTagVariant.danger: (0xFFFFC4CA, 0x24FFB9BE),
-  CloudyTagVariant.info: (0xFF82C5F1, 0x2468BBEF),
-};
-const _webLight = <CloudyTagVariant, (int, int)>{
-  CloudyTagVariant.standard: (0xFF3A4256, 0xFFE6E9F3),
-  CloudyTagVariant.accent: (0xFF00428D, 0xFFE1E9FA),
-  CloudyTagVariant.success: (0xFF003D1D, 0x2400521F),
-  CloudyTagVariant.warning: (0xFF462E00, 0x24603C00),
-  CloudyTagVariant.danger: (0xFF68001E, 0x24900020),
-  CloudyTagVariant.info: (0xFF00428D, 0x240059BF),
-};
-
-/// Within [levels] sRGB levels per channel of [want], both composited over
-/// [ground] (a 1x1 canvas read rounds a translucent colour's channels).
-/// Chrome mixes `color-mix(in srgb, <status> 70%, text 30%)` on the status's
-/// UNCLAMPED channels (light accent is oklch(0.48 0.18 255), red -26.5 of 255
-/// before the clip), so the label must land on Chrome's pixel, not a clipped
-/// token's remix.
-Matcher _paints(int want, Color ground, {int levels = 2}) =>
-    predicate<Color>((got) {
-      final a = Color.alphaBlend(got, ground);
-      final b = Color.alphaBlend(Color(want), ground);
-      int ch(double v) => (v * 255).round();
-      return (ch(a.r) - ch(b.r)).abs() <= levels &&
-          (ch(a.g) - ch(b.g)).abs() <= levels &&
-          (ch(a.b) - ch(b.b)).abs() <= levels;
-    }, 'paints 0x${want.toRadixString(16)} over $ground');
-
-Color _labelColor(WidgetTester tester, String text) =>
-    tester.widget<Text>(find.text(text)).style!.color!;
-
-BoxDecoration _decoration(WidgetTester tester, Finder f) =>
-    tester.widget<Container>(f).decoration! as BoxDecoration;
-
-// The remove is the shared close, whose box tints on the tint clock.
-BoxDecoration _closeDecoration(WidgetTester tester) =>
-    tester.widget<AnimatedContainer>(_close).decoration! as BoxDecoration;
-
 void main() {
-  testWidgets('the pill is 19 tall: 11px/1 type, 3px padding, 1px edge', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(const CloudyTag('live')));
-    expect(tester.getSize(_body).height, 19);
-    final style = tester.widget<Text>(find.text('live')).style!;
-    expect(style.fontSize, 11);
-    expect(style.height, 1);
-    expect(style.fontWeight, FontWeight.w500);
-    final box = _decoration(tester, _body);
-    expect(box.borderRadius, CloudyRadii.pillAll);
-    expect((box.border! as Border).top.width, 1);
-    // 8px padding plus the 1px edge on each side of the label.
-    final label = tester.getRect(find.text('live'));
-    expect(label.left - tester.getRect(_body).left, 9);
-    expect(tester.getRect(_body).right - label.right, 9);
-  });
-
-  testWidgets('the dot is a 6px circle 5px before the text in its colour', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        const CloudyTag('live', variant: CloudyTagVariant.success, dot: true),
-      ),
-    );
-    expect(tester.getSize(_dot), const Size(6, 6));
-    final dot = _decoration(tester, _dot);
-    expect(dot.shape, BoxShape.circle);
-    expect(dot.color, _labelColor(tester, 'live'));
-    expect(
-      tester.getRect(find.text('live')).left - tester.getRect(_dot).right,
-      5,
-    );
-    expect(tester.getRect(_dot).left - tester.getRect(_body).left, 9);
-  });
-
-  for (final (brightness, p, web) in [
-    (Brightness.dark, cloudyMocha, _webDark),
-    (Brightness.light, cloudyLatte, _webLight),
-  ]) {
-    for (final variant in CloudyTagVariant.values) {
-      testWidgets('${brightness.name} ${variant.name} paints the web pair', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          _app(CloudyTag('x', variant: variant), brightness: brightness),
-        );
-        final (text, fill) = web[variant]!;
-        expect(_labelColor(tester, 'x'), _paints(text, p.bg, levels: 1));
-        final box = _decoration(tester, _body);
-        expect(box.color, _paints(fill, p.bg));
-        expect(box.color, _paints(fill, p.surface1));
-        final edge = (box.border! as Border).top.color;
-        if (variant == CloudyTagVariant.standard) {
-          expect(edge, p.line);
-        } else {
-          expect(edge.a, 0, reason: 'a status tag keeps a transparent edge');
+  test('every pill clears 4.5:1 on the page and on every block', () {
+    for (final p in [cloudyMocha, cloudyLatte]) {
+      final grounds = [
+        p.bg,
+        for (final tone in CloudyTone.values)
+          for (final nested in [false, true])
+            CloudyToneFills.of(tone, p, nested: nested).rest,
+      ];
+      for (final variant in CloudyTagVariant.values) {
+        final (:fill, :text) = cloudyTagColors(p, variant);
+        for (final ground in grounds) {
+          expect(
+            contrastRatio(text, Color.alphaBlend(fill, ground)),
+            greaterThanOrEqualTo(4.5),
+            reason: '$variant on $ground',
+          );
         }
-      });
+      }
     }
-  }
-
-  testWidgets('the chip form: 4px end padding, a 16px pill remove, 8px glyph', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        CloudyTag(
-          'live',
-          variant: CloudyTagVariant.info,
-          dot: true,
-          onRemove: () {},
-          removeLabel: 'Remove live filter',
-        ),
-      ),
-    );
-    expect(tester.getSize(_close), const Size(16, 16));
-    expect(_closeDecoration(tester).borderRadius, CloudyRadii.pillAll);
-    expect(
-      tester.getSize(
-        find.descendant(of: _close, matching: find.byType(CloudyIcon)),
-      ),
-      const Size(8, 8),
-    );
-    // 4px end padding plus the 1px edge; the remove sits 5px after the text.
-    expect(tester.getRect(_body).right - tester.getRect(_close).right, 5);
-    expect(
-      tester.getRect(_close).left - tester.getRect(find.text('live')).right,
-      5,
-    );
-    // 16 + 3 + 3 + 1 + 1: the remove sets the chip's height.
-    expect(tester.getSize(_body).height, 24);
   });
 
-  testWidgets('the remove glyph inherits the chip text colour at rest', (
+  testWidgets('words that do not fit end in dots, in one line, heard whole', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _app(
-        CloudyTag(
-          'live',
-          variant: CloudyTagVariant.info,
-          onRemove: () {},
-          removeLabel: 'Remove live filter',
-        ),
-      ),
-    );
-    final glyph = IconTheme.of(tester.element(find.byType(CloudyIcon))).color;
-    expect(glyph, _labelColor(tester, 'live'));
-    expect(_closeDecoration(tester).color?.a ?? 0, 0);
-  });
-
-  for (final (brightness, p) in [
-    (Brightness.dark, cloudyMocha),
-    (Brightness.light, cloudyLatte),
-  ]) {
-    testWidgets('${brightness.name} remove hover: danger glyph on the well', (
-      tester,
-    ) async {
+    final handle = tester.ensureSemantics();
+    for (final scale in [1.0, 2.0]) {
       await tester.pumpWidget(
         _app(
-          CloudyTag(
-            'live',
-            variant: CloudyTagVariant.info,
-            onRemove: () {},
-            removeLabel: 'Remove live filter',
+          const SizedBox(
+            width: 120,
+            child: Row(
+              children: [
+                Flexible(child: CloudyTag('a long account name', dot: true)),
+              ],
+            ),
           ),
-          brightness: brightness,
+          scale: scale,
         ),
       );
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(_close));
-      await tester.pump();
-      await tester.pump(CloudyMotion.tint);
-      final glyph = IconTheme.of(tester.element(find.byType(CloudyIcon)));
-      expect(glyph.color, p.danger);
-      expect(_closeDecoration(tester).color, p.well);
-      await mouse.removePointer();
-    });
-  }
-
-  testWidgets('the remove fires onRemove and announces its own label', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    var removed = 0;
-    await tester.pumpWidget(
-      _app(
-        CloudyTag(
-          'live',
-          variant: CloudyTagVariant.info,
-          onRemove: () => removed++,
-          removeLabel: 'Remove live filter',
-        ),
-      ),
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Remove live filter')),
-      matchesSemantics(
-        label: 'Remove live filter',
-        isButton: true,
-        hasTapAction: true,
-        hasFocusAction: true,
-        isFocusable: true,
-        hasEnabledState: true,
-        isEnabled: true,
-      ),
-    );
-    await tester.tap(_close);
-    expect(removed, 1);
-    handle.dispose();
-  });
-
-  testWidgets('a plain tag is not a control', (tester) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(const CloudyTag('archived')));
-    expect(find.byType(CloudyIcon), findsNothing);
-    expect(
-      tester.getSemantics(find.text('archived')),
-      matchesSemantics(label: 'archived'),
-    );
-    handle.dispose();
-  });
-
-  group('touch platform', () {
-    Widget chip({VoidCallback? onRemove}) => CloudyTag(
-      'live',
-      variant: CloudyTagVariant.info,
-      dot: true,
-      onRemove: onRemove ?? () {},
-      removeLabel: 'Remove live filter',
-    );
-
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      testWidgets('${platform.name}: the chip keeps 24, a 16px remove and '
-          'the 8px start pad', (tester) async {
-        await tester.pumpWidget(_app(chip(), platform: platform));
-        expect(tester.getSize(_body).height, 24);
-        expect(tester.getSize(_close), const Size(16, 16));
-        // 8px start padding plus the 1px edge.
-        expect(tester.getRect(_dot).left - tester.getRect(_body).left, 9);
-        expect(tester.getRect(_body).right - tester.getRect(_close).right, 5);
-      });
-
-      testWidgets('${platform.name}: the whole chip is the remove target', (
-        tester,
-      ) async {
-        var removed = 0;
-        await tester.pumpWidget(
-          _app(chip(onRemove: () => removed++), platform: platform),
-        );
-        await tester.tap(find.text('live'));
-        expect(removed, 1);
-      });
-
-      testWidgets('${platform.name}: the chip takes a tap in its touch ring '
-          'under the router', (tester) async {
-        await tester.pumpWidget(_app(chip()));
-        final desktop = tester.getSize(_body);
-        var removed = 0;
-        await expectTouchRing(
-          tester,
-          platform: platform,
-          build: () => chip(onRemove: () => removed++),
-          box: _body,
-          size: desktop,
-          count: () => removed,
-        );
-      });
+      expect(tester.takeException(), isNull);
+      final words = tester.renderObject<RenderParagraph>(
+        find.text('a long account name'),
+      );
+      expect(words.didExceedMaxLines, isTrue);
+      expect(tester.getSize(find.byType(CloudyTag)).width, 120);
+      expect(
+        tester.getSemantics(find.text('a long account name')).label,
+        'a long account name',
+      );
     }
-
-    testWidgets('a plain tag keeps 19 on a touch platform', (tester) async {
-      await tester.pumpWidget(
-        _app(const CloudyTag('live'), platform: TargetPlatform.iOS),
-      );
-      expect(tester.getSize(_body).height, 19);
-    });
+    handle.dispose();
   });
 
-  testWidgets('the focused remove at rest stays clear on the chip, bg only on '
-      'the 1px rim', (tester) async {
+  testWidgets('a pill that is only read is no button; one that opens or goes '
+      'is one, named for what it does', (tester) async {
+    final handle = tester.ensureSemantics();
+    final ran = <String>[];
     await tester.pumpWidget(
       _app(
-        cloudyProbeGround(
-          ground: cloudyMocha.surface1,
-          child: CloudyTag(
-            'live',
-            variant: CloudyTagVariant.info,
-            onRemove: () {},
-            removeLabel: 'Remove live filter',
-          ),
+        Column(
+          children: [
+            const CloudyTag('Live'),
+            CloudyTag('Needs you', onTap: () => ran.add('open')),
+            CloudyTag(
+              'errors',
+              onRemove: () => ran.add('gone'),
+              removeLabel: 'Remove errors filter',
+            ),
+          ],
         ),
       ),
     );
-    final box = tester.getRect(_close);
-    // Inside the 16px pill, left of the 8px glyph.
-    final inside = Offset(box.left + 2.5, box.center.dy);
-    final [rest] = await cloudyProbePixels(tester, [inside]);
-    cloudyProbeFocus(tester, _close);
-    await tester.pumpAndSettle();
-    final [focused, rim] = await cloudyProbePixels(tester, [
-      inside,
-      Offset(box.center.dx, box.top - 0.5),
-    ]);
-    expect(focused, cloudyArgb(rest));
-    expect(rim, cloudyArgb(cloudyMocha.bg));
+    expect(
+      [
+        for (final node in tester.semantics.simulatedAccessibilityTraversal())
+          (node.label, node.flagsCollection.isButton),
+      ],
+      [('Live', false), ('Needs you', true), ('Remove errors filter', true)],
+    );
+    // The words remove it as the cross does.
+    await tester.tap(find.text('errors'));
+    await tester.tap(find.text('Needs you'));
+    expect(ran, ['gone', 'open']);
+    handle.dispose();
+  });
+
+  testWidgets('a finger reaches a pill at its full target', (tester) async {
+    var taps = 0;
+    await expectPhoneRings(
+      tester,
+      build: () => CloudyTag('+2', onTap: () => taps++),
+      box: find.byType(CloudyTag),
+      count: () => taps,
+    );
   });
 }

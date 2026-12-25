@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The phone page: what stands at its edges, in a wide window, and over a
 // keyboard.
 //
@@ -51,7 +54,7 @@ void main() {
     );
     expect(
       tester.getRect(find.byKey(_row)),
-      const Rect.fromLTWH(8, 92, 377, 40),
+      const Rect.fromLTWH(8, 96, 377, 40),
     );
     expect(
       tester.getRect(find.byKey(_foot)),
@@ -79,7 +82,7 @@ void main() {
     );
     expect(
       tester.getRect(find.byKey(_row)),
-      const Rect.fromLTWH(364, 56, 552, 40),
+      const Rect.fromLTWH(364, 60, 552, 40),
     );
     expect(tester.getRect(find.byKey(_foot)).left, 364);
     await tester.dragFrom(const Offset(20, 400), const Offset(0, -30));
@@ -131,6 +134,85 @@ void main() {
     await tester.tap(find.byKey(_head));
     await tester.pump();
     expect(find.text('1'), findsOneWidget);
+  });
+
+  group('the notice', () {
+    late StateSetter change;
+    var lost = false;
+
+    Future<void> pump(WidgetTester tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
+      lost = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return CloudyScreen(
+                head: const SizedBox(),
+                notice: lost
+                    ? const CloudyScreenNotice('No connection.', lost: true)
+                    : null,
+                body: (context, padding) => ListView(
+                  padding: padding,
+                  children: [
+                    for (var i = 0; i < 80; i++)
+                      SizedBox(height: 40, child: Text('row $i')),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    double at(WidgetTester tester, String row) =>
+        tester.getTopLeft(find.text(row)).dy;
+
+    testWidgets('moves a page that lies at its beginning down, and back up '
+        'when it goes', (tester) async {
+      await pump(tester);
+      final before = at(tester, 'row 3');
+      change(() => lost = true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(at(tester, 'row 3'), inExclusiveRange(before, before + 52));
+      await tester.pumpAndSettle();
+      expect(at(tester, 'row 3'), before + 52);
+      expect(find.text('No connection.'), findsOneWidget);
+      change(() => lost = false);
+      await tester.pumpAndSettle();
+      expect(at(tester, 'row 3'), before);
+      expect(find.text('No connection.'), findsNothing);
+    });
+
+    testWidgets('comes in over a list that is scrolled: what is read stays, '
+        'under a finger to the pixel', (tester) async {
+      await pump(tester);
+      final finger = await tester.startGesture(const Offset(200, 600));
+      await finger.moveBy(const Offset(0, -20));
+      await finger.moveBy(const Offset(0, -200));
+      await tester.pump();
+      change(() => lost = true);
+      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        final was = at(tester, 'row 15');
+        await finger.moveBy(const Offset(0, -2));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(at(tester, 'row 15'), closeTo(was - 2, 1e-6), reason: '$i');
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      final read = at(tester, 'row 15');
+      change(() => lost = false);
+      await tester.pumpAndSettle();
+      expect(at(tester, 'row 15'), closeTo(read, 1e-6));
+    });
   });
 }
 

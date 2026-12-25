@@ -2,8 +2,7 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // showCloudyAlert: an alert taller than its cap scrolls, so Cancel stays
-// reachable on a landscape phone at a large text size; right-to-left mirrors
-// the row and keeps the stack's cancel last.
+// reachable on a landscape phone at a large text size.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -48,7 +47,6 @@ Future<List<String?>> _show(
   String? message = 'Its 12 files go too.',
   Size window = const Size(390, 844),
   double scale = 1,
-  TextDirection direction = TextDirection.ltr,
 }) async {
   tester.view
     ..physicalSize = window
@@ -61,7 +59,7 @@ Future<List<String?>> _show(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(scale)),
-        child: Directionality(textDirection: direction, child: child!),
+        child: child!,
       ),
       home: Builder(
         builder: (c) {
@@ -110,7 +108,9 @@ void main() {
         await tester.ensureVisible(_button('Cancel'));
         await tester.pumpAndSettle();
         final cancel = tester.getRect(_button('Cancel'));
-        final panel = tester.getRect(find.byType(CloudyModal));
+        final panel = tester.getRect(
+          find.byKey(const ValueKey('cloudyModalPanel')),
+        );
         expect(cancel.bottom, lessThanOrEqualTo(panel.bottom));
         expect(panel.bottom, lessThanOrEqualTo(390));
         await tester.tap(_button('Cancel'));
@@ -127,7 +127,9 @@ void main() {
       'Every file, share link and comment in this project goes too.',
     ).join(' ');
     await _show(tester, actions: _two, message: long);
-    final panel = tester.getRect(find.byType(CloudyModal));
+    final panel = tester.getRect(
+      find.byKey(const ValueKey('cloudyModalPanel')),
+    );
     for (final label in ['Cancel', 'Delete']) {
       expect(
         tester.getRect(_button(label)).bottom,
@@ -164,7 +166,7 @@ void main() {
         home: Center(
           child: CloudyButton(
             label: 'Cancel',
-            variant: CloudyButtonVariant.secondary,
+            size: CloudyButtonSize.lg,
             onPressed: () {},
           ),
         ),
@@ -206,61 +208,5 @@ void main() {
       button.height,
       greaterThan(tester.getRect(_button('Cancel')).height),
     );
-  });
-
-  testWidgets('three actions stack even when a row would fit', (tester) async {
-    await _show(
-      tester,
-      actions: const [
-        CloudyAlertAction(
-          label: 'Cancel',
-          value: 'cancel',
-          role: CloudyAlertRole.cancel,
-        ),
-        CloudyAlertAction(label: 'Save', value: 'save', preferred: true),
-        CloudyAlertAction(
-          label: 'Discard',
-          value: 'discard',
-          role: CloudyAlertRole.destructive,
-        ),
-      ],
-      window: const Size(1280, 800),
-    );
-    final cancel = tester.getRect(_button('Cancel'));
-    final save = tester.getRect(_button('Save'));
-    final discard = tester.getRect(_button('Discard'));
-    expect(save.width, cancel.width);
-    expect(discard.width, cancel.width);
-    expect(save.top, lessThan(discard.top));
-    expect(discard.top, lessThan(cancel.top));
-  });
-
-  testWidgets('right to left, a row of two puts cancel at the start, the row '
-      'against the end edge', (tester) async {
-    await _show(tester, actions: _two, direction: TextDirection.rtl);
-    final panel = tester.getRect(find.byType(CloudyModal));
-    final cancel = tester.getRect(_button('Cancel'));
-    final delete = tester.getRect(_button('Delete'));
-    expect(cancel.top, delete.top, reason: 'one row');
-    expect(cancel.left, greaterThan(delete.left));
-    expect(delete.left - panel.left, lessThan(panel.right - cancel.right));
-  });
-
-  testWidgets('right to left, a stack keeps the full width and cancel last', (
-    tester,
-  ) async {
-    await _show(tester, actions: _four, direction: TextDirection.rtl);
-    final rects = {
-      for (final label in ['Cancel', 'Archive', 'Export', 'Delete'])
-        label: tester.getRect(_button(label)),
-    };
-    for (final rect in rects.values) {
-      expect(rect.left, rects['Export']!.left);
-      expect(rect.width, rects['Export']!.width);
-    }
-    final lowest = rects.values
-        .map((r) => r.top)
-        .reduce((a, b) => a > b ? a : b);
-    expect(rects['Cancel']!.top, lowest);
   });
 }

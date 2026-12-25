@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyDataTable's wrap after the seat moved out of the scroll-edge fade and
-// the table took its own focus reveal: a drag over the failure band still
+// CloudyDataTable's scroller, with a seat beside it and a focus reveal of its
+// own: a drag over the failure band still
 // scrolls the table (the web's failure row sits inside `.table-wrap`'s
 // scroller), an app's `OrderedTraversalPolicy` still orders focusable cells,
 // a direction flip opens on column 1 under a `PageStorageKey` too, and a
@@ -47,17 +47,20 @@ final Finder _scrollable = find.descendant(
 );
 Finder _head(int c) => find.byKey(ValueKey(('cloudyTableHead', c)));
 
-Widget _app(Widget child, {TextDirection dir = TextDirection.ltr}) =>
-    MaterialApp(
-      theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
-      home: Directionality(
-        textDirection: dir,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(width: 300, child: child),
-        ),
-      ),
-    );
+Widget _app(
+  Widget child, {
+  TextDirection dir = TextDirection.ltr,
+  double width = 300,
+}) => MaterialApp(
+  theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
+  home: Directionality(
+    textDirection: dir,
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(width: width, child: child),
+    ),
+  ),
+);
 
 String _focusedText(WidgetTester t) {
   final ctx = FocusManager.instance.primaryFocus!.context!;
@@ -88,6 +91,7 @@ void main() {
             body: 'The services list did not load.',
           ),
         ),
+        width: 220,
       ),
     );
     await t.pumpAndSettle();
@@ -189,6 +193,7 @@ void main() {
                 CloudyTableColumn(label: 'Owner team'),
                 CloudyTableColumn(
                   label: 'P99 latency',
+                  minWidth: 0,
                   numeric: true,
                   sortKey: 'p99',
                 ),

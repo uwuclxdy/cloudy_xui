@@ -1,5 +1,9 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The press of the phone look: the pressed part sinks a little, goes one tone
-// up and rounds off where it is cut from its neighbours. The pointer, the
+// up and rounds off where it is cut from its neighbours. A part whose tone or
+// place in its block changes goes over into the new one. The pointer, the
 // keyboard, the semantics and the touch ring are CloudyPress's; this file adds
 // how it looks, and what a page needs to grow out of it.
 //
@@ -17,13 +21,12 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Anything a finger can press that stands by itself: a button, an icon in a
-/// page's head, an entry of a menu. A row of a block is a `CloudyPart`.
+/// page's head, an entry of a menu. A row of a block is a `CloudyBlockRow`.
 ///
 /// It answers in the frame the finger lands: it sinks by up to
 /// [CloudyMotion.sink] a side, takes [pressedFill] and rounds to
@@ -102,8 +105,8 @@ class CloudyPressable extends StatefulWidget {
   /// focus, and a screen reader hears that it is off.
   final VoidCallback? onPressed;
 
-  /// What a screen reader calls it.
-  final String semanticLabel;
+  /// What a screen reader calls it; null reads out what [child] says.
+  final String? semanticLabel;
 
   /// Its look inside its edge.
   final Widget child;
@@ -238,7 +241,7 @@ class _CloudyPressableState extends State<CloudyPressable>
       _routes ??= CloudyOpener.routesAround(context);
 
   @override
-  final Map<Object, RenderCloudyTraveller> travellers = {};
+  final Map<Object, RenderCloudyHero> heroes = {};
 
   @override
   RenderBox? get box => _render;
@@ -255,7 +258,7 @@ class _CloudyPressableState extends State<CloudyPressable>
   );
 
   @override
-  BorderRadius get corners => widget.corners;
+  BorderRadius get corners => _render?.cornersNow ?? widget.corners;
 
   @override
   void paintContent(PaintingContext context, Offset offset) =>
@@ -264,8 +267,8 @@ class _CloudyPressableState extends State<CloudyPressable>
   @override
   void awayChanged() {
     _render?.markNeedsPaint();
-    for (final traveller in travellers.values) {
-      traveller.markNeedsPaint();
+    for (final hero in heroes.values) {
+      hero.markNeedsPaint();
     }
   }
 
@@ -315,7 +318,7 @@ class _CloudyPressableState extends State<CloudyPressable>
                   padding: widget.touchBand,
                   child: cloudyFocusRing(
                     focused: focused,
-                    accent: p.accent,
+                    color: p.focusRing,
                     radius: CloudyRadii.nested,
                     corners: widget.corners,
                     offset: widget._ringInside ? -2 : 3,
@@ -325,11 +328,10 @@ class _CloudyPressableState extends State<CloudyPressable>
                       opener: this,
                       pressed: pressed,
                       hovered: hovered,
-                      fill: fill,
-                      up: up,
-                      corners: widget.corners,
+                      crosses: widget._ringInside,
+                      ground: _Ground(fill, up, widget.corners),
                       loose: widget.pressedCorners ?? widget.corners,
-                      declared: p.declared,
+                      palette: p,
                       child: CloudyOpenerScope(
                         opener: this,
                         child: widget.child,
@@ -347,21 +349,24 @@ class _CloudyPressableState extends State<CloudyPressable>
 /// In a block it takes the block's tone and its place's corners; on the page
 /// it has no ground of its own until a finger is on it. Either way its text
 /// starts [CloudySpace.text] from the screen's edge when the list is inset by
-/// [CloudySpace.edge], so rows in and outside a block share one edge.
+/// [CloudySpace.edge], so rows in and outside a block share one edge. When its
+/// tone or its place in the block changes, its ground goes over into the new
+/// one.
 ///
-/// A row that does something is a [CloudyPart.pressable]; this one only
-/// shows, or holds a control of its own. Never nest a pressable part in one:
+/// A row that does something is a [CloudyBlockRow.pressable]; this one only
+/// shows, or holds a control of its own. Never nest a pressable row in one:
 /// a row does one thing, or its control does.
-class CloudyPart extends StatelessWidget {
+class CloudyBlockRow extends StatelessWidget {
   /// A row that is not pressed.
-  const CloudyPart({
+  const CloudyBlockRow({
     required this.child,
     super.key,
+    this.tone,
     this.minHeight = CloudyControls.row,
     this.padding = _padding,
   }) : _pressable = false,
        onPressed = null,
-       semanticLabel = '',
+       semanticLabel = null,
        id = null,
        semanticValue = null,
        busy = false,
@@ -379,11 +384,12 @@ class CloudyPart extends StatelessWidget {
        autofocus = false;
 
   /// A row a finger presses: [CloudyPressable]'s press, in the row's shape.
-  const CloudyPart.pressable({
+  const CloudyBlockRow.pressable({
     required this.onPressed,
     required this.semanticLabel,
     required this.child,
     super.key,
+    this.tone,
     this.minHeight = CloudyControls.row,
     this.padding = _padding,
     this.id,
@@ -411,6 +417,11 @@ class CloudyPart extends StatelessWidget {
   /// Its content; a text and what stands beside it, in a `Row`.
   final Widget child;
 
+  /// What it says by itself, apart from the rest of its block: the picked
+  /// entry of a menu. Null is its block's tone, and no ground of its own
+  /// outside one.
+  final CloudyTone? tone;
+
   /// Its least height, one of [CloudyControls]' rows; larger text grows it.
   final double minHeight;
 
@@ -423,8 +434,8 @@ class CloudyPart extends StatelessWidget {
   final VoidCallback? onPressed;
 
   /// See [CloudyPressable.semanticLabel]: everything the row says, since a
-  /// screen reader hears this in place of its texts.
-  final String semanticLabel;
+  /// screen reader hears this in place of its texts. Null reads those out.
+  final String? semanticLabel;
 
   /// See [CloudyPressable.id].
   final Object? id;
@@ -476,10 +487,12 @@ class CloudyPart extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final slot = CloudySlot.maybeOf(context);
     final ground = CloudyGround.maybeOf(context);
-    final fills = slot == null
+    final tone = this.tone ?? slot?.tone;
+    final nested = slot?.nested ?? ground?.nested ?? false;
+    final fills = tone == null
         ? null
-        : CloudyToneFills.of(slot.tone!, p, nested: slot.nested);
-    final inside = slot?.nested ?? ground != null;
+        : CloudyToneFills.of(tone, p, nested: nested);
+    final inside = slot == null ? ground != null : slot.nested || slot.inTray;
     final round = inside ? CloudyRadii.allNested : CloudyRadii.allBlock;
     final corners = slot == null
         ? round
@@ -489,8 +502,9 @@ class CloudyPart extends StatelessWidget {
           );
     final content = CloudySlot.none(
       child: CloudyGround(
-        tone: slot?.tone ?? ground?.tone,
-        nested: inside,
+        tone: tone ?? ground?.tone,
+        nested: nested,
+        inGroove: tone == null && (ground?.inGroove ?? false),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: Align(
@@ -502,9 +516,15 @@ class CloudyPart extends StatelessWidget {
       ),
     );
     if (!_pressable) {
-      if (fills == null) return content;
-      return DecoratedBox(
-        decoration: BoxDecoration(color: fills.rest, borderRadius: corners),
+      return _Sinking(
+        crosses: true,
+        ground: _Ground(
+          fills?.rest ?? const Color(0x00000000),
+          const Color(0x00000000),
+          corners,
+        ),
+        loose: corners,
+        palette: p,
         child: content,
       );
     }
@@ -535,31 +555,100 @@ class CloudyPart extends StatelessWidget {
   }
 }
 
-/// Runs the press's two numbers, how far down and how much under a mouse, and
-/// hands them to the look, which only repaints on them.
-class _Sinking extends StatefulWidget {
-  const _Sinking({
-    required this.lookKey,
-    required this.opener,
-    required this.pressed,
-    required this.hovered,
-    required this.fill,
-    required this.up,
-    required this.corners,
-    required this.loose,
-    required this.declared,
-    required this.child,
-  });
+/// The ground of a part: its fill at rest and under a finger, and its corners.
+@immutable
+class _Ground {
+  const _Ground(this.fill, this.up, this.corners);
 
-  final Key lookKey;
-  final CloudyOpener opener;
-  final bool pressed;
-  final bool hovered;
   final Color fill;
   final Color up;
   final BorderRadius corners;
+
+  /// The ground [t] of the way to [to].
+  _Ground toward(_Ground to, double t, Map<int, CloudyChannels> declared) =>
+      _Ground(
+        cloudyOklabLerp(fill, to.fill, t, declared),
+        cloudyOklabLerp(up, to.up, t, declared),
+        BorderRadius.lerp(corners, to.corners, t)!,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Ground &&
+      other.fill == fill &&
+      other.up == up &&
+      other.corners == corners;
+
+  @override
+  int get hashCode => Object.hash(fill, up, corners);
+}
+
+/// What moves in a part's look, told to the look alone, which only repaints:
+/// how far down it is, how much under a mouse, and how far over into the
+/// ground it has now. Each is made when it first moves, so a part at rest
+/// holds no clock.
+class _Moves extends ChangeNotifier {
+  CloudyGlide? _down;
+  CloudyGlide? _hover;
+  CloudyGlide? _over;
+
+  double get down => _down?.value ?? 0;
+  double get hover => _hover?.value.clamp(0.0, 1.0) ?? 0;
+  double get over => _over?.value.clamp(0.0, 1.0) ?? 1;
+
+  /// The ground it comes from while [over] is under 1.
+  _Ground? before;
+
+  CloudyGlide _make(TickerProvider vsync, double value) =>
+      CloudyGlide(vsync: vsync, value: value)..addListener(notifyListeners);
+
+  CloudyGlide downOn(TickerProvider vsync) => _down ??= _make(vsync, 0);
+  CloudyGlide hoverOn(TickerProvider vsync) => _hover ??= _make(vsync, 0);
+  CloudyGlide overOn(TickerProvider vsync) => _over ??= _make(vsync, 1);
+
+  /// The ground as drawn now, on its way to [ground].
+  _Ground on(_Ground ground, Map<int, CloudyChannels> declared) {
+    final before = this.before;
+    final way = over;
+    return before == null || way == 1
+        ? ground
+        : before.toward(ground, way, declared);
+  }
+
+  @override
+  void dispose() {
+    _down?.dispose();
+    _hover?.dispose();
+    _over?.dispose();
+    super.dispose();
+  }
+}
+
+/// Runs a part's moves and hands them to its look.
+class _Sinking extends StatefulWidget {
+  const _Sinking({
+    required this.crosses,
+    required this.ground,
+    required this.loose,
+    required this.palette,
+    required this.child,
+    this.lookKey,
+    this.opener,
+    this.pressed = false,
+    this.hovered = false,
+  });
+
+  final Key? lookKey;
+  final CloudyOpener? opener;
+  final bool pressed;
+  final bool hovered;
+
+  /// Whether another ground is gone over into. Off for a fill the app hands
+  /// in, which may be on its way already.
+  final bool crosses;
+  final _Ground ground;
   final BorderRadius loose;
-  final Map<int, CloudyChannels> declared;
+  final CloudyPalette palette;
   final Widget child;
 
   @override
@@ -567,49 +656,61 @@ class _Sinking extends StatefulWidget {
 }
 
 class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
-  late final CloudyGlide _down = CloudyGlide(vsync: this);
-  late final CloudyGlide _hover = CloudyGlide(
-    vsync: this,
-    value: widget.hovered ? 1 : 0,
-  );
+  final _Moves _moves = _Moves();
 
   // One frame of a 60 Hz screen: the finger's spring is entered this far in,
   // so the frame the finger lands on already shows it going down.
   static const double _lead = 1 / 60;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.hovered) _moves.hoverOn(this).hold(1);
+  }
+
+  @override
   void didUpdateWidget(_Sinking oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Another theme crosses over by itself.
+    if (widget.crosses &&
+        oldWidget.ground != widget.ground &&
+        oldWidget.palette == widget.palette) {
+      _moves.before = _moves.on(oldWidget.ground, widget.palette.declared);
+      _moves.overOn(this)
+        ..hold(0)
+        ..go(context, 1, moves: false);
+    }
     if (oldWidget.pressed != widget.pressed) {
+      final down = _moves.downOn(this);
       if (widget.pressed) {
         final ahead = SpringSimulation(
           CloudyMotion.fingerDown,
-          _down.value,
+          down.value,
           1,
-          _down.speed,
+          down.speed,
         );
-        _down.hold(ahead.x(_lead));
         // The tone keeps its run under reduced motion; the look stands still.
-        _down.go(
-          context,
-          1,
-          speed: ahead.dx(_lead),
-          spring: CloudyMotion.fingerDown,
-          moves: false,
-        );
+        down
+          ..hold(ahead.x(_lead))
+          ..go(
+            context,
+            1,
+            speed: ahead.dx(_lead),
+            spring: CloudyMotion.fingerDown,
+            moves: false,
+          );
       } else {
-        _down.go(context, 0, spring: CloudyMotion.fingerUp, moves: false);
+        down.go(context, 0, spring: CloudyMotion.fingerUp, moves: false);
       }
     }
     if (oldWidget.hovered != widget.hovered) {
-      _hover.go(context, widget.hovered ? 1 : 0, moves: false);
+      _moves.hoverOn(this).go(context, widget.hovered ? 1 : 0, moves: false);
     }
   }
 
   @override
   void dispose() {
-    _down.dispose();
-    _hover.dispose();
+    _moves.dispose();
     super.dispose();
   }
 
@@ -617,14 +718,11 @@ class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
   Widget build(BuildContext context) => _Look(
     key: widget.lookKey,
     opener: widget.opener,
-    down: _down,
-    hover: _hover,
+    moves: _moves,
     still: cloudyReduceMotion(context),
-    fill: widget.fill,
-    up: widget.up,
-    corners: widget.corners,
+    ground: widget.ground,
     loose: widget.loose,
-    declared: widget.declared,
+    declared: widget.palette.declared,
     child: widget.child,
   );
 }
@@ -632,31 +730,25 @@ class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
 class _Look extends SingleChildRenderObjectWidget {
   const _Look({
     required this.opener,
-    required this.down,
-    required this.hover,
+    required this.moves,
     required this.still,
-    required this.fill,
-    required this.up,
-    required this.corners,
+    required this.ground,
     required this.loose,
     required this.declared,
     required super.child,
     super.key,
   });
 
-  final CloudyOpener opener;
-  final ValueListenable<double> down;
-  final ValueListenable<double> hover;
+  final CloudyOpener? opener;
+  final _Moves moves;
   final bool still;
-  final Color fill;
-  final Color up;
-  final BorderRadius corners;
+  final _Ground ground;
   final BorderRadius loose;
   final Map<int, CloudyChannels> declared;
 
   @override
   _RenderLook createRenderObject(BuildContext context) =>
-      _RenderLook(opener, down, hover)..take(this);
+      _RenderLook(opener, moves)..take(this);
 
   @override
   void updateRenderObject(BuildContext context, _RenderLook renderObject) =>
@@ -664,31 +756,28 @@ class _Look extends SingleChildRenderObjectWidget {
 }
 
 class _RenderLook extends RenderProxyBox {
-  _RenderLook(this._opener, this._down, this._hover);
+  _RenderLook(this._opener, this._moves);
 
-  final CloudyOpener _opener;
-  final ValueListenable<double> _down;
-  final ValueListenable<double> _hover;
+  final CloudyOpener? _opener;
+  final _Moves _moves;
   bool _still = false;
-  Color _fill = const Color(0x00000000);
-  Color _up = const Color(0x00000000);
-  BorderRadius _corners = BorderRadius.zero;
+  _Ground _ground = const _Ground(
+    Color(0x00000000),
+    Color(0x00000000),
+    BorderRadius.zero,
+  );
   BorderRadius _loose = BorderRadius.zero;
   Map<int, CloudyChannels> _declared = const {};
 
   void take(_Look look) {
     if (_still == look.still &&
-        _fill == look.fill &&
-        _up == look.up &&
-        _corners == look.corners &&
+        _ground == look.ground &&
         _loose == look.loose &&
         identical(_declared, look.declared)) {
       return;
     }
     _still = look.still;
-    _fill = look.fill;
-    _up = look.up;
-    _corners = look.corners;
+    _ground = look.ground;
     _loose = look.loose;
     _declared = look.declared;
     markNeedsPaint();
@@ -697,14 +786,12 @@ class _RenderLook extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _down.addListener(markNeedsPaint);
-    _hover.addListener(markNeedsPaint);
+    _moves.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _down.removeListener(markNeedsPaint);
-    _hover.removeListener(markNeedsPaint);
+    _moves.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -715,7 +802,7 @@ class _RenderLook extends RenderProxyBox {
   double get _scale {
     if (_still || size.width == 0) return 1;
     final side = math.min(CloudyMotion.sink, size.width * _smallShare);
-    return 1 - 2 * side * _down.value / size.width;
+    return 1 - 2 * side * _moves.down / size.width;
   }
 
   /// The box as drawn now: sunk under a finger.
@@ -731,9 +818,19 @@ class _RenderLook extends RenderProxyBox {
 
   /// The fill as drawn now.
   Color get fillNow {
-    final share = math.max(_down.value, _hover.value).clamp(0.0, 1.0);
-    return cloudyOklabLerp(_fill, _up, share, _declared);
+    final ground = _moves.on(_ground, _declared);
+    final share = math.max(_moves.down, _moves.hover).clamp(0.0, 1.0);
+    return cloudyOklabLerp(ground.fill, ground.up, share, _declared);
   }
+
+  /// The corners as drawn now.
+  BorderRadius get cornersNow => _still
+      ? _ground.corners
+      : BorderRadius.lerp(
+          _moves.on(_ground, _declared).corners,
+          _loose,
+          _moves.down.clamp(0.0, 1.0),
+        )!;
 
   Matrix4 get _sunk {
     final scale = _scale;
@@ -743,8 +840,25 @@ class _RenderLook extends RenderProxyBox {
       ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
   }
 
+  // What draws its content now, and how much of it is left here.
+  CloudyCover? get _cover => switch (_opener) {
+    null => null,
+    final opener => CloudyOpener.coverOf(opener),
+  };
+
+  double get _left => _cover?.leaves(_opener!) ?? 1;
+
+  // While a page that grew out of it stands open, the page is this part.
+  bool get _away => _cover?.takesGround ?? false;
+
   @override
-  bool paintsChild(RenderBox child) => CloudyOpener.standIn(_opener) == null;
+  bool paintsChild(RenderBox child) => _left > 0;
+
+  // A ground answers a finger wherever it is drawn.
+  @override
+  bool hitTestSelf(Offset position) =>
+      _ground.fill.a > 0 &&
+      _ground.corners.toRRect(Offset.zero & size).contains(position);
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
@@ -754,25 +868,37 @@ class _RenderLook extends RenderProxyBox {
   void _paintLook(PaintingContext context, Offset offset) {
     final fill = fillNow;
     if (fill.a > 0) {
-      final corners = _still
-          ? _corners
-          : BorderRadius.lerp(_corners, _loose, _down.value.clamp(0.0, 1.0))!;
       context.canvas.drawRRect(
-        corners.toRRect(offset & size),
+        cornersNow.toRRect(offset & size),
         Paint()..color = fill,
       );
     }
-    super.paint(context, offset);
+    final left = _left;
+    if (left == 1) {
+      _leftLayer.layer = null;
+      super.paint(context, offset);
+    } else if (left > 0) {
+      _leftLayer.layer = context.pushOpacity(
+        offset,
+        (left * 255).round(),
+        super.paint,
+        oldLayer: _leftLayer.layer,
+      );
+    } else {
+      _leftLayer.layer = null;
+    }
   }
 
   final LayerHandle<TransformLayer> _layer = LayerHandle<TransformLayer>();
   final LayerHandle<TransformLayer> _contentLayer =
       LayerHandle<TransformLayer>();
+  final LayerHandle<OpacityLayer> _leftLayer = LayerHandle<OpacityLayer>();
 
   @override
   void dispose() {
     _layer.layer = null;
     _contentLayer.layer = null;
+    _leftLayer.layer = null;
     super.dispose();
   }
 
@@ -780,7 +906,9 @@ class _RenderLook extends RenderProxyBox {
   @override
   void markNeedsPaint() {
     super.markNeedsPaint();
-    if (attached) CloudyOpener.contentChanged(_opener);
+    if (_opener case final opener? when attached) {
+      CloudyOpener.contentChanged(opener);
+    }
   }
 
   /// Draws the content where a page has it, sunk as it is here.
@@ -802,8 +930,7 @@ class _RenderLook extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // While a page that grew out of it stands open, the page is this part.
-    if (CloudyOpener.standIn(_opener) != null) {
+    if (_away) {
       _layer.layer = null;
       return;
     }

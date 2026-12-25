@@ -3,7 +3,7 @@
 //
 // The controls' screen: six CloudySelects (one taking each pick, one refusing
 // every pick, one invalid, one disabled and invalid, two in setting rows),
-// CloudyButton in every tier, state, size and form, a pager, a settings card
+// CloudyButton in every tier, state, size and form, a settings card
 // holding the Beta features switch (a switch on a page or a card alone is a
 // setting row), a CloudySegmented of three segments, then settings cards of
 // switch rows and a slider row, and last a CloudySpinner and a CloudyProgress
@@ -197,7 +197,6 @@ class _ControlsPageState extends State<ControlsPage> {
   String _fieldEnvironment = 'production';
   double _fieldSlider = 30;
   String _receipt = 'none';
-  int _page = 1;
   double _progress = firstProgress;
 
   // The simulator run reads it off the app's container; buffered, so a drag's
@@ -344,8 +343,8 @@ class _ControlsPageState extends State<ControlsPage> {
                     _buttons(),
                     Padding(
                       padding: const EdgeInsets.only(bottom: CloudySpace.s8),
-                      child: CloudySettingsCard(
-                        rows: [
+                      child: CloudyBlock(
+                        children: [
                           CloudySettingRow(
                             key: const ValueKey('controlsBareToggle'),
                             label: 'Beta features',
@@ -443,8 +442,8 @@ class _ControlsPageState extends State<ControlsPage> {
             invalid: true,
             onChanged: null,
           ),
-          CloudySettingsCard(
-            rows: [
+          CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: 'Row environment',
                 control: _SizeLog(
@@ -514,8 +513,8 @@ class _ControlsPageState extends State<ControlsPage> {
               ),
             ),
           ),
-          CloudySettingsCard(
-            rows: [
+          CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: 'Workers',
                 description: 'How many run at once.',
@@ -559,8 +558,8 @@ class _ControlsPageState extends State<ControlsPage> {
           CloudyCard(child: pair('card')),
           // Held busy for good: a device run taps it and the receipt hears
           // nothing.
-          CloudySettingsCard(
-            rows: [
+          CloudyBlock(
+            children: [
               CloudySettingRow(
                 key: const ValueKey('controlsBusyToggle'),
                 label: 'Syncing',
@@ -576,7 +575,7 @@ class _ControlsPageState extends State<ControlsPage> {
   }
 
   /// Every tier enabled and disabled, a loading one, the three sizes, the
-  /// icon forms and a pager.
+  /// icon forms.
   Widget _buttons() {
     CloudyButton tier(CloudyButtonVariant variant, {required bool enabled}) {
       final name =
@@ -635,16 +634,6 @@ class _ControlsPageState extends State<ControlsPage> {
               onPressed: () => _hear('button settings'),
             ),
           ]),
-          CloudyPagination(
-            page: _page,
-            pageSize: 5,
-            total: 12,
-            noun: 'rows',
-            onPageChanged: (page) {
-              setState(() => _page = page);
-              _hear('page $page');
-            },
-          ),
         ],
       ),
     );
@@ -656,8 +645,8 @@ class _ControlsPageState extends State<ControlsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CloudySettingsCard(
-            rows: [
+          CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: 'Wi-Fi $i',
                 value: _toggles[i],
@@ -680,8 +669,8 @@ class _ControlsPageState extends State<ControlsPage> {
             ],
           ),
           const SizedBox(height: CloudySpace.s5),
-          CloudySettingsCard(
-            rows: [
+          CloudyBlock(
+            children: [
               CloudySettingRow(
                 label: 'Notifications $i',
                 description: 'Alerts for builds and deploys.',

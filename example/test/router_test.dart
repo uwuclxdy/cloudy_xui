@@ -15,7 +15,9 @@ import 'package:cloudy_xui_example/gallery.dart';
 import 'package:cloudy_xui_example/main.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:cloudy_xui_example/panels.dart';
-import 'package:cloudy_xui_example/phone_sessions.dart';
+import 'package:cloudy_xui_example/show_app.dart';
+import 'package:cloudy_xui_example/show_frame.dart';
+import 'package:cloudy_xui_example/show_list.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,10 +29,12 @@ const _apps = <(String, Widget)>[
   ('BarsApp', BarsApp()),
   ('CheckApp', CheckApp()),
   ('ControlsApp', ControlsApp()),
+  ('FrameApp', FrameApp()),
   ('GalleryApp', GalleryApp()),
+  ('ListShowApp', ListShowApp()),
   ('OverlaysApp', OverlaysApp()),
   ('PanelsApp', PanelsApp()),
-  ('PhoneApp', PhoneApp()),
+  ('StudioApp', StudioApp()),
 ];
 
 /// An app widget's constructor call, its `.router` form included.

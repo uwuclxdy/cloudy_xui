@@ -1,21 +1,16 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu, the web's popover menu (components.css `.popover-menu`,
-// `.menu-item`, overlays.md §Popover / menu, ui.js `initPopovers`): placed 4px
-// under its anchor on the start edge, at least 180 wide, flipped up with no
-// room below; the WAI-ARIA menu-button keys with real focus in the rows; the
-// focused row's band and inset ring; motion, semantics, the touch floor and
-// every text tier on the panel. On iOS 26+ it is Apple's menu
+// CloudyMenu: the WAI-ARIA menu-button keys with real focus in the rows,
+// semantics, the touch floor and every text tier on the panel; how it grows out
+// of its anchor is growing_test.dart's. On iOS 26+ it is Apple's menu
 // (native_menu_test.dart), so the panel never wears glass.
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/grown.dart' show CloudyGrownPanel;
 import 'package:cloudy_xui/src/menu.dart' show debugCloudyMenuHistory;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,9 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers/contrast.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/hit_ring.dart';
-import 'helpers/os_flags.dart';
-import 'helpers/pose.dart';
-import 'helpers/spring_oracle.dart';
+import 'helpers/menu_anchor.dart';
 
 const ValueKey<String> _panel = ValueKey('cloudyMenuPanel');
 
@@ -34,19 +27,10 @@ Finder _row(String label) => find.byKey(ValueKey('cloudyMenuRow:$label'));
 
 /// The app: the open state is its own, a button before and after the menu.
 class _Harness extends StatefulWidget {
-  const new({
-    required this.log,
-    super.key,
-    this.open = false,
-    this.bottom = false,
-    this.items,
-  });
+  const new({required this.log, super.key, this.open = false, this.items});
 
   final List<String> log;
   final bool open;
-
-  /// Puts the anchor at the window's bottom edge.
-  final bool bottom;
 
   /// Replaces the sample rows.
   final List<CloudyMenuEntry>? items;
@@ -93,7 +77,7 @@ class _HarnessState extends State<_Harness> {
           ],
     );
     return Align(
-      alignment: widget.bottom ? Alignment.bottomLeft : Alignment.topLeft,
+      alignment: Alignment.topLeft,
       child: Padding(
         padding: const EdgeInsets.all(40),
         child: Row(
@@ -105,50 +89,6 @@ class _HarnessState extends State<_Harness> {
             CloudyButton(label: 'After', onPressed: () {}),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// The app's menu with a [CloudyTooltip] on its anchor, or around the whole
-/// menu when [around].
-class _TipHarness extends StatefulWidget {
-  const new({required this.log, required this.around});
-
-  final List<String> log;
-  final bool around;
-
-  @override
-  State<_TipHarness> createState() => _TipHarnessState();
-}
-
-class _TipHarnessState extends State<_TipHarness> {
-  bool _open = false;
-
-  void _set(bool open) {
-    widget.log.add('open:$open');
-    setState(() => _open = open);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final button = CloudyButton(
-      label: 'Actions',
-      onPressed: () => _set(!_open),
-    );
-    Widget tip(Widget child) =>
-        CloudyTooltip(message: 'More actions', child: child);
-    final menu = CloudyMenu(
-      open: _open,
-      onOpenChanged: _set,
-      anchor: widget.around ? button : tip(button),
-      items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
-    );
-    return Align(
-      alignment: Alignment.topLeft,
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: widget.around ? tip(menu) : menu,
       ),
     );
   }
@@ -209,6 +149,8 @@ List<String> _sink() => <String>[];
 /// Stands in for the glyph renderer, which runs on the real clock, so
 /// Apple's menu can take the rows' icons.
 void _stubGlyphs() {
+  // A test before this one may have left a glyph rendering, on the real clock.
+  debugCloudyGlyphsReset();
   debugCloudyGlyphRenderer = (icon) async => Uint8List.fromList([icon.index]);
   addTearDown(() {
     debugCloudyGlyphRenderer = null;
@@ -329,38 +271,6 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  group('placement', () {
-    testWidgets('4px under the anchor on its start edge, 180 wide at least', (
-      tester,
-    ) async {
-      await _pump(tester, _app(_Harness(log: _sink(), open: true)));
-      expect(find.byKey(_panel), findsOneWidget);
-      final anchor = tester.getRect(
-        find.widgetWithText(CloudyButton, 'Actions'),
-      );
-      final panel = tester.getRect(find.byKey(_panel));
-      expect(panel.top, anchor.bottom + 4);
-      expect(panel.left, anchor.left);
-      expect(panel.width, 180);
-    });
-
-    testWidgets('with no room below it flips up, 4px over the anchor', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        _app(_Harness(log: _sink(), open: true, bottom: true)),
-      );
-      expect(find.byKey(_panel), findsOneWidget);
-      final anchor = tester.getRect(
-        find.widgetWithText(CloudyButton, 'Actions'),
-      );
-      final panel = tester.getRect(find.byKey(_panel));
-      expect(panel.bottom, anchor.top - 4);
-      expect(panel.left, anchor.left);
-    });
-  });
-
   group('keys from the anchor', () {
     for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
       testWidgets('${key.keyLabel} opens on the first row', (tester) async {
@@ -446,9 +356,11 @@ void main() {
         expect(_focused(), 'Rename');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
-        await tester.pump(CloudyMotion.outNear ~/ 2);
-        final opacity = find.byKey(const ValueKey('cloudyPanelOpacity'));
-        expect(tester.widget<Opacity>(opacity).opacity, lessThan(1));
+        await tester.pump(const Duration(milliseconds: 60));
+        final growth = tester
+            .widget<CloudyGrownPanel>(find.byType(CloudyGrownPanel))
+            .growth;
+        expect(growth.share, inExclusiveRange(0, 1));
         expect(_focused(), 'Actions');
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         // A zero-length frame: settling's first 100ms would finish the exit
@@ -457,8 +369,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(log, ['open:true', 'open:false', 'open:true']);
         expect(find.byKey(_panel), findsOneWidget);
-        expect(find.byType(CloudyPopover), findsOneWidget);
-        expect(tester.widget<Opacity>(opacity).opacity, 1);
+        expect(growth.share, 1);
         expect(_focused(), 'Rename');
       },
     );
@@ -574,148 +485,6 @@ void main() {
     });
   });
 
-  group('the row costume', () {
-    const p = cloudyMocha;
-
-    BoxDecoration band(WidgetTester tester, String label) {
-      expect(_row(label), findsOneWidget);
-      return tester
-              .widget<DecoratedBox>(
-                find
-                    .descendant(
-                      of: _row(label),
-                      matching: find.byType(DecoratedBox),
-                    )
-                    .first,
-              )
-              .decoration
-          as BoxDecoration;
-    }
-
-    Color text(WidgetTester tester, String label) => tester
-        .renderObject<RenderParagraph>(
-          find.descendant(of: _row(label), matching: find.text(label)),
-        )
-        .text
-        .style!
-        .color!;
-
-    testWidgets('rest: text-2 on the panel, danger, disabled, r1 rows', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        _app(
-          _Harness(log: _sink(), open: true),
-          platform: TargetPlatform.macOS,
-        ),
-      );
-      expect(band(tester, 'Rename').color, isNull);
-      // `--r-1` 12 between rows; the first row's top and the last row's
-      // bottom at `--r-2` less the 4px gutter, 20 - 4 = 16.
-      expect(
-        band(tester, 'Rename').borderRadius,
-        const BorderRadius.vertical(
-          top: Radius.circular(16),
-          bottom: Radius.circular(12),
-        ),
-      );
-      expect(band(tester, 'Duplicate').borderRadius, BorderRadius.circular(12));
-      expect(
-        band(tester, 'Archive').borderRadius,
-        const BorderRadius.vertical(
-          top: Radius.circular(12),
-          bottom: Radius.circular(16),
-        ),
-      );
-      expect(text(tester, 'Rename'), p.text2);
-      expect(text(tester, 'Delete'), p.danger);
-      expect(text(tester, 'Archive'), p.textDisabled);
-      // The 4px gutter, the 2px lane, 8px / 10px padding, a 1px divider.
-      final panel = tester.getRect(find.byKey(_panel));
-      final rename = tester.getRect(_row('Rename'));
-      final duplicate = tester.getRect(_row('Duplicate'));
-      expect(rename.left - panel.left, 4);
-      expect(rename.top - panel.top, 4);
-      expect(duplicate.top - rename.bottom, 2);
-      expect(
-        tester.getRect(_row('Delete')).top - duplicate.bottom,
-        2 + 1 + 1 + 1 + 2,
-      );
-    });
-
-    testWidgets('a keyboard-focused row: the hover band plus the inset ring', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        _app(_Harness(log: _sink()), platform: TargetPlatform.macOS),
-      );
-      await _focusAnchor(tester);
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(band(tester, 'Rename').color, p.surface2);
-      expect(text(tester, 'Rename'), p.text);
-      final size = tester.getSize(_row('Rename'));
-      // The first row: 16 on top where it meets the panel's corners, 12
-      // below; the ring traces both.
-      final outer = RRect.fromRectAndCorners(
-        Offset.zero & size,
-        topLeft: const Radius.circular(16),
-        topRight: const Radius.circular(16),
-        bottomLeft: const Radius.circular(12),
-        bottomRight: const Radius.circular(12),
-      );
-      expect(
-        tester.renderObject(_row('Rename')),
-        // the ring over the band, as the web's outline paints over its box
-        paints
-          ..rrect(rrect: outer, color: p.surface2)
-          ..drrect(outer: outer, inner: outer.deflate(2), color: p.accent),
-      );
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      final middle = RRect.fromRectAndRadius(
-        Offset.zero & tester.getSize(_row('Duplicate')),
-        const Radius.circular(12),
-      );
-      expect(
-        tester.renderObject(_row('Duplicate')),
-        paints
-          ..rrect(rrect: middle, color: p.surface2)
-          ..drrect(outer: middle, inner: middle.deflate(2), color: p.accent),
-      );
-      await _key(tester, LogicalKeyboardKey.arrowUp);
-      expect(band(tester, 'Duplicate').color, isNull);
-
-      await _key(tester, LogicalKeyboardKey.end);
-      // The danger row keeps its own tint, never the neutral band.
-      expect(band(tester, 'Delete').color, p.danger.withValues(alpha: 0.10));
-      expect(text(tester, 'Delete'), p.dangerText);
-    });
-
-    testWidgets('a pointer hover paints the band without the ring', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        _app(
-          _Harness(log: _sink(), open: true),
-          platform: TargetPlatform.macOS,
-        ),
-      );
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: Offset.zero);
-      expect(_row('Duplicate'), findsOneWidget);
-      await mouse.moveTo(tester.getCenter(_row('Duplicate')));
-      await tester.pumpAndSettle();
-      expect(band(tester, 'Duplicate').color, p.surface2);
-      expect(text(tester, 'Duplicate'), p.text);
-      await mouse.moveTo(tester.getCenter(_row('Archive')));
-      await tester.pumpAndSettle();
-      expect(band(tester, 'Archive').color, isNull);
-    });
-  });
-
   group('surface', () {
     testWidgets('semantics: a menu of menu items, the disabled one disabled', (
       tester,
@@ -759,7 +528,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(log, ['open:true']);
       expect(tester.getSemantics(anchor), reads(expanded: true));
-      await tester.tap(anchor);
+      await tester.tapAt(const Offset(700, 500));
       await tester.pump();
       expect(log, ['open:true', 'open:false']);
       // Collapsed from the close on, while the panel is still leaving.
@@ -771,7 +540,7 @@ void main() {
     testWidgets('a small anchor draws 36, its ring 44 on iOS and 48 on '
         'Android', (tester) async {
       // The anchor's node is the merged one, so it takes the control's ring
-      // as its rect, as CloudyTooltip's does.
+      // as its rect.
       final handle = tester.ensureSemantics();
       for (final (platform, guideline) in [
         (TargetPlatform.iOS, iOSTapTargetGuideline),
@@ -837,40 +606,8 @@ void main() {
       handle.dispose();
     });
 
-    // A tooltip's node merges its button too, so the tooltip and the button
-    // under it are one control, wherever the tooltip sits.
-    for (final around in [false, true]) {
-      testWidgets(
-        around
-            ? 'a tooltip around the menu: one node, the tip and the state'
-            : 'a tooltip on the anchor: one node, the tip and the state',
-        (tester) async {
-          final handle = tester.ensureSemantics();
-          final log = <String>[];
-          await _pump(tester, _app(_TipHarness(log: log, around: around)));
-          expect(tester.takeException(), isNull);
-          final anchor = find.widgetWithText(CloudyButton, 'Actions');
-          Matcher reads({required bool expanded}) => isSemantics(
-            label: 'Actions',
-            tooltip: 'More actions',
-            hasTapAction: true,
-            hasExpandedState: true,
-            isExpanded: expanded,
-          );
-          expect(tester.getSemantics(anchor), reads(expanded: false));
-          await tester.tap(anchor);
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          expect(log, ['open:true']);
-          expect(tester.getSemantics(anchor), reads(expanded: true));
-          handle.dispose();
-        },
-      );
-    }
-
-    testWidgets('two tooltip-wrapped controls as the anchor still fail', (
-      tester,
-    ) async {
+    testWidgets('two controls that each merge a node of their own as the '
+        'anchor still fail', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
@@ -881,29 +618,18 @@ void main() {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final label in ['Alpha', 'Beta'])
-                  CloudyTooltip(
-                    message: label,
-                    child: CloudyButton(label: label, onPressed: () {}),
-                  ),
+                  menuAround(CloudyButton(label: label, onPressed: () {})),
               ],
             ),
             items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
           ),
         ),
       );
-      final error = tester.takeException();
-      expect(error, isA<FlutterError>());
-      expect(
-        (error as FlutterError).message,
-        'CloudyMenu takes exactly one anchor control.\n'
-        'Its anchor holds 2 controls, which would merge into one node under '
-        'one expanded state.\n'
-        'Pass one control as the anchor; put any others beside the menu.',
-      );
+      expect(tester.takeException(), refusesAnchor);
       handle.dispose();
     });
 
-    testWidgets('rows draw 40 on touch, their rings both tap guidelines', (
+    testWidgets('rows are 48 tall everywhere and meet both tap guidelines', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -922,7 +648,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(_panel), findsOneWidget);
         for (final label in ['Rename', 'Duplicate', 'Delete', 'Archive']) {
-          expect(tester.getSize(_row(label)).height, 40, reason: label);
+          expect(tester.getSize(_row(label)).height, 48, reason: label);
         }
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         if (platform == TargetPlatform.android) {
@@ -1042,202 +768,6 @@ void main() {
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
-  });
-
-  group('motion', () {
-    Transform translate(WidgetTester tester) => tester.widget<Transform>(
-      find.byKey(const ValueKey('cloudyPanelTranslate')),
-    );
-    Transform scale(WidgetTester tester) => tester.widget<Transform>(
-      find.byKey(const ValueKey('cloudyPanelScale')),
-    );
-    double opacity(WidgetTester tester) {
-      expect(find.byKey(const ValueKey('cloudyPanelOpacity')), findsOneWidget);
-      return tester
-          .widget<Opacity>(find.byKey(const ValueKey('cloudyPanelOpacity')))
-          .opacity;
-    }
-
-    for (final bottom in [false, true]) {
-      testWidgets(
-        bottom
-            ? 'flipped up: rises in from 4px below, sinks out to it'
-            : 'popover-in from 4px up at 0.98 on the start-top, popover-out',
-        (tester) async {
-          final log = <String>[];
-          await _pump(
-            tester,
-            _app(
-              _Harness(log: log, bottom: bottom),
-              platform: TargetPlatform.macOS,
-            ),
-          );
-          await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-          await tester.pump();
-          await tester.pump();
-          await tester.pump(CloudyMotion.near ~/ 2);
-          final e = CloudyMotion.easeOut.transform(0.5);
-          final dy = bottom ? 4.0 : -4.0;
-          expect(opacity(tester), closeTo(e, 0.03));
-          expect(
-            translate(tester).transform.getTranslation().y,
-            closeTo(dy * (1 - e), 0.1),
-          );
-          expect(
-            scale(tester).transform.storage[0],
-            closeTo(0.98 + 0.02 * e, 1e-3),
-          );
-          expect(
-            scale(tester).alignment,
-            bottom
-                ? AlignmentDirectional.bottomStart
-                : AlignmentDirectional.topStart,
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-          await tester.pump();
-          await tester.pump(
-            CloudyMotion.outNear - const Duration(milliseconds: 1),
-          );
-          expect(opacity(tester), closeTo(0, 0.02));
-          expect(
-            translate(tester).transform.getTranslation().y,
-            closeTo(dy, 0.1),
-          );
-          expect(
-            scale(tester).transform.storage[0],
-            closeTo(bottom ? 0.99 : 0.98, 1e-3),
-          );
-          await tester.pumpAndSettle();
-          expect(find.byKey(_panel), findsNothing);
-        },
-      );
-    }
-
-    testWidgets('android: the open moves on the fast spring and fades over '
-        'dur-near; the close keeps the web exit', (tester) async {
-      await _pump(
-        tester,
-        _app(_Harness(log: _sink()), platform: TargetPlatform.android),
-      );
-      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-      await tester.pump();
-      await tester.pump();
-      var elapsed = Duration.zero;
-      for (final step in const [30, 30, 60, 60]) {
-        final d = Duration(milliseconds: step);
-        await tester.pump(d);
-        elapsed += d;
-        final x = springAt(m3Fast, elapsed);
-        final ms = elapsed.inMilliseconds;
-        expect(
-          opacity(tester),
-          closeTo(webEaseOut.transform(math.min(1, ms / 180)), 1e-6),
-          reason: 'opacity at ${ms}ms',
-        );
-        expect(
-          translate(tester).transform.getTranslation().y,
-          closeTo(-4 * (1 - x), 1e-6),
-          reason: 'translate at ${ms}ms',
-        );
-        expect(
-          scale(tester).transform.storage[0],
-          closeTo(0.98 + 0.02 * x, 1e-6),
-          reason: 'scale at ${ms}ms',
-        );
-      }
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 54));
-      // Half the 108ms exit on the web's standard ease, no spring.
-      final e = webStandard.transform(0.5);
-      expect(opacity(tester), closeTo(1 - e, 1e-6));
-      expect(
-        translate(tester).transform.getTranslation().y,
-        closeTo(-4 * e, 1e-6),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(_panel), findsNothing);
-    });
-
-    for (final os in [false, true]) {
-      testWidgets('reduced motion keeps the fade and drops the move'
-          '${os ? ' (the OS flag)' : ''}', (tester) async {
-        if (os) osRemoveAnimations(tester);
-        await _pump(tester, _app(_Harness(log: _sink()), reduce: true));
-        await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-        await tester.pump();
-        await tester.pump(CloudyMotion.near ~/ 2);
-        expect(opacity(tester), greaterThan(0.05));
-        expect(opacity(tester), lessThan(0.95));
-        expect(translate(tester).transform.getTranslation().y, 0);
-        expect(scale(tester).transform.storage[0], 1);
-      });
-    }
-
-    Map<String, double> pose(WidgetTester tester) => {
-      'opacity': opacity(tester),
-      'dy': translate(tester).transform.getTranslation().y,
-      'scale': scale(tester).transform.storage[0],
-    };
-
-    // The anchor toggles the app's open state.
-    Future<void> toggle(WidgetTester tester) async {
-      await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
-      await tester.pump();
-      await tester.pump();
-    }
-
-    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
-      testWidgets('a close 60ms into the entrance leaves from the pose on '
-          'screen (${platform.name})', (tester) async {
-        await _pump(tester, _app(_Harness(log: _sink()), platform: platform));
-        await toggle(tester);
-        await tester.pump(const Duration(milliseconds: 60));
-        final shown = pose(tester);
-        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
-        await toggle(tester);
-        expectSamePose(pose(tester), shown, when: 'on the close frame');
-        // popover-out: 4px up at 0.98.
-        await expectPoseRun(
-          tester,
-          () => pose(tester),
-          from: shown,
-          to: const {'opacity': 0, 'dy': -4, 'scale': 0.98},
-          share: exitShare,
-          phase: 'exit',
-        );
-        expect(find.byKey(_panel), findsOneWidget);
-        await tester.pumpAndSettle();
-        expect(find.byKey(_panel), findsNothing);
-      });
-
-      testWidgets('a reopen 50ms into the exit carries on from the pose on '
-          'screen (${platform.name})', (tester) async {
-        await _pump(tester, _app(_Harness(log: _sink()), platform: platform));
-        await toggle(tester);
-        await tester.pumpAndSettle();
-        final rest = pose(tester);
-        await toggle(tester);
-        await tester.pump(const Duration(milliseconds: 50));
-        final shown = pose(tester);
-        expect(shown['opacity'], allOf(greaterThan(0.05), lessThan(0.99)));
-        await toggle(tester);
-        expectSamePose(pose(tester), shown, when: 'on the reopen frame');
-        await expectPoseRun(
-          tester,
-          () => pose(tester),
-          from: shown,
-          to: rest,
-          share: entranceShare(platform),
-          phase: 'entrance',
-          steps: const [16, 44, 60],
-        );
-        await tester.pumpAndSettle();
-        expectSamePose(pose(tester), rest, when: 'at rest');
-      });
-    }
   });
 
   group('every text tier on the panel', () {
@@ -1599,9 +1129,11 @@ void main() {
         native.install();
         _window(tester);
         await tester.pumpWidget(_app(_Harness(log: _sink(), open: true)));
+        // It takes a tap beside it once it is there.
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(find.byKey(_panel), findsOneWidget);
-        await tester.tap(find.widgetWithText(CloudyButton, 'Actions'));
+        await tester.tapAt(const Offset(700, 500));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 20));
         expect(find.byKey(_panel), findsOneWidget);
@@ -1609,6 +1141,7 @@ void main() {
         await tester.pump();
         expect(find.byKey(_panel), findsNothing);
         await tester.pumpAndSettle();
+        expect(_calls(native, 'presentMenu'), isEmpty);
       },
       variant: iOS,
     );

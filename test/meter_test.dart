@@ -1,73 +1,55 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMeter behaviour pins, every expected value from components.css
-// "---- Meter ----": the 8px well track, the fill on scaleX in the state
-// colour, the 2x6 text-3 limit tick standing in its own 8px strip above the
-// track, the head's type, the state table (warn, over, unknown, loading,
-// disabled), the semantics, and the motion with its reduced-motion rule.
+// CloudyMeter: what its line shows for each reading, what a screen reader
+// hears, the room its reading holds, and how it moves.
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/gauge.dart';
+import 'package:cloudy_xui/src/meter.dart';
+import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/rendering.dart'
     show DebugSemanticsDumpOrder, SemanticsData, SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'helpers/spring_oracle.dart';
+import 'helpers/contrast.dart';
+import 'helpers/frame_counts.dart';
+import 'helpers/glide_oracle.dart';
 
-// One theme per brightness, built once. A rebuilt theme compares equal, so
-// only a brightness change runs MaterialApp's theme lerp.
-final Map<Brightness, ThemeData> _themes = {
-  for (final b in Brightness.values) b: buildCloudyTheme(brightness: b),
-};
+final ThemeData _theme = buildCloudyTheme();
 
-Widget _app(
-  Widget child, {
-  Brightness brightness = Brightness.dark,
-  bool reduce = false,
-  TargetPlatform? platform,
-}) {
-  final home = MediaQuery(
-    data: MediaQueryData(disableAnimations: reduce),
-    child: Center(child: SizedBox(width: 300, child: child)),
-  );
-  return MaterialApp(
-    theme: _themes[brightness],
-    home: platform == null
-        ? home
-        : Builder(
-            builder: (context) => Theme(
-              data: Theme.of(context).copyWith(platform: platform),
-              child: home,
-            ),
-          ),
-  );
-}
+Widget _app(Widget child, {bool reduce = false, double scale = 1}) =>
+    MaterialApp(
+      theme: _theme,
+      home: MediaQuery(
+        data: MediaQueryData(
+          disableAnimations: reduce,
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: Center(child: SizedBox(width: 300, child: child)),
+      ),
+    );
 
 CloudyMeter _meter({
   double value = 0.62,
   CloudyMeterVariant variant = CloudyMeterVariant.normal,
-  double? limit = 0.8,
   bool enabled = true,
   String? hint = 'Soft limit at 12 GB.',
-}) {
-  return CloudyMeter(
-    label: 'Object storage',
-    value: value,
-    valueText: '9.2 / 15 GB',
-    semanticValue: '9.2 GB of 15 GB used',
-    variant: variant,
-    limit: limit,
-    hint: hint,
-    enabled: enabled,
-  );
-}
+}) => CloudyMeter(
+  label: 'Object storage',
+  value: value,
+  valueText: '9.2 / 15 GB',
+  semanticValue: '9.2 GB of 15 GB used',
+  variant: variant,
+  limit: 0.8,
+  hint: hint,
+  enabled: enabled,
+);
 
 const ValueKey<String> _host = ValueKey('host');
 
-/// The meter under a host node, so its own nodes read as the host's
-/// children.
 Widget _hosted(Widget meter) => Semantics(
   key: _host,
   container: true,
@@ -75,277 +57,150 @@ Widget _hosted(Widget meter) => Semantics(
   child: meter,
 );
 
-/// The host's child nodes in traversal order.
 List<SemanticsNode> _children(WidgetTester tester) => tester
     .getSemantics(find.byKey(_host))
     .debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder);
 
-/// The host's child nodes in traversal order: (label, value).
-List<({String label, String value})> _nodes(WidgetTester tester) => [
-  for (final node in _children(tester)) (label: node.label, value: node.value),
-];
-
-/// The meter's own node: the host's first child.
 SemanticsData _meterNode(WidgetTester tester) =>
     _children(tester).first.getSemanticsData();
 
-final Finder _track = find.byKey(const ValueKey('cloudyMeterTrack'));
-final Finder _fill = find.byKey(const ValueKey('cloudyMeterFill'));
-final Finder _mark = find.byKey(const ValueKey('cloudyMeterMark'));
+final Finder _line = find.byKey(const ValueKey('cloudyMeterLine'));
 final Finder _value = find.byKey(const ValueKey('cloudyMeterValue'));
 final Finder _label = find.byKey(const ValueKey('cloudyMeterLabel'));
-final Finder _hint = find.byKey(const ValueKey('cloudyMeterHint'));
 
-double _scaleX(WidgetTester tester) =>
-    tester.widget<Transform>(_fill).transform.storage[0];
+CloudyLinePainter _painter(WidgetTester tester) =>
+    tester.widget<CustomPaint>(_line).painter! as CloudyLinePainter;
 
-Color _fillColor(WidgetTester tester) => tester
-    .widget<ColoredBox>(
-      find.descendant(of: _fill, matching: find.byType(ColoredBox)),
-    )
-    .color;
+double _level(WidgetTester tester) => _painter(tester).run.level;
 
-Color _trackColor(WidgetTester tester) => tester
-    .widget<ColoredBox>(
-      find.descendant(of: _track, matching: find.byType(ColoredBox)).first,
-    )
-    .color;
-
-TextStyle _style(WidgetTester tester, Finder f) =>
-    tester.widget<Text>(f).style!;
+Color _fill(WidgetTester tester) => _painter(tester).run.color(cloudyMocha);
 
 void main() {
-  testWidgets('the track is 8px of well, clipped to a pill', (tester) async {
-    await tester.pumpWidget(_app(_meter()));
-    expect(tester.getSize(_track), const Size(300, 8));
-    expect(_trackColor(tester), cloudyMocha.well);
-    final clip = tester.widget<ClipRRect>(_track);
-    expect(clip.borderRadius, const BorderRadius.all(Radius.circular(999)));
-  });
-
-  testWidgets('the fill rides scaleX from the left at the value', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(_meter()));
-    expect(_scaleX(tester), 0.62);
-    expect(tester.widget<Transform>(_fill).alignment, Alignment.centerLeft);
-    expect(_fillColor(tester), cloudyMocha.accent);
-    // the fill spans the whole track; only the scale carries the value
-    expect(tester.getSize(_fill), const Size(300, 8));
-  });
-
-  testWidgets('a value past the capacity paints the full track', (
-    tester,
-  ) async {
+  testWidgets('the line: a reading past what there is stays whole, no reading '
+      'is dots, an old one stripes', (tester) async {
+    await tester.pumpWidget(_app(_meter(value: 1.05)));
+    expect(_level(tester), 1);
+    expect(_painter(tester).run.limit, 0.8);
+    expect(_painter(tester).reading, CloudyReading.fresh);
+    await tester.pumpWidget(_app(_meter(variant: CloudyMeterVariant.unknown)));
+    expect(_painter(tester).reading, CloudyReading.none);
     await tester.pumpWidget(
-      _app(_meter(value: 1.05, variant: CloudyMeterVariant.over)),
+      _app(const CloudyMeter.bar(label: 'a', value: 0.4, stale: true)),
     );
-    expect(_scaleX(tester), 1.0);
+    expect(_painter(tester).reading, CloudyReading.stale);
   });
 
-  testWidgets('the head: label text-2 sans, reading text mono tabular', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(_meter()));
-    final label = _style(tester, _label);
-    expect(label.fontFamily, 'packages/cloudy_xui/Onest');
-    expect(label.fontSize, 12);
-    expect(label.fontWeight, FontWeight.w500);
-    expect(label.height, 1.3);
-    expect(label.color, cloudyMocha.text2);
-    expect(tester.widget<Text>(_label).maxLines, 1);
-    expect(tester.widget<Text>(_label).overflow, TextOverflow.ellipsis);
-
-    final value = _style(tester, _value);
-    expect(value.fontFamily, 'packages/cloudy_xui/JetBrainsMono');
-    expect(value.fontSize, 12);
-    expect(value.fontWeight, FontWeight.w500);
-    expect(value.height, 1.3);
-    expect(value.fontFeatures, const [FontFeature.tabularFigures()]);
-    expect(value.color, cloudyMocha.text);
-    expect(tester.widget<Text>(_value).softWrap, isFalse);
-
-    // label left, reading pinned to the right edge
-    expect(tester.getTopLeft(_label).dx, tester.getTopLeft(_track).dx);
-    expect(tester.getTopRight(_value).dx, tester.getTopRight(_track).dx);
-
-    final hint = _style(tester, _hint);
-    expect(hint.fontFamily, 'packages/cloudy_xui/Onest');
-    expect(hint.fontSize, 11);
-    expect(hint.fontWeight, FontWeight.w400);
-    expect(hint.height, 1.4);
-    expect(hint.color, cloudyMocha.text4);
-  });
-
-  testWidgets('a long label truncates and the reading keeps its width', (
+  testWidgets('a long label ends in dots and the reading stays whole', (
     tester,
   ) async {
     await tester.pumpWidget(
       _app(
         const CloudyMeter(
           label: 'Object storage across every region and every bucket we own',
+          note: 'Resets in 3 days',
           value: 0.5,
           valueText: '9.2 / 15 GB',
         ),
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(tester.getTopRight(_value).dx, tester.getTopRight(_track).dx);
+    expect(tester.getTopRight(_value).dx, tester.getTopRight(_line).dx);
     expect(
       tester.getTopRight(_label).dx,
       lessThanOrEqualTo(tester.getTopLeft(_value).dx - 12),
     );
   });
 
-  testWidgets('the block stacks head, body, hint 8px apart', (tester) async {
-    await tester.pumpWidget(_app(_meter()));
-    final headBottom = tester.getBottomLeft(_label).dy;
-    final markTop = tester.getTopLeft(_mark).dy;
-    expect(markTop - headBottom, 8);
-    final trackBottom = tester.getBottomLeft(_track).dy;
-    expect(tester.getTopLeft(_hint).dy - trackBottom, 8);
-  });
-
-  testWidgets('the limit tick: 2x6 text-3, centred on the limit, above the '
-      'track with 2px of air', (tester) async {
-    await tester.pumpWidget(_app(_meter()));
-    expect(tester.getSize(_mark), const Size(2, 6));
-    final trackLeft = tester.getTopLeft(_track).dx;
-    expect(tester.getCenter(_mark).dx - trackLeft, 300 * 0.8);
-    expect(tester.getTopLeft(_track).dy - tester.getBottomLeft(_mark).dy, 2);
-    final deco = tester.widget<DecoratedBox>(_mark).decoration as BoxDecoration;
-    expect(deco.color, cloudyMocha.text3);
-  });
-
-  testWidgets('no limit, no tick and no reserved strip', (tester) async {
-    await tester.pumpWidget(_app(_meter(limit: null)));
-    expect(_mark, findsNothing);
-    expect(tester.getTopLeft(_track).dy - tester.getBottomLeft(_label).dy, 8);
-  });
-
-  for (final (name, p, brightness) in [
-    ('mocha', cloudyMocha, Brightness.dark),
-    ('latte', cloudyLatte, Brightness.light),
-  ]) {
-    testWidgets('$name state table: warn, over, unknown', (tester) async {
-      await tester.pumpWidget(
-        _app(_meter(variant: CloudyMeterVariant.warn), brightness: brightness),
-      );
-      expect(_fillColor(tester), p.warning);
-      expect(_style(tester, _value).color, p.warning);
-      expect(_style(tester, _label).color, p.text2);
-
-      await tester.pumpWidget(
-        _app(_meter(variant: CloudyMeterVariant.over), brightness: brightness),
-      );
-      await tester.pumpAndSettle();
-      expect(_fillColor(tester), p.danger);
-      expect(_style(tester, _value).color, p.danger);
-
-      await tester.pumpWidget(
-        _app(
-          _meter(variant: CloudyMeterVariant.unknown),
-          brightness: brightness,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(_style(tester, _value).color, p.text4);
-      expect(_scaleX(tester), 0.0);
-    });
-
-    // The web's shares (components.css "---- Meter ----"), each the
-    // `color-mix(in srgb, <state> <share>, var(--well))` it writes.
-    testWidgets('$name disabled: both lines text-disabled, the fill mixed '
-        'into the well at the measured share', (tester) async {
-      for (final (variant, state, share) in [
-        (
-          CloudyMeterVariant.normal,
-          p.accent,
-          brightness == Brightness.dark ? 0.50 : 0.67,
-        ),
-        (
-          CloudyMeterVariant.warn,
-          p.warning,
-          brightness == Brightness.dark ? 0.44 : 0.60,
-        ),
-        (
-          CloudyMeterVariant.over,
-          p.danger,
-          brightness == Brightness.dark ? 0.43 : 0.51,
-        ),
-      ]) {
-        await tester.pumpWidget(
-          _app(
-            _meter(variant: variant, enabled: false),
-            brightness: brightness,
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          _fillColor(tester),
-          CloudyMix.tint(state, share, p.well, p),
-          reason: variant.name,
-        );
-        expect(_style(tester, _label).color, p.textDisabled);
-        expect(_style(tester, _value).color, p.textDisabled);
-      }
-    });
-  }
-
-  testWidgets('loading: a skeleton in the reading slot, the track empty', (
+  testWidgets('waiting holds the room of the reading in every shape', (
     tester,
   ) async {
-    await tester.pumpWidget(_app(_meter(variant: CloudyMeterVariant.loading)));
-    final skeleton = find.byKey(const ValueKey('cloudyMeterSkeleton'));
-    expect(skeleton, findsOneWidget);
-    expect(tester.getSize(skeleton), tester.getSize(_value));
-    expect(
-      find.descendant(of: skeleton, matching: find.byType(CloudySkeleton)),
-      findsOneWidget,
-    );
-    expect(_scaleX(tester), 0.0);
+    for (final meter in [
+      (CloudyMeterVariant v) => _meter(variant: v),
+      (CloudyMeterVariant v) => CloudyMeter.line(
+        label: '5h',
+        value: 0.4,
+        valueText: '40%',
+        hint: 'Resets in 1 h',
+        variant: v,
+      ),
+    ]) {
+      await tester.pumpWidget(_app(meter(CloudyMeterVariant.normal)));
+      final meterBox = tester.getRect(find.byType(CloudyMeter));
+      final value = tester.getRect(_value);
+      final line = tester.getRect(_line);
+      await tester.pumpWidget(_app(meter(CloudyMeterVariant.loading)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getRect(find.byType(CloudyMeter)), meterBox);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('cloudyMeterSkeleton'))),
+        value,
+      );
+      expect(tester.getRect(_line), line);
+      expect(_level(tester), 0);
+    }
   });
 
-  testWidgets('semantics: the meter node carries the label and the reading, '
-      'disabled flagged', (tester) async {
+  testWidgets('lines under each other start and end together', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CloudyMeter.line(label: '5h', value: 1, valueText: '100%'),
+            CloudyMeter.line(label: '30d', value: 0, valueText: '0%'),
+          ],
+        ),
+      ),
+    );
+    final (a, b) = (tester.getRect(_line.at(0)), tester.getRect(_line.at(1)));
+    expect((a.left, a.right), (b.left, b.right));
+  });
+
+  testWidgets('large text overflows no shape', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        scale: 2,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _meter(),
+            const CloudyMeter.line(
+              label: 'Every model together',
+              value: 0.4,
+              valueText: '100%',
+              hint: 'Resets in 1 h 40 min',
+            ),
+            const SizedBox(
+              width: 120,
+              child: CloudyMeter.small(label: 'Sonnet', value: 0.4),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a reader hears the label and the reading, then the hint', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_app(_hosted(_meter())));
-    var data = _meterNode(tester);
-    expect(data.label, 'Object storage');
-    expect(data.value, '9.2 GB of 15 GB used');
-    expect(data.flagsCollection.isEnabled, Tristate.none);
-
+    expect(
+      [for (final n in _children(tester)) (n.label, n.value)],
+      [
+        ('Object storage', '9.2 GB of 15 GB used'),
+        ('Soft limit at 12 GB.', ''),
+      ],
+    );
+    expect(_meterNode(tester).flagsCollection.isEnabled, Tristate.none);
     await tester.pumpWidget(_app(_hosted(_meter(enabled: false))));
-    data = _meterNode(tester);
-    expect(data.flagsCollection.isEnabled, Tristate.isFalse);
-
+    expect(_meterNode(tester).flagsCollection.isEnabled, Tristate.isFalse);
     await tester.pumpWidget(
       _app(_hosted(_meter(variant: CloudyMeterVariant.loading))),
     );
-    data = _meterNode(tester);
-    expect(data.value, '');
-    handle.dispose();
-  });
-
-  testWidgets('semantics: the meter node, then the hint as its own node', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(_hosted(_meter())));
-    expect(_nodes(tester), [
-      (label: 'Object storage', value: '9.2 GB of 15 GB used'),
-      (label: 'Soft limit at 12 GB.', value: ''),
-    ]);
-
-    await tester.pumpWidget(_app(_hosted(_meter(hint: null))));
-    expect(_nodes(tester), [
-      (label: 'Object storage', value: '9.2 GB of 15 GB used'),
-    ]);
-    handle.dispose();
-  });
-
-  testWidgets('the reading defaults to the announced value', (tester) async {
-    final handle = tester.ensureSemantics();
+    expect(_meterNode(tester).value, '');
+    // With nothing named, what is shown, and a bare line its percent.
     await tester.pumpWidget(
       _app(
         _hosted(
@@ -354,67 +209,78 @@ void main() {
       ),
     );
     expect(_meterNode(tester).value, '4 / 10');
+    await tester.pumpWidget(
+      _app(_hosted(const CloudyMeter.small(label: '5h', value: 0.4))),
+    );
+    expect(_meterNode(tester).value, '40%');
     handle.dispose();
   });
 
-  testWidgets('mount paints the value; a change travels over --dur-far', (
-    tester,
-  ) async {
-    const macOS = TargetPlatform.macOS;
-    await tester.pumpWidget(_app(_meter(value: 0.2), platform: macOS));
-    expect(_scaleX(tester), 0.2);
-    await tester.pumpWidget(_app(_meter(value: 0.8), platform: macOS));
-    await tester.pump(const Duration(milliseconds: 130));
-    final mid = _scaleX(tester);
-    expect(mid, greaterThan(0.2));
-    expect(mid, lessThan(0.8));
-    await tester.pump(const Duration(milliseconds: 130));
-    expect(_scaleX(tester), 0.8);
-  });
-
-  testWidgets('android: a change travels on the default spring', (
-    tester,
-  ) async {
-    const android = TargetPlatform.android;
-    await tester.pumpWidget(_app(_meter(value: 0.2), platform: android));
-    await tester.pumpWidget(_app(_meter(value: 0.8), platform: android));
-    var elapsed = Duration.zero;
-    for (final step in const [45, 45, 90, 90, 90]) {
-      final d = Duration(milliseconds: step);
-      await tester.pump(d);
-      elapsed += d;
+  testWidgets('a new level glides, turned round it goes on from its place at '
+      'its speed, and no frame builds or lays out', (tester) async {
+    await tester.pumpWidget(_app(_meter(value: 0.2)));
+    expect(_level(tester), 0.2);
+    await tester.pumpWidget(_app(_meter(value: 0.8)));
+    const step = Duration(milliseconds: 64);
+    await tester.pump(step);
+    final turn = glideFrom(travelSpring, 0.2, 0.8, 0, step);
+    expect(_level(tester), closeTo(turn.at, 1e-6));
+    await tester.pumpWidget(_app(_meter(value: 0.2)));
+    for (var i = 1; i <= 4; i++) {
+      await tester.pump(step);
       expect(
-        _scaleX(tester),
-        closeTo(springLerp(m3Default, 0.2, 0.8, elapsed), 1e-9),
-        reason: 'at ${elapsed.inMilliseconds}ms',
+        _level(tester),
+        closeTo(
+          glideFrom(travelSpring, turn.at, 0.2, turn.speed, step * i).at,
+          1e-3,
+        ),
+        reason: '$i',
       );
     }
+    await tester.pumpWidget(_app(_meter(value: 0.9)));
+    expect(await costOf(tester), (builds: 0, layouts: 0));
     await tester.pumpAndSettle();
-    expect(_scaleX(tester), 0.8);
+    expect(_level(tester), 0.9);
   });
 
-  testWidgets('a state change fades the fill over --dur-tint', (tester) async {
-    await tester.pumpWidget(_app(_meter()));
-    await tester.pumpWidget(_app(_meter(variant: CloudyMeterVariant.warn)));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(_fillColor(tester), isNot(cloudyMocha.accent));
-    expect(_fillColor(tester), isNot(cloudyMocha.warning));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(_fillColor(tester), cloudyMocha.warning);
-  });
-
-  testWidgets('reduced motion drops the travel and keeps the colour fade', (
+  testWidgets('under reduced motion the level stands and the colour fades', (
     tester,
   ) async {
     await tester.pumpWidget(_app(_meter(value: 0.2), reduce: true));
     await tester.pumpWidget(
       _app(_meter(value: 0.8, variant: CloudyMeterVariant.warn), reduce: true),
     );
-    await tester.pump();
-    expect(_scaleX(tester), 0.8);
+    expect(_level(tester), 0.8);
     await tester.pump(const Duration(milliseconds: 60));
-    expect(_fillColor(tester), isNot(cloudyMocha.warning));
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(_fillColor(tester), cloudyMocha.warning);
+    expect(_fill(tester), isNot(cloudyMocha.accent));
+    expect(_fill(tester), isNot(cloudyMocha.warning));
+    await tester.pumpAndSettle();
+    expect(_fill(tester), cloudyMocha.warning);
+  });
+
+  test('every state reads on every block: 3:1 for the line, 4.5:1 for its '
+      'words', () {
+    for (final p in [cloudyMocha, cloudyLatte]) {
+      for (final tone in CloudyTone.values) {
+        final ground = CloudyToneFills.of(tone, p, nested: false).rest;
+        final free = Color.alphaBlend(cloudyGaugeFree(p), ground);
+        for (final variant in CloudyMeterVariant.values) {
+          final c = cloudyMeterColors(p, variant: variant, enabled: true);
+          final why = '$tone $variant ${p == cloudyMocha}';
+          expect(
+            contrastRatio(c.fill, free),
+            greaterThanOrEqualTo(3),
+            reason: why,
+          );
+          for (final text in [c.value, c.label]) {
+            expect(
+              contrastRatio(text, ground),
+              greaterThanOrEqualTo(4.5),
+              reason: why,
+            );
+          }
+        }
+      }
+    }
   });
 }

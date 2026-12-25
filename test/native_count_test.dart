@@ -1,16 +1,17 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// A tooltip around two controls is refused in debug however the second one
-// comes to act: a tap a native select gains once its view arrives, or one a
-// button gains from its own state below the tooltip, never reruns the
-// tooltip's count, so the count cannot wait for it. And a native slider
-// whose bounds float32 cannot hold or tell apart still builds.
+// A menu around two controls is refused in debug however the second one comes
+// to act: a tap a native select gains once its view arrives, or one a button
+// gains from its own state below the menu, never reruns the menu's count, so
+// the count cannot wait for it. And a native slider whose bounds float32 cannot
+// hold or tell apart still builds.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glass_native.dart';
+import 'helpers/menu_anchor.dart';
 
 final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 
@@ -46,7 +47,7 @@ void main() {
   tearDown(CloudyGlassSupport.debugReset);
 
   testWidgets(
-    'a tooltip around a native select and a native toggle is refused once '
+    'a menu around a native select and a native toggle is refused once '
     "the select's view exists",
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -55,9 +56,8 @@ void main() {
         ..install();
       await tester.pumpWidget(
         _app(
-          CloudyTooltip(
-            message: 'Where it goes',
-            child: Row(
+          menuAround(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 CloudySelect<String>(
@@ -74,19 +74,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(UiKitView), findsNWidgets(2));
-      final error = tester.takeException();
-      expect(error, isA<FlutterError>());
-      expect(
-        (error as FlutterError).message,
-        startsWith('CloudyTooltip wraps exactly one trigger.\n'),
-      );
+      expect(tester.takeException(), refusesAnchor);
       semantics.dispose();
     },
     variant: _iOS,
   );
 
   testWidgets(
-    'a tooltip around a button that enables itself and a second control is '
+    'a menu around a button that enables itself and a second control is '
     'refused from the first frame, whatever the button can do yet',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -96,9 +91,8 @@ void main() {
       final busy = GlobalKey<_SelfEnablingState>();
       await tester.pumpWidget(
         _app(
-          CloudyTooltip(
-            message: 'Save or sync',
-            child: Row(
+          menuAround(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _SelfEnabling(key: busy),
@@ -113,15 +107,10 @@ void main() {
       busy.currentState!.enable();
       await tester.pumpAndSettle();
       final later = tester.takeException();
-      final error = first ?? later;
       expect(
-        error,
-        isA<FlutterError>(),
-        reason: 'two controls under one tooltip, one of them disabled at first',
-      );
-      expect(
-        (error as FlutterError).message,
-        startsWith('CloudyTooltip wraps exactly one trigger.\n'),
+        first ?? later,
+        refusesAnchor,
+        reason: 'two controls under one menu, one of them disabled at first',
       );
       semantics.dispose();
     },
@@ -289,7 +278,7 @@ void main() {
 }
 
 // A button that holds its own enabled state, as one running its own async
-// work does: the change happens below the tooltip, with no rebuild above it.
+// work does: the change happens below the menu, with no rebuild above it.
 class _SelfEnabling extends StatefulWidget {
   const new({super.key});
 

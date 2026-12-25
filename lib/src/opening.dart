@@ -1,7 +1,11 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The two ways something opens, on one machine: a page comes in from the side,
 // or what is on the screen (a row, a button) grows into its page or menu and
-// closes back into it. Both run one spring, one dimming, one corner on the way
-// and one back gesture; only the rectangle they start from differs.
+// closes back into it. Both run one spring, one dimming and one corner on the
+// way; only the rectangle they start from differs. A finger on the way back
+// only loosens what has grown (held_page.dart), and the way home is its own.
 //
 // The route's own animation says how far open it is, and everything drawn is
 // read off that number while painting: the page is laid out once, at its final
@@ -9,37 +13,52 @@
 // every frame, so a row that was scrolled, half hidden or rebuilt is found
 // where it is, and one that is gone sends its page out to the side.
 //
+// What lies under a closing page is free: a finger scrolls the list the page
+// closes into, and the card goes along with its row. Where the row does not
+// travel but is suddenly somewhere else, or nowhere, the card glides: a place
+// is only ever changed by a share of the way that is left.
+//
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/foot.dart' show CloudyKeyboardOver;
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/grown.dart'
+    show cloudyLying, cloudyPaintUnfolded, cloudyUnfolded;
+import 'package:cloudy_xui/src/held_page.dart';
 import 'package:cloudy_xui/src/oklab.dart';
-import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
+import 'package:cloudy_xui/src/press.dart'
+    show cloudyKeyFiring, cloudyTakenPointer;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/whole.dart';
+import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/gestures.dart'
     show
+        DeviceGestureSettings,
         DragEndDetails,
         DragUpdateDetails,
         HorizontalDragGestureRecognizer,
+        TapGestureRecognizer,
         kDoubleTapTimeout;
-import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker, TickerProvider;
+import 'package:flutter/services.dart' show PredictiveBackEvent, SwipeEdge;
 import 'package:material_ui/material_ui.dart';
 
 /// A page: the one route an app pushes.
 ///
-/// With [from] it grows out of the part that carries that id (`CloudyPart.id`,
-/// `CloudyPressable.id`) and closes back into it, wherever the part is by
-/// then. Without [from], or when nothing carries the id, it comes in from the
-/// side and leaves the same way. Grow what the person already sees (a session
-/// in a list); slide in what is new to the screen (settings).
+/// With [from] it grows out of the part that carries that id
+/// (`CloudyBlockRow.id`, `CloudyPressable.id`) and closes back into it,
+/// wherever the part is by then. Without [from], or when nothing carries the
+/// id, it comes in from the side and leaves the same way. Grow what the person
+/// already sees (a session in a list); slide in what is new to the screen
+/// (settings).
 ///
 /// ```dart
 /// Navigator.push(
@@ -52,9 +71,12 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 ///
 /// A back, a tap beside the page and a second tap on the part turn it round
-/// where it stands, and the page keeps its state. Android's back gesture moves
-/// it with the finger, as the edge swipe does on iOS, where a page from the
-/// side is Apple's own. Under reduced motion it fades.
+/// where it stands, and the page keeps its state. Under Android's back gesture,
+/// and the edge swipe on iOS, a page that grew comes loose and gives a little
+/// after the finger, whole all the while; it goes home when that lets go. One
+/// from the side stands at the finger, and on iOS is Apple's own. While a page
+/// closes the one below is in use again: it scrolls under the finger, and
+/// another row opens. Under reduced motion it fades.
 ///
 /// The builder's page is best a `CloudyScreen`: its head and its foot then
 /// travel with the page's edges.
@@ -106,16 +128,13 @@ class CloudyPageRoute<T> extends PageRoute<T> with _OpeningRoute<T> {
 
   @override
   DelegatedTransitionBuilder? get delegatedTransition =>
-      _apple ? cloudyApplePage.delegatedTransition : _standStill;
+      _apple ? cloudyApplePage.delegatedTransition : null;
 
-  // The page below keeps its place under either opening.
-  static Widget? _standStill(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    bool allowSnapshotting,
-    Widget? child,
-  ) => child;
+  // The page below keeps its place under either opening of ours; told of no
+  // move, it builds nothing in one.
+  @override
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) =>
+      _apple && super.canTransitionFrom(previousRoute);
 
   @override
   Widget buildTransitions(
@@ -146,7 +165,7 @@ class CloudyPageRoute<T> extends PageRoute<T> with _OpeningRoute<T> {
 ///   CloudyPanelRoute<void>(
 ///     from: 'attach',
 ///     semanticLabel: 'Attach',
-///     builder: (context) => Column(children: [ /* CloudyPart.pressable */ ]),
+///     builder: (context) => Column(children: [ /* CloudyBlockRow.pressable */ ]),
 ///   ),
 /// );
 /// ```
@@ -176,6 +195,18 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
 
   /// What a screen reader calls the panel.
   final String semanticLabel;
+
+  /// Where its card stands on the screen now; null before it is drawn.
+  /// Internal.
+  @internal
+  Rect? get card {
+    final space = _opening._render;
+    if (space == null || !space.attached || !space.hasSize) return null;
+    return MatrixUtils.transformRect(
+      space.getTransformTo(null),
+      _opening._pose().card,
+    );
+  }
 
   @override
   bool get barrierDismissible => true;
@@ -288,13 +319,11 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
   Simulation _spring(double to) {
     final speed = _handed ?? _clock.velocity;
     _handed = null;
-    return SpringSimulation(
+    return CloudySpringRun(
       _panel ? CloudyMotion.travel : CloudyMotion.page,
       _clock.value,
       to,
       speed,
-      snapToEnd: true,
-      tolerance: cloudyGlideTolerance,
     );
   }
 
@@ -309,36 +338,137 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
     return super.didPop(result);
   }
 
-  // The back gesture: the value stands at the finger, and the spring takes
-  // over at the finger's speed.
+  // The back gesture. A page that grew out of a part comes loose under the
+  // finger and stays a whole page there; its way home begins when the finger
+  // lets go, at the finger's speed. A page from the side stands at the finger,
+  // and a menu, or a page whose finger goes the other way, only gives.
   final _FingerSpeed _finger = _FingerSpeed();
+
+  bool get _holds => _ownMove && !_panel && from != null;
+
+  // Where a held page stands: just not arrived, so what is under it is there.
+  static const double _taken = 0.9999;
+
+  // How much of its way a menu gives, and a page from the side whose finger
+  // comes from the edge it leaves by.
+  static const double _menuGives = 0.25;
+  static const double _pageGives = 0.3;
+
+  // How far the finger is, 0 to 1; whether it came from the left edge; how high
+  // it stands and set out, in shares of the screen.
+  double _along = 0;
+  bool _fromLeft = true;
+  double? _setOut;
+  double _high = 0;
+
+  // Whether a page the finger gave back is on its way to its place.
+  bool _givenBack = false;
+
+  // A page on its way back to its place can be taken hold of again.
+  @override
+  bool get popGestureEnabled => _givenBack
+      ? isCurrent &&
+            !isFirst &&
+            !willHandlePopInternally &&
+            popDisposition == RoutePopDisposition.pop
+      : super.popGestureEnabled;
+
+  void _onFinger(PredictiveBackEvent event) {
+    _fromLeft = event.swipeEdge == SwipeEdge.left;
+    final at = event.touchOffset;
+    if (at == null) return;
+    final view = View.of(navigator!.context);
+    _high = at.dy / math.max(1, view.physicalSize.height);
+    _setOut ??= _high;
+  }
+
+  double _standsAt(double progress) {
+    if (!_ownMove) return progress;
+    final gives = 1 - progress * progress * progress;
+    if (_panel) return 1 - _menuGives * gives;
+    final rtl = Directionality.of(navigator!.context) == TextDirection.rtl;
+    return _fromLeft == rtl ? 1 - _pageGives * gives : progress;
+  }
+
+  void _follow({required double along, required double down}) {
+    _along = along;
+    _givenBack = false;
+    if (!_clock.isAnimating) _clock.value = _taken;
+    _opening._hold().follow(side: _fromLeft ? 1 : -1, along: along, down: down);
+  }
 
   @override
   void handleStartBackGesture({double progress = 0.0}) {
-    super.handleStartBackGesture(progress: progress);
+    super.handleStartBackGesture(
+      progress: _holds ? _taken : _standsAt(progress),
+    );
+    if (_holds) _follow(along: 1 - progress, down: 0);
     // A page covered under the finger hears no end of the gesture.
     _finger.watch(
       navigator!,
-      () => _clock.value,
+      () => _holds ? -_along : _clock.value,
       held: () => isCurrent && (navigator?.userGestureInProgress ?? false),
     );
   }
 
-  /// Hands the finger's speed to the pop that follows.
-  void _letGo() => _handed = _finger.stop();
+  @override
+  void handleUpdateBackGestureProgress({required double progress}) {
+    if (!_holds) {
+      return super.handleUpdateBackGestureProgress(
+        progress: _standsAt(progress),
+      );
+    }
+    if (!isCurrent) return;
+    _follow(along: 1 - progress, down: _high - (_setOut ?? _high));
+  }
+
+  /// Hands the finger's speed to the pop that follows. A finger that was on
+  /// its way back when it let go hands over none.
+  void _letGo() => _sendHome(_finger.stop());
+
+  void _sendHome(double speed) {
+    _handed = math.min(0, speed);
+    if (!_holds) return;
+    _handed = math.max(_handed! * _pushes, -_pushesMost);
+    _opening._held?.letGo();
+  }
+
+  // What the way home of a held page takes of the finger's speed, and the most
+  // of it, in ways a second: a flick is felt in it and still seen all the way.
+  static const double _pushes = 0.4;
+  static const double _pushesMost = 1.6;
+
+  // The finger gave the page back: once it lies in its place it has arrived.
+  void _giveBack() {
+    _givenBack = true;
+    _setOut = null;
+    _opening._held?.goBack();
+    _arriveHeld();
+  }
+
+  void _arriveHeld() {
+    if (!_givenBack || !(_opening._held?.rests ?? true)) return;
+    _givenBack = false;
+    if (isActive && !_clock.isAnimating) _clock.value = 1;
+  }
 
   @override
   void handleCancelBackGesture() {
     if (!_ownMove || _reduces) return super.handleCancelBackGesture();
     final clock = _clock;
     if (isCurrent && !clock.isCompleted) {
-      _letGo();
-      clock.animateWith(_spring(1));
+      final speed = _finger.stop();
+      if (_holds) {
+        _giveBack();
+      } else {
+        _handed = speed;
+        clock.animateWith(_spring(1));
+      }
     }
     final holder = navigator;
     void release() => holder?.didStopUserGesture();
 
-    if (!clock.isAnimating) return release();
+    if (!clock.isAnimating && !_givenBack) return release();
     late final AnimationStatusListener once;
     once = (_) {
       clock.removeStatusListener(once);
@@ -374,6 +504,11 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
 
   void _onUserGesture() {
     if (_gestures.value) return _keepFocus();
+    _setOut = null;
+    // Covered under the finger: it goes back to its place under the cover.
+    if (isActive && !_givenBack && !(_opening._held?.rests ?? true)) {
+      _giveBack();
+    }
     if (isCurrent) _giveFocusBack();
   }
 
@@ -400,21 +535,42 @@ mixin _OpeningRoute<T> on ModalRoute<T> {
     ),
   );
 
+  Widget? _view;
+  Widget? _inView;
+  AnimationStatus? _viewAt;
+
+  // Flutter asks for this in every frame of a move, each time with a new
+  // wrapping round the same page. What moves is painted, so the same view again
+  // saves every build on the way; the wrapping looks at the status, and the
+  // view at whether the page is on its way.
   @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => CloudyPageBackScrub(
-    route: this,
-    animation: animation,
-    secondaryAnimation: secondaryAnimation,
-    onCommit: _letGo,
-    builder: (context, animation, secondaryAnimation, child) =>
-        _OpeningView(route: this, child: child),
-    child: child,
-  );
+  ) {
+    final page = child is ListenableBuilder ? child.child : child;
+    final last = _view;
+    if (last != null &&
+        page != null &&
+        identical(page, _inView) &&
+        animation.status == _viewAt) {
+      return last;
+    }
+    _inView = page;
+    _viewAt = animation.status;
+    return _view = CloudyPageBackScrub(
+      route: this,
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      onFinger: _onFinger,
+      onCommit: _letGo,
+      builder: (context, animation, secondaryAnimation, child) =>
+          _OpeningView(route: this, child: child),
+      child: child,
+    );
+  }
 }
 
 /// The speed of a finger the system reports as a progress with no speed: what
@@ -455,6 +611,23 @@ class _FingerSpeed {
   }
 }
 
+/// What draws a part's content in the part's stead: a page or a menu on its
+/// way, the card of a sheet. What a part draws on a layer of its own, a turning
+/// mark, can only be in one place, so the part leaves out what this draws.
+/// Internal: [CloudyOpener.cover] makes one known.
+abstract interface class CloudyCover {
+  /// How much of its content [part] draws itself: none while this draws it,
+  /// all of it when this has nothing to do with [part]. Asked while painting.
+  /// Whenever the answer changes, this calls [CloudyOpener.awayChanged].
+  double leaves(CloudyOpener part);
+
+  /// Whether the part's ground is gone with its content.
+  bool get takesGround;
+
+  /// Told that something in [part] is drawn anew.
+  void contentChanged(CloudyOpener part);
+}
+
 /// A part a page or a menu can grow out of: the state of a `CloudyPressable`.
 /// The openings find it by its [id]. Internal.
 abstract interface class CloudyOpener {
@@ -479,7 +652,7 @@ abstract interface class CloudyOpener {
   /// Its fill as drawn now.
   Color get fill;
 
-  /// Its corners at rest.
+  /// Its corners as drawn now.
   BorderRadius get corners;
 
   /// Draws what lies on its fill, its box's corner at an offset: the row's own
@@ -487,8 +660,8 @@ abstract interface class CloudyOpener {
   /// the row. Nothing in a row is ever built twice.
   void paintContent(PaintingContext context, Offset offset);
 
-  /// The travellers in it, by tag.
-  Map<Object, RenderCloudyTraveller> get travellers;
+  /// The heroes in it, by tag.
+  Map<Object, RenderCloudyHero> get heroes;
 
   /// Told when what stands for it may have changed.
   void awayChanged();
@@ -499,11 +672,21 @@ abstract interface class CloudyOpener {
   static final Set<CloudyOpener> _all = {};
   static CloudyOpener? _firing;
 
+  /// The part whose press runs now; null outside one.
+  static CloudyOpener? get firing => _firing;
+
   /// Registers [opener].
   static void join(CloudyOpener opener) => _all.add(opener);
 
   /// Forgets [opener].
   static void leave(CloudyOpener opener) => _all.remove(opener);
+
+  /// Whether [opener] is in the tree and stays there.
+  static bool stands(CloudyOpener opener) => _all.contains(opener);
+
+  /// The parts in the tree that carry [id].
+  static Iterable<CloudyOpener> byId(Object id) =>
+      _all.where((o) => o.id == id);
 
   /// The routes around [context], the innermost first: a tab's own navigator,
   /// then the page that holds the tabs.
@@ -537,6 +720,23 @@ abstract interface class CloudyOpener {
     );
   }
 
+  static final List<CloudyCover> _covers = [];
+
+  /// Makes [cover] known: it is asked about every part from now on.
+  static void cover(CloudyCover cover) => _covers.add(cover);
+
+  /// Forgets [cover].
+  static void uncover(CloudyCover cover) => _covers.remove(cover);
+
+  /// What draws [part]'s content now, wholly or in part, the newest of several;
+  /// null when the part does. Only this one paints it.
+  static CloudyCover? coverOf(CloudyOpener part) {
+    for (final cover in _covers.reversed) {
+      if (cover.leaves(part) < 1) return cover;
+    }
+    return null;
+  }
+
   /// Runs [press] as [opener]'s, so a route pushed in it knows what opened it.
   static void pressing(CloudyOpener opener, VoidCallback press) {
     final outer = _firing;
@@ -550,25 +750,46 @@ abstract interface class CloudyOpener {
     }
   }
 
-  /// What grew out of [opener] and stands for it on the screen now, the newest
-  /// of several; null when the part draws itself.
-  static CloudyOpening? standIn(CloudyOpener opener) {
-    if (opener.id == null) return null;
-    for (final opening in CloudyOpening._live.reversed) {
-      if (opening._standsFor(opener)) return opening;
+  /// The page or menu that stands for [opener] on the screen now, its ground
+  /// included; null when none does.
+  static CloudyOpening? standIn(CloudyOpener opener) =>
+      switch (coverOf(opener)) {
+        final CloudyOpening opening => opening,
+        _ => null,
+      };
+
+  /// Told by [opener] that its content changed, for what draws it.
+  static void contentChanged(CloudyOpener opener) {
+    for (final cover in _covers) {
+      cover.contentChanged(opener);
     }
-    return null;
+  }
+}
+
+/// What is left of [corners] when an edge cuts [top] and [bottom] off what has
+/// them: the arc meets the edge where it does on the thing itself, and is gone
+/// with its height. Internal.
+BorderRadius cloudyCutCorners(
+  BorderRadius corners, {
+  required double top,
+  required double bottom,
+}) {
+  Radius cut(Radius corner, double by) {
+    if (by <= 0 || corner.y <= 0) return corner;
+    if (by >= corner.y) return Radius.zero;
+    final left = 1 - by / corner.y;
+    return Radius.elliptical(
+      corner.x * (1 - math.sqrt(1 - left * left)),
+      corner.y * left,
+    );
   }
 
-  /// Told by [opener] that its content changed, for the opening that draws it.
-  static void contentChanged(CloudyOpener opener) {
-    if (opener.id == null) return;
-    for (final opening in CloudyOpening._live) {
-      if (opening._hiding && identical(opening._part, opener)) {
-        opening._render?.markNeedsPaint();
-      }
-    }
-  }
+  return BorderRadius.only(
+    topLeft: cut(corners.topLeft, top),
+    topRight: cut(corners.topRight, top),
+    bottomLeft: cut(corners.bottomLeft, bottom),
+    bottomRight: cut(corners.bottomRight, bottom),
+  );
 }
 
 enum _Way { grow, side, fade }
@@ -580,8 +801,13 @@ class _Start {
     required this.box,
     required this.corner,
     required this.seen,
+    required this.shown,
     required this.corners,
     required this.fill,
+    required this.ground,
+    required this.heroes,
+    required this.scrolled,
+    required this.rides,
   });
 
   /// The whole part, sunk under a finger.
@@ -590,11 +816,53 @@ class _Start {
   /// The corner its content is drawn from, not sunk.
   final Offset corner;
 
-  /// What of it is in sight: the rest lies under an edge.
+  /// What of it is in sight, for a page: the rest lies under an edge. A menu
+  /// takes the whole button.
   final Rect seen;
+
+  /// What the lists round it show: past that it is out of sight.
+  final Rect shown;
 
   final BorderRadius corners;
   final Color fill;
+
+  /// What it lies on.
+  final Color ground;
+
+  /// Where the heroes in it stand.
+  final Map<Object, Offset> heroes;
+
+  /// How far the lists round it are scrolled, all together.
+  final Offset scrolled;
+
+  /// Whether it stands at the foot of a page and goes with the keyboard: as far
+  /// as that goes in a frame, and never to another place.
+  final bool rides;
+
+  /// The same part with the edges of [seen] moved by [by], and all of it along
+  /// with its upper left corner.
+  _Start moved(EdgeInsets by) {
+    final along = Offset(by.left, by.top);
+    return _Start(
+      box: box.shift(along),
+      corner: corner + along,
+      seen: Rect.fromLTRB(
+        seen.left + by.left,
+        seen.top + by.top,
+        seen.right + by.right,
+        seen.bottom + by.bottom,
+      ),
+      shown: shown,
+      corners: corners,
+      fill: fill,
+      ground: ground,
+      heroes: {
+        for (final MapEntry(:key, :value) in heroes.entries) key: value + along,
+      },
+      scrolled: scrolled,
+      rides: rides,
+    );
+  }
 }
 
 /// How an opening is drawn in one frame.
@@ -605,11 +873,20 @@ class _Pose {
     required this.corners,
     required this.dim,
     this.fill,
+    this.cut,
+    this.cutWide = 0,
+    this.within,
     this.contentAt = Offset.zero,
     this.content = 0,
+    this.contentEnd = 0,
+    this.part,
+    this.heroes = const {},
     this.page = 1,
+    this.head = 1,
     this.whole = 1,
+    this.words = 1,
     this.shift = Offset.zero,
+    this.lying,
   });
 
   /// The rectangle the page is seen through.
@@ -623,24 +900,52 @@ class _Pose {
   /// The ground under the page; null when the page brings its own.
   final Color? fill;
 
+  /// What parts the card from the rows it lies over, as the cut of a block
+  /// does; null for nothing.
+  final Color? cut;
+
+  /// How wide that is.
+  final double cutWide;
+
+  /// What the card is seen through besides, near a button that lies half out of
+  /// sight; null for the whole screen.
+  final Rect? within;
+
   /// Where the part's own content lies, and how much of it is left.
   final Offset contentAt;
   final double content;
 
-  /// How much of the page shows.
+  /// How far under [contentAt] the part ends.
+  final double contentEnd;
+
+  /// The part itself; null when it is gone, and its content is what it was.
+  final CloudyOpener? part;
+
+  /// Where what travels set out.
+  final Map<Object, Offset> heroes;
+
+  /// How much of the page shows, and how much of its head: never more, and none
+  /// while the part's content still stands there.
   final double page;
+  final double head;
 
   /// How much of the whole card shows.
   final double whole;
 
+  /// How much of everything on its ground.
+  final double words;
+
   /// How far the page is moved as one piece.
   final Offset shift;
+
+  /// How a menu lies on its card, where no page is.
+  final Offset? lying;
 }
 
 /// One route's opening: how far it is, which way it goes, and where the part
 /// is that it grows out of. It tells its listeners about every frame.
 /// Internal.
-class CloudyOpening extends ChangeNotifier {
+class CloudyOpening extends ChangeNotifier implements CloudyCover {
   CloudyOpening._(this.route, this.from) : _pressed = CloudyOpener._firing;
 
   /// The route.
@@ -655,25 +960,48 @@ class CloudyOpening extends ChangeNotifier {
   // The part it grows out of now.
   CloudyOpener? _part;
 
-  static final List<CloudyOpening> _live = [];
-
   Route<Object?>? _below;
   GlobalKey _pageKey = GlobalKey(debugLabel: 'CloudyOpening page');
 
   // Decided in a move's first frame and kept until the page arrives, so a
   // move that is turned round never changes what it is.
   _Way? _way;
-  _Start? _start;
-  Map<Object, Offset> _starts = {};
+  _Trail _trail = _Trail();
   bool _reduces = false;
   bool _hiding = false;
 
   _RenderOpening? _render;
 
+  // The part's content as it is drawn in the card, and where it was drawn.
+  final LayerHandle<OpacityLayer> _content = LayerHandle<OpacityLayer>();
+  Offset _contentAt = Offset.zero;
+
   /// The page's frame, when the page is one.
   Object? frame;
 
-  final Map<Object, RenderCloudyTraveller> _travellers = {};
+  final Map<Object, RenderCloudyHero> _heroes = {};
+
+  // How a finger on the way back holds the page; null before the first.
+  CloudyHeld? _held;
+
+  CloudyHeld _hold() =>
+      _held ??= CloudyHeld(route.navigator!)..addListener(_onHeld);
+
+  void _onHeld() {
+    _tick();
+    (route as _OpeningRoute<Object?>)._arriveHeld();
+  }
+
+  // The page lies as the finger left it less and less, and in its row not at
+  // all.
+  double get _heldShare => _way == _Way.side ? _open : _place;
+
+  Matrix4? _heldAt() {
+    final box = _render;
+    return box == null || !box.hasSize || !flying
+        ? null
+        : _held?.lies(box.size, _heldShare);
+  }
 
   bool get _panel => route is PopupRoute<Object?>;
 
@@ -760,33 +1088,55 @@ class CloudyOpening extends ChangeNotifier {
       _nameTheMiss();
       return true;
     }(), 'names an id nothing carries, in debug builds only');
-    _live.add(this);
+    CloudyOpener.cover(this);
     route.animation!
       ..addListener(_tick)
       ..addStatusListener(_onStatus);
   }
 
   void _end() {
-    if (!_live.remove(this)) return;
+    if (!CloudyOpener._covers.remove(this)) return;
     route.animation
       ?..removeListener(_tick)
       ..removeStatusListener(_onStatus);
     _tellOpeners();
+    _content.layer = null;
+    _held?.dispose();
+    _held = null;
     dispose();
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status.isCompleted && !route.offstage) _way = null;
+    if (status.isCompleted && !route.offstage) {
+      if (!(_held?.rests ?? true)) _held!.put();
+      _way = null;
+      _trail = _Trail();
+    }
     _tick();
   }
 
   void _tick() {
-    final hiding = flying && _way != _Way.side && _way != _Way.fade;
+    _drawn = null;
+    if (!_leaving) _handedBack = false;
+    final hiding =
+        flying && !_handedBack && _way != _Way.side && _way != _Way.fade;
     if (hiding != _hiding) {
       _hiding = hiding;
       _tellOpeners();
     }
     notifyListeners();
+  }
+
+  // Whether the part went out of sight near the end of the way. The card fades
+  // where it is; a part that comes back meanwhile draws itself.
+  bool _handedBack = false;
+
+  void _handBack() {
+    if (_handedBack) return;
+    _handedBack = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (CloudyOpener._covers.contains(this)) _tick();
+    });
   }
 
   void _nameTheMiss() {
@@ -808,20 +1158,30 @@ class CloudyOpening extends ChangeNotifier {
     }
   }
 
-  bool _standsFor(CloudyOpener opener) =>
+  @override
+  double leaves(CloudyOpener part) =>
       from != null &&
-      opener.id == from &&
-      flying &&
-      _wayNow == _Way.grow &&
-      identical(_part, opener);
+          part.id == from &&
+          flying &&
+          !_handedBack &&
+          _wayNow == _Way.grow &&
+          identical(_part, part)
+      ? 0
+      : 1;
+
+  @override
+  bool get takesGround => true;
+
+  @override
+  void contentChanged(CloudyOpener part) {
+    if (_hiding && identical(_part, part)) _render?.markNeedsPaint();
+  }
 
   // The parts that could be it, the likeliest first: the one it grows out of
   // already, the one that was pressed, then the newest.
   Iterable<CloudyOpener> get _candidates {
-    final all = [
-      for (final o in CloudyOpener._all)
-        if (o.id == from) o,
-    ].reversed;
+    final all = [if (from case final from?) ...CloudyOpener.byId(from)]
+        .reversed;
     return {
       for (final o in [?_part, ?_pressed])
         if (all.contains(o)) o,
@@ -855,7 +1215,8 @@ class CloudyOpening extends ChangeNotifier {
   // The same page, still leaving: the new route takes its place and its speed,
   // and the old one is gone before the next frame.
   AnimationController? _takeOver() {
-    for (final old in _live.reversed) {
+    for (final old in CloudyOpener._covers.reversed) {
+      if (old is! CloudyOpening) continue;
       if (!old._leaving || old._panel != _panel) continue;
       if (!identical(old.route.navigator, route.navigator)) continue;
       final same = from != null
@@ -875,8 +1236,20 @@ class CloudyOpening extends ChangeNotifier {
       _taken = true;
       _part = old._part;
       _way = old._way;
-      _start = old._start;
-      _starts = old._starts;
+      _trail = old._trail;
+      _content.layer = old._content.layer;
+      _contentAt = old._contentAt;
+      if (old._held case final held?) {
+        held
+          ..removeListener(old._onHeld)
+          ..addListener(_onHeld)
+          ..goBack();
+        _held = held;
+      }
+      old
+        .._held = null
+        .._trail = _Trail()
+        .._content.layer = null;
       scheduleMicrotask(() {
         if (old.route.navigator != null) clock.value = 0;
       });
@@ -893,8 +1266,11 @@ class CloudyOpening extends ChangeNotifier {
     if (_reduces) return _way = _Way.fade;
     final box = _render;
     if (box == null || !box.hasSize) return _Way.grow;
-    _start = _look(box);
-    if (_start != null) return _way = _Way.grow;
+    final start = _look(box);
+    if (start != null) {
+      _trail.begin(start, _part);
+      return _way = _Way.grow;
+    }
     return _way = _panel ? _Way.fade : _Way.side;
   }
 
@@ -927,77 +1303,179 @@ class CloudyOpening extends ChangeNotifier {
     if (!Visibility.of(opener.context)) return null;
     final toSpace = box.getTransformTo(space);
     final whole = MatrixUtils.transformRect(toSpace, opener.look);
-    var seen = whole;
+    var shown = Rect.largest;
     RenderObject child = box;
     for (var up = child.parent; up != null; child = up, up = up.parent) {
       if (!up.paintsChild(child)) return null;
       final clip = up.describeApproximatePaintClip(child);
       if (clip == null) continue;
-      seen = seen.intersect(
+      shown = shown.intersect(
         MatrixUtils.transformRect(up.getTransformTo(space), clip),
       );
-      if (seen.width <= 0 || seen.height <= 0) return null;
     }
-    _starts = {
-      for (final MapEntry(:key, :value) in opener.travellers.entries)
-        if (value.attached && value.hasSize)
-          key: MatrixUtils.transformPoint(
-            value.getTransformTo(space),
-            Offset.zero,
-          ),
-    };
+    // A menu on its way goes with its button, out of sight too.
+    if (!shown.overlaps(whole) && !(_panel && _way == _Way.grow)) return null;
+    final seen = _panel ? whole : whole.intersect(shown);
     final corners = opener.corners;
-    // An edge it is cut off at has square corners.
-    bool cut(double a, double b) => (a - b).abs() > 0.5;
-    final top = cut(seen.top, whole.top);
-    final bottom = cut(seen.bottom, whole.bottom);
+    final top = seen.top - whole.top;
+    final bottom = whole.bottom - seen.bottom;
     return _Start(
       box: whole,
       corner: MatrixUtils.transformPoint(toSpace, Offset.zero),
       seen: seen,
-      corners: BorderRadius.only(
-        topLeft: top ? Radius.zero : corners.topLeft,
-        topRight: top ? Radius.zero : corners.topRight,
-        bottomLeft: bottom ? Radius.zero : corners.bottomLeft,
-        bottomRight: bottom ? Radius.zero : corners.bottomRight,
-      ),
+      shown: shown,
+      corners: cloudyCutCorners(corners, top: top, bottom: bottom),
       fill: opener.fill,
+      ground: CloudyGround.under(
+        opener.context,
+        CloudyTokens.of(opener.context).palette,
+      ),
+      heroes: {
+        for (final MapEntry(:key, :value) in opener.heroes.entries)
+          if (value.attached && value.hasSize)
+            key: MatrixUtils.transformPoint(
+              value.getTransformTo(space),
+              Offset.zero,
+            ),
+      },
+      scrolled: _scrolledRound(opener),
+      rides:
+          opener.context.getInheritedWidgetOfExactType<CloudyKeyboardOver>() !=
+          null,
     );
   }
 
-  // The part's own content is gone before the page's content comes, so the two
-  // never lie over each other.
-  static const double _contentGone = 0.18;
-  static const double _pageThere = 0.5;
+  // The lists round the part, looked up once for each part.
+  CloudyOpener? _scrolls;
+  List<ScrollableState> _lists = const [];
+
+  Offset _scrolledRound(CloudyOpener opener) {
+    if (!identical(_scrolls, opener)) {
+      _scrolls = opener;
+      _lists = [];
+      opener.context.visitAncestorElements((above) {
+        if (above case StatefulElement(:final ScrollableState state)) {
+          _lists.add(state);
+        }
+        return true;
+      });
+    }
+    var by = Offset.zero;
+    for (final list in _lists) {
+      if (!list.mounted || !list.position.hasPixels) continue;
+      final at = list.position.pixels;
+      by += switch (list.axisDirection) {
+        AxisDirection.down => Offset(0, at),
+        AxisDirection.up => Offset(0, -at),
+        AxisDirection.right => Offset(at, 0),
+        AxisDirection.left => Offset(-at, 0),
+      };
+    }
+    return by;
+  }
+
+  // Whether a finger that goes sideways on the closing card belongs to a list
+  // under it. In one that goes up and down it would move a row nobody sees.
+  bool get _sidewaysBelow =>
+      _lists.isNotEmpty &&
+      axisDirectionToAxis(_lists.first.axisDirection) == Axis.horizontal;
+
+  _Shares get _shares =>
+      _panel ? _Shares.panel : _trail.shares(_open, leaving: _leaving);
+
+  // The share of the way at which a page on its way back stands in its row: a
+  // spring's last pixels take as long as half its way, and nobody is to see
+  // them.
+  static const double _landed = 0.12;
+
+  // How far from its row the page stands, 0 to 1.
+  double get _place {
+    final t = _open;
+    if (_panel) return t;
+    final left = _ramp(t, _landed, 1);
+    return _mix(t, left * left * (2 - left), _trail.lands(t));
+  }
+
+  static double _mix(double a, double b, double t) => a + (b - a) * t;
 
   static double _ramp(double t, double from, double to) =>
       ((t - from) / (to - from)).clamp(0.0, 1.0);
 
-  /// The pose in the frame being painted.
-  _Pose _pose() {
+  _Pose? _drawn;
+
+  /// The pose in this frame, the same for everything that asks.
+  _Pose _pose() => _drawn ??= _posed();
+
+  _Pose _posed() {
     final space = _render!;
     final end = space.end;
     final t = _open;
     switch (_wayNow) {
       case _Way.fade:
-        return _Pose(card: end, corners: space.corners, dim: t, whole: t);
+        // A page's ground comes before its words, or two pages would be read
+        // through each other.
+        return _panel
+            ? _Pose(card: end, corners: space.corners, dim: t, whole: t)
+            : _Pose(
+                card: end,
+                corners: space.corners,
+                dim: t,
+                fill: space._ground,
+                whole: _ramp(t, 0, 0.45),
+                words: _ramp(t, 0.4, 1),
+              );
       case _Way.side:
         final rtl = space.direction == TextDirection.rtl;
         final dx = (1 - t) * end.width * (rtl ? -1 : 1);
+        final gap = _gap(space.size);
         return _Pose(
           card: end.shift(Offset(dx, 0)),
-          corners: _within(CloudyRadii.allBlock, dx.abs()),
-          dim: t,
+          corners: _within(
+            _loosened(CloudyRadii.allBlock, gap),
+            dx.abs() + gap,
+          ),
+          dim: t * _lit,
           shift: Offset(dx, 0),
         );
       case _Way.grow:
-        final live = _look(space);
-        final start = _start = live ?? _start!;
-        final card = Rect.lerp(start.seen, end, t)!;
+        final live = _handedBack ? null : _look(space);
+        final start = _trail.follow(live, _part, t);
+        final there = _trail.there(t);
+        final shares = _shares;
+        if (_leaving && live == null && t < shares.partGone) _handBack();
+        final near = _panel ? _ahead.clamp(0.0, 1.0) : t;
+        final body = _ramp(near, shares.bodyComes, shares.bodyThere);
+        // On the way back the card has landed, as high as its row, before the
+        // spring comes to rest.
+        final place = _place;
+        final lands = _panel ? 0.0 : _trail.lands(t);
+        final landed = _landed * lands;
+        var card = _panel
+            ? cloudyUnfolded(start.seen, end, near)
+            : Rect.lerp(start.seen, end, place)!;
+        if (!_panel) {
+          // On the way in its foot goes behind its head, so it lies on no other
+          // row before it leaves its own.
+          final down = _ramp(t, _landed, 1);
+          final late = Rect.lerp(
+            start.seen,
+            end,
+            _mix(down * down * (3 - 2 * down), place, lands),
+          )!;
+          final sides = start.rides ? late : card;
+          card = Rect.fromLTRB(sides.left, card.top, sides.right, late.bottom);
+        }
+        // What stands at the foot of a page is a part of the block there: near
+        // its place the page is as wide as that block, wears its shade, and no
+        // cut parts the two.
+        final apart = start.rides
+            ? _ramp(t, math.max(0.06, landed), 0.24 + landed / 2)
+            : 1.0;
+        final gap = _gap(space.size);
         final way = BorderRadius.lerp(
           start.corners,
-          _panel ? space.corners : CloudyRadii.allBlock,
-          _ramp(t, 0, 0.12),
+          _panel ? space.corners : _loosened(CloudyRadii.allBlock, gap),
+          _ramp(t, landed, 0.12 + landed),
         )!;
         final left = [
           (card.left - end.left).abs(),
@@ -1007,25 +1485,74 @@ class CloudyOpening extends ChangeNotifier {
         ].reduce(math.max);
         return _Pose(
           card: card,
-          corners: _panel ? way : _within(way, left),
-          dim: t,
-          fill: start.fill,
-          contentAt: card.topLeft + (start.corner - start.seen.topLeft),
-          content: live == null ? 0 : 1 - _ramp(t, 0, _contentGone),
-          page: _ramp(t, _contentGone, _pageThere),
-          // The part went while its page was closing into it: the page goes
-          // out where the part was.
-          whole: live == null ? _ramp(t, 0, 0.3) : 1,
+          corners: _panel ? way : _within(way, left + gap),
+          dim: place * _lit,
+          // From the tone the finger left on the row it goes straight over into
+          // the page's: half way between a warm tone and the page's lies a grey
+          // that belongs to neither.
+          fill: _panel
+              ? start.fill
+              : Color.alphaBlend(
+                  space._shade(place * (1 - apart)),
+                  cloudyOklabLerp(
+                    start.fill,
+                    space._ground,
+                    _ramp(t, 0.14, 0.4),
+                    space._declared,
+                  ),
+                ),
+          cut: _panel ? null : (start.rides ? space._ground : start.ground),
+          cutWide: CloudySpace.cut * apart,
+          within: _panel
+              ? _listEdge(start, Offset.zero & space.size, card, t)
+              : null,
+          // A button stays where it is while its menu grows round it; a row
+          // goes with its page.
+          contentAt: _panel
+              ? start.corner + _kept(start.seen, card)
+              : card.topLeft + (start.corner - start.seen.topLeft),
+          content:
+              1 - _ramp(_panel ? _ahead : t, shares.partWhole, shares.partGone),
+          contentEnd: start.box.bottom - start.corner.dy,
+          part: live == null ? null : _part,
+          heroes: start.heroes,
+          page: body,
+          head: math.min(body, _ramp(near, shares.headComes, shares.headThere)),
+          // The words go before their ground lets the rows below through: two
+          // lines of text never lie over each other.
+          whole: _ramp(there, 0, 0.5),
+          words: _ramp(there, 0.5, 1),
           // A page's content already stands on its own edges, so it only
-          // moves up and down; a menu's comes out of its button.
-          shift: _panel ? card.topLeft - end.topLeft : Offset(0, card.top),
+          // moves up and down; a menu's grows with its card.
+          shift: _panel ? Offset.zero : Offset(0, card.top),
+          lying: _panel ? cloudyLying(end, card, space.direction) : null,
         );
     }
   }
 
+  // How round a finger makes the page: its corners are there soon after it has
+  // come loose. In pixels, as what is left of the way counts for a corner.
+  double _gap(Size screen) =>
+      math.max(0, 3 * (_held?.gap(screen) ?? 0) * _heldShare);
+
+  // A whole page wears a wider corner than the block it goes back into.
+  static BorderRadius _loosened(BorderRadius corners, double gap) =>
+      BorderRadius.lerp(
+        corners,
+        const BorderRadius.all(Radius.circular(CloudyRadii.dock)),
+        _ramp(gap, 0, CloudyRadii.dock),
+      )!;
+
+  // What the finger lets through of the scrim: a page that comes loose shows
+  // where it goes back to.
+  double get _lit =>
+      1 - _clearer * (_held?.loose ?? 0).clamp(0.0, 1.0) * _heldShare;
+  static const double _clearer = 0.35;
+
   // A page's corner goes square over its last pixels.
   static BorderRadius _within(BorderRadius corners, double left) {
-    Radius cap(Radius r) => Radius.circular(math.min(r.x, left));
+    Radius cap(Radius r) =>
+        Radius.elliptical(math.min(r.x, left), math.min(r.y, left));
     return BorderRadius.only(
       topLeft: cap(corners.topLeft),
       topRight: cap(corners.topRight),
@@ -1034,66 +1561,245 @@ class CloudyOpening extends ChangeNotifier {
     );
   }
 
-  // Set while a traveller asks for its place in the page at rest.
-  bool _resting = false;
-
-  /// Where the page's head stands off its place: at the card's top, and by
-  /// [under] lower as it leaves its row.
-  Offset headShift(double under) {
-    if (_resting || !flying) return Offset.zero;
-    final shift = _pose().shift;
-    return _way == _Way.grow ? shift + Offset(0, under * (1 - _open)) : shift;
+  // A spring comes to rest slowly: the button a closing menu gives way to comes
+  // by where the menu will be in a moment, or the card would stand empty.
+  double get _ahead {
+    final speed = (route as _OpeningRoute<Object?>)._clock.velocity;
+    return _open + math.min(speed, 0) * _moment;
   }
 
-  /// Where the page's foot stands off its place: at the card's bottom.
+  // In seconds.
+  static const double _moment = 0.042;
+
+  // From here on a menu lies over the page, and no longer in the list of its
+  // button.
+  static const double _free = 0.3;
+
+  // Where [content] stands to stay where it is, or inside [card] once that has
+  // left the place.
+  static Offset _kept(Rect content, Rect card) {
+    double keep(double at, double length, double low, double high) =>
+        at.clamp(low, math.max(low, high - length)) - at;
+    return Offset(
+      keep(content.left, content.width, card.left, card.right),
+      keep(content.top, content.height, card.top, card.bottom),
+    );
+  }
+
+  // The screen without what the lists round the button cover, while the menu is
+  // near it.
+  static Rect? _listEdge(_Start start, Rect screen, Rect card, double t) {
+    final list = start.shown.intersect(screen);
+    final within = Rect.lerp(
+      list.isEmpty ? Rect.zero : list,
+      screen,
+      _ramp(t, 0, _free),
+    )!;
+    return within.expandToInclude(card) == within ? null : within;
+  }
+
+  // Set while a hero asks for its place in the page at rest.
+  bool _resting = false;
+
+  // The page's head, once its frame has asked where that stands.
+  RenderBox? _head;
+
+  /// Where the page's [head] stands off its place: at the card's top, and by
+  /// [under] lower as it leaves its row.
+  Offset headShift(RenderBox head, double under) {
+    if (_resting || !flying) return Offset.zero;
+    final pose = _pose();
+    if (_way != _Way.grow) return pose.shift;
+    _head = head;
+    // The whole page goes with the lowest thing that travels into its head: the
+    // rest of that line stands on it, and the body stays clear of the row's
+    // last line.
+    if (_lowestIn(head, pose) case final lowest? when !_panel) {
+      return Offset(0, _wayOf(lowest, pose).dy - _restOf(lowest).dy);
+    }
+    return pose.shift + Offset(0, under * (1 - _place));
+  }
+
+  Object? _lowestIn(RenderBox head, _Pose pose) {
+    Object? lowest;
+    var low = double.negativeInfinity;
+    for (final MapEntry(key: tag, value: hero) in _heroes.entries) {
+      if (!pose.heroes.containsKey(tag) || !hero.hasSize) continue;
+      if (!_lies(hero, head)) continue;
+      final at = _restOf(tag).dy;
+      if (at > low) (lowest, low) = (tag, at);
+    }
+    return lowest;
+  }
+
+  // Down to here the page waits for the part's content to go: its head, and
+  // whatever would lie under that content.
+  double _coveredTo(_Pose pose) {
+    final part = pose.contentAt.dy + pose.contentEnd - CloudySpace.inset;
+    final head = _head;
+    if (head == null || !head.attached || !head.hasSize) return part;
+    final bottom = MatrixUtils.transformPoint(
+      head.getTransformTo(_render),
+      Offset(0, head.size.height),
+    ).dy;
+    return math.max(part, bottom);
+  }
+
+  static bool _lies(RenderObject inner, RenderObject outer) {
+    for (RenderObject? up = inner; up != null; up = up.parent) {
+      if (identical(up, outer)) return true;
+    }
+    return false;
+  }
+
+  /// Where the page's foot stands off its place: at the card's bottom, and
+  /// under it for as much as it does not show, so the body has that room.
   Offset footShift() {
     if (_resting || !flying) return Offset.zero;
     final pose = _pose();
     if (_way != _Way.grow) return pose.shift;
-    return Offset(0, pose.card.bottom - _render!.end.bottom);
+    final bottom = _render!.end.bottom;
+    final short = bottom - pose.card.bottom;
+    if (_footBelow case final start?) {
+      // From where that stood to its own place, which is over the keyboard.
+      final way = bottom - start.seen.bottom;
+      final under = CloudySpace.edge + _render!._safe.bottom;
+      return Offset(0, way <= 0 ? 0 : short * (under / way - 1));
+    }
+    return Offset(0, (1 - footShows) * _footHeight - short);
+  }
+
+  // What stood at the foot of the page below, when the page grows out of that:
+  // its own foot takes the place, and comes as soon as it is empty.
+  _Start? get _footBelow => switch (_trail.last) {
+    final start? when start.rides => start,
+    _ => null,
+  };
+
+  /// What [read] says of places in the page as it stands once it is open.
+  T atRest<T>(T Function() read) {
+    _resting = true;
+    try {
+      return read();
+    } finally {
+      _resting = false;
+    }
+  }
+
+  /// How high [body], a page's own, is between the head and the foot as they
+  /// stand now: on the way the card has less room for it. Asked while painting.
+  double roomFor(RenderBox body) {
+    if (!flying || _panel || _wayNow != _Way.grow) return body.size.height;
+    double top() => MatrixUtils.transformPoint(
+      body.getTransformTo(_render),
+      Offset.zero,
+    ).dy;
+    final now = top();
+    final rest = atRest(top);
+    return math.max(0, body.size.height + footShift().dy - (now - rest));
+  }
+
+  // The foot is the last piece a page's frame lists.
+  double get _footHeight {
+    RenderObject? foot;
+    if (frame case final RenderObject frame) {
+      frame.visitChildren((piece) => foot = piece);
+    }
+    return switch (foot) {
+      final RenderBox foot when foot.hasSize => foot.size.height,
+      _ => 0,
+    };
+  }
+
+  /// How much of the page's foot shows: a box to type in comes once the card
+  /// has room for it under the page's words.
+  double get footShows => !flying || _panel || _wayNow != _Way.grow
+      ? 1
+      : _footBelow != null
+      ? _ramp(_open, 0.2, 0.45)
+      : _ramp(_open, 0.5, 0.85);
+
+  /// How much of the page's content shows, for what is drawn over the page and
+  /// belongs to it. Asked while painting.
+  double get pageShows {
+    if (!flying) return 1;
+    final pose = _pose();
+    return pose.page * pose.words * pose.whole;
   }
 
   /// Whether the page is on its way with its content already in sight.
-  bool get showing => flying && _open > _contentGone;
+  bool get showing => flying && _open > _shares.bodyComes;
 
   /// Whether a page's body can be reached: not before the page has arrived.
   bool get bodyLive => !flying;
 
-  /// Whether the traveller [tag] is drawn by the opening now, on its way from
+  /// Whether the hero [tag] is drawn by the opening now, on its way from
   /// the part to its place in the page.
   bool carries(Object tag) =>
       flying &&
       _wayNow == _Way.grow &&
-      _travellers.containsKey(tag) &&
-      _starts.containsKey(tag);
+      _heroes.containsKey(tag) &&
+      _pose().heroes.containsKey(tag);
 
-  void _paintTravellers(PaintingContext context, Offset offset) {
-    for (final MapEntry(key: tag, value: traveller) in _travellers.entries) {
-      final from = _starts[tag];
-      final child = traveller.child;
-      if (from == null || child == null || !traveller.hasSize) continue;
-      _resting = true;
-      final to = MatrixUtils.transformPoint(
-        traveller.getTransformTo(_render),
-        Offset.zero,
-      );
-      _resting = false;
-      context.paintChild(child, offset + Offset.lerp(from, to, _open)!);
+  void _paintHeroes(PaintingContext context, Offset offset, _Pose pose) {
+    for (final MapEntry(key: tag, value: hero) in _heroes.entries) {
+      final child = hero.child;
+      if (child == null || !hero.hasSize) continue;
+      if (!pose.heroes.containsKey(tag)) continue;
+      context.paintChild(child, offset + _wayOf(tag, pose));
     }
   }
 
-  // How far the opening draws [traveller] from where its page now has it.
-  Offset _carriedBy(RenderCloudyTraveller traveller, Object tag) {
-    Offset at() => MatrixUtils.transformPoint(
-      traveller.getTransformTo(_render),
+  // Where [tag] stands in the page at rest.
+  Offset _restOf(Object tag) {
+    _resting = true;
+    final rest = MatrixUtils.transformPoint(
+      _heroes[tag]!.getTransformTo(_render),
       Offset.zero,
     );
-    final now = at();
-    _resting = true;
-    final rest = at();
     _resting = false;
-    return Offset.lerp(_starts[tag], rest, _open)! - now;
+    return rest;
   }
+
+  // The topmost one of what travels; null where nothing does.
+  Object? _leaderOf(_Pose pose) {
+    Object? leader;
+    for (final MapEntry(key: tag, value: hero) in _heroes.entries) {
+      final from = pose.heroes[tag];
+      if (from == null || !hero.hasSize) continue;
+      if (leader == null || from.dy < pose.heroes[leader]!.dy) leader = tag;
+    }
+    return leader;
+  }
+
+  // Where [tag] is drawn on its way. The leader, the name, goes straight; the
+  // others close up to it over nearly the whole way, and slowly near the row,
+  // where a line of the row's can stand between them.
+  static const double _apart = 0.15;
+
+  Offset _wayOf(Object tag, _Pose pose) {
+    final from = pose.heroes[tag]!;
+    final rest = _restOf(tag);
+    final leader = _leaderOf(pose);
+    final place = _place;
+    if (_panel || leader == null || leader == tag) {
+      return Offset.lerp(from, rest, place)!;
+    }
+    final lead = pose.heroes[leader]!;
+    final leadRest = _restOf(leader);
+    final closes = _ramp(place, _apart, 1);
+    return Offset.lerp(lead, leadRest, place)! +
+        Offset.lerp(
+          from - lead,
+          rest - leadRest,
+          closes * closes * (3 - 2 * closes),
+        )!;
+  }
+
+  // How far the opening draws [hero] from where its page now has it.
+  Offset _carriedBy(RenderCloudyHero hero, Object tag) =>
+      _wayOf(tag, _pose()) -
+      MatrixUtils.transformPoint(hero.getTransformTo(_render), Offset.zero);
 
   CapturedThemes? _themes;
 
@@ -1112,7 +1818,7 @@ class CloudyOpening extends ChangeNotifier {
 
   bool _landedEcho = false;
 
-  // A tap while it is on its way, at [at] in its box.
+  // A tap at [at] in its box, while it is on its way.
   void _tap(Offset at) {
     if (!flying || _landedEcho) return;
     if (route.navigator?.userGestureInProgress ?? true) return;
@@ -1125,6 +1831,221 @@ class CloudyOpening extends ChangeNotifier {
     } else if (!inside) {
       route.navigator!.maybePop();
     }
+  }
+}
+
+/// Between which shares of the way a part's content goes and its page's comes.
+/// On both ways one is gone before the other comes: words that lie over each
+/// other read as neither.
+@immutable
+class _Shares {
+  const _Shares({
+    required this.partWhole,
+    required this.partGone,
+    required this.headComes,
+    required this.headThere,
+    required this.bodyComes,
+    required this.bodyThere,
+  });
+
+  /// Those of the way in at 0, those of the way back at 1.
+  factory _Shares.between(double closing) {
+    double at(double Function(_Shares) of) {
+      final from = of(_opens);
+      return from + (of(_closes) - from) * closing;
+    }
+
+    return _Shares(
+      partWhole: at((s) => s.partWhole),
+      partGone: at((s) => s.partGone),
+      headComes: at((s) => s.headComes),
+      headThere: at((s) => s.headThere),
+      bodyComes: at((s) => s.bodyComes),
+      bodyThere: at((s) => s.bodyThere),
+    );
+  }
+
+  final double partWhole;
+  final double partGone;
+  final double headComes;
+  final double headThere;
+  final double bodyComes;
+  final double bodyThere;
+
+  /// A menu has no head, and all of it lies over its button.
+  static const _Shares panel = _Shares(
+    partWhole: 0.02,
+    partGone: 0.13,
+    headComes: 0.08,
+    headThere: 0.2,
+    bodyComes: 0.08,
+    bodyThere: 0.2,
+  );
+
+  // The way in is fast where a row ends: the card stands empty for no more than
+  // a picture, and its page is there early.
+  static const _Shares _opens = _Shares(
+    partWhole: 0,
+    partGone: 0.18,
+    headComes: 0.18,
+    headThere: 0.42,
+    bodyComes: 0.18,
+    bodyThere: 0.42,
+  );
+
+  // The way back is slow there, a spring's last pixels take long: a row that is
+  // nearly back is to look like one. Its words come when the last of the page's
+  // are gone: the card is as high as both only for a moment.
+  static const _Shares _closes = _Shares(
+    partWhole: 0.16,
+    partGone: 0.38,
+    headComes: 0.38,
+    headThere: 0.62,
+    bodyComes: 0.38,
+    bodyThere: 0.62,
+  );
+
+  /// From here on both ways show the whole page and nothing of the row.
+  static final double settled = math.max(_opens.settles, _closes.settles);
+
+  double get settles => math.max(headThere, bodyThere);
+}
+
+/// Where the part has been seen in a move, and what of that the card still
+/// carries: a row that is suddenly elsewhere, gone or back again never moves
+/// the card at once, and a page that turns round never changes what it shows at
+/// once.
+class _Trail {
+  /// Where the part was last seen.
+  _Start? last;
+
+  CloudyOpener? _part;
+  bool _gone = false;
+
+  // How far what is drawn stands off the part, and the share of the way at
+  // which that began. It is gone at either end of the way.
+  EdgeInsets _off = EdgeInsets.zero;
+  double _offAt = 0;
+
+  // How much of the card showed when the part went or came back, and when that
+  // was.
+  double _showed = 1;
+  double _showedAt = 1;
+
+  // How far the part moved in the last frame by itself, its lists aside.
+  Offset _step = Offset.zero;
+
+  // A frame's step that differs this much from the one before is no movement:
+  // the rows have changed places.
+  static const double _leap = CloudySpace.s6;
+
+  // 1 at [at], 0 at either end of the way.
+  static double _share(double t, double at) =>
+      t <= at ? (at == 0 ? 0 : t / at) : (at == 1 ? 0 : (1 - t) / (1 - at));
+
+  // Whether the page is on its way back, how much its shares were those of the
+  // way back when it turned, and where that was.
+  bool _back = false;
+  double _closing = 0;
+  double _turnedAt = 0;
+
+  double _closingAt(double t) => _turned(_closing, _share(t, _turnedAt));
+
+  // What was [then] when the page turned, with [left] of that still there.
+  double _turned(double then, double left) {
+    final end = _back ? 1.0 : 0.0;
+    return end + (then - end) * left;
+  }
+
+  // As [_closing], for where the card stands.
+  double _landing = 0;
+
+  /// How much the card goes ahead of the way to land in its row, with [t] of
+  /// the way done. It is seen all the way: it begins at nothing, so a card that
+  /// is turned round keeps its speed too.
+  double lands(double t) {
+    const landed = CloudyOpening._landed;
+    final left = _back && _turnedAt > landed
+        ? CloudyOpening._ramp(t, landed, _turnedAt)
+        : _share(t, _turnedAt);
+    return _turned(_landing, left * (2 - left));
+  }
+
+  /// The shares with [t] of the way done.
+  _Shares shares(double t, {required bool leaving}) {
+    if (leaving != _back) {
+      final closing = _closingAt(t);
+      _landing = t < 1 ? lands(t) : (leaving ? 1 : 0);
+      _back = leaving;
+      _turnedAt = t;
+      // While the page alone shows, nobody sees them change.
+      _closing = t < _Shares.settled ? closing : (leaving ? 1 : 0);
+    }
+    return _Shares.between(_closingAt(t));
+  }
+
+  static EdgeInsets _between(Rect a, Rect b) => EdgeInsets.fromLTRB(
+    a.left - b.left,
+    a.top - b.top,
+    a.right - b.right,
+    a.bottom - b.bottom,
+  );
+
+  /// Sets out from [start], where [part] is.
+  void begin(_Start start, CloudyOpener? part) {
+    last = start;
+    _part = part;
+  }
+
+  /// Where the card sets out from with [t] of the way done: at [live], the
+  /// place [part] is seen at now, null when it is not.
+  _Start follow(_Start? live, CloudyOpener? part, double t) {
+    final last = this.last;
+    if ((live == null) != _gone) {
+      _showed = there(t);
+      _showedAt = t;
+    }
+    if (live != null && last != null) {
+      final by = live.corner - last.corner;
+      final own = by + (live.scrolled - last.scrolled);
+      final other = _gone || !identical(part, _part);
+      final leaps =
+          other ||
+          !live.rides &&
+              (math.min(by.distance, (own - _step).distance) > _leap ||
+                  (live.box.height - last.box.height).abs() > _leap);
+      if (leaps) {
+        final along = other ? Offset.zero : by - own;
+        _off = _between(
+          last.moved(_off * _share(t, _offAt)).seen.shift(along),
+          live.seen,
+        );
+        _offAt = t;
+      }
+      if (leaps) {
+        _step = Offset.zero;
+      } else if (own != Offset.zero) {
+        _step = own;
+      }
+    }
+    _gone = live == null;
+    _part = part;
+    final now = this.last = live ?? last!;
+    return _off == EdgeInsets.zero ? now : now.moved(_off * _share(t, _offAt));
+  }
+
+  /// How much of the card is there with [t] of the way done: all of it, or,
+  /// once the part is gone, less toward the part's end of the way.
+  double there(double t) {
+    if (_showed == 1) {
+      if (!_gone) return 1;
+      return CloudyOpening._ramp(t, 0, _showedAt.clamp(0.001, 0.3));
+    }
+    if (t >= _showedAt) {
+      return _showed + (1 - _showed) * CloudyOpening._ramp(t, _showedAt, 1);
+    }
+    final end = _gone ? 0.0 : 1.0;
+    return end + (_showed - end) * t / _showedAt;
   }
 }
 
@@ -1143,7 +2064,9 @@ class _OpeningScope extends InheritedWidget {
 CloudyOpening? cloudyOpeningOf(BuildContext context) =>
     context.dependOnInheritedWidgetOfExactType<_OpeningScope>()?.opening;
 
-/// Marks what lies in the part [opener], for the travellers in it. Internal.
+/// Marks what lies in the part [opener], for the heroes in it. Null hands
+/// them to the page: a head that is pressed as one is still where they arrive.
+/// Internal.
 class CloudyOpenerScope extends InheritedWidget {
   /// Marks [child] as [opener]'s.
   const CloudyOpenerScope({
@@ -1153,7 +2076,7 @@ class CloudyOpenerScope extends InheritedWidget {
   });
 
   /// The part.
-  final CloudyOpener opener;
+  final CloudyOpener? opener;
 
   @override
   bool updateShouldNotify(CloudyOpenerScope oldWidget) =>
@@ -1165,10 +2088,10 @@ class CloudyOpenerScope extends InheritedWidget {
 /// its own size, never stretched and never faded.
 ///
 /// Wrap it on both sides under one [tag], in the same style. Whatever is not a
-/// traveller fades.
-class CloudyTraveller extends StatelessWidget {
+/// hero fades.
+class CloudyHero extends StatelessWidget {
   /// Lets [child] travel as [tag].
-  const CloudyTraveller({required this.tag, required this.child, super.key});
+  const CloudyHero({required this.tag, required this.child, super.key});
 
   /// Its name on both sides: `'name'`, `'mark'`.
   final Object tag;
@@ -1177,7 +2100,7 @@ class CloudyTraveller extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _Traveller(
+  Widget build(BuildContext context) => _Hero(
     tag: tag,
     opener: context
         .dependOnInheritedWidgetOfExactType<CloudyOpenerScope>()
@@ -1187,8 +2110,8 @@ class CloudyTraveller extends StatelessWidget {
   );
 }
 
-class _Traveller extends SingleChildRenderObjectWidget {
-  const _Traveller({
+class _Hero extends SingleChildRenderObjectWidget {
+  const _Hero({
     required this.tag,
     required this.opener,
     required this.page,
@@ -1201,18 +2124,18 @@ class _Traveller extends SingleChildRenderObjectWidget {
 
   // The part holds it, or the page.
   @override
-  RenderCloudyTraveller createRenderObject(BuildContext context) =>
-      RenderCloudyTraveller()..place(tag, opener, page);
+  RenderCloudyHero createRenderObject(BuildContext context) =>
+      RenderCloudyHero()..place(tag, opener, page);
 
   @override
   void updateRenderObject(
     BuildContext context,
-    RenderCloudyTraveller renderObject,
+    RenderCloudyHero renderObject,
   ) => renderObject.place(tag, opener, page);
 }
 
-/// The box behind [CloudyTraveller]. Internal.
-class RenderCloudyTraveller extends RenderProxyBox {
+/// The box behind [CloudyHero]. Internal.
+class RenderCloudyHero extends RenderProxyBox {
   Object? _tag;
   CloudyOpener? _opener;
   CloudyOpening? _page;
@@ -1233,28 +2156,30 @@ class RenderCloudyTraveller extends RenderProxyBox {
 
   void _join() {
     if (_opener != null) {
-      _opener!.travellers[_tag!] = this;
+      _opener!.heroes[_tag!] = this;
     } else if (_page != null) {
-      _page!._travellers[_tag!] = this;
+      _page!._heroes[_tag!] = this;
       _page!.addListener(_look);
     }
   }
 
   void _leave() {
     if (_opener != null) {
-      if (identical(_opener!.travellers[_tag], this)) {
-        _opener!.travellers.remove(_tag);
+      if (identical(_opener!.heroes[_tag], this)) {
+        _opener!.heroes.remove(_tag);
       }
     } else if (_page != null) {
-      if (identical(_page!._travellers[_tag], this)) {
-        _page!._travellers.remove(_tag);
+      if (identical(_page!._heroes[_tag], this)) {
+        _page!._heroes.remove(_tag);
       }
       _page!.removeListener(_look);
     }
   }
 
   void _look() {
-    if (_page!.flying != _carried) markNeedsPaint();
+    if (_page!.flying == _carried) return;
+    markNeedsPaint();
+    if (_carried) markNeedsSemanticsUpdate();
   }
 
   @override
@@ -1279,7 +2204,7 @@ class RenderCloudyTraveller extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // The page's traveller is the one that flies; the part's makes room.
+    // The page's hero is the one that flies; the part's makes room.
     final part = _opener;
     final opening = part == null ? _page : CloudyOpener.standIn(part);
     _carried = opening?.flying ?? false;
@@ -1289,8 +2214,7 @@ class RenderCloudyTraveller extends RenderProxyBox {
 }
 
 /// The opening on the screen: the scrim, the card, the part's look in it and
-/// the page. The route rebuilds it in every frame of a move with the same
-/// page, so it lays nothing out.
+/// the page.
 class _OpeningView extends StatelessWidget {
   const _OpeningView({required this.route, required this.child});
 
@@ -1302,25 +2226,25 @@ class _OpeningView extends StatelessWidget {
     final opening = route._opening.._reduces = cloudyReduceMotion(context);
     final p = CloudyTokens.of(context).palette;
     final media = MediaQuery.of(context);
-    final flying = opening.flying;
-    final view = GestureDetector(
-      excludeFromSemantics: true,
-      onTapUp: flying ? (details) => opening._tap(details.localPosition) : null,
-      child: _OpeningBox(
-        opening: opening,
-        safe: media.padding + media.viewInsets,
-        scrim: p.backdrop,
-        ground: p.surface1,
-        edge: p.ink,
-        declared: p.declared,
-        direction: Directionality.of(context),
-        child: child,
-      ),
+    final view = _OpeningBox(
+      opening: opening,
+      safe: media.padding + media.viewInsets,
+      scrim: p.backdrop,
+      ground: route._panel ? p.surface1 : p.bg,
+      edge: p.ink,
+      declared: p.declared,
+      direction: Directionality.of(context),
+      gestures: media.gestureSettings,
+      child: child,
     );
-    if (Theme.of(context).platform != TargetPlatform.iOS || route._panel) {
-      return view;
-    }
-    return _EdgeSwipe(route: route, child: view);
+    if (route._panel) return view;
+    final held = CloudyHeldBox(
+      moves: opening,
+      lies: opening._heldAt,
+      child: view,
+    );
+    if (Theme.of(context).platform != TargetPlatform.iOS) return held;
+    return _EdgeSwipe(route: route, child: held);
   }
 }
 
@@ -1357,7 +2281,8 @@ class _RenderEchoes extends RenderProxyBox {
 }
 
 /// The edge swipe of a page the package moves on iOS: Apple's gesture on
-/// Apple's strip. The page stands at the finger, and lets go at its speed.
+/// Apple's strip. The page comes loose under the finger and goes home, or back
+/// to its place, when that lets go.
 class _EdgeSwipe extends StatefulWidget {
   const _EdgeSwipe({required this.route, required this.child});
 
@@ -1374,11 +2299,21 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
 
   late final HorizontalDragGestureRecognizer _drag =
       HorizontalDragGestureRecognizer(debugOwner: this)
-        ..onStart = ((_) => _held = true)
+        ..onStart = _start
         ..onUpdate = _move
         ..onEnd = _end
         ..onCancel = _cancel;
   bool _held = false;
+
+  // How far the finger went, in shares of the page.
+  Offset _by = Offset.zero;
+
+  void _start(DragStartDetails details) {
+    _held = true;
+    _by = Offset.zero;
+    _from = null;
+    widget.route._fromLeft = Directionality.of(context) == TextDirection.ltr;
+  }
 
   @override
   void dispose() {
@@ -1404,8 +2339,19 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
 
   void _move(DragUpdateDetails details) {
     if (!_live) return;
-    widget.route._clock.value -= _share(details.primaryDelta!);
+    // The recognizer reports the way along its own axis alone.
+    _by = Offset(
+      _by.dx + _share(details.primaryDelta!),
+      details.localPosition.dy / context.size!.height,
+    );
+    widget.route._follow(
+      along: math.max(0, _by.dx),
+      down: _by.dy - (_from ??= _by.dy),
+    );
   }
+
+  // How high the finger set out.
+  double? _from;
 
   void _end(DragEndDetails details) => _letGo(_share(details.primaryVelocity!));
 
@@ -1419,19 +2365,18 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
     final clock = route._clock;
     if (!live) {
       // Covered mid-swipe: it goes back to its place under the cover.
-      if (route.isActive && !clock.isCompleted) {
-        clock.animateWith(route._spring(1));
-      }
+      if (route.isActive && !clock.isCompleted) route._giveBack();
       return;
     }
     // Apple's rule: a flick decides by its direction, a rest by the half.
-    final closes = speed.abs() >= 1 ? speed > 0 : clock.value < 0.5;
-    route._handed = -speed;
+    final closes = speed.abs() >= 1 ? speed > 0 : _by.dx > 0.5;
     if (closes && route.popDisposition == RoutePopDisposition.pop) {
-      route.navigator!.pop();
+      route
+        .._sendHome(-speed)
+        ..navigator!.pop();
       return;
     }
-    clock.animateWith(route._spring(1));
+    route._giveBack();
     if (closes) route.navigator!.maybePop();
   }
 
@@ -1463,6 +2408,7 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
     required this.edge,
     required this.declared,
     required this.direction,
+    required this.gestures,
     required super.child,
   });
 
@@ -1473,6 +2419,7 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
   final Color edge;
   final Map<int, CloudyChannels> declared;
   final TextDirection direction;
+  final DeviceGestureSettings gestures;
 
   @override
   _RenderOpening createRenderObject(BuildContext context) =>
@@ -1511,6 +2458,7 @@ class _RenderOpening extends RenderBox
       markNeedsPaint();
     }
     _declared = boxes.declared;
+    _again.gestureSettings = _sideways.gestureSettings = boxes.gestures;
   }
 
   @override
@@ -1518,14 +2466,31 @@ class _RenderOpening extends RenderBox
     super.attach(owner);
     _opening
       .._render = this
-      ..addListener(markNeedsPaint);
+      ..addListener(_moved);
   }
 
   @override
   void detach() {
-    _opening.removeListener(markNeedsPaint);
+    _opening.removeListener(_moved);
     if (identical(_opening._render, this)) _opening._render = null;
     super.detach();
+  }
+
+  // A screen reader is not told of every frame on the way; once everything
+  // stands, it hears where.
+  void _moved() {
+    markNeedsPaint();
+    if (_opening.flying) return;
+    markNeedsSemanticsUpdate();
+    if (_opening.frame case final RenderObject frame) {
+      frame.markNeedsSemanticsUpdate();
+    }
+  }
+
+  @override
+  void markNeedsPaint() {
+    _opening._drawn = null;
+    super.markNeedsPaint();
   }
 
   @override
@@ -1533,6 +2498,7 @@ class _RenderOpening extends RenderBox
 
   @override
   void performLayout() {
+    _wholes = null;
     size = constraints.biggest;
     final page = child!;
     if (_opening._panel) {
@@ -1564,7 +2530,7 @@ class _RenderOpening extends RenderBox
     final panel = child!.size;
     final button =
         _opening._look(this)?.box ??
-        _opening._start?.box ??
+        _opening._trail.last?.box ??
         Rect.fromCenter(center: size.center(Offset.zero), width: 0, height: 0);
     final room = _safe
         .deflateRect(Offset.zero & size)
@@ -1614,12 +2580,17 @@ class _RenderOpening extends RenderBox
 
   // At rest the page alone answers. On the way in the opening keeps every tap
   // from what lies below, and lets the page's head and a menu's entries have
-  // theirs once they are in sight; on the way out it answers for its card, and
-  // what lies beside the card is free. The second half of a double tap it keeps
-  // to itself, wherever that lands.
+  // theirs once they are in sight. On the way out it takes a tap on its card
+  // and leaves everything else to what lies below. The second half of a double
+  // tap it keeps to itself, wherever that lands.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!size.contains(position)) return false;
+    if (!size.contains(position)) {
+      // Beside a page a finger holds.
+      if (!_opening.flying || _opening._leaving) return false;
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
     bool page() => result.addWithPaintOffset(
       offset: _pageAt,
       position: position,
@@ -1634,11 +2605,14 @@ class _RenderOpening extends RenderBox
       final pose = _opening._pose();
       final inside = pose.card.contains(position);
       if (_opening._leaving) {
-        hit = inside && _opening._way != _Way.fade;
+        if (inside && _opening._way != _Way.fade) {
+          result.add(BoxHitTestEntry(this, position));
+        }
+        return false;
       } else if (inside &&
           (_opening._panel
               ? pose.page == 1
-              : _opening.frame != null && pose.page >= 0.5)) {
+              : _opening.frame != null && pose.head >= 0.5)) {
         page();
       }
     }
@@ -1650,26 +2624,67 @@ class _RenderOpening extends RenderBox
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     if (event is PointerDownEvent) {
       _opening._landedEcho = _opening.echoes(event.position);
+      if (_opening.flying) {
+        _again.addPointer(event);
+        if (_opening._leaving) {
+          cloudyTakenPointer = event.pointer;
+          if (!_opening._sidewaysBelow) _sideways.addPointer(event);
+        }
+      }
     }
     if (event is PointerUpEvent) _opening._lift(event.position);
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      cloudyTakenPointer = null;
+    }
   }
 
+  // A tap on the closing card opens it again, one beside an arriving page
+  // closes it. The card hears the finger first, so the tap is its own and not
+  // the row's under it; a list that scrolls wins the finger from both.
+  late final TapGestureRecognizer _again =
+      TapGestureRecognizer(debugOwner: this)
+        ..onTapUp = (details) =>
+            _opening._tap(globalToLocal(details.globalPosition));
+
+  // Takes a finger that goes sideways on the card, and does nothing with it.
+  late final HorizontalDragGestureRecognizer _sideways =
+      HorizontalDragGestureRecognizer(debugOwner: this)..onStart = (_) {};
+
   final LayerHandle<ClipRRectLayer> _clip = LayerHandle<ClipRRectLayer>();
+  final LayerHandle<ClipRectLayer> _listCut = LayerHandle<ClipRectLayer>();
   final LayerHandle<OpacityLayer> _whole = LayerHandle<OpacityLayer>();
+  final LayerHandle<OpacityLayer> _words = LayerHandle<OpacityLayer>();
   final LayerHandle<OpacityLayer> _pageFade = LayerHandle<OpacityLayer>();
-  final LayerHandle<OpacityLayer> _contentFade = LayerHandle<OpacityLayer>();
 
   @override
   void dispose() {
+    _again.dispose();
+    _sideways.dispose();
     _clip.layer = null;
+    _listCut.layer = null;
     _whole.layer = null;
+    _words.layer = null;
     _pageFade.layer = null;
-    _contentFade.layer = null;
     super.dispose();
   }
 
   @override
   bool get alwaysNeedsCompositing => true;
+
+  // The scrim at [share] of its strength.
+  Color _shade(double share) => _scrim.withValues(alpha: _scrim.a * share);
+
+  // The screen as a page a finger holds has it; null in its place.
+  Rect? get _screenHeld => switch (_opening._heldAt()) {
+    final lies? => MatrixUtils.inverseTransformRect(
+      lies,
+      Offset.zero & size,
+    ).inflate(1),
+    _ => null,
+  };
+
+  // The lines of a menu, looked up once for a way.
+  CloudyWholes? _wholes;
 
   /// The width of a menu's ink edge.
   static const double _edgeWidth = 1.5;
@@ -1679,8 +2694,9 @@ class _RenderOpening extends RenderBox
     if (!_opening.flying && !_opening._panel) {
       _clip.layer = null;
       _whole.layer = null;
+      _words.layer = null;
       _pageFade.layer = null;
-      _contentFade.layer = null;
+      _opening._content.layer = null;
       context.paintChild(child!, offset);
       return;
     }
@@ -1688,21 +2704,41 @@ class _RenderOpening extends RenderBox
         ? _opening._pose()
         : _Pose(card: end, corners: corners, dim: _opening._panel ? 1 : 0);
     if (pose.dim > 0) {
+      // It covers the screen, not only as much of it as a held page does.
+      final screen = _screenHeld ?? (Offset.zero & size);
       context.canvas.drawRect(
-        offset & size,
-        Paint()..color = _scrim.withValues(alpha: _scrim.a * pose.dim),
+        screen.shift(offset),
+        Paint()..color = _shade(pose.dim),
       );
     }
     _whole.layer = _faded(context, offset, pose.whole, _whole, (
       context,
       offset,
     ) {
-      _paintCard(context, offset, pose);
+      final within = pose.within;
+      if (within == null) {
+        _listCut.layer = null;
+        return _paintCard(context, offset, pose);
+      }
+      _listCut.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        within,
+        (context, offset) => _paintCard(context, offset, pose),
+        oldLayer: _listCut.layer,
+      );
     });
   }
 
   void _paintCard(PaintingContext context, Offset offset, _Pose pose) {
     final outline = pose.corners.toRRect(pose.card);
+    if (pose.cut case final cut? when pose.cutWide > 0) {
+      // The scrim lies over the cut as over everything the card stands on.
+      context.canvas.drawRRect(
+        outline.shift(offset).inflate(pose.cutWide),
+        Paint()..color = Color.alphaBlend(_shade(pose.dim), cut),
+      );
+    }
     _clip.layer = context.pushClipRRect(
       needsCompositing,
       offset,
@@ -1723,26 +2759,34 @@ class _RenderOpening extends RenderBox
             Paint()..color = fill,
           );
         }
-        _pageFade.layer = _faded(context, offset, pose.page, _pageFade, (
+        _words.layer = _faded(context, offset, pose.words, _words, (
           context,
           offset,
         ) {
-          context.paintChild(child!, offset + _pageAt);
-        });
-        final part = _opening._part;
-        if (part != null) {
-          _contentFade.layer = _faded(
+          _pageFade.layer = _faded(context, offset, pose.page, _pageFade, (
             context,
             offset,
-            pose.content,
-            _contentFade,
-            (context, offset) =>
-                part.paintContent(context, offset + pose.contentAt),
-          );
-        }
-        if (_opening.flying && _opening._way == _Way.grow) {
-          _opening._paintTravellers(context, offset);
-        }
+          ) {
+            final lying = pose.lying;
+            if (lying == null) {
+              return context.paintChild(child!, offset + _pageAt);
+            }
+            cloudyPaintUnfolded(
+              context,
+              offset,
+              child!,
+              at: lying,
+              ground: fill ?? _ground,
+              card: pose.card,
+              wholes: () => _wholes ??= CloudyWholes.of(child!),
+            );
+          });
+          if (pose.head < pose.page) _coverHead(context.canvas, offset, pose);
+          _paintContent(context, offset + pose.contentAt, pose);
+          if (_opening.flying && _opening._way == _Way.grow) {
+            _opening._paintHeroes(context, offset, pose);
+          }
+        });
       },
       oldLayer: _clip.layer,
     );
@@ -1753,6 +2797,64 @@ class _RenderOpening extends RenderBox
         line,
         line.deflate(_edgeWidth),
         Paint()..color = _edge.withValues(alpha: _edge.a * share),
+      );
+    }
+  }
+
+  // Takes back what of the page's head shows too much: the card's own ground
+  // over it, as the page's lies on it by now.
+  void _coverHead(Canvas canvas, Offset offset, _Pose pose) {
+    final ground = Color.alphaBlend(
+      _ground.withValues(alpha: _ground.a * pose.page),
+      pose.fill ?? _ground,
+    );
+    final cover = ground.withValues(alpha: 1 - pose.head / pose.page);
+    final to = _opening._coveredTo(pose);
+    final card = pose.card;
+    final edge = Rect.fromLTRB(
+      card.left,
+      to,
+      card.right,
+      to + CloudySpace.edge,
+    ).shift(offset);
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(card.left, card.top, card.right, to).shift(offset),
+        Paint()..color = cover,
+      )
+      ..drawRect(
+        edge,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [cover, cover.withValues(alpha: 0)],
+          ).createShader(edge),
+      );
+  }
+
+  // The part's own boxes, in a layer of their own: what they drew last stays
+  // when the part goes.
+  void _paintContent(PaintingContext context, Offset at, _Pose pose) {
+    final kept = _opening._content;
+    final alpha = (pose.content * 255).round();
+    final part = pose.part;
+    if (alpha == 0 ||
+        part != null && !identical(CloudyOpener.coverOf(part), _opening)) {
+      kept.layer = null;
+    } else if (part != null) {
+      _opening._contentAt = at;
+      kept.layer = context.pushOpacity(
+        Offset.zero,
+        alpha,
+        (context, _) => part.paintContent(context, at),
+        oldLayer: kept.layer,
+      );
+    } else if (kept.layer case final layer?) {
+      context.addLayer(
+        layer
+          ..offset = at - _opening._contentAt
+          ..alpha = alpha,
       );
     }
   }

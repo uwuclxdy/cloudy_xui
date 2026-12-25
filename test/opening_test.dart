@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The two openings: where a page comes from and goes back to, that it turns
 // round and follows a finger without a jump, and that what is typed on it
 // survives. Every pose is read off the screen: the card is the clip the page
@@ -111,7 +114,7 @@ class _AppState extends State<_App> {
             padding: padding,
             children: [
               for (final id in rows)
-                CloudyPart.pressable(
+                CloudyBlockRow.pressable(
                   key: ValueKey(id),
                   id: id,
                   minHeight: 80,
@@ -119,7 +122,7 @@ class _AppState extends State<_App> {
                   semanticLabel: 'Row $id',
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: CloudyTraveller(tag: 'name', child: Text('Row $id')),
+                    child: CloudyHero(tag: 'name', child: Text('Row $id')),
                   ),
                 ),
             ],
@@ -146,7 +149,7 @@ class _Page extends StatelessWidget {
           semanticLabel: 'Back',
           child: const SizedBox.square(dimension: 48),
         ),
-        CloudyTraveller(tag: 'name', child: Text('Page $id')),
+        CloudyHero(tag: 'name', child: Text('Page $id')),
       ],
     ),
     body: (context, padding) {
@@ -155,7 +158,7 @@ class _Page extends StatelessWidget {
     },
     foot: CloudyBlock(
       children: [
-        CloudyPart(
+        CloudyBlockRow(
           child: Row(
             children: [
               CloudyPressable(
@@ -165,7 +168,7 @@ class _Page extends StatelessWidget {
                   CloudyPanelRoute<void>(
                     from: 'attach',
                     semanticLabel: 'Attach',
-                    builder: (context) => CloudyPart.pressable(
+                    builder: (context) => CloudyBlockRow.pressable(
                       onPressed: () => Navigator.pop(context),
                       semanticLabel: 'Files',
                       child: const Text('Files'),
@@ -199,11 +202,25 @@ Rect? _card(WidgetTester tester) => tester.layers
     .map((l) => l.clipRRect!.outerRect)
     .lastOrNull;
 
+/// Where that lies on the screen, a page a finger holds included.
+Rect _cardOnScreen(WidgetTester tester) {
+  final card = tester.layers.whereType<ClipRRectLayer>().last;
+  final path = <Layer>[card];
+  for (var up = card.parent; up != null; up = up.parent) {
+    path.add(up);
+  }
+  final to = Matrix4.identity();
+  for (var i = path.length - 1; i > 0; i--) {
+    (path[i] as ContainerLayer).applyTransform(path[i - 1], to);
+  }
+  return MatrixUtils.transformRect(to, card.clipRRect!.outerRect);
+}
+
 Finder _row(int id) => find.byKey(ValueKey(id));
 
-/// How open a page is that grows from [row], by its lower edge.
+/// How open a page is that grows from [row], by its upper edge.
 double _grown(WidgetTester tester, Rect row) =>
-    (_card(tester)!.bottom - row.bottom) / (_screen.height - row.bottom);
+    1 - _card(tester)!.top / row.top;
 
 /// How open a page is that comes from the side.
 double _slid(WidgetTester tester) => 1 - _card(tester)!.left / _screen.width;
@@ -233,6 +250,37 @@ Future<void> _expectGlide(
     final at = glideFrom(pageSpring, from, to, speed, _frame * i).at;
     if (at <= 0 || at >= 1) return;
     expect(read(), closeTo(at, 0.002), reason: 'frame $i');
+  }
+}
+
+/// Expects a page that grew out of a row to go on from [from] at [speed] when
+/// it turns, a second, and then only toward [to], never behind the closed form:
+/// on the way back it lands in its row before that is there.
+Future<void> _expectTurn(
+  WidgetTester tester,
+  double Function() read, {
+  required double from,
+  required double speed,
+  required double to,
+}) async {
+  await tester.pump();
+  expect(read(), closeTo(from, 0.002), reason: 'the turn itself');
+  var last = from;
+  for (var i = 1; ; i++) {
+    await tester.pump(_frame);
+    final at = glideFrom(pageSpring, from, to, speed, _frame * i).at;
+    if (at <= 0.02 || at >= 0.98) return;
+    final now = read();
+    if (i == 1) expect(now, closeTo(at, 0.02), reason: 'at its speed');
+    if (to == 0) {
+      expect(now, lessThanOrEqualTo(at + 0.002), reason: 'frame $i');
+      if (at < 0.12) expect(now, closeTo(0, 0.002), reason: 'landed, $i');
+    }
+    // A finger that let go fast is still under way when it turns round.
+    if (i > 3) {
+      expect((now - last) * (to - from), greaterThanOrEqualTo(-1e-6));
+    }
+    last = now;
   }
 }
 
@@ -285,8 +333,8 @@ void main() {
       final s = await _pump(tester);
       await tester.tap(_row(2));
       await tester.pumpAndSettle();
-      // The head is 52 tall, the list starts 4 under it: row 2 stands at
-      // 216 to 296, and 200 further up at 16 to 96.
+      // The head is 52 tall, the list starts 8 under it: row 2 stands at
+      // 220 to 300, and 200 further up at 20 to 100.
       s.scroll.jumpTo(200);
       s.navigator.currentState!.pop();
       await tester.pump();
@@ -296,7 +344,7 @@ void main() {
         await tester.pump(_frame);
       }
       expect(last.top, closeTo(52, 1));
-      expect(last.bottom, closeTo(96, 2));
+      expect(last.bottom, closeTo(100, 2));
     });
 
     for (final (name, change) in <(String, void Function(_AppState))>[
@@ -353,6 +401,193 @@ void main() {
     });
   });
 
+  group('while a page closes', () {
+    // Every way back ends in the same closing page, one frame old.
+    final ways = <String, Future<void> Function(WidgetTester, _AppState)>{
+      'by its arrow': (tester, _) => tester.tap(find.bySemanticsLabel('Back')),
+      'by a system back': (tester, s) async => s.navigator.currentState!.pop(),
+      "by Android's gesture": (tester, _) async {
+        await backGesture(tester, 'startBackGesture');
+        await backGesture(tester, 'updateBackGestureProgress', progress: 0.2);
+        await backGesture(tester, 'commitBackGesture');
+      },
+    };
+    for (final MapEntry(key: way, value: close) in ways.entries) {
+      testWidgets('$way, a finger on it scrolls the list below, and the card '
+          'still ends on its row', (tester) async {
+        final s = await _pump(tester);
+        await tester.tap(_row(4));
+        await tester.pumpAndSettle();
+        await close(tester, s);
+        await _part(tester, 60);
+        final at = _card(tester)!.center;
+        final finger = await tester.startGesture(at);
+        await finger.moveBy(const Offset(0, -30));
+        await tester.pump(_frame);
+        await finger.moveBy(const Offset(0, -100));
+        await tester.pump(_frame);
+        expect(s.scroll.offset, greaterThan(90));
+        late Rect last;
+        while (find.text('Page 4').evaluate().isNotEmpty) {
+          last = _card(tester) ?? last;
+          await tester.pump(_frame);
+        }
+        await finger.up();
+        expect(last.top, closeTo(tester.getRect(_row(4)).top, 2));
+        expect(s.pushed, 1);
+      });
+    }
+
+    testWidgets('a finger beside it presses the row it is on, one on it '
+        'presses none', (tester) async {
+      final s = await _pump(tester);
+      await tester.tap(_row(1));
+      await tester.pumpAndSettle();
+      s.navigator.currentState!.pop();
+      await _part(tester, 200);
+      final card = _card(tester)!;
+      final beside = tester.getCenter(_row(7));
+      expect(card.contains(beside), isFalse);
+      final pressed = paints..transform();
+      final onRow = await tester.startGesture(beside);
+      await tester.pump(_frame);
+      expect(find.byType(CloudyBlockRow).at(7), pressed);
+      await onRow.cancel();
+      await tester.pumpAndSettle();
+
+      await tester.tap(_row(1));
+      await tester.pumpAndSettle();
+      s.navigator.currentState!.pop();
+      await _part(tester, 60);
+      final under = tester.getCenter(_row(4));
+      expect(_card(tester)!.contains(under), isTrue);
+      final onCard = await tester.startGesture(under);
+      await tester.pump(_frame);
+      expect(find.byType(CloudyBlockRow).at(4), isNot(pressed));
+      await onCard.cancel();
+      await tester.pumpAndSettle();
+      expect(find.byType(_Page), findsNothing);
+    });
+
+    // What the app does to the rows while the card is on its way, and how far
+    // that takes the page's row.
+    final all = [for (var i = 0; i < 30; i++) i];
+    final others = [...all.where((i) => i != 2)];
+    final events = <String, List<(List<int>, double)>>{
+      'its row moves to another place': [
+        ([2, ...others], 160),
+      ],
+      'a row comes in over it': [
+        ([99, ...all], 80),
+      ],
+      'its row goes': [(others, 0)],
+      'its row goes and comes back elsewhere': [
+        (others, 0),
+        ([...others.take(5), 2, ...others.skip(5)], 240),
+      ],
+    };
+    for (final MapEntry(key: name, value: steps) in events.entries) {
+      for (final ms in [60, 160, 260]) {
+        testWidgets('and $name after $ms ms, nothing jumps', (tester) async {
+          final s = await _pump(tester);
+          await tester.tap(_row(2));
+          await tester.pumpAndSettle();
+          s.navigator.currentState!.pop();
+          await _part(tester, ms - 16);
+          // Where the card's edges stand, and how much of it shows.
+          (double, double, double) drawn() {
+            final card = tester.layers.whereType<ClipRRectLayer>().last;
+            final whole = card.parent;
+            final rect = card.clipRRect!.outerRect;
+            return (
+              rect.top,
+              rect.bottom,
+              whole is OpacityLayer ? whole.alpha! / 255 : 1,
+            );
+          }
+
+          var last = drawn();
+          await tester.pump(_frame);
+          var now = drawn();
+          for (final (rows, far) in steps) {
+            s.rows = rows;
+            for (var i = 0; i < 4; i++) {
+              final (top, bottom, _) = last;
+              final (topNow, bottomNow, shown) = last = now;
+              await tester.pump(_frame);
+              if (_card(tester) == null) return;
+              now = drawn();
+              // It goes on at its pace, and takes up what the row did over
+              // several frames.
+              final more = 0.35 * far + 1;
+              expect(
+                (now.$1 - topNow).abs(),
+                lessThan((topNow - top).abs() + more),
+              );
+              // Its foot goes ahead of its head, so it gathers pace.
+              expect(
+                (now.$2 - bottomNow).abs(),
+                lessThan(1.25 * (bottomNow - bottom).abs() + more),
+              );
+              expect(now.$3, closeTo(shown, 0.5));
+            }
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(_Page), findsNothing);
+        });
+      }
+    }
+  });
+
+  testWidgets('a screen reader finds everything where it stands, after every '
+      'move', (tester) async {
+    final handle = tester.ensureSemantics();
+    final s = await _pump(tester);
+    void expectTold(String label) {
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      var told = node.rect;
+      for (SemanticsNode? n = node; n != null; n = n.parent) {
+        final transform = n.transform;
+        if (transform != null) {
+          told = MatrixUtils.transformRect(transform, told);
+        }
+      }
+      final drawn = tester.getRect(find.bySemanticsLabel(label));
+      expect(
+        (told.center - drawn.center).distance,
+        lessThan(0.5),
+        reason: '$label: told at $told, drawn at $drawn',
+      );
+    }
+
+    await tester.tap(_row(4));
+    await tester.pumpAndSettle();
+    expectTold('Back');
+    expectTold('Attach');
+    await tester.tap(find.bySemanticsLabel('Attach'));
+    await tester.pumpAndSettle();
+    expectTold('Files');
+    s.navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expectTold('Attach');
+    s.navigator.currentState!.pop();
+    await _part(tester, 60);
+    await tester.tapAt(_card(tester)!.center);
+    await tester.pumpAndSettle();
+    expectTold('Back');
+    expectTold('Attach');
+    await backGesture(tester, 'startBackGesture');
+    await backGesture(tester, 'updateBackGestureProgress', progress: 0.4);
+    await backGesture(tester, 'cancelBackGesture');
+    await tester.pumpAndSettle();
+    expectTold('Back');
+    s.navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expectTold('Row 4');
+    expectTold('Settings');
+    handle.dispose();
+  });
+
   group('turned round half way it goes on from its place at its speed:', () {
     testWidgets('a grown page, by back', (tester) async {
       final s = await _pump(tester);
@@ -362,7 +597,7 @@ void main() {
       final half = _opened(80);
       expect(_grown(tester, row), closeTo(half.at, 0.002));
       s.navigator.currentState!.pop();
-      await _expectGlide(
+      await _expectTurn(
         tester,
         () => _grown(tester, row),
         from: half.at,
@@ -379,7 +614,7 @@ void main() {
       await _part(tester, 304);
       final half = _opened(304);
       await _tapBeside(tester);
-      await _expectGlide(
+      await _expectTurn(
         tester,
         () => _grown(tester, row),
         from: half.at,
@@ -399,22 +634,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'a draft');
       s.navigator.currentState!.pop();
-      await _part(tester, 60);
-      final gone = glideFrom(
-        pageSpring,
-        1,
-        0,
-        0,
-        const Duration(milliseconds: 60),
-      );
-      // Two frames of the pop stood at its start before the 60 ms.
-      expect(_grown(tester, row), closeTo(gone.at, 0.002));
+      await _part(tester, 44);
+      final before = _grown(tester, row);
+      await tester.pump(_frame);
+      final from = _grown(tester, row);
+      expect(from, inExclusiveRange(0.3, 0.7));
       await tester.tapAt(_card(tester)!.center);
-      await _expectGlide(
+      await _expectTurn(
         tester,
         () => _grown(tester, row),
-        from: gone.at,
-        speed: gone.speed,
+        from: from,
+        speed: (from - before) / 0.016,
         to: 1,
       );
       await tester.pumpAndSettle();
@@ -461,49 +691,91 @@ void main() {
   });
 
   group("Android's back gesture", () {
-    for (final grown in [true, false]) {
-      final which = grown ? 'a grown page' : 'a page from the side';
-      testWidgets('holds $which at the finger, gives it back or lets it go at '
-          "the finger's speed", (tester) async {
-        await _pump(tester);
-        final row = tester.getRect(_row(2));
-        double open() => grown ? _grown(tester, row) : _slid(tester);
-        await tester.tap(grown ? _row(2) : find.bySemanticsLabel('Settings'));
-        await tester.pumpAndSettle();
+    testWidgets('holds a page from the side at the finger, gives it back or '
+        "lets it go at the finger's speed", (tester) async {
+      await _pump(tester);
+      double open() => _slid(tester);
+      await tester.tap(find.bySemanticsLabel('Settings'));
+      await tester.pumpAndSettle();
 
-        await backGesture(tester, 'startBackGesture');
-        await backGesture(tester, 'updateBackGestureProgress', progress: 0.3);
-        expect(open(), closeTo(0.7, 0.002));
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(open(), closeTo(0.7, 0.002), reason: 'a finger that rests');
-        await backGesture(tester, 'cancelBackGesture');
-        await _expectGlide(tester, open, from: 0.7, speed: 0, to: 1);
-        await tester.pumpAndSettle();
-        expect(_card(tester), isNull, reason: 'it stands open again');
+      await backGesture(tester, 'startBackGesture');
+      await backGesture(tester, 'updateBackGestureProgress', progress: 0.3);
+      expect(open(), closeTo(0.7, 0.002));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(open(), closeTo(0.7, 0.002), reason: 'a finger that rests');
+      await backGesture(tester, 'cancelBackGesture');
+      await _expectGlide(tester, open, from: 0.7, speed: 0, to: 1);
+      await tester.pumpAndSettle();
+      expect(_card(tester), isNull, reason: 'it stands open again');
 
-        await backGesture(tester, 'startBackGesture');
-        for (final progress in [0.1, 0.2, 0.3]) {
-          await tester.pump(_frame);
-          await backGesture(
-            tester,
-            'updateBackGestureProgress',
-            progress: progress,
-          );
-        }
-        // A tenth of the way in every 16 ms.
-        await backGesture(tester, 'commitBackGesture');
-        await _expectGlide(
+      await backGesture(tester, 'startBackGesture');
+      for (final progress in [0.1, 0.2, 0.3]) {
+        await tester.pump(_frame);
+        await backGesture(
           tester,
-          open,
-          from: 0.7,
-          speed: -0.1 / 0.016,
-          to: 0,
-          frames: 4,
+          'updateBackGestureProgress',
+          progress: progress,
         );
-        await tester.pumpAndSettle();
-        expect(find.byType(_Page), findsNothing);
-      });
-    }
+      }
+      // A tenth of the way in every 16 ms.
+      await backGesture(tester, 'commitBackGesture');
+      await _expectGlide(
+        tester,
+        open,
+        from: 0.7,
+        speed: -0.1 / 0.016,
+        to: 0,
+        frames: 4,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(_Page), findsNothing);
+    });
+
+    testWidgets('a grown page only gives under the finger, whole wherever that '
+        'is, and is taken hold of again on its way to its place', (
+      tester,
+    ) async {
+      final s = await _pump(tester);
+      await tester.tap(_row(2));
+      await tester.pumpAndSettle();
+      Future<Rect> at(double progress) async {
+        await backGesture(
+          tester,
+          'updateBackGestureProgress',
+          progress: progress,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        for (final layer in tester.layers.whereType<OpacityLayer>()) {
+          expect(layer.alpha, 255, reason: 'its words stay strong');
+        }
+        return _cardOnScreen(tester);
+      }
+
+      await backGesture(tester, 'startBackGesture');
+      final near = await at(0.3);
+      final far = await at(0.95);
+      // It gives a tenth, and as far aside as leaves 8 px at the far edge.
+      expect(near.width, allOf(lessThan(390), greaterThan(far.width)));
+      expect(far.width, closeTo(_screen.width * 0.9, 1));
+      expect(far.height, closeTo(_screen.height * 0.9, 1));
+      expect(far.right, closeTo(_screen.width - 8, 1));
+
+      await backGesture(tester, 'cancelBackGesture');
+      await tester.pump(_frame);
+      await tester.pump(_frame);
+      await tester.pump(_frame);
+      final returning = _cardOnScreen(tester);
+      expect(returning.width, greaterThan(far.width));
+      await backGesture(tester, 'startBackGesture');
+      expect(_cardOnScreen(tester).width, closeTo(returning.width, 12));
+      expect((await at(0.95)).width, closeTo(far.width, 1));
+      await backGesture(tester, 'cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(_card(tester), isNull, reason: 'it stands open again');
+      expect(s.navigator.currentState!.userGestureInProgress, isFalse);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
 
     testWidgets('a cancelled one leaves the field its focus and its text', (
       tester,
@@ -543,21 +815,20 @@ void main() {
     });
   });
 
-  testWidgets('the iOS edge swipe moves a grown page with the finger and lets '
-      'it go at its speed', (tester) async {
+  testWidgets('the iOS edge swipe takes hold of a grown page and gives it back '
+      'or lets it go', (tester) async {
     await _pump(tester, const _App(platform: TargetPlatform.iOS));
-    final row = tester.getRect(_row(2));
     await tester.tap(_row(2));
     await tester.pumpAndSettle();
     final finger = await tester.startGesture(const Offset(5, 400));
     await finger.moveBy(const Offset(30, 0));
-    final taken = _screen.width;
-    await tester.pump();
-    final start = _card(tester) == null ? 1.0 : _grown(tester, row);
     await finger.moveBy(const Offset(100, 0));
-    await tester.pump();
-    expect(_grown(tester, row), closeTo(start - 100 / taken, 0.002));
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      _cardOnScreen(tester).width,
+      inInclusiveRange(_screen.width * 0.9, _screen.width - 10),
+    );
     await finger.up();
     await tester.pumpAndSettle();
     expect(find.text('Page 2'), findsOneWidget, reason: 'let go early');
@@ -587,11 +858,16 @@ void main() {
       await _pump(tester, _App(platform: platform, reduce: true));
       double opacity() =>
           tester.layers.whereType<OpacityLayer>().last.alpha! / 255;
-      Future<void> expectFade(Rect Function() place) async {
+      // Half of its 180 ms in, the ground of a page is whole and its words have
+      // come a sixth of their way: from 0.4 on, over the last 0.6.
+      Future<void> expectFade(
+        Rect Function() place, {
+        double share = 1 / 6,
+      }) async {
         await tester.pump();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 90));
-        expect(opacity(), closeTo(0.5, 0.02), reason: 'half of 180 ms');
+        expect(opacity(), closeTo(share, 0.02), reason: 'half of 180 ms');
         final half = _card(tester);
         await tester.pump(const Duration(milliseconds: 45));
         expect(_card(tester), half, reason: 'nothing travels');
@@ -610,7 +886,7 @@ void main() {
         await backGesture(tester, 'cancelBackGesture');
         if (open == _row(2)) {
           await tester.tap(find.bySemanticsLabel('Attach'));
-          await expectFade(() => _card(tester)!);
+          await expectFade(() => _card(tester)!, share: 0.5);
           await tester.tap(find.text('Files'));
           await tester.pumpAndSettle();
         }
@@ -620,9 +896,8 @@ void main() {
     });
   }
 
-  testWidgets('neither page is laid out again while one grows or closes', (
-    tester,
-  ) async {
+  testWidgets('neither page is laid out again while one grows or closes, and '
+      'nothing of ours is built', (tester) async {
     var list = 0;
     var page = 0;
     _Page.count = () => page++;
@@ -631,12 +906,21 @@ void main() {
     list = 0;
     await tester.tap(_row(2));
     var frames = 0;
-    await tester.pump();
+    await _part(tester);
+    // Flutter's own one a frame, the route's wrapping.
+    final built = <Element>[];
+    debugOnRebuildDirtyWidget = (element, _) => built.add(element);
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(_frame);
+    }
+    debugOnRebuildDirtyWidget = null;
+    expect(built, hasLength(10));
     while (tester.binding.hasScheduledFrame) {
       await tester.pump(_frame);
       frames++;
     }
-    expect(frames, greaterThan(20));
+    expect(frames, greaterThan(10));
     expect((list, page), (0, 1));
     s.navigator.currentState!.pop();
     await tester.pumpAndSettle(_frame);
@@ -722,7 +1006,7 @@ void main() {
             builder: (context) => Material(
               child: Align(
                 alignment: const Alignment(0, 0.25),
-                child: CloudyPart.pressable(
+                child: CloudyBlockRow.pressable(
                   id: 5,
                   onPressed: () =>
                       Navigator.of(context, rootNavigator: true).push(
@@ -740,7 +1024,7 @@ void main() {
         ),
       ),
     );
-    final row = tester.getRect(find.byType(CloudyPart));
+    final row = tester.getRect(find.byType(CloudyBlockRow));
     await tester.tap(find.text('Row'));
     await tester.pump();
     await tester.pump();

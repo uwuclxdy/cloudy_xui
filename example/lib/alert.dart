@@ -4,7 +4,7 @@
 // The alert's screen: one button opening an alert with every role and a
 // preferred action, one opening an alert with no cancel action, one opening a
 // pair passing cancel last, and the last answer as the receipt. Apple's alert
-// on iOS 26+, the package's modal elsewhere. Shown when the launch config (see
+// on iOS 26+, the package's own elsewhere. Shown when the launch config (see
 // bars.dart: the environment plus `bars.env` in the app's temp directory) sets
 // ALERT=1; ALERT_THEME picks dark or light, ALERT_OPEN=1 opens the first alert
 // at launch and ALERT_REVERSE=1 passes every alert's actions in reverse, so a

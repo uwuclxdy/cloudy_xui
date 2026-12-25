@@ -1,3 +1,6 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+//
 // The phone press: it shows in the frame the finger lands, a slide-off takes
 // it back, it reaches a finger's floor, and it speaks and takes keys as every
 // control of the package does.
@@ -31,8 +34,8 @@ Future<void> _pumpRow(
         width: 400,
         child: CloudyBlock(
           children: [
-            const CloudyPart(child: SizedBox(height: 40)),
-            CloudyPart.pressable(
+            const CloudyBlockRow(child: SizedBox(height: 40)),
+            CloudyBlockRow.pressable(
               onPressed: onPressed,
               semanticLabel: 'Row',
               padding: EdgeInsets.zero,
@@ -123,7 +126,8 @@ void main() {
     var fired = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildCloudyTheme(),
+        // On a dark page the ring is the accent's own colour.
+        theme: buildCloudyTheme(brightness: Brightness.light),
         home: Center(
           child: Column(
             children: [
@@ -133,13 +137,13 @@ void main() {
                 semanticLabel: 'Send',
                 child: const SizedBox.square(dimension: 40),
               ),
-              CloudyPart.pressable(
+              CloudyBlockRow.pressable(
                 onPressed: () {},
                 semanticLabel: 'Alerts',
                 toggled: true,
                 child: const SizedBox(),
               ),
-              CloudyPart.pressable(
+              CloudyBlockRow.pressable(
                 onPressed: () {},
                 semanticLabel: 'All',
                 mixed: true,
@@ -148,7 +152,7 @@ void main() {
               Semantics(
                 role: SemanticsRole.menu,
                 explicitChildNodes: true,
-                child: CloudyPart.pressable(
+                child: CloudyBlockRow.pressable(
                   onPressed: () {},
                   semanticLabel: 'Copy link',
                   role: SemanticsRole.menuItem,
@@ -162,7 +166,7 @@ void main() {
                 selected: true,
                 child: const SizedBox(),
               ),
-              const CloudyPart.pressable(
+              const CloudyBlockRow.pressable(
                 onPressed: null,
                 semanticLabel: 'Off',
                 child: SizedBox(),
@@ -218,11 +222,67 @@ void main() {
     expect(
       find.byType(CloudyPressable).first,
       paints
-        ..drrect(color: cloudyMocha.bg)
-        ..drrect(color: cloudyMocha.accent),
+        ..drrect(color: cloudyLatte.bg)
+        ..drrect(color: cloudyLatte.focusRing),
       reason: 'the ring and its keyline',
     );
     handle.dispose();
+  });
+
+  testWidgets('with no name of its own a row reads out what it holds, and a '
+      'control in it stays a control', (tester) async {
+    final handle = tester.ensureSemantics();
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Center(
+          child: CloudyBlockRow.pressable(
+            onPressed: () => opened++,
+            semanticLabel: null,
+            child: Row(
+              children: [
+                const Text('This computer'),
+                CloudyPressable(
+                  onPressed: () {},
+                  semanticLabel: 'Remove',
+                  child: const SizedBox.square(dimension: 40),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final row = tester.getSemantics(find.text('This computer'));
+    expect(
+      row,
+      isSemantics(label: 'This computer', isButton: true, hasTapAction: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Remove')),
+      isSemantics(label: 'Remove', isButton: true, hasTapAction: true),
+    );
+    tester.semantics.tap(find.semantics.byLabel('This computer'));
+    expect(opened, 1);
+    handle.dispose();
+  });
+
+  testWidgets('a field in a row keeps its words when the row gets a ground or '
+      'loses it', (tester) async {
+    Widget row(CloudyTone? tone) => MaterialApp(
+      theme: buildCloudyTheme(),
+      home: Material(
+        child: CloudyBlockRow(tone: tone, child: const TextField()),
+      ),
+    );
+    await tester.pumpWidget(row(null));
+    await tester.enterText(find.byType(TextField), 'a name');
+    for (final tone in [CloudyTone.plain, CloudyTone.stopped, null]) {
+      await tester.pumpWidget(row(tone));
+      await tester.pumpAndSettle();
+      expect(find.text('a name'), findsOneWidget);
+    }
   });
 
   testWidgets('its band answers a finger and no mouse, and its look and its '

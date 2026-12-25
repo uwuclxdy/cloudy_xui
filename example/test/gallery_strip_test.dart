@@ -40,7 +40,7 @@ void main() {
     await tester.ensureVisible(row);
     await _settle(tester);
     expect(
-      find.ancestor(of: row, matching: find.byType(CloudySettingsCard)),
+      find.ancestor(of: row, matching: find.byType(CloudyBlock)),
       findsOneWidget,
     );
     expect(tester.widget<CloudyCallout>(_strip).strip, isTrue);

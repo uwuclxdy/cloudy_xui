@@ -413,7 +413,7 @@ void main() {
       await tester.pumpWidget(routedApp(platform, tree()));
       await tester.pumpAndSettle();
       final textRect = tester.getRect(find.byKey(const ValueKey('N')));
-      for (final dy in [5.0, 9.0]) {
+      for (final dy in [2.0, 3.0]) {
         await tapExpect(
           tester,
           Offset(textRect.left + 30, textRect.bottom - dy),
@@ -665,7 +665,7 @@ void main() {
         final groundRect = tester.getRect(find.byKey(const ValueKey('N')));
         final chipRect = tester.getRect(chipBody);
         expect(chipRect.top, groundRect.bottom, reason: '$platform $name');
-        for (final dy in [1.0, 5.0, 9.0]) {
+        for (final dy in [1.0, 2.0, 3.0]) {
           await tapExpect(
             tester,
             Offset(groundRect.center.dx, groundRect.bottom - dy),
@@ -687,7 +687,7 @@ void main() {
         ),
       );
       final chipRect = tester.getRect(chipBody);
-      for (final dy in [1.0, 5.0, 9.0]) {
+      for (final dy in [1.0, 2.0, 3.0]) {
         await tapExpect(tester, Offset(chipRect.center.dx, chipRect.top - dy), {
           'chip': 1,
         });
@@ -730,7 +730,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       final chipRect = tester.getRect(chipBody);
-      for (final dy in [1.0, 5.0, 9.0]) {
+      for (final dy in [1.0, 2.0, 3.0]) {
         await tapExpect(tester, Offset(chipRect.center.dx, chipRect.top - dy), {
           'chip': 1,
         });

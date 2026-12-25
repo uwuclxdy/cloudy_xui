@@ -1,398 +1,374 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
+
+// The line over code, over a log or over a change, which says what they are,
+// and the ground all of them lie on. The line stands close over what it names
+// and starts where that starts, so the two read as one thing.
 //
-// CloudyCodeHead: the label strip above block code (components.css
-// `.code-head`). Mono 11px 500 in text-4 on the well, a line-soft border on
-// every side but the bottom, the top corners at r1. The block below it draws
-// its own full border and squares its top corners, so the two read as one
-// box.
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
-import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/cut_side.dart';
+import 'package:cloudy_xui/src/exact_signs.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words_ground.dart';
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-/// The label strip a code block or a log view carries on top: a file name,
-/// and the language or exit status pinned to the strip's right. The strip is
-/// one line: a file name wider than its room ends in `…` and a screen reader
-/// hears it whole. The file name gives way first; only once it is gone does
-/// the language itself end in `…`, so the strip never overflows, and both
-/// are read whole.
+/// The line a `CloudyCodeBlock` or a `CloudyLogView` carries on top, and a
+/// file's own line where an app shows one over a view of its own.
+///
+/// A path is cut from its front: `lib/settings/page.dart` becomes
+/// `…/settings/page.dart`, then `…/page.dart`. It gives way to [language]
+/// first; only once it is gone does [language] itself end in `…`. A screen
+/// reader hears both whole, as one.
 ///
 /// ```dart
-/// const CloudyCodeHead(fileName: 'deploy.sh', language: 'bash')
+/// const CloudyCodeHead(fileName: 'web/deploy.sh', language: 'Lines 12 to 40')
 /// ```
 class CloudyCodeHead extends StatelessWidget {
   /// Constructs a [CloudyCodeHead].
-  // ignore: unnecessary_type_name_in_constructor
-  const CloudyCodeHead({super.key, this.fileName, this.language});
+  const CloudyCodeHead({
+    super.key,
+    this.fileName,
+    this.language,
+    this.trailing,
+  });
 
-  /// The file name on the strip's left.
+  /// The file's name, or its path with `/` between the folders; the command,
+  /// over what it wrote.
   final String? fileName;
 
-  /// The language (or exit status), the strip's trailing slot.
+  /// One word about it: the language, an exit status, `Lines 12 to 40`. It
+  /// stands at the end, or leads a strip with no [fileName].
   final String? language;
 
-  static Widget _line(String text, TextStyle style) => Text(
-    text,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: style,
-  );
+  /// What ends the line, at its own size and as far in as the words at the
+  /// other end: a count of changes, a mark.
+  final Widget? trailing;
+
+  static const double _over = 10;
+  static const double _under = CloudySpace.line;
+
+  /// The middle of the words, from the top of the strip. Internal.
+  static double middle(TextScaler scaler) => _over + _line(scaler) / 2;
+
+  /// The height of a strip of words alone. Internal.
+  static double height(TextScaler scaler) => _over + _line(scaler) + _under;
+
+  static double _line(TextScaler scaler) =>
+      scaler.scale(CloudyType.note.fontSize!) * CloudyType.note.height!;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _HeadWords(path: fileName, note: language);
+    final strip = Padding(
+      key: const ValueKey('cloudyCodeHead'),
+      padding: const EdgeInsets.fromLTRB(
+        CloudySpace.inset,
+        _over,
+        CloudySpace.inset,
+        _under,
+      ),
+      child: trailing == null
+          ? words
+          : Row(
+              spacing: CloudySpace.inset,
+              children: [
+                Expanded(child: words),
+                trailing!,
+              ],
+            ),
+    );
+    if (CloudyCodeGround._holds(context)) return strip;
+    return CloudyCodeGround._(foot: false, child: strip);
+  }
+}
+
+/// The lowest tone, which code lies on: one box round the strip and the lines
+/// under it. Internal.
+class CloudyCodeGround extends StatelessWidget {
+  /// Constructs the ground.
+  const CloudyCodeGround({
+    required this.child,
+    super.key,
+    this.clips = false,
+    this.goesOn,
+    this.startStays = false,
+  }) : foot = true;
+
+  const CloudyCodeGround._({required this.foot, required this.child})
+    : clips = false,
+      goesOn = null,
+      startStays = false;
+
+  /// Whether the box ends here; a strip alone runs on into what follows it.
+  final bool foot;
+
+  /// Whether the corners cut [child], for lines that scroll past them.
+  final bool clips;
+
+  /// The axis the lines scroll along: the box then shows at which side they go
+  /// on, and cuts them there. Null shows nothing.
+  final Axis? goesOn;
+
+  /// See [CloudyCutGround.startStays].
+  final bool startStays;
+
+  /// What lies on it.
+  final Widget child;
+
+  static bool _holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OnCode>() != null;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final style = CloudyType.kbd.copyWith(
-      fontWeight: CloudyType.w500,
-      height: 1,
-      color: p.text4,
+    final corners = CloudyGround.maybeOf(context) == null
+        ? CloudyRadii.allBlock
+        : CloudyRadii.allNested;
+    final content = CloudyWordsGround(
+      ground: p.well,
+      child: _OnCode(child: child),
     );
-    return Container(
-      key: const ValueKey('cloudyCodeHead'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: CloudySpace.s4,
-        vertical: CloudySpace.s2,
-      ),
+    const key = ValueKey('cloudyCodeGround');
+    if (goesOn case final axis?) {
+      return CloudyCutGround(
+        key: key,
+        axis: axis,
+        colour: p.well,
+        corners: corners,
+        startStays: startStays,
+        child: content,
+      );
+    }
+    return DecoratedBox(
+      key: key,
       decoration: BoxDecoration(
         color: p.well,
-        border: Border(
-          top: BorderSide(color: p.lineSoft),
-          left: BorderSide(color: p.lineSoft),
-          right: BorderSide(color: p.lineSoft),
-        ),
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(CloudyRadii.r1),
-        ),
+        borderRadius: foot
+            ? corners
+            : BorderRadius.vertical(top: corners.topLeft),
       ),
-      // The web's `.code-head > :last-child { margin-left: auto }` pins the
-      // last slot (the language, or a lone file name) to the logical end; the
-      // name takes what the language leaves, down to nothing, and only a
-      // language that cannot fit the strip alone gives way itself.
-      child: CloudyReadingOrder(
-        child: _HeadRow(
-          hasName: fileName != null,
-          hasLanguage: language != null,
-          children: [
-            if (fileName != null) _line(fileName!, style),
-            if (language != null) _line(language!, style),
-          ],
-        ),
-      ),
+      child: clips ? ClipRRect(borderRadius: corners, child: content) : content,
     );
   }
 }
 
-/// The strip's one line: the file name at the start and the language pinned
-/// to the logical end. The name gives way first, down to nothing; the
-/// language keeps its whole width until it alone no longer fits in the
-/// strip, and then it gives way too, on its own one line.
-class _HeadRow extends MultiChildRenderObjectWidget {
-  /// Constructs the row.
-  // ignore: unnecessary_type_name_in_constructor
-  const _HeadRow({
-    required this.hasName,
-    required this.hasLanguage,
-    required super.children,
-  });
-
-  /// Whether the first child is the file name.
-  final bool hasName;
-
-  /// Whether the last child is the language.
-  final bool hasLanguage;
+class _OnCode extends InheritedWidget {
+  const _OnCode({required super.child});
 
   @override
-  _RenderHeadRow createRenderObject(BuildContext context) => _RenderHeadRow(
-    hasName: hasName,
-    hasLanguage: hasLanguage,
-    textDirection: Directionality.of(context),
-  );
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderHeadRow renderObject) {
-    renderObject
-      ..hasName = hasName
-      ..hasLanguage = hasLanguage
-      ..textDirection = Directionality.of(context);
-  }
+  bool updateShouldNotify(_OnCode oldWidget) => false;
 }
 
-class _HeadRowParentData extends ContainerBoxParentData<RenderBox>;
+/// A path and a word about it on one line, the word at the end or alone at the
+/// start.
+class _HeadWords extends LeafRenderObjectWidget {
+  const _HeadWords({required this.path, required this.note});
 
-class _RenderHeadRow extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _HeadRowParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _HeadRowParentData> {
-  /// Constructs the row.
-  // ignore: unnecessary_type_name_in_constructor
-  _RenderHeadRow({
-    required this._hasName,
-    required this._hasLanguage,
-    required this._textDirection,
-  });
-
-  static const double _gap = CloudySpace.s3;
-
-  bool _hasName;
-  bool get hasName => _hasName;
-  set hasName(bool value) {
-    if (value == _hasName) return;
-    _hasName = value;
-    markNeedsLayout();
-  }
-
-  bool _hasLanguage;
-  bool get hasLanguage => _hasLanguage;
-  set hasLanguage(bool value) {
-    if (value == _hasLanguage) return;
-    _hasLanguage = value;
-    markNeedsLayout();
-  }
-
-  TextDirection _textDirection;
-  TextDirection get textDirection => _textDirection;
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
+  final String? path;
+  final String? note;
 
   @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _HeadRowParentData) {
-      child.parentData = _HeadRowParentData();
-    }
-  }
-
-  RenderBox? get _name => _hasName ? firstChild : null;
-
-  RenderBox? get _language =>
-      _hasLanguage ? (_hasName ? lastChild : firstChild) : null;
-
-  double _maxWidth() => constraints.maxWidth.isFinite
-      ? constraints.maxWidth
-      : _intrinsicWidth((child) => child.getMaxIntrinsicWidth(double.infinity));
-
-  double _intrinsicWidth(double Function(RenderBox child) measure) {
-    final name = _name;
-    final language = _language;
-    var total = 0.0;
-    if (name != null) total += measure(name);
-    if (language != null) total += measure(language);
-    if (name != null && language != null) total += _gap;
-    return total;
-  }
-
-  double _intrinsicHeight(
-    double width,
-    double Function(RenderBox child, double width) measure,
-  ) {
-    var line = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      final value = measure(child, width);
-      if (value > line) line = value;
-    }
-    return line;
-  }
+  RenderCloudyHeadWords createRenderObject(BuildContext context) =>
+      RenderCloudyHeadWords()..take(context, path, note);
 
   @override
-  double computeMinIntrinsicWidth(double height) =>
-      _intrinsicWidth((child) => child.getMinIntrinsicWidth(height));
+  void updateRenderObject(
+    BuildContext context,
+    RenderCloudyHeadWords renderObject,
+  ) => renderObject.take(context, path, note);
+}
 
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      _intrinsicWidth((child) => child.getMaxIntrinsicWidth(height));
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _intrinsicHeight(
-    width,
-    (child, extent) => child.getMinIntrinsicHeight(extent),
+/// The strip's words, fitted into its room as they are drawn. Internal.
+class RenderCloudyHeadWords extends RenderBox
+    with RelayoutWhenSystemFontsChangeMixin {
+  final TextPainter _path = TextPainter(
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
   );
+  final TextPainter _note = TextPainter(maxLines: 1, ellipsis: '…');
 
-  @override
-  double computeMaxIntrinsicHeight(double width) => _intrinsicHeight(
-    width,
-    (child, extent) => child.getMaxIntrinsicHeight(extent),
-  );
+  // What was handed in; [_look] also holds how it is drawn.
+  String _folders = '';
+  String _name = '';
+  String _said = '';
+  Object? _look;
+  late TextStyle _nameStyle;
+  late TextStyle _foldersStyle;
+  TextDirection _direction = TextDirection.ltr;
 
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final width = constraints.maxWidth.isFinite
-        ? constraints.maxWidth
-        : _intrinsicWidth(
-            (child) => child.getMaxIntrinsicWidth(double.infinity),
-          );
-    final maxHeight = constraints.maxHeight;
-    final name = _name;
-    final language = _language;
-    if (name == null && language == null) {
-      return constraints.constrain(Size(width, 0));
-    }
-    if (language == null) {
-      final box = name!.getDryLayout(
-        BoxConstraints(maxWidth: width, maxHeight: maxHeight),
+  // The room the painters are fitted to.
+  double? _fitted;
+
+  /// Takes what the strip says and how it is written at [context].
+  void take(BuildContext context, String? path, String? note) {
+    final p = CloudyTokens.of(context).palette;
+    final weight = MediaQuery.boldTextOf(context) ? FontWeight.bold : null;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final look = (path, note, p.text2, p.text3, weight, scaler, direction);
+    if (look == _look) return;
+    _look = look;
+    final cut = (path ?? '').lastIndexOf('/') + 1;
+    _folders = (path ?? '').substring(0, cut);
+    _name = (path ?? '').substring(cut);
+    _said = [?path, ?note].join('\n');
+    _direction = direction;
+    _foldersStyle = CloudyType.note.copyWith(
+      color: p.text3,
+      fontWeight: weight,
+    );
+    _nameStyle = CloudyType.group.copyWith(color: p.text2, fontWeight: weight);
+    _path.textScaler = scaler;
+    _note
+      ..textScaler = scaler
+      ..textDirection = direction
+      ..text = TextSpan(
+        text: cloudyDrawnWords(note ?? ''),
+        style: _foldersStyle,
       );
-      return constraints.constrain(Size(width, box.height));
-    }
-    final languageBox = name == null
-        ? language.getDryLayout(
-            BoxConstraints(maxWidth: width, maxHeight: maxHeight),
-          )
-        : language.getDryLayout(BoxConstraints(maxHeight: maxHeight));
-    var line = languageBox.height;
-    if (name != null) {
-      final room = width - languageBox.width - _gap;
-      final nameMax = room <= 0 ? math.min(1, width).toDouble() : room;
-      final nameBox = name.getDryLayout(
-        BoxConstraints(maxWidth: nameMax, maxHeight: maxHeight),
-      );
-      if (nameBox.height > line) line = nameBox.height;
-    }
-    return constraints.constrain(Size(width, line));
+    _fitted = null;
+    markNeedsLayout();
+    markNeedsSemanticsUpdate();
   }
 
-  // The base's `Row` reported its highest child's baseline, so a parent that
-  // baseline-aligns the strip beside a taller text still puts the strip's one
-  // line on that text's baseline. Each child's own placement offset counts,
-  // so a taller box's centring reaches the baseline too.
+  /// The path as it is drawn.
+  String get drawn => _path.plainText;
+
+  double get _gap =>
+      _path.plainText.isEmpty || _note.plainText.isEmpty ? 0 : _between;
+  static const double _between = CloudySpace.inset;
+
+  double _write(String folders, String name) {
+    _path
+      ..text = TextSpan(
+        children: [
+          TextSpan(text: cloudyDrawnCode(folders), style: _foldersStyle),
+          TextSpan(text: cloudyDrawnCode(name), style: _nameStyle),
+        ],
+      )
+      ..layout();
+    return _path.width;
+  }
+
+  // The longest end of the path that fits in [room]: folder by folder, then
+  // sign by sign.
+  void _writeIn(double room) {
+    if (_write(_folders, _name) <= room || _name.isEmpty) return;
+    var folders = _folders;
+    while (folders.isNotEmpty) {
+      folders = folders.substring(folders.indexOf('/') + 1);
+      if (_write('…/$folders', _name) <= room) return;
+    }
+    final signs = _name.characters;
+    var (fits, most) = (0, signs.length);
+    while (fits < most) {
+      final half = (fits + most + 1) ~/ 2;
+      if (_write('', '…${signs.takeLast(half)}') <= room) {
+        fits = half;
+      } else {
+        most = half - 1;
+      }
+    }
+    if (_write('', '…${signs.takeLast(fits)}') > room) _write('', '');
+  }
+
+  void _fit(double width) {
+    if (width == _fitted) return;
+    _fitted = width;
+    _note.layout();
+    if (!width.isFinite) {
+      _write(_folders, _name);
+      return;
+    }
+    final beside = _note.width == 0 ? 0 : _note.width + _between;
+    _writeIn(math.max(0, width - beside));
+    if (_note.width > width) _note.layout(maxWidth: math.max(0, width));
+  }
+
+  // Both are written on one line, whichever of them is there.
+  double get _high => math.max(_path.preferredLineHeight, _note.height);
+
   @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
-      defaultComputeDistanceToHighestActualBaseline(baseline);
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    _fit(double.infinity);
+    return _path.width + _gap + _note.width;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      getDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    _fit(constraints.maxWidth);
+    return constraints.constrain(
+      Size(
+        constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : _path.width + _gap + _note.width,
+        _high,
+      ),
+    );
+  }
 
   @override
   double? computeDryBaseline(
-    BoxConstraints constraints,
+    covariant BoxConstraints constraints,
     TextBaseline baseline,
   ) {
-    final width = constraints.maxWidth.isFinite
-        ? constraints.maxWidth
-        : _intrinsicWidth(
-            (child) => child.getMaxIntrinsicWidth(double.infinity),
-          );
-    final maxHeight = constraints.maxHeight;
-    final name = _name;
-    final language = _language;
-    if (name == null && language == null) return null;
-    final boxes = <(RenderBox, BoxConstraints)>[];
-    if (language == null) {
-      boxes.add((name!, BoxConstraints(maxWidth: width, maxHeight: maxHeight)));
-    } else if (name == null) {
-      boxes.add((
-        language,
-        BoxConstraints(maxWidth: width, maxHeight: maxHeight),
-      ));
-    } else {
-      final languageBox = language.getDryLayout(
-        BoxConstraints(maxHeight: maxHeight),
-      );
-      final room = width - languageBox.width - _gap;
-      boxes
-        ..add((
-          name,
-          BoxConstraints(
-            maxWidth: room <= 0 ? math.min(1, width).toDouble() : room,
-            maxHeight: maxHeight,
-          ),
-        ))
-        ..add((
-          language,
-          room <= 0
-              ? BoxConstraints(maxWidth: width, maxHeight: maxHeight)
-              : BoxConstraints(maxHeight: maxHeight),
-        ));
-    }
-    var line = 0.0;
-    for (final (child, childConstraints) in boxes) {
-      final box = child.getDryLayout(childConstraints);
-      if (box.height > line) line = box.height;
-    }
-    final height = constraints.constrain(Size(width, line)).height;
-    double? result;
-    for (final (child, childConstraints) in boxes) {
-      final box = child.getDryLayout(childConstraints);
-      final childBaseline = child.getDryBaseline(childConstraints, baseline);
-      if (childBaseline != null) {
-        final distance = childBaseline + (height - box.height) / 2;
-        result = result == null ? distance : math.min(result, distance);
-      }
-    }
-    return result;
+    _fit(constraints.maxWidth);
+    return _note.computeDistanceToActualBaseline(baseline);
   }
 
   @override
-  void performLayout() {
-    final width = _maxWidth();
-    final maxHeight = constraints.maxHeight;
-    final name = _name;
-    final language = _language;
-    if (name == null && language == null) {
-      size = constraints.constrain(Size(width, 0));
-      return;
-    }
-    final rtl = _textDirection == TextDirection.rtl;
-    if (language == null) {
-      name!.layout(
-        BoxConstraints(maxWidth: width, maxHeight: maxHeight),
-        parentUsesSize: true,
-      );
-      size = constraints.constrain(Size(width, name.size.height));
-      _place(name, rtl ? 0 : width - name.size.width);
-      return;
-    }
-    if (name == null) {
-      language.layout(
-        BoxConstraints(maxWidth: width, maxHeight: maxHeight),
-        parentUsesSize: true,
-      );
-      size = constraints.constrain(Size(width, language.size.height));
-      _place(language, rtl ? 0 : width - language.size.width);
-      return;
-    }
-    language.layout(BoxConstraints(maxHeight: maxHeight), parentUsesSize: true);
-    final room = width - language.size.width - _gap;
-    if (room <= 0) {
-      // The name is gone: the language takes the strip, and the name keeps
-      // the least non-empty box, for a box with an empty rect is dropped
-      // from the semantics tree and a reader would lose the name.
-      name.layout(
-        BoxConstraints(
-          maxWidth: math.min(1, width).toDouble(),
-          maxHeight: maxHeight,
-        ),
-        parentUsesSize: true,
-      );
-      language.layout(
-        BoxConstraints(maxWidth: width, maxHeight: maxHeight),
-        parentUsesSize: true,
-      );
-    } else {
-      name.layout(
-        BoxConstraints(maxWidth: room, maxHeight: maxHeight),
-        parentUsesSize: true,
-      );
-    }
-    final line = math.max(name.size.height, language.size.height);
-    size = constraints.constrain(Size(width, line));
-    _place(name, rtl ? width - name.size.width : 0);
-    _place(language, rtl ? 0 : width - language.size.width);
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      computeDryBaseline(constraints, baseline);
+
+  @override
+  void performLayout() => size = computeDryLayout(constraints);
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..label = _said
+      ..textDirection = _direction;
   }
 
-  void _place(RenderBox child, double x) {
-    (child.parentData! as _HeadRowParentData).offset = Offset(
-      x,
-      (size.height - child.size.height) / 2,
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // A measure since the last layout may have fitted them to another room.
+    _fit(constraints.maxWidth);
+    final alone = _path.plainText.isEmpty && !_said.contains('\n');
+    final ltr = _direction == TextDirection.ltr;
+    void draw(TextPainter words, {required bool atLeft}) => words.paint(
+      context.canvas,
+      offset + Offset(atLeft ? 0 : size.width - words.width, 0),
     );
+    if (_path.plainText.isNotEmpty) draw(_path, atLeft: ltr);
+    if (_note.plainText.isNotEmpty) draw(_note, atLeft: ltr == alone);
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
+  void dispose() {
+    _path.dispose();
+    _note.dispose();
+    super.dispose();
+  }
 }

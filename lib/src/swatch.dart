@@ -1,36 +1,37 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudySwatch: the colour swatch (components.css "---- Color swatch ----").
-// A 48px r1 chip of one colour with a 2px transparent border; a fine pointer's
-// hover lifts it 2px (on Android on the fast spring; never under reduced
-// motion) and takes the text-3 edge, the swatch's own 3:1 floor against a
-// same-tone ground.
-import 'package:cloudy_xui/src/preserved_clock.dart';
-import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/spring.dart';
+// CloudySwatch: one colour to look at or to pick.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/pose.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-/// One widget for the colour swatch.
+/// One colour, in a square a finger can press.
 ///
 /// ```dart
 /// CloudySwatch(
 ///   color: CloudyTokens.of(context).palette.accent,
 ///   onTap: pick,
-///   semanticLabel: 'pick --accent',
-///   label: '--accent',
+///   semanticLabel: 'Pick blue',
+///   selected: picked == 'blue',
+///   label: 'Blue',
 /// )
 /// ```
-class CloudySwatch extends StatefulWidget {
+class CloudySwatch extends StatelessWidget {
   /// Constructs a [CloudySwatch].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudySwatch({
     required this.color,
     super.key,
     this.onTap,
     this.semanticLabel,
+    this.selected,
     this.label,
   }) : assert(
          onTap == null || semanticLabel != null,
@@ -40,99 +41,83 @@ class CloudySwatch extends StatefulWidget {
   /// The chip's colour.
   final Color color;
 
-  /// Invoked on tap. Null removes the button role and the click cursor; the
-  /// hover still applies.
+  /// Runs on a tap, on Enter and on Space. Null draws a colour that is only
+  /// looked at.
   final VoidCallback? onTap;
 
-  /// The accessible name; required when [onTap] is set (the web's swatch
-  /// `<button>` needs its `aria-label`). [label] never stands in for it.
+  /// The accessible name; required when [onTap] is set. [label] never stands
+  /// in for it.
   final String? semanticLabel;
 
-  /// The optional mono name under the chip.
+  /// Whether it is the picked one of several, which wears a check; null where
+  /// nothing is picked.
+  final bool? selected;
+
+  /// The optional name under the chip, sentence case.
   final String? label;
 
-  @override
-  State<CloudySwatch> createState() => _CloudySwatchState();
-}
+  static CloudyStand _check(double t) =>
+      (opacity: t, scale: 0.6 + 0.4 * t, turn: 0);
 
-class _CloudySwatchState extends State<CloudySwatch> {
-  bool _hovered = false;
-
-  void _setHovered(bool value) {
-    if (_hovered != value) setState(() => _hovered = value);
+  // How well [ink] is seen on the colour, as a contrast ratio.
+  double _reads(Color ink) {
+    final a = ink.computeLuminance() + 0.05;
+    final b = color.computeLuminance() + 0.05;
+    return a > b ? a / b : b / a;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final reduce = cloudyReduceMotion(context);
-    final lift = cloudyMove(
-      Theme.of(context).platform,
-      CloudyMotion.tint,
-      CloudyMotion.standard,
-    );
-    final chip = TweenAnimationBuilderPreserved<double>(
-      tween: Tween(end: _hovered && !reduce ? -2 : 0),
-      duration: reduce ? Duration.zero : lift.duration,
-      curve: reduce ? Curves.linear : lift.move,
-      builder: (context, dy, child) =>
-          Transform.translate(offset: Offset(0, dy), child: child),
-      child: AnimatedContainerPreserved(
-        key: const ValueKey('cloudySwatchBody'),
-        width: 48,
-        height: 48,
-        // Reduced motion keeps the `border-color` transition; only the lift
-        // drops.
-        duration: CloudyMotion.tint,
-        curve: CloudyMotion.standard,
-        decoration: BoxDecoration(
-          color: widget.color,
-          borderRadius: BorderRadius.circular(CloudyRadii.r1),
-          border: Border.all(
-            color: _hovered ? p.text3 : const Color(0x00000000),
-            width: 2,
-          ),
-        ),
+    // The rim keeps a colour that equals its ground in sight.
+    final chip = Container(
+      key: const ValueKey('cloudySwatchBody'),
+      width: CloudyControls.hit,
+      height: CloudyControls.hit,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: CloudyRadii.allNested,
+        border: Border.all(color: cloudyQuietInk(p)),
       ),
-    );
-    final hoverChip = Semantics(
-      container: true,
-      button: widget.onTap != null,
-      label: widget.semanticLabel,
-      onTap: widget.onTap,
-      child: MouseRegion(
-        cursor: widget.onTap == null
-            ? MouseCursor.defer
-            : SystemMouseCursors.click,
-        onEnter: (_) => _setHovered(true),
-        onExit: (_) => _setHovered(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: widget.onTap,
-          child: chip,
-        ),
-      ),
-    );
-    return widget.label == null
-        ? hoverChip
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              hoverChip,
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  widget.label!,
-                  style: CloudyType.data.copyWith(
-                    fontSize: 10,
-                    height: 1.4,
-                    color: p.text3,
-                    fontFeatures: const [],
+      child: selected == null
+          ? null
+          : Center(
+              child: CloudyPosed(
+                to: selected! ? 1 : 0,
+                at: _check,
+                child: IconTheme(
+                  data: IconThemeData(
+                    color: _reads(p.bg) >= _reads(p.text) ? p.bg : p.text,
+                    size: CloudyControls.glyph,
                   ),
+                  child: const CloudyIcon(CloudyIcons.check),
                 ),
               ),
-            ],
+            ),
+    );
+    final onTap = this.onTap;
+    final swatch = onTap == null
+        ? Semantics(
+            container: true,
+            label: semanticLabel,
+            selected: selected,
+            child: chip,
+          )
+        : CloudyPressable(
+            onPressed: onTap,
+            semanticLabel: semanticLabel,
+            selected: selected,
+            child: chip,
           );
+    final label = this.label;
+    if (label == null) return swatch;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: CloudySpace.point,
+      children: [
+        swatch,
+        Text(label, style: CloudyType.note.copyWith(color: p.text3)),
+      ],
+    );
   }
 }

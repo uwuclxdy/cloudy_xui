@@ -13,17 +13,13 @@ import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
-import 'package:cloudy_xui/src/modal.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/contrast.dart';
-import 'helpers/focus_probe.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/haptics.dart';
-import 'helpers/os_flags.dart';
-import 'helpers/spring_oracle.dart';
 
 const ValueKey<String> _pane = ValueKey('cloudySheetPane');
 const ValueKey<String> _grabber = ValueKey('cloudySheetGrabber');
@@ -162,7 +158,7 @@ Rect _rect(WidgetTester tester) => tester.getRect(find.byKey(_pane));
 /// the touch slop.
 Future<void> _slowDrag(WidgetTester tester, double dy) async {
   await tester.timedDrag(
-    find.byKey(_grabber),
+    find.byKey(_pill),
     Offset(0, dy),
     const Duration(seconds: 2),
   );
@@ -185,19 +181,21 @@ Future<void> _release(
   Finder? on,
   bool settle = true,
 }) async {
-  final from = _rect(tester).top;
+  // The full sheet's content stands under the status bar, the card behind it.
+  final card = _rect(tester).top;
+  final from = card == 0 ? 62 : card;
   final down = to > from ? 1.0 : -1.0;
   final rate = speed > 0 ? speed : 200.0;
   final gesture = await tester.createGesture();
   var at = Duration.zero;
-  await gesture.down(
-    tester.getCenter(on ?? find.byKey(_grabber)),
-    timeStamp: at,
-  );
-  // Past the 18px slop: the drag starts where it is accepted.
+  await gesture.down(tester.getCenter(on ?? find.byKey(_pill)), timeStamp: at);
   at += const Duration(milliseconds: 20);
-  await gesture.moveBy(Offset(0, 20 * down), timeStamp: at);
-  var left = (to - from).abs();
+  // The handle stands at the finger from its first pixel; a list drops the
+  // slop.
+  final way = (to - from).abs();
+  final first = on == null ? math.min<double>(20, way) : 20.0;
+  await gesture.moveBy(Offset(0, first * down), timeStamp: at);
+  var left = on == null ? way - first : way;
   while (left > 0) {
     final step = math.min(rate * 0.008, left);
     at += Duration(microseconds: (step / rate * 1e6).round());
@@ -258,22 +256,6 @@ Future<void> _back(
   await tester.pump();
 }
 
-/// M3's sheet under a back gesture at [progress] (Compose M3
-/// ModalBottomSheet.android.kt at 28a145f0: X shrinks by up to 48dp, Y by up
-/// to 24dp, the progress eased by `PredictiveBack.transform`, Compose's
-/// `EaseOut`, cubic(0, 0, 0.58, 1); the sheet scales about its bottom centre,
-/// its content keeps its aspect from its top), applied to the half stop.
-Rect _m3Back(double progress) {
-  final e = const Cubic(0, 0, 0.58, 1).transform(progress);
-  final sx = 1 - math.min(48, _half.width) * e / _half.width;
-  final sy = 1 - math.min(24, _half.height) * e / _half.height;
-  return Rect.fromCenter(
-    center: Offset(_half.center.dx, _half.bottom - _half.height * sy / 2),
-    width: _half.width * sx,
-    height: _half.height * sy,
-  );
-}
-
 Map<Object?, Object?> _sentPane(GlassNative native) =>
     (native.setPanes.last['panes']! as List).single as Map<Object?, Object?>;
 
@@ -321,55 +303,12 @@ void main() {
       _phone(tester);
       await tester.pumpWidget(_app(result: _Result()));
       await _open(tester);
-      await tester.tap(find.byKey(_grabber));
+      await tester.tapAt(tester.getCenter(find.byKey(_pill)));
       await tester.pumpAndSettle();
-      expect(_rect(tester), const Rect.fromLTRB(0, 62, 402, 874));
-      await tester.tap(find.byKey(_grabber));
+      expect(_rect(tester), const Rect.fromLTRB(0, 0, 402, 874));
+      await tester.tapAt(tester.getCenter(find.byKey(_pill)));
       await tester.pumpAndSettle();
       expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
-    });
-
-    testWidgets('the focused grabber rings its pill over the bg keyline', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
-      cloudyProbeFocus(tester, find.byKey(_pill));
-      await tester.pumpAndSettle();
-      final box = tester.getSize(find.byKey(_pill));
-      final r = box.height / 2;
-      final ring = find
-          .ancestor(of: find.byKey(_pill), matching: find.byType(CustomPaint))
-          .first;
-      // The web has no grabber, so the base `:focus-visible` holds whole:
-      // the 1px bg keyline under the 2px ring at a 3px offset.
-      expect(
-        tester.renderObject(ring),
-        paints
-          ..drrect(
-            outer: RRect.fromRectAndRadius(
-              (Offset.zero & box).inflate(1),
-              Radius.circular(r + 1),
-            ),
-            inner: RRect.fromRectAndRadius(
-              Offset.zero & box,
-              Radius.circular(r),
-            ),
-            color: cloudyMocha.bg,
-          )
-          ..drrect(
-            outer: RRect.fromRectAndRadius(
-              (Offset.zero & box).inflate(5),
-              Radius.circular(r + 5),
-            ),
-            inner: RRect.fromRectAndRadius(
-              (Offset.zero & box).inflate(3),
-              Radius.circular(r + 3),
-            ),
-            color: cloudyMocha.accent,
-          ),
-      );
     });
 
     testWidgets('a keyboard lifts the floor the sheet stands on', (
@@ -470,7 +409,7 @@ void main() {
         await tester.pumpWidget(_app(result: result));
         await _open(tester);
         if (startFull) {
-          await tester.tap(find.byKey(_grabber));
+          await tester.tapAt(tester.getCenter(find.byKey(_pill)));
           await tester.pumpAndSettle();
         }
         await _release(tester, to, speed: speed);
@@ -483,79 +422,10 @@ void main() {
             expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
           case _Ends.full:
             expect(result.done, isFalse);
-            expect(_rect(tester), const Rect.fromLTRB(0, 62, 402, 874));
+            expect(_rect(tester), const Rect.fromLTRB(0, 0, 402, 874));
         }
       });
     }
-  });
-
-  group('the drag', () {
-    testWidgets('the settle decelerates on the cubic over --dur-far', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.linux),
-      );
-      await _open(tester);
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
-      );
-      // Past the slop, then up to 132.75 slowly; hold still so the release
-      // carries no speed.
-      for (var i = 0; i < 33; i++) {
-        await gesture.moveBy(const Offset(0, -9.1));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await tester.pump(const Duration(milliseconds: 200));
-      await gesture.up();
-      await tester.pump();
-      final from = _rect(tester).top;
-      expect(from, lessThan(150));
-      expect(from, greaterThan(62));
-      await tester.pump(const Duration(milliseconds: 65));
-      // A quarter of the time in, a linear settle covers a quarter of the
-      // way; the ease-out cubic covers well over half.
-      final covered = (from - _rect(tester).top) / (from - 62);
-      expect(covered, greaterThan(0.5));
-      expect(covered, lessThan(1));
-      await tester.pump(const Duration(milliseconds: 180));
-      expect(_rect(tester).top, greaterThan(62));
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(_rect(tester).top, 62);
-    });
-
-    // At 5% of --dur-far the settle is over before the first sample.
-    testWidgets('an app that forces motion on under the OS flag gets the '
-        'whole settle', (tester) async {
-      _phone(tester);
-      osRemoveAnimations(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.linux),
-      );
-      await _open(tester);
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
-      );
-      for (var i = 0; i < 33; i++) {
-        await gesture.moveBy(const Offset(0, -9.1));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await tester.pump(const Duration(milliseconds: 200));
-      await gesture.up();
-      await tester.pump();
-      final from = _rect(tester).top;
-      expect(from, lessThan(150));
-      expect(from, greaterThan(62));
-      await tester.pump(const Duration(milliseconds: 65));
-      final covered = (from - _rect(tester).top) / (from - 62);
-      expect(covered, greaterThan(0.5));
-      expect(covered, lessThan(1));
-      await tester.pump(const Duration(milliseconds: 180));
-      expect(_rect(tester).top, greaterThan(62));
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(_rect(tester).top, 62);
-    });
   });
 
   // The release rule through the inner list: a drag that starts on a row at
@@ -583,7 +453,7 @@ void main() {
             expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
           case _Ends.full:
             expect(result.done, isFalse);
-            expect(_rect(tester), const Rect.fromLTRB(0, 62, 402, 874));
+            expect(_rect(tester), const Rect.fromLTRB(0, 0, 402, 874));
         }
       });
     }
@@ -607,13 +477,13 @@ void main() {
           matching: find.byType(Scrollable),
         ),
       );
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       expect(list.position.pixels, greaterThan(0));
       expect(
         tester.getSemantics(find.byKey(_grabber)).flagsCollection.isExpanded,
         Tristate.isTrue,
       );
-      await tester.tap(find.byKey(_grabber));
+      await tester.tapAt(tester.getCenter(find.byKey(_pill)));
       await tester.pumpAndSettle();
       expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
       semantics.dispose();
@@ -627,12 +497,12 @@ void main() {
       await tester.pumpWidget(_app(result: _Result()));
       await _open(tester);
       await tester.timedDrag(
-        find.byKey(_grabber),
+        find.byKey(_pill),
         const Offset(0, -500),
         const Duration(seconds: 3),
       );
       await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       expect(
         tester.getSemantics(find.byKey(_grabber)).flagsCollection.isExpanded,
         Tristate.isTrue,
@@ -668,7 +538,7 @@ void main() {
       _phone(tester);
       await tester.pumpWidget(_app(result: _Result()));
       await _open(tester);
-      await tester.tap(find.byKey(_grabber));
+      await tester.tapAt(tester.getCenter(find.byKey(_pill)));
       await tester.pumpAndSettle();
       final list = tester.state<ScrollableState>(
         find.descendant(
@@ -682,7 +552,7 @@ void main() {
         const Duration(seconds: 1),
       );
       await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       final scrolled = list.position.pixels;
       expect(scrolled, greaterThan(200));
 
@@ -694,7 +564,7 @@ void main() {
         await gesture.moveBy(const Offset(0, 10));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       expect(list.position.pixels, lessThan(scrolled));
       // Past the list's top: the rest moves the sheet.
       for (var i = 0; i < 40; i++) {
@@ -709,34 +579,6 @@ void main() {
   });
 
   group('the grabber', () {
-    testWidgets("Apple's capsule, 6pt down, in a 44px target", (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
-      final pill = tester.getRect(find.byKey(_pill));
-      // Measured at 3x: 172 x 11 px, 17 px below the sheet's top.
-      expect(pill.width, closeTo(172 / 3, 1e-9));
-      expect(pill.height, closeTo(11 / 3, 1e-9));
-      expect(pill.top - _rect(tester).top, closeTo(17 / 3, 1e-9));
-      expect(pill.center.dx, _rect(tester).center.dx);
-      expect(tester.getSize(find.byKey(_grabber)).height, 44);
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-    });
-
-    testWidgets("Apple's large-stop capsule at the full stop", (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
-      await tester.tap(find.byKey(_grabber));
-      await tester.pumpAndSettle();
-      final pill = tester.getRect(find.byKey(_pill));
-      // Measured at 3x: 180 x 11 px, 18 px below the sheet's top.
-      expect(pill.width, closeTo(60, 1e-9));
-      expect(pill.height, closeTo(11 / 3, 1e-9));
-      expect(pill.top - _rect(tester).top, closeTo(6, 1e-9));
-      expect(pill.center.dx, _rect(tester).center.dx);
-    });
-
     testWidgets('one node, named, expanded at the full stop only, and '
         'activating it moves the sheet', (tester) async {
       _phone(tester);
@@ -760,7 +602,7 @@ void main() {
       );
       tester.semantics.tap(node);
       await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       expect(
         tester.getSemantics(find.byKey(_grabber)).flagsCollection.isExpanded,
         Tristate.isTrue,
@@ -777,10 +619,8 @@ void main() {
         );
         await _open(tester);
         final p = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
-        final pill =
-            tester.widget<DecoratedBox>(find.byKey(_pill)).decoration
-                as BoxDecoration;
-        expect(contrastRatio(pill.color!, p.surface1), greaterThanOrEqualTo(3));
+        final pill = tester.widget<CloudyPressable>(find.byKey(_grabber));
+        expect(contrastRatio(pill.fill!, p.surface1), greaterThanOrEqualTo(3));
       });
 
       testWidgets(
@@ -795,9 +635,7 @@ void main() {
           await _open(tester);
           final p = brightness == Brightness.dark ? cloudyMocha : cloudyLatte;
           Color pillColor() =>
-              (tester.widget<DecoratedBox>(find.byKey(_pill)).decoration
-                      as BoxDecoration)
-                  .color!;
+              tester.widget<CloudyPressable>(find.byKey(_grabber)).fill!;
           Color sheetColor() =>
               (_paneDecoration(tester) as ShapeDecoration).color!;
           for (final plate in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
@@ -808,7 +646,7 @@ void main() {
               reason: 'over $plate',
             );
           }
-          await tester.tap(find.byKey(_grabber));
+          await tester.tapAt(tester.getCenter(find.byKey(_pill)));
           await tester.pumpAndSettle();
           expect(sheetColor(), p.surface1);
           expect(
@@ -838,9 +676,9 @@ void main() {
         await _release(tester, 400);
         expect(_rect(tester).top, closeTo(_half.top, 1e-6));
         expect(played, isEmpty, reason: 'back to the half stop');
-        await tester.tap(find.byKey(_grabber));
+        await tester.tapAt(tester.getCenter(find.byKey(_pill)));
         await tester.pumpAndSettle();
-        expect(_rect(tester).top, 62);
+        expect(_rect(tester).top, 0);
         expect(played, plays ? [snap] : isEmpty);
         played.clear();
         await _release(tester, 800);
@@ -863,10 +701,10 @@ void main() {
         const Duration(seconds: 2),
       );
       await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
+      expect(_rect(tester).top, 0);
       expect(played, [snap], reason: 'carried to the full stop');
       played.clear();
-      await tester.tap(find.byKey(_grabber));
+      await tester.tapAt(tester.getCenter(find.byKey(_pill)));
       await tester.pumpAndSettle();
       expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
       expect(played, [snap], reason: 'back to the half stop');
@@ -895,27 +733,6 @@ void main() {
       return result;
     }
 
-    testWidgets('android: the sheet follows the gesture on M3 numbers, its '
-        'content keeping its aspect', (tester) async {
-      await open(tester);
-      final row = tester.getRect(find.text('Row 0')).size;
-      await _back(tester, 'startBackGesture');
-      for (final p in [0.1, 0.5, 1.0]) {
-        await _back(tester, 'updateBackGestureProgress', progress: p);
-        final want = _m3Back(p);
-        expect(
-          _rect(tester),
-          rectMoreOrLessEquals(want, epsilon: 1e-6),
-          reason: 'at $p',
-        );
-        // The content scales by the sheet's X on both axes.
-        final sx = want.width / _half.width;
-        final text = tester.getRect(find.text('Row 0')).size;
-        expect(text.width, closeTo(row.width * sx, 1e-6), reason: 'at $p');
-        expect(text.height, closeTo(row.height * sx, 1e-6), reason: 'at $p');
-      }
-    });
-
     testWidgets('android: after a list drag carries the sheet to full and on '
         'into scrolling, the next gesture follows', (tester) async {
       await open(tester);
@@ -926,12 +743,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       final full = _rect(tester);
-      expect(full.top, 62);
+      expect(full.top, 0);
       await _back(tester, 'startBackGesture');
       await _back(tester, 'updateBackGestureProgress', progress: 0.5);
-      // Narrower: the drag that carried it is over, so the gesture is
-      // followed rather than swallowed as a mid-drag one.
-      expect(_rect(tester).width, lessThan(full.width));
+      // The drag that carried it is over, so the gesture is followed rather
+      // than swallowed as a mid-drag one.
+      expect(_rect(tester).top, greaterThan(full.top));
     });
 
     // A route that would not pop on a back (a PopScope veto, a local history
@@ -993,7 +810,7 @@ void main() {
       final rest = _rect(tester);
       await _back(tester, 'startBackGesture', progress: 0.1);
       await _back(tester, 'updateBackGestureProgress', progress: 0.6);
-      expect(_rect(tester).width, lessThan(rest.width), reason: 'followed');
+      expect(_rect(tester).top, greaterThan(rest.top), reason: 'followed');
       canPop.value = false;
       await tester.pump();
       await _back(tester, 'commitBackGesture');
@@ -1013,7 +830,7 @@ void main() {
       final rest = _rect(tester);
       await _back(tester, 'startBackGesture', progress: 0.1);
       await _back(tester, 'updateBackGestureProgress', progress: 0.6);
-      expect(_rect(tester).width, lessThan(rest.width), reason: 'followed');
+      expect(_rect(tester).top, greaterThan(rest.top), reason: 'followed');
       tester
           .state<NavigatorState>(find.byType(Navigator))
           .push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed')));
@@ -1103,66 +920,6 @@ void main() {
       expect(find.text('Open'), findsOneWidget);
     });
 
-    testWidgets('android: a commit closes it from the scaled pose', (
-      tester,
-    ) async {
-      final result = await open(tester);
-      await _back(tester, 'startBackGesture');
-      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
-      final pose = _m3Back(0.5);
-      await _back(tester, 'commitBackGesture');
-      await tester.pump(const Duration(milliseconds: 40));
-      // Leaving: still the scaled width, never back to full size first.
-      expect(_rect(tester).width, closeTo(pose.width, 1e-6));
-      expect(_rect(tester).top, greaterThan(pose.top));
-      await tester.pumpAndSettle();
-      expect(find.byKey(_pane), findsNothing);
-      expect(result.done, isTrue);
-    });
-
-    testWidgets('android: a cancel springs back to full size on the fast '
-        'spring', (tester) async {
-      final result = await open(tester);
-      await _back(tester, 'startBackGesture');
-      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
-      final e = const Cubic(0, 0, 0.58, 1).transform(0.5);
-      await _back(tester, 'cancelBackGesture');
-      var elapsed = Duration.zero;
-      for (final step in const [20, 20, 40, 60]) {
-        final d = Duration(milliseconds: step);
-        await tester.pump(d);
-        elapsed += d;
-        // The progress runs e -> 0 on the fast spring, held at 0 (full size).
-        final progress = math.max(0, e * (1 - springAt(m3Fast, elapsed)));
-        final sx = 1 - 48 * progress / _half.width;
-        expect(
-          _rect(tester).width,
-          closeTo(_half.width * sx, 1e-6),
-          reason: 'at ${elapsed.inMilliseconds}ms',
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
-      expect(result.done, isFalse);
-    });
-
-    testWidgets('android: the back button pops it with no scale', (
-      tester,
-    ) async {
-      final result = await open(tester);
-      await _back(tester, 'startBackGesture', button: true);
-      await _back(
-        tester,
-        'updateBackGestureProgress',
-        progress: 0.5,
-        button: true,
-      );
-      expect(_rect(tester), rectMoreOrLessEquals(_half, epsilon: 1e-6));
-      await _back(tester, 'commitBackGesture');
-      await tester.pumpAndSettle();
-      expect(result.done, isTrue);
-    });
-
     testWidgets('android: a non-dismissible sheet neither follows nor closes', (
       tester,
     ) async {
@@ -1181,7 +938,7 @@ void main() {
     ) async {
       final result = await open(tester);
       final drag = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       for (var i = 0; i < 6; i++) {
         await drag.moveBy(const Offset(0, -10));
@@ -1239,7 +996,7 @@ void main() {
       final rest = _rect(tester);
       await _back(tester, 'startBackGesture');
       await _back(tester, 'updateBackGestureProgress', progress: 0.5);
-      expect(_rect(tester).width, lessThan(rest.width));
+      expect(_rect(tester).top, greaterThan(rest.top));
       await _back(tester, 'commitBackGesture');
       await tester.pumpAndSettle();
       expect(find.byKey(_pane), findsNothing);
@@ -1248,10 +1005,10 @@ void main() {
 
     for (final (name, platform, reduce) in [
       ('reduced motion', TargetPlatform.android, true),
-      ('iOS', TargetPlatform.iOS, false),
-      ('linux', TargetPlatform.linux, false),
     ]) {
-      testWidgets('$name: no scale, a committed back pops it', (tester) async {
+      testWidgets('$name: it stays in place, a committed back pops it', (
+        tester,
+      ) async {
         final result = await open(tester, platform: platform, reduce: reduce);
         await _back(tester, 'startBackGesture');
         await _back(tester, 'updateBackGestureProgress', progress: 0.5);
@@ -1261,382 +1018,6 @@ void main() {
         expect(result.done, isTrue);
       });
     }
-  });
-
-  group('android springs', () {
-    testWidgets('it slides up from below the screen on the default spring', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.android),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pump();
-      expect(_rect(tester).top, 874);
-      var elapsed = Duration.zero;
-      for (final step in const [45, 45, 90, 90, 90]) {
-        final d = Duration(milliseconds: step);
-        await tester.pump(d);
-        elapsed += d;
-        expect(
-          _rect(tester).top,
-          closeTo(springLerp(m3Default, 874, _half.top, elapsed), 1e-6),
-          reason: 'top at ${elapsed.inMilliseconds}ms',
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(_rect(tester).top, closeTo(_half.top, 1e-6));
-    });
-
-    testWidgets('a still release settles on the default spring from rest', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.android),
-      );
-      await _open(tester);
-      // Held still near the full stop, released with no speed: up to 62.
-      await _release(tester, 132.75, settle: false);
-      await tester.pump();
-      const from = 132.75;
-      var elapsed = Duration.zero;
-      for (final step in const [30, 30, 60, 60, 120]) {
-        final d = Duration(milliseconds: step);
-        await tester.pump(d);
-        elapsed += d;
-        // The full stop bounds the extent: an overshoot holds at its top.
-        expect(
-          _rect(tester).top,
-          closeTo(math.max(62, springLerp(m3Default, from, 62, elapsed)), 1e-3),
-          reason: 'top at ${elapsed.inMilliseconds}ms',
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
-    });
-
-    testWidgets("a fling's speed carries into the spring", (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(
-          result: _Result(),
-          barrierDismissible: false,
-          platform: TargetPlatform.android,
-        ),
-      );
-      await _open(tester);
-      await tester.tap(find.byKey(_grabber));
-      await tester.pumpAndSettle();
-      expect(_rect(tester).top, 62);
-      // Down from the full stop to 300 at a steady 1500 px/s, longer than
-      // the velocity tracker's 100ms window: nearest the half stop, the fling
-      // moves one stop on, to dismissed, which a non-dismissible sheet
-      // settles at the half stop instead. The top leaves at 1500 px/s.
-      await _release(tester, 300, speed: 1500, settle: false);
-      await tester.pump();
-      var elapsed = Duration.zero;
-      for (final step in const [8, 8, 16]) {
-        final d = Duration(milliseconds: step);
-        await tester.pump(d);
-        elapsed += d;
-        expect(
-          _rect(tester).top,
-          closeTo(springFrom(m3Default, 300, _half.top, 1500, elapsed), 0.5),
-          reason: 'top at ${elapsed.inMilliseconds}ms',
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(_rect(tester).top, closeTo(_half.top, 1e-6));
-    });
-
-    testWidgets('the exit keeps the web cubic over --dur-out-far', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.android),
-      );
-      await _open(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 78));
-      // Half the 156ms exit on the standard ease: the whole sheet's travel
-      // below the window, 874 - 414.8528, times the eased share.
-      expect(
-        _rect(tester).top,
-        closeTo(
-          _half.top + (874 - _half.top) * webStandard.transform(0.5),
-          1e-3,
-        ),
-      );
-    });
-  });
-
-  group('motion', () {
-    testWidgets('it slides up from below the screen', (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(result: _Result(), platform: TargetPlatform.linux),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pump();
-      // The whole sheet starts below the window: 874 - 414.8528 down.
-      expect(_rect(tester).top, 874);
-      await tester.pump(const Duration(milliseconds: 130));
-      expect(_rect(tester).top, lessThan(874));
-      expect(_rect(tester).top, greaterThan(414.8528));
-      await tester.pumpAndSettle();
-      expect(_rect(tester).top, closeTo(414.8528, 1e-6));
-    });
-
-    testWidgets('it leaves downward and is gone after --dur-out-far', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 78));
-      expect(_rect(tester).top, greaterThan(414.8528));
-      await tester.pump(const Duration(milliseconds: 70));
-      expect(find.byKey(_pane), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 10));
-      expect(find.byKey(_pane), findsNothing);
-    });
-
-    for (final os in [false, true]) {
-      testWidgets('reduced motion fades it in place over --dur-near and '
-          'settles without moving${os ? ' (the OS flag)' : ''}', (
-        tester,
-      ) async {
-        if (os) osRemoveAnimations(tester);
-        _phone(tester);
-        await tester.pumpWidget(_app(result: _Result(), reduceMotion: true));
-        await tester.tap(find.text('Open'));
-        await tester.pump();
-        expect(_rect(tester).top, closeTo(414.8528, 1e-6));
-        await tester.pump(const Duration(milliseconds: 90));
-        final opacity = tester.widget<Opacity>(
-          find.byKey(const ValueKey('cloudySheetOpacity')),
-        );
-        expect(opacity.opacity, greaterThan(0));
-        expect(opacity.opacity, lessThan(1));
-        await tester.pump(const Duration(milliseconds: 90));
-        expect(
-          tester
-              .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
-              .opacity,
-          1,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(_grabber));
-        await tester.pump();
-        expect(_rect(tester).top, 62);
-      });
-    }
-
-    for (final (name, platform, reduce) in const [
-      ('linux', TargetPlatform.linux, false),
-      ('android', TargetPlatform.android, false),
-      ('reduced motion', TargetPlatform.linux, true),
-    ]) {
-      testWidgets('$name: popped 100ms into its entrance it leaves from the '
-          'pose on screen, with no jump', (tester) async {
-        _phone(tester);
-        final result = _Result();
-        await tester.pumpWidget(
-          _app(result: result, platform: platform, reduceMotion: reduce),
-        );
-        double opacity() => tester
-            .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
-            .opacity;
-        double scrim() => tester
-            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
-            .color
-            .a;
-        await tester.tap(find.text('Open'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        final top = _rect(tester).top;
-        final fade = opacity();
-        final ground = scrim();
-        if (reduce) {
-          expect(fade, inExclusiveRange(0, 1));
-        } else {
-          expect(top, inExclusiveRange(414.8528, 874));
-        }
-        tester.state<NavigatorState>(find.byType(Navigator)).pop();
-        await tester.pump();
-        expect(_rect(tester).top, closeTo(top, 0.5));
-        expect(opacity(), closeTo(fade, 0.01));
-        expect(scrim(), closeTo(ground, 0.01));
-        // Then it keeps leaving: lower (or fainter, under reduced motion)
-        // every frame, and gone in the end.
-        var lastTop = top;
-        var lastFade = fade;
-        for (var i = 0; i < 3; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-          if (reduce) {
-            expect(opacity(), lessThan(lastFade));
-          } else {
-            expect(_rect(tester).top, greaterThan(lastTop));
-          }
-          lastTop = _rect(tester).top;
-          lastFade = opacity();
-        }
-        await tester.pumpAndSettle();
-        expect(find.byKey(_pane), findsNothing);
-        expect(result.done, isTrue);
-      });
-    }
-
-    for (final platform in const [
-      TargetPlatform.linux,
-      TargetPlatform.android,
-    ]) {
-      testWidgets('${platform.name}: an ordinary pop fades the scrim out '
-          'across the whole exit, from its first frame', (tester) async {
-        _phone(tester);
-        await tester.pumpWidget(_app(result: _Result(), platform: platform));
-        await _open(tester);
-        double scrim() => tester
-            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
-            .color
-            .a;
-        tester.state<NavigatorState>(find.byType(Navigator)).pop();
-        await tester.pump();
-        var last = scrim();
-        var frames = 0;
-        while (find.byKey(_pane).evaluate().isNotEmpty) {
-          await tester.pump(const Duration(milliseconds: 16));
-          if (find.byKey(_pane).evaluate().isEmpty) break;
-          final now = scrim();
-          expect(now, lessThan(last), reason: 'scrim at frame $frames');
-          last = now;
-          frames++;
-        }
-        expect(frames, greaterThan(3));
-      });
-    }
-
-    // An opaque route pushed over a leaving sheet unmounts its barrier, whose
-    // overlay entry keeps no state; the remounted scrim carries on with the
-    // exit the pop started: the pop's scrim faded on the standard curve over
-    // the full --dur-out-far.
-    for (final (name, entrance) in const [
-      ('at rest', null),
-      ('100ms into its entrance', Duration(milliseconds: 100)),
-    ]) {
-      testWidgets('popped $name, an opaque route pushed and removed 20ms into '
-          'the pop leaves the scrim on the exit', (tester) async {
-        _phone(tester);
-        await tester.pumpWidget(
-          _app(result: _Result(), platform: TargetPlatform.linux),
-        );
-        double scrim() => tester
-            .widget<ColoredBox>(find.byKey(const ValueKey('cloudyScrim')))
-            .color
-            .a;
-        if (entrance == null) {
-          await _open(tester);
-        } else {
-          await tester.tap(find.text('Open'));
-          await tester.pump();
-          await tester.pump(entrance);
-        }
-        final ground = scrim();
-        final navigator = tester.state<NavigatorState>(find.byType(Navigator))
-          ..pop();
-        await tester.pump();
-        expect(scrim(), closeTo(ground, 1e-6), reason: 'on the pop frame');
-        await tester.pump(const Duration(milliseconds: 20));
-        final cover = PageRouteBuilder<void>(
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-          pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
-        );
-        navigator.push(cover);
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey('cloudyScrim'), skipOffstage: false),
-          findsNothing,
-          reason: 'the barrier unmounts under an opaque route',
-        );
-        navigator.removeRoute(cover);
-        var elapsed = const Duration(milliseconds: 20);
-        for (final step in const [0, 16, 32, 50]) {
-          final d = Duration(milliseconds: step);
-          await tester.pump(d);
-          elapsed += d;
-          final t = elapsed.inMicroseconds / CloudyMotion.outFar.inMicroseconds;
-          expect(
-            scrim(),
-            closeTo(ground * (1 - webStandard.transform(math.min(1, t))), 1e-6),
-            reason: 'scrim ${elapsed.inMilliseconds}ms into the exit',
-          );
-        }
-        await tester.pumpAndSettle();
-        expect(find.byKey(_pane), findsNothing);
-      });
-    }
-
-    for (final os in [false, true]) {
-      testWidgets('reduced motion: the exit fades over its whole length, as '
-          'the entrance does${os ? ' (the OS flag)' : ''}', (tester) async {
-        _phone(tester);
-        if (os) osRemoveAnimations(tester);
-        await tester.pumpWidget(_app(result: _Result(), reduceMotion: true));
-        await _open(tester);
-        final exit = ModalRoute.of(tester.element(find.byKey(_pane)))!
-            .reverseTransitionDuration;
-        tester.state<NavigatorState>(find.byType(Navigator)).pop();
-        await tester.pump();
-        await tester.pump(exit ~/ 2);
-        // `fade-out` across the whole exit, on ease.
-        expect(
-          tester
-              .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
-              .opacity,
-          closeTo(1 - CloudyMotion.standard.transform(0.5), 1e-6),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(_pane), findsNothing);
-      });
-    }
-
-    testWidgets('an app that forces motion on under the OS flag gets the '
-        'whole exit move', (tester) async {
-      _phone(tester);
-      osRemoveAnimations(tester);
-      await tester.pumpWidget(_app(result: _Result()));
-      await _open(tester);
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await tester.pump();
-      await tester.pump(CloudyMotion.outFar ~/ 2);
-      // Mid-exit the sheet slides down unfaded: the move, not the reduced
-      // fade.
-      expect(
-        tester
-            .widget<Transform>(
-              find.byKey(const ValueKey('cloudySheetTranslate')),
-            )
-            .transform
-            .getTranslation()
-            .y,
-        greaterThan(0),
-      );
-      expect(
-        tester
-            .widget<Opacity>(find.byKey(const ValueKey('cloudySheetOpacity')))
-            .opacity,
-        1,
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(_pane), findsNothing);
-    });
   });
 
   group('the route', () {
@@ -1755,7 +1136,7 @@ void main() {
       );
       await _open(tester);
       final drag = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       for (var i = 0; i < 30; i++) {
         await drag.moveBy(const Offset(0, 20));
@@ -1834,7 +1215,7 @@ void main() {
       await _open(tester);
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       for (var i = 0; i < 30; i++) {
         await gesture.moveBy(const Offset(0, 20));
@@ -1929,7 +1310,7 @@ void main() {
       await _open(tester);
       // A slow drag past the dismiss threshold, released with the veto pending.
       final drag = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       for (var i = 0; i < 40; i++) {
         await drag.moveBy(const Offset(0, 8));
@@ -1940,7 +1321,7 @@ void main() {
       expect(pops, 1);
       // A second drag-release while the first pop awaits its veto.
       final again = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       for (var i = 0; i < 6; i++) {
         await again.moveBy(const Offset(0, 8));
@@ -2000,7 +1381,7 @@ void main() {
         const p = cloudyMocha;
         expect((_paneDecoration(tester) as ShapeDecoration).color, p.glassTint);
 
-        await tester.tap(find.byKey(_grabber));
+        await tester.tapAt(tester.getCenter(find.byKey(_pill)));
         await tester.pumpAndSettle();
         pane = _sentPane(native);
         expect(pane['corners'], [
@@ -2026,15 +1407,15 @@ void main() {
         await tester.pumpWidget(_app(result: _Result()));
         await _open(tester);
         final gesture = await tester.startGesture(
-          tester.getCenter(find.byKey(_grabber)),
+          tester.getCenter(find.byKey(_pill)),
         );
-        // Past the 18px slop (the drag starts there), then up to the extent
+        // From the first pixel up to the extent
         // 0.7778, halfway from half (0.5556) to full: its panel
         // 0.7778 x 812 = 631.5736 tall over a 4px float, its top at
         // 874 - 4 - 631.5736 = 238.4264, 176.4264 above the half top.
         await gesture.moveBy(const Offset(0, -20));
         await tester.pump();
-        await gesture.moveBy(const Offset(0, -176.4264));
+        await gesture.moveBy(const Offset(0, -156.4264));
         await tester.pump();
         expect(_rect(tester).top, closeTo(238.4264, 1e-6));
         // Surface-1 at 0.5 over the 0xC7 tint: alpha 0.5 + 0.5 x 199/255.
@@ -2114,13 +1495,13 @@ void main() {
       // Apple's 54 (62 - 8) at the half stop.
       expect(bottom(), 54);
       final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(_grabber)),
+        tester.getCenter(find.byKey(_pill)),
       );
       // Halfway from half to full (the veil test's extent 0.7778): the
       // float is 4.
       await gesture.moveBy(const Offset(0, -20));
       await tester.pump();
-      await gesture.moveBy(const Offset(0, -176.4264));
+      await gesture.moveBy(const Offset(0, -156.4264));
       await tester.pump();
       await tester.pump();
       expect(_rect(tester).left, closeTo(4, 1e-6));
@@ -2173,8 +1554,8 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-        'tonal ${brightness.name}: surface-1 with --elev-float, --r-2 on top '
-        'and --r-2 + 8 below at half, square below at full',
+        'tonal ${brightness.name}: one tone with no line and no shadow, a card '
+        'at the half stop, a page at the full one',
         (tester) async {
           _phone(tester);
           GlassNative(tester).install();
@@ -2186,23 +1567,13 @@ void main() {
           expect(find.byType(UiKitView), findsNothing);
           var box = _paneDecoration(tester) as BoxDecoration;
           expect(box.color, p.surface1);
-          expect(box.boxShadow, p.elevFloat);
-          expect(box.border, p.litEdge2);
-          expect(
-            box.borderRadius,
-            // `--r-2` 20 on top, 20 + the 8 float below.
-            const BorderRadius.vertical(
-              top: Radius.circular(20),
-              bottom: Radius.circular(28),
-            ),
-          );
-          await tester.tap(find.byKey(_grabber));
+          expect(box.boxShadow, isNull);
+          expect(box.border, isNull);
+          expect(box.borderRadius, const BorderRadius.all(Radius.circular(20)));
+          await tester.tapAt(tester.getCenter(find.byKey(_pill)));
           await tester.pumpAndSettle();
           box = _paneDecoration(tester) as BoxDecoration;
-          expect(
-            box.borderRadius,
-            const BorderRadius.vertical(top: Radius.circular(20)),
-          );
+          expect(box.borderRadius, BorderRadius.zero);
         },
         variant: TargetPlatformVariant.only(TargetPlatform.android),
       );
@@ -2221,7 +1592,7 @@ void main() {
         await _open(tester);
         expect(find.byKey(_grabber), findsOneWidget);
         expect(find.byKey(_pane), findsOneWidget);
-        expect(find.byType(CloudyModalPanel), findsNothing);
+        expect(find.byType(CloudyModal), findsNothing);
         expect(native.viewCalls, isEmpty);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),

@@ -1,10 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The bars' screen: CloudyScaffold with a top bar (an onBack, drawn as back on
-// desktop only; title and subtitle, two actions, a Save CTA) and a four-item
-// tab bar over a scrolling body of three plates (colour stripes, white,
-// black). Shown when the launch config or the BARS dart-define asks for it.
+// The bars' screen: CloudyScaffold with a top bar (the way back, title and
+// subtitle, two actions, a Save CTA) and a four-item tab bar over a scrolling
+// body of three plates (colour stripes, white, black). Shown when the launch config or the BARS dart-define asks for it.
 // The launch config is the process environment plus `bars.env` (KEY=VALUE
 // lines) in the app's temp directory, which a simulator run writes into the
 // app container: the iOS app's Dart side reads no environment `simctl launch`

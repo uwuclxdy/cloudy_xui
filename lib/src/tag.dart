@@ -1,180 +1,243 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyTag: the tag family (components.css "---- Tag / Pill ----" `.tag`,
-// `.tag-dot`, `.tag-default` / `-accent` / `-success` / `-warning` /
-// `-danger` / `-info`) plus the removable chip the filter bar wears
-// (`.filter-chip` and its `.close` at chip scale, "---- Filter bar ----").
-// The status pairs are the web's two `color-mix` formulas, carried by
-// CloudyMix: the fill 14 percent of the status over the ground, the text 80/20
-// toward `text` (70/30 in light). Info folds into the accent.
-import 'package:cloudy_xui/src/close.dart';
-import 'package:cloudy_xui/src/hit_area.dart';
+// CloudyTag: the pill. An account, a state in a word, a count: one line on a
+// quiet ground, on any surface. One that does something is a button and looks
+// like one: as high as the other controls in a row, its words in full ink.
+//
+// ignore_for_file: unnecessary_type_name_in_constructor
+// The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
+import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/opening.dart'
+    show CloudyOpener, CloudyOpenerScope;
+import 'package:cloudy_xui/src/pose.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words.dart';
+import 'package:flutter/widgets.dart';
 
-/// The web tag variants. `.tag-data` (the mono chip) is not ported.
+/// What a pill's colour says.
 enum CloudyTagVariant {
-  /// `.tag-default`: `surface2` fill, `text3` text, a `line` edge.
+  /// Nothing: a name, a count.
   standard,
 
-  /// `.tag-accent`: the accent's quiet fill, a category or a flag.
+  /// The app says it: a category, a flag, a filter that is on.
   accent,
 
-  /// `.tag-success`.
+  /// All is well.
   success,
 
-  /// `.tag-warning`.
+  /// Something to look at.
   warning,
 
-  /// `.tag-danger`.
+  /// Something is broken.
   danger,
 
-  /// `.tag-info`: the accent hue in the status formulas.
+  /// The app says it; drawn as [accent].
   info,
+
+  /// The picked one of several, in the hand's own ink.
+  chosen,
 }
 
-/// The resolved tag costume: the fill as painted (the status variants mix
-/// onto the tint ground: translucent over whatever the tag sits on, opaque on
-/// a glass surface's tone), the text and dot colour, and the 1px edge.
-typedef CloudyTagColors = ({Color fill, Color text, Color border});
+/// A pill's colours: its ground, its words and its stone.
+typedef CloudyTagColors = ({Color fill, Color text});
 
-/// Resolves a tag's colours. The accent tag's label is the shared accent
-/// label, the web's 70/30 remix in light.
-CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) {
-  CloudyTagColors status(Color c) => (
-    fill: CloudyMix.tint(c, 0.14, p.tintGround, p),
-    text: CloudyMix.tagText(c, p),
-    border: Colors.transparent,
-  );
-  return switch (variant) {
-    CloudyTagVariant.standard => (
-      fill: p.surface2,
-      text: p.text3,
-      border: p.line,
-    ),
-    CloudyTagVariant.accent => (
-      fill: p.accentQuiet,
-      text: CloudyMix.accentLabel(p),
-      border: Colors.transparent,
-    ),
-    CloudyTagVariant.success => status(p.success),
-    CloudyTagVariant.warning => status(p.warning),
-    CloudyTagVariant.danger => status(p.danger),
-    CloudyTagVariant.info => status(p.accent),
-  };
-}
+/// Resolves a pill's colours. Internal.
+CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) =>
+    switch (variant) {
+      CloudyTagVariant.standard => (fill: cloudyQuietInk(p), text: p.text2),
+      CloudyTagVariant.accent || CloudyTagVariant.info => (
+        fill: p.accentQuiet,
+        text: CloudyMix.accentLabel(p),
+      ),
+      CloudyTagVariant.success => (fill: p.successQuiet, text: p.success),
+      CloudyTagVariant.warning => (fill: p.warningQuiet, text: p.warning),
+      CloudyTagVariant.danger => (fill: p.dangerQuiet, text: p.dangerText),
+      CloudyTagVariant.chosen => (fill: p.ink, text: p.onInk),
+    };
 
-/// One widget for the tag family. A status pill:
+/// A pill: one line, [CloudyControls.pill] high while it is only read.
 ///
 /// ```dart
 /// CloudyTag('live', variant: CloudyTagVariant.success, dot: true)
 /// ```
 ///
-/// With [onRemove] it is the filter chip: a remove control at chip scale whose
-/// accessible name is [removeLabel] (`Remove live filter`). On a touch
-/// platform the chip keeps its desktop size and the whole chip is the remove
-/// target, which a finger reaches through the platform's touch floor around
-/// it.
-class CloudyTag extends StatelessWidget {
+/// Where its room is less than its words need (`Flexible` in a row) they end
+/// in dots; a screen reader hears them whole.
+///
+/// With [onTap] it is a button, and stands [CloudyControls.inRow] high so that
+/// a person sees it; a finger reaches the full target round it. With
+/// [onRemove] it is a filter that can be taken away: the whole pill removes
+/// it, and its accessible name is [removeLabel] (`Remove live filter`). Lay
+/// several of those in a `CloudyTagWrap`.
+///
+/// Other words and another [variant] are gone over into: a figure changes in
+/// its place, and what stands beside the pill glides along.
+class CloudyTag extends StatefulWidget {
   /// Constructs a [CloudyTag].
-  // ignore: unnecessary_type_name_in_constructor
   const CloudyTag(
     this.label, {
     super.key,
     this.variant = CloudyTagVariant.standard,
     this.dot = false,
+    this.onTap,
+    this.semanticLabel,
     this.onRemove,
     this.removeLabel,
   }) : assert(
          onRemove == null || removeLabel != null,
          'CloudyTag: a removable tag names its remove control',
+       ),
+       assert(
+         onRemove == null || onTap == null,
+         'CloudyTag: a pill does one thing: it opens or it goes',
        );
 
-  /// The tag text: a noun fragment, sentence case.
+  /// The pill's words: a noun or a state, sentence case.
   final String label;
 
-  /// Which web tag this is.
+  /// What its colour says.
   final CloudyTagVariant variant;
 
-  /// Whether the 6px dot leads the text, in the text's colour. Pair a status
-  /// colour with a dot or a word, never colour alone.
+  /// Whether a stone in the words' colour leads them. Pair a colour that says
+  /// something with a word, never colour alone.
   final bool dot;
 
-  /// Removes the tag; non-null turns on the chip form.
+  /// Runs on a tap, on Enter and on Space; null draws a pill that is only
+  /// read.
+  final VoidCallback? onTap;
+
+  /// What a screen reader calls the button of [onTap]; null says [label].
+  final String? semanticLabel;
+
+  /// Removes the pill; non-null draws the cross at its end.
   final VoidCallback? onRemove;
 
   /// The remove control's accessible name; required with [onRemove].
   final String? removeLabel;
 
-  // Read off the theme's platform as the button does.
-  bool _touch(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    return platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  }
+  @override
+  State<CloudyTag> createState() => _CloudyTagState();
+}
+
+class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
+  // The press on it, which only adds its tone to the ground under it; the
+  // ground sinks with it.
+  CloudyOpener? _press;
+
+  Rect? _sunk() => _press?.look;
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final colors = cloudyTagColors(p, variant);
-    final onRemove = this.onRemove;
-    if (onRemove == null) return _pill(colors);
-    final touch = _touch(context);
-    final remove = CloudyClose(
-      label: removeLabel!,
-      onPressed: onRemove,
-      // `.filter-chip .close`: the glyph in the chip's own text colour at
-      // rest; hover turns it `danger` on a `well` fill, the one remove hover.
-      colors: (p, {required hovered}) => hovered
-          ? (glyph: p.danger, fill: p.well)
-          : (glyph: colors.text, fill: p.well.withValues(alpha: 0)),
-      side: 16,
-      radius: CloudyRadii.pill,
-      glyphSize: 8,
-      // A finger takes the whole chip: the press wraps the pill, whose touch
-      // floor centres on the chip rather than on the 16px glyph.
-      frame: touch ? (close) => _pill(colors, remove: close) : null,
-      boxKey: const ValueKey('cloudyTagClose'),
+    final onPressed = widget.onRemove ?? widget.onTap;
+    final (:fill, :text) = cloudyTagColors(p, widget.variant);
+    // What can be pressed has its words in full ink, not in the quieter one of
+    // words that are only read.
+    final ink = onPressed != null && widget.variant == CloudyTagVariant.standard
+        ? p.text
+        : text;
+    final style = CloudyType.word.copyWith(
+      color: ink,
+      overflow: TextOverflow.ellipsis,
     );
-    return touch
-        ? CloudySmallTargets(child: remove)
-        : _pill(colors, remove: remove);
-  }
-
-  Widget _pill(CloudyTagColors colors, {Widget? remove}) {
-    final chip = remove != null;
-    return Container(
-      key: const ValueKey('cloudyTagBody'),
-      padding: EdgeInsets.fromLTRB(8, 3, chip ? 4 : 8, 3),
-      decoration: BoxDecoration(
-        color: colors.fill,
-        border: Border.all(color: colors.border),
-        borderRadius: CloudyRadii.pillAll,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dot) ...[
-            Container(
-              key: const ValueKey('cloudyTagDot'),
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: colors.text,
-                shape: BoxShape.circle,
-              ),
+    final scale =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) /
+        style.fontSize!;
+    final words = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.dot) ...[
+          Container(
+            key: const ValueKey('cloudyTagDot'),
+            width: CloudyControls.stone * scale,
+            height: CloudyControls.stone * scale,
+            decoration: BoxDecoration(
+              color: ink,
+              borderRadius: BorderRadius.circular(3 * scale),
             ),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
+          ),
+          const SizedBox(width: CloudySpace.point),
+        ],
+        Flexible(
+          child: CloudyWords(
+            widget.label,
+            vsync: this,
+            style: style,
+            glidesWidth: true,
+            tints: false,
             maxLines: 1,
             softWrap: false,
-            style: CloudyType.xs.copyWith(height: 1, color: colors.text),
           ),
-          if (remove != null) ...[const SizedBox(width: 5), remove],
+        ),
+        if (widget.onRemove != null) ...[
+          const SizedBox(width: CloudySpace.cut),
+          IconTheme(
+            key: const ValueKey('cloudyTagClose'),
+            data: IconThemeData(
+              color: ink,
+              size: CloudyControls.glyphInText * scale,
+            ),
+            child: const CloudyIcon(CloudyIcons.x),
+          ),
         ],
+      ],
+    );
+    final inked = CloudyTinted(
+      vsync: this,
+      colour: ink,
+      groundTurns: true,
+      child: words,
+    );
+    if (onPressed == null) {
+      return CloudyTintedGround(
+        key: const ValueKey('cloudyTagBody'),
+        vsync: this,
+        colour: fill,
+        corners: CloudyRadii.pillAll,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: inked,
+        ),
+      );
+    }
+    return CloudyTintedGround(
+      vsync: this,
+      colour: fill,
+      corners: CloudyRadii.pillAll,
+      box: _sunk,
+      child: CloudyPressable(
+        key: const ValueKey('cloudyTagBody'),
+        onPressed: onPressed,
+        semanticLabel:
+            widget.removeLabel ?? widget.semanticLabel ?? widget.label,
+        pressedFill: ink.withValues(alpha: 0.12),
+        corners: CloudyRadii.pillAll,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
+          child: Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              CloudySpace.inset,
+              CloudySpace.nested,
+              // The cross has air of its own round it.
+              widget.onRemove == null ? CloudySpace.inset : CloudySpace.between,
+              CloudySpace.nested,
+            ),
+            child: Builder(
+              builder: (context) {
+                _press = context
+                    .getInheritedWidgetOfExactType<CloudyOpenerScope>()
+                    ?.opener;
+                return inked;
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -3,13 +3,14 @@
 //
 // The claim an open drawn panel holds on Android back (lib/src/panel_back.dart)
 // beyond the back itself: the exit back plays, the pops that still leave the
-// page (a row's, a checkbox row's, a pick's, a run's, a screen reader's action
-// on another control, a route pushed over the page), the device gate, the
-// engine's back handoff on a first route, and the two pops that still close
-// the panel instead (any other pop of the route, a back-guarded page).
+// page (a row's, a checkbox row's, a pick's, a screen reader's action on
+// another control, a route pushed over the page), the device gate, the engine's
+// back handoff on a first route, and the two pops that still close the panel
+// instead (any other pop of the route, a back-guarded page).
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/grown.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,8 +20,6 @@ final Finder _home = find.byKey(const ValueKey('home'));
 final Finder _second = find.byKey(const ValueKey('second'));
 final Finder _menuPanel = find.byKey(const ValueKey('cloudyMenuPanel'));
 final Finder _selectPanel = find.byKey(const ValueKey('cloudySelectMenu'));
-final Finder _palettePanel = find.byKey(const ValueKey('cloudyPalettePanel'));
-final Finder _panelOpacity = find.byKey(const ValueKey('cloudyPanelOpacity'));
 
 final GlobalKey<NavigatorState> _nav = GlobalKey();
 
@@ -121,43 +120,6 @@ class _MenuState extends State<_Menu> {
   );
 }
 
-/// A palette the app holds, opened by a button.
-class _Palette extends StatefulWidget {
-  const new({this.onRun});
-  final VoidCallback? onRun;
-  @override
-  State<_Palette> createState() => _PaletteState();
-}
-
-class _PaletteState extends State<_Palette> {
-  bool _open = false;
-  String _query = '';
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      CloudyButton(
-        label: 'Open palette',
-        onPressed: () => setState(() => _open = true),
-      ),
-      CloudyCommandPalette(
-        open: _open,
-        onOpenChanged: (value) => setState(() => _open = value),
-        query: _query,
-        onQueryChanged: (value) => setState(() => _query = value),
-        groups: [
-          CloudyPaletteGroup('Go to', [
-            CloudyPaletteItem(
-              label: 'Deploys',
-              onPressed: widget.onRun ?? () {},
-            ),
-          ]),
-        ],
-      ),
-    ],
-  );
-}
-
 Widget _select({ValueChanged<String>? onChanged}) => CloudySelect<String>(
   value: 'eu',
   options: const [
@@ -177,12 +139,6 @@ Future<void> _openSelect(WidgetTester tester) async {
   await tester.tap(find.byType(CloudySelect<String>));
   await tester.pumpAndSettle();
   expect(_selectPanel, findsOneWidget);
-}
-
-Future<void> _openPalette(WidgetTester tester) async {
-  await tester.tap(find.text('Open palette'));
-  await tester.pumpAndSettle();
-  expect(_palettePanel, findsOneWidget);
 }
 
 /// A guard asking to discard before the page goes, the idiom `PopScope`
@@ -207,12 +163,21 @@ Widget _discardGuard(BuildContext page, Widget child, List<bool> heard) =>
       child: child,
     );
 
-/// The opacity of the panel's motion around or inside [panel].
-double _opacityOf(WidgetTester tester, Finder panel) {
-  final around = find.ancestor(of: panel, matching: _panelOpacity);
-  final inside = find.descendant(of: panel, matching: _panelOpacity);
-  final found = around.evaluate().isNotEmpty ? around : inside;
-  return tester.widget<Opacity>(found.first).opacity;
+/// How far [panel] is there.
+double _shareOf(WidgetTester tester, Finder panel) {
+  final grown = find.ancestor(
+    of: panel,
+    matching: find.byType(CloudyGrownPanel),
+  );
+  if (grown.evaluate().isNotEmpty) {
+    return tester.widget<CloudyGrownPanel>(grown).growth.share;
+  }
+  return tester
+      .widget<CloudyArriving>(
+        find.descendant(of: panel, matching: find.byType(CloudyArriving)),
+      )
+      .share
+      .value;
 }
 
 /// Every `SystemNavigator.setFrameworkHandlesBack` the framework sends.
@@ -264,12 +229,12 @@ void main() {
     testWidgets('of the menu, from the pose on screen', (tester) async {
       await _mount(tester, _app((_) => const _Menu()));
       await _openMenu(tester);
-      expect(_opacityOf(tester, _menuPanel), 1);
+      expect(_shareOf(tester, _menuPanel), 1);
       await tester.binding.handlePopRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
       expect(_menuPanel, findsOneWidget, reason: 'mid-exit');
-      expect(_opacityOf(tester, _menuPanel), inExclusiveRange(0, 1));
+      expect(_shareOf(tester, _menuPanel), inExclusiveRange(0, 1));
       await tester.pumpAndSettle();
       expect(_menuPanel, findsNothing);
       expect(_second, findsOneWidget);
@@ -280,28 +245,13 @@ void main() {
     ) async {
       await _mount(tester, _app((_) => _select()));
       await _openSelect(tester);
-      final open = tester.getRect(_selectPanel);
       await tester.binding.handlePopRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
       expect(_selectPanel, findsOneWidget, reason: 'mid-exit');
-      expect(tester.getRect(_selectPanel).top, lessThan(open.top - 1));
+      expect(_shareOf(tester, _selectPanel), inExclusiveRange(0, 1));
       await tester.pumpAndSettle();
       expect(_selectPanel, findsNothing);
-      expect(_second, findsOneWidget);
-    });
-
-    testWidgets('of the palette', (tester) async {
-      await _mount(tester, _app((_) => const _Palette()));
-      await _openPalette(tester);
-      expect(_opacityOf(tester, _palettePanel), 1);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(_palettePanel, findsOneWidget, reason: 'mid-exit');
-      expect(_opacityOf(tester, _palettePanel), inExclusiveRange(0, 1));
-      await tester.pumpAndSettle();
-      expect(_palettePanel, findsNothing);
       expect(_second, findsOneWidget);
     });
   });
@@ -391,17 +341,6 @@ void main() {
       );
       await _openSelect(tester);
       await tester.tap(find.text('us-east-1'));
-      await tester.pumpAndSettle();
-      expect(_second, findsNothing);
-    });
-
-    testWidgets('from a run', (tester) async {
-      await _mount(
-        tester,
-        _app((context) => _Palette(onRun: () => Navigator.pop(context))),
-      );
-      await _openPalette(tester);
-      await tester.tap(find.text('Deploys'));
       await tester.pumpAndSettle();
       expect(_second, findsNothing);
     });
@@ -509,7 +448,7 @@ void main() {
       expect(taps, 1);
       expect(log, [false]);
       expect(_menuPanel, findsOneWidget, reason: 'mid-exit');
-      expect(_opacityOf(tester, _menuPanel), inExclusiveRange(0, 1));
+      expect(_shareOf(tester, _menuPanel), inExclusiveRange(0, 1));
       await tester.pumpAndSettle();
       expect(_menuPanel, findsNothing);
       expect(_route(tester).willHandlePopInternally, isFalse);
@@ -753,26 +692,6 @@ void main() {
       await tester.binding.handlePopRoute();
       await _frames(tester);
       expect(heard, [false]);
-      expect(find.text('Discard'), findsOneWidget);
-      await tester.tap(find.text('Discard'));
-      await _frames(tester);
-      expect(_second, findsNothing);
-      expect(_home, findsOneWidget);
-    });
-
-    testWidgets("a guard's confirmed pop leaves the page under an open "
-        'palette', (tester) async {
-      final heard = <bool>[];
-      await _mount(
-        tester,
-        _app(
-          (_) => const _Palette(),
-          guard: (page, child) => _discardGuard(page, child, heard),
-        ),
-      );
-      await _openPalette(tester);
-      await tester.binding.handlePopRoute();
-      await _frames(tester);
       expect(find.text('Discard'), findsOneWidget);
       await tester.tap(find.text('Discard'));
       await _frames(tester);

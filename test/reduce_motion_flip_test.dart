@@ -5,19 +5,30 @@
 // reads reduced motion in `didChangeDependencies`, so it stops and restarts
 // only if the flip runs that, as a `MediaQuery` change would.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/spinner.dart' show CloudyRingPainter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The spinner ring's rotation, as the sine its transform holds.
-double _turn(WidgetTester tester) => tester
-    .widget<Transform>(
-      find.descendant(
-        of: find.byType(CloudySpinner),
-        matching: find.byType(Transform),
-      ),
-    )
-    .transform
-    .storage[1];
+/// How much of a round the spinner's ring stands turned.
+double _turn(WidgetTester tester) =>
+    (tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: find.byType(CloudySpinner),
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .painter!
+            as CloudyRingPainter)
+        .turn
+        .value;
+
+/// Whether the ring turns: its phase is the clock's, so only a change shows it.
+Future<bool> _turns(WidgetTester tester) async {
+  final before = _turn(tester);
+  await tester.pump(const Duration(milliseconds: 100));
+  return _turn(tester) != before;
+}
 
 void main() {
   setUp(() => CloudyGlassSupport.debugOverride(available: false));
@@ -33,8 +44,7 @@ void main() {
         home: const Scaffold(body: Center(child: CloudySpinner())),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(_turn(tester), isNot(0), reason: 'spins before the flip');
+    expect(await _turns(tester), isTrue, reason: 'spins before the flip');
 
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(reduceMotion: true);
@@ -46,8 +56,7 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(_turn(tester), isNot(0), reason: 'spins once it is off again');
+    expect(await _turns(tester), isTrue, reason: 'spins once it is off again');
     await tester.pumpWidget(const SizedBox());
   });
 }

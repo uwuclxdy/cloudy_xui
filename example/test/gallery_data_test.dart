@@ -2,8 +2,8 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The gallery's data page: the Services toolbar packed to the start, the Build
-// minutes ring after its text, and a table that drops its selection and its
-// pages while it has no rows to act on.
+// minutes ring after its text, and a table that drops its selection while it
+// has no rows to act on.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/gallery_data.dart';
 import 'package:flutter/widgets.dart';
@@ -28,8 +28,6 @@ Finder get _table => find.byType(CloudyDataTable);
 double _contentLeft(WidgetTester tester) => tester.getTopLeft(_table).dx;
 
 Finder get _selectAll => find.bySemanticsLabel('Select all rows on this page');
-
-Finder _pageButton(int page) => find.bySemanticsLabel('Page $page');
 
 /// Scrolls [finder] into the page's scroll column, then taps it.
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -131,12 +129,12 @@ void main() {
         expect(head.left, lessThan(ring.left), reason: 'ltr: text, then ring');
         expect(
           ring.right,
-          moreOrLessEquals(card.right - CloudySpace.s5, epsilon: 0.5),
+          moreOrLessEquals(card.right - CloudySpace.inset, epsilon: 0.5),
           reason: 'ltr: the ring ends the card',
         );
         expect(
           head.left,
-          moreOrLessEquals(card.left + CloudySpace.s5, epsilon: 0.5),
+          moreOrLessEquals(card.left + CloudySpace.inset, epsilon: 0.5),
           reason: 'ltr: the text starts the card',
         );
       } else {
@@ -147,12 +145,12 @@ void main() {
         );
         expect(
           ring.left,
-          moreOrLessEquals(card.left + CloudySpace.s5, epsilon: 0.5),
+          moreOrLessEquals(card.left + CloudySpace.inset, epsilon: 0.5),
           reason: 'rtl: the ring ends the card',
         );
         expect(
           head.right,
-          moreOrLessEquals(card.right - CloudySpace.s5, epsilon: 0.5),
+          moreOrLessEquals(card.right - CloudySpace.inset, epsilon: 0.5),
           reason: 'rtl: the text starts the card',
         );
       }
@@ -186,18 +184,15 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('Loading and Failed drop the selection and leave no page of '
-      'rows the table is not showing', (tester) async {
+  testWidgets('Loading and Failed drop the selection', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpGalleryPage(
       tester,
       const DataPage(),
       size: const Size(800, 1600),
     );
-    // A selection made on page 2.
-    await _tap(tester, _pageButton(2));
     await _tap(tester, _selectAll);
-    expect(find.text('Actions (5)'), findsOneWidget, reason: 'five selected');
+    expect(find.textContaining('Actions ('), findsOneWidget);
 
     Future<void> expectDropped(String state) async {
       expect(
@@ -215,55 +210,13 @@ void main() {
         isEmpty,
         reason: '$state: the table holds no selection',
       );
-      expect(
-        find.byType(CloudyPagination),
-        findsOneWidget,
-        reason: '$state: the pager stays mounted',
-      );
-      expect(
-        find.text('0 of 0 services'),
-        findsOneWidget,
-        reason: '$state: the pager offers no rows',
-      );
-      expect(
-        _pageButton(2),
-        findsNothing,
-        reason: '$state: no page the table is not showing',
-      );
-      expect(
-        tester.widget<CloudyPagination>(find.byType(CloudyPagination)).page,
-        1,
-        reason: '$state: the pager is on the one page it shows',
-      );
-      expect(
-        tester
-            .widget<CloudyButton>(find.byKey(const ValueKey('cloudyPagePrev')))
-            .onPressed,
-        isNull,
-        reason: '$state: no earlier page to reach',
-      );
-      expect(
-        tester
-            .widget<CloudyButton>(find.byKey(const ValueKey('cloudyPageNext')))
-            .onPressed,
-        isNull,
-        reason: '$state: no later page to reach',
-      );
     }
 
     await _tap(tester, find.text('Failed'));
     await expectDropped('failed');
-    // The current page stays a live target while unloaded; a tap on it must
-    // not move the page Loaded comes back to.
-    await _tap(tester, _pageButton(1));
 
     await _tap(tester, find.text('Loaded'));
     expect(find.text('Actions'), findsOneWidget, reason: 'loaded: plain label');
-    expect(
-      tester.widget<CloudyPagination>(find.byType(CloudyPagination)).page,
-      2,
-      reason: 'loaded: the page the user was on comes back',
-    );
     expect(
       tester.widget<CloudyButton>(_actions).onPressed,
       isNull,
@@ -274,62 +227,9 @@ void main() {
       isEmpty,
       reason: 'loaded: nothing came back selected',
     );
-    expect(
-      _pageButton(2),
-      findsOneWidget,
-      reason: 'loaded: the pager offers its pages again',
-    );
 
     await _tap(tester, find.text('Loading'));
     await expectDropped('loading');
-    handle.dispose();
-  });
-
-  testWidgets('the state change fades the Actions label and the pager arrow '
-      'to disabled instead of cutting', (tester) async {
-    final handle = tester.ensureSemantics();
-    await pumpGalleryPage(
-      tester,
-      const DataPage(),
-      size: const Size(800, 1600),
-    );
-    await _tap(tester, _pageButton(2));
-    await _tap(tester, _selectAll);
-    final palette = CloudyTokens.of(tester.element(_table)).palette;
-    final before = tester.widget<Text>(find.text('Actions (5)')).style!.color;
-    expect(before, palette.text2, reason: 'the secondary button at rest');
-
-    // The failing tap is not settled past the tint it starts.
-    await tester.ensureVisible(find.text('Failed'));
-    await settleGallery(tester, const Duration(milliseconds: 200));
-    await tester.tap(find.text('Failed'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-
-    final label = tester.widget<Text>(find.text('Actions')).style!.color;
-    expect(label, isNot(palette.text2), reason: 'the tint left its rest');
-    expect(
-      label,
-      isNot(palette.textDisabled),
-      reason: 'the tint has not cut to disabled one frame in',
-    );
-    final arrow = tester
-        .widget<IconTheme>(
-          find
-              .descendant(
-                of: find.byKey(const ValueKey('cloudyPagePrev')),
-                matching: find.byType(IconTheme),
-              )
-              .first,
-        )
-        .data
-        .color;
-    expect(arrow, isNot(palette.text2), reason: 'the arrow left its rest');
-    expect(
-      arrow,
-      isNot(palette.textDisabled),
-      reason: 'the arrow has not cut to disabled one frame in',
-    );
     handle.dispose();
   });
 }

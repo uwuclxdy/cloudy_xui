@@ -33,6 +33,9 @@ final String _long = List.filled(
   'Every file, share link and comment in this project goes too.',
 ).join(' ');
 
+/// The drawn alert's card.
+final Finder _dialog = find.byKey(const ValueKey('cloudyModalPanel'));
+
 final _iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 const _drawn = TargetPlatformVariant({TargetPlatform.android});
 
@@ -125,7 +128,7 @@ void main() {
       );
     }, throwsArgumentError);
     await tester.pumpAndSettle();
-    expect(find.byType(CloudyModal), findsNothing);
+    expect(_dialog, findsNothing);
   }, variant: _drawn);
 
   testWidgets('an empty message draws no body, as no message does', (
@@ -142,7 +145,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('cloudyModalBody')), findsNothing);
-    final empty = tester.getSize(find.byType(CloudyModal)).height;
+    final empty = tester.getSize(_dialog).height;
     await tester.pumpWidget(const SizedBox.shrink());
     final again = await _mount(tester);
     unawaited(
@@ -153,7 +156,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(CloudyModal)).height, empty);
+    expect(tester.getSize(_dialog).height, empty);
   }, variant: _drawn);
 
   testWidgets("an empty message reaches Apple's alert as no message", (
