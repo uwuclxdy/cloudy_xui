@@ -65,7 +65,7 @@ void main() {
       CloudyDiffKind.removed: '-',
     };
     String row(CloudyDiffLine line) => [
-      signs[line.change],
+      signs[line.kind],
       line.text,
       for (final range in line.changed) '[${range.textInside(line.text)}]',
     ].join();
@@ -98,8 +98,8 @@ void main() {
     final before = [for (var i = 0; i < 3000; i++) 'old $i'];
     final after = [for (var i = 0; i < 3000; i++) 'new $i'];
     final lines = CloudyDiff.between(before.join('\n'), after.join('\n')).lines;
-    Iterable<String> of(CloudyDiffKind change) =>
-        lines.where((line) => line.change == change).map((line) => line.text);
+    Iterable<String> of(CloudyDiffKind kind) =>
+        lines.where((line) => line.kind == kind).map((line) => line.text);
     expect(of(CloudyDiffKind.removed), before);
     expect(of(CloudyDiffKind.added), after);
   });

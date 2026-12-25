@@ -3,7 +3,7 @@
 //
 // The frame of an app, twice: the sessions of a coding assistant, and chats
 // between people. A side menu, pages that slide with their tabs, one foot that
-// carries a box and the tabs, a head with its facts, the line that says the
+// carries a box and the tabs, a head with its meta line, the line that says the
 // page is not from now, and the page round a camera.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/way_back.dart';
@@ -459,8 +459,8 @@ class _TalkPageState extends State<_TalkPage> {
           title: entry.name,
           titleTag: 'name',
           mark: CloudyHero(tag: 'mark', child: CloudyStateMark(entry.state)),
-          facts: Text(entry.place),
-          spokenFacts: entry.place,
+          meta: Text(entry.place),
+          spokenMeta: entry.place,
           end: const CloudyRing(
             value: 0.6,
             size: CloudyRingSize.head,

@@ -2,9 +2,9 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // What stands in a CloudyListRow, laid out by one box: the mark, the name and
-// the time on their line, the note and the facts under it, and the places of
-// what is pressed by itself. When something in it changes, the rest glides to
-// where it now belongs, and words that become others change only where they
+// the time on their line, the note and the meta line under it, and the places
+// of what is pressed by itself. When something in it changes, the rest glides
+// to where it now belongs, and words that become others change only where they
 // differ. The layout is the final one from the first frame; only the drawing
 // catches up, so a change lays the row out once.
 //
@@ -35,7 +35,7 @@ enum CloudyRowSlot {
   note,
 
   /// The last line.
-  facts,
+  meta,
 
   /// At the row's end, under the time.
   end,
@@ -175,7 +175,7 @@ class RenderCloudyRowContent extends RenderBox
   }
 
   /// The space from the mark to the texts, between the name and what stands
-  /// under it, and between the note and the facts.
+  /// under it, and between the note and the meta line.
   static const double _gap = 10;
   static const double _lead = 2;
   static const double _air = 4;
@@ -316,16 +316,16 @@ class RenderCloudyRowContent extends RenderBox
         ? room - end.width - CloudySpace.between
         : room;
     final note = size(CloudyRowSlot.note, lines);
-    final facts = size(CloudyRowSlot.facts, lines);
-    final air = _has(CloudyRowSlot.note) && _has(CloudyRowSlot.facts)
+    final meta = size(CloudyRowSlot.meta, lines);
+    final air = _has(CloudyRowSlot.note) && _has(CloudyRowSlot.meta)
         ? _air
         : 0.0;
-    final high = note.height + air + facts.height;
+    final high = note.height + air + meta.height;
     if (high > 0) y += _lead;
     final under = math.max(high, end.height);
     final top = y + (under - high) / 2;
     place(CloudyRowSlot.note, text, top, note, lines);
-    place(CloudyRowSlot.facts, text, top + note.height + air, facts, lines);
+    place(CloudyRowSlot.meta, text, top + note.height + air, meta, lines);
     place(
       CloudyRowSlot.end,
       width - end.width,
@@ -426,7 +426,7 @@ class RenderCloudyRowContent extends RenderBox
         _has(slot) ? of(childForSlot(slot)!) + beside : 0;
     final lines = math.max(
       width(CloudyRowSlot.note),
-      width(CloudyRowSlot.facts),
+      width(CloudyRowSlot.meta),
     );
     return width(CloudyRowSlot.mark, _gap) +
         [
@@ -505,10 +505,10 @@ class RenderCloudyRowContent extends RenderBox
   // would share is not there. Null draws all of it.
   void Function(PaintingContext, Offset, RenderBox, PaintingContextCallback)?
   _clearOf(CloudyRowSlot slot, RenderBox child) {
-    final facts = _ways[CloudyRowSlot.facts]!;
-    final line = childForSlot(CloudyRowSlot.facts);
-    if (line == null || facts.shows.value <= 0) return null;
-    final top = _placeOf(CloudyRowSlot.facts);
+    final meta = _ways[CloudyRowSlot.meta]!;
+    final line = childForSlot(CloudyRowSlot.meta);
+    if (line == null || meta.shows.value <= 0) return null;
+    final top = _placeOf(CloudyRowSlot.meta);
     if (slot == CloudyRowSlot.note) {
       final room = top.dy - _placeOf(slot).dy - _lead;
       if (room + _lead >= child.size.height) return null;
@@ -524,7 +524,7 @@ class RenderCloudyRowContent extends RenderBox
     }
     final end = _ways[CloudyRowSlot.end]!;
     final answer = childForSlot(CloudyRowSlot.end);
-    if (slot != CloudyRowSlot.facts || answer == null) return null;
+    if (slot != CloudyRowSlot.meta || answer == null) return null;
     final there = _seen(end.shows.value);
     if (there <= 0) return null;
     final from = _placeOf(CloudyRowSlot.end).dx - top.dx;

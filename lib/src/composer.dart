@@ -1072,7 +1072,7 @@ class _CloudyComposerState extends State<CloudyComposer>
                     child: CloudyInput(
                       controller: _box.text,
                       focusNode: _box.focus,
-                      box: CloudyInputPlace.none,
+                      place: CloudyInputPlace.none,
                       variant: CloudyInputVariant.multiline,
                       minLines: 1,
                       // All its lines from the focus on, so that a long draft

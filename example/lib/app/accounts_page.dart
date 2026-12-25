@@ -144,8 +144,8 @@ class AccountPage extends StatelessWidget {
       listenable: accounts,
       builder: (context, _) => CloudyTopBar(
         title: account.name,
-        facts: Text(account.mail),
-        spokenFacts: account.mail,
+        meta: Text(account.mail),
+        spokenMeta: account.mail,
         end: accounts.inUse == account
             ? const CloudyTag('In use', variant: CloudyTagVariant.success)
             : null,

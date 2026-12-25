@@ -199,7 +199,7 @@ class _CloudyScaffoldState extends State<CloudyScaffold> {
         ? inset.top
         : native
         ? (_extents.top ?? inset.top + cloudyNativeTopBarHeight) +
-              cloudyTopBarFacts(context, topBar)
+              cloudyTopBarMeta(context, topBar)
         : inset.top + cloudyTopBarHeight(context, topBar);
     final tabs = tabBar == null
         ? 0.0

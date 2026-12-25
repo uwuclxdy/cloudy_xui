@@ -869,7 +869,7 @@ class _FindHead extends StatelessWidget {
           child: CloudySearchField(
             controller: query,
             placeholder: 'Find in chat',
-            box: CloudyInputPlace.none,
+            place: CloudyInputPlace.none,
             onChanged: (_) => onChanged(),
             onSubmitted: (_) => onSeek(0),
           ),

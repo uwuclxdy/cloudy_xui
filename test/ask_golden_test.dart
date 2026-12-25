@@ -30,7 +30,7 @@ Widget _permission(CloudyRiskLevel level) => CloudyPermissionCard(
   icon: const CloudyIcon(CloudyIcons.console),
   title: 'Run a command',
   purpose: 'Run the tests',
-  facts: const ['Up to 10 min'],
+  meta: const ['Up to 10 min'],
   body: const CloudyExactText('npm test\nrm a\u{202E}b'),
   risk: CloudyRisk(level, 'It writes to the server.'),
   always: 'npm test ...',

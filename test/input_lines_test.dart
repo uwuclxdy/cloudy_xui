@@ -41,7 +41,7 @@ CloudyInput _field(
   FocusNode? focus,
   int? minLines = 1,
   int? maxLines = 6,
-  CloudyInputPlace? box,
+  CloudyInputPlace? place,
   EdgeInsets scrollPadding = const EdgeInsets.all(20),
 }) => CloudyInput(
   controller: words,
@@ -49,7 +49,7 @@ CloudyInput _field(
   variant: CloudyInputVariant.multiline,
   minLines: minLines,
   maxLines: maxLines,
-  box: box,
+  place: place,
   scrollPadding: scrollPadding,
 );
 
@@ -376,7 +376,7 @@ void main() {
           variant: CloudyInputVariant.multiline,
           minLines: 1,
           maxLines: low ? 1 : 6,
-          box: boxed ? CloudyInputPlace.alone : CloudyInputPlace.none,
+          place: boxed ? CloudyInputPlace.alone : CloudyInputPlace.none,
           leading: boxed ? const CloudyIcon(CloudyIcons.search) : null,
           trailing: low ? const SizedBox.square(dimension: 20) : null,
         );

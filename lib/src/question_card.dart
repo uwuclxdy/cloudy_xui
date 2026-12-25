@@ -717,7 +717,7 @@ class _QuestionViewState extends State<_QuestionView> {
                               controller: part.words,
                               focusNode: _writing,
                               variant: CloudyInputVariant.multiline,
-                              box: CloudyInputPlace.none,
+                              place: CloudyInputPlace.none,
                               minLines: 1,
                               maxLines: 5,
                               placeholder: _ask.words.somethingElse,

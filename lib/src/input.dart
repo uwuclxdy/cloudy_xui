@@ -65,7 +65,7 @@ enum CloudySubmitOn {
 ///     CloudyBlockRow(
 ///       child: CloudyInput(
 ///         controller: message,
-///         box: CloudyInputPlace.none,
+///         place: CloudyInputPlace.none,
 ///         variant: CloudyInputVariant.multiline,
 ///         minLines: 1,
 ///         maxLines: open ? 10 : 1,
@@ -92,7 +92,7 @@ class CloudyInput extends StatefulWidget {
     this.onChanged,
     this.placeholder,
     this.variant = CloudyInputVariant.text,
-    this.box,
+    this.place,
     this.leading,
     this.trailing,
     this.invalid = false,
@@ -132,7 +132,7 @@ class CloudyInput extends StatefulWidget {
   /// Where it stands. Null reads it off what is round it:
   /// [CloudyInputPlace.inRow] in a setting row, [CloudyInputPlace.alone]
   /// everywhere else.
-  final CloudyInputPlace? box;
+  final CloudyInputPlace? place;
 
   /// A mark at the start, 18px: a magnifier. A finger on it lands in the field.
   final Widget? leading;
@@ -514,8 +514,8 @@ class _CloudyInputState extends State<CloudyInput>
       fontFeatures: figures,
     );
     final line = CloudyTextLine.of(context, style);
-    final box =
-        widget.box ??
+    final place =
+        widget.place ??
         (CloudySettingControlScope.inSlot(context)
             ? CloudyInputPlace.inRow
             : CloudyInputPlace.alone);
@@ -523,7 +523,7 @@ class _CloudyInputState extends State<CloudyInput>
     final minLines = _multiline ? widget.minLines ?? widget.maxLines ?? 3 : 1;
     final look = CloudyFieldLook.of(
       context,
-      box,
+      place,
       line: line.height,
       single: !_multiline,
     );

@@ -69,7 +69,7 @@ class _FieldsState extends State<_Fields> {
                   width: 140,
                   child: CloudyInput(
                     controller: _limit,
-                    box: CloudyInputPlace.inRow,
+                    place: CloudyInputPlace.inRow,
                     variant: CloudyInputVariant.number,
                     trailing: CloudyUnsaved(controller: _limit, saved: '80'),
                   ),

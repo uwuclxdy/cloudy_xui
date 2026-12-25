@@ -40,7 +40,7 @@ class CloudySearchField extends StatefulWidget {
     // PLACEHOLDER(copy)
     this.clearLabel = 'Clear',
     this.autofocus = false,
-    this.box,
+    this.place,
     this.trailing,
   });
 
@@ -68,8 +68,8 @@ class CloudySearchField extends StatefulWidget {
   /// Whether it takes focus when it appears.
   final bool autofocus;
 
-  /// See [CloudyInput.box].
-  final CloudyInputPlace? box;
+  /// See [CloudyInput.place].
+  final CloudyInputPlace? place;
 
   /// A control after the clear button: a microphone.
   final Widget? trailing;
@@ -122,8 +122,8 @@ class _CloudySearchFieldState extends State<CloudySearchField> {
   @override
   Widget build(BuildContext context) {
     final low =
-        widget.box == CloudyInputPlace.inRow ||
-        widget.box == null && CloudySettingControlScope.inSlot(context);
+        widget.place == CloudyInputPlace.inRow ||
+        widget.place == null && CloudySettingControlScope.inSlot(context);
     final clear = CloudyPresence(
       here: _holds,
       child: CloudyPressable(
@@ -153,7 +153,7 @@ class _CloudySearchFieldState extends State<CloudySearchField> {
       placeholder: widget.placeholder,
       semanticLabel: widget.semanticLabel ?? widget.placeholder,
       autofocus: widget.autofocus,
-      box: widget.box,
+      place: widget.place,
       leading: const CloudyIcon(CloudyIcons.search),
       trailing: trailing == null
           ? clear

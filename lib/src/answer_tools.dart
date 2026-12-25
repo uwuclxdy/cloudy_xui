@@ -62,8 +62,8 @@ class CloudyAnswerWords {
 ///     Expanded(child: CloudyNowLine(mood: agent.mood, words: agent.doing)),
 ///     CloudyAnswerTools(
 ///       shown: !agent.works,
-///       aloud: voice.state,
-///       onAloud: () => voice.toggle(answer.plain),
+///       readAloud: voice.state,
+///       onReadAloud: () => voice.toggle(answer.plain),
 ///       onCopy: () => Clipboard.setData(ClipboardData(text: answer.plain)),
 ///     ),
 ///   ],
@@ -78,8 +78,8 @@ class CloudyAnswerTools extends StatefulWidget {
   const CloudyAnswerTools({
     super.key,
     this.shown = true,
-    this.aloud = CloudyReadAloudState.silent,
-    this.onAloud,
+    this.readAloud = CloudyReadAloudState.silent,
+    this.onReadAloud,
     this.onCopy,
     this.words = const CloudyAnswerWords(),
   });
@@ -88,10 +88,10 @@ class CloudyAnswerTools extends StatefulWidget {
   final bool shown;
 
   /// How far the voice is.
-  final CloudyReadAloudState aloud;
+  final CloudyReadAloudState readAloud;
 
   /// Starts the voice, and stops it while it gets ready or reads.
-  final VoidCallback? onAloud;
+  final VoidCallback? onReadAloud;
 
   /// The clipboard write, run once per press. The button shows how it went,
   /// as that of a `CloudyCodeBlock` does.
@@ -146,33 +146,35 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final CloudyAnswerTools(:aloud, :onAloud, :onCopy, :words) = widget;
+    final CloudyAnswerTools(:readAloud, :onReadAloud, :onCopy, :words) = widget;
     return IconTheme.merge(
       data: IconThemeData(color: p.text3, size: CloudyControls.glyphInText),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (onAloud != null)
+          if (onReadAloud != null)
             _place(
               _button(
-                aloud == CloudyReadAloudState.silent ? words.read : words.stop,
+                readAloud == CloudyReadAloudState.silent
+                    ? words.read
+                    : words.stop,
                 CloudySwap(
                   inTurn: true,
                   alignment: Alignment.center,
-                  state: aloud == CloudyReadAloudState.reading,
+                  state: readAloud == CloudyReadAloudState.reading,
                   grows: true,
                   focus: false,
-                  child: switch (aloud) {
+                  child: switch (readAloud) {
                     // Getting ready, the voice has the colour it reads in and
                     // the light that runs through whatever is at work.
                     CloudyReadAloudState.silent ||
                     CloudyReadAloudState.loading => CloudyLightSweep(
-                      active: aloud == CloudyReadAloudState.loading,
+                      active: readAloud == CloudyReadAloudState.loading,
                       child: CloudyAskInk(
-                        color: aloud == CloudyReadAloudState.loading
+                        color: readAloud == CloudyReadAloudState.loading
                             ? p.accentText
                             : p.text3,
-                        says: aloud,
+                        says: readAloud,
                         child: const CloudyIcon(CloudyIcons.speaker),
                       ),
                     ),
@@ -182,7 +184,7 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
                     ),
                   },
                 ),
-                onAloud,
+                onReadAloud,
               ),
             ),
           if (onCopy != null)

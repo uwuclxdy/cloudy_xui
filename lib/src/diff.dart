@@ -46,7 +46,7 @@ class CloudyDiffLine {
   /// Constructs the line.
   const CloudyDiffLine(
     this.text, {
-    this.change = CloudyDiffKind.same,
+    this.kind = CloudyDiffKind.same,
     this.changed = const [],
   });
 
@@ -54,7 +54,7 @@ class CloudyDiffLine {
   final String text;
 
   /// What happened to it.
-  final CloudyDiffKind change;
+  final CloudyDiffKind kind;
 
   /// The letters of it that differ from the line it stands for.
   final List<TextRange> changed;
@@ -87,8 +87,8 @@ class CloudyDiff {
   /// How many lines went.
   late final int removed = _count(CloudyDiffKind.removed);
 
-  int _count(CloudyDiffKind change) =>
-      lines.where((line) => line.change == change).length;
+  int _count(CloudyDiffKind kind) =>
+      lines.where((line) => line.kind == kind).length;
 
   static List<String> _split(String text) {
     if (text.isEmpty) return const [];
@@ -111,7 +111,7 @@ class CloudyDiff {
         lines.add(
           CloudyDiffLine(
             line,
-            change: CloudyDiffKind.removed,
+            kind: CloudyDiffKind.removed,
             changed: i < marks.length ? marks[i].$1 : const [],
           ),
         );
@@ -120,7 +120,7 @@ class CloudyDiff {
         lines.add(
           CloudyDiffLine(
             line,
-            change: CloudyDiffKind.added,
+            kind: CloudyDiffKind.added,
             changed: i < marks.length ? marks[i].$2 : const [],
           ),
         );
@@ -273,9 +273,9 @@ class CloudyDiffWords {
 /// CloudyDiffView(diff, fileName: 'auth/session.ts')
 /// ```
 class CloudyDiffView extends StatefulWidget {
-  /// Shows [change].
+  /// Shows [diff].
   const CloudyDiffView(
-    this.change, {
+    this.diff, {
     super.key,
     this.fileName,
     this.language,
@@ -287,7 +287,7 @@ class CloudyDiffView extends StatefulWidget {
   });
 
   /// What it shows.
-  final CloudyDiff change;
+  final CloudyDiff diff;
 
   /// The file's name or path, on a strip over the lines; null shows none.
   final String? fileName;
@@ -349,21 +349,21 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
   static const int _most = 24;
 
   List<_Numbered> _number() {
-    final lines = widget.change.lines;
+    final lines = widget.diff.lines;
     // Each text by itself: a comment or a quote may run over many lines, and
     // what went tells nothing of what stands now.
     final was = _marked(
-      lines.where((line) => line.change != CloudyDiffKind.added),
+      lines.where((line) => line.kind != CloudyDiffKind.added),
     );
     final is_ = _marked(
-      lines.where((line) => line.change != CloudyDiffKind.removed),
+      lines.where((line) => line.kind != CloudyDiffKind.removed),
     );
     var old = 0;
     var now = 0;
     final from = widget.from;
     return [
       for (final line in lines)
-        switch (line.change) {
+        switch (line.kind) {
           CloudyDiffKind.same => _Numbered(
             line,
             from + old++,
@@ -420,7 +420,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
   @override
   void didUpdateWidget(CloudyDiffView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final other = !identical(oldWidget.change, widget.change);
+    final other = !identical(oldWidget.diff, widget.diff);
     if (other) _opened.clear();
     if (other ||
         oldWidget.from != widget.from ||
@@ -437,7 +437,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
     var start = 0;
     for (var i = 0; i <= _lines.length; i++) {
       final same =
-          i < _lines.length && _lines[i].line.change == CloudyDiffKind.same;
+          i < _lines.length && _lines[i].line.kind == CloudyDiffKind.same;
       if (same) continue;
       final from = start == 0 ? 0 : start + _beside;
       final to = i == _lines.length ? i : i - _beside;
@@ -487,12 +487,12 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
       }
       var i = from;
       while (i < to) {
-        final change = _lines[i].line.change;
+        final kind = _lines[i].line.kind;
         var end = i + 1;
         while (fits(i) &&
             end < to &&
             end - i < _most &&
-            _lines[end].line.change == change &&
+            _lines[end].line.kind == kind &&
             fits(end)) {
           end++;
         }
@@ -623,15 +623,15 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
     );
     var i = from;
     while (i < to) {
-      if (_lines[i].line.change == CloudyDiffKind.same) {
+      if (_lines[i].line.kind == CloudyDiffKind.same) {
         yield pair(_lines[i], _lines[i]);
         i++;
         continue;
       }
       final gone = <_Numbered>[];
       final came = <_Numbered>[];
-      while (i < to && _lines[i].line.change != CloudyDiffKind.same) {
-        (_lines[i].line.change == CloudyDiffKind.removed ? gone : came).add(
+      while (i < to && _lines[i].line.kind != CloudyDiffKind.same) {
+        (_lines[i].line.kind == CloudyDiffKind.removed ? gone : came).add(
           _lines[i++],
         );
       }
@@ -687,8 +687,8 @@ class _DiffRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     if (lines.isEmpty) return ColoredBox(color: p.surface1);
-    final change = lines.first.line.change;
-    final (sign, ground, ink, said) = switch (change) {
+    final kind = lines.first.line.kind;
+    final (sign, ground, ink, said) = switch (kind) {
       CloudyDiffKind.same => ('', null, p.text4, null),
       CloudyDiffKind.added => ('+', p.successQuiet, p.success, words.added),
       CloudyDiffKind.removed => (
@@ -701,7 +701,7 @@ class _DiffRow extends StatelessWidget {
     final letters = ground == null
         ? null
         : CloudyMix.tint(
-            change == CloudyDiffKind.added ? p.success : p.danger,
+            kind == CloudyDiffKind.added ? p.success : p.danger,
             _letters,
             ground,
             p,

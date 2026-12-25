@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The list row: every mark, a line of facts that gives way, buttons at the end,
-// in blocks and on the page.
+// The list row: every mark, a meta line that gives way, buttons at the end, in
+// blocks and on the page.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -18,7 +18,7 @@ Widget _row(CloudyMarkState state, {Widget? end, bool story = false}) =>
       title: 'A name of a session',
       time: '2 min',
       note: story ? 'Copying 1,204 of 3,310 files' : null,
-      facts: const [
+      meta: const [
         CloudyLinePart(gives: 1, child: Text('web-shop')),
         CloudyLinePart(parted: true, child: Text('a-branch-with-a-long-name')),
         CloudyLinePart.end(child: Text('48%')),

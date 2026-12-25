@@ -122,7 +122,7 @@ class SessionRow extends StatelessWidget {
       noteLines: 2,
       ask: ask == null ? null : _asked(ask, online: online),
       figure: online && speed > 0 ? '$speed tok/s' : null,
-      facts: CloudyMetaLine(
+      meta: CloudyMetaLine(
         owner: card.account,
         place: card.folder,
         detail: rests ? null : card.branch,

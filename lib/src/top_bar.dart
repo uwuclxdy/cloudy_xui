@@ -7,8 +7,8 @@
 //
 // Drawn by the package it stands on the page with no ground of its own: the way
 // in or back at the start, over the column a list keeps its marks in, then the
-// mark and the name of the page over one line of facts, then what the page can
-// do. The one heading of a page that goes nowhere back is large.
+// mark and the name of the page over the meta line, then what the page can do.
+// The one heading of a page that goes nowhere back is large.
 //
 // When its controls do not fit its own width, it gives way in this order, each
 // step only while the rest still does not fit: the trailing actions fold into
@@ -19,8 +19,8 @@
 // On iOS with Liquid Glass (26+) it is a UINavigationBar in a platform view
 // (native_bar.dart): Apple's glass and adaptive item colours, Onest, the
 // sprite glyphs and the sapphire CTA, over the page-colour fade. The way back
-// is its leading item there, and the mark, the facts and the end lie on a line
-// of ours under it.
+// is its leading item there, and the mark, the meta line and the end lie on a
+// line of ours under it.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -82,14 +82,14 @@ TextStyle _titleStyle(CloudyTopBar bar) =>
 /// than any glyph that does something.
 const double _arrow = 12;
 
-/// The facts' line stands as close under the name as a note does: a pill on it
+/// The meta line stands as close under the name as a note does: a pill on it
 /// reaches [_pillOver] past it above and below.
-double _factsHeight(TextScaler scaler) => _line(CloudyType.note, scaler);
+double _metaHeight(TextScaler scaler) => _line(CloudyType.note, scaler);
 
 const double _pillOver = (CloudyControls.pill - 18) / 2;
 
-double _secondLine(CloudyTopBar bar, TextScaler scaler) => bar.facts != null
-    ? _factsHeight(scaler) + 2 * _pillOver
+double _secondLine(CloudyTopBar bar, TextScaler scaler) => bar.meta != null
+    ? _metaHeight(scaler) + 2 * _pillOver
     : bar.subtitle != null
     ? _line(CloudyType.note, scaler)
     : 0;
@@ -105,12 +105,12 @@ double cloudyTopBarHeight(BuildContext context, CloudyTopBar bar) {
 }
 
 /// How far the line under Apple's bar reaches below it; 0 with none.
-double cloudyTopBarFacts(BuildContext context, CloudyTopBar bar) =>
-    bar.facts == null && bar.mark == null && bar.end == null
+double cloudyTopBarMeta(BuildContext context, CloudyTopBar bar) =>
+    bar.meta == null && bar.mark == null && bar.end == null
     ? 0
     : math.max(
             _mark,
-            _factsHeight(MediaQuery.textScalerOf(context)) + 2 * _pillOver,
+            _metaHeight(MediaQuery.textScalerOf(context)) + 2 * _pillOver,
           ) +
           CloudySpace.edge;
 
@@ -138,8 +138,8 @@ class CloudyTopBarMenu extends InheritedWidget {
       item?.onPressed != oldWidget.item?.onPressed;
 }
 
-/// A page's head: the way in or back, the name, the facts, the actions and the
-/// one filled CTA, every one optional.
+/// A page's head: the way in or back, the name, the meta line, the actions and
+/// the one filled CTA, every one optional.
 ///
 /// It goes into `CloudyScreen(head:)` and into `CloudyScaffold(topBar:)`; under
 /// a `CloudySideMenu` or a scaffold's drawer it draws the menu's button at its
@@ -149,7 +149,7 @@ class CloudyTopBarMenu extends InheritedWidget {
 /// CloudyTopBar(
 ///   title: chat.name,
 ///   mark: CloudyAvatar(initials: chat.initials),
-///   facts: Text('3 people'),
+///   meta: Text('3 people'),
 ///   onBack: () => Navigator.maybePop(context),
 ///   details: ChatFacts(chat),
 ///   actions: [
@@ -177,10 +177,10 @@ class CloudyTopBar extends StatefulWidget {
     this.titleTag,
     this.subtitle,
     this.mark,
-    this.facts,
+    this.meta,
     this.end,
     this.details,
-    this.spokenFacts,
+    this.spokenMeta,
     this.onBack,
     this.actions = const [],
     this.cta,
@@ -194,7 +194,7 @@ class CloudyTopBar extends StatefulWidget {
   /// name wears a `CloudyHero` with the same tag. Apple's bar moves none.
   final Object? titleTag;
 
-  /// A second line under the title; [facts] take its place.
+  /// A second line under the title; [meta] takes its place.
   final String? subtitle;
 
   /// A small drawing before the title, 20px: a state, a portrait.
@@ -203,7 +203,7 @@ class CloudyTopBar extends StatefulWidget {
   /// One line of widgets under the title: a pill, a folder, a branch. It is as
   /// high as a note, its text takes the note's style by itself, and it has the
   /// title's width.
-  final Widget? facts;
+  final Widget? meta;
 
   /// One small thing before the actions: a figure, a ring.
   final Widget? end;
@@ -216,9 +216,9 @@ class CloudyTopBar extends StatefulWidget {
   /// opens it.
   final Widget? details;
 
-  /// What a screen reader says of [facts] while the title can be pressed: the
+  /// What a screen reader says of [meta] while the title can be pressed: the
   /// press then speaks for all of it.
-  final String? spokenFacts;
+  final String? spokenMeta;
 
   /// Runs on the back arrow at the bar's start, which draws on every platform;
   /// null draws none. A scaffold's drawer takes the one leading place Apple's
@@ -425,7 +425,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
     final extent = _extent ?? inset + cloudyNativeTopBarHeight;
     final bar = widget.bar;
     final shown = _shown;
-    final under = cloudyTopBarFacts(context, bar);
+    final under = cloudyTopBarMeta(context, bar);
     final own = SizedBox(
       height: extent,
       child: Stack(
@@ -509,17 +509,17 @@ class _UnderBar extends StatelessWidget {
       spacing: _beside,
       children: [
         ?bar.mark,
-        Expanded(child: _FactsText(child: bar.facts ?? const SizedBox())),
+        Expanded(child: _MetaText(child: bar.meta ?? const SizedBox())),
         ?bar.end,
       ],
     ),
   );
 }
 
-/// The style facts are written in: figures of one width, and other words cross
-/// over where they stand.
-class _FactsText extends StatelessWidget {
-  const _FactsText({
+/// The style the meta line is written in: figures of one width, and other words
+/// cross over where they stand.
+class _MetaText extends StatelessWidget {
+  const _MetaText({
     required this.child,
     this.alignment = AlignmentDirectional.centerStart,
   });
@@ -763,7 +763,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
       bar.title == null
           ? 0.0
           : _widthOf(bar.title!, _titleStyle(bar), scaler, direction),
-      bar.subtitle == null || bar.facts != null
+      bar.subtitle == null || bar.meta != null
           ? 0.0
           : _widthOf(bar.subtitle!, CloudyType.note, scaler, direction),
     );
@@ -893,8 +893,8 @@ class _PackageTopBarState extends State<_PackageTopBar> {
   }
 }
 
-/// The mark, the title over its facts, and what stands at their end: the press
-/// that brings the details down.
+/// The mark, the title over its meta line, and what stands at their end: the
+/// press that brings the details down.
 class _Middle extends StatefulWidget {
   const _Middle({required this.bar, required this.details});
 
@@ -916,7 +916,7 @@ class _MiddleState extends State<_Middle> {
     final scaler = MediaQuery.textScalerOf(context);
     final title = bar.title;
     final subtitle = bar.subtitle;
-    final facts = bar.facts;
+    final meta = bar.meta;
     final opens = bar.details != null;
     Widget? name;
     if (title != null) {
@@ -962,18 +962,18 @@ class _MiddleState extends State<_Middle> {
                 child: CloudySwap(
                   inTurn: true,
                   alignment: AlignmentDirectional.topStart,
-                  child: facts != null
+                  child: meta != null
                       ? SizedBox(
-                          height: _factsHeight(scaler),
+                          height: _metaHeight(scaler),
                           child: OverflowBox(
                             alignment: AlignmentDirectional.centerStart,
                             minHeight: 0,
-                            maxHeight: _factsHeight(scaler) + 2 * _pillOver,
-                            child: _FactsText(child: facts),
+                            maxHeight: _metaHeight(scaler) + 2 * _pillOver,
+                            child: _MetaText(child: meta),
                           ),
                         )
                       : subtitle != null
-                      ? _FactsText(child: Text(subtitle))
+                      ? _MetaText(child: Text(subtitle))
                       : null,
                 ),
               ),
@@ -1023,7 +1023,7 @@ class _MiddleState extends State<_Middle> {
       builder: (context, child) => CloudyPressable(
         onPressed: details.toggle,
         semanticLabel: title ?? '',
-        semanticValue: facts == null ? subtitle : bar.spokenFacts,
+        semanticValue: meta == null ? subtitle : bar.spokenMeta,
         expanded: details.open.value,
         // The name arrives from the row this page grew out of: it belongs to
         // the page, and to no press in it.
@@ -1092,7 +1092,7 @@ class _NameAndEndState extends State<_NameAndEnd>
       if (_shown case final end?)
         CloudySettle(
           anchor: AlignmentDirectional.centerEnd,
-          child: _FactsText(
+          child: _MetaText(
             alignment: AlignmentDirectional.centerEnd,
             child: end,
           ),

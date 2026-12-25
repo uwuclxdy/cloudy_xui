@@ -110,7 +110,7 @@ void main() {
         });
         return SizedBox(
           width: 160,
-          child: CloudyInput(focusNode: node, box: CloudyInputPlace.inRow),
+          child: CloudyInput(focusNode: node, place: CloudyInputPlace.inRow),
         );
       },
       box: find.byType(CloudyInput),
@@ -122,10 +122,10 @@ void main() {
   testWidgets('one line stands in the middle of its box at every text size, '
       'and none is cut', (tester) async {
     for (final scale in [1.0, 1.3, 2.0]) {
-      for (final box in [CloudyInputPlace.alone, CloudyInputPlace.inRow]) {
+      for (final place in [CloudyInputPlace.alone, CloudyInputPlace.inRow]) {
         await tester.pumpWidget(
           _app(
-            _inBlock(CloudyInput(controller: _words('desk'), box: box)),
+            _inBlock(CloudyInput(controller: _words('desk'), place: place)),
             scale: scale,
           ),
         );
@@ -135,9 +135,9 @@ void main() {
         expect(
           line.center.dy,
           closeTo(ground.center.dy, 0.5),
-          reason: '$scale $box',
+          reason: '$scale $place',
         );
-        expect(line.height, lessThan(ground.height), reason: '$scale $box');
+        expect(line.height, lessThan(ground.height), reason: '$scale $place');
       }
     }
   });

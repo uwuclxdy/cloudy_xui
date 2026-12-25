@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 @immutable
 class Recording {
   /// Constructs a recording.
-  const Recording(this.id, this.name, this.facts, this.tags);
+  const Recording(this.id, this.name, this.meta, this.tags);
 
   /// Its identity.
   final int id;
@@ -23,7 +23,7 @@ class Recording {
   final String name;
 
   /// When, and how long.
-  final String facts;
+  final String meta;
 
   /// What it is filed under.
   final Set<String> tags;
@@ -366,7 +366,7 @@ class _RecordingRowState extends State<_RecordingRow> {
                     style: CloudyType.name.copyWith(color: p.text),
                   ),
                   Text(
-                    recording.facts,
+                    recording.meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: CloudyType.note.copyWith(color: p.text4),

@@ -69,7 +69,7 @@ class CloudyPermissionCard extends StatelessWidget {
     super.key,
     this.icon,
     this.purpose,
-    this.facts = const [],
+    this.meta = const [],
     this.body,
     this.risk,
     this.judging = false,
@@ -97,7 +97,7 @@ class CloudyPermissionCard extends StatelessWidget {
   final String? purpose;
 
   /// Short facts beside it: a time limit, a server's name.
-  final List<String> facts;
+  final List<String> meta;
 
   /// The thing itself, whole: a `CloudyExactText`, a change, fields.
   final Widget? body;
@@ -150,7 +150,7 @@ class CloudyPermissionCard extends StatelessWidget {
     ask: CloudyStepAsk(
       title: title,
       purpose: purpose,
-      facts: facts,
+      meta: meta,
       body: body,
       risk: risk,
       always: always,
@@ -445,13 +445,13 @@ class _CloudyAskingState extends State<CloudyAsking> {
         ),
         if (_ask.purpose case final purpose?)
           words(purpose, CloudyType.note, p.text3),
-        if (_ask.facts.isNotEmpty)
+        if (_ask.meta.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: [for (final fact in _ask.facts) _Fact(fact)],
+              children: [for (final fact in _ask.meta) _Fact(fact)],
             ),
           ),
       ],

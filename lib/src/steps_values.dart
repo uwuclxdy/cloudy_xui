@@ -173,7 +173,7 @@ class CloudyStepAsk {
     required this.onAllow,
     required this.onDeny,
     this.purpose,
-    this.facts = const [],
+    this.meta = const [],
     this.body,
     this.risk,
     this.judging = false,
@@ -191,7 +191,7 @@ class CloudyStepAsk {
   final String? purpose;
 
   /// Short facts beside it: a time limit, a server's name.
-  final List<String> facts;
+  final List<String> meta;
 
   /// The thing itself, whole: a `CloudyExactText`, a change, fields.
   final Widget? body;

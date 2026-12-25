@@ -511,10 +511,10 @@ abstract final class CloudyControls {
   /// 53px, a menu entry with a note under its label.
   static const double rowMenuNoted = 53;
 
-  /// 58px, a name over one line of facts.
+  /// 58px, a name over a meta line.
   static const double rowNamed = 58;
 
-  /// 88px, a name over a note over a line of facts.
+  /// 88px, a name over a note over a meta line.
   static const double rowStory = 88;
 
   /// 52px, a page's head and the typing box at rest.

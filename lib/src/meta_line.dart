@@ -28,7 +28,7 @@ import 'package:material_ui/material_ui.dart';
 /// CloudyListRow(
 ///   id: session.id,
 ///   title: session.name,
-///   facts: CloudyMetaLine(
+///   meta: CloudyMetaLine(
 ///     owner: session.account,
 ///     place: session.folder,
 ///     detail: session.branch,
@@ -40,7 +40,7 @@ import 'package:material_ui/material_ui.dart';
 /// CloudyTopBar(
 ///   title: session.name,
 ///   titleTag: 'name',
-///   facts: CloudyMetaLine(
+///   meta: CloudyMetaLine(
 ///     owner: session.account,
 ///     place: session.folder,
 ///     count: session.steps,

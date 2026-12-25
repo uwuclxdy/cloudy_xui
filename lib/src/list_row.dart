@@ -35,7 +35,7 @@ import 'package:flutter/widgets.dart';
 ///   time: '2 min',
 ///   note: 'Running 48 tests',
 ///   figure: '28 tok/s',
-///   facts: CloudyMetaLine(
+///   meta: CloudyMetaLine(
 ///     owner: session.account,
 ///     place: session.folder,
 ///     fill: session.memory,
@@ -68,7 +68,7 @@ class CloudyListRow extends StatefulWidget {
     this.noteLines = 1,
     this.figure,
     this.ask,
-    this.facts = const [],
+    this.meta = const [],
     this.end,
     this.below,
     this.onPressed,
@@ -113,7 +113,7 @@ class CloudyListRow extends StatefulWidget {
 
   /// The last line, as the parts of a [CloudyOneLine]. A `CloudyMetaLine` has
   /// the usual ones ready.
-  final List<Widget> facts;
+  final List<Widget> meta;
 
   /// What stands at the row's end, under the time: a pair of buttons, a count.
   final Widget? end;
@@ -126,7 +126,7 @@ class CloudyListRow extends StatefulWidget {
   final VoidCallback? onPressed;
 
   /// What a screen reader says for the row. Null says the name, the note and
-  /// the time; give one when the mark or the [facts] say something too.
+  /// the time; give one when the mark or [meta] says something too.
   final String? semanticLabel;
 
   /// Whether it is the picked one of the list. A screen reader says so; to show
@@ -212,14 +212,14 @@ class _CloudyListRowState extends State<CloudyListRow>
       return now ?? had;
     }
 
-    List<Widget>? some(List<Widget> facts) => facts.isEmpty ? null : facts;
+    List<Widget>? some(List<Widget> meta) => meta.isEmpty ? null : meta;
     _said = keep(CloudyRowSlot.note, _said, _sayingOf(widget));
     _end = keep(CloudyRowSlot.end, _end, _endOf(widget));
     _had = CloudyListRow(
       title: widget.title,
       time: keep(CloudyRowSlot.time, _had.time, widget.time),
-      facts:
-          keep(CloudyRowSlot.facts, some(_had.facts), some(widget.facts)) ??
+      meta:
+          keep(CloudyRowSlot.meta, some(_had.meta), some(widget.meta)) ??
           const [],
       below: keep(CloudyRowSlot.below, _had.below, widget.below),
     );
@@ -260,7 +260,7 @@ class _CloudyListRowState extends State<CloudyListRow>
     final name = CloudyType.name.copyWith(color: p.text);
     final around = DefaultTextStyle.of(context);
     // A row of three lines has more air.
-    final story = _sayingOf(widget) != null && widget.facts.isNotEmpty;
+    final story = _sayingOf(widget) != null && widget.meta.isNotEmpty;
     // A command stands as high as any other note, or its row would not be as
     // high as the ones round it.
     TextStyle noted(TextStyle? own) {
@@ -351,10 +351,10 @@ class _CloudyListRowState extends State<CloudyListRow>
               ),
             ],
           ),
-        if (_had.facts.isNotEmpty)
-          CloudyRowSlot.facts: DefaultTextStyle(
+        if (_had.meta.isNotEmpty)
+          CloudyRowSlot.meta: DefaultTextStyle(
             style: around.style.merge(note),
-            child: CloudyOneLine(parts: _had.facts),
+            child: CloudyOneLine(parts: _had.meta),
           ),
         if (_end != null) CloudyRowSlot.end: const _Place(_Slot.end),
         if (_had.below != null) CloudyRowSlot.below: const _Place(_Slot.below),

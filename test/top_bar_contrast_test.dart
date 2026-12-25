@@ -2,7 +2,7 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The top bar's text on its grounds, both brightnesses. Drawn on the page: the
-// title, an icon, the facts and a notice's words. The title on
+// title, an icon, the meta line and a notice's words. The title on
 // the fade under Apple's bar, composited over white and over black (the web's
 // worst-case plates) to the 8-bit pixel a screen paints before its luminance
 // is read.

@@ -45,7 +45,7 @@ class _Page {
   Future<void> show({
     String what = _two,
     double scale = 1,
-    bool facts = false,
+    bool meta = false,
     String? label,
   }) async {
     tester.view
@@ -95,7 +95,7 @@ class _Page {
                     )
                   : null,
               note: i == 12 ? null : 'Nothing new',
-              facts: facts ? const [Text('work'), Text('shop')] : const [],
+              meta: meta ? const [Text('work'), Text('shop')] : const [],
               semanticLabel: i == 12 ? label : null,
               onPressed: () {},
             ),
@@ -168,11 +168,11 @@ void main() {
     addTearDown(page.dispose);
     var cut = 0;
     var whole = 0;
-    for (final (scale, what, facts) in [
+    for (final (scale, what, meta) in [
       (1.0, _two, false),
       (2.0, 'git push -f origin', true),
     ]) {
-      await page.show(what: what, scale: scale, facts: facts);
+      await page.show(what: what, scale: scale, meta: meta);
       final text = tester.renderObject<RenderParagraph>(_command);
       expect(
         text.size.height,

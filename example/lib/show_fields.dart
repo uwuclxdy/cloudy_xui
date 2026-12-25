@@ -270,7 +270,7 @@ class _NotesPageState extends State<NotesPage> {
               builder: (context, _) => CloudyInput(
                 controller: _draft,
                 focusNode: _writing,
-                box: CloudyInputPlace.none,
+                place: CloudyInputPlace.none,
                 variant: CloudyInputVariant.multiline,
                 minLines: 1,
                 maxLines: _writing.hasFocus ? 8 : 1,
@@ -445,7 +445,7 @@ class _ComputerPageState extends State<ComputerPage> {
               label: 'Name',
               field: CloudyInput(
                 controller: _name,
-                box: CloudyInputPlace.inRow,
+                place: CloudyInputPlace.inRow,
                 semanticLabel: 'Name',
                 trailing: CloudyUnsaved(controller: _name, saved: _savedName),
               ),
@@ -465,7 +465,7 @@ class _ComputerPageState extends State<ComputerPage> {
                 listenable: _limit,
                 builder: (context, _) => CloudyInput(
                   controller: _limit,
-                  box: CloudyInputPlace.inRow,
+                  place: CloudyInputPlace.inRow,
                   variant: CloudyInputVariant.number,
                   invalid: !_limitFits,
                   semanticLabel: 'Stop at, in percent',

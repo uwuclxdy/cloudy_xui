@@ -2,8 +2,8 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The list row and what stands in it: a button at its end is no tap on the row
-// and is found by a screen reader, the line of facts never breaks and gives way
-// in its order, and an app's own drawing gets what the generic one gets.
+// and is found by a screen reader, the meta line never breaks and gives way in
+// its order, and an app's own drawing gets what the generic one gets.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/mark_drawing.dart';
 import 'package:flutter/rendering.dart';
@@ -362,7 +362,7 @@ void main() {
     );
   });
 
-  testWidgets('a line of facts gives way in its order and never overflows', (
+  testWidgets('a meta line gives way in its order and never overflows', (
     tester,
   ) async {
     // Which parts stand there, and how wide each is.

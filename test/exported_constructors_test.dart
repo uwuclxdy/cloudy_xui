@@ -132,13 +132,13 @@ void main() {
       'Key? key',
       'List<CloudyBarItem> actions',
       'Object? titleTag',
-      'String? spokenFacts',
+      'String? spokenMeta',
       'String? subtitle',
       'String? title',
       'Widget? details',
       'Widget? end',
-      'Widget? facts',
       'Widget? mark',
+      'Widget? meta',
     ]);
   });
 

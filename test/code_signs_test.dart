@@ -127,9 +127,9 @@ CloudyStep _step(
 );
 
 CloudyDiff _change(String code) => CloudyDiff.of([
-  CloudyDiffLine(code, change: CloudyDiffKind.removed),
-  const CloudyDiffLine('', change: CloudyDiffKind.added),
-  CloudyDiffLine('\t$code', change: CloudyDiffKind.added),
+  CloudyDiffLine(code, kind: CloudyDiffKind.removed),
+  const CloudyDiffLine('', kind: CloudyDiffKind.added),
+  CloudyDiffLine('\t$code', kind: CloudyDiffKind.added),
 ]);
 
 void main() {

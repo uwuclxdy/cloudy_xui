@@ -86,7 +86,7 @@ class Wanted extends Entry {
     required this.text,
     required this.risk,
     this.icon = CloudyIcons.console,
-    this.facts = const [],
+    this.meta = const [],
     this.always,
     this.judged = false,
     this.state = CloudyAskState.open,
@@ -110,7 +110,7 @@ class Wanted extends Entry {
   final CloudyIcons icon;
 
   /// Short facts.
-  final List<String> facts;
+  final List<String> meta;
 
   /// What else can be allowed with it.
   final String? always;
@@ -140,7 +140,7 @@ class Wanted extends Entry {
     text: text,
     risk: risk,
     icon: icon,
-    facts: facts,
+    meta: meta,
     always: always,
     judged: judged ?? this.judged,
     state: state ?? this.state,
@@ -274,7 +274,7 @@ final List<Entry> agentAsks = [
     title: 'Run a command',
     line: 'Copy all images and check each one',
     text: _script,
-    facts: ['Up to 10 min', 'In the background'],
+    meta: ['Up to 10 min', 'In the background'],
     risk: CloudyRisk(
       CloudyRiskLevel.caution,
       'It writes to the new bucket and leaves the old one as it is.',
@@ -511,7 +511,7 @@ class _ShowQuestionsState extends State<ShowQuestions> {
       title: wanted.title,
       purpose: wanted.line,
       line: wanted.line,
-      facts: wanted.facts,
+      meta: wanted.meta,
       body: CloudyExactText(wanted.text),
       risk: wanted.judged ? wanted.risk : null,
       judging: !wanted.judged,

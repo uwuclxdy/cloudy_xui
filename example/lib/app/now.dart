@@ -39,7 +39,7 @@ class _SessionNowState extends State<SessionNow> {
   ]);
 
   // A made-up voice: a real app hands the words to the phone's own.
-  CloudyReadAloudState _aloud = CloudyReadAloudState.silent;
+  CloudyReadAloudState _readAloud = CloudyReadAloudState.silent;
   Timer? _voice;
 
   @override
@@ -57,15 +57,15 @@ class _SessionNowState extends State<SessionNow> {
 
   void _hush() {
     _voice?.cancel();
-    if (_aloud != CloudyReadAloudState.silent) {
+    if (_readAloud != CloudyReadAloudState.silent) {
       _turn(CloudyReadAloudState.silent);
     }
   }
 
-  void _turn(CloudyReadAloudState aloud) => setState(() => _aloud = aloud);
+  void _turn(CloudyReadAloudState to) => setState(() => _readAloud = to);
 
   void _read() {
-    if (_aloud != CloudyReadAloudState.silent) return _hush();
+    if (_readAloud != CloudyReadAloudState.silent) return _hush();
     _turn(CloudyReadAloudState.loading);
     _voice = Timer(const Duration(milliseconds: 900), () {
       _turn(CloudyReadAloudState.reading);
@@ -99,8 +99,8 @@ class _SessionNowState extends State<SessionNow> {
           ),
           CloudyAnswerTools(
             shown: !_session.answering.value && _session.said.last is Told,
-            aloud: _aloud,
-            onAloud: _read,
+            readAloud: _readAloud,
+            onReadAloud: _read,
             onCopy: () => Clipboard.setData(ClipboardData(text: _answer)),
           ),
         ],

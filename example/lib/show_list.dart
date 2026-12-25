@@ -477,7 +477,7 @@ class _SessionRow extends StatelessWidget {
               what: command,
               onAnswer: ({required allowed}) => onAnswer(allow: allowed),
             ),
-      facts: [
+      meta: [
         CloudyLinePart(
           gives: 2,
           child: Text(

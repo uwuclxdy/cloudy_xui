@@ -2,8 +2,8 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The drawn top bar on the page: a tab's large heading beside the menu button,
-// the head of one thing with its mark, its facts and the arrow of its details,
-// and a bar with two actions and the filled one.
+// the head of one thing with its mark, its meta line and the arrow of its
+// details, and a bar with two actions and the filled one.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -36,7 +36,7 @@ final List<(String, CloudyTopBar)> _bars = [
     CloudyTopBar(
       title: 'Fix the login loop',
       mark: const CloudyIcon(CloudyIcons.check),
-      facts: const Text('web-shop'),
+      meta: const Text('web-shop'),
       details: const SizedBox(),
       onBack: () {},
     ),

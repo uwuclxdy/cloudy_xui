@@ -92,7 +92,7 @@ class _ChatPageState extends State<ChatPage> {
     return CloudyTopBar(
       title: card.name,
       titleTag: 'name',
-      facts: CloudyMetaLine(
+      meta: CloudyMetaLine(
         owner: card.account,
         place: card.folder,
         // A plan that is through says nothing more.
@@ -102,7 +102,7 @@ class _ChatPageState extends State<ChatPage> {
         stale: !online,
         figure: online && card.speed > 0 ? '${card.speed} tok/s' : null,
       ),
-      spokenFacts: [
+      spokenMeta: [
         card.stateName,
         card.account,
         card.folder,

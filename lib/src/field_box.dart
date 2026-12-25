@@ -43,15 +43,15 @@ enum CloudyInputPlace {
 /// What a [CloudyInputPlace] measures, and what it lies on. Internal.
 @immutable
 class CloudyFieldLook {
-  /// The look of [box] at [context] for a line [line] tall; [single] when the
+  /// The look of [place] at [context] for a line [line] tall; [single] when the
   /// field never holds a second one.
   factory CloudyFieldLook.of(
     BuildContext context,
-    CloudyInputPlace box, {
+    CloudyInputPlace place, {
     required double line,
     required bool single,
   }) {
-    if (box == CloudyInputPlace.none) {
+    if (place == CloudyInputPlace.none) {
       return CloudyFieldLook._(null, BorderRadius.zero, line, line, 0);
     }
     final p = CloudyTokens.of(context).palette;
@@ -59,7 +59,7 @@ class CloudyFieldLook {
         CloudyGround.maybeOf(context) != null || CloudyCardGround.of(context);
     final fill = inside ? p.track : p.surface1;
     double row(double least) => math.max(least, line + 2 * CloudySpace.nested);
-    return switch (box) {
+    return switch (place) {
       CloudyInputPlace.inRow => CloudyFieldLook._(
         fill,
         single ? CloudyRadii.pillAll : CloudyRadii.allNested,
