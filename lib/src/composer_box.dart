@@ -16,7 +16,8 @@ import 'package:cloudy_xui/src/composer_paint.dart';
 import 'package:cloudy_xui/src/composer_tool.dart';
 import 'package:cloudy_xui/src/composer_tray.dart';
 import 'package:cloudy_xui/src/composer_way.dart';
-import 'package:cloudy_xui/src/flight.dart' show CloudyFlightHaven;
+import 'package:cloudy_xui/src/flight.dart'
+    show CloudyFlightBox, CloudyFlightHaven;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
@@ -66,11 +67,16 @@ class CloudyBoxPose {
   CloudyBoxPose(
     TickerProvider vsync, {
     required bool open,
+    required bool used,
+    required bool slim,
     required bool voice,
     required bool locked,
   }) : opens = open,
+       uses = used,
        way = CloudyBoxWay(vsync: vsync, open: open),
        seen = CloudyBoxWay(vsync: vsync, open: open),
+       used = CloudyBoxWay(vsync: vsync, open: used),
+       slim = CloudyGlide(vsync: vsync, value: slim ? 1 : 0),
        voice = CloudyGlide(vsync: vsync, value: voice ? 1 : 0),
        voiceSeen = CloudyGlide(vsync: vsync, value: voice ? 1 : 0),
        locked = CloudyGlide(vsync: vsync, value: locked ? 1 : 0),
@@ -87,6 +93,21 @@ class CloudyBoxPose {
 
   /// See [way].
   final CloudyBoxWay seen;
+
+  /// Whether somebody writes in the box or has it open: one that stays slim is
+  /// used without opening.
+  bool uses;
+
+  /// How much of that shows, on the page behind the box.
+  final CloudyBoxWay used;
+
+  /// How far the box is one with nothing for a second row. Its words stand
+  /// beside its buttons however many lines they have, its files over them, and
+  /// it opens for a voice alone.
+  final CloudyGlide slim;
+
+  /// Whether the words stand beside the buttons now, or are on their way there.
+  bool get beside => slim.goal == 1 && !opens;
 
   /// How far a dictation has taken the place of the words.
   final CloudyGlide voice;
@@ -118,7 +139,7 @@ class CloudyBoxPose {
   );
 
   /// What the layout of the box follows.
-  late final Listenable places = Listenable.merge([way, voice, locked]);
+  late final Listenable places = Listenable.merge([way, slim, voice, locked]);
 
   /// What only its paint follows.
   Listenable get looks => seen;
@@ -127,7 +148,9 @@ class CloudyBoxPose {
   void dispose() {
     way.dispose();
     seen.dispose();
+    used.dispose();
     for (final glide in [
+      slim,
       voice,
       voiceSeen,
       locked,
@@ -227,12 +250,28 @@ class CloudyBox
 /// The box behind [CloudyBox].
 class RenderCloudyBox extends RenderBox
     with SlottedContainerRenderObjectMixin<CloudyBoxSeat, RenderBox>
-    implements CloudyFlightHaven {
+    implements CloudyFlightHaven, CloudyFlightBox {
   /// Constructs the box.
   RenderCloudyBox(this._pose);
 
   @override
-  bool get opens => _pose.opens;
+  Rect? get arrow {
+    final send = _at(CloudyBoxSeat.send);
+    return send == null || !_pose.beside ? null : _placeOf(send) & send.size;
+  }
+
+  @override
+  double get sinks {
+    final field = _at(CloudyBoxSeat.field)!;
+    final lines = _linesIn(field)?.size.height ?? field.size.height;
+    final files = _at(CloudyBoxSeat.files);
+    final leaves = _trayIn(files)?.leaves ?? false;
+    return math.max<double>(0, field.size.height - lines) +
+        (leaves ? files!.size.height * _spread : 0);
+  }
+
+  @override
+  bool get opens => _pose.opens || _pose.beside;
 
   // It grows upward: what is in it is measured from its foot.
   @override
@@ -242,19 +281,27 @@ class RenderCloudyBox extends RenderBox
     // them until it has.
     final lines = _linesIn(field);
     final tall = lines?.size.height ?? field.size.height;
-    final words = size.height - (tall + _rowRoom);
+    final (:from, :over, :under) = _pose.beside
+        ? (from: _besideAt, over: _besideOver, under: _besideOver)
+        : (from: CloudySpace.inset, over: _over, under: _rowRoom);
+    final words = size.height - (tall + under);
     if (identical(child, field)) {
       final start = _direction == TextDirection.ltr
-          ? CloudySpace.inset
-          : size.width - CloudySpace.inset - field.size.width;
+          ? from
+          : size.width - from - field.size.width;
       final hidden = lines == null ? 0.0 : -point.dy - lines.offset.pixels;
       return _placeOf(field) - Offset(start, words + hidden);
     }
     final files = _at(CloudyBoxSeat.files);
     final tray = _trayIn(files);
     if (tray == null || !identical(child, files)) return Offset.zero;
-    return _placeOf(files!) - Offset(0, words - _over - tray.whole);
+    return _placeOf(files!) - Offset(0, words - over - tray.whole);
   }
+
+  // Where words beside the buttons begin, and what they keep free above and
+  // under them.
+  double _besideAt = 0;
+  double _besideOver = 0;
 
   static RenderEditable? _linesIn(RenderObject node) {
     if (node is RenderEditable) return node;
@@ -387,6 +434,7 @@ class RenderCloudyBox extends RenderBox
     final across = BoxConstraints(minWidth: width, maxWidth: width);
     final loose = BoxConstraints(maxWidth: width);
     final open = _pose.way.value;
+    final slim = _pose.slim.value.clamp(0.0, 1.0);
     final voice = _pose.voice.value.clamp(0.0, 1.0);
     final locked = _pose.locked.value.clamp(0.0, 1.0);
 
@@ -394,7 +442,11 @@ class RenderCloudyBox extends RenderBox
     _layOut(CloudyBoxSeat.files, across);
     final tray = _at(CloudyBoxSeat.files);
     final files = _trayIn(tray);
-    final filesTall = (tray?.size.height ?? 0) * open * (1 - locked);
+    // A slim box shows its files in their row all the time.
+    final spread = _spread = open + (1 - open) * slim;
+    final filesWhole = (tray?.size.height ?? 0) * (1 - locked);
+    final filesTall = filesWhole * spread;
+    final piled = (files?.presence ?? 0) * (1 - slim);
 
     // The row: the ends first, the tools between them.
     final leadingTall = _layOut(CloudyBoxSeat.leading, loose);
@@ -408,7 +460,7 @@ class RenderCloudyBox extends RenderBox
     final trailingAt = sendAt - _gap - trailingWide;
     final pileWide = files == null || files.pileWidth == 0
         ? 0.0
-        : files.pileWidth + (_gap + _pileInset) * files.presence;
+        : (files.pileWidth + (_gap + _pileInset) * files.presence) * (1 - slim);
     final tools = _at(CloudyBoxSeat.tools);
     final toolsTall = _layOut(
       CloudyBoxSeat.tools,
@@ -428,12 +480,21 @@ class RenderCloudyBox extends RenderBox
     ].reduce(math.max);
 
     // The words, at one width whether the box is open or not, so opening it
-    // breaks no line anew.
+    // breaks no line anew. In a slim one that is the room between its buttons.
     final rest = math.max(row + 2 * _pad, _line + 2 * _pad);
     _rowRoom = _pad + row + _pad;
-    final around = lineTall + filesTall + _over + _rowRoom;
+    _besideOver = (rest - _line) / 2;
+    _besideAt = math.max(toolsAt, CloudySpace.inset);
+    // A bare button has its own room round its drawing, the arrow's tile none.
+    final rowEnd = trailingWide == 0 ? sendAt - _gap : trailingAt;
+    final beside = _pose.beside;
+    final around =
+        lineTall + filesTall + (beside ? 2 * _besideOver : _over + _rowRoom);
     final field = _at(CloudyBoxSeat.field)!;
     final words = cloudyWordsWidth(width);
+    final fieldWide = beside
+        ? math.max<double>(0, rowEnd - _besideAt)
+        : words + _caret;
     final most = _wordsRoom(constraints.maxHeight, around);
     // What somebody says stands where the words do. Behind it the field keeps
     // its height, so the words that were spoken find their room.
@@ -444,8 +505,8 @@ class RenderCloudyBox extends RenderBox
     _spoken = _pose.voice.goal == 1 ? voice > 0.98 : _spoken && voice > 0.3;
     field.layout(
       BoxConstraints(
-        minWidth: words + _caret,
-        maxWidth: words + _caret,
+        minWidth: fieldWide,
+        maxWidth: fieldWide,
         minHeight: _spoken ? spoken.clamp(0.0, most) : 0,
         maxHeight: most,
       ),
@@ -454,13 +515,17 @@ class RenderCloudyBox extends RenderBox
     double tall(double words) => _over + words + _rowRoom;
 
     final sentence = _layOut(CloudyBoxSeat.locked, across);
-    var body = _mix(rest, tall(field.size.height), open);
+    // What a slim box is higher by than its row, whoever writes in it or not.
+    final lines = math.max<double>(0, field.size.height - _line) * slim;
+    var body = _mix(rest + lines, tall(field.size.height), open);
     if (_at(CloudyBoxSeat.dictation) != null) {
       body = _mix(body, tall(spoken), voice);
     }
     if (_at(CloudyBoxSeat.locked) != null) body = _mix(body, sentence, locked);
     size = constraints.constrain(Size(width, lineTall + filesTall + body));
-    _grown?.call(math.max(0, size.height - lineTall - rest));
+    _grown?.call(
+      math.max(0, size.height - lineTall - rest - lines - filesWhole * slim),
+    );
     shelfFollows?.call();
 
     // Everything in the row hangs on the lower edge.
@@ -474,7 +539,7 @@ class RenderCloudyBox extends RenderBox
     _put(CloudyBoxSeat.send, sendAt, inRow(CloudyBoxSeat.send));
     // The words go aside as the row sinks away from beside them, so they cross
     // nothing that stands in it.
-    final aside = CloudyBoxWay.aside(open, files: files?.presence ?? 0);
+    final aside = CloudyBoxWay.aside(open, files: piled);
     // The tools go behind the button they came out from as a voice takes their
     // place, which its line is drawn into from the other end.
     final toolsStart = toolsAt + pileWide * (1 - aside) - _behind * voice;
@@ -489,21 +554,20 @@ class RenderCloudyBox extends RenderBox
     _put(CloudyBoxSeat.voice, lineAt, inRow(CloudyBoxSeat.voice));
     _put(CloudyBoxSeat.tools, toolsStart, inRow(CloudyBoxSeat.tools));
     files?.pose(
-      open: CloudyBoxWay.rise(open),
-      aside: CloudyBoxWay.spread(open),
+      open: CloudyBoxWay.rise(spread),
+      aside: CloudyBoxWay.spread(spread),
       pileAt: Offset(
         toolsAt + _pileInset,
         floor - _pad - row + (row - CloudyControls.pile) / 2 - lineTall,
       ),
     );
     // The words hang on the upper edge of their part of the box all the way.
-    final wordsTop =
-        lineTall + filesTall + _mix((rest - _line) / 2, _over, open);
+    final wordsTop = lineTall + filesTall + _mix(_besideOver, _over, open);
     final below = wordsTop + _line;
     var toolsWide = 0.0;
     if (tools is RenderCloudyTools) {
       tools.wordsFoot = below - _placeOf(tools).dy;
-      toolsWide = tools.arrange(files: files?.presence ?? 0);
+      toolsWide = tools.arrange(files: piled);
     }
     final wordsAt = toolsAt + pileWide + toolsWide;
     for (final seat in const [CloudyBoxSeat.field, CloudyBoxSeat.dictation]) {
@@ -517,13 +581,17 @@ class RenderCloudyBox extends RenderBox
     final rowTop = floor - _pad - row;
     _wordsFoot = math.max(below, rowTop);
     _clear = 1 - ((below - rowTop) / _clearing).clamp(0.0, 1.0);
-    // A bare button has its own room round its drawing, the arrow's tile none.
-    _wordsEnd = _mix(
-      trailingWide == 0 ? sendAt - _gap : trailingAt,
-      width,
-      _clear,
-    );
+    _wordsEnd = _mix(rowEnd, width, _clear);
+    // Beside the buttons of a slim box every line shows, and none reaches them.
+    final column = slim * (1 - open);
+    if (column == 0) return;
+    _wordsFoot = _mix(_wordsFoot, floor, column);
+    _wordsEnd = _mix(_wordsEnd, rowEnd, column);
+    _clear = _mix(_clear, 1, column);
   }
+
+  // How far the files lie in their row.
+  double _spread = 0;
 
   // How tall the words may get: whole lines, so a keyboard on its way changes
   // it a few times and not in every frame.
@@ -549,11 +617,11 @@ class RenderCloudyBox extends RenderBox
   @override
   Size computeDryLayout(BoxConstraints constraints) {
     final width = constraints.maxWidth;
+    Size sizeOf(CloudyBoxSeat seat, [double? wide]) =>
+        _at(seat)?.getDryLayout(BoxConstraints(maxWidth: wide ?? width)) ??
+        Size.zero;
     double tall(CloudyBoxSeat seat, [double? wide]) =>
-        _at(seat)
-            ?.getDryLayout(BoxConstraints(maxWidth: wide ?? width))
-            .height ??
-        0;
+        sizeOf(seat, wide).height;
     final row = [
       CloudyControls.button,
       for (final seat in const [
@@ -565,12 +633,23 @@ class RenderCloudyBox extends RenderBox
         tall(seat),
     ].reduce(math.max);
     final open = _pose.way.value;
+    final slim = _pose.slim.value.clamp(0.0, 1.0);
+    var fieldWide = cloudyWordsWidth(width) + _caret;
+    if (_pose.beside) {
+      final leading = sizeOf(CloudyBoxSeat.leading).width;
+      final from = _pad + (leading == 0 ? 0 : leading + _gap);
+      final end =
+          width -
+          _pad -
+          sizeOf(CloudyBoxSeat.send).width -
+          _gap -
+          sizeOf(CloudyBoxSeat.trailing).width;
+      fieldWide = math.max(0, end - math.max(from, CloudySpace.inset));
+    }
+    final field = tall(CloudyBoxSeat.field, fieldWide);
     var body = _mix(
-      math.max(row, _line) + 2 * _pad,
-      CloudySpace.inset +
-          tall(CloudyBoxSeat.field, cloudyWordsWidth(width) + _caret) +
-          row +
-          2 * _pad,
+      math.max(row, _line) + 2 * _pad + math.max(0, field - _line) * slim,
+      CloudySpace.inset + field + row + 2 * _pad,
       open,
     );
     if (_at(CloudyBoxSeat.dictation) != null) {
@@ -589,7 +668,9 @@ class RenderCloudyBox extends RenderBox
     return constraints.constrain(
       Size(
         width,
-        tall(CloudyBoxSeat.line) + tall(CloudyBoxSeat.files) * open + body,
+        tall(CloudyBoxSeat.line) +
+            tall(CloudyBoxSeat.files) * (open + (1 - open) * slim) +
+            body,
       ),
     );
   }
@@ -780,7 +861,7 @@ class RenderCloudyBox extends RenderBox
       if (child == null) continue;
       // The row of files keeps its height in the closed box, where it lies over
       // the words and only its pile shows: a finger there wants to write.
-      if (seat == CloudyBoxSeat.files && _pose.way.value < 0.5) continue;
+      if (seat == CloudyBoxSeat.files && _spread < 0.5) continue;
       final hit = result.addWithPaintOffset(
         offset: _placeOf(child),
         position: position,

@@ -15,7 +15,11 @@ import 'package:cloudy_xui/src/endless.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/flight.dart'
-    show CloudyFlightCorner, CloudyFlightGround, CloudyFlightWords;
+    show
+        CloudyFlightBeside,
+        CloudyFlightCorner,
+        CloudyFlightGround,
+        CloudyFlightWords;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/oklab.dart';
@@ -52,6 +56,10 @@ enum CloudyMessageState {
   /// Taken: it fills to full strength in one move.
   sent,
 
+  /// Arrived on the other side, which has not read it yet: it stands as one
+  /// that was [sent], and a screen reader says so.
+  delivered,
+
   /// Read by the other side: a small check at its corner.
   seen,
 
@@ -70,6 +78,8 @@ class CloudyMessageWords {
     // PLACEHOLDER(copy)
     this.queued = 'Queued',
     // PLACEHOLDER(copy)
+    this.delivered = 'Delivered',
+    // PLACEHOLDER(copy)
     this.seen = 'Seen',
     // PLACEHOLDER(copy)
     this.failed = 'Not sent',
@@ -82,6 +92,9 @@ class CloudyMessageWords {
 
   /// Of one that waits.
   final String queued;
+
+  /// Of one that has arrived and was not read yet.
+  final String delivered;
 
   /// Of one that was read.
   final String seen;
@@ -96,6 +109,7 @@ class CloudyMessageWords {
     CloudyMessageState.sending => sending,
     CloudyMessageState.queued => queued,
     CloudyMessageState.sent => null,
+    CloudyMessageState.delivered => delivered,
     CloudyMessageState.seen => seen,
     CloudyMessageState.failed => failed,
   };
@@ -241,14 +255,20 @@ class _CloudyMessageState extends State<CloudyMessage>
   }
 
   bool get _waits => switch (widget.state) {
-    CloudyMessageState.sent || CloudyMessageState.seen => false,
-    _ => true,
+    CloudyMessageState.sent ||
+    CloudyMessageState.delivered ||
+    CloudyMessageState.seen => false,
+    CloudyMessageState.sending ||
+    CloudyMessageState.queued ||
+    CloudyMessageState.failed => true,
   };
 
   double get _strength => (_strong.value + _breath.value).clamp(0.0, 1.0);
 
   CloudyIcons? _sign({required bool still}) => switch (widget.state) {
     CloudyMessageState.queued => CloudyIcons.clock,
+    // The mark of one that was delivered goes here.
+    CloudyMessageState.delivered => null,
     CloudyMessageState.seen => CloudyIcons.check,
     CloudyMessageState.sending when _stuck && still => CloudyIcons.more,
     _ => null,
@@ -287,7 +307,7 @@ class _CloudyMessageState extends State<CloudyMessage>
                     ),
                     child: DefaultTextStyle.merge(
                       style: CloudyType.group.copyWith(color: p.text3),
-                      child: above,
+                      child: CloudyFlightBeside(child: above),
                     ),
                   ),
           ),
@@ -336,7 +356,7 @@ class _CloudyMessageState extends State<CloudyMessage>
                     ),
                     child: DefaultTextStyle.merge(
                       style: CloudyType.note.copyWith(color: p.text4),
-                      child: below,
+                      child: CloudyFlightBeside(child: below),
                     ),
                   ),
           ),

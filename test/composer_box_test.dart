@@ -182,6 +182,51 @@ void main() {
     expect(boxOf(tester).height, greaterThan(rest));
   });
 
+  testWidgets('with no tool it stays one row while somebody writes, shows all '
+      'its lines with the keyboard up or down, and opens for a tool that '
+      'comes', (tester) async {
+    final box = _box();
+    final page = await pumpComposer(tester, box);
+    page.change(() => page.tools = []);
+    await tester.pumpAndSettle();
+    expect(boxOf(tester).height, 52);
+    final words = wordsAt(tester) - boxOf(tester).topLeft;
+    Rect send() => tester.getRect(find.bySemanticsLabel('Send').last);
+    final aside = boxOf(tester).bottomRight - send().bottomRight;
+
+    box.focus.requestFocus();
+    for (final height in [120.0, 240.0, 320.0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: height);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(boxOf(tester).height, 52);
+      expect(wordsAt(tester) - boxOf(tester).topLeft, words);
+    }
+    box.text.text = 'one\ntwo\nthree';
+    await tester.pumpAndSettle();
+    final tall = boxOf(tester).height;
+    final line = tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .renderEditable
+        .preferredLineHeight;
+    expect(tall, moreOrLessEquals(52 + 2 * line, epsilon: 0.01));
+    expect(boxOf(tester).bottomRight - send().bottomRight, aside);
+    box.close();
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(boxOf(tester).height, tall);
+
+    var picks = 0;
+    box.focus.requestFocus();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+    page.change(() => page.tools = [_tool('Model', onPressed: () => picks++)]);
+    await tester.pumpAndSettle();
+    expect(boxOf(tester).height, greaterThan(tall + 20));
+    await tester.tap(find.text('Model'));
+    expect(picks, 1);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('with a draft in it a caret that moves opens nothing before the '
       'keyboard comes, a letter does', (tester) async {
     final box = _box('half a message');

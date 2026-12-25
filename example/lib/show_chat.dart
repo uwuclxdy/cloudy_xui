@@ -7,6 +7,8 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/show_typing.dart'
+    show AttachButton, FileTile, Upload;
 import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -590,6 +592,7 @@ class _Letter {
     this.text, {
     this.at = '',
     this.photo = false,
+    this.files = const [],
     this.state = CloudyMessageState.seen,
   });
 
@@ -600,10 +603,14 @@ class _Letter {
   final String text;
   final String at;
   final bool photo;
+
+  /// What the person holding the phone sent with it.
+  final List<Upload> files;
   CloudyMessageState state;
 }
 
-/// A chat between friends, thousands of messages long.
+/// A chat between friends, thousands of messages long. What is sent lands right
+/// over the box, which stays one row, and somebody answers.
 class FriendsChatPage extends StatefulWidget {
   /// Constructs the page.
   const FriendsChatPage({super.key, this.count = 5000});
@@ -637,7 +644,22 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
   int _ids = 0;
   CloudyOlderMessages _older = CloudyOlderMessages.idle;
   bool _failsOnce = false;
-  Timer? _timer;
+  bool _refusesOnce = false;
+  List<Upload> _files = [];
+  final Set<Timer> _timers = {};
+  int _answers = 0;
+
+  // PLACEHOLDER(copy)
+  static const _replies = [
+    ('Mira', 'Good. I bring the bread'),
+    ('Jon', 'The dog is packed already'),
+    (
+      'Ada',
+      'Can somebody bring a second lamp? The one in the kitchen went out '
+          'last time, and nobody has been up there since.',
+    ),
+    ('Mira', 'I have two'),
+  ];
 
   List<_Letter> _page(int count) => [
     for (var i = 0; i < count; i++)
@@ -653,47 +675,86 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    for (final timer in _timers) {
+      timer.cancel();
+    }
     _chat.dispose();
     _text.dispose();
     super.dispose();
   }
 
+  void _after(int milliseconds, VoidCallback run) {
+    late final Timer timer;
+    timer = Timer(Duration(milliseconds: milliseconds), () {
+      _timers.remove(timer);
+      setState(run);
+    });
+    _timers.add(timer);
+  }
+
   void _loadOlder() {
     setState(() => _older = CloudyOlderMessages.loading);
-    _timer = Timer(const Duration(milliseconds: 1200), () {
-      if (!mounted) return;
-      setState(() {
-        if (_failsOnce) {
-          _failsOnce = false;
-          _older = CloudyOlderMessages.failed;
-        } else {
-          _letters.insertAll(0, _page(60));
-          _older = CloudyOlderMessages.idle;
-        }
-      });
+    _after(1200, () {
+      if (_failsOnce) {
+        _failsOnce = false;
+        _older = CloudyOlderMessages.failed;
+      } else {
+        _letters.insertAll(0, _page(60));
+        _older = CloudyOlderMessages.idle;
+      }
     });
   }
 
   void _send() {
-    final text = _text.take().trim();
-    if (text.isEmpty) return;
+    final id = _ids++;
     final letter = _Letter(
-      _ids++,
+      id,
       null,
-      text,
+      _text.take(id: id),
       at: '19:40',
+      files: _files,
       state: CloudyMessageState.sending,
     );
-    setState(() => _letters.add(letter));
+    setState(() {
+      _files = [];
+      _letters.add(letter);
+    });
+    _chat.sent(id);
+    _deliver(letter);
+  }
+
+  // One that was refused goes out again as the newest one.
+  void _sendAgain(_Letter letter) {
+    setState(() {
+      letter.state = CloudyMessageState.sending;
+      _letters
+        ..remove(letter)
+        ..add(letter);
+    });
     _chat.sent(letter.id);
-    _timer = Timer(const Duration(milliseconds: 700), () {
-      if (mounted) setState(() => letter.state = CloudyMessageState.sent);
+    _deliver(letter);
+  }
+
+  void _deliver(_Letter letter) {
+    if (_refusesOnce) {
+      _refusesOnce = false;
+      return _after(900, () => letter.state = CloudyMessageState.failed);
+    }
+    _after(500, () => letter.state = CloudyMessageState.sent);
+    _after(1200, () => letter.state = CloudyMessageState.delivered);
+    _after(2400, () => letter.state = CloudyMessageState.seen);
+    // Several in a row have one answer.
+    _after(4200, () {
+      if (_letters.lastWhere((one) => one.by == null) != letter) return;
+      final (by, text) = _replies[_answers++ % _replies.length];
+      _write(by, text);
     });
   }
 
-  void _hear(String by, String text) =>
-      setState(() => _letters.add(_Letter(_ids++, by, text, at: '19:41')));
+  void _write(String by, String text) =>
+      _letters.add(_Letter(_ids++, by, text, at: '19:41'));
+
+  void _hear(String by, String text) => setState(() => _write(by, text));
 
   bool _joins(int a, int b) =>
       a >= 0 && b < _letters.length && _letters[a].by == _letters[b].by;
@@ -705,6 +766,8 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
       note: 'Mira, Jon and Ada',
       actions: {
         'Mira writes': () => _hear('Mira', 'The key is under the third stone'),
+        // PLACEHOLDER(copy)
+        'The next message fails': () => _refusesOnce = true,
         'Go to the first message': () => _chat.show(_letters.first.id),
         'Older messages fail once': () => _failsOnce = true,
       },
@@ -712,6 +775,7 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
     body: (context, padding) => CloudyChatView(
       controller: _chat,
       padding: padding,
+      sentPlace: CloudySentPlace.end,
       older: _older,
       onOlder: _loadOlder,
       itemCount: _letters.length,
@@ -719,24 +783,56 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
       gapBefore: (i, over) =>
           _joins(over, i) ? CloudySpace.joined : CloudySpace.speaker,
       itemBuilder: (context, i) {
-        final _Letter(:by, :text, :at, :photo, :state) = _letters[i];
+        final letter = _letters[i];
+        final _Letter(:by, :text, :at, :photo, :files, :state) = letter;
         final first = !_joins(i - 1, i);
         final last = !_joins(i, i + 1);
-        return CloudyMessage(
-          text: text,
-          side: by == null ? CloudyMessageSide.own : CloudyMessageSide.other,
-          state: by == null ? state : CloudyMessageState.sent,
-          joinsAbove: !first,
-          joinsBelow: !last,
-          above: by != null && first ? Text(by) : null,
-          below: last ? Text(at) : null,
-          attachments: [if (photo) const _Photo()],
+        return CloudyFlightPlace(
+          id: letter.id,
+          child: CloudyMessage(
+            text: text.isEmpty ? null : text,
+            side: by == null ? CloudyMessageSide.own : CloudyMessageSide.other,
+            state: by == null ? state : CloudyMessageState.sent,
+            onSendAgain: () => _sendAgain(letter),
+            joinsAbove: !first,
+            joinsBelow: !last,
+            above: by != null && first ? Text(by) : null,
+            below: last ? Text(at) : null,
+            attachments: [
+              if (photo) const _Photo(),
+              for (final file in files) FileTile(file),
+            ],
+          ),
         );
       },
     ),
     foot: CloudyJumpRow(
       controller: _chat,
-      child: _Box(controller: _text, onSend: _send),
+      // Nothing but a plus: the box stays one row while somebody writes.
+      child: CloudyComposer(
+        controller: _text,
+        hint: 'Message',
+        leading: AttachButton(
+          onFile: (file) => setState(
+            () =>
+                _files = [..._files, file..state = CloudyAttachmentState.ready],
+          ),
+        ),
+        attachments: [
+          for (final file in _files)
+            FileTile(
+              key: ValueKey(file.id),
+              file,
+              onRemove: () => setState(
+                () => _files = [
+                  for (final one in _files)
+                    if (one != file) one,
+                ],
+              ),
+            ),
+        ],
+        onSend: _send,
+      ),
     ),
   );
 }

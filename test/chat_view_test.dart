@@ -47,6 +47,7 @@ class _Chat extends StatefulWidget {
 
 class _ChatState extends State<_Chat> {
   double keyboard = 0;
+  CloudySentPlace place = CloudySentPlace.top;
   int built = 0;
   late CloudyOlderMessages older = widget.older;
 
@@ -60,6 +61,7 @@ class _ChatState extends State<_Chat> {
       child: CloudyChatView(
         controller: widget.controller,
         startAt: widget.startAt,
+        sentPlace: place,
         older: older,
         onOlder: widget.onOlder,
         itemCount: messages.length,
@@ -302,6 +304,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(lineAt(tester, 599), (901, 79));
     expect(chat.newBelow, isFalse);
+  });
+
+  testWidgets('between people a sent message stands at the end, from wherever '
+      'it was sent and however long it is, and what comes next stands under '
+      'it', (tester) async {
+    final messages = mixed(40);
+    await show(tester, messages);
+    final state = key.currentState!;
+    state.change(() => state.place = CloudySentPlace.end);
+    Future<void> sends(int id, int lines) async {
+      state.change(() => messages.add(_Message(id, lines)));
+      chat.sent(id);
+      await tester.pumpAndSettle();
+      expect(top(tester, id, lines - 1), 580, reason: '$id');
+      expect(chat.atEnd, isTrue);
+    }
+
+    final last = top(tester, 39)!;
+    await sends(900, 2);
+    expect(top(tester, 39), last - 2 * 20 - 12);
+    // Longer than the window, and more than one before anything has settled.
+    state.change(() => messages.add(_Message(901, 1)));
+    chat.sent(901);
+    await tester.pump(const Duration(milliseconds: 50));
+    await sends(902, 45);
+    // A little further up, and far.
+    await tester.drag(find.byType(CloudyChatView), const Offset(0, 700));
+    await tester.pumpAndSettle();
+    expect(chat.atEnd, isFalse);
+    await sends(903, 1);
+    chat.show(2);
+    await tester.pumpAndSettle();
+    await sends(904, 1);
+
+    state.change(() => messages.add(_Message(905, 3)));
+    await tester.pumpAndSettle();
+    expect(top(tester, 905, 2), 580);
+    // One that goes again leaves no hole over the box.
+    state.change(messages.removeLast);
+    await tester.pumpAndSettle();
+    expect(top(tester, 904), 580);
+  });
+
+  testWidgets('a short chat between people stands at the top until a message '
+      'fills the page, and another place for the next one moves none', (
+    tester,
+  ) async {
+    final messages = [_Message(0, 10)];
+    await show(tester, messages);
+    final state = key.currentState!;
+    state.change(() => state.place = CloudySentPlace.end);
+    // What the first line goes up by: 10 lines and 11 of each message, with 12
+    // between two, are 432 and 664 px of the 600 there are.
+    for (final (id, up) in [(900, 0.0), (901, 64.0)]) {
+      state.change(() => messages.add(_Message(id, 11)));
+      chat.sent(id);
+      await tester.pumpAndSettle();
+      expect(
+        top(tester, 0, 9),
+        moreOrLessEquals(180 - up, epsilon: 0.01),
+        reason: '$id',
+      );
+    }
+    state.change(() => state.place = CloudySentPlace.top);
+    await tester.pumpAndSettle();
+    expect(top(tester, 901, 10), 580);
   });
 
   testWidgets('a long message that is sent as the keyboard goes rises to its '
@@ -638,16 +706,25 @@ void main() {
     expect(top(tester, 0), 0);
   });
 
-  testWidgets('under reduced motion a sent message is at the top at once', (
-    tester,
-  ) async {
+  testWidgets('under reduced motion a sent message is at the top at once, and '
+      'between people at the end', (tester) async {
     final messages = mixed(40);
     await show(tester, messages, reduce: true);
-    key.currentState!.change(() => messages.add(_Message(900, 2)));
-    chat.sent(900);
-    await tester.pump();
-    await tester.pump();
-    expect(top(tester, 900), moreOrLessEquals(0, epsilon: 0.01));
+    final state = key.currentState!;
+    Future<void> sends(_Message message, CloudySentPlace place) async {
+      state
+        ..change(() => state.place = place)
+        ..change(() => messages.add(message));
+      chat.sent(message.id);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    // Longer than the window, which stands at its end all the same.
+    await sends(_Message(900, 45), CloudySentPlace.end);
+    expect(top(tester, 900, 44), moreOrLessEquals(580, epsilon: 0.01));
+    await sends(_Message(901, 2), CloudySentPlace.top);
+    expect(top(tester, 901), moreOrLessEquals(0, epsilon: 0.01));
     await tester.pumpAndSettle();
   });
 

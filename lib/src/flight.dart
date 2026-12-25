@@ -136,6 +136,40 @@ class _Flyer {
   /// How wide the longest line of them is, once it was asked.
   double? bareWide;
 
+  /// The typing box it leaves or goes home to.
+  RenderBox? get box => switch (_box) {
+    final box? when box.attached && box.hasSize => box,
+    _ => null,
+  };
+  RenderBox? _box;
+
+  // Where the lower edge of that stood on the screen; null once this has set
+  // out.
+  double? _boxFoot;
+
+  static double _footOf(RenderBox box) => MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  ).bottom;
+
+  /// How far a keyboard has carried that box on before this sets out.
+  double get ridden => switch ((box, _boxFoot)) {
+    (final box?, final was?) => _footOf(box) - was,
+    _ => 0,
+  };
+
+  /// Notes that [box].
+  void leaves(RenderBox? box) {
+    _box = box;
+    _boxFoot = box == null ? null : _footOf(box);
+  }
+
+  /// It sets out, from where it is [off] its place.
+  Offset setsOut(Offset off) {
+    _boxFoot = null;
+    return this.off = off;
+  }
+
   /// How far it was from its place when it set out for it; null before that.
   Offset? off;
 
@@ -144,8 +178,27 @@ class _Flyer {
 
   /// How far it is on its way: by its own glide, or by [taken] with a page that
   /// opens under it and takes it up as its place comes by.
-  double get gone => taken ?? up.value;
+  double get gone => taken ?? (up.value - late) / (1 - late);
   double? taken;
+
+  /// How far its glide had come while a chat between people still brought its
+  /// place up from below the typing box: until then it lies in that.
+  double late = 0;
+
+  /// Whether it goes to such a chat, over the box it leaves. A page that opens
+  /// under it has a box of its own.
+  bool get landsOnBox {
+    final to = this.to;
+    return to != null &&
+        (to.chat?.landsOnBox ?? false) &&
+        !(to.page()?.flying ?? false);
+  }
+
+  /// Whether it waits for that.
+  bool get waits => landsOnBox && !to!.stands;
+
+  /// Runs in every frame of that.
+  VoidCallback? onWaits;
 
   /// How high it goes then.
   double way = 0;
@@ -276,7 +329,8 @@ class CloudyFlightState extends State<CloudyFlight>
 
   /// The thing [id] leaves [start] on the screen, or its [words] do, whose
   /// first line stood there. [bare] draws them as they looked, of which
-  /// [window] was in sight, on a [ground]; the air frees it.
+  /// [window] was in sight, on a [ground]; the air frees it. [box] is the
+  /// typing box it leaves, which hears by [onWaits] that they lie in it yet.
   bool leave(
     Object id,
     Rect start, {
@@ -284,6 +338,8 @@ class CloudyFlightState extends State<CloudyFlight>
     TextPainter? bare,
     Rect window = Rect.zero,
     Color? ground,
+    RenderBox? box,
+    VoidCallback? onWaits,
   }) {
     if (_box == null) {
       bare?.dispose();
@@ -294,16 +350,24 @@ class CloudyFlightState extends State<CloudyFlight>
         ..words = words
         ..bare = bare
         ..bareWindow = window
-        ..bareGround = ground,
+        ..bareGround = ground
+        ..onWaits = onWaits
+        ..leaves(box),
     );
     return true;
   }
 
   /// What the places under [node] show leaves them together: the files of the
-  /// typing box or of a message.
-  void leavePlaces(RenderObject? node) => _leavePlaces(node);
+  /// typing [box] or of a message.
+  void leavePlaces(RenderObject? node, {RenderBox? box}) =>
+      _leavePlaces(node, typing: box);
 
-  void _leavePlaces(RenderObject? node, {bool home = false, double? speed}) {
+  void _leavePlaces(
+    RenderObject? node, {
+    RenderBox? typing,
+    bool home = false,
+    double? speed,
+  }) {
     final mates = <_Flyer>[];
     cloudyVisitPlaces(node, (place) {
       final box = _box;
@@ -315,6 +379,7 @@ class CloudyFlightState extends State<CloudyFlight>
       final flyer =
           _Flyer(place.id, this, start: start, home: home, speed: speed)
             ..from = place
+            ..leaves(typing)
             ..mates = mates
             ..stood = coming == null
                 ? place.strengthAround
@@ -326,13 +391,14 @@ class CloudyFlightState extends State<CloudyFlight>
   }
 
   /// The message [id], which said [words], leaves the page for the field of the
-  /// typing box, [into], which lies on [ground]. Answers whether it was there
+  /// [typing] box, [into], which lies on [ground]. Answers whether it was there
   /// to be seen.
   bool goBack(
     Object id,
     String words, {
     required RenderCloudyFlightPlace into,
     required Color ground,
+    required RenderBox? typing,
   }) {
     final box = _box;
     final place = _places[id]?.where((p) => p.painted).firstOrNull;
@@ -345,11 +411,12 @@ class CloudyFlightState extends State<CloudyFlight>
         : line.shift(box.onScreen(coming).topLeft);
     final speed = coming == null ? null : box.turned(coming, start, into);
     // Its files go by themselves.
-    _leavePlaces(place.child, home: true, speed: speed);
+    _leavePlaces(place.child, typing: typing, home: true, speed: speed);
     if (words.isEmpty) return true;
     final flyer = _Flyer(id, this, start: start, home: true, speed: speed)
       ..words = words
-      ..from = place;
+      ..from = place
+      ..leaves(typing);
     if (place.look case final look?) {
       flyer.back = CloudyWordsBack(
         look,
@@ -456,9 +523,14 @@ class CloudyFlightState extends State<CloudyFlight>
       if (flyer.picture != null || flyer.shutAt != null) {
         flyer.to?.markNeedsPaint();
       }
-      if (flyer.lines != null) flyer.to?._setAnew();
+      if (flyer.lines != null || flyer.landsOnBox) flyer.to?._setAnew();
       final to = flyer.to;
       if (to == null) continue;
+      if (flyer.waits && flyer.up.moving) {
+        flyer
+          ..late = math.min(flyer.up.value, _latest)
+          ..onWaits?.call();
+      }
       // Somebody writes in the box already: the words are theirs again.
       final taken = flyer.home && flyer.words != null && !to.says(flyer.words!);
       if (taken || flyer.landed) {
@@ -468,6 +540,9 @@ class CloudyFlightState extends State<CloudyFlight>
       }
     }
   }
+
+  // What sets out later than this has hardly any glide left to land on.
+  static const double _latest = 0.97;
 
   void _end(_Flyer flyer) {
     if (!_flyers.remove(flyer)) return;
@@ -640,13 +715,15 @@ class _RenderAir extends RenderProxyBox {
     };
     final up = 1 - flyer.gone;
     final near = goal + _parted(flyer, goal);
-    final off = flyer.off ??= switch (flyer.last) {
-      null => globalToLocal(_corner(flyer.start)) - goal,
-      final last => Offset(
-        across.abs() < 0.02 ? 0 : (last.dx - near.dx) / across,
-        up.abs() < 0.02 ? 0 : (last.dy - near.dy) / up,
-      ),
-    };
+    final off =
+        flyer.off ??
+        flyer.setsOut(switch (flyer.last) {
+          null => globalToLocal(_corner(flyer.start)) - goal,
+          final last => Offset(
+            across.abs() < 0.02 ? 0 : (last.dx - near.dx) / across,
+            up.abs() < 0.02 ? 0 : (last.dy + _ridden(flyer) - near.dy) / up,
+          ),
+        });
     // Words keep their size; a file grows from the size it left with.
     final from = words != null || face.height == 0
         ? 1.0
@@ -658,6 +735,21 @@ class _RenderAir extends RenderProxyBox {
       way: near + Offset(off.dx * across, off.dy * up),
     );
   }
+
+  // How far [flyer] has gone with the typing box, before it sets out, where the
+  // chat it goes to rides on that box: on a keyboard that moves, all three stay
+  // one, and it is seen neither under the box nor over the message before it.
+  double _ridden(_Flyer flyer) => flyer.landsOnBox ? flyer.ridden : 0;
+
+  // How much lower its place will be once that box has got lower by the lines
+  // and the files that left it: it heads for there, or it would go down first.
+  double _lowers(_Flyer flyer, RenderCloudyFlightPlace to) =>
+      switch ((flyer.box, to.chat)) {
+        (CloudyFlightBox(:final sinks), CloudyFlightChat(:final lowers))
+            when flyer.landsOnBox =>
+          lowers(sinks),
+        _ => 0,
+      };
 
   // A page that opens under a message rises from below it: it waits where it is
   // until its place has come by, and goes up with that. So the head of the page
@@ -709,7 +801,7 @@ class _RenderAir extends RenderProxyBox {
         ..off = null;
     }
     final goal = page == null || leaves ? place() : page.atRest(place);
-    if (!flyer.home) return goal;
+    if (!flyer.home) return goal + Offset(0, _lowers(flyer, to));
     var yet = Offset.zero;
     var opens = true;
     RenderObject node = to;
@@ -875,16 +967,43 @@ class _RenderAir extends RenderProxyBox {
     super.paint(context, offset);
     for (final flyer in _state._flyers) {
       final shows = flyer.shows = flyer.to?.pageShows() ?? flyer.shows;
-      if (shows == 1) {
-        _paintFlyer(context, offset, flyer);
-      } else if (shows > 0) {
-        context.pushOpacity(
+      if (shows == 0) continue;
+      void draw(PaintingContext context, Offset offset) => shows == 1
+          ? _paintFlyer(context, offset, flyer)
+          : context.pushOpacity(
+              offset,
+              (shows * 255).round(),
+              (context, offset) => _paintFlyer(context, offset, flyer),
+            );
+      final arrow = _arrowOver(flyer);
+      if (arrow == null) {
+        draw(context, offset);
+      } else {
+        context.pushClipPath(
+          true,
           offset,
-          (shows * 255).round(),
-          (context, offset) => _paintFlyer(context, offset, flyer),
+          Offset.zero & size,
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(Offset.zero & size)
+            ..addRRect(CloudyRadii.allNested.toRRect(arrow)),
+          draw,
         );
       }
     }
+  }
+
+  // The arrow of a typing box that has it beside its words: what leaves them or
+  // comes back to them goes by behind it, and never cuts it.
+  Rect? _arrowOver(_Flyer flyer) {
+    final box = flyer.box;
+    final arrow = switch (box) {
+      CloudyFlightBox(:final arrow) => arrow,
+      _ => null,
+    };
+    return arrow == null
+        ? null
+        : MatrixUtils.transformRect(box!.getTransformTo(this), arrow);
   }
 
   void _paintFlyer(PaintingContext context, Offset offset, _Flyer flyer) {
@@ -892,7 +1011,8 @@ class _RenderAir extends RenderProxyBox {
     final back = flyer.back;
     if (to == null || !to.stands) {
       // Its place is a frame or two away: it stays where it is.
-      final at = flyer.last ??= globalToLocal(_corner(flyer.start));
+      final from = flyer.last ??= globalToLocal(_corner(flyer.start));
+      final at = from + Offset(0, _ridden(flyer));
       _paintBare(context, offset, flyer, at);
       _paintLeft(context, offset, flyer, at, flyer.start.height, flyer.stood);
       back?.paint(context, offset + at, 0, null);
@@ -1096,6 +1216,27 @@ abstract interface class CloudyFlightHaven {
   /// How far off [point] of [child] stands from where it does once this is
   /// open.
   Offset offOf(RenderObject child, Offset point);
+}
+
+/// A chat that things fly into. Internal.
+abstract interface class CloudyFlightChat {
+  /// Whether what is sent lands right over the typing box and goes along with
+  /// that.
+  bool get landsOnBox;
+
+  /// How much lower the last message will stand once the typing box is lower by
+  /// [by].
+  double lowers(double by);
+}
+
+/// The typing box that things fly out of. Internal.
+abstract interface class CloudyFlightBox {
+  /// How much lower it still gets now that they have left.
+  double get sinks;
+
+  /// Where in it the arrow stands beside the words; null while that stands
+  /// under them.
+  Rect? get arrow;
 }
 
 /// A place something can fly out of and into: a message in a chat, a file in
@@ -1324,6 +1465,14 @@ class RenderCloudyFlightPlace extends RenderProxyBox {
       node = node.parent;
     }
     return node as RenderCloudyFlightPlace?;
+  }
+
+  /// The chat it lies in; null for none.
+  CloudyFlightChat? get chat {
+    for (var node = parent; node != null; node = node.parent) {
+      if (node case final CloudyFlightChat chat) return chat;
+    }
+    return null;
   }
 
   /// How strongly the message it lies in draws it.
@@ -1556,6 +1705,35 @@ class CloudyFlightCorner extends SingleChildRenderObjectWidget {
       (renderObject as _RenderFlightCorner).direction = Directionality.of(
         context,
       );
+}
+
+/// A line over or under a message: a name, a time. It was never in the typing
+/// box, so between people, where the message flies low over that, it comes up
+/// once the message is there. Internal.
+class CloudyFlightBeside extends SingleChildRenderObjectWidget {
+  /// [child] is the line.
+  const CloudyFlightBeside({required super.child, super.key});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFlightBeside();
+}
+
+class _RenderFlightBeside extends _RenderPart {
+  // The last of the way, over which it comes.
+  static const double _comes = 0.25;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final flyer = _place?._flyer;
+    final flies = flyer != null && !flyer.home && flyer.landsOnBox;
+    final shows = flies
+        ? ((flyer.gone - 1 + _comes) / _comes).clamp(0.0, 1.0)
+        : 1.0;
+    if (shows == 0) return;
+    if (shows == 1) return super.paint(context, offset);
+    context.pushOpacity(offset, (shows * 255).round(), super.paint);
+  }
 }
 
 abstract class _RenderEdge extends _RenderPart {

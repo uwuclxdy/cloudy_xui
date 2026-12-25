@@ -236,6 +236,9 @@ class RenderCloudyTray extends RenderBox
   /// How high it is once all its tiles are there.
   double get whole => _top + _tallest;
 
+  /// Whether all its tiles are on their way out.
+  bool get leaves => _lots.every((lot) => lot.leaving);
+
   @override
   Offset offOf(RenderObject child, Offset point) {
     final tiles = getChildrenAsList();

@@ -378,6 +378,7 @@ void main() {
       for (final (state, said) in [
         (CloudyMessageState.queued, 'Queued'),
         (CloudyMessageState.sent, ''),
+        (CloudyMessageState.delivered, 'Delivered'),
         (CloudyMessageState.seen, 'Seen'),
       ]) {
         await _show(tester, CloudyMessage(text: 'Go on', state: state));
@@ -387,7 +388,7 @@ void main() {
           CloudyMessage(state: state, attachments: const [file]),
         );
         final heard = [
-          for (final word in ['Queued', 'Seen'])
+          for (final word in ['Queued', 'Delivered', 'Seen'])
             if (find.semantics.byLabel(word).evaluate().isNotEmpty) word,
         ];
         expect(heard.join(), said);

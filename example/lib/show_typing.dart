@@ -59,13 +59,22 @@ class Message {
 
   /// Why it was not taken.
   String? refusal;
+
+  /// How far it has come.
+  CloudyMessageState state = CloudyMessageState.sent;
 }
 
 /// A talk: its messages, its files, and the other side of it.
 class Talk extends ChangeNotifier {
   /// Constructs the talk with [messages] already in it.
-  Talk({List<Message> messages = const [], this.answer = 'Done.'})
-    : messages = [...messages];
+  Talk({
+    List<Message> messages = const [],
+    this.answer = 'Done.',
+    this.between = false,
+  }) : messages = [...messages];
+
+  /// Whether two people write each other: what one sends arrives and is seen.
+  final bool between;
 
   /// Everything said, oldest first.
   final List<Message> messages;
@@ -176,6 +185,12 @@ class Talk extends ChangeNotifier {
     notifyListeners();
     if (busy) {
       return _after(1300, () => onRefused(message));
+    }
+    if (between) {
+      message.state = CloudyMessageState.sending;
+      _after(500, () => message.state = CloudyMessageState.sent);
+      _after(1200, () => message.state = CloudyMessageState.delivered);
+      _after(2400, () => message.state = CloudyMessageState.seen);
     }
     _after(700, () => answering = true);
     _after(4200, () {
@@ -574,8 +589,8 @@ class _SessionPageState extends State<SessionPage> {
   );
 }
 
-/// A chat between two people: the same box, with nothing in it but a plus and
-/// a microphone.
+/// A chat between two people that has just begun: the same box, with nothing in
+/// it but a plus, so it stays one row.
 class PeoplePage extends StatefulWidget {
   /// Constructs the page.
   const PeoplePage({super.key});
@@ -588,6 +603,7 @@ class _PeoplePageState extends State<PeoplePage> {
   final CloudyComposerController _box = CloudyComposerController();
   final CloudyChatController _chat = CloudyChatController();
   final Talk _talk = Talk(
+    between: true,
     answer: 'Perfect, see you then!',
     messages: [
       Message('a', 'Are we still on for tonight?', own: false),
@@ -621,7 +637,7 @@ class _PeoplePageState extends State<PeoplePage> {
     builder: (context, _) => CloudyScreen(
       head: CloudyTopBar(title: 'Nora', onBack: wayBack(context)),
       body: (context, padding) =>
-          TalkView(talk: _talk, chat: _chat, padding: padding, between: true),
+          TalkView(talk: _talk, chat: _chat, padding: padding),
       foot: CloudyComposer(
         controller: _box,
         hint: 'Message Nora',
@@ -686,7 +702,6 @@ class TalkView extends StatelessWidget {
     required this.chat,
     required this.padding,
     super.key,
-    this.between = false,
   });
 
   /// The talk.
@@ -698,18 +713,16 @@ class TalkView extends StatelessWidget {
   /// The room round it.
   final EdgeInsets padding;
 
-  /// Whether two people write each other.
-  final bool between;
-
   @override
   Widget build(BuildContext context) => CloudyChatView(
     controller: chat,
     padding: padding,
+    sentPlace: talk.between ? CloudySentPlace.end : CloudySentPlace.top,
     itemCount: talk.messages.length,
     idAt: (i) => talk.messages[i].id,
     itemBuilder: (context, i) {
       final message = talk.messages[i];
-      if (message.own || between) return Said(message);
+      if (message.own || talk.between) return Said(message);
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: CloudySpace.inset),
         child: Text(
@@ -720,7 +733,7 @@ class TalkView extends StatelessWidget {
         ),
       );
     },
-    below: talk.answering
+    below: talk.answering && !talk.between
         ? const Padding(
             padding: EdgeInsets.all(CloudySpace.inset),
             child: CloudySpinner(semanticLabel: 'Answering'),
@@ -744,7 +757,7 @@ class Said extends StatelessWidget {
       text: message.text.isEmpty ? null : message.text,
       side: message.own ? CloudyMessageSide.own : CloudyMessageSide.other,
       state: message.refusal == null
-          ? CloudyMessageState.sent
+          ? message.state
           : CloudyMessageState.failed,
       reason: message.refusal,
       attachments: [for (final file in message.files) FileTile(file)],

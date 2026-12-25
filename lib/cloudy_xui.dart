@@ -46,7 +46,8 @@ export 'src/chat_view.dart'
         CloudyChatController,
         CloudyChatView,
         CloudyChatWords,
-        CloudyOlderMessages;
+        CloudyOlderMessages,
+        CloudySentPlace;
 export 'src/checkbox.dart' show CloudyCheckbox, CloudyCheckboxVariant;
 export 'src/choices.dart' show CloudyChoices;
 export 'src/code_block.dart' show CloudyCodeBlock;

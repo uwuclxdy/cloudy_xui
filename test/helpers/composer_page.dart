@@ -23,7 +23,11 @@ class ComposerPage extends StatefulWidget {
 class ComposerPageState extends State<ComposerPage> {
   List<({String id, String text, List<String> files})> messages = [];
   List<String> files = [];
-  List<CloudyComposerTool> tools = [];
+
+  /// One tool, which gives the box a second row to unfold.
+  List<CloudyComposerTool> tools = [
+    CloudyComposerTool(label: 'Model', id: 'model', onPressed: () {}),
+  ];
   Widget? line;
   CloudyDictation? dictation;
   String? locked;

@@ -47,6 +47,17 @@ enum CloudyOlderMessages {
   failed,
 }
 
+/// Where a message goes that the person has just sent.
+enum CloudySentPlace {
+  /// To the top, with room under it that its answer fills: for a chat with a
+  /// machine.
+  top,
+
+  /// Right over what stands under the chat, the typing box, and the older ones
+  /// go up by as much as it needs: for a chat between people.
+  end,
+}
+
 /// The words a [CloudyChatView] says by itself.
 @immutable
 class CloudyChatWords {
@@ -125,7 +136,7 @@ class CloudyChatController extends ChangeNotifier {
   /// stands while its answer fills the room under it; from there on the chat
   /// goes along with the answer. The message may join the chat in the same
   /// frame or later. One that waits stays at the end instead, and the chat goes
-  /// there.
+  /// there, as it does for every message with [CloudySentPlace.end].
   void sent(Object id) {
     _sent.value = id;
     _go(CloudyChatRow(id, sent: true));
@@ -206,6 +217,16 @@ class CloudyChatController extends ChangeNotifier {
 /// )
 /// ```
 ///
+/// Between people a message just sent stands right over the typing box, the
+/// ones before it go up by as much as it needs, and what the others write comes
+/// under it:
+///
+/// ```dart
+/// sentPlace: CloudySentPlace.end,
+/// ```
+///
+/// A chat that does not fill its page yet stands at the top of it either way.
+///
 /// A message sent while the other side is at work waits at the very end, under
 /// [below]. The app says so with [waits] and leaves the message where it is in
 /// its list; whatever comes meanwhile stands over it. Once the message waits no
@@ -231,6 +252,7 @@ class CloudyChatView extends StatefulWidget {
     this.controller,
     this.padding = const EdgeInsets.symmetric(horizontal: CloudySpace.edge),
     this.gapBefore,
+    this.sentPlace = CloudySentPlace.top,
     this.startAt,
     this.older = CloudyOlderMessages.none,
     this.onOlder,
@@ -262,6 +284,10 @@ class CloudyChatView extends StatefulWidget {
   /// Null is [CloudySpace.part] everywhere. [CloudySpace.speaker] parts two
   /// speakers, [CloudySpace.joined] two messages of one group.
   final double Function(int index, int over)? gapBefore;
+
+  /// Where a message goes that [CloudyChatController.sent] names. Another one
+  /// moves nothing: it counts from the next message on.
+  final CloudySentPlace sentPlace;
 
   /// The id of the row the chat opens on, at its top: the first unread one.
   /// Null opens at the end.
@@ -677,6 +703,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
                     ? (_) => CloudySpace.part
                     : (row) => gap(_at(row), _at(row - 1)),
                 padding: widget.padding,
+                sentAtEnd: widget.sentPlace == CloudySentPlace.end,
                 startAt: widget.startAt,
                 still: still,
                 veil: _shown,

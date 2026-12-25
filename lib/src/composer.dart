@@ -285,8 +285,10 @@ class CloudyComposerLine extends StatelessWidget {
 /// or stops.
 ///
 /// At rest it is one slim row. With the keyboard the words go on top and a
-/// second row opens under them. Whatever comes, its lower edge stands still and
-/// it grows at its top, so nothing under a thumb moves.
+/// second row opens under them. A box without [tools] has nothing for that row
+/// and stays slim: it grows by its lines and its files alone, and opens only
+/// for a voice. Whatever comes, its lower edge stands still and it grows at its
+/// top, so nothing under a thumb moves.
 ///
 /// ```dart
 /// CloudyScreen(
@@ -351,17 +353,18 @@ class CloudyComposer extends StatefulWidget {
   /// The button at the start, 40 px: a plus.
   final Widget? leading;
 
-  /// The tools after [leading].
+  /// The tools after [leading]. With none the box stays one slim row while
+  /// somebody writes in it.
   final List<CloudyComposerTool> tools;
 
   /// The button before the arrow, 40 px: a microphone.
   final Widget? trailing;
 
-  /// The files, each a keyed `CloudyAttachmentTile`: a row over the words, a
-  /// pile while the box is closed. One that is new opens the box and grows into
-  /// its place, one that is gone shrinks out of it, and the box stays open.
-  /// Wrapped in a
-  /// [CloudyFlightPlace] each one flies into its place on the message.
+  /// The files, each a keyed `CloudyAttachmentTile`: a row over the words, and
+  /// a pile while a box with [tools] is closed. One that is new opens the box
+  /// and grows into its place, one that is gone shrinks out of it, and the box
+  /// stays open. Wrapped in a [CloudyFlightPlace] each one flies into its place
+  /// on the message.
   final List<Widget> attachments;
 
   /// One line on top that says what is wrong: a [CloudyComposerLine].
@@ -434,7 +437,9 @@ class _CloudyComposerState extends State<CloudyComposer>
 
   late final CloudyBoxPose _pose = CloudyBoxPose(
     this,
-    open: _opens,
+    open: _unfolds,
+    used: _opens,
+    slim: _slim,
     voice: widget.dictation != null,
     locked: widget.locked != null,
   );
@@ -449,6 +454,11 @@ class _CloudyComposerState extends State<CloudyComposer>
   )..addListener(_heard);
 
   bool get _opens => widget.locked == null && (_keyboard.opens || _held);
+
+  // With no tools there is nothing for a second row: the words stay beside the
+  // buttons. Only a voice needs both, its line between them and its words.
+  bool get _slim => widget.tools.isEmpty;
+  bool get _unfolds => _opens && (!_slim || widget.dictation != null);
 
   // Whether something else than the writing keeps it open.
   bool get _held =>
@@ -468,7 +478,7 @@ class _CloudyComposerState extends State<CloudyComposer>
     _pose.lockedSeen.addListener(_sweep);
     _pose.shelf.addListener(_sweepShelf);
     _pose.shelfSeen.addListener(_sweepShelf);
-    _pose.seen.addListener(_sweepShelf);
+    _pose.used.addListener(_sweepShelf);
     WidgetsBinding.instance.addObserver(this);
     if (widget.id != null) CloudyOpener.join(this);
   }
@@ -593,11 +603,15 @@ class _CloudyComposerState extends State<CloudyComposer>
   }
 
   void _unfold() {
-    final opens = _pose.opens = _opens;
+    final opens = _pose.opens = _unfolds;
+    final uses = _pose.uses = _opens;
     _pose.way.go(context, open: opens);
     // Closing with nothing travelling, the words stand among the tools at once:
     // those go with it.
     _pose.seen.go(context, open: opens, moves: !opens);
+    _pose.used.go(context, open: uses, moves: !uses);
+    final slim = _slim ? 1.0 : 0.0;
+    if (_pose.slim.goal != slim) _pose.slim.go(context, slim);
   }
 
   // What still shows while it leaves, and the button that ended it.
@@ -643,7 +657,7 @@ class _CloudyComposerState extends State<CloudyComposer>
 
   void _heard() {
     if (!mounted) return;
-    _keyboard.focus(has: _box.focus.hasFocus, open: _pose.opens);
+    _keyboard.focus(has: _box.focus.hasFocus, open: _pose.uses);
     _shelve();
     setState(_go);
   }
@@ -699,7 +713,7 @@ class _CloudyComposerState extends State<CloudyComposer>
     if (place.moving || place.value != 0) return;
     // The glide is still telling its listeners, inside a frame's ticks.
     if (_shelf != null) setState(() => _shelf = null);
-    if (widget.dimsPage && (_pose.opens || _pose.seen.value != 0)) return;
+    if (widget.dimsPage && (_pose.uses || _pose.used.value != 0)) return;
     _portal.hide();
   }
 
@@ -812,9 +826,14 @@ class _CloudyComposerState extends State<CloudyComposer>
       _fieldKey.currentContext?.findRenderObject(),
     );
     if (words.isNotEmpty && field != null && field.hasSize) {
-      _hintBack
-        ..hold(0)
-        ..go(context, 1, spring: CloudyMotion.page, moves: false);
+      void hint() {
+        if (!mounted) return;
+        _hintBack
+          ..hold(0)
+          ..go(context, 1, spring: CloudyMotion.page, moves: false);
+      }
+
+      hint();
       final start = MatrixUtils.transformRect(
         field.getTransformTo(null),
         Offset.zero & field.size,
@@ -841,9 +860,11 @@ class _CloudyComposerState extends State<CloudyComposer>
         )..layout(minWidth: wide, maxWidth: wide),
         window: start.intersect(shown).shift(-whole.topLeft),
         ground: fill,
+        box: render,
+        onWaits: hint,
       );
     }
-    air.leavePlaces(_filesKey.currentContext?.findRenderObject());
+    air.leavePlaces(_filesKey.currentContext?.findRenderObject(), box: _render);
   }
 
   @override
@@ -853,7 +874,9 @@ class _CloudyComposerState extends State<CloudyComposer>
     final air = CloudyFlightState.around(context);
     final field = _fieldKey.currentContext?.findRenderObject();
     if (air == null || field is! RenderCloudyFlightPlace) return;
-    if (!air.goBack(id, words, into: field, ground: fill)) return;
+    if (!air.goBack(id, words, into: field, ground: fill, typing: _render)) {
+      return;
+    }
     _lineBack
       ..hold(0)
       ..go(context, 1, spring: CloudyMotion.follows, moves: false);
@@ -993,7 +1016,8 @@ class _CloudyComposerState extends State<CloudyComposer>
     final p = CloudyTokens.of(context).palette;
     final slot = CloudySlot.maybeOf(context);
     _block = CloudyFootPlace.blockAt(context);
-    final open = _opens;
+    // A slim box shows all it holds, whether somebody writes in it or not.
+    final open = _opens || _slim;
     if (widget.dictation case final dictation?) _dictation = dictation;
     if (widget.locked case final locked?) _locked = locked;
     if (_saidAll) _dictation = null;

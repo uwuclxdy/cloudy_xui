@@ -67,7 +67,7 @@ class CloudyShelf extends StatelessWidget {
   /// What lies over the page under a list.
   final Color scrim;
 
-  /// What lies over it while the box stands open; null for a page that stays as
+  /// What lies over it while the box is in use; null for a page that stays as
   /// it is.
   final Color? veil;
 
@@ -205,7 +205,7 @@ class _RenderShelfRoom extends RenderProxyBox {
     super.attach(owner);
     _shelf.pose.shelf.addListener(markNeedsPaint);
     _shelf.pose.shelfSeen.addListener(_look);
-    _shelf.pose.seen.addListener(_veiled);
+    _shelf.pose.used.addListener(_veiled);
     _shelf.box.shelfFollows = markNeedsPaint;
     _shelf.block?.follow(markNeedsPaint);
   }
@@ -214,7 +214,7 @@ class _RenderShelfRoom extends RenderProxyBox {
   void detach() {
     _shelf.pose.shelf.removeListener(markNeedsPaint);
     _shelf.pose.shelfSeen.removeListener(_look);
-    _shelf.pose.seen.removeListener(_veiled);
+    _shelf.pose.used.removeListener(_veiled);
     _shelf.box.shelfFollows = null;
     _shelf.block?.unfollow(markNeedsPaint);
     super.detach();
@@ -224,7 +224,7 @@ class _RenderShelfRoom extends RenderProxyBox {
     if (_shelf.veil != null) markNeedsPaint();
   }
 
-  bool get _pale => _shelf.veil != null && _shelf.pose.opens;
+  bool get _pale => _shelf.veil != null && _shelf.pose.uses;
 
   bool get _leaves => _shelf.pose.shelfSeen.goal == 0;
 
@@ -307,7 +307,7 @@ class _RenderShelfRoom extends RenderProxyBox {
     }
 
     if (_shelf.veil case final veil?) {
-      lay(veil, _shelf.pose.seen.value.clamp(0.0, 1.0));
+      lay(veil, _shelf.pose.used.value.clamp(0.0, 1.0));
     }
     final seen = _shelf.pose.shelfSeen.value.clamp(0.0, 1.0);
     lay(_shelf.scrim, seen);
