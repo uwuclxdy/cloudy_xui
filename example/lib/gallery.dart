@@ -327,8 +327,7 @@ class GalleryHome extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final theme = GalleryTheme.of(context);
     return GalleryPage(
-      title: 'Gallery',
-      subtitle: 'cloudy_xui',
+      title: 'cloudy-xui',
       back: false,
       themeAction: false,
       sky: true,
