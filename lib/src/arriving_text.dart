@@ -385,7 +385,8 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
 
   void _lookAtNew(double stood, {required bool turned}) {
     _changed = true;
-    if (_shows.slept() && _shows.arriving) _old = true;
+    // Also when the last of them came meanwhile.
+    if (_shows.slept() && (_on || _shows.arriving)) _old = true;
     final writes = _on || _shows.arriving && _isNew;
     if (_full > stood && _now - _burst.since > _together) {
       final alone = _now - (_came ?? double.negativeInfinity) > _latest;

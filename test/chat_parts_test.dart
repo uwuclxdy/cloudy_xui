@@ -252,58 +252,67 @@ void main() {
     }
   });
 
-  testWidgets('words that came while the app was away are there when it is '
-      'back', (tester) async {
-    const key = ValueKey('text');
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
-    final row = 'and more of them ' * 400;
-    var text = '';
-    late StateSetter change;
-    await _show(
-      tester,
-      RepaintBoundary(
-        key: key,
-        child: SingleChildScrollView(
-          controller: scroll,
-          child: StatefulBuilder(
-            builder: (context, setState) {
-              change = setState;
-              return CloudyArrivingText(arriving: true, child: Text(text));
-            },
+  for (final goesOn in [true, false]) {
+    testWidgets('words that came while the app was away are there when it is '
+        'back, more to come: $goesOn', (tester) async {
+      const key = ValueKey('text');
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final row = 'and more of them ' * 400;
+      var text = '';
+      var arriving = true;
+      late StateSetter change;
+      await _show(
+        tester,
+        RepaintBoundary(
+          key: key,
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return CloudyArrivingText(
+                  arriving: arriving,
+                  child: Text(text),
+                );
+              },
+            ),
           ),
         ),
-      ),
-    );
-    Future<int> atTheEnd() async {
-      scroll.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pump();
-      return _ink(await _pixels(tester, key));
-    }
+      );
+      Future<int> atTheEnd() async {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pump();
+        return _ink(await _pixels(tester, key));
+      }
 
-    change(() => text = row);
-    for (var i = 0; i < 140; i++) {
+      change(() => text = row);
+      for (var i = 0; i < 140; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final whole = await atTheEnd();
+      final long = scroll.offset;
+      expect(long, greaterThan(2000));
+      expect(whole, greaterThan(10000));
+
+      // Asleep, and awake again.
+      final turnTo = tester.binding.handleAppLifecycleStateChanged;
+      [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+      ].forEach(turnTo);
+      change(() {
+        text = '$row$row';
+        arriving = goesOn;
+      });
+      [AppLifecycleState.inactive, AppLifecycleState.resumed].forEach(turnTo);
       await tester.pump(const Duration(milliseconds: 16));
-    }
-    final whole = await atTheEnd();
-    final long = scroll.offset;
-    expect(long, greaterThan(2000));
-    expect(whole, greaterThan(10000));
-
-    // Asleep, and awake again.
-    final turnTo = tester.binding.handleAppLifecycleStateChanged;
-    [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.hidden,
-    ].forEach(turnTo);
-    change(() => text = '$row$row');
-    [AppLifecycleState.inactive, AppLifecycleState.resumed].forEach(turnTo);
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(await atTheEnd(), closeTo(whole, whole / 5));
-    expect(scroll.offset, greaterThan(2 * long));
-  });
+      expect(await atTheEnd(), closeTo(whole, whole / 5));
+      expect(scroll.offset, greaterThan(2 * long));
+    });
+  }
 
   testWidgets('words that come one by one never hide what was seen', (
     tester,
