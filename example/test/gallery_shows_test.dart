@@ -23,7 +23,7 @@ void main() {
     await tester.pumpWidget(const GalleryApp());
     await tester.pump(const Duration(seconds: 1));
     final keys = [for (final row in tester.widgetList(shows)) row.key!];
-    expect(keys, hasLength(14));
+    expect(keys, hasLength(15));
     for (final key in keys) {
       await tester.ensureVisible(find.byKey(key, skipOffstage: false));
       await tester.pump(const Duration(seconds: 1));
