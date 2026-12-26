@@ -221,6 +221,7 @@ class CloudyTabPlace
     required this.index,
     required this.waits,
     required this.height,
+    required this.beside,
     required this.still,
     required this.drawing,
     required this.badge,
@@ -238,6 +239,10 @@ class CloudyTabPlace
 
   /// How high it stands in its tab; a number may stand out of it.
   final double height;
+
+  /// The way the line runs that goes on with the tab's word; null where the
+  /// word stands under the place.
+  final TextDirection? beside;
 
   /// Whether nothing changes its size on the way.
   final bool still;
@@ -297,10 +302,12 @@ class _RenderPlace extends RenderBox
     super.detach();
   }
 
-  // Only a number wider than its place moves the word beside it.
+  // Beside a word the two take rooms of their own; over one only a number wider
+  // than its place does.
   void _moved() {
     if (_shows == _shown) return;
-    if ((_badge?.size.width ?? 0) > CloudyControls.pill) {
+    if (_badge != null &&
+        (_place.beside != null || _badge!.size.width > CloudyControls.pill)) {
       markNeedsLayout();
     } else {
       markNeedsPaint();
@@ -319,17 +326,29 @@ class _RenderPlace extends RenderBox
             (1 - _place.light.on(_place.index) / _gone).clamp(0.0, 1.0);
   double _shown = 0;
 
-  Size _sized(Size? badge) => Size(
-    CloudyControls.pill +
-        math.max(0, (badge?.width ?? 0) - CloudyControls.pill) * _shows,
-    _place.height,
-  );
+  // A drawing beside a word starts where its room does and keeps the air of the
+  // number's room on the word's side alone, or the two of them would stand
+  // beside the middle of their tab by half of it.
+  Size _sized(Size drawing, Size? badge) {
+    final alone = _place.beside == null
+        ? CloudyControls.pill
+        : (CloudyControls.pill + drawing.width) / 2;
+    final number = math.max(CloudyControls.pill, badge?.width ?? 0);
+    return Size(lerpDouble(alone, number, _shows)!, _place.height);
+  }
+
+  // How far from the place's start the middle of both lies.
+  double get _middle => _place.beside == null
+      ? size.width / 2
+      : lerpDouble(_drawing.size.width, size.width, _shows)! / 2;
 
   @override
-  double computeMinIntrinsicWidth(double height) => CloudyControls.pill;
+  double computeMinIntrinsicWidth(double height) =>
+      computeMaxIntrinsicWidth(height);
 
   @override
-  double computeMaxIntrinsicWidth(double height) => CloudyControls.pill;
+  double computeMaxIntrinsicWidth(double height) =>
+      getDryLayout(const BoxConstraints()).width;
 
   @override
   double computeMinIntrinsicHeight(double width) => _place.height;
@@ -339,17 +358,23 @@ class _RenderPlace extends RenderBox
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(
-    _sized(_badge?.getDryLayout(const BoxConstraints())),
+    _sized(
+      _drawing.getDryLayout(const BoxConstraints()),
+      _badge?.getDryLayout(const BoxConstraints()),
+    ),
   );
 
   @override
   void performLayout() {
     _drawing.layout(const BoxConstraints(), parentUsesSize: true);
     _badge?.layout(const BoxConstraints(), parentUsesSize: true);
-    size = constraints.constrain(_sized(_badge?.size));
+    size = constraints.constrain(_sized(_drawing.size, _badge?.size));
+    final middle = _place.beside == TextDirection.rtl
+        ? size.width - _middle
+        : _middle;
     for (final child in [_drawing, ?_badge]) {
       (child.parentData! as BoxParentData).offset = Offset(
-        (size.width - child.size.width) / 2,
+        middle - child.size.width / 2,
         (size.height - child.size.height) / 2,
       );
     }
@@ -387,12 +412,22 @@ class _RenderPlace extends RenderBox
     });
   }
 
+  static double _drawingShows(double shows) => 1 - shows / _half;
+  static double _badgeShows(double shows) => (shows - 1 + _half) / _half;
+
+  @override
+  bool paintsChild(RenderBox child) =>
+      (identical(child, _drawing)
+          ? _drawingShows(_shows)
+          : _badgeShows(_shows)) >
+      0;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final shows = _shown = _shows;
-    _paintSeat(context, offset, _drawing, 1 - shows / _half);
+    _paintSeat(context, offset, _drawing, _drawingShows(shows));
     if (_badge case final badge?) {
-      _paintSeat(context, offset, badge, (shows - 1 + _half) / _half);
+      _paintSeat(context, offset, badge, _badgeShows(shows));
     }
   }
 }

@@ -14,6 +14,8 @@ import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/letters.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spinner.dart';
@@ -104,12 +106,15 @@ class CloudyThumbWord extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: Text(
-              word,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.word.copyWith(color: ink),
+            child: CloudyLetters(
+              style: CloudyType.word,
+              child: CloudyOwnWay(
+                word,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: CloudyType.word.copyWith(color: ink),
+              ),
             ),
           ),
         ),

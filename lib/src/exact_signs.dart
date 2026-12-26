@@ -100,6 +100,19 @@ String cloudyDrawnWords(String words) {
         ].join();
 }
 
+/// Whether [words] go the way of a page that is read from the right: one letter
+/// of theirs that is read from there is enough, or a name at their start would
+/// come last in their sentence. Figures and signs alone, "50 %", are read from
+/// the left.
+bool cloudyRunsBack(String words) =>
+    _spoken.allMatches(words).any((sign) => _rightToLeft(sign[0]!.runes.first));
+
+// Eastern figures go with the letters round them.
+final RegExp _spoken = RegExp(
+  r'[\p{L}\u{660}-\u{669}\u{6F0}-\u{6F9}]',
+  unicode: true,
+);
+
 /// What a text was made from that holds [drawn] code or words.
 String cloudyUndrawn(String drawn) => drawn.replaceAllMapped(
   _drawnSign,

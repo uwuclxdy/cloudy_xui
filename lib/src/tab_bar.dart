@@ -28,6 +28,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -56,6 +57,9 @@ const double _pad = CloudySpace.nested;
 // How far inside its tab the light lies.
 const double _apart = CloudySpace.loose / 2;
 const double _glyph = CloudyControls.glyph;
+// What a drawing leaves free over it in its box: a word under it has as much
+// under its letters.
+const double _air = _glyph / 8;
 // The number is a pill, and the drawing stands in the middle of its place.
 const double _place = CloudyControls.pill;
 const double _between = CloudySpace.joined;
@@ -619,15 +623,19 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
       declared: p.declared,
       child: child,
     );
-    final word = inked(
-      Text(
-        item.label,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        textScaler: fit.scaler,
-        style: _word.copyWith(color: built),
-      ),
+    final label = Text(
+      item.label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      textScaler: fit.scaler,
+      style: _word.copyWith(color: built),
+    );
+    final word = CloudyLetters(
+      style: _word,
+      scaler: fit.scaler,
+      under: !fit.beside,
+      child: inked(label),
     );
     _number = item.badge ?? _number;
     final drawing = CloudyTabPlace(
@@ -635,6 +643,7 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
       index: index,
       waits: _waits,
       height: fit.beside ? _place : _glyph,
+      beside: fit.beside ? Directionality.of(context) : null,
       still: cloudyReduceMotion(context),
       drawing: inked(
         IconTheme(
@@ -656,7 +665,7 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
     return SizedBox(
       height: fit.tile,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _side),
+        padding: EdgeInsets.fromLTRB(_side, 0, _side, fit.beside ? 0 : _air),
         child: fit.beside
             ? Row(
                 mainAxisAlignment: MainAxisAlignment.center,

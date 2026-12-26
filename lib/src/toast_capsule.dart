@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -561,11 +562,14 @@ class _Said extends StatelessWidget {
                     child: Center(
                       widthFactor: 1,
                       heightFactor: 1,
-                      child: Text(
-                        action,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: CloudyType.row.copyWith(color: p.text),
+                      child: CloudyLetters(
+                        style: CloudyType.row,
+                        child: Text(
+                          action,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: CloudyType.row.copyWith(color: p.text),
+                        ),
                       ),
                     ),
                   ),

@@ -76,6 +76,7 @@ class CloudyCodeHead extends StatelessWidget {
       child: trailing == null
           ? words
           : Row(
+              textDirection: TextDirection.ltr,
               spacing: CloudySpace.inset,
               children: [
                 Expanded(child: words),
@@ -166,7 +167,8 @@ class _OnCode extends InheritedWidget {
 }
 
 /// A path and a word about it on one line, the word at the end or alone at the
-/// start.
+/// start. The path starts where the lines under it start: at the left in any
+/// language, as code does.
 class _HeadWords extends LeafRenderObjectWidget {
   const _HeadWords({required this.path, required this.note});
 
@@ -227,7 +229,9 @@ class RenderCloudyHeadWords extends RenderBox
     _path.textScaler = scaler;
     _note
       ..textScaler = scaler
-      ..textDirection = direction
+      ..textDirection = cloudyRunsBack(note ?? '')
+          ? direction
+          : TextDirection.ltr
       ..text = TextSpan(
         text: cloudyDrawnWords(note ?? ''),
         style: _foldersStyle,
@@ -356,13 +360,13 @@ class RenderCloudyHeadWords extends RenderBox
     // A measure since the last layout may have fitted them to another room.
     _fit(constraints.maxWidth);
     final alone = _path.plainText.isEmpty && !_said.contains('\n');
-    final ltr = _direction == TextDirection.ltr;
-    void draw(TextPainter words, {required bool atLeft}) => words.paint(
-      context.canvas,
-      offset + Offset(atLeft ? 0 : size.width - words.width, 0),
-    );
-    if (_path.plainText.isNotEmpty) draw(_path, atLeft: ltr);
-    if (_note.plainText.isNotEmpty) draw(_note, atLeft: ltr == alone);
+    if (_path.plainText.isNotEmpty) _path.paint(context.canvas, offset);
+    if (_note.plainText.isNotEmpty) {
+      _note.paint(
+        context.canvas,
+        offset + Offset(alone ? 0 : size.width - _note.width, 0),
+      );
+    }
   }
 
   @override

@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -210,11 +211,11 @@ class _UsagePageState extends State<UsagePage> {
   Widget build(BuildContext context) {
     final usage = _usage;
     return CloudyScreen(
-      head: _Head(
-        'Usage',
-        first: !Navigator.canPop(context),
+      head: CloudyTopBar(
+        title: 'Usage',
+        onBack: wayBack(context),
         actions: [
-          _HeadButton(
+          CloudyBarItem(
             label: 'Read again',
             icon: CloudyIcons.refresh,
             onPressed: _reads ? null : _read,
@@ -728,10 +729,11 @@ class _ServicesPageState extends State<ServicesPage> {
   Widget build(BuildContext context) {
     final p = _palette(context);
     return CloudyScreen(
-      head: _Head(
-        _picked.isEmpty ? 'Services' : '${_picked.length} picked',
+      head: CloudyTopBar(
+        title: _picked.isEmpty ? 'Services' : '${_picked.length} picked',
+        onBack: wayBack(context),
         actions: [
-          _HeadButton(
+          CloudyBarItem(
             label: 'Read again',
             icon: CloudyIcons.refresh,
             onPressed: _read,
@@ -828,74 +830,6 @@ class _ServicesPageState extends State<ServicesPage> {
   }
 }
 
-/// A page's head: the way back, the name, and what the page can do.
-class _Head extends StatelessWidget {
-  const _Head(this.name, {this.first = false, this.actions = const []});
-
-  final String name;
-  final bool first;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsetsDirectional.only(
-      start: first ? CloudySpace.text : CloudySpace.nested,
-      end: CloudySpace.nested,
-    ),
-    child: Row(
-      children: [
-        if (!first)
-          _HeadButton(
-            label: 'Back',
-            icon: CloudyIcons.arrowLeft,
-            onPressed: () => Navigator.maybePop(context),
-          ),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: (first ? CloudyType.title : CloudyType.name).copyWith(
-                color: _palette(context).text,
-              ),
-            ),
-          ),
-        ),
-        ...actions,
-      ],
-    ),
-  );
-}
-
-class _HeadButton extends StatelessWidget {
-  const _HeadButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final CloudyIcons icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => CloudyPressable(
-    semanticLabel: label,
-    onPressed: onPressed,
-    child: SizedBox.square(
-      dimension: CloudyControls.hit,
-      child: Center(
-        child: IconTheme.merge(
-          data: IconThemeData(color: _palette(context).text3),
-          child: CloudyIcon(icon),
-        ),
-      ),
-    ),
-  );
-}
-
 class _Heading extends StatelessWidget {
   const _Heading(this.name);
 
@@ -970,7 +904,11 @@ class _RowLabel extends StatelessWidget {
         if (opens)
           IconTheme.merge(
             data: IconThemeData(color: p.text4),
-            child: const CloudyIcon(CloudyIcons.chevronRight),
+            child: CloudyIcon(
+              Directionality.of(context) == TextDirection.ltr
+                  ? CloudyIcons.chevronRight
+                  : CloudyIcons.chevronLeft,
+            ),
           ),
       ],
     );

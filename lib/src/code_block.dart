@@ -238,8 +238,8 @@ class _CloudyCodeBlockState extends State<CloudyCodeBlock> {
                   _head ??= _read(
                     0,
                     Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        end: copies ? _CopySign.room : 0,
+                      padding: EdgeInsets.only(
+                        right: copies ? _CopySign.room : 0,
                       ),
                       child: CloudyCodeHead(fileName: fileName, language: said),
                     ),
@@ -310,8 +310,6 @@ class _CopySign extends StatelessWidget {
         ? math.max(CloudyControls.hit, middle + _look / 2)
         : 2 * middle;
     const far = CloudyControls.hit - _look - _edge;
-    // The code reads left to right in any direction, so its end is the right.
-    final atRight = !headed || Directionality.of(context) == TextDirection.ltr;
     final button = Semantics(
       container: true,
       sortKey: const OrdinalSortKey(1),
@@ -324,9 +322,9 @@ class _CopySign extends StatelessWidget {
           pressedFill: p.surface1,
           corners: CloudyRadii.allCell,
           touchBand: EdgeInsets.fromLTRB(
-            atRight ? far : _edge,
+            far,
             middle - _look / 2,
-            atRight ? _edge : far,
+            _edge,
             high - middle - _look / 2,
           ),
           child: SizedBox.square(
@@ -344,10 +342,10 @@ class _CopySign extends StatelessWidget {
         ),
       ),
     );
+    // The code reads left to right in any direction, so its end is the right.
     return Positioned(
       top: 0,
-      left: atRight ? null : 0,
-      right: atRight ? 0 : null,
+      right: 0,
       child: Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.topRight,

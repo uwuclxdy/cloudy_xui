@@ -97,7 +97,11 @@ class CloudySheetHead extends StatelessWidget {
                   child: Center(
                     child: IconTheme(
                       data: IconThemeData(color: p.text),
-                      child: const CloudyIcon(CloudyIcons.arrowLeft),
+                      child: CloudyIcon(
+                        Directionality.of(context) == TextDirection.ltr
+                            ? CloudyIcons.arrowLeft
+                            : CloudyIcons.arrowRight,
+                      ),
                     ),
                   ),
                 ),

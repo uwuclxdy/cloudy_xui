@@ -8,6 +8,7 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/thin_ground.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -84,12 +85,15 @@ class CloudyAnnot extends StatelessWidget {
               horizontal: CloudySpace.beside,
               vertical: 3,
             ),
-            child: Text(
-              label!,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.group.copyWith(color: p.accent2),
+            child: CloudyLetters(
+              style: CloudyType.group,
+              child: Text(
+                label!,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: CloudyType.group.copyWith(color: p.accent2),
+              ),
             ),
           ),
         ),

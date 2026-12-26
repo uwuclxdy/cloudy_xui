@@ -25,15 +25,10 @@ class ShowRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: WayBack(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: CloudySpace.text),
-        child: CloudyCardTitle(
-          'attic',
-          large: true,
-          pills: const [Text('Up for 41 days')],
-        ),
-      ),
+    head: CloudyTopBar(
+      title: 'attic',
+      onBack: wayBack(context),
+      end: const Text('Up for 41 days'),
     ),
     body: (context, padding) => ListView(
       padding: padding,
@@ -81,45 +76,6 @@ List<Widget> _spaced(List<Widget> blocks) => [
       child: block,
     ),
 ];
-
-class _Head extends StatelessWidget {
-  const _Head(this.name);
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _paletteOf(context);
-    return Row(
-      children: [
-        CloudyPressable(
-          onPressed: () => Navigator.maybePop(context),
-          semanticLabel: 'Back',
-          child: SizedBox.square(
-            dimension: CloudyControls.hit,
-            child: Center(
-              child: IconTheme(
-                data: IconThemeData(color: p.text3, size: CloudyControls.glyph),
-                child: const CloudyIcon(CloudyIcons.arrowLeft),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.name.copyWith(color: p.text),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 /// Whether something answers: a filled stone, or an empty one.
 class _Stone extends StatelessWidget {
@@ -177,7 +133,7 @@ class _ServerSettingsState extends State<ServerSettings> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: const _Head('Settings'),
+    head: CloudyTopBar(title: 'Settings', onBack: wayBack(context)),
     body: (context, padding) => ListView(
       padding: padding,
       children: _spaced([
@@ -311,7 +267,7 @@ class _DevicePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: _Head(name),
+    head: CloudyTopBar(title: name, onBack: wayBack(context)),
     body: (context, padding) => ListView(
       padding: padding,
       children: const [
@@ -346,7 +302,7 @@ class _BackupsPageState extends State<BackupsPage> {
   Widget build(BuildContext context) {
     final p = _paletteOf(context);
     return CloudyScreen(
-      head: const _Head('Backups'),
+      head: CloudyTopBar(title: 'Backups', onBack: wayBack(context)),
       body: (context, padding) => ListView(
         padding: padding,
         children: _spaced([
@@ -492,7 +448,7 @@ class _FilesPageState extends State<FilesPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: const _Head('Files'),
+    head: CloudyTopBar(title: 'Files', onBack: wayBack(context)),
     body: (context, padding) => ListView(
       padding: padding,
       children: [

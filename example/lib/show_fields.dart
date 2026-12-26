@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,7 +80,7 @@ class _ShowFieldsState extends State<ShowFields> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: const _Head('Type the code'),
+      head: CloudyTopBar(title: 'Type the code', onBack: wayBack(context)),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -114,7 +115,11 @@ class _ShowFieldsState extends State<ShowFields> {
                 ),
               ),
               CloudyBlockRow(
-                padding: const EdgeInsets.all(CloudySpace.inset),
+                // The words of the box over it have its margin and their own.
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CloudySpace.nested + CloudySpace.inset,
+                  vertical: CloudySpace.inset,
+                ),
                 child: CloudyField(
                   label: 'Code',
                   child: CloudyCodeField(
@@ -204,18 +209,21 @@ class _NotesPageState extends State<NotesPage> {
         if (note.toLowerCase().contains(_search)) note,
     ];
     return CloudyScreen(
-      head: _Head(
-        'Notes',
-        end: _HeadButton(
-          label: 'This computer',
-          icon: CloudyIcons.settings,
-          onPressed: () => Navigator.push(
-            context,
-            CloudyPageRoute<void>(
-              builder: (_) => ComputerPage(address: widget.address),
+      head: CloudyTopBar(
+        title: 'Notes',
+        onBack: wayBack(context),
+        actions: [
+          CloudyBarItem(
+            label: 'This computer',
+            icon: CloudyIcons.settings,
+            onPressed: () => Navigator.push(
+              context,
+              CloudyPageRoute<void>(
+                builder: (_) => ComputerPage(address: widget.address),
+              ),
             ),
           ),
-        ),
+        ],
       ),
       body: (context, padding) => ListView(
         padding: padding,
@@ -277,11 +285,13 @@ class _NotesPageState extends State<NotesPage> {
                 placeholder: 'New note',
                 semanticLabel: 'New note',
                 textCapitalization: TextCapitalization.sentences,
-                trailing: _HeadButton(
-                  label: 'Add the note',
-                  icon: CloudyIcons.arrowUp,
-                  size: CloudyControls.button,
+                trailing: CloudyPressable(
+                  semanticLabel: 'Add the note',
                   onPressed: _add,
+                  child: const SizedBox.square(
+                    dimension: CloudyControls.button,
+                    child: Center(child: CloudyIcon(CloudyIcons.arrowUp)),
+                  ),
                 ),
               ),
             ),
@@ -324,7 +334,7 @@ class _NotePageState extends State<NotePage> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: const _Head('Note'),
+      head: CloudyTopBar(title: 'Note', onBack: wayBack(context)),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -393,6 +403,7 @@ class _ComputerPageState extends State<ComputerPage> {
   late final TextEditingController _limit = TextEditingController(
     text: _savedLimit,
   );
+  final FocusNode _limitFocus = FocusNode();
   bool _copied = false;
   bool _saved = false;
   Timer? _noted;
@@ -402,6 +413,7 @@ class _ComputerPageState extends State<ComputerPage> {
     _noted?.cancel();
     _name.dispose();
     _limit.dispose();
+    _limitFocus.dispose();
     super.dispose();
   }
 
@@ -435,7 +447,7 @@ class _ComputerPageState extends State<ComputerPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: const _Head('This computer'),
+    head: CloudyTopBar(title: 'This computer', onBack: wayBack(context)),
     body: (context, padding) => ListView(
       padding: padding,
       children: [
@@ -459,12 +471,14 @@ class _ComputerPageState extends State<ComputerPage> {
                       ? null
                       : 'Enter a percentage from 0 to 100.',
                   done: _saved ? 'Saved.' : null,
+                  focusNode: _limitFocus,
                 ),
               ),
               field: ListenableBuilder(
                 listenable: _limit,
                 builder: (context, _) => CloudyInput(
                   controller: _limit,
+                  focusNode: _limitFocus,
                   place: CloudyInputPlace.inRow,
                   variant: CloudyInputVariant.number,
                   invalid: !_limitFits,
@@ -546,74 +560,6 @@ class _FieldRow extends StatelessWidget {
         ),
         ?note,
       ],
-    ),
-  );
-}
-
-/// The head of a page: back when there is a way, the name, and one button.
-class _Head extends StatelessWidget {
-  const _Head(this.name, {this.end});
-
-  final String name;
-  final Widget? end;
-
-  @override
-  Widget build(BuildContext context) {
-    final back = Navigator.canPop(context);
-    return Padding(
-      padding: EdgeInsetsDirectional.only(
-        start: back ? CloudySpace.cell : CloudySpace.text,
-        end: CloudySpace.cell,
-      ),
-      child: Row(
-        spacing: CloudySpace.cell,
-        children: [
-          if (back)
-            _HeadButton(
-              label: 'Back',
-              icon: CloudyIcons.arrowLeft,
-              onPressed: () => Navigator.maybePop(context),
-            ),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: CloudyType.name.copyWith(
-                  color: CloudyTokens.of(context).palette.text,
-                ),
-              ),
-            ),
-          ),
-          ?end,
-        ],
-      ),
-    );
-  }
-}
-
-class _HeadButton extends StatelessWidget {
-  const _HeadButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.size = CloudyControls.hit,
-  });
-
-  final String label;
-  final CloudyIcons icon;
-  final VoidCallback onPressed;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => CloudyPressable(
-    onPressed: onPressed,
-    semanticLabel: label,
-    child: SizedBox.square(
-      dimension: size,
-      child: Center(child: CloudyIcon(icon)),
     ),
   );
 }

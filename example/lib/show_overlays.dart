@@ -221,18 +221,8 @@ class _OverlaysShowState extends State<OverlaysShow> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: WayBack(
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          heightFactor: 1,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: CloudySpace.text),
-            child: Text(_name, style: CloudyType.name.copyWith(color: p.text)),
-          ),
-        ),
-      ),
+      head: CloudyTopBar(title: _name, onBack: wayBack(context)),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -617,6 +607,7 @@ class _NoteState extends State<_Note> {
       controller: _words,
       semanticLabel: 'Note',
       autofocus: true,
+      variant: CloudyInputVariant.multiline,
       minLines: 3,
       maxLines: 6,
     ),

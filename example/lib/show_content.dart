@@ -290,7 +290,11 @@ class _ServerPageState extends State<ServerPage> {
                         style: CloudyType.row.copyWith(color: p.text),
                       ),
                     ),
-                    const CloudyIcon(CloudyIcons.chevronRight),
+                    CloudyIcon(
+                      Directionality.of(context) == TextDirection.ltr
+                          ? CloudyIcons.chevronRight
+                          : CloudyIcons.chevronLeft,
+                    ),
                   ],
                 ),
               ),

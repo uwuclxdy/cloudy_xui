@@ -19,6 +19,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/question_draft.dart';
 import 'package:cloudy_xui/src/seen.dart';
@@ -362,9 +363,14 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       ),
     );
     final at = _page;
+    final ltr = Directionality.of(context) == TextDirection.ltr;
     return Row(
       children: [
-        step(CloudyIcons.chevronLeft, words.back, at == 0 ? null : at - 1),
+        step(
+          ltr ? CloudyIcons.chevronLeft : CloudyIcons.chevronRight,
+          words.back,
+          at == 0 ? null : at - 1,
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: CloudySpace.between),
           child: Semantics(
@@ -373,7 +379,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
               value: words.place(at + 1, widget.questions.length),
               // Only a digit of it changes.
               cross: CloudyAskCross.same,
-              builder: (context, place, _) => Text(
+              builder: (context, place, _) => CloudyOwnWay(
                 place,
                 style: CloudyType.word.copyWith(
                   color: p.text2,
@@ -384,7 +390,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
           ),
         ),
         step(
-          CloudyIcons.chevronRight,
+          ltr ? CloudyIcons.chevronRight : CloudyIcons.chevronLeft,
           words.goOn,
           at == widget.questions.length - 1 ? null : at + 1,
         ),
@@ -756,7 +762,11 @@ class _QuestionViewState extends State<_QuestionView> {
         dimension: CloudyControls.button,
         child: Center(
           child: CloudyIcon(
-            widget.last ? CloudyIcons.arrowUp : CloudyIcons.arrowRight,
+            widget.last
+                ? CloudyIcons.arrowUp
+                : Directionality.of(context) == TextDirection.ltr
+                ? CloudyIcons.arrowRight
+                : CloudyIcons.arrowLeft,
           ),
         ),
       ),
@@ -774,7 +784,7 @@ class _QuestionViewState extends State<_QuestionView> {
               semanticLabel: words.skip,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(words.skip, maxLines: 1),
+                child: CloudyAskWord(words.skip),
               ),
             )
           else
@@ -1078,7 +1088,7 @@ class _Option extends StatelessWidget {
                     tone: CloudyAskTones(p, CloudyTone.needsYou).main,
                     onPressed: press,
                     semanticLabel: words.pick,
-                    child: Text(words.pick),
+                    child: CloudyAskWord(words.pick, maxLines: null),
                   ),
                 ),
             ],

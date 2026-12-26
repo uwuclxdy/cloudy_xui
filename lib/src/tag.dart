@@ -7,9 +7,12 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/src/control_paint.dart' show CloudyToneFade;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -139,6 +142,7 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
   // those that stand alone, as the word is what a person reads.
   static const double _stone = 8;
   static const double _glyph = 14;
+  static const double _air = _glyph * 0.2;
   static const double _cross = 0.75;
 
   @override
@@ -160,6 +164,8 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         style.fontSize!;
     final words = Row(
       mainAxisSize: MainAxisSize.min,
+      // Where it is made wider than its words, as round a single figure.
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (widget.dot) ...[
           Container(
@@ -174,14 +180,17 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
           const SizedBox(width: CloudySpace.point),
         ],
         Flexible(
-          child: CloudyWords(
-            widget.label,
-            vsync: this,
+          child: CloudyLetters(
             style: style,
-            glidesWidth: true,
-            tints: false,
-            maxLines: 1,
-            softWrap: false,
+            child: CloudyWords(
+              widget.label,
+              vsync: this,
+              style: style,
+              glidesWidth: true,
+              tints: false,
+              maxLines: 1,
+              softWrap: false,
+            ),
           ),
         ),
         if (widget.onRemove != null) ...[
@@ -237,8 +246,10 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
             padding: EdgeInsetsDirectional.fromSTEB(
               CloudySpace.inset,
               CloudySpace.nested,
-              // The cross has air of its own round it.
-              widget.onRemove == null ? CloudySpace.inset : CloudySpace.beside,
+              // The cross has air of its own round it, which grows with it.
+              widget.onRemove == null
+                  ? CloudySpace.inset
+                  : math.max(0, CloudySpace.beside - _air * (scale - 1)),
               CloudySpace.nested,
             ),
             child: inked,

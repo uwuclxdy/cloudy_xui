@@ -82,13 +82,19 @@ class CloudyField extends StatefulWidget {
 /// ```
 ///
 /// The most urgent one shows: [error], else [done], else [hint]. A screen
-/// reader hears the first two as they come.
+/// reader hears the first two as they come. With the [focusNode] of a field a
+/// finger on the note writes in that field.
 class CloudyFieldNote extends StatelessWidget {
   /// Constructs a [CloudyFieldNote].
-  const CloudyFieldNote({super.key, this.error, this.done, this.hint})
-    : errorIcon = null,
-      _speaks = true,
-      _gap = CloudySpace.line;
+  const CloudyFieldNote({
+    super.key,
+    this.error,
+    this.done,
+    this.hint,
+    this.focusNode,
+  }) : errorIcon = null,
+       _speaks = true,
+       _gap = CloudySpace.line;
 
   // A field's note is part of the control's own node: a live region there
   // would say the whole control again on every letter.
@@ -97,6 +103,7 @@ class CloudyFieldNote extends StatelessWidget {
       done = field.done,
       hint = field.hint,
       errorIcon = field.errorIcon,
+      focusNode = null,
       _speaks = false;
 
   /// What is wrong, in red until it is right.
@@ -111,8 +118,18 @@ class CloudyFieldNote extends StatelessWidget {
   /// The mark before [error]; null draws the package's own.
   final Widget? errorIcon;
 
+  /// What the field under which the note stands takes its focus with.
+  final FocusNode? focusNode;
+
   final bool _speaks;
   final double _gap;
+
+  // As a tap on the field does it, with the keyboard back where only that had
+  // gone.
+  static void _write(FocusNode field) {
+    final words = field.context?.findAncestorStateOfType<EditableTextState>();
+    words == null ? field.requestFocus() : words.requestKeyboard();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +149,7 @@ class CloudyFieldNote extends StatelessWidget {
       ),
       (_, _, final hint) => (#hint, hint, p.text4, null),
     };
-    return _HintRoom(
+    final note = _HintRoom(
       hint: hint,
       shown: hint != null && kind == #hint,
       text: MediaQuery.textScalerOf(context),
@@ -151,7 +168,34 @@ class CloudyFieldNote extends StatelessWidget {
               ),
       ),
     );
+    return switch (focusNode) {
+      final field? => CloudyNoteTap(onTap: () => _write(field), child: note),
+      null => note,
+    };
   }
+}
+
+/// A note that belongs to a field's words: a finger on it goes on writing
+/// there. Internal.
+class CloudyNoteTap extends StatelessWidget {
+  /// Sends a tap on [child] to [onTap].
+  const CloudyNoteTap({required this.onTap, required this.child, super.key});
+
+  /// Goes on writing.
+  final VoidCallback onTap;
+
+  /// The note.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TextFieldTapRegion(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onTap,
+      child: child,
+    ),
+  );
 }
 
 /// Keeps the room a hint had while something shorter stands in its place, so

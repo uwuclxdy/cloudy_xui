@@ -6,6 +6,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -114,9 +115,12 @@ class CloudySwatch extends StatelessWidget {
               ),
               child: Semantics(
                 container: true,
-                child: Text(
-                  label,
-                  style: CloudyType.note.copyWith(color: p.text),
+                child: CloudyLetters(
+                  style: CloudyType.note,
+                  child: Text(
+                    label,
+                    style: CloudyType.note.copyWith(color: p.text),
+                  ),
                 ),
               ),
             ),

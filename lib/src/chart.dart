@@ -19,6 +19,7 @@ import 'package:cloudy_xui/src/first_sight.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart' show CloudyReadingOrder;
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/lights.dart';
 import 'package:cloudy_xui/src/loading_swap.dart';
 import 'package:cloudy_xui/src/oklab.dart';
@@ -964,12 +965,16 @@ class _Value extends StatelessWidget {
         : CustomPaint(size: const Size.square(8), painter: _Dot(mark!, share));
     final says = ConstrainedBox(
       constraints: BoxConstraints(minWidth: width),
-      child: CloudyWords(
-        value,
-        key: ValueKey(turn),
-        vsync: vsync,
-        tints: false,
+      child: CloudyLetters(
         style: figure,
+        under: named,
+        child: CloudyWords(
+          value,
+          key: ValueKey(turn),
+          vsync: vsync,
+          tints: false,
+          style: figure,
+        ),
       ),
     );
     final content = Column(
@@ -983,16 +988,25 @@ class _Value extends StatelessWidget {
                 children: [
                   ?dot,
                   Flexible(
-                    child: Text(
-                      series.name,
-                      style: CloudyType.note.copyWith(
-                        color: tone(p.textDisabled, p.text3),
+                    child: CloudyLetters(
+                      style: CloudyType.note,
+                      child: Text(
+                        series.name,
+                        style: CloudyType.note.copyWith(
+                          color: tone(p.textDisabled, p.text3),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-              says,
+              // As much room under the figure's letters as over the name's.
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: CloudyLetters.airOver(context, CloudyType.note),
+                ),
+                child: says,
+              ),
             ]
           : [
               Row(

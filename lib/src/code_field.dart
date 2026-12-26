@@ -566,7 +566,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
           children: [
             // Low on a phone at the smallest sizes: a finger keeps its room.
             CloudySmallTargets(child: field),
-            _note(p),
+            CloudyNoteTap(onTap: _writeOn, child: _note(p)),
           ],
         ),
       ),

@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/copy_beat.dart';
 import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -137,10 +138,13 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
           ),
         ),
       ),
-      child: CloudyMachineValue(
-        widget.value,
-        // Off it is still there to be read.
-        color: on ? p.text : p.text4,
+      child: CloudyLetters(
+        style: CloudyType.codeLines,
+        child: CloudyMachineValue(
+          widget.value,
+          // Off it is still there to be read.
+          color: on ? p.text : p.text4,
+        ),
       ),
     );
   }

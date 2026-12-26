@@ -200,6 +200,40 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a finger on what is wrong with a field beside its name, or with '
+      'a code, lands in that field and keeps it there', (tester) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    for (final field in [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CloudyInput(focusNode: focus, place: CloudyInputPlace.inRow),
+          CloudyFieldNote(error: 'Too much.', focusNode: focus),
+        ],
+      ),
+      CloudyCodeField(
+        focusNode: focus,
+        length: 4,
+        semanticLabel: 'Code',
+        errorText: 'Too much.',
+      ),
+    ]) {
+      await tester.pumpWidget(_app(field));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Too much.'));
+        await tester.pumpAndSettle();
+        expect(focus.hasFocus, isTrue, reason: '$field, tap $i');
+        expect(tester.testTextInput.isVisible, isTrue, reason: '$field, $i');
+        // The phone's back takes the keyboard and leaves the focus.
+        tester.testTextInput.hide();
+      }
+      focus.unfocus();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('a finger on the label or on the note lands in the words', (
     tester,
   ) async {

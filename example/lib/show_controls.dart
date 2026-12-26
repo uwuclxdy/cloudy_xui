@@ -141,7 +141,17 @@ class _ShowControlsState extends State<ShowControls> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _backup,
     builder: (context, _) => CloudyScreen(
-      head: const WayBack(child: _Head()),
+      head: CloudyTopBar(
+        title: 'Backup',
+        onBack: wayBack(context),
+        actions: [
+          CloudyBarItem(
+            icon: CloudyIcons.settings,
+            label: 'Settings',
+            onPressed: () {},
+          ),
+        ],
+      ),
       body: (context, padding) => ListView(
         padding: padding + const EdgeInsets.only(top: CloudySpace.between),
         children: [
@@ -213,43 +223,6 @@ class _ShowControlsState extends State<ShowControls> {
         onAsk: _ask,
         onStop: () => _backup.answer(on: false),
       ),
-    ),
-  );
-}
-
-class _Head extends StatelessWidget {
-  const _Head();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.only(
-      start: CloudySpace.text,
-      end: CloudySpace.edge,
-    ),
-    child: Row(
-      spacing: CloudySpace.between,
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Backup',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.title.copyWith(
-                color: CloudyTokens.of(context).palette.text,
-              ),
-            ),
-          ),
-        ),
-        CloudyButton(
-          icon: CloudyIcons.settings,
-          semanticLabel: 'Settings',
-          size: CloudyButtonSize.lg,
-          variant: CloudyButtonVariant.secondary,
-          onPressed: () {},
-        ),
-      ],
     ),
   );
 }

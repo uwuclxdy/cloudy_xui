@@ -452,18 +452,9 @@ class _ShowQuestionsState extends State<ShowQuestions> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: WayBack(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: CloudySpace.text),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          heightFactor: 1,
-          child: Text(
-            widget.friends ? 'Climbing' : 'Fix the login loop',
-            style: CloudyType.name,
-          ),
-        ),
-      ),
+    head: CloudyTopBar(
+      title: widget.friends ? 'Climbing' : 'Fix the login loop',
+      onBack: wayBack(context),
     ),
     // A long command goes on behind the foot: the fade says so.
     body: (context, padding) => CloudyScrollFade(

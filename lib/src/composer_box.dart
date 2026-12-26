@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/flight.dart'
     show CloudyFlightBox, CloudyFlightHaven;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -38,6 +39,9 @@ enum CloudyBoxSeat {
 
   /// The words.
   field,
+
+  /// What stands in their place while there are none.
+  hint,
 
   /// The button at the start.
   leading,
@@ -569,13 +573,13 @@ class RenderCloudyBox extends RenderBox
       tools.wordsFoot = below - _placeOf(tools).dy;
       toolsWide = tools.arrange(files: piled);
     }
-    final wordsAt = toolsAt + pileWide + toolsWide;
+    final wordsAt = _mix(
+      math.max(toolsAt + pileWide + toolsWide, CloudySpace.inset),
+      CloudySpace.inset,
+      aside,
+    );
     for (final seat in const [CloudyBoxSeat.field, CloudyBoxSeat.dictation]) {
-      _put(
-        seat,
-        _mix(math.max(wordsAt, CloudySpace.inset), CloudySpace.inset, aside),
-        wordsTop,
-      );
+      _put(seat, wordsAt, wordsTop);
     }
     _put(CloudyBoxSeat.locked, 0, floor - sentence);
     final rowTop = floor - _pad - row;
@@ -584,10 +588,20 @@ class RenderCloudyBox extends RenderBox
     _wordsEnd = _mix(rowEnd, width, _clear);
     // Beside the buttons of a slim box every line shows, and none reaches them.
     final column = slim * (1 - open);
-    if (column == 0) return;
-    _wordsFoot = _mix(_wordsFoot, floor, column);
-    _wordsEnd = _mix(_wordsEnd, rowEnd, column);
-    _clear = _mix(_clear, 1, column);
+    if (column > 0) {
+      _wordsFoot = _mix(_wordsFoot, floor, column);
+      _wordsEnd = _mix(_wordsEnd, rowEnd, column);
+      _clear = _mix(_clear, 1, column);
+    }
+    // Words of somebody's own run on under the buttons; the hint, which is read
+    // and not written, ends before them and says so.
+    _at(CloudyBoxSeat.hint)?.layout(
+      BoxConstraints.tightFor(
+        width: math.max(0, math.min(field.size.width, _wordsEnd - wordsAt)),
+      ),
+      parentUsesSize: true,
+    );
+    _put(CloudyBoxSeat.hint, wordsAt, wordsTop);
   }
 
   // How far the files lie in their row.
@@ -740,6 +754,16 @@ class RenderCloudyBox extends RenderBox
       context.paintChild(tools, offset + _placeOf(tools));
     }
     _paintWords(context, offset);
+    if (_at(CloudyBoxSeat.hint) case final hint?) {
+      final at = _placeOf(hint);
+      cloudyPaintFaded(
+        context,
+        offset + at,
+        hint,
+        1 - _under(at & hint.size),
+        (context, offset) => context.paintChild(hint, offset),
+      );
+    }
     for (final seat in const [
       CloudyBoxSeat.line,
       CloudyBoxSeat.files,

@@ -5,6 +5,7 @@
 // follows the keyboard, its list covers the page and gives it back, and
 // nothing in it breaks on a small screen with large text.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -353,6 +354,28 @@ void main() {
       expect(box.focus.hasFocus, isTrue);
       expect(boxOf(tester).height, tall);
     });
+  });
+
+  testWidgets('closed, a hint too long for its place ends before the arrow and '
+      'shows that it goes on; open, it is read whole', (tester) async {
+    final box = _box();
+    await pumpComposer(tester, box, size: const Size(200, 700), scale: 2.4);
+    await tester.pumpAndSettle();
+    RenderParagraph hint() => tester.renderObject(
+      find.descendant(
+        of: find.text('Message'),
+        matching: find.byType(RichText),
+      ),
+    );
+    final arrow = find.bySemanticsLabel('Send');
+    expect(hint().didExceedMaxLines, isTrue);
+    expect(
+      tester.getRect(find.text('Message')).right,
+      lessThanOrEqualTo(tester.getRect(arrow).left),
+    );
+    box.expand();
+    await tester.pumpAndSettle();
+    expect(hint().didExceedMaxLines, isFalse);
   });
 
   testWidgets('a file opens it, and it stays open when that is taken out', (

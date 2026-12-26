@@ -1067,58 +1067,44 @@ class _CloudyComposerState extends State<CloudyComposer>
           ),
         ),
       ),
-      CloudyBoxSeat.field: Stack(
-        fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
-        children: [
-          if (widget.hint case final hint?)
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: _usual(
-                CloudyFadeBy(
-                  glide: _hintBack,
-                  over: const (0.75, 1),
-                  child: _hint(p, hint),
-                ),
-              ),
-            ),
-          _usual(
-            IgnorePointer(
-              ignoring: here,
-              child: ExcludeSemantics(
-                excluding: here,
-                child: Opacity(
-                  // The dictation shows the draft in the same place.
-                  opacity: here ? 0 : 1,
-                  child: CloudyFlightPlace(
-                    key: _fieldKey,
-                    id: _wordsId,
-                    child: CloudyInput(
-                      controller: _box.text,
-                      focusNode: _box.focus,
-                      place: CloudyInputPlace.none,
-                      variant: CloudyInputVariant.multiline,
-                      minLines: 1,
-                      // All its lines from the focus on, so that a long draft
-                      // does not scroll to its cursor before the box has room
-                      // for it.
-                      maxLines: open || _box.open
-                          ? RenderCloudyBox.mostLines
-                          : 1,
-                      semanticLabel: widget.semanticLabel ?? widget.hint,
-                      submitOn: widget.submitOn,
-                      textCapitalization: widget.textCapitalization,
-                      onChanged: _typed,
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
+      if (widget.hint case final hint?)
+        CloudyBoxSeat.hint: _usual(
+          CloudyFadeBy(
+            glide: _hintBack,
+            over: const (0.75, 1),
+            child: _hint(p, hint),
+          ),
+        ),
+      CloudyBoxSeat.field: _usual(
+        IgnorePointer(
+          ignoring: here,
+          child: ExcludeSemantics(
+            excluding: here,
+            child: Opacity(
+              // The dictation shows the draft in the same place.
+              opacity: here ? 0 : 1,
+              child: CloudyFlightPlace(
+                key: _fieldKey,
+                id: _wordsId,
+                child: CloudyInput(
+                  controller: _box.text,
+                  focusNode: _box.focus,
+                  place: CloudyInputPlace.none,
+                  variant: CloudyInputVariant.multiline,
+                  minLines: 1,
+                  // All its lines from the focus on, so that a long draft does
+                  // not scroll to its cursor before the box has room for it.
+                  maxLines: open || _box.open ? RenderCloudyBox.mostLines : 1,
+                  semanticLabel: widget.semanticLabel ?? widget.hint,
+                  submitOn: widget.submitOn,
+                  textCapitalization: widget.textCapitalization,
+                  onChanged: _typed,
+                  onSubmitted: (_) => _send(),
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
       if (leading != null || hand != null)
         CloudyBoxSeat.leading: _usual(

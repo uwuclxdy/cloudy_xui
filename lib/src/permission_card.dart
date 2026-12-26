@@ -16,6 +16,8 @@ import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/letters.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/seen.dart';
 import 'package:cloudy_xui/src/steps_rail.dart' show CloudyStepsRail;
 import 'package:cloudy_xui/src/steps_values.dart';
@@ -691,7 +693,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
                         final drawn = cloudyDrawnCode(covers);
                         return cloudyCopiesDrawn(
                           drawn,
-                          Text(
+                          CloudyOwnWay(
                             drawn,
                             style: CloudyType.note.copyWith(color: p.text4),
                           ),
@@ -724,10 +726,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
               tone: _given ?? false ? tones.off : tones.tile,
               onPressed: press,
               semanticLabel: words.deny,
-              child: _pressed(
-                Text(words.deny, maxLines: 1),
-                on: !(_given ?? true),
-              ),
+              child: _pressed(CloudyAskWord(words.deny), on: !(_given ?? true)),
             ),
           ),
         ),
@@ -755,10 +754,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
                   value: says,
                   builder: (context, says, _) => Center(
                     heightFactor: 1,
-                    child: _pressed(
-                      Text(says, maxLines: 1),
-                      on: _given ?? false,
-                    ),
+                    child: _pressed(CloudyAskWord(says), on: _given ?? false),
                   ),
                 ),
               );
@@ -787,7 +783,10 @@ class _Fact extends StatelessWidget {
       corners: const BorderRadius.all(Radius.circular(10)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-        child: Text(words, style: CloudyType.word.copyWith(color: p.text2)),
+        child: CloudyLetters(
+          style: CloudyType.word,
+          child: Text(words, style: CloudyType.word.copyWith(color: p.text2)),
+        ),
       ),
     );
   }

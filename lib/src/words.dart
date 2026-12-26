@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -56,9 +57,9 @@ class CloudyWords extends SingleChildRenderObjectWidget {
              ? null
              : cloudyCopiesDrawn(
                  text,
-                 Text(
+                 CloudyOwnWay(
                    text,
-                   key: textKey,
+                   textKey: textKey,
                    textAlign: textAlign,
                    maxLines: maxLines,
                    softWrap: softWrap,

@@ -132,7 +132,7 @@ class _ChoosingPageState extends State<ChoosingPage> {
     final p = CloudyTokens.of(context).palette;
     final shown = _shown.toList();
     return CloudyScreen(
-      head: const WayBack(child: _Head()),
+      head: const _Head(),
       body: (context, padding) => CustomScrollView(
         slivers: [
           SliverPadding(
@@ -255,39 +255,15 @@ class _ChoosingPageState extends State<ChoosingPage> {
   }
 }
 
-class _Head extends StatelessWidget {
+/// The page's head, under whose button an app hangs a few facts.
+class _Head extends StatefulWidget {
   const _Head();
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.only(start: CloudySpace.text),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Recordings',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: CloudyType.title.copyWith(
-              color: CloudyTokens.of(context).palette.text,
-            ),
-          ),
-        ),
-        const _Storage(),
-      ],
-    ),
-  );
+  State<_Head> createState() => _HeadState();
 }
 
-/// A few facts an app hangs beside its own button.
-class _Storage extends StatefulWidget {
-  const _Storage();
-
-  @override
-  State<_Storage> createState() => _StorageState();
-}
-
-class _StorageState extends State<_Storage> {
+class _HeadState extends State<_Head> {
   final CloudyPopoverController _popover = CloudyPopoverController();
 
   @override
@@ -296,17 +272,16 @@ class _StorageState extends State<_Storage> {
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _popover,
       overlayChildBuilder: (context, info) {
-        final button = MatrixUtils.transformRect(
+        final head = MatrixUtils.transformRect(
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
         return Positioned.directional(
           textDirection: Directionality.of(context),
-          top: button.bottom,
+          top: head.bottom,
           end: CloudySpace.edge,
           width: 260.0.clamp(0, info.overlaySize.width).toDouble(),
           child: TapRegion(
-            groupId: this,
             consumeOutsideTaps: true,
             onTapOutside: (_) => _popover.hide(),
             child: CloudyPopover(
@@ -334,13 +309,16 @@ class _StorageState extends State<_Storage> {
           ),
         );
       },
-      child: TapRegion(
-        groupId: this,
-        child: _IconButton(
-          icon: CloudyIcons.info,
-          label: 'Space left',
-          onPressed: _popover.toggle,
-        ),
+      child: CloudyTopBar(
+        title: 'Recordings',
+        onBack: wayBack(context),
+        actions: [
+          CloudyBarItem(
+            icon: CloudyIcons.info,
+            label: 'Space left',
+            onPressed: _popover.toggle,
+          ),
+        ],
       ),
     );
   }
@@ -523,6 +501,9 @@ class _Foot extends StatelessWidget {
                     hintText: 'Name the next one',
                     hintStyle: CloudyType.reading.copyWith(color: p.text4),
                     isCollapsed: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: CloudySpace.inset,
+                    ),
                     filled: false,
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,

@@ -126,12 +126,6 @@ class _CloudyJumpRowState extends State<CloudyJumpRow> {
       onPressed: widget.onPressed ?? widget.controller.toEnd,
       semanticLabel: widget.label ?? (_new ? widget.newBelow : words),
       minHeight: CloudyControls.button,
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        CloudySpace.inset,
-        CloudySpace.between,
-        CloudySpace.text,
-        CloudySpace.between,
-      ),
       child: Row(
         children: [
           CloudySwap(

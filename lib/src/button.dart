@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/apple_button.dart';
 import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
@@ -448,16 +449,22 @@ class _CloudyButtonState extends State<CloudyButton>
                     ),
             ),
             Flexible(
-              child: CloudyWords(
-                label,
-                vsync: this,
-                glidesWidth: true,
-                balances: true,
-                unseen: _wasBusy,
-                textAlign: TextAlign.center,
-                maxLines: wraps ? null : 2,
-                overflow: wraps ? null : TextOverflow.ellipsis,
-                style: _type(widget.size, widget.variant).copyWith(color: ink),
+              child: CloudyLetters(
+                style: measures.type,
+                child: CloudyWords(
+                  label,
+                  vsync: this,
+                  glidesWidth: true,
+                  balances: true,
+                  unseen: _wasBusy,
+                  textAlign: TextAlign.center,
+                  maxLines: wraps ? null : 2,
+                  overflow: wraps ? null : TextOverflow.ellipsis,
+                  style: _type(
+                    widget.size,
+                    widget.variant,
+                  ).copyWith(color: ink),
+                ),
               ),
             ),
           ],

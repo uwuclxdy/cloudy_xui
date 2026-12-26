@@ -8,7 +8,9 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/natural.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/sheet.dart'
@@ -359,9 +361,12 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
           spacing: CloudySpace.nested,
           children: [
             const CloudyFailedStone(),
-            Text(
-              '${failed.length}',
-              style: CloudyType.word.copyWith(color: p.dangerText),
+            CloudyLetters(
+              style: CloudyType.word,
+              child: Text(
+                '${failed.length}',
+                style: CloudyType.word.copyWith(color: p.dangerText),
+              ),
             ),
           ],
         ),
@@ -391,7 +396,10 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
       fill: p.surface2,
       corners: CloudyRadii.pillAll,
       child: _pill(
-        Text(place, style: CloudyType.word.copyWith(color: p.text2)),
+        CloudyLetters(
+          style: CloudyType.word,
+          child: Text(place, style: CloudyType.word.copyWith(color: p.text2)),
+        ),
       ),
     );
   }
@@ -589,7 +597,7 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
                               ),
                               child: cloudyCopiesDrawn(
                                 step.drawnNote!,
-                                Text(
+                                CloudyOwnWay(
                                   step.drawnNote!,
                                   style: CloudyType.note.copyWith(
                                     color: p.text3,

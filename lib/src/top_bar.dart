@@ -33,6 +33,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/head_details.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
@@ -662,11 +663,14 @@ class _WordPress extends StatelessWidget {
                     data: IconThemeData(color: ink, size: _glyphBeside),
                     child: CloudyIcon(icon),
                   ),
-                Text(
-                  item.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: _style(filled: filled).copyWith(color: ink),
+                CloudyLetters(
+                  style: _style(filled: filled),
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: _style(filled: filled).copyWith(color: ink),
+                  ),
                 ),
               ],
             ),

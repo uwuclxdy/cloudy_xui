@@ -10,6 +10,7 @@
 import 'package:cloudy_xui/src/comings.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
@@ -407,24 +408,30 @@ class _TabWord extends StatelessWidget {
               CloudyTinted(
                 vsync: vsync,
                 colour: word,
-                child: Text(
-                  tab.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: CloudyType.row.copyWith(color: word),
+                child: CloudyLetters(
+                  style: CloudyType.row,
+                  child: Text(
+                    tab.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: CloudyType.row.copyWith(color: word),
+                  ),
                 ),
               ),
               if (badge != null)
-                CloudyWords(
-                  badge,
+                CloudyLetters(
                   key: ValueKey(tab.label),
-                  vsync: vsync,
-                  glidesWidth: true,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: CloudyType.note.copyWith(
-                    color: bright ? p.text : p.text4,
-                    fontFeatures: CloudyType.tnum,
+                  style: CloudyType.note,
+                  child: CloudyWords(
+                    badge,
+                    vsync: vsync,
+                    glidesWidth: true,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: CloudyType.note.copyWith(
+                      color: bright ? p.text : p.text4,
+                      fontFeatures: CloudyType.tnum,
+                    ),
                   ),
                 ),
             ],

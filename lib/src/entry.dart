@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/moving.dart'
     show CloudyTileSpot, CloudyTileTrack;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
@@ -287,7 +288,7 @@ class CloudyEntry extends StatelessWidget {
       child: CloudyGlideBuilder(
         to: enabled && !danger && picked ? 1 : 0,
         moves: false,
-        builder: (context, share, _) => Text(
+        builder: (context, share, _) => CloudyOwnWay(
           label,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -308,7 +309,7 @@ class CloudyEntry extends StatelessWidget {
       focus: false,
       child: note == null
           ? null
-          : Text(
+          : CloudyOwnWay(
               note,
               style: CloudyType.note.copyWith(
                 color: enabled ? p.text4 : p.textDisabled,

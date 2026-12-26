@@ -528,15 +528,23 @@ class _RenderFace extends RenderBox
     _icon.layout(loose, parentUsesSize: true);
     _name.layout(loose, parentUsesSize: true);
     size = _sizeOf(constraints, _icon.size, _name.size);
+    // The two end at the line the letters stand on, and begin where the drawing
+    // does in its box, an eighth of that down.
+    final high = _name.size.height;
+    final line = _name.getDistanceToBaseline(TextBaseline.alphabetic) ?? high;
+    _low = (high - line - _icon.size.height / 8) / 2;
     (_icon.parentData! as _FaceData).offset = Offset(
       (size.width - _icon.size.width) / 2,
-      0,
+      _low,
     );
     (_name.parentData! as _FaceData).offset = Offset(
       (size.width - _name.size.width) / 2,
-      _icon.size.height + _air,
+      _low + _icon.size.height + _air,
     );
   }
+
+  // How far the two go down to stand in the middle by what is seen of them.
+  double _low = 0;
 
   static double _ramp(double at, double from, double to) =>
       ((at - from) / (to - from)).clamp(0.0, 1.0);
@@ -549,7 +557,7 @@ class _RenderFace extends RenderBox
     _paintFaded(
       context,
       _icon,
-      offset + Offset(0, (_air + _name.size.height) / 2 * (1 - named)),
+      offset + Offset(0, ((_air + _name.size.height) / 2 - _low) * (1 - named)),
       drawn,
     );
     _paintFaded(context, _name, offset, named);

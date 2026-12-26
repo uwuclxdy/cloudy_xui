@@ -24,6 +24,9 @@ class ComposerPageState extends State<ComposerPage> {
   List<({String id, String text, List<String> files})> messages = [];
   List<String> files = [];
 
+  /// What a message looks like; null is a plain coloured box.
+  Widget Function(String text)? message;
+
   /// One tool, which gives the box a second row to unfold.
   List<CloudyComposerTool> tools = [
     CloudyComposerTool(label: 'Model', id: 'model', onPressed: () {}),
@@ -80,13 +83,14 @@ class ComposerPageState extends State<ComposerPage> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       for (final file in m.files) _file(file),
-                      ColoredBox(
-                        color: const Color(0xFF334455),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(m.text, style: CloudyType.reading),
-                        ),
-                      ),
+                      message?.call(m.text) ??
+                          ColoredBox(
+                            color: const Color(0xFF334455),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Text(m.text, style: CloudyType.reading),
+                            ),
+                          ),
                     ],
                   ),
                 ),

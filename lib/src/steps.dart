@@ -22,6 +22,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/kept.dart';
 import 'package:cloudy_xui/src/now_line.dart' show CloudyNowRow;
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/permission_card.dart' show CloudyAsking;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/sheet.dart';
@@ -682,7 +683,7 @@ class _Head extends StatelessWidget {
                 ? null
                 : cloudyCopiesDrawn(
                     note,
-                    Text(
+                    CloudyOwnWay(
                       note,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -833,7 +834,11 @@ class CloudyStepArrow extends StatelessWidget {
         size: 12,
       ),
       child: CloudyIcon(
-        sideways ? CloudyIcons.chevronRight : CloudyIcons.chevronDown,
+        !sideways
+            ? CloudyIcons.chevronDown
+            : Directionality.of(context) == TextDirection.ltr
+            ? CloudyIcons.chevronRight
+            : CloudyIcons.chevronLeft,
       ),
     );
     if (sideways) return icon;
@@ -1019,7 +1024,7 @@ class _CloudyStepRowState extends State<CloudyStepRow> {
                       ? null
                       : cloudyCopiesDrawn(
                           note,
-                          Text(
+                          CloudyOwnWay(
                             note,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -293,7 +293,10 @@ void main() {
           expect(tester.takeException(), isNull);
           final paragraph = _paragraph(tester, 'long');
           _expectTwoLines(tester, 'long', cut: paragraph.didExceedMaxLines);
-          expect(paragraph.textDirection, direction);
+          expect(
+            Directionality.of(tester.element(find.text(label))),
+            direction,
+          );
           expect(
             tester
                 .getSemantics(

@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/flight.dart' show CloudyFlightFace;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/oklab.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -370,7 +371,7 @@ class CloudyAttachmentTile extends StatelessWidget {
                           moves: false,
                           builder: (context, red, _) => cloudyCopiesDrawn(
                             shown,
-                            Text(
+                            CloudyOwnWay(
                               shown,
                               maxLines: 1,
                               softWrap: false,
@@ -390,7 +391,7 @@ class CloudyAttachmentTile extends StatelessWidget {
                             state: under,
                             inTurn: true,
                             focus: false,
-                            child: Text(
+                            child: CloudyOwnWay(
                               under,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

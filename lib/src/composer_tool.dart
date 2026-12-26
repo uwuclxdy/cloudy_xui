@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/choices.dart';
 import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/icon.dart' show CloudyIcon;
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/select.dart' show CloudySelectOption;
 import 'package:cloudy_xui/src/strength.dart';
@@ -321,15 +322,18 @@ class _CloudyToolButtonState extends State<CloudyToolButton>
                 ),
           label: tool.bare
               ? null
-              : CloudyWords(
-                  tool.label,
-                  vsync: this,
-                  glidesWidth: true,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: CloudyType.word.copyWith(
-                    color: tool.warns ? ink : p.text2,
+              : CloudyLetters(
+                  style: CloudyType.word,
+                  child: CloudyWords(
+                    tool.label,
+                    vsync: this,
+                    glidesWidth: true,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: CloudyType.word.copyWith(
+                      color: tool.warns ? ink : p.text2,
+                    ),
                   ),
                 ),
         ),

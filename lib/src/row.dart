@@ -9,6 +9,7 @@
 import 'package:cloudy_xui/src/group.dart' show CloudyMark;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/moving.dart' show CloudyTinted;
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -130,7 +131,10 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
               colour: colour,
               least: cloudyRowLeast(noted: note != null),
             ),
-            text: Text(label, style: CloudyType.row.copyWith(color: colour)),
+            text: CloudyOwnWay(
+              label,
+              style: CloudyType.row.copyWith(color: colour),
+            ),
             note: CloudyWords(
               note,
               key: ValueKey(('note', label)),

@@ -10,6 +10,7 @@
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
 import 'package:cloudy_xui/src/composer_paint.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnWords;
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -278,7 +279,7 @@ class CloudyDownloadRow extends StatelessWidget {
                   inTurn: true,
                   child: under == null
                       ? null
-                      : Text(
+                      : CloudyOwnWay(
                           key: ValueKey<(bool, String)>((_failed, under)),
                           under,
                           style: CloudyType.note.copyWith(

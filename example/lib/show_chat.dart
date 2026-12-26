@@ -885,76 +885,44 @@ class _Head extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CloudySpace.joined),
-      child: Row(
-        children: [
-          CloudyButton(
-            icon: CloudyIcons.arrowLeft,
-            semanticLabel: 'Back',
-            variant: CloudyButtonVariant.secondary,
-            size: CloudyButtonSize.lg,
-            onPressed: () => Navigator.maybePop(context),
-          ),
-          const SizedBox(width: CloudySpace.joined),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CloudyHero(
-                  tag: 'name',
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: CloudyType.name.copyWith(color: p.text),
-                  ),
-                ),
-                Text(
-                  note,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: CloudyType.note.copyWith(color: p.text4),
-                ),
-              ],
-            ),
-          ),
-          CloudyButton(
-            icon: CloudyIcons.more,
-            semanticLabel: 'More',
-            variant: CloudyButtonVariant.secondary,
-            size: CloudyButtonSize.lg,
-            id: 'more',
-            onPressed: () => Navigator.push(
-              context,
-              CloudyPanelRoute<void>(
-                from: 'more',
-                semanticLabel: 'More',
-                builder: (context) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final MapEntry(key: label, value: run)
-                        in actions.entries)
-                      CloudyBlockRow.pressable(
-                        semanticLabel: label,
-                        onPressed: () {
-                          Navigator.pop(context);
-                          run();
-                        },
-                        child: Text(
-                          label,
-                          style: CloudyType.row.copyWith(color: p.text),
-                        ),
+    return CloudyTopBar(
+      title: name,
+      titleTag: 'name',
+      subtitle: note,
+      onBack: wayBack(context),
+      actions: [
+        CloudyBarItem(
+          icon: CloudyIcons.more,
+          label: 'More',
+          id: 'more',
+          onPressed: () => Navigator.push(
+            context,
+            CloudyPanelRoute<void>(
+              from: 'more',
+              semanticLabel: 'More',
+              builder: (context) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final MapEntry(key: label, value: run)
+                      in actions.entries)
+                    CloudyBlockRow.pressable(
+                      semanticLabel: label,
+                      onPressed: () {
+                        Navigator.pop(context);
+                        run();
+                      },
+                      child: Text(
+                        label,
+                        style: CloudyType.row.copyWith(color: p.text),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

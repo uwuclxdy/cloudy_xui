@@ -297,74 +297,36 @@ const List<AgentSession> _first = [
   ),
 ];
 
-/// A title and what stands at its end.
-class _Head extends StatelessWidget {
-  const _Head({required this.title, required this.end});
-
-  final String title;
-  final Widget end;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.only(
-      start: CloudySpace.text,
-      end: CloudySpace.nested,
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: CloudyType.title.copyWith(
-                color: CloudyTokens.of(context).palette.text,
-              ),
+/// The menu in the head of the page [context] that lets something happen.
+CloudyBarItem _happens(
+  BuildContext context,
+  Map<String, VoidCallback> entries,
+) => CloudyBarItem(
+  id: 'happens',
+  label: 'Let something happen',
+  icon: CloudyIcons.more,
+  onPressed: () => Navigator.push(
+    context,
+    CloudyPanelRoute<void>(
+      from: 'happens',
+      semanticLabel: 'Let something happen',
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final MapEntry(key: label, value: run) in entries.entries)
+            CloudyBlockRow.pressable(
+              semanticLabel: label,
+              onPressed: () {
+                Navigator.pop(context);
+                run();
+              },
+              child: Text(label, style: CloudyType.row),
             ),
-          ),
-        ),
-        end,
-      ],
-    ),
-  );
-}
-
-/// The menu in a head that lets something happen.
-class _Happens extends StatelessWidget {
-  const _Happens(this.entries);
-
-  final Map<String, VoidCallback> entries;
-
-  @override
-  Widget build(BuildContext context) => CloudyButton(
-    id: 'happens',
-    semanticLabel: 'Let something happen',
-    icon: CloudyIcons.more,
-    variant: CloudyButtonVariant.secondary,
-    size: CloudyButtonSize.lg,
-    onPressed: () => Navigator.push(
-      context,
-      CloudyPanelRoute<void>(
-        from: 'happens',
-        semanticLabel: 'Let something happen',
-        builder: (context) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final MapEntry(key: label, value: run) in entries.entries)
-              CloudyBlockRow.pressable(
-                semanticLabel: label,
-                onPressed: () {
-                  Navigator.pop(context);
-                  run();
-                },
-                child: Text(label, style: CloudyType.row),
-              ),
-          ],
-        ),
+        ],
       ),
     ),
-  );
-}
+  ),
+);
 
 /// The sessions of a coding assistant.
 class AgentSessionsPage extends StatefulWidget {
@@ -399,10 +361,11 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: WayBack(
-      child: _Head(
-        title: 'Sessions',
-        end: _Happens({
+    head: CloudyTopBar(
+      title: 'Sessions',
+      onBack: wayBack(context),
+      actions: [
+        _happens(context, {
           'One finishes': _sessions.finishOne,
           'One asks something': _sessions.askOne,
           'A new one starts': _sessions.start,
@@ -412,7 +375,7 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
             CloudyPageRoute<void>(builder: (_) => const PeoplePage()),
           ),
         }),
-      ),
+      ],
     ),
     body: (context, padding) => CloudyPullToRefresh(
       onRefresh: _sessions.read,
@@ -507,7 +470,7 @@ class _SessionRow extends StatelessWidget {
   }
 }
 
-/// A page's back arrow and the mark and name that travelled into it.
+/// A page's way back and the mark and name that travelled into it.
 class _PageHead extends StatelessWidget {
   const _PageHead({required this.mark, required this.name});
 
@@ -515,35 +478,11 @@ class _PageHead extends StatelessWidget {
   final String name;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      CloudyButton(
-        semanticLabel: 'Back',
-        icon: CloudyIcons.arrowLeft,
-        variant: CloudyButtonVariant.secondary,
-        size: CloudyButtonSize.lg,
-        onPressed: () => Navigator.maybePop(context),
-      ),
-      CloudyHero(tag: 'mark', child: mark),
-      const SizedBox(width: CloudySpace.between),
-      Expanded(
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          heightFactor: 1,
-          child: CloudyHero(
-            tag: 'name',
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.name.copyWith(
-                color: CloudyTokens.of(context).palette.text,
-              ),
-            ),
-          ),
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => CloudyTopBar(
+    title: name,
+    titleTag: 'name',
+    mark: CloudyHero(tag: 'mark', child: mark),
+    onBack: wayBack(context),
   );
 }
 
@@ -686,7 +625,13 @@ class _PeoplePageState extends State<PeoplePage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: _Head(title: 'Chats', end: _Happens({'Somebody writes': _message})),
+    head: CloudyTopBar(
+      title: 'Chats',
+      onBack: wayBack(context),
+      actions: [
+        _happens(context, {'Somebody writes': _message}),
+      ],
+    ),
     body: (context, padding) => CloudyPullToRefresh(
       onRefresh: _read,
       child: CloudyGlideList(
@@ -746,7 +691,7 @@ class _PersonPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CloudyScreen(
     head: _PageHead(
-      mark: CloudyAvatar(label: chat.initials, size: CloudyAvatarSize.lg),
+      mark: CloudyAvatar(label: chat.initials, size: CloudyAvatarSize.sm),
       name: chat.name,
     ),
     body: (context, padding) => ListView(

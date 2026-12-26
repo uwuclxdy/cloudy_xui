@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/ask_ground.dart';
 import 'package:cloudy_xui/src/ask_motion.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -122,6 +123,24 @@ class CloudyAskButton extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// The words of a [CloudyAskButton].
+class CloudyAskWord extends StatelessWidget {
+  /// Draws [words].
+  const CloudyAskWord(this.words, {super.key, this.maxLines = 1});
+
+  /// What the button says.
+  final String words;
+
+  /// See [Text.maxLines].
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) => CloudyLetters(
+    style: CloudyType.row,
+    child: Text(words, maxLines: maxLines),
   );
 }
 

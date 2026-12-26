@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/gauge.dart';
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -279,9 +280,9 @@ class CloudyMeter extends StatelessWidget {
       ),
     );
     if (hint == null) return meter;
-    final under = Text(
+    final under = CloudyOwnWay(
       hint!,
-      key: const ValueKey('cloudyMeterHint'),
+      textKey: const ValueKey('cloudyMeterHint'),
       style: CloudyType.note.copyWith(color: p.text4),
     );
     return Column(
@@ -444,9 +445,9 @@ class _Reading extends StatelessWidget {
       child: loading
           ? CloudySkeleton.over(
               key: const ValueKey('cloudyMeterSkeleton'),
-              child: Text(
+              child: CloudyOwnWay(
                 text,
-                key: key,
+                textKey: key,
                 maxLines: 1,
                 softWrap: false,
                 style: style,
