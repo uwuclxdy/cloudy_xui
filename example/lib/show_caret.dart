@@ -9,6 +9,9 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+// Only the gallery sets the pace of the writing.
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/arriving_text.dart' show CloudyWritingSample;
 import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -180,6 +183,7 @@ class _ShowCaretState extends State<ShowCaret> {
             onRefresh: _read,
             child: CustomScrollView(
               slivers: [
+                section(const _Writing()),
                 section(
                   CloudyBlock(
                     children: [
@@ -258,6 +262,109 @@ class _ShowCaretState extends State<ShowCaret> {
           );
         },
       ),
+    );
+  }
+}
+
+class _Writing extends StatefulWidget {
+  const _Writing();
+
+  @override
+  State<_Writing> createState() => _WritingState();
+}
+
+class _WritingState extends State<_Writing> {
+  // PLACEHOLDER(copy)
+  static const _answer =
+      'The backup took longer because two jobs were reading the same disk. '
+      'I moved the photo backup to five in the morning. Now the first job '
+      'has time to finish before the second one starts.';
+
+  double _pace = 200;
+  int _round = 0;
+  Timer? _again;
+
+  void _written() {
+    _again?.cancel();
+    _again = Timer(const Duration(milliseconds: 800), () {
+      setState(() => _round++);
+    });
+  }
+
+  ScrollPosition? _list;
+  bool _hidden = false;
+
+  void _scroll() {
+    final box = context.findRenderObject()! as RenderBox;
+    if (!box.hasSize) return;
+    // The sample is the first sliver. A scroll listener runs before the
+    // new scroll offset has reached the box's paint transform.
+    final hidden = _list!.pixels >= box.size.height;
+    if (hidden == _hidden) return;
+    if (hidden) _again?.cancel();
+    setState(() => _hidden = hidden);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _list?.removeListener(_scroll);
+    _list = Scrollable.of(context).position..addListener(_scroll);
+    if (cloudyReduceMotion(context) || !TickerMode.valuesOf(context).enabled) {
+      _again?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _list?.removeListener(_scroll);
+    _again?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = cloudyReduceMotion(context);
+    final runs = !still && !_hidden && TickerMode.valuesOf(context).enabled;
+    final words = Text(
+      _answer,
+      style: CloudyType.row.copyWith(
+        color: CloudyTokens.of(context).palette.text,
+      ),
+    );
+    return CloudyBlock(
+      children: [
+        if (!still)
+          CloudySettingRow(
+            label: 'Letters per second', // PLACEHOLDER(copy)
+            slider: CloudySlider(
+              min: 10,
+              max: 1200,
+              step: 10,
+              value: _pace,
+              onChanged: (value) => setState(() {
+                _pace = value;
+                if (_again?.isActive ?? false) {
+                  _again!.cancel();
+                  _round++;
+                }
+              }),
+            ),
+          ),
+        CloudyBlockRow(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: runs
+                ? CloudyWritingSample(
+                    key: ValueKey(_round),
+                    pace: _pace,
+                    onWritten: _written,
+                    child: words,
+                  )
+                : words,
+          ),
+        ),
+      ],
     );
   }
 }

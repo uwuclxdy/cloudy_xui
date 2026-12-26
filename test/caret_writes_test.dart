@@ -256,31 +256,39 @@ void main() {
     }
   });
 
-  testWidgets('fast words come without his eye; it comes to them once they '
-      'stop, goes when they are fast again, and he is back at the end', (
-    tester,
-  ) async {
+  testWidgets('his eye grows lighter as he writes faster, stands still at a '
+      'pause and goes home at the end', (tester) async {
     await tester.pumpWidget(app());
     await frames(tester, 900);
     final whole = await blue(tester);
 
-    // 520 letters a second, seen every 32 ms.
-    Future<List<int>> fast() async {
-      final all = <int>[];
-      for (var i = 0; i < 30; i++) {
-        change(() => text = '${text ?? ''}and nineteen of them ');
-        await frames(tester, 40);
-        all.add(await blue(tester));
+    // The brightest accent pixel and the amount of it on the page. Even
+    // the faint eye has more blue than the ground or the letters alone.
+    Future<(int, int)> writing(int letters) async {
+      for (var i = 0; i < 28; i++) {
+        change(() => text = '${text ?? ''}${_said.substring(0, letters)}');
+        await frames(tester, 64);
       }
-      return all;
+      final all = await pixels(tester);
+      var (peak, total) = (0, 0);
+      for (var i = 0; i < all.length; i += 4) {
+        final blue = all[i + 2] - all[i];
+        peak = math.max(peak, blue);
+        total += math.max(0, blue - 24);
+      }
+      return (peak, total);
     }
 
-    // He has gone out before the first letter is there.
-    expect((await fast()).skip(8), everyElement(0));
+    final slow = await writing(4);
+    final medium = await writing(12);
+    final fast = await writing(23);
+    expect(medium.$1, inExclusiveRange(fast.$1, slow.$1));
+    expect(medium.$2, inExclusiveRange(fast.$2, slow.$2));
+    expect(fast.$2, greaterThan(0));
     await frames(tester, 2000);
     expect(await blue(tester), closeTo(9 * 19, 40));
-    // After a stop like that more is kept in hand, so they begin slowly.
-    expect((await fast()).skip(22), everyElement(0));
+    await writing(23);
+    expect(await blue(tester), 0);
     change(() => arriving = false);
     await frames(tester, 3000);
     expect(await blue(tester), closeTo(whole, 25));

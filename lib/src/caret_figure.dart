@@ -571,7 +571,11 @@ class CloudyRenderCaret extends RenderBox implements CloudyEndless {
     final writer = eye.writer;
     if (writer == null || !writer.page.attached) return;
     if (sets) {
-      _ducks = CloudyCaretAct.ducksAt;
+      _ducks = lerpDouble(
+        CloudyCaretAct.ducksEarly,
+        CloudyCaretAct.ducksAt,
+        eye.weight * eye.weight,
+      )!;
       eye.way = _wayOf(eye);
       _story.act(
         CloudyCaretAct.goes(eye.way!).keys,
@@ -615,6 +619,13 @@ class CloudyRenderCaret extends RenderBox implements CloudyEndless {
       ridden: (writer.ridden ?? 0) / size,
       ducks: _ducks,
       eye: draws,
+      weight: lerpDouble(
+        1,
+        eye.weight,
+        Curves.easeInOut.transform(
+          clampDouble((ms - 190) / (CloudyCaretAct.writesAt - 190), 0, 1),
+        ),
+      )!,
     );
     canvas.restore();
   }
@@ -657,7 +668,17 @@ class CloudyRenderCaret extends RenderBox implements CloudyEndless {
       ..translate(at.dx, at.dy)
       ..scale(_box.turned ? -size : size, size)
       ..translate(-act.beginsAt * back, -CloudyCaretAct.line / 2);
-    act.paint(canvas, Paint()..color = _ink(pose, _box.palette), pose, ms);
+    act.paint(
+      canvas,
+      Paint()..color = _ink(pose, _box.palette),
+      pose,
+      ms,
+      weight: lerpDouble(
+        eye.weight,
+        1,
+        Curves.easeInOut.transform(clampDouble(ms / 180, 0, 1)),
+      )!,
+    );
     canvas.restore();
   }
 

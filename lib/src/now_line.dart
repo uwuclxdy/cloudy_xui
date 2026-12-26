@@ -45,11 +45,10 @@ import 'package:flutter/widgets.dart';
 /// the words for it are those of the `CloudyChatView`.
 ///
 /// While an answer comes into a `CloudyArrivingText` of the chat, the line is
-/// empty. Slow words Caret's block eye writes as the cursor: he goes one of the
-/// [CloudyMascot.ways] and comes back round his eye once the answer is through.
-/// Fast ones need no cursor: he goes out where he sits, and is there again
-/// after the last of them. A screen reader hears from the line that an answer
-/// comes.
+/// empty. Caret goes one of the [CloudyMascot.ways] and comes back round his
+/// eye once the answer is through. His eye narrows and fades with the pace of
+/// the words. Where no cursor shows he fades in place instead. A screen reader
+/// hears from the line that an answer comes.
 ///
 /// What goes on ends in three dots, which the line sets, and has a light
 /// running through it; from three seconds on its time stands behind it. What
@@ -398,6 +397,12 @@ class _RenderStays extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    // The outgoing words keep their height until the turn is over. After
+    // that there is no line to hold in place while he finishes leaving.
+    if (size.isEmpty) {
+      _stood = null;
+      return;
+    }
     if (!(_eye?.goes.value ?? false)) {
       _stood = null;
       return super.paint(context, offset);

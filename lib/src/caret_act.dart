@@ -140,6 +140,10 @@ class CloudyCaretAct {
   /// The cursor on that line.
   static const double cursorWide = 9;
 
+  /// Fraction of the block's width. A fine stroke keeps a core even when
+  /// almost transparent.
+  static double widthOf(double weight) => 0.14 + 0.86 * weight;
+
   /// See [cursorWide].
   static const double cursorHigh = 19;
 
@@ -247,13 +251,14 @@ class CloudyCaretAct {
     double ridden = 0,
     double? ducks,
     bool eye = true,
+    double weight = 1,
   }) {
     final corners = eyeAt(ms, pose, ridden: ridden, ducks: ducks);
     final head = cloudyCaretHead(pose)
         .transform(_place(pose, ms, ridden, ducks).storage);
     if (!eye) return canvas.drawPath(head, ink);
     final lit = _litAt(ms);
-    if (lit == 0) {
+    if (lit == 0 && weight == 1) {
       canvas.drawPath(
         Path()
           ..fillType = PathFillType.evenOdd
@@ -277,12 +282,24 @@ class CloudyCaretAct {
     }
     canvas
       ..drawPath(head, ink)
-      ..restore()
-      ..drawPath(
-        Path()..addPolygon(corners, true),
-        Paint()..color = ink.color.withValues(alpha: ink.color.a * lit),
-      );
+      ..restore();
+    // The whole block still hides him. Only the part catching the light
+    // narrows, or a piece of his face rides along with a fine stroke.
+    final width = widthOf(weight);
+    corners[1] = Offset.lerp(corners[0], corners[1], width)!;
+    corners[2] = Offset.lerp(corners[3], corners[2], width)!;
+    canvas.drawPath(
+      Path()..addPolygon(corners, true),
+      stroke(ink.color, weight, lit == 0 ? 1 : lit),
+    );
   }
+
+  /// The same ink on either side of the handoff.
+  static Paint stroke(Color ink, double weight, double share) => Paint()
+    ..color = ink.withValues(alpha: ink.a * weight * share)
+    ..maskFilter = weight < 1
+        ? MaskFilter.blur(BlurStyle.normal, 1 - weight)
+        : null;
 
   static List<Offset> _widened(List<Offset> eye, double by) {
     final right = eye[1] - eye[0];

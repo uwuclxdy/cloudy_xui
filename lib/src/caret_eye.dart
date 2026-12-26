@@ -101,12 +101,16 @@ class CloudyCaretEye {
   /// When the last picture of him was drawn.
   double seenAt = double.negativeInfinity;
 
-  /// Whether the cursor is there over the words, and how much of it shows by
-  /// now. Whoever writes next goes on with it.
-  bool lit = true;
+  /// Letters per second, carried from one writer to the next.
+  double pace = 0;
 
-  /// See [lit].
-  double light = 1;
+  /// Most of the change is at reading speed. Both ends meet the flat part
+  /// with zero slope, including the last trace of the eye at a sprint.
+  double get weight {
+    final x = ((pace - 80) / 820).clamp(0.0, 1.0);
+    final t = 1 - x;
+    return t * t * (0.8 / (t * t + 32 * x * x) + 0.2 * (1 + 2 * x));
+  }
 
   // Where in his way back he turned, and how fast he goes there.
   double _turned = 0;
@@ -206,23 +210,20 @@ class CloudyCaretEye {
   }
 
   /// [writer] has words that come [now]. With [quietly] they were there before
-  /// anybody looked, and he has been gone for as long. [fast] ones need no
-  /// cursor: he goes out where he stands.
+  /// anybody looked, and he has been gone for as long. At a [speed] that leaves
+  /// no cursor he goes out where he stands.
   void take(
     CloudyWriter writer,
     double now, {
     required bool quietly,
     required bool still,
-    bool fast = false,
+    double speed = 0,
   }) {
     final (stood, step) = (at(now), stepAt(now));
     final other = !identical(writer, _writer);
     _writer = writer;
     _answer = writer.answer;
-    if (quietly || still || stood != CloudyEyeAt.away) {
-      lit = !fast;
-      light = fast ? 0 : 1;
-    }
+    if (quietly || still) pace = 0;
     if (stood == CloudyEyeAt.away ||
         !quietly &&
             (stood == CloudyEyeAt.leaves || stood == CloudyEyeAt.turnsBack)) {
@@ -231,6 +232,7 @@ class CloudyCaretEye {
       return;
     }
     if (quietly || !hasHim) {
+      pace = speed;
       way = null;
       return isUnseen(now);
     }
@@ -241,12 +243,13 @@ class CloudyCaretEye {
       _writesFrom = until;
       return;
     }
+    pace = speed;
     // One who is still coming to light goes out again from there.
     final fading = _still && stood == CloudyEyeAt.comes;
     final seen = fading ? shareAt(now) : 1.0;
     way = null;
     _cut = false;
-    _still = still || fast || fading;
+    _still = still || weight == 0 || fading;
     _go(CloudyEyeAt.leaves, _still ? now - (1 - seen) * fades : now);
     if (still) {
       _writesFrom = now + fades;

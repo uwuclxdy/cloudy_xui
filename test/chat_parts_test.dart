@@ -344,7 +344,12 @@ void main() {
       change(() => text += ' word$word');
       for (var frame = 0; frame < 4; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        final ink = _ink(await _pixels(tester, key));
+        // Count the letters alone: the blue cursor can shrink as they come.
+        final pixels = await _pixels(tester, key);
+        var ink = 0;
+        for (var i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] > 60 && pixels[i + 2] - pixels[i] < 24) ink++;
+        }
         // A letter on the edge may sit a hair to either side of it.
         expect(ink, greaterThanOrEqualTo(seen - 12), reason: 'word $word');
         seen = ink;

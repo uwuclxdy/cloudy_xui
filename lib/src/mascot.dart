@@ -40,9 +40,9 @@ typedef CloudyBigCaretBuilder = Widget Function(
 ///
 /// A change in a running app crosses over in place.
 ///
-/// While an answer comes slowly into a chat with a `CloudyNowLine`, his block
-/// eye writes it as the cursor, and he goes one of the [ways] meanwhile. For a
-/// fast one he just goes out, and is there again at its end.
+/// In a chat with a `CloudyNowLine` his eye writes the answer, growing finer
+/// as it speeds up. He goes one of the [ways] meanwhile, or fades in place
+/// when the words come too fast for a cursor.
 ///
 /// ```dart
 /// CloudyMascot(ways: const {CloudyCaretWay.ducks}, child: app)
