@@ -208,6 +208,28 @@ void main() {
     expect(asked.allowed, 0, reason: 'another finger that slid off');
   });
 
+  testWidgets('a word that takes the place of a longer one stands in the '
+      'middle of its button', (tester) async {
+    final asked = _Asked()
+      ..command = [for (var i = 0; i < 120; i++) 'echo $i'].join('\n');
+    final scroll = await _pump(tester, asked);
+    // Both buttons are as wide and the card fills the page.
+    double off(String word) =>
+        tester.getCenter(find.text(word)).dx -
+        (393 - tester.getCenter(find.text('Deny')).dx);
+    await tester.pump(_frame);
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await _run(tester, _still * 2);
+    expect(off('Show the rest').abs(), lessThan(0.5));
+    while (scroll.offset > 0) {
+      scroll.jumpTo((scroll.offset - 400).clamp(0, double.infinity));
+      await tester.pump(_frame);
+    }
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await _run(tester, _still * 2);
+    expect(off('Allow').abs(), lessThan(0.5));
+  });
+
   testWidgets('part of a long command out of sight holds it back, whichever '
       'end was read', (tester) async {
     final asked = _Asked()

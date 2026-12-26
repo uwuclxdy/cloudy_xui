@@ -750,16 +750,16 @@ class _CloudyAskingState extends State<CloudyAsking> {
                 },
                 onPressed: shut ? null : press,
                 semanticLabel: shut ? '$says, ${words.judging}' : says,
-                child: _pressed(
-                  CloudyAskSwap<String>(
-                    value: says,
-                    builder: (context, says, _) => Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Text(says, maxLines: 1),
+                // Each in the middle of the button, not of the longer one.
+                child: CloudyAskSwap<String>(
+                  value: says,
+                  builder: (context, says, _) => Center(
+                    heightFactor: 1,
+                    child: _pressed(
+                      Text(says, maxLines: 1),
+                      on: _given ?? false,
                     ),
                   ),
-                  on: _given ?? false,
                 ),
               );
             },
