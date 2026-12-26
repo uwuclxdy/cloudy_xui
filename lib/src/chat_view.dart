@@ -568,9 +568,24 @@ class _CloudyChatViewState extends State<CloudyChatView>
   @override
   void didUpdateWidget(CloudyChatView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final order = _order;
     _sort();
     _date();
-    _seen.look();
+    final worn = _seen.last;
+    final depth = _seen.depth;
+    final stands =
+        _seen.isEmpty ||
+        (worn != null &&
+            depth != null &&
+            depth < widget.itemCount &&
+            widget.idAt(_at(widget.itemCount - 1 - depth)) == worn);
+    // A row that wore the check and no longer stands where it did may have
+    // handed it to another one, without a message telling so.
+    if (oldWidget.itemCount != widget.itemCount ||
+        !listEquals(order, _order) ||
+        !stands) {
+      _seen.look();
+    }
     if (!identical(oldWidget.controller, widget.controller)) {
       _leave(oldWidget.controller);
       _join(widget.controller);
@@ -692,10 +707,6 @@ class _CloudyChatViewState extends State<CloudyChatView>
       widget.itemCount,
       (i) => widget.idAt(_at(widget.itemCount - 1 - i)),
     ),
-    isAtEnd: (id) =>
-        _under == null &&
-        widget.itemCount > 0 &&
-        widget.idAt(_at(widget.itemCount - 1)) == id,
   );
 
   // The step at work, which the line under the rows says.

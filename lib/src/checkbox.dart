@@ -13,6 +13,7 @@ import 'package:cloudy_xui/src/block.dart' show CloudySlot;
 import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -54,6 +55,7 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
     super.key,
     this.variant = CloudyCheckboxVariant.checkbox,
     this.label,
+    this.trailing,
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
@@ -83,7 +85,12 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
   /// for that (`Expanded` would stretch it to the row).
   final String? label;
 
-  /// The semantics label. Defaults to [label]; required for the bare form.
+  /// Something drawn at the row's end, after [label]: a count, a tag. Shown
+  /// only with a [label]; a press on it is a press on the row.
+  final Widget? trailing;
+
+  /// The semantics label. Defaults to [label], then [trailing]; required for
+  /// the bare form.
   final String? semanticLabel;
 
   /// The focus node the checkbox wires keyboard activation onto. One is created
@@ -132,27 +139,34 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
         child: box,
       );
     }
+    final trailing = this.trailing;
+    final words = CloudyToneFade(
+      state: enabled,
+      tone: (fill: const Color(0x00000000), ink: ink),
+      corners: BorderRadius.zero,
+      child: Text(label, style: CloudyType.row.copyWith(color: ink)),
+    );
     final line = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: CloudySpace.inset,
       children: [
         box,
-        Flexible(
-          child: CloudyToneFade(
-            state: enabled,
-            tone: (fill: const Color(0x00000000), ink: ink),
-            corners: BorderRadius.zero,
-            child: Text(label, style: CloudyType.row.copyWith(color: ink)),
+        if (trailing == null)
+          Flexible(child: words)
+        else
+          Flexible(
+            child: CloudyPair(text: words, end: trailing),
           ),
-        ),
       ],
     );
+    // Beside a trailing widget the node reads the label and then it.
+    final says = semanticLabel ?? (trailing == null ? label : null);
     if (CloudySlot.maybeOf(context) != null) {
       return CloudyBlockRow.pressable(
         onPressed: onPressed,
         focusNode: focusNode,
         autofocus: autofocus,
-        semanticLabel: semanticLabel ?? label,
+        semanticLabel: says,
         checked: value,
         mixed: mixed,
         inMutuallyExclusiveGroup: _radio,
@@ -163,7 +177,7 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
       onPressed: onPressed,
       focusNode: focusNode,
       autofocus: autofocus,
-      semanticLabel: semanticLabel ?? label,
+      semanticLabel: says,
       checked: value,
       mixed: mixed,
       inMutuallyExclusiveGroup: _radio,

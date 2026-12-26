@@ -134,8 +134,8 @@ class CloudyMessageWords {
 ///
 /// Its [state] shows in how strong it stands, in a small sign at its corner,
 /// under it and beside it. None of them moves a word or another message; only a
-/// [reason] takes a line, and the check a little room where nothing stands
-/// [below] and the next message or the end of the chat is too close for it.
+/// [reason] takes a line, and in a chat the check a little room where nothing
+/// stands [below].
 ///
 /// A machine's answer that fills the page is no message: it stands in the chat
 /// as plain text.
@@ -411,12 +411,10 @@ class _CloudyMessageState extends State<CloudyMessage>
           if (_arrives)
             CloudyUnderMessage(
               seen: _checked,
-              // The next message of a group is too close for it, and the edge
-              // of the chat.
-              opens:
-                  below == null &&
-                  (widget.joinsBelow ||
-                      (_row != null && (_chat?.isAtEnd(_row!) ?? false))),
+              // In a chat, with no line under it the check stands below the
+              // message, so it needs its room whatever the gap to what comes
+              // next.
+              opens: below == null && (_chat != null || widget.joinsBelow),
               beside: below != null,
               line: line,
             )

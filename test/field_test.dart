@@ -223,6 +223,96 @@ void main() {
     }
   });
 
+  testWidgets('a field without a label keeps its note clear of the control at '
+      'its end, and a tap on it lands in the words', (tester) async {
+    for (final direction in TextDirection.values) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final kind in ['undo', 'button']) {
+          final words = TextEditingController(text: 'changed words');
+          addTearDown(words.dispose);
+          final focus = FocusNode();
+          addTearDown(focus.dispose);
+          var pressed = 0;
+          final trailing = kind == 'undo'
+              ? CloudyUnsaved(
+                  controller: words,
+                  saved: 'saved words',
+                  onUndo: () => pressed++,
+                )
+              : CloudyButton(label: 'Save', onPressed: () => pressed++);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildCloudyTheme(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: Directionality(
+                textDirection: direction,
+                child: Scaffold(
+                  body: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 300,
+                      child: CloudyField(
+                        hint: 'The computer shows the address it was given.',
+                        error:
+                            'This address is refused by the computer it is '
+                            'for.',
+                        child: CloudyInput(
+                          controller: words,
+                          focusNode: focus,
+                          trailing: trailing,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final error = find.textContaining('This address is refused');
+          final paragraph = tester.renderObject<RenderParagraph>(error);
+          final text = paragraph.text.toPlainText();
+          final origin = paragraph.localToGlobal(Offset.zero);
+          final lines = paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: text.length),
+              )
+              .map((box) => box.toRect().shift(origin))
+              .toList();
+          final end = tester.getRect(
+            kind == 'undo'
+                ? find.byType(CloudyUnsaved)
+                : find.byType(CloudyButton),
+          );
+          final reason = '$direction x$scale $kind';
+          for (final line in lines) {
+            expect(
+              line.intersect(end).isEmpty,
+              isTrue,
+              reason: '$reason: $line lies under $end',
+            );
+          }
+          // The top of the note's first line, at its end nearest the control.
+          final first = lines.first;
+          final at = Offset(
+            direction == TextDirection.ltr ? first.right - 4 : first.left + 4,
+            first.top + 2,
+          );
+          await tester.tapAt(at);
+          await tester.pumpAndSettle();
+          expect(pressed, 0, reason: reason);
+          expect(focus.hasFocus, isTrue, reason: reason);
+          expect(words.text, 'changed words', reason: reason);
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    }
+  });
+
   testWidgets('a hint that turns into a shorter mistake, and back, moves '
       'nothing', (tester) async {
     const hint = 'The computer shows it under Settings, in the first line.';

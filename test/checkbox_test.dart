@@ -119,6 +119,78 @@ void main() {
     }
   });
 
+  testWidgets('a trailing widget rides the row and is read after the label', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    for (final wrapped in [false, true]) {
+      final calls = <bool>[];
+      final box = CloudyCheckbox(
+        label: 'Camera',
+        value: false,
+        onChanged: calls.add,
+        trailing: const Text('2104'),
+      );
+      final row = wrapped
+          ? CloudyBlockRow(
+              child: SizedBox(width: double.infinity, child: box),
+            )
+          : box;
+      await tester.pumpWidget(
+        _app(SizedBox(width: 320, child: CloudyBlock(children: [row]))),
+      );
+      await tester.pumpAndSettle();
+      final reason = 'wrapped $wrapped';
+      final block = tester.getRect(find.byType(CloudyBlock));
+      final trailing = tester.getRect(find.text('2104'));
+      expect(trailing.right, closeTo(block.right - 12, 0.01), reason: reason);
+      await tester.tap(find.text('2104'));
+      await tester.pumpAndSettle();
+      expect(calls, [true], reason: reason);
+      final data = tester.getSemantics(find.byType(CloudyCheckbox));
+      expect(data.label, 'Camera\n2104', reason: reason);
+      expect(
+        data.flagsCollection.isChecked,
+        CheckedState.isFalse,
+        reason: reason,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+    // Straight in a Row it gets no width limit: it hugs its parts and throws
+    // nothing.
+    await tester.pumpWidget(
+      _app(
+        Row(
+          children: [
+            CloudyCheckbox(
+              label: 'Camera',
+              value: false,
+              onChanged: (_) {},
+              trailing: const Text('2104'),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('2104'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('a trailing widget shows only with a label', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const CloudyCheckbox(
+          value: false,
+          onChanged: _noop,
+          semanticLabel: 'Auto-deploy',
+          trailing: Text('2104'),
+        ),
+      ),
+    );
+    expect(find.text('2104'), findsNothing);
+  });
+
   testWidgets('a checkbox tap steps false -> true -> false, null -> true', (
     tester,
   ) async {

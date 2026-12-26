@@ -786,6 +786,325 @@ void main() {
       expect(await checked(), [2]);
     });
 
+    testWidgets(
+      'what stands under an empty chat shows beside its placeholder',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        for (final placeholder in [true, false]) {
+          var count = 0;
+          late StateSetter change;
+          const key = ValueKey('chat');
+          await _show(
+            tester,
+            RepaintBoundary(
+              key: key,
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  change = setState;
+                  return CloudyChatView(
+                    itemCount: count,
+                    idAt: (i) => i,
+                    itemBuilder: (context, i) => const CloudyMessage(
+                      text: 'first message',
+                      side: CloudyMessageSide.other,
+                    ),
+                    empty: placeholder
+                        ? const Center(child: Text('Nothing here yet'))
+                        : null,
+                    below: const CloudyTypingBubble(label: 'Maya is typing'),
+                  );
+                },
+              ),
+            ),
+          );
+          Future<int> bubbleInk() async {
+            final rect = tester.getRect(find.byType(CloudyTypingBubble));
+            final at = tester.getTopLeft(find.byKey(key));
+            final pixels = await _pixels(tester, key);
+            final wide = tester.getSize(find.byKey(key)).width.round();
+            var ink = 0;
+            for (
+              var y = (rect.top - at.dy).ceil();
+              y < (rect.bottom - at.dy).floor();
+              y++
+            ) {
+              for (
+                var x = (rect.left - at.dx).ceil();
+                x < (rect.right - at.dx).floor();
+                x++
+              ) {
+                if (pixels[4 * (y * wide + x) + 3] > 60) ink++;
+              }
+            }
+            return ink;
+          }
+
+          await tester.pump();
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(find.bySemanticsLabel('Maya is typing'), findsOneWidget);
+          expect(
+            await bubbleInk(),
+            greaterThan(100),
+            reason: 'placeholder $placeholder',
+          );
+          // It stays through the first message coming, placeholder or not.
+          change(() => count = 1);
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            if (i % 4 == 0) {
+              expect(
+                await bubbleInk(),
+                greaterThan(100),
+                reason: 'placeholder $placeholder, frame $i',
+              );
+            }
+          }
+          await tester.pumpAndSettle();
+          expect(await bubbleInk(), greaterThan(100));
+        }
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'the check under a message is whole whatever the gap under it',
+      (tester) async {
+        ({int count, int top, int bottom}) blue(List<int> bytes, int wide) {
+          var count = 0;
+          var top = 1 << 20;
+          var bottom = -1;
+          final rows = bytes.length ~/ (4 * wide);
+          for (var y = 0; y < rows; y++) {
+            for (var x = 0; x < wide; x++) {
+              final i = 4 * (y * wide + x);
+              if (bytes[i + 2] - bytes[i] > 60) {
+                count++;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+              }
+            }
+          }
+          return (count: count, top: top, bottom: bottom);
+        }
+
+        Future<({List<int> bytes, int wide})> shot(Widget chat) async {
+          const key = ValueKey('page');
+          await _show(tester, RepaintBoundary(key: key, child: chat));
+          await tester.pumpAndSettle();
+          final box = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(key),
+          );
+          return (
+            bytes: await _pixels(tester, key),
+            wide: box.size.width.round(),
+          );
+        }
+
+        // A message with nothing under it: the check, whole.
+        final alone = await shot(
+          CloudyChatView(
+            sentPlace: CloudySentPlace.end,
+            itemCount: 1,
+            idAt: (i) => i,
+            itemBuilder: (context, i) => const CloudyMessage(
+              text: 'first message',
+              state: CloudyMessageState.seen,
+            ),
+          ),
+        );
+        final whole = blue(alone.bytes, alone.wide);
+        expect(whole.count, greaterThan(0));
+        for (final gap in [0.0, 4.0, 12.0, 18.0]) {
+          for (final joins in [false, true]) {
+            final two = await shot(
+              CloudyChatView(
+                sentPlace: CloudySentPlace.end,
+                gapBefore: (i, over) => gap,
+                itemCount: 2,
+                idAt: (i) => i,
+                itemBuilder: (context, i) => CloudyMessage(
+                  text: i == 0 ? 'first message' : 'second',
+                  joinsBelow: joins,
+                  state: i == 0
+                      ? CloudyMessageState.seen
+                      : CloudyMessageState.sent,
+                ),
+              ),
+            );
+            final reason = 'gap $gap, joinsBelow $joins';
+            expect(blue(two.bytes, two.wide), whole, reason: reason);
+            expect(
+              tester.getRect(find.byType(CloudyMessage).last).top,
+              greaterThan(whole.bottom + 0.5),
+              reason: reason,
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets('the check moves on, and nothing under it jumps', (
+      tester,
+    ) async {
+      final state = <int, CloudyMessageState>{};
+      await show(
+        tester,
+        (id) => CloudyMessage(
+          text: 'row $id',
+          state: state[id] ?? CloudyMessageState.sent,
+        ),
+        count: 3,
+      );
+      await tester.pumpAndSettle();
+      List<double> tops() => [
+        for (var i = 0; i < 3; i++) tester.getRect(find.text('row $i')).top,
+      ];
+      final rest = tops();
+      change(() => state[0] = CloudyMessageState.seen);
+      await tester.pumpAndSettle();
+      final checked = tops();
+      change(() => state[1] = CloudyMessageState.seen);
+      var before = checked;
+      var moved = 0;
+      for (var f = 0; f < 40; f++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = tops();
+        for (var i = 0; i < 3; i++) {
+          expect(
+            (now[i] - before[i]).abs(),
+            lessThan(3),
+            reason: 'row $i, frame $f: ${before[i]} -> ${now[i]}',
+          );
+        }
+        expect(
+          now[2],
+          closeTo(checked[2], 0.01),
+          reason: 'frame $f: the row under the check moved',
+        );
+        if ((now[1] - before[1]).abs() > 0.01) moved++;
+        before = now;
+      }
+      expect(moved, greaterThan(3), reason: 'it glides, it does not jump');
+      await tester.pumpAndSettle();
+      final settled = tops();
+      expect(settled[0], closeTo(rest[0], 0.01));
+      expect(settled[1], closeTo(rest[1], 0.01));
+      expect(settled[2], closeTo(checked[2], 0.01));
+    });
+
+    testWidgets(
+      'replacing the row that wore the check moves it to one that was '
+      'read',
+      (tester) async {
+        const sent = CloudyMessageState.sent;
+        const seen = CloudyMessageState.seen;
+        final state = <int, CloudyMessageState>{0: seen, 1: seen};
+        final ids = [0, 1, 2];
+        late StateSetter change;
+        const key = ValueKey('page');
+        await _show(
+          tester,
+          RepaintBoundary(
+            key: key,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return CloudyChatView(
+                  itemCount: ids.length,
+                  idAt: (i) => ids[i],
+                  itemBuilder: (context, i) => CloudyMessage(
+                    text: 'row ${ids[i]}',
+                    state: state[ids[i]] ?? sent,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        Future<List<int>> checked() async {
+          await tester.pumpAndSettle();
+          final pixels = await _pixels(tester, key);
+          final box = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(key),
+          );
+          final wide = box.size.width.round();
+          bool blue(int id) {
+            final row = tester.getRect(find.text('row $id'));
+            for (var y = row.bottom.ceil() + 9; y < row.bottom + 26; y++) {
+              for (var x = wide - 40; x < wide; x++) {
+                final i = 4 * (y * wide + x);
+                if (pixels[i + 2] - pixels[i] > 80) return true;
+              }
+            }
+            return false;
+          }
+
+          return [
+            for (final id in ids)
+              if (blue(id)) id,
+          ];
+        }
+
+        expect(await checked(), [1]);
+        // Same length and order: the checked row now holds another, unread
+        // message, and 0 is the last one read.
+        change(
+          () => ids
+            ..[1] = 10
+            ..[2] = 11,
+        );
+        expect(await checked(), [0]);
+      },
+    );
+
+    testWidgets('a rebuild that changes nothing walks no row for the check', (
+      tester,
+    ) async {
+      Future<int> callsFor(int count) async {
+        var calls = 0;
+        late StateSetter change;
+        await _show(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return CloudyChatView(
+                startAt: 0,
+                itemCount: count,
+                idAt: (i) {
+                  calls++;
+                  return i;
+                },
+                itemBuilder: (context, i) => CloudyMessage(
+                  text: 'row $i',
+                  side: i == 0
+                      ? CloudyMessageSide.own
+                      : CloudyMessageSide.other,
+                  state: i == 0
+                      ? CloudyMessageState.seen
+                      : CloudyMessageState.sent,
+                ),
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        final before = calls;
+        change(() {});
+        await tester.pump();
+        final rebuilt = calls - before;
+        await _show(tester, const SizedBox());
+        return rebuilt;
+      }
+
+      final short = await callsFor(60);
+      final long = await callsFor(600);
+      expect(long, short, reason: 'the cost does not grow with the chat');
+      expect(short, lessThan(200));
+    });
+
     testWidgets('a sent message that is taken back leaves no blank page', (
       tester,
     ) async {

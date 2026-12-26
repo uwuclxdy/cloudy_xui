@@ -20,23 +20,34 @@ import 'package:flutter/widgets.dart';
 /// each says so of itself.
 class CloudyLastSeen extends ChangeNotifier {
   /// Constructs it for a chat whose rows' ids [newestFirst] gives.
-  CloudyLastSeen(this.newestFirst, {required this.isAtEnd});
+  CloudyLastSeen(this.newestFirst);
 
   /// The ids of all rows, the last one first.
   final Iterable<Object> Function() newestFirst;
 
-  /// Whether nothing stands under the row with an id.
-  final bool Function(Object id) isAtEnd;
-
   final Set<Object> _seen = {};
+
+  /// Whether no message is known to have been read.
+  bool get isEmpty => _seen.isEmpty;
 
   /// The id of that message; null while none was read.
   Object? get last => _last;
   Object? _last;
 
-  /// The message [id] was read, or was not.
+  /// How many rows from the last [last] stands; null with no rows or no
+  /// [last].
+  int? get depth => _depth;
+  int? _depth;
+
+  /// The message [id] was read, or was not. Only one that turns read, or the
+  /// one that wears the check is no longer read, sends a scan of the list.
   void tell(Object id, {required bool seen}) {
-    if (seen ? _seen.add(id) : _seen.remove(id)) look();
+    if (seen) {
+      if (!_seen.add(id)) return;
+      look();
+    } else if (_seen.remove(id) && id == _last) {
+      look();
+    }
   }
 
   bool _tells = false;
@@ -44,9 +55,24 @@ class CloudyLastSeen extends ChangeNotifier {
   /// Looks for it anew. Whoever is built after this knows it; the others hear
   /// of it once the frame is through.
   void look() {
-    final last = _seen.isEmpty
-        ? null
-        : newestFirst().where(_seen.contains).firstOrNull;
+    Object? last;
+    int? depth;
+    var at = 0;
+    for (final id in newestFirst()) {
+      if (_seen.contains(id)) {
+        last = id;
+        depth = at;
+        break;
+      }
+      at++;
+    }
+    // Nothing that was read stands in the list any more.
+    if (last == null) _seen.clear();
+    _put(last, depth: depth);
+  }
+
+  void _put(Object? last, {int? depth}) {
+    _depth = depth;
     if (last == _last) return;
     _last = last;
     if (_tells) return;
@@ -215,10 +241,11 @@ class _RenderUnder extends RenderShiftedBox {
   }
 
   // The check's box, its middle under the message without a line beside it, and
-  // the room it needs there more than two messages of one group have.
+  // the room it opens there: as deep as its foot and stroke reach, so no gap
+  // under the message can cut it.
   static const double _edge = 14;
   static const double _under = 10;
-  static const double _opens = 12;
+  static const double _opens = 15;
   static const double _gap = 4;
 
   @override

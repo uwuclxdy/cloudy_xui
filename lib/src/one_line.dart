@@ -55,7 +55,8 @@ class CloudyOneLine extends StatefulWidget {
   final List<Widget> parts;
 
   /// The space between any two of them, the same all along the line. They stand
-  /// up to a third closer before a word is cut for want of room.
+  /// up to a third closer before a word is cut for want of room. Defaults to
+  /// [CloudySpace.part], 12.
   final double spacing;
 
   @override

@@ -425,24 +425,20 @@ class _FolderPicks extends StatelessWidget {
           CloudyBlockRow(
             key: ValueKey(folder.name),
             padding: _padding,
-            child: Row(
-              spacing: CloudySpace.inset,
-              children: [
-                Expanded(
-                  child: CloudyCheckbox(
-                    label: folder.name,
-                    value: backup.folders.contains(folder.name),
-                    onChanged: (on) => backup.pick(folder.name, copied: on),
-                  ),
-                ),
-                Text(
+            child: SizedBox(
+              width: double.infinity,
+              child: CloudyCheckbox(
+                label: folder.name,
+                value: backup.folders.contains(folder.name),
+                onChanged: (on) => backup.pick(folder.name, copied: on),
+                trailing: Text(
                   '${folder.photos}',
                   style: CloudyType.note.copyWith(
                     color: p.text4,
                     fontFeatures: CloudyType.tnum,
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         CloudyBlockRow.pressable(

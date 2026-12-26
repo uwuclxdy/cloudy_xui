@@ -2438,7 +2438,14 @@ class RenderCloudyChat extends RenderBox
     _read = _reading();
     _painted = true;
     final veil = _column.veil.value.clamp(0.0, 1.0);
-    if (_rows.isEmpty && _ghosts.isEmpty || veil == 0) {
+    if (_rows.isEmpty && _ghosts.isEmpty) {
+      _clip.layer = null;
+      return;
+    }
+    // What stands under the rows shows at once, whatever holds the rows back
+    // for a placeholder to leave.
+    bool stands(_Row row) => identical(row.id, _Edge.below);
+    if (veil == 0 && !_all.any(stands)) {
       _clip.layer = null;
       return;
     }
@@ -2453,7 +2460,8 @@ class RenderCloudyChat extends RenderBox
         for (final (i, row) in some.indexed) {
           if (!_drawn(row)) continue;
           if (row.types) row.bubble = _bubbleIn(row);
-          final seen = row.strength(leaving: leaving);
+          final own = row.strength(leaving: leaving);
+          final seen = stands(row) ? own : own * veil;
           if (seen <= 0) continue;
           void plain(PaintingContext context, Offset offset) =>
               _paintBehind(row, foot, context, offset);
@@ -2512,10 +2520,7 @@ class RenderCloudyChat extends RenderBox
       needsCompositing,
       offset,
       Offset.zero & size,
-      veil == 1
-          ? rows
-          : (context, offset) =>
-                context.pushOpacity(offset, (veil * 255).round(), rows),
+      rows,
       oldLayer: _clip.layer,
     );
   }

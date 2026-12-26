@@ -480,7 +480,7 @@ class RenderCloudyFieldBox extends RenderBox
           ).height;
     final note = lay(
       under,
-      BoxConstraints.tightFor(width: room(_inset)),
+      BoxConstraints.tightFor(width: room(_inset + end.width)),
     ).height;
     final clear = (2 * _air + label + _row - end.height) / 2;
     final beside = clampDouble(clear, 0, _inset);
