@@ -243,7 +243,8 @@ void main() {
       Widget app(List<String> names) => _app(
         ListView(
           children: [
-            const SizedBox(height: 400),
+            // The finger lands under the table.
+            const SizedBox(height: 360),
             _table(names),
             for (var i = 0; i < 30; i++)
               SizedBox(height: 50, child: Text('row $i')),

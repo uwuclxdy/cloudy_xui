@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// CloudyCopyChip: a value that is there to be copied, on the tone code lies on.
-// All of it is one press; its sign says how the copy went.
+// CloudyCopyChip: a value that is there to be copied: a pill to press, in the
+// letters of code. All of it is one press; its sign says how the copy went.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -12,10 +12,16 @@ import 'package:cloudy_xui/src/copy_beat.dart';
 import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:cloudy_xui/src/tone.dart' show cloudySunkUp;
 import 'package:flutter/widgets.dart';
+
+/// The ground of a pill to press; of one that is off, half of it. Internal.
+Color cloudyCopyChipGround(CloudyPalette p, {required bool on}) {
+  final fill = cloudyTagColors(p, CloudyTagVariant.standard).fill;
+  return on ? fill : fill.withValues(alpha: fill.a / 2);
+}
 
 /// A machine value (a host, a commit, a token) that a tap copies. [onCopy] is
 /// the app's clipboard write; the chip shows how it went.
@@ -87,20 +93,32 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final on = widget.onCopy != null;
+    final fill = cloudyCopyChipGround(p, on: on);
+    // The sign grows with the value it stands beside.
+    final letters = CloudyType.codeLines.fontSize!;
+    final glyph =
+        CloudyControls.glyphInText *
+        MediaQuery.textScalerOf(context).scale(letters) /
+        letters;
     return ListenableBuilder(
       listenable: _beat,
       builder: (context, value) => CloudyPressable(
         onPressed: on ? _press : null,
         semanticLabel: _beat.label(widget.copyLabel),
         semanticValue: widget.value,
-        fill: p.well,
-        pressedFill: cloudySunkUp(context, p.well, p),
+        fill: fill,
+        // A pill while it is one line; one of several has the same corners.
+        corners: CloudyRadii.allLoose,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
+          constraints: const BoxConstraints(
+            minHeight: CloudyControls.pillPressed,
+          ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CloudySpace.inset,
-              vertical: CloudySpace.line,
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              CloudySpace.inset,
+              CloudySpace.nested,
+              CloudySpace.beside,
+              CloudySpace.nested,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -110,7 +128,7 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
                 IconTheme(
                   data: IconThemeData(
                     color: on ? p.text3 : p.textDisabled,
-                    size: CloudyControls.glyphInText,
+                    size: glyph,
                   ),
                   child: CloudyCopyGlyph(state: _beat.state),
                 ),
@@ -121,7 +139,8 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
       ),
       child: CloudyMachineValue(
         widget.value,
-        color: on ? p.text2 : p.textDisabled,
+        // Off it is still there to be read.
+        color: on ? p.text : p.text4,
       ),
     );
   }

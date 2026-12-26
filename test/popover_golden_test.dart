@@ -2,9 +2,9 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // CloudyPopover off glass (Android here, and everywhere native glass is off):
-// surface1 on r2 with the float coats and the lit-2 edge (a top edge dark, a
-// bottom edge light), menu-like rows in the 4px gutter, and full-bleed bands
-// cut to the r2 corners. Both brightnesses, both text scales, page and card.
+// a tone over that of the page's blocks, menu-like rows in the 4px gutter, and
+// full-bleed bands cut to the corners. Both brightnesses, both text scales,
+// page and card.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.

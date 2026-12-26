@@ -5,6 +5,7 @@
 // whole with large text.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/avatar.dart' show cloudyFaceColours;
+import 'package:cloudy_xui/src/copy_chip.dart' show cloudyCopyChipGround;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
 import 'package:cloudy_xui/src/icon_tile.dart' show cloudyIconTileColors;
 import 'package:cloudy_xui/src/sky.dart' show cloudySkyLight;
@@ -57,13 +58,13 @@ void main() {
       ];
       final quiet = cloudyQuietInk(p);
       for (final (name, ink, over, least) in [
-        ('label', p.text3, null, 4.5),
+        ('label', p.text, null, 4.5),
         ('quiet label', p.text4, null, 4.5),
         ('annotation', p.accent2, null, 4.5),
         ('more', p.text2, quiet, 4.5),
         ('code word', p.text, quiet, 4.5),
-        ('chip', p.text2, p.well, 4.5),
-        ('chip off', p.textDisabled, p.well, 4.5),
+        ('chip', p.text, quiet, 4.5),
+        ('chip off', p.text4, cloudyCopyChipGround(p, on: false), 4.5),
         for (final label in _faces) ...[
           (
             'initials $label',
@@ -82,8 +83,9 @@ void main() {
         ('flag', p.accent2, cloudyThinGround(p.accent2, p), 4.5),
         ('marked words', p.text4, cloudyThinGround(p.accent2, p), 4.5),
         ('under the light', p.text4, cloudySkyLight(p), 4.5),
-        ('copied', p.success, p.well, 3.0),
-        ('refused', p.danger, p.well, 3.0),
+        ('copied', p.success, quiet, 3.0),
+        ('refused', p.danger, quiet, 3.0),
+        ('not saved', p.warning, cloudyThinGround(p.warning, p), 3.0),
         for (final variant in CloudyIconTileVariant.values)
           (
             '$variant',
@@ -119,6 +121,18 @@ void main() {
       ),
       (const CloudyLabel('Last night'), [('Last night', false)]),
       (const CloudyAnnot(label: 'Rollout'), [('Rollout', false)]),
+      (
+        const CloudyDiffMark(text: '30', variant: CloudyDiffVariant.remove),
+        [('removed 30', false)],
+      ),
+      (
+        const CloudyDiffMark(
+          text: '7',
+          variant: CloudyDiffVariant.add,
+          words: CloudyDiffWords(added: 'new:'),
+        ),
+        [('new: 7', false)],
+      ),
       (const CloudyIconTile(CloudyIcons.terminal), []),
       (const CloudySona(), []),
       for (final width in [40.0, 240.0])

@@ -59,7 +59,7 @@ void main() {
           [words],
         );
         final ink = tester.widget<Text>(find.text(words)).style!.color!;
-        for (final ground in [p.bg, p.surface1]) {
+        for (final ground in [p.bg, p.surface1, p.surface2, p.dangerQuiet]) {
           expect(
             contrastRatio(ink, ground),
             greaterThanOrEqualTo(4.5),
@@ -198,6 +198,89 @@ void main() {
       );
     }
     handle.dispose();
+  });
+
+  testWidgets('a finger on the label or on the note lands in the words', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _app(
+        CloudyField(
+          label: 'Address',
+          hint: 'The computer shows it.',
+          child: CloudyInput(focusNode: focus),
+        ),
+      ),
+    );
+    for (final words in ['Address', 'The computer shows it.']) {
+      await tester.tapAt(tester.getCenter(find.text(words)));
+      await tester.pumpAndSettle();
+      expect(focus.hasFocus, isTrue, reason: words);
+      focus.unfocus();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('a hint that turns into a shorter mistake, and back, moves '
+      'nothing', (tester) async {
+    const hint = 'The computer shows it under Settings, in the first line.';
+    Widget page(String? error) => _app(
+      Column(
+        children: [
+          CloudyField(
+            label: 'Address',
+            hint: hint,
+            error: error,
+            child: const CloudyInput(),
+          ),
+          const Text('Connect'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(page(null));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.text(hint)).height, 36, reason: 'two lines');
+    final below = tester.getTopLeft(find.text('Connect')).dy;
+    for (final error in ['Too short.', null]) {
+      await tester.pumpWidget(page(error));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(_frame);
+        expect(tester.getTopLeft(find.text('Connect')).dy, below);
+      }
+    }
+  });
+
+  testWidgets('the label and the note are there once, however many boxes the '
+      'field holds', (tester) async {
+    for (final boxes in [1, 2, 0, 1]) {
+      await tester.pumpWidget(
+        _app(
+          CloudyField(
+            label: 'Server',
+            error: 'It does not answer.',
+            child: Row(
+              children: [
+                for (var i = 0; i < boxes; i++)
+                  Expanded(child: CloudyInput(key: ValueKey(i))),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Server'), findsOneWidget, reason: '$boxes');
+      expect(find.text('It does not answer.'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CloudyInput),
+          matching: find.text('Server'),
+        ),
+        boxes == 1 ? findsOneWidget : findsNothing,
+        reason: '$boxes',
+      );
+    }
   });
 
   testWidgets("the label names the control and the error is in the control's "

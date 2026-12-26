@@ -93,7 +93,7 @@ class _ShowFieldsState extends State<ShowFields> {
           CloudyBlock(
             children: [
               CloudyBlockRow(
-                padding: const EdgeInsets.all(CloudySpace.inset),
+                padding: const EdgeInsets.all(CloudySpace.nested),
                 child: CloudyField(
                   label: 'Address',
                   error: _wrongAddress,
@@ -331,7 +331,7 @@ class _NotePageState extends State<NotePage> {
           CloudyBlock(
             children: [
               CloudyBlockRow(
-                padding: const EdgeInsets.all(CloudySpace.inset),
+                padding: const EdgeInsets.all(CloudySpace.nested),
                 child: CloudyField(
                   label: 'Title',
                   error: _titled ? null : 'Enter a title.',
@@ -344,7 +344,7 @@ class _NotePageState extends State<NotePage> {
                 ),
               ),
               CloudyBlockRow(
-                padding: const EdgeInsets.all(CloudySpace.inset),
+                padding: const EdgeInsets.all(CloudySpace.nested),
                 child: CloudyField(
                   label: 'Text',
                   hint: 'It is kept on the computer.',
@@ -485,7 +485,7 @@ class _ComputerPageState extends State<ComputerPage> {
         CloudyBlock(
           children: [
             CloudyBlockRow(
-              padding: const EdgeInsets.all(CloudySpace.inset),
+              padding: const EdgeInsets.all(CloudySpace.nested),
               child: CloudyField(
                 label: 'Address',
                 done: _copied ? 'Copied.' : null,

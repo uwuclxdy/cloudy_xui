@@ -1,15 +1,18 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyTextBox: words that are read and copied, not typed, on a sunken
-// ground. It is the field's own box and lines around a field nobody can type
-// in, so the words are selected as everywhere.
+// CloudyTextBox: words that are read and copied, not typed. Code lies on the
+// tone it has everywhere; other words lie as a quote does, not in the groove of
+// a field somebody types in. It is the field's own box and lines around a field
+// nobody can type in, so the words are selected as everywhere.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
 import 'package:cloudy_xui/src/field_box.dart';
+import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/growing.dart';
+import 'package:cloudy_xui/src/laid_ground.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyFocusRing;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -57,6 +60,15 @@ class _CloudyTextBoxState extends State<CloudyTextBox>
   final CloudyFieldScroll _scroll = CloudyFieldScroll();
   late final CloudyGrowth _growth = CloudyGrowth(context: context, vsync: this);
 
+  // The field this box may show the label and the note of.
+  CloudyFieldSeat? _seat;
+
+  @override
+  void deactivate() {
+    _seat?.leave(this);
+    super.deactivate();
+  }
+
   @override
   void didUpdateWidget(CloudyTextBox oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -88,11 +100,14 @@ class _CloudyTextBoxState extends State<CloudyTextBox>
     final style = (widget.code ? CloudyType.codeLines : CloudyType.reading)
         .copyWith(color: p.text);
     final line = CloudyTextLine.of(context, style);
+    final says = CloudyFieldSay.into(context, this);
+    _seat = CloudyFieldSay.seatOf(context);
     final look = CloudyFieldLook.of(
       context,
       CloudyInputPlace.alone,
       line: line.height,
       single: false,
+      says: says,
     );
     return Material(
       type: MaterialType.transparency,
@@ -112,7 +127,9 @@ class _CloudyTextBoxState extends State<CloudyTextBox>
         ),
         child: CloudyFieldBox(
           look: look,
-          fill: p.well,
+          fill: widget.code ? p.well : cloudyLaidColour(context),
+          wrong: says?.wrong ?? false,
+          says: says,
           field: Semantics(
             label: widget.semanticLabel,
             child: CloudyTextLines(

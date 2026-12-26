@@ -46,7 +46,11 @@ class CloudyCellBox extends SingleChildRenderObjectWidget {
     this.side = CloudyCellSide.start,
     this.cut = false,
     this.pressed = false,
+    this.names = false,
   });
+
+  /// Whether it holds the name of its row, which is set larger than the rest.
+  final bool names;
 
   /// The edge it keeps to.
   final CloudyCellSide side;
@@ -69,9 +73,11 @@ class CloudyCellBox extends SingleChildRenderObjectWidget {
     _over + (cut ? CloudySpace.cut : 0),
   );
 
-  static double _line(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(CloudyType.note.fontSize!) *
-      CloudyType.note.height!;
+  double _line(BuildContext context) {
+    final style = names ? CloudyType.row : CloudyType.note;
+    return MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+        style.height!;
+  }
 
   @override
   RenderCloudyCellBox createRenderObject(BuildContext context) =>
@@ -103,9 +109,11 @@ class RenderCloudyCellBox extends RenderShiftedBox {
       CloudyCellSide.middle => Alignment.topCenter,
       _ => Alignment.topRight,
     };
+    // A row nobody picks is as high as a button: enough for an eye to stay in.
+    final high = cell.pressed ? CloudyControls.row : CloudyControls.button;
     final least = Size(
       cell.side == CloudyCellSide.middle ? CloudyControls.hit : 0,
-      cell.pressed ? CloudyControls.row - 2 * CloudyCellBox._over : 0,
+      high - 2 * CloudyCellBox._over,
     );
     if (cell._pad == _pad &&
         side == _side &&
@@ -229,7 +237,7 @@ class CloudyCellHead extends StatelessWidget {
       Text(
         label,
         textAlign: numeric ? TextAlign.right : null,
-        style: CloudyType.group.copyWith(color: color),
+        style: CloudyType.word.copyWith(color: color),
       );
 
   @override
@@ -523,9 +531,10 @@ class CloudyCellBody extends StatelessWidget {
           side: side,
           cut: cut,
           pressed: pressed,
+          names: names,
           child: DefaultTextStyle(
             style: names
-                ? CloudyType.group.copyWith(color: p.text)
+                ? CloudyType.row.copyWith(color: p.text)
                 : CloudyType.note.copyWith(
                     color: figures ? p.text : p.text2,
                     fontFeatures: figures ? CloudyType.tnum : null,

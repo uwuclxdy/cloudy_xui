@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/fold.dart';
+import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -278,7 +279,9 @@ class CloudyCallout extends StatefulWidget {
   final String body;
 
   /// Drawn in place of [body], which a screen reader still reads: for a body
-  /// that holds a `CloudyProse.address` or a `CloudyProse.code`.
+  /// that holds a `CloudyProse.address` or a `CloudyProse.code`. With a
+  /// `CloudyProse.link` in it a screen reader reads the span instead, to reach
+  /// the link.
   final InlineSpan? bodySpan;
 
   /// What it weighs: its tone and its icon.
@@ -728,7 +731,8 @@ class CloudyCalloutBody extends StatelessWidget {
         callout.body,
         key: const ValueKey('cloudyCalloutBodyText'),
         span: callout.bodySpan,
-        spoken: detail.isEmpty ? spoken : '$spoken\n$detail',
+        spoken: spoken,
+        detail: detail,
         style: style,
       ),
     );
@@ -746,6 +750,7 @@ class CloudyNoticeWords extends StatefulWidget {
     required this.style,
     super.key,
     this.span,
+    this.detail = '',
   });
 
   /// The words.
@@ -754,8 +759,12 @@ class CloudyNoticeWords extends StatefulWidget {
   /// Drawn in place of [text].
   final InlineSpan? span;
 
-  /// What a screen reader says for them.
+  /// What a screen reader says for them. It hears the words of a [span] that
+  /// holds a link as they are, or it could not get at the link.
   final String spoken;
+
+  /// What it says after them.
+  final String detail;
 
   /// Their style.
   final TextStyle style;
@@ -767,25 +776,31 @@ class CloudyNoticeWords extends StatefulWidget {
 class _NoticeWordsState extends State<CloudyNoticeWords>
     with TickerProviderStateMixin {
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: widget.spoken,
-    child: ExcludeSemantics(
-      child: switch (widget.span) {
-        null => CloudyWords(
-          widget.text,
-          vsync: this,
-          style: widget.style,
-          glidesHeight: false,
-        ),
-        final span => CloudySwap(
-          state: widget.text,
-          focus: false,
-          inTurn: true,
-          child: Text.rich(span, style: widget.style),
-        ),
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final CloudyNoticeWords(:text, :span, :spoken, :detail, :style) = widget;
+    final links = span != null && cloudyHoldsLink(span);
+    return Semantics(
+      label: links
+          ? null
+          : detail.isEmpty
+          ? spoken
+          : '$spoken\n$detail',
+      hint: links && detail.isNotEmpty ? detail : null,
+      child: ExcludeSemantics(
+        excluding: !links,
+        child: span == null
+            ? CloudyWords(text, vsync: this, style: style, glidesHeight: false)
+            : CloudySwap(
+                state: text,
+                focus: false,
+                inTurn: true,
+                child: cloudyHoldsGlue(span)
+                    ? CloudyGluedText(span, style: style)
+                    : Text.rich(span, style: style),
+              ),
+      ),
+    );
+  }
 }
 
 /// The cross: an icon in a box of its own, set so far into the notice's corner

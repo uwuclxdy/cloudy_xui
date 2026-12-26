@@ -17,7 +17,6 @@ import 'package:cloudy_xui/src/field.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
-import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -624,7 +623,7 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
                       error,
                       key: ValueKey(error),
                       color: p.dangerText,
-                      mark: const CloudyIcon(CloudyIcons.error),
+                      mark: CloudyNoteLine.wrong,
                     ),
             ),
           ),

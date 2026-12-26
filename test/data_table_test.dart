@@ -139,7 +139,7 @@ void main() {
 
   group('rows', () {
     testWidgets('one that is pressed is as tall as any row, one that is read '
-        'as its text, on every platform', (tester) async {
+        'a little lower, on every platform', (tester) async {
       for (final platform in TargetPlatform.values) {
         await tester.pumpWidget(
           _app(
@@ -167,7 +167,7 @@ void main() {
             ),
           ),
         );
-        expect(tester.getSize(_cell('a', 0)).height, 34);
+        expect(tester.getSize(_cell('a', 0)).height, 40);
       }
     });
 
@@ -219,7 +219,7 @@ void main() {
       await tester.pumpWidget(table(const {}));
       expect(
         [for (var i = 0; i < 4; i++) _ground(tester, i)],
-        [p.surface2, p.surface1, p.surface1, p.surface1],
+        [p.surface1, p.surface1, p.surface1, p.surface1],
       );
       final finger = await tester.startGesture(
         tester.getCenter(_cell('billing-sync', 2)),

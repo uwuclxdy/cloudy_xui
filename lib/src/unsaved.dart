@@ -7,7 +7,9 @@ import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thin_ground.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart' show cloudyOneUp;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -118,37 +120,30 @@ class _CloudyUnsavedState extends State<CloudyUnsaved> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
+    final ground = cloudyThinGround(p.warning, p);
     return CloudyPresence(
       here: _differs,
       child: CloudyPressable(
         onPressed: _differs ? _undo : null,
         semanticLabel: widget.semanticLabel,
+        fill: ground,
+        pressedFill: cloudyOneUp(ground, p.warning, p),
+        corners: CloudyRadii.pillAll,
         groundInset: const EdgeInsets.all(CloudySpace.loose),
-        child: Container(
+        child: SizedBox(
+          width: CloudyControls.hit,
           height: CloudyControls.inRow,
-          // Clear of the round end of a box in a row.
-          padding: const EdgeInsets.symmetric(horizontal: CloudySpace.inset),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: CloudySpace.line,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: p.warning,
-                  shape: BoxShape.circle,
-                ),
-                child: const SizedBox.square(dimension: _dot),
+          child: Center(
+            child: IconTheme(
+              data: IconThemeData(
+                color: p.warning,
+                size: CloudyControls.glyphInText,
               ),
-              IconTheme(
-                data: IconThemeData(color: p.text3, size: 16),
-                child: const CloudyIcon(CloudyIcons.undo),
-              ),
-            ],
+              child: const CloudyIcon(CloudyIcons.undo),
+            ),
           ),
         ),
       ),
     );
   }
-
-  static const double _dot = 6;
 }

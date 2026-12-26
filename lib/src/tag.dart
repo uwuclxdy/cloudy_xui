@@ -135,9 +135,6 @@ class CloudyTag extends StatefulWidget {
 }
 
 class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
-  // How high one is that does something, at the usual text size.
-  static const double _button = 32;
-
   // The stone that leads its words, and the cross that ends them: smaller than
   // those that stand alone, as the word is what a person reads.
   static const double _stone = 8;
@@ -233,7 +230,9 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         corners: CloudyRadii.pillAll,
         inks: false,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _button),
+          constraints: const BoxConstraints(
+            minHeight: CloudyControls.pillPressed,
+          ),
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
               CloudySpace.inset,

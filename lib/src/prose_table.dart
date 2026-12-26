@@ -7,7 +7,6 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/data_table.dart';
 import 'package:cloudy_xui/src/glued_text.dart';
-import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words_ground.dart';
 import 'package:flutter/foundation.dart' show internal, listEquals;
 import 'package:flutter/widgets.dart';
@@ -109,19 +108,16 @@ class _Words extends StatelessWidget {
 
   final InlineSpan span;
 
-  // A code word is set for longer lines than those of a table, and would move
-  // its line off the others of its row.
-  static final StrutStyle _strut = StrutStyle.fromTextStyle(
-    CloudyType.note,
-    forceStrutHeight: true,
-  );
-
   @override
-  Widget build(BuildContext context) => cloudyHoldsGlue(span)
-      ? CloudyGluedText(
-          span,
-          style: DefaultTextStyle.of(context).style,
-          strut: _strut,
-        )
-      : Text.rich(span);
+  Widget build(BuildContext context) {
+    if (!cloudyHoldsGlue(span)) return Text.rich(span);
+    final style = DefaultTextStyle.of(context).style;
+    return CloudyGluedText(
+      span,
+      style: style,
+      // A code word is set for longer lines than those of a table, and would
+      // move its line off the others of its row.
+      strut: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+    );
+  }
 }

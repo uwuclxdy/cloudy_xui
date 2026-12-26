@@ -107,8 +107,8 @@ abstract final class CloudyType {
     letterSpacing: -2.88,
   );
 
-  /// The signature: 11px tracked caps, at 0.09em. Paint it through
-  /// CloudyLabel, which uppercases for the caller.
+  /// The signature: 11px tracked caps, at 0.09em. The text brings its capitals
+  /// itself.
   static const TextStyle label = TextStyle(
     fontFamily: sansFamily,
     fontSize: 11,
@@ -578,6 +578,9 @@ abstract final class CloudyControls {
 
   /// 24px, a pill.
   static const double pill = 24;
+
+  /// 32px, a pill that does something; the finger reaches [hit].
+  static const double pillPressed = 32;
 
   /// 16px, an icon in a control or beside a line of text.
   static const double glyphInText = 16;

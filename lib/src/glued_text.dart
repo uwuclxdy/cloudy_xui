@@ -245,6 +245,10 @@ bool _walk(InlineSpan span, bool Function(InlineSpan part) visit) =>
 bool cloudyHoldsGlue(InlineSpan span) =>
     !_walk(span, (part) => part is! CloudyGluedSpan);
 
+/// Whether [span] holds words that open an address. Internal.
+bool cloudyHoldsLink(InlineSpan span) =>
+    !_walk(span, (part) => part is! CloudyLinkSpan);
+
 /// A paragraph that holds glued runs: it draws the ground of each code word,
 /// makes the links pressable and hands a selection the plain words. Internal.
 class CloudyGluedText extends StatefulWidget {
@@ -298,7 +302,7 @@ class _CloudyGluedTextState extends State<CloudyGluedText> {
 
   /// [span] with a press and the look of one in the place of each link.
   InlineSpan _pressable(InlineSpan span, CloudyPalette p) {
-    if (_walk(span, (part) => part is! CloudyLinkSpan)) return span;
+    if (!cloudyHoldsLink(span)) return span;
     var count = 0;
     InlineSpan dress(InlineSpan span) {
       if (span is CloudyLinkSpan) {

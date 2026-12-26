@@ -11,6 +11,7 @@ import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thin_ground.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/widgets.dart';
 
@@ -32,24 +33,21 @@ enum CloudyIconTileVariant {
   danger,
 }
 
-/// The tile's (fill, glyph) for [variant]. Both are opaque, so the tile holds
-/// one tone wherever it lies. Internal.
+/// The tile's ground and its icon for [variant]: every colour lies as thin on
+/// what is under it as that of a pill does. Internal.
 ({Color fill, Color glyph}) cloudyIconTileColors(
   CloudyPalette p,
   CloudyIconTileVariant variant,
-) => switch (variant) {
-  CloudyIconTileVariant.accent => (
-    fill: p.accentQuiet,
-    glyph: CloudyMix.accentLabel(p),
-  ),
-  CloudyIconTileVariant.accent2 => (
-    fill: CloudyMix.tint(p.accent2, 0.14, p.surface1, p),
-    glyph: p.accent2,
-  ),
-  CloudyIconTileVariant.success => (fill: p.successQuiet, glyph: p.success),
-  CloudyIconTileVariant.warning => (fill: p.warningQuiet, glyph: p.warning),
-  CloudyIconTileVariant.danger => (fill: p.dangerQuiet, glyph: p.danger),
-};
+) {
+  final (colour, glyph) = switch (variant) {
+    CloudyIconTileVariant.accent => (p.accent, CloudyMix.accentLabel(p)),
+    CloudyIconTileVariant.accent2 => (p.accent2, p.accent2),
+    CloudyIconTileVariant.success => (p.success, p.success),
+    CloudyIconTileVariant.warning => (p.warning, p.warning),
+    CloudyIconTileVariant.danger => (p.danger, p.danger),
+  };
+  return (fill: cloudyThinGround(colour, p), glyph: glyph);
+}
 
 /// An icon on a quiet square, [CloudyControls.button] wide and high.
 ///

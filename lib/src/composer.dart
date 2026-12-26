@@ -253,7 +253,6 @@ class CloudyComposerLine extends StatelessWidget {
           CloudyPressable(
             onPressed: onAction,
             semanticLabel: action,
-            corners: CloudyRadii.allCell,
             // Its own height, so a finger on it lands on neither the arrow
             // under it nor the page.
             child: ConstrainedBox(
@@ -262,7 +261,7 @@ class CloudyComposerLine extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: CloudySpace.line,
+                  horizontal: CloudySpace.inset,
                   vertical: CloudySpace.cut,
                 ),
                 child: Center(
@@ -1042,10 +1041,13 @@ class _CloudyComposerState extends State<CloudyComposer>
                             ))
                           : null
                     : ValueKey<Key>(line.key!),
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsetsDirectional.fromSTEB(
                   CloudySpace.inset,
                   CloudySpace.between,
-                  CloudySpace.inset,
+                  // The word of an action brings room of its own.
+                  line is CloudyComposerLine && line.action != null
+                      ? CloudySpace.nested
+                      : CloudySpace.inset,
                   0,
                 ),
                 child: CloudyFade(

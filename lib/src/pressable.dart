@@ -52,6 +52,7 @@ import 'package:flutter/widgets.dart';
 /// CloudyPressable(
 ///   onPressed: () => Navigator.pop(context),
 ///   semanticLabel: 'Back',
+///   groundInset: const EdgeInsets.all(CloudySpace.loose),
 ///   child: const SizedBox.square(
 ///     dimension: CloudyControls.hit,
 ///     child: Center(child: CloudyIcon(CloudyIcons.arrowLeft)),

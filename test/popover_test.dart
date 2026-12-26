@@ -1,11 +1,10 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyPopover, the floating-panel surface (components.css `.popover`):
-// native glass on one static panel pane at r2 on iOS 26+, the opaque
-// surface1 + elev-float + lit-2 surface everywhere else, the live swap
-// between the two, the content clipped to r2 and reading the panel's
-// re-floored palette, and the nesting rule.
+// CloudyPopover, the floating-panel surface: native glass on one static panel
+// pane on iOS 26+, an opaque tone over that of the page's blocks everywhere
+// else, the live swap between the two, the content clipped to the corners and
+// reading the panel's re-floored palette, and the nesting rule.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,7 +120,7 @@ void main() {
     native.transparency!.success(true);
     await tester.pumpAndSettle();
     expect(find.byType(UiKitView), findsNothing);
-    expect((_decoration(tester) as BoxDecoration).color, cloudyMocha.surface1);
+    expect((_decoration(tester) as BoxDecoration).color, cloudyMocha.surface2);
     expect(CloudyTokens.of(seen.context!).palette, cloudyMocha);
     // The content kept its element across the swap.
     expect(
@@ -275,7 +274,7 @@ void main() {
                     )
                     .decoration
                 as BoxDecoration;
-        expect(decoration.color, cloudyMocha.surface1);
+        expect(decoration.color, cloudyMocha.surface2);
         expect(
           CloudyTokens.of(seen.context!).palette,
           cloudyGlassPalette(

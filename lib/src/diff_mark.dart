@@ -8,6 +8,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
+import 'package:cloudy_xui/src/diff.dart' show CloudyDiffWords;
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/thin_ground.dart';
@@ -27,13 +28,22 @@ enum CloudyDiffVariant {
 /// a file take a `CloudyDiffView`.
 class CloudyDiffMark extends StatelessWidget {
   /// Constructs a [CloudyDiffMark].
-  const CloudyDiffMark({required this.text, required this.variant, super.key});
+  const CloudyDiffMark({
+    required this.text,
+    required this.variant,
+    super.key,
+    this.words = const CloudyDiffWords(),
+  });
 
   /// The marked code.
   final String text;
 
   /// Whether it came or went.
   final CloudyDiffVariant variant;
+
+  /// What a screen reader says before [text], [CloudyDiffWords.added] or
+  /// [CloudyDiffWords.removed]: it does not see the colour.
+  final CloudyDiffWords words;
 
   // A code word's ground, as high as it and as far past the word.
   static const double _height = 20 / 13;
@@ -55,6 +65,7 @@ class CloudyDiffMark extends StatelessWidget {
         drawn,
         Text(
           drawn,
+          semanticsLabel: '${went ? words.removed : words.added} $drawn',
           style: CloudyType.codeWord.copyWith(
             height: _height,
             color: went ? p.dangerText : p.success,

@@ -1214,11 +1214,6 @@ bool get cloudyTyping =>
         ?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
 
-/// Draws the 1.5px ink edge that sets a panel with no scrim under it off from
-/// the page. Internal.
-void cloudyPaintInkEdge(Canvas canvas, RRect outline, Color color) =>
-    canvas.drawDRRect(outline, outline.deflate(1.5), Paint()..color = color);
-
 /// Paints [painter] at [opacity]: nothing at none, and no layer when whole.
 /// Internal.
 OpacityLayer? cloudyFaded(
@@ -1388,13 +1383,14 @@ class _RenderGhost extends RenderBox {
   }
 }
 
-/// How a panel on `ground` in an ink `edge` comes out of its control, whose
-/// place on the screen is `out`: null when there is none. `vsync` runs a later
-/// change of its size. Internal.
+/// How a panel on `ground` comes out of its control, whose place on the screen
+/// is `out`: null when there is none. Nothing dims the page under it, so a cut
+/// in the tone of the `page` runs round it, as it parts one row of a block from
+/// the next. `vsync` runs a later change of its size. Internal.
 typedef CloudyUnfold = ({
   ValueGetter<Rect?> out,
   Color ground,
-  Color edge,
+  Color page,
   TickerProvider vsync,
 });
 
@@ -1565,6 +1561,40 @@ class RenderCloudyArriving extends RenderProxyBox {
     return Rect.fromLTRB(control.left, edge, control.right, edge);
   }
 
+  /// Its corners: the one at its control is tight, as that of a message is at
+  /// the person who said it. A panel that hangs from the middle of its control,
+  /// or beside it, has none.
+  BorderRadius get corners {
+    final whole = _whole;
+    final control = _control;
+    final Alignment at;
+    if (control == null) {
+      at = _origin;
+    } else {
+      final least = _least;
+      final off =
+          (control.left - whole.left).abs() -
+          (control.right - whole.right).abs();
+      at = Alignment(
+        off.abs() < CloudySpace.inset ? 0 : off.sign,
+        least.height > 0
+            ? 0
+            : least.top <= _lapped
+            ? -1
+            : 1,
+      );
+    }
+    Radius corner(double x, double y) => Radius.circular(
+      at.x == x && at.y == y ? CloudyRadii.word : CloudyRadii.menu,
+    );
+    return BorderRadius.only(
+      topLeft: corner(-1, -1),
+      topRight: corner(1, -1),
+      bottomLeft: corner(-1, 1),
+      bottomRight: corner(1, 1),
+    );
+  }
+
   /// The part of it that is out, in its box.
   Rect get card => _unfold == null || _still
       ? _whole
@@ -1648,7 +1678,11 @@ class RenderCloudyArriving extends RenderProxyBox {
   void _paintUnfolded(PaintingContext context, Offset offset) {
     _move.layer = null;
     final card = this.card;
-    final outline = CloudyRadii.allMenu.toRRect(card);
+    final outline = corners.toRRect(card);
+    context.canvas.drawRRect(
+      outline.shift(offset).inflate(CloudySpace.cut),
+      Paint()..color = _unfold!.page,
+    );
     _clip.layer = context.pushClipRRect(
       needsCompositing,
       offset,
@@ -1674,6 +1708,5 @@ class RenderCloudyArriving extends RenderProxyBox {
       },
       oldLayer: _clip.layer,
     );
-    cloudyPaintInkEdge(context.canvas, outline.shift(offset), _unfold!.edge);
   }
 }

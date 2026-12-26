@@ -153,6 +153,7 @@ void main() {
       tester,
       build: () => CloudyCopyChip(value: 'box.net', onCopy: () => copies++),
       box: find.byType(CloudyCopyChip),
+      height: 32,
       count: () => copies,
     );
     await tester.pumpAndSettle(CloudyMotion.copied);

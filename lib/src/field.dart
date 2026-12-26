@@ -1,13 +1,19 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyField: a control with its label over it and its note under it, and
-// CloudyFieldNote: that note alone, for any control. The control owns its own
-// semantics; the field adds its words to them.
+// CloudyField: a control with its label and its note, and CloudyFieldNote: that
+// note alone, for any control. A text field takes both into its own box
+// (field_seat.dart); round any other control they stand over it and under it.
+// The control owns its own semantics; the field adds its words to them.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'dart:math' as math;
+
+import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/plain_marks.dart';
+import 'package:cloudy_xui/src/state_mark.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -15,7 +21,12 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A control under its label, with a note under it when there is one to give.
+/// A control with its label, and a note when there is one to give.
+///
+/// Round a `CloudyInput` all of it is one box: the label stands over the words,
+/// the note under them, and a finger anywhere on it lands in the words. The
+/// note takes the place of the hint without moving anything, as long as it is
+/// no longer than the hint.
 ///
 /// ```dart
 /// CloudyField(
@@ -76,16 +87,17 @@ class CloudyFieldNote extends StatelessWidget {
   /// Constructs a [CloudyFieldNote].
   const CloudyFieldNote({super.key, this.error, this.done, this.hint})
     : errorIcon = null,
-      _speaks = true;
+      _speaks = true,
+      _gap = CloudySpace.line;
 
   // A field's note is part of the control's own node: a live region there
   // would say the whole control again on every letter.
-  const CloudyFieldNote._inField({
-    required this.error,
-    required this.done,
-    required this.hint,
-    required this.errorIcon,
-  }) : _speaks = false;
+  CloudyFieldNote._of(CloudyField field, {required this._gap})
+    : error = field.error,
+      done = field.done,
+      hint = field.hint,
+      errorIcon = field.errorIcon,
+      _speaks = false;
 
   /// What is wrong, in red until it is right.
   final String? error;
@@ -100,6 +112,7 @@ class CloudyFieldNote extends StatelessWidget {
   final Widget? errorIcon;
 
   final bool _speaks;
+  final double _gap;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +122,7 @@ class CloudyFieldNote extends StatelessWidget {
         #error,
         error,
         p.dangerText,
-        errorIcon ?? const CloudyIcon(CloudyIcons.error),
+        errorIcon ?? CloudyNoteLine.wrong,
       ),
       (_, final done?, _) => (
         #done,
@@ -119,20 +132,111 @@ class CloudyFieldNote extends StatelessWidget {
       ),
       (_, _, final hint) => (#hint, hint, p.text4, null),
     };
-    return CloudySwap(
-      room: CloudySwapRoom.glides,
-      inTurn: true,
-      child: words == null
-          ? null
-          : CloudyNoteLine(
-              words,
-              key: ValueKey<(Symbol, String)>((kind, words)),
-              color: color,
-              mark: mark,
-              live: _speaks && mark != null,
-            ),
+    return _HintRoom(
+      hint: hint,
+      shown: hint != null && kind == #hint,
+      text: MediaQuery.textScalerOf(context),
+      child: CloudySwap(
+        room: CloudySwapRoom.glides,
+        inTurn: true,
+        child: words == null
+            ? null
+            : CloudyNoteLine(
+                words,
+                key: ValueKey<(Symbol, String)>((kind, words)),
+                color: color,
+                mark: mark,
+                gap: _gap,
+                live: _speaks && mark != null,
+              ),
+      ),
     );
   }
+}
+
+/// Keeps the room a hint had while something shorter stands in its place, so
+/// that a mistake moves nothing that a finger is on its way to.
+class _HintRoom extends SingleChildRenderObjectWidget {
+  const _HintRoom({
+    required this.hint,
+    required this.shown,
+    required this.text,
+    required super.child,
+  });
+
+  /// The hint there is to come back to.
+  final String? hint;
+
+  /// Whether it is what shows now.
+  final bool shown;
+
+  /// The reader's text size, at which the room was taken.
+  final TextScaler text;
+
+  @override
+  _RenderHintRoom createRenderObject(BuildContext context) =>
+      _RenderHintRoom(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHintRoom renderObject) =>
+      renderObject.said = this;
+}
+
+class _RenderHintRoom extends RenderProxyBox {
+  _RenderHintRoom(this._said);
+
+  _HintRoom _said;
+  double _wide = double.nan;
+
+  // The height of the hint, known from the first time something took its place;
+  // and how high it was drawn last, which is less while it still comes.
+  double _kept = 0;
+  double _last = 0;
+
+  /// Takes the widget's values.
+  _HintRoom get said => _said;
+  set said(_HintRoom value) {
+    final was = _said;
+    _said = value;
+    if (was.hint == value.hint &&
+        was.shown == value.shown &&
+        was.text == value.text) {
+      return;
+    }
+    if (was.hint != value.hint || was.text != value.text) {
+      _kept = 0;
+    } else if (was.shown && _kept == 0) {
+      _kept = _last;
+    }
+    markNeedsLayout();
+  }
+
+  double _high(double child) => math.max(child, _kept);
+
+  @override
+  void performLayout() {
+    final child = this.child!..layout(constraints, parentUsesSize: true);
+    if (_wide != constraints.maxWidth) _kept = 0;
+    _wide = constraints.maxWidth;
+    if (_said.shown) _last = child.size.height;
+    size = constraints.constrain(
+      Size(child.size.width, _high(child.size.height)),
+    );
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child!.getDryLayout(constraints);
+    return constraints.constrain(Size(child.width, _high(child.height)));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _high(super.computeMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _high(super.computeMaxIntrinsicHeight(width));
 }
 
 /// One line of a note: [mark] beside its first line, then the words. Internal:
@@ -144,8 +248,12 @@ class CloudyNoteLine extends StatelessWidget {
     required this.color,
     super.key,
     this.mark,
+    this.gap = CloudySpace.line,
     this.live = false,
   });
+
+  /// The mark of a mistake: the one everything has that broke off.
+  static const Widget wrong = CloudyPlainMark(CloudyMarkState.stopped);
 
   /// What it says.
   final String words;
@@ -156,30 +264,35 @@ class CloudyNoteLine extends StatelessWidget {
   /// What stands before the words.
   final Widget? mark;
 
+  /// The space over the line.
+  final double gap;
+
   /// Whether a screen reader says it as it comes.
   final bool live;
 
-  static const double _markSize = 14;
+  static const double _markSize = CloudyControls.glyphInText;
 
   @override
   Widget build(BuildContext context) {
     final style = CloudyType.note.copyWith(color: color);
+    final scale =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) /
+        style.fontSize!;
+    final size = _markSize * scale;
     final line = Padding(
-      padding: const EdgeInsets.only(top: CloudySpace.line),
+      padding: EdgeInsets.only(top: gap),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: CloudySpace.line,
         children: [
           if (mark != null)
             SizedBox(
-              width: _markSize,
-              height:
-                  MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-                  style.height!,
+              width: size,
+              height: style.fontSize! * scale * style.height!,
               child: Center(
                 child: IconTheme(
-                  data: IconThemeData(color: color, size: _markSize),
-                  child: SizedBox.square(dimension: _markSize, child: mark),
+                  data: IconThemeData(color: color, size: size),
+                  child: SizedBox.square(dimension: size, child: mark),
                 ),
               ),
             ),
@@ -270,48 +383,198 @@ List<CloudyFieldSemantics> cloudyFieldUncount(
 
 class _CloudyFieldState extends State<CloudyField> {
   final CloudyFieldSemantics _semantics = CloudyFieldSemantics();
+  final CloudyFieldSeat _seat = CloudyFieldSeat();
 
   @override
   void dispose() {
     _semantics.dispose();
+    _seat.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final label = widget.label;
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-            bottom: label == null ? 0 : CloudySpace.line,
-          ),
-          child: label == null
-              ? null
-              : Text(label, style: CloudyType.group.copyWith(color: p.text2)),
-        ),
-        widget.child,
-        CloudyFieldNote._inField(
-          error: widget.error,
-          done: widget.done,
-          hint: widget.hint,
-          errorIcon: widget.errorIcon,
-        ),
-      ],
-    );
-    // The label, hint and error fold into the control's node as the web's
-    // `<label for>` / `aria-describedby` pair does, unless a control under the
-    // field keeps nodes of its own (`CloudyCodeField`'s message live region):
-    // a merge would fold that node in and double what it announces. The
-    // control counts itself into every field above it, however deep, so a
+    final said = widget.label;
+    final label = said == null
+        ? null
+        : Text(said, style: CloudyType.word.copyWith(color: p.text4));
+    // The label, hint and error fold into the control's node, unless a control
+    // under the field keeps nodes of its own (`CloudyCodeField`'s message live
+    // region): a merge would fold that node in and double what it announces.
+    // The control counts itself into every field above it, however deep, so a
     // widget between the two changes nothing.
     return CloudyFieldScope._(
       semantics: [_semantics, ...CloudyFieldScope.above(context)],
-      child: _CloudyFieldMerge(semantics: _semantics, child: column),
+      child: _CloudyFieldMerge(
+        semantics: _semantics,
+        child: _Round(
+          label: label == null
+              ? null
+              : _Outside(
+                  _seat,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: CloudySpace.line),
+                    child: label,
+                  ),
+                ),
+          control: CloudyFieldSay(
+            seat: _seat,
+            label: label,
+            note: CloudyFieldNote._of(widget, gap: CloudySpace.cut),
+            wrong: widget.error != null,
+            child: widget.child,
+          ),
+          note: _Outside(
+            _seat,
+            child: CloudyFieldNote._of(widget, gap: CloudySpace.line),
+          ),
+        ),
+      ),
     );
+  }
+}
+
+/// What a field shows itself, while no box under it does.
+class _Outside extends StatelessWidget {
+  const _Outside(this.seat, {required this.child});
+
+  final CloudyFieldSeat seat;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: seat,
+    builder: (context, child) => seat.taken ? const SizedBox.shrink() : child!,
+    child: child,
+  );
+}
+
+enum _Part { control, label, note }
+
+/// A column of the label, the control and the note. The control is built first:
+/// it says whether the other two stand here at all.
+class _Round extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
+  const _Round({
+    required this.label,
+    required this.control,
+    required this.note,
+  });
+
+  final Widget? label;
+  final Widget control;
+  final Widget note;
+
+  @override
+  Iterable<_Part> get slots => _Part.values;
+
+  @override
+  Widget? childForSlot(_Part slot) => switch (slot) {
+    _Part.control => control,
+    _Part.label => label,
+    _Part.note => note,
+  };
+
+  @override
+  _RenderRound createRenderObject(BuildContext context) => _RenderRound();
+}
+
+class _RenderRound extends RenderBox
+    with SlottedContainerRenderObjectMixin<_Part, RenderBox> {
+  @override
+  Iterable<RenderBox> get children => [
+    ?childForSlot(_Part.label),
+    ?childForSlot(_Part.control),
+    ?childForSlot(_Part.note),
+  ];
+
+  // Each as wide as the place and as high as it likes.
+  Size _lay(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) lay,
+    void Function(RenderBox child, double top) put,
+  ) {
+    final wide = constraints.hasBoundedWidth
+        ? BoxConstraints.tightFor(width: constraints.maxWidth)
+        : const BoxConstraints();
+    var top = 0.0;
+    var width = 0.0;
+    for (final child in children) {
+      final size = lay(child, wide);
+      put(child, top);
+      top += size.height;
+      width = math.max(width, size.width);
+    }
+    return constraints.constrain(Size(width, top));
+  }
+
+  @override
+  void performLayout() => size = _lay(
+    constraints,
+    ChildLayoutHelper.layoutChild,
+    (child, top) =>
+        (child.parentData! as BoxParentData).offset = Offset(0, top),
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _lay(constraints, ChildLayoutHelper.dryLayoutChild, (_, _) {});
+
+  double _widest(double Function(RenderBox) width) =>
+      children.fold(0, (widest, child) => math.max(widest, width(child)));
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _widest((child) => child.getMinIntrinsicWidth(double.infinity));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _widest((child) => child.getMaxIntrinsicWidth(double.infinity));
+
+  @override
+  double computeMinIntrinsicHeight(double width) => children.fold(
+    0,
+    (sum, child) => sum + child.getMinIntrinsicHeight(width),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => children.fold(
+    0,
+    (sum, child) => sum + child.getMaxIntrinsicHeight(width),
+  );
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    for (final child in children) {
+      final line = child.getDistanceToActualBaseline(baseline);
+      if (line != null) {
+        return line + (child.parentData! as BoxParentData).offset.dy;
+      }
+    }
+    return null;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(
+        child,
+        offset + (child.parentData! as BoxParentData).offset,
+      );
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in children.toList().reversed) {
+      final hit = result.addWithPaintOffset(
+        offset: (child.parentData! as BoxParentData).offset,
+        position: position,
+        hitTest: (result, at) => child.hitTest(result, position: at),
+      );
+      if (hit) return true;
+    }
+    return false;
   }
 }
 

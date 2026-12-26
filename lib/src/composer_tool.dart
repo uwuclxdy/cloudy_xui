@@ -290,7 +290,7 @@ class _CloudyToolButtonState extends State<CloudyToolButton>
       expanded: tool.expanded,
       id: tool.id,
       fill: tile ? fills.rest : null,
-      pressedFill: tile || !tool.bare ? fills.up : null,
+      pressedFill: tile ? fills.up : null,
       child: CloudyToneFade(
         state: tool.tone,
         // Where it had no tile the box's own ground fades off the new one.

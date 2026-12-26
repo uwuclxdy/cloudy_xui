@@ -10,6 +10,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
+import 'dart:ui' show ClipOp;
 
 import 'package:cloudy_xui/src/springs.dart';
 import 'package:cloudy_xui/src/table_frame.dart';
@@ -661,7 +662,8 @@ class RenderCloudyTableRows extends RenderTable {
   void _paintStill(PaintingContext context, Offset offset, List<int> still) {
     final seam = _seam;
     for (final r in still) {
-      _paintGround(context.canvas, offset, _tileOf(r), _grounds[r].now, seam);
+      _paintGround(context.canvas, offset, _tileOf(r), _grounds[r].rest, seam);
+      _paintLoose(context.canvas, offset, r, seam);
     }
     _past(context, offset, seam, (context) {
       for (final r in still) {
@@ -767,6 +769,35 @@ class RenderCloudyTableRows extends RenderTable {
       ..drawRect(part(seam.right, tile.right), paint);
   }
 
+  // What a pick, a finger or a mouse lays on the ground of [row].
+  void _paintLoose(
+    Canvas canvas,
+    Offset offset,
+    int row,
+    Rect? seam, {
+    double solid = 1,
+  }) {
+    final ground = _grounds[row];
+    final now = ground.now;
+    if (now == ground.rest) return;
+    final box = _tileOf(row);
+    if (box.height < 2 * CloudySpace.loose) return;
+    final tile = ground.tileIn(box).shift(offset);
+    final paint = Paint()..color = now.withValues(alpha: now.a * solid);
+    if (seam == null) {
+      canvas.drawRRect(tile, paint);
+      return;
+    }
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(seam.left, box.top, seam.right, box.bottom).shift(offset),
+        clipOp: ClipOp.difference,
+      )
+      ..drawRRect(tile, paint)
+      ..restore();
+  }
+
   // Paints what goes under the column that stays, as far as [seam].
   void _past(
     PaintingContext context,
@@ -795,7 +826,7 @@ class RenderCloudyTableRows extends RenderTable {
     final place = _places[_rows[row]]!;
     final shown = place.shown.value.clamp(0.0, 1.0);
     final solid = place.leaving ? 1.0 : shown;
-    final ground = _grounds[row].now;
+    final ground = _grounds[row].rest;
     final tile = _tileOf(row);
     final seam = _seam;
     if (solid > 0) {
@@ -821,6 +852,7 @@ class RenderCloudyTableRows extends RenderTable {
         // What a half shown row cut out it fills again.
         solid < 1 ? BlendMode.plus : BlendMode.srcOver,
       );
+      _paintLoose(context.canvas, offset, row, seam, solid: solid);
     }
     void cells(PaintingContext context) {
       _past(

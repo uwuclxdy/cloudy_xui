@@ -547,15 +547,7 @@ class _Heading extends StatelessWidget {
       CloudySpace.nested,
       CloudySpace.nested,
     ),
-    child: Semantics(
-      header: true,
-      child: Text(
-        name,
-        style: CloudyType.group.copyWith(
-          color: CloudyTokens.of(context).palette.text3,
-        ),
-      ),
-    ),
+    child: CloudyLabel(name),
   );
 }
 

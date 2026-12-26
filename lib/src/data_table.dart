@@ -534,12 +534,11 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     final body = widget._body.values.toList();
     final size = CloudyType.note.fontSize!;
     final grown = MediaQuery.textScalerOf(context).scale(size) / size;
-    // The header lies one tone over the rows.
+    // The names of the columns are the first line of the block, no bar over it.
     final head = CloudyRowGround(
       palette: p,
       nested: nested,
       cut: seated || body.isNotEmpty,
-      color: CloudyToneFills.of(CloudyTone.chosen, p, nested: nested).rest,
     );
     return CloudyTableRows(
       stage: _stage,
@@ -609,11 +608,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       _headKey,
       column,
       leaves: column == _boxes && _boxesLeave,
-      child: CloudyGround(
-        tone: CloudyTone.chosen,
-        nested: ground.nested,
-        child: child,
-      ),
+      child: child,
     );
     final sorts = widget.onSortChanged;
     return [
@@ -674,9 +669,6 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         nested: nested,
         cut: !last,
         tone: tone,
-        color: tone == null
-            ? CloudyToneFills.of(CloudyTone.plain, p, nested: nested).rest
-            : null,
       ),
       children: row == null
           ? _waitingCells(
@@ -685,7 +677,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
               cut: !last,
               leaves: leaves,
             )
-          : _cells(row, tone!, cut: !last, leaves: leaves),
+          : _cells(row, tone!, cut: !last, leaves: leaves, nested: nested),
     );
   }
 
@@ -694,6 +686,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     CloudyRowTone tone, {
     required bool cut,
     required bool leaves,
+    required bool nested,
   }) {
     final key = row.key;
     final pick = widget._picks && row.selectable && !leaves
@@ -721,7 +714,16 @@ class _CloudyDataTableState extends State<CloudyDataTable>
             label: row.selectLabel ?? 'Select row',
             onToggle: pick,
             focusable: row.selectable,
-            around: (box) => body(_boxes, CloudyCellSide.middle, box),
+            around: (box) => body(
+              _boxes,
+              CloudyCellSide.middle,
+              // The box answers a finger in the tone its whole row does.
+              CloudyGround(
+                tone: tone.picked ? CloudyTone.chosen : CloudyTone.plain,
+                nested: nested,
+                child: box,
+              ),
+            ),
           ),
         ),
       for (final (c, column) in widget.columns.indexed)

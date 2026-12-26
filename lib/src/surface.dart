@@ -26,6 +26,7 @@ class CloudyPanelPane extends StatelessWidget {
     required this.child,
     super.key,
     this.veil = 0,
+    this.tone,
   });
 
   /// The native corner shape on glass.
@@ -37,6 +38,9 @@ class CloudyPanelPane extends StatelessWidget {
   /// How much surface-1 lies opaque over the glass tint, 0 to 1.
   final double veil;
 
+  /// Its fill off glass; null is surface-1.
+  final Color? tone;
+
   /// The panel's content.
   final Widget child;
 
@@ -46,7 +50,7 @@ class CloudyPanelPane extends StatelessWidget {
     return CloudyGlassPane(
       material: CloudyGlassMaterial.panel,
       shape: shape,
-      tonal: p.surface1,
+      tonal: tone ?? p.surface1,
       tonalRadius: tonalRadius,
       clip: true,
       veil: veil,
@@ -67,6 +71,7 @@ class CloudyPanelSurface extends StatelessWidget {
     required this.child,
     super.key,
     this.tonal = false,
+    this.tone,
   });
 
   /// The native corner shape on glass.
@@ -77,6 +82,9 @@ class CloudyPanelSurface extends StatelessWidget {
 
   /// Holds the panel on its tonal surface.
   final bool tonal;
+
+  /// Its fill off glass; null is surface-1.
+  final Color? tone;
 
   /// The panel's content.
   final Widget child;
@@ -93,6 +101,7 @@ class CloudyPanelSurface extends StatelessWidget {
         child: CloudyPanelPane(
           shape: shape,
           tonalRadius: tonalRadius,
+          tone: tone,
           child: child,
         ),
       ),

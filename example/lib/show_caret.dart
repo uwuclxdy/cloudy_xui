@@ -474,13 +474,7 @@ class _Faces extends StatelessWidget {
             CloudySpace.inset,
             CloudySpace.between,
           ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'His faces', // PLACEHOLDER(copy)
-              style: CloudyType.group.copyWith(color: p.text3),
-            ),
-          ),
+          child: const CloudyLabel('His faces'), // PLACEHOLDER(copy)
         ),
         CloudyBlock(
           children: [

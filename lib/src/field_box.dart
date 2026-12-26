@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show Gradient;
 
 import 'package:cloudy_xui/src/fade.dart';
+import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/oklab.dart';
@@ -44,8 +45,33 @@ enum CloudyInputPlace {
 @immutable
 class CloudyFieldLook {
   /// The look of [place] at [context] for a line [line] tall; [single] when the
-  /// field never holds a second one.
+  /// field never holds a second one. What the field round the box [says] stands
+  /// in the box too.
   factory CloudyFieldLook.of(
+    BuildContext context,
+    CloudyInputPlace place, {
+    required double line,
+    required bool single,
+    CloudyFieldSay? says,
+  }) {
+    final look = CloudyFieldLook._place(
+      context,
+      place,
+      line: line,
+      single: single,
+    );
+    if (says == null) return look;
+    return CloudyFieldLook._(
+      look.fill,
+      look.corners,
+      line,
+      line,
+      look.inset,
+      air: says.label == null ? look.above : _labelled,
+    );
+  }
+
+  factory CloudyFieldLook._place(
     BuildContext context,
     CloudyInputPlace place, {
     required double line,
@@ -89,8 +115,16 @@ class CloudyFieldLook {
     this.corners,
     this.row,
     this.line,
-    this.inset,
-  );
+    this.inset, {
+    this.air = 0,
+  });
+
+  // A label over a line, as high as a name over a line in a list.
+  static const double _labelled = 9;
+
+  /// The space over and under all that stands in a box with a label or a note;
+  /// zero in one that holds the words alone.
+  final double air;
 
   /// Its ground; null for none.
   final Color? fill;
@@ -163,6 +197,7 @@ class CloudyFieldBox extends StatefulWidget {
     this.wrong = false,
     this.lead,
     this.end,
+    this.says,
   });
 
   /// The size of [lead] and what it takes from the words' start.
@@ -192,6 +227,10 @@ class CloudyFieldBox extends StatefulWidget {
   /// room at once.
   final Widget? end;
 
+  /// What the field round it says: its label stands over the words, its note
+  /// under them. A finger on either lands on the words.
+  final CloudyFieldSay? says;
+
   @override
   State<CloudyFieldBox> createState() => _CloudyFieldBoxState();
 }
@@ -220,7 +259,7 @@ class _CloudyFieldBoxState extends State<CloudyFieldBox>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final CloudyFieldBox(:look, :lead, :end) = widget;
+    final CloudyFieldBox(:look, :lead, :end, :says) = widget;
     final control = CloudySwap(
       alignment: AlignmentDirectional.centerEnd,
       inTurn: true,
@@ -234,6 +273,8 @@ class _CloudyFieldBoxState extends State<CloudyFieldBox>
       wrong: _wrong,
       direction: Directionality.of(context),
       field: widget.field,
+      over: says?.label,
+      under: says?.note,
       lead: lead == null
           ? null
           : IgnorePointer(
@@ -259,7 +300,7 @@ class _CloudyFieldBoxState extends State<CloudyFieldBox>
   }
 }
 
-enum _Seat { lead, field, end }
+enum _Seat { lead, over, field, end, under }
 
 class _Box extends SlottedMultiChildRenderObjectWidget<_Seat, RenderBox> {
   const _Box({
@@ -272,6 +313,8 @@ class _Box extends SlottedMultiChildRenderObjectWidget<_Seat, RenderBox> {
     required this.field,
     required this.lead,
     required this.end,
+    required this.over,
+    required this.under,
   });
 
   final CloudyFieldLook look;
@@ -283,6 +326,8 @@ class _Box extends SlottedMultiChildRenderObjectWidget<_Seat, RenderBox> {
   final Widget field;
   final Widget? lead;
   final Widget end;
+  final Widget? over;
+  final Widget? under;
 
   @override
   Iterable<_Seat> get slots => _Seat.values;
@@ -290,8 +335,10 @@ class _Box extends SlottedMultiChildRenderObjectWidget<_Seat, RenderBox> {
   @override
   Widget? childForSlot(_Seat slot) => switch (slot) {
     _Seat.lead => lead,
+    _Seat.over => over,
     _Seat.field => field,
     _Seat.end => end,
+    _Seat.under => under,
   };
 
   @override
@@ -314,6 +361,7 @@ class RenderCloudyFieldBox extends RenderBox
   final CloudyGlide _wrong;
   double _row = 0;
   double _inset = 0;
+  double _air = 0;
   BorderRadius _corners = BorderRadius.zero;
   Color? _fill;
   Color _wrongFill = const Color(0x00000000);
@@ -325,9 +373,11 @@ class RenderCloudyFieldBox extends RenderBox
   void take(_Box box) {
     if (_row != box.look.row ||
         _inset != box.look.inset ||
+        _air != box.look.air ||
         _direction != box.direction) {
       _row = box.look.row;
       _inset = box.look.inset;
+      _air = box.look.air;
       _direction = box.direction;
       markNeedsLayout();
     }
@@ -404,8 +454,87 @@ class RenderCloudyFieldBox extends RenderBox
         .copyWith(minWidth: width, maxWidth: width);
   }
 
+  // A box with a note, and most often a label: both begin where the words do.
+  // The control at the end keeps to the lower edge of the words, as far off it
+  // as it stands clear in a box of one line.
+  Size _holdAll(
+    BoxConstraints constraints,
+    ChildLayouter lay, [
+    void Function(RenderBox child, double start, double top)? seat,
+  ]) {
+    final over = childForSlot(_Seat.over);
+    final under = childForSlot(_Seat.under)!;
+    final wide = _widthIn(constraints);
+    final lead = _lead;
+    final start =
+        _inset +
+        (lead == null ? 0 : CloudyFieldBox.leadRoom) +
+        (_direction == TextDirection.rtl ? _caretRoom : 0);
+    double room(double end) => math.max(0, wide - start - end);
+    final end = lay(_end, constraints.loosen());
+    final label = over == null
+        ? 0.0
+        : lay(
+            over,
+            BoxConstraints.tightFor(width: room(_inset + end.width)),
+          ).height;
+    final note = lay(
+      under,
+      BoxConstraints.tightFor(width: room(_inset)),
+    ).height;
+    final clear = (2 * _air + label + _row - end.height) / 2;
+    final beside = clampDouble(clear, 0, _inset);
+    final taken = end.isEmpty ? 0.0 : end.width + beside;
+    final words = lay(
+      _field,
+      constraints
+          .deflate(EdgeInsets.only(top: 2 * _air + label + note))
+          .copyWith(
+            minWidth: math.max(0, wide - taken),
+            maxWidth: math.max(0, wide - taken),
+          ),
+    );
+    final top = _air + label;
+    final foot = top + words.height;
+    if (seat != null) {
+      if (over != null) seat(over, start, _air);
+      seat(_field, 0, top);
+      seat(under, start, foot);
+      if (lead != null) {
+        final mark = lay(lead, constraints.loosen());
+        seat(lead, _inset, _air + (label + _row - mark.height) / 2);
+      }
+      // A control that has gone leaves its edge where it was, and fades there.
+      if (!end.isEmpty) _beside = beside;
+      seat(_end, wide - _beside - end.width, foot + _air - clear - end.height);
+    }
+    return constraints.constrain(Size(wide, foot + note + _air));
+  }
+
+  // What Flutter's editable text keeps free at its right edge for the caret:
+  // its width and a pixel. Words that start there stand that far in.
+  static const double _caretRoom = 3;
+
+  bool get _holds => childForSlot(_Seat.under) != null;
+
   @override
   void performLayout() {
+    if (_holds) {
+      final placed = <(RenderBox, double, double)>[];
+      size = _holdAll(
+        constraints,
+        ChildLayoutHelper.layoutChild,
+        (child, start, top) => placed.add((child, start, top)),
+      );
+      final ltr = _direction == TextDirection.ltr;
+      for (final (child, start, top) in placed) {
+        (child.parentData! as BoxParentData).offset = Offset(
+          ltr ? start : size.width - start - child.size.width,
+          top,
+        );
+      }
+      return;
+    }
     final end = _end..layout(constraints.loosen(), parentUsesSize: true);
     final field = _field
       ..layout(_fieldIn(constraints, end.size), parentUsesSize: true);
@@ -439,6 +568,7 @@ class RenderCloudyFieldBox extends RenderBox
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
+    if (_holds) return _holdAll(constraints, ChildLayoutHelper.dryLayoutChild);
     final end = _end.getDryLayout(constraints.loosen());
     return constraints.constrain(
       _sizeOf(_field.getDryLayout(_fieldIn(constraints, end)), end),
@@ -480,7 +610,13 @@ class RenderCloudyFieldBox extends RenderBox
         Paint()..color = fill,
       );
     }
-    for (final child in [_field, ?_lead, _end]) {
+    for (final child in [
+      ?childForSlot(_Seat.over),
+      _field,
+      ?childForSlot(_Seat.under),
+      ?_lead,
+      _end,
+    ]) {
       context.paintChild(
         child,
         offset + (child.parentData! as BoxParentData).offset,

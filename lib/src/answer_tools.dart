@@ -143,10 +143,6 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
 
   // Drawn as low as a line of words with a mark; the finger reaches further.
   static const Size _box = Size(CloudyControls.button, CloudyControls.inRow);
-  static const EdgeInsets _reach = EdgeInsets.symmetric(
-    horizontal: (CloudyControls.hit - CloudyControls.button) / 2,
-    vertical: (CloudyControls.hit - CloudyControls.inRow) / 2,
-  );
 
   // Its place is held; the button in it grows out of its middle. Whoever
   // listens has it as soon as the app shows it, as they have the words.
@@ -170,7 +166,10 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
       CloudyPressable(
         onPressed: onPressed,
         semanticLabel: label,
-        touchBand: _reach,
+        // Clear of the one beside it.
+        groundInset: const EdgeInsets.symmetric(
+          horizontal: CloudySpace.loose / 2,
+        ),
         child: SizedBox.fromSize(
           size: _box,
           child: Center(child: mark),

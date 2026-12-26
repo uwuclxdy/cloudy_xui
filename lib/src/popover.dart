@@ -7,9 +7,10 @@
 // CloudyPopoverController that shows it hides it. The consumer places it, in an
 // OverlayPortal as every floating panel mounts. On iOS 26+ it is one static
 // glass pane on its own glass host; everywhere else, and under Reduce
-// Transparency, an opaque tone inside an ink edge: no scrim sets it off from
-// the page. The content clips to the corners: the native pane rounds its own
-// material but never the Flutter content above it.
+// Transparency, an opaque tone over that of the page's blocks, cut free of
+// whatever lies under it, with a tight corner at its trigger. The content clips
+// to the corners: the native pane rounds its own material but never the Flutter
+// content above it.
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart';
@@ -365,7 +366,7 @@ class _CloudyPopoverState extends State<CloudyPopover>
   }
 }
 
-/// The panel's ground: glass on iOS 26+, else an opaque tone in an ink edge.
+/// The panel's ground: glass on iOS 26+, else an opaque tone.
 class _Surface extends StatelessWidget {
   /// Constructs the surface.
   // ignore: unnecessary_type_name_in_constructor
@@ -391,6 +392,9 @@ class _Surface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
+    // What stands over a page that nothing dims lies a tone over its blocks, as
+    // a toast does.
+    final tone = p.said;
     return ListenableBuilder(
       listenable: CloudyGlassSupport.instance,
       builder: (context, child) {
@@ -403,16 +407,21 @@ class _Surface extends StatelessWidget {
           // Glass moves as one pane: its material takes no other clip.
           unfold: glass
               ? null
-              : (out: out, ground: p.surface1, edge: p.ink, vsync: vsync),
-          child: child!,
+              : (out: out, ground: tone, page: p.bg, vsync: vsync),
+          child: CloudyPanelSurface(
+            tonal: tonal,
+            shape: const CloudyGlassShape.radius(CloudyRadii.menu),
+            tonalRadius: CloudyRadii.allMenu,
+            tone: tone,
+            child: CloudyGround(
+              tone: glass ? CloudyTone.plain : CloudyTone.chosen,
+              nested: !glass && tone == p.surface3,
+              child: child!,
+            ),
+          ),
         );
       },
-      child: CloudyPanelSurface(
-        tonal: tonal,
-        shape: const CloudyGlassShape.radius(CloudyRadii.menu),
-        tonalRadius: CloudyRadii.allMenu,
-        child: CloudyGround(tone: CloudyTone.plain, child: child),
-      ),
+      child: child,
     );
   }
 }

@@ -971,7 +971,11 @@ class _Box extends StatelessWidget {
 ///       CloudyMenuItem(label: 'Photos', onPressed: pickPhotos),
 ///     ],
 ///   ),
-///   child: plus,
+///   groundInset: const EdgeInsets.all(CloudySpace.loose),
+///   child: const SizedBox.square(
+///     dimension: CloudyControls.hit,
+///     child: Center(child: CloudyIcon(CloudyIcons.plus)),
+///   ),
 /// )
 /// ```
 ///

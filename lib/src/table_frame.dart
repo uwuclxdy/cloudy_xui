@@ -213,15 +213,15 @@ class CloudyRowTone extends ChangeNotifier {
   }
 }
 
-/// The ground of one row: a fixed one, or what the row's tone says.
+/// The ground of one row: the table's own, and on it, while the row is picked,
+/// pressed or under a mouse, one that says so, clear of the row's edges.
 @immutable
 class CloudyRowGround {
-  /// A row on [color], or on what its [tone] says.
+  /// A row that shows what its [tone] says.
   const CloudyRowGround({
     required this.palette,
     required this.nested,
     required this.cut,
-    this.color,
     this.tone,
   });
 
@@ -234,18 +234,22 @@ class CloudyRowGround {
   /// Whether the cut to another row follows.
   final bool cut;
 
-  /// A fixed ground; null reads [tone].
-  final Color? color;
-
-  /// How the row stands.
+  /// How the row stands; null for one nobody picks.
   final CloudyRowTone? tone;
 
-  /// The ground now.
-  Color get now => color ?? tone!.ground(palette, nested: nested);
+  /// What its words lie on now.
+  Color get now => tone?.ground(palette, nested: nested) ?? rest;
 
   /// The table's own ground, under every row.
   Color get rest =>
       CloudyToneFills.of(CloudyTone.plain, palette, nested: nested).rest;
+
+  /// Where [now] lies in a row that stands at [row], as every ground that only
+  /// shows under a finger lies in its place.
+  RRect tileIn(Rect row) =>
+      (nested ? CloudyRadii.allCell : CloudyRadii.allLoose).toRRect(
+        row.deflate(CloudySpace.loose),
+      );
 }
 
 /// The table's scrollport: lays the table out at the wrap's width, or at the

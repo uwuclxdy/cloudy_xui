@@ -9,6 +9,7 @@
 import 'dart:async' show scheduleMicrotask;
 
 import 'package:cloudy_xui/src/field_box.dart';
+import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/press.dart' show CloudyKeyVerdict;
@@ -259,6 +260,9 @@ class _CloudyInputState extends State<CloudyInput>
   // The row slot this field joined as one that needs the width.
   CloudySettingSlotContent? _slot;
 
+  // The field this box may show the label and the note of.
+  CloudyFieldSeat? _seat;
+
   bool get _multiline => widget.variant == CloudyInputVariant.multiline;
   bool get _number => widget.variant == CloudyInputVariant.number;
 
@@ -332,6 +336,7 @@ class _CloudyInputState extends State<CloudyInput>
   void deactivate() {
     cloudyLeaveSlot(this, _slot);
     _slot = null;
+    _seat?.leave(this);
     super.deactivate();
   }
 
@@ -521,11 +526,18 @@ class _CloudyInputState extends State<CloudyInput>
             : CloudyInputPlace.alone);
     final maxLines = _multiline ? widget.maxLines : 1;
     final minLines = _multiline ? widget.minLines ?? widget.maxLines ?? 3 : 1;
+    final says = CloudyFieldSay.into(
+      context,
+      this,
+      takes: place == CloudyInputPlace.alone,
+    );
+    _seat = CloudyFieldSay.seatOf(context);
     final look = CloudyFieldLook.of(
       context,
       place,
       line: line.height,
       single: !_multiline,
+      says: says,
     );
     final CloudyInput(:leading, :trailing, :onSubmitted) = widget;
     final hint = widget.placeholder;
@@ -660,7 +672,9 @@ class _CloudyInputState extends State<CloudyInput>
         child: CloudyFieldBox(
           key: const ValueKey('cloudyInputBox'),
           look: look,
-          wrong: widget.invalid && look.fill != null,
+          wrong:
+              (widget.invalid && look.fill != null) || (says?.wrong ?? false),
+          says: says,
           lead: leading,
           end: trailing,
           field: look.fill == null ? field : CloudyHitArea(child: field),
