@@ -19,6 +19,7 @@ import 'package:cloudy_xui/src/flight.dart'
         CloudyFlightBeside,
         CloudyFlightCorner,
         CloudyFlightGround,
+        CloudyFlightNews,
         CloudyFlightWords;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
@@ -281,7 +282,18 @@ class _CloudyMessageState extends State<CloudyMessage>
     // It goes on from the breath it is in.
     _strong.hold(_strength);
     _count();
-    _strong.go(context, _waits ? 0 : 1, moves: false);
+    _strong.go(context, _stands, moves: false);
+  }
+
+  // Whether it is on its way out of the typing box. It flies over other words,
+  // which would show through a faded one.
+  bool _flies = false;
+
+  double get _stands => _waits && !_flies ? 0 : 1;
+
+  void _comes(bool flies) {
+    _flies = flies;
+    flies ? _strong.hold(1) : _strong.go(context, _stands, moves: false);
   }
 
   @override
@@ -488,7 +500,7 @@ class _CloudyMessageState extends State<CloudyMessage>
             label: widget.words._of(widget.state),
             child: body,
           );
-    if (own) return said;
+    if (own) return CloudyFlightNews(comes: _comes, child: said);
     return CloudyOutOfTyping(joined: widget.joinsAbove, child: said);
   }
 

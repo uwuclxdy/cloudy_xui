@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/composer_keyboard.dart';
+import 'package:cloudy_xui/src/flight.dart' show RenderCloudyFlightPlace;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -399,6 +400,41 @@ void main() {
     // Half of the 496 px over the keyboard are free for the answer.
     expect(last, inInclusiveRange(150, 248));
   });
+
+  // It flies over other words, which show through a faded one.
+  for (final (name, turns, last) in [
+    ('waits', CloudyMessageState.sending, 0.62),
+    ('is sent before it lands', CloudyMessageState.sent, 1.0),
+    ('fails before it lands', CloudyMessageState.failed, 0.62),
+  ]) {
+    testWidgets('a message that $name is whole all the way, and changes how '
+        'strong it stands once, in its place', (tester) async {
+      final box = _box('hello there');
+      final state = ValueNotifier(CloudyMessageState.sending);
+      addTearDown(state.dispose);
+      (await pumpComposer(tester, box))
+        ..message = ((text) => ValueListenableBuilder(
+          valueListenable: state,
+          builder: (context, now, _) => CloudyMessage(text: text, state: now),
+        ))
+        ..send('a');
+      await tester.pump();
+      final place = tester.allRenderObjects
+          .whereType<RenderCloudyFlightPlace>()
+          .firstWhere((place) => place.id == 'a');
+      final strengths = [place.strength];
+      await frames(tester, const Duration(milliseconds: 1600), (at) {
+        if (at.inMilliseconds > 100) state.value = turns;
+        strengths.add(place.strength);
+      });
+      // The flight takes longer than this.
+      expect(strengths.take(20), everyElement(1));
+      for (var i = 1; i < strengths.length; i++) {
+        expect(strengths[i - 1] - strengths[i], inInclusiveRange(0, 0.1));
+      }
+      expect(strengths.last, moreOrLessEquals(last, epsilon: 0.01));
+    });
+  }
 
   testWidgets('under reduced motion a message just comes', (tester) async {
     final box = _box('hello there');

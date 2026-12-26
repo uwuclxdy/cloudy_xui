@@ -517,6 +517,7 @@ class CloudyFlightState extends State<CloudyFlight>
       flyer.to = place;
       place
         .._flyer = flyer
+        .._tell()
         ..markNeedsPaint();
     }
   }
@@ -569,8 +570,15 @@ class CloudyFlightState extends State<CloudyFlight>
     if (identical(flyer.to?._flyer, flyer)) {
       flyer.to!
         .._flyer = null
+        .._tell()
         .._setAnew()
         ..markNeedsPaint();
+    }
+    if (flyer.to == null) {
+      // The place it had is gone, and the message round that is not known.
+      for (final place in [for (final same in _places.values) ...same]) {
+        place._tell();
+      }
     }
     if (flyer.from case final from? when from.attached) from.markNeedsPaint();
     _ride();
@@ -939,8 +947,8 @@ class _RenderAir extends RenderProxyBox {
     return (flyer.across / dressed).clamp(0.0, 1.0);
   }
 
-  /// How strong a file stands on its way: a message that waits is faded, and
-  /// its files with it.
+  /// How strong a file stands on its way: one that leaves a faded message goes
+  /// over into what it is where it lands.
   double strengthOf(_Flyer flyer) {
     if (flyer.words != null) return 1;
     final to = flyer.to;
@@ -1096,8 +1104,8 @@ class _RenderAir extends RenderProxyBox {
     final worn = wornBy(flyer);
     final comes = flyer.bare != null && worn < 1;
     if (comes) {
-      // A message on its way is paler than what was typed: the words go over
-      // from the one to the other.
+      // Where it is paler than what was typed, the words go over from the one
+      // to the other.
       final shows = (1 - worn) / (1 - to.strength * worn);
       if (shows > 0.996) {
         _paintBare(context, offset, flyer, way);
@@ -1484,6 +1492,21 @@ class RenderCloudyFlightPlace extends RenderProxyBox {
 
   final Set<_RenderPart> _parts = {};
 
+  // Whether it, or a file in it, is on its way here.
+  bool get _comes {
+    if (_flyer case final flyer?) return !flyer.home;
+    var comes = false;
+    cloudyVisitPlaces(child, (place) => comes = comes || place._comes);
+    return comes;
+  }
+
+  void _tell() {
+    for (final part in _parts.whereType<_RenderFlightNews>().toList()) {
+      part._look();
+    }
+    around?._tell();
+  }
+
   void _setAnew() {
     for (final part in _parts) {
       part.markNeedsPaint();
@@ -1652,6 +1675,49 @@ abstract class _RenderPart extends RenderProxyBox {
     _place?._parts.remove(this);
     _place = null;
     super.detach();
+  }
+}
+
+/// Hears whether the message it lies in, or a file of that, is on its way to
+/// its place in the chat: before the first picture of the way, and as it lands.
+/// Internal.
+class CloudyFlightNews extends SingleChildRenderObjectWidget {
+  /// Tells [comes].
+  const CloudyFlightNews({
+    required this.comes,
+    required super.child,
+    super.key,
+  });
+
+  /// Hears it. It may be called while the tree is built.
+  final ValueChanged<bool> comes;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFlightNews(comes);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderFlightNews)._news = comes;
+}
+
+class _RenderFlightNews extends _RenderPart {
+  _RenderFlightNews(this._news);
+
+  ValueChanged<bool> _news;
+  bool _told = false;
+
+  void _look() {
+    final comes = _place?._comes ?? false;
+    if (comes == _told) return;
+    _told = comes;
+    _news(comes);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _look();
   }
 }
 
