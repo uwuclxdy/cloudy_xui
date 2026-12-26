@@ -17,14 +17,10 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
-import 'package:cloudy_xui/src/tokens.dart' show CloudyChannels, CloudyPalette;
+import 'package:cloudy_xui/src/tokens.dart' show CloudyChannels;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-
-/// The fill under a finger of one of several that a light glides between: a
-/// breath of a tone, or two of them would look lit until the light has come.
-Color cloudyPressBesideLight(CloudyPalette p) => p.text.withValues(alpha: 0.03);
 
 /// Where the light of one row of tabs lies.
 class CloudyTabLight extends ChangeNotifier {
