@@ -7,6 +7,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/code_row.dart' show CloudyCodeRow;
 import 'package:cloudy_xui/src/copy_beat.dart' show CloudyCopyGlyph;
+import 'package:cloudy_xui/src/words_ground.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -457,14 +458,19 @@ void main() {
       for (final element
           in find.byWidgetPredicate((w) => w is RichText).evaluate()) {
         final line = element.findAncestorWidgetOfExactType<ColoredBox>();
-        if (line == null) continue;
+        final bed = element.findAncestorWidgetOfExactType<CloudyWordsGround>();
+        if (bed == null) continue;
+        final ground = Color.alphaBlend(
+          line?.color ?? Colors.transparent,
+          bed.ground!,
+        );
         final text = (element.widget as RichText).text;
         void look(InlineSpan span, TextStyle over) {
           final style = over.merge(span.style);
           if (span is! TextSpan) return;
           if (span.text?.trim().isNotEmpty ?? false) {
             if (style.backgroundColor != null) letters++;
-            read.add((style.color!, style.backgroundColor ?? line.color));
+            read.add((style.color!, style.backgroundColor ?? ground));
           }
           for (final child in span.children ?? const <InlineSpan>[]) {
             look(child, style);

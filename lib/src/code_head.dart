@@ -64,28 +64,64 @@ class CloudyCodeHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = _HeadWords(path: fileName, note: language);
-    final strip = Padding(
-      key: const ValueKey('cloudyCodeHead'),
-      padding: const EdgeInsets.fromLTRB(
-        CloudySpace.inset,
-        _over,
-        CloudySpace.inset,
-        _under,
-      ),
-      child: trailing == null
-          ? words
-          : Row(
-              textDirection: TextDirection.ltr,
-              spacing: CloudySpace.inset,
-              children: [
-                Expanded(child: words),
-                trailing!,
-              ],
-            ),
+    final strip = CloudyCodeStrip(
+      path: fileName,
+      note: language,
+      trailing: trailing,
     );
     if (CloudyCodeGround._holds(context)) return strip;
     return CloudyCodeGround._(foot: false, child: strip);
+  }
+}
+
+/// An action takes the full end of the strip, including its padding. Internal.
+class CloudyCodeStrip extends StatelessWidget {
+  /// Constructs the strip.
+  const CloudyCodeStrip({
+    required this.path,
+    super.key,
+    this.note,
+    this.trailing,
+    this.action,
+  });
+
+  /// The file name, cut from the front.
+  final String? path;
+
+  /// The word after the name.
+  final String? note;
+
+  /// What stands beside the words.
+  final Widget? trailing;
+
+  /// A button flush with the end of the strip.
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _HeadWords(path: path, note: note);
+    return Padding(
+      key: const ValueKey('cloudyCodeHead'),
+      padding: action == null
+          ? const EdgeInsets.fromLTRB(
+              CloudySpace.inset,
+              CloudyCodeHead._over,
+              CloudySpace.inset,
+              CloudyCodeHead._under,
+            )
+          : const EdgeInsets.only(left: CloudySpace.inset),
+      child: trailing == null && action == null
+          ? words
+          : Row(
+              textDirection: TextDirection.ltr,
+              children: [
+                Expanded(child: words),
+                if (trailing != null) const SizedBox(width: CloudySpace.inset),
+                ?trailing,
+                ?action,
+              ],
+            ),
+    );
   }
 }
 

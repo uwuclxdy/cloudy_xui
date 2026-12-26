@@ -117,6 +117,8 @@ class CloudyFingerState extends State<CloudyFinger>
 
   @override
   void dispose() {
+    // The original hit path still receives moves and the final up or cancel.
+    _pointer = null;
     _down.dispose();
     _off.dispose();
     super.dispose();
@@ -281,10 +283,11 @@ class _AlongTheLine extends HorizontalDragGestureRecognizer {
     double? deviceTouchSlop,
   ) =>
       early && _way.dx.abs() > _sure && _way.dx.abs() > 2 * _way.dy.abs() ||
-      super.hasSufficientGlobalDistanceToAccept(
-        pointerDeviceKind,
-        deviceTouchSlop,
-      );
+      _way.dx.abs() > _way.dy.abs() &&
+          super.hasSufficientGlobalDistanceToAccept(
+            pointerDeviceKind,
+            deviceTouchSlop,
+          );
 }
 
 // How soon the package's spring stops something, per second.

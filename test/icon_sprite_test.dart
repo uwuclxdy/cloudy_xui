@@ -200,17 +200,17 @@ void main() {
     });
   });
 
-  test('every one of the 42 sprite ids is a glyph, in sprite order', () {
-    expect(_chrome, hasLength(42));
+  test('every sprite id is a glyph, in sprite order', () {
+    expect(_chrome, hasLength(44));
     expect(
-      CloudyIcons.values.map((g) => g.id).take(42).toList(),
+      CloudyIcons.values.map((g) => g.id).take(_chrome.length).toList(),
       _chrome.keys.toList(),
     );
     expect(CloudyIcons.chevronDown.id, 'i-chevron-down');
   });
 
   group('every element draws what Chrome draws', () {
-    for (final glyph in CloudyIcons.values.take(42)) {
+    for (final glyph in CloudyIcons.values.take(_chrome.length)) {
       test(glyph.id, () {
         final paths = cloudyIconPaths(glyph);
         final expected = _chrome[glyph.id]!;
@@ -553,6 +553,9 @@ const _chrome = <String, List<(String, double, Rect)>>{
     ('path', 11.9397, Rect.fromLTRB(2, 2, 14, 14)),
   ],
   'i-moon': [('path', 41.6543, Rect.fromLTRB(2.0623, 2, 14, 13.9377))],
+  // Chrome 159.0.8154.107, sprite ee89efd2.
+  'i-home': [('path', 38.5782, Rect.fromLTRB(1.9, 2.2, 14.1, 13.7))],
+  'i-columns': [('path', 52.0681, Rect.fromLTRB(2, 2.75, 14, 13.25))],
   'i-folder': [('path', 41, Rect.fromLTRB(2, 3.5, 14, 12.5))],
   'i-file': [
     ('path', 36.5355, Rect.fromLTRB(4, 2.5, 12, 13.5)),

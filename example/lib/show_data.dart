@@ -331,15 +331,25 @@ String _grouped(int value) {
 }
 
 /// The plan and its limits: the one thing on the page that is large.
-class _PlanCard extends StatelessWidget {
+class _PlanCard extends StatefulWidget {
   const _PlanCard({required this.usage, required this.stale});
 
   final Usage? usage;
   final bool stale;
 
   @override
+  State<_PlanCard> createState() => _PlanCardState();
+}
+
+class _PlanCardState extends State<_PlanCard> {
+  double? _limit;
+
+  @override
   Widget build(BuildContext context) {
     final p = _palette(context);
+    final _PlanCard(:usage, :stale) = widget;
+    final hours = usage?.limits.first;
+    final limit = _limit ?? hours?.movesOn ?? 0.95;
     return CloudyBlock(
       children: [
         CloudyBlockRow(
@@ -366,25 +376,37 @@ class _PlanCard extends StatelessWidget {
                   ),
                 ],
               ),
-              // The meters hold their own room while they wait.
-              for (final (i, name) in const ['5h', '7d'].indexed)
-                CloudyMeter.line(
-                  label: name,
-                  value: usage?.limits[i].used ?? 0,
-                  valueText: _percent(usage?.limits[i].used ?? 0.5),
-                  variant: switch (usage?.limits[i]) {
-                    null => CloudyMeterVariant.loading,
-                    (used: >= 1, name: _, resets: _, movesOn: _) =>
-                      CloudyMeterVariant.over,
-                    (:final used, :final movesOn?, name: _, resets: _)
-                        when used >= movesOn =>
-                      CloudyMeterVariant.warn,
-                    _ => CloudyMeterVariant.normal,
-                  },
-                  limit: usage?.limits[i].movesOn,
-                  hint: usage?.limits[i].resets ?? '',
-                  stale: stale,
-                ),
+              CloudyMeter(
+                label: '5h',
+                value: hours?.used ?? 0,
+                valueText: _percent(hours?.used ?? 0.5),
+                variant: switch (hours?.used) {
+                  null => CloudyMeterVariant.loading,
+                  >= 1 => CloudyMeterVariant.over,
+                  final used when used >= limit => CloudyMeterVariant.warn,
+                  _ => CloudyMeterVariant.normal,
+                },
+                limit: limit,
+                // PLACEHOLDER(copy)
+                limitLabel: 'Switch account at',
+                // PLACEHOLDER(copy)
+                note: hours == null ? null : 'Switch at ${_percent(limit)}',
+                onLimitChanged: (value) => setState(() => _limit = value),
+                hint: hours?.resets ?? '',
+                stale: stale,
+              ),
+              CloudyMeter.line(
+                label: '7d',
+                value: usage?.limits.last.used ?? 0,
+                valueText: _percent(usage?.limits.last.used ?? 0.5),
+                variant: switch (usage?.limits.last.used) {
+                  null => CloudyMeterVariant.loading,
+                  >= 1 => CloudyMeterVariant.over,
+                  _ => CloudyMeterVariant.normal,
+                },
+                hint: usage?.limits.last.resets ?? '',
+                stale: stale,
+              ),
             ],
           ),
         ),

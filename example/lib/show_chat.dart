@@ -132,6 +132,27 @@ export function login(res, user) {
 
 final CloudyDiff _change = CloudyDiff.between(_before, _after);
 
+class _Change extends StatefulWidget {
+  const _Change(this.path);
+
+  final String path;
+
+  @override
+  State<_Change> createState() => _ChangeState();
+}
+
+class _ChangeState extends State<_Change> {
+  bool _beside = false;
+
+  @override
+  Widget build(BuildContext context) => CloudyDiffView(
+    _change,
+    fileName: widget.path,
+    sideBySide: _beside,
+    onSideBySide: (next) => setState(() => _beside = next),
+  );
+}
+
 String _log(int lines) => [
   '> web-shop@4.2.0 test',
   '> vitest run login',
@@ -217,7 +238,8 @@ class _AgentStore extends ChangeNotifier {
           words: 'Edited session.ts',
           added: _change.added,
           removed: _change.removed,
-          details: (_) => CloudyDiffView(_change),
+          // PLACEHOLDER(copy)
+          details: (_) => const _Change('auth/session.ts'),
         ),
         _step('Read config.ts', CloudyStepKind.read),
       ]),
@@ -286,9 +308,10 @@ class _AgentStore extends ChangeNotifier {
           id: _next(),
           kind: CloudyStepKind.change,
           words: 'Edited gallery-$i.ts',
-          added: 1 + i % 4,
-          removed: 1,
-          details: (_) => CloudyDiffView(_change),
+          added: _change.added,
+          removed: _change.removed,
+          // PLACEHOLDER(copy)
+          details: (_) => _Change('gallery-$i.ts'),
         )
       else
         _step('Read part-$i.ts', CloudyStepKind.read, note: '14 lines'),

@@ -258,7 +258,7 @@ class _FramePageState extends State<FramePage> {
               selectedIndex: tab,
               onSelected: _open,
               items: [
-                const CloudyTabBarItem(icon: CloudyIcons.grid, label: 'Home'),
+                const CloudyTabBarItem(icon: CloudyIcons.home, label: 'Home'),
                 CloudyTabBarItem(
                   icon: _agent ? CloudyIcons.terminal : CloudyIcons.user,
                   label: _agent ? 'Sessions' : 'Chats',

@@ -15,7 +15,9 @@ import 'package:cloudy_xui/src/code_lines.dart';
 import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/code_selection.dart';
 import 'package:cloudy_xui/src/code_words.dart';
+import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/in_turn.dart';
@@ -243,6 +245,11 @@ class CloudyDiffWords {
   /// Constructs the words.
   const CloudyDiffWords({
     this.unchanged = _unchanged,
+    this.counts = _counts,
+    // PLACEHOLDER(copy)
+    this.beside = 'Side by side',
+    // PLACEHOLDER(copy)
+    this.inline = 'Inline',
     // PLACEHOLDER(copy)
     this.added = 'added',
     // PLACEHOLDER(copy)
@@ -251,6 +258,21 @@ class CloudyDiffWords {
 
   /// The row that stands for lines nothing happened to.
   final String Function(int count) unchanged;
+
+  /// The totals over a file, for a screen reader. Omit a side with no lines.
+  final String Function(int added, int removed) counts;
+
+  /// The action that puts the two texts beside each other.
+  final String beside;
+
+  /// The action that puts the two texts back in one column.
+  final String inline;
+
+  // PLACEHOLDER(copy)
+  static String _counts(int added, int removed) => [
+    if (added > 0) '$added added',
+    if (removed > 0) '$removed removed',
+  ].join(', ');
 
   /// A line that came, for a screen reader.
   final String added;
@@ -280,6 +302,7 @@ class CloudyDiffView extends StatefulWidget {
     this.fileName,
     this.language,
     this.sideBySide = false,
+    this.onSideBySide,
     this.wraps = true,
     this.from = 1,
     this.style,
@@ -295,9 +318,12 @@ class CloudyDiffView extends StatefulWidget {
   /// The language, where no [fileName] tells it.
   final String? language;
 
-  /// Whether what went and what came stand beside each other: for a wide
-  /// window.
+  /// Whether what went and what came stand beside each other.
   final bool sideBySide;
+
+  /// With [fileName], adds a button that asks for the other layout. The app
+  /// passes the new [sideBySide] back to show it.
+  final ValueChanged<bool>? onSideBySide;
 
   /// Whether a long line goes on in the rows below it. False cuts it at the
   /// edge: a drag sideways moves all lines together under numbers and signs
@@ -316,6 +342,106 @@ class CloudyDiffView extends StatefulWidget {
 
   @override
   State<CloudyDiffView> createState() => _CloudyDiffViewState();
+}
+
+class _DiffHead extends StatelessWidget {
+  const _DiffHead(this.view, this.path);
+
+  final CloudyDiffView view;
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CloudyTokens.of(context).palette;
+    final CloudyDiffView(:diff, :sideBySide, :onSideBySide, :words) = view;
+    final style = CloudyType.codeLines.copyWith(
+      fontWeight: CloudyType.w500,
+      height: CloudyType.note.height,
+    );
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: CloudyCodeStrip(
+        path: path,
+        trailing: diff.added == 0 && diff.removed == 0
+            ? null
+            : Semantics(
+                container: true,
+                excludeSemantics: true,
+                label: words.counts(diff.added, diff.removed),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: CloudySpace.nested,
+                  children: [
+                    if (diff.added > 0)
+                      Text(
+                        '+${diff.added}',
+                        style: style.copyWith(color: p.success),
+                      ),
+                    if (diff.removed > 0)
+                      Text(
+                        '-${diff.removed}',
+                        style: style.copyWith(color: p.dangerText),
+                      ),
+                  ],
+                ),
+              ),
+        action: onSideBySide == null
+            ? null
+            : CloudyPressable(
+                onPressed: () => onSideBySide(!sideBySide),
+                semanticLabel: sideBySide ? words.inline : words.beside,
+                pressedFill: p.surface1,
+                corners: CloudyRadii.allCell,
+                groundInset: const EdgeInsets.all(CloudySpace.loose),
+                child: SizedBox.square(
+                  dimension: CloudyControls.hit,
+                  child: Center(
+                    child: CloudyFollow(
+                      to: sideBySide ? 1 : 0,
+                      builder: (context, turn) => CustomPaint(
+                        size: const Size.square(CloudyControls.glyph),
+                        painter: _Columns(turn, p.text2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _Columns extends CustomPainter {
+  _Columns(this.turn, this.ink) : super(repaint: turn);
+
+  final CloudyGlide turn;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = turn.value.clamp(0.0, 1.0);
+    final pen = Paint()
+      ..color = ink
+      ..strokeWidth = cloudyIconStrokeWidth(16)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    // The frame stays still. The divider grows to span its longer side.
+    final half = 5.25 + 0.75 * t;
+    canvas
+      ..save()
+      ..scale(size.width / 16)
+      ..drawRRect(
+        RRect.fromLTRBR(2, 2.75, 14, 13.25, const Radius.circular(2)),
+        pen,
+      )
+      ..translate(8, 8)
+      ..rotate(math.pi / 2 * t)
+      ..drawLine(Offset(0, -half), Offset(0, half), pen)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Columns old) => old.turn != turn || old.ink != ink;
 }
 
 /// A line with its numbers and its colours, or a run of unchanged ones.
@@ -553,7 +679,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (fileName != null) CloudyCodeHead(fileName: fileName),
+          if (fileName != null) _DiffHead(widget, fileName),
           if (widget.wraps) body else _aside(context, body, numbers, grid.sign),
         ],
       ),
