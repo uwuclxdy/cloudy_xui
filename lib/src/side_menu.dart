@@ -105,8 +105,10 @@ class CloudySideMenuController extends ChangeNotifier {
 /// A finger opens it from anywhere on a page with nothing to go back to. What
 /// scrolls or swipes sideways under the finger keeps the finger, at its end
 /// too, and there a 20px strip at the screen's edge opens the menu over
-/// everything. On a page that goes back, and while a keyboard is up, only that
-/// strip opens it. A drag to the start anywhere, a tap beside it, Escape and
+/// everything. Unless [fromAnywhere] says otherwise, only that strip opens it
+/// on a page that goes back or while a keyboard is up. Past the first tab of
+/// a swipeable `CloudyTabPages`, no drag opens it, even from the strip.
+/// A drag to the start anywhere, a tap beside it, Escape and
 /// Android's back close it. A mouse opens it by its button alone.
 ///
 /// A sideways drag of the app's own under the finger wins when its recognizer
@@ -126,6 +128,7 @@ class CloudySideMenu extends StatefulWidget {
     super.key,
     this.controller,
     this.label = 'Menu',
+    this.fromAnywhere,
   });
 
   /// What the menu holds.
@@ -133,6 +136,10 @@ class CloudySideMenu extends StatefulWidget {
 
   /// The page.
   final Widget child;
+
+  /// Whether a drag away from the edge can open the menu. By default only
+  /// on a page with nothing to go back to and no keyboard in sight.
+  final bool? fromAnywhere;
 
   /// The app's handle on it; it makes its own when null.
   final CloudySideMenuController? controller;
@@ -165,6 +172,7 @@ class _CloudySideMenuState extends State<CloudySideMenu> {
     return CloudySideMenuHost(
       menu: widget.menu,
       controller: _controller,
+      fromAnywhere: widget.fromAnywhere,
       label: widget.label,
       button: true,
       child: Stack(
@@ -200,6 +208,7 @@ class CloudySideMenuHost extends StatefulWidget {
     required this.child,
     super.key,
     this.atEnd = false,
+    this.fromAnywhere,
     this.button = false,
     this.buttonLabel,
     this.other,
@@ -213,6 +222,9 @@ class CloudySideMenuHost extends StatefulWidget {
 
   /// What a screen reader calls it; null when [menu] names itself.
   final String? label;
+
+  /// Overrides the route's rule for a drag away from the edge.
+  final bool? fromAnywhere;
 
   /// Whether it comes in from the screen's end, and then from the edge alone.
   final bool atEnd;
@@ -330,6 +342,7 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     final entry = _entry;
     _entry = null;
     entry?.remove();
+    _tabs.dispose();
     _edge.dispose();
     _button.dispose();
     _scope.dispose();
@@ -596,8 +609,12 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     return _logical(_local(event.position)) <= cloudyEdgeStripWidth(safe);
   }
 
+  final ValueNotifier<bool> _tabs = ValueNotifier(false);
+
   bool get _mayOpen =>
-      widget.menu != null && !(widget.other?._shown.value ?? false);
+      widget.menu != null &&
+      !_tabs.value &&
+      !(widget.other?._shown.value ?? false);
 
   // An iPhone's own back swipe has the edge of a page that goes back.
   bool _edgeTakes(PointerDownEvent event) =>
@@ -612,7 +629,9 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     if (_shown) return true;
     if (!_mayOpen || widget.atEnd || _atEdge(event)) return false;
     final media = context.getInheritedWidgetOfExactType<MediaQuery>()!.data;
-    return media.viewInsets.bottom == 0 && _nothingBack(_route);
+    return !cloudyBackEdge(context, event) &&
+        (widget.fromAnywhere ??
+            (media.viewInsets.bottom == 0 && _nothingBack(_route)));
   }
 
   double _along(double moved) => _mirrored ? -moved : moved;
@@ -763,7 +782,11 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
           line: p.ink,
           cel: p.cel,
           dim: p.backdrop,
-          page: RepaintBoundary(child: page),
+          page: RepaintBoundary(
+            child: widget.atEnd
+                ? page
+                : CloudyMenuEdge(claim: _tabs, child: page),
+          ),
           // Over the page, so it hears a finger at the edge before whatever
           // lies there does.
           edge: _rimFor(gestures),
@@ -866,26 +889,11 @@ final class _Poke extends PopEntry<Object?> {
 
 /// The menu's drag: it asks the host whether it takes a finger, and how far
 /// that finger has to go.
-class _MenuDrag extends HorizontalDragGestureRecognizer {
+class _MenuDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   _MenuDrag({super.supportedDevices, super.debugOwner});
 
   late bool Function(PointerDownEvent event) takes;
   late bool Function(double moved, double slop) enough;
-
-  /// Whether the finger was taken away rather than lifted.
-  bool cancelled = false;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    cancelled = false;
-    super.addAllowedPointer(event);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event is PointerCancelEvent) cancelled = true;
-    super.handleEvent(event);
-  }
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
@@ -897,10 +905,12 @@ class _MenuDrag extends HorizontalDragGestureRecognizer {
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) => enough(
-    globalDistanceMoved,
-    computeHitSlop(pointerDeviceKind, gestureSettings),
-  );
+  ) =>
+      sideways &&
+      enough(
+        globalDistanceMoved,
+        computeHitSlop(pointerDeviceKind, gestureSettings),
+      );
 }
 
 // MARK: the edge

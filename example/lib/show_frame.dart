@@ -6,6 +6,7 @@
 // carries a box and the tabs, a head with its meta line, the line that says the
 // page is not from now, and the page round a camera.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/app/archive.dart';
 import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +36,7 @@ class FrameApp extends StatelessWidget {
     builder: (context, theme) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'cloudy_xui frame',
+      builder: (_, child) => CloudyToastStack(child: child!),
       theme: theme,
       home: FramePage(kind: kind),
     ),
@@ -165,6 +167,16 @@ const List<_Entry> _chats = [
 class _Live extends ChangeNotifier {
   bool _online = true;
   String? _place;
+  final _gone = <_Entry>{};
+  late final Archive<_Entry> archive = Archive(notifyListeners, _gone.addAll);
+
+  bool shows(_Entry entry) => !_gone.contains(entry) && archive.shows(entry);
+
+  @override
+  void dispose() {
+    archive.dispose();
+    super.dispose();
+  }
 
   /// Whether the other side is there.
   bool get online => _online;
@@ -198,7 +210,7 @@ class _FramePageState extends State<FramePage> {
   final CloudySideMenuController _menu = CloudySideMenuController();
   final CloudyTabPagesController _pages = CloudyTabPagesController();
   final CloudyComposerController _draft = CloudyComposerController();
-  final ValueNotifier<int> _tab = ValueNotifier(1);
+  final ValueNotifier<int> _tab = ValueNotifier(0);
 
   bool get _agent => widget.kind == FrameKind.sessions;
   List<_Entry> get _entries => _agent ? _sessions : _chats;
@@ -208,6 +220,7 @@ class _FramePageState extends State<FramePage> {
     live: _live,
     entries: _entries,
     agent: _agent,
+    onLeave: wayBack(context),
   );
   late final List<Widget> _tabs = [
     _Overview(live: _live, entries: _entries, onOpen: () => _open(1)),
@@ -215,7 +228,7 @@ class _FramePageState extends State<FramePage> {
     _SettingsPage(live: _live, agent: _agent),
   ];
   late final Widget _box = CloudyComposer(
-    key: const ValueKey('box'),
+    key: GlobalKey(),
     controller: _draft,
     hint: _agent ? 'Start a session' : 'Write to somebody',
     onSend: _draft.take,
@@ -239,6 +252,7 @@ class _FramePageState extends State<FramePage> {
   @override
   Widget build(BuildContext context) => CloudySideMenu(
     controller: _menu,
+    fromAnywhere: true,
     menu: _places,
     child: CloudyScreen(
       body: (context, _) => ValueListenableBuilder(
@@ -257,6 +271,7 @@ class _FramePageState extends State<FramePage> {
             CloudyTabBar(
               selectedIndex: tab,
               onSelected: _open,
+              pages: _pages,
               items: [
                 const CloudyTabBarItem(icon: CloudyIcons.home, label: 'Home'),
                 CloudyTabBarItem(
@@ -281,6 +296,7 @@ class _FramePageState extends State<FramePage> {
 /// narrows the list and closes it.
 class _Places extends StatelessWidget {
   const _Places({
+    required this.onLeave,
     required this.live,
     required this.entries,
     required this.agent,
@@ -289,6 +305,8 @@ class _Places extends StatelessWidget {
   final _Live live;
   final List<_Entry> entries;
   final bool agent;
+
+  final VoidCallback? onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -321,6 +339,15 @@ class _Places extends StatelessWidget {
               Navigator.pop(context);
             },
           ),
+          if (onLeave case final leave?)
+            CloudyRow(
+              'Back to the gallery', // PLACEHOLDER(copy)
+              leading: const CloudyIcon(CloudyIcons.home),
+              onPressed: () {
+                Navigator.pop(context);
+                leave();
+              },
+            ),
         ],
       ),
     );
@@ -372,7 +399,6 @@ class _ListPage extends StatelessWidget {
     builder: (context, _) => CloudyScreen(
       head: CloudyTopBar(
         title: agent ? 'Sessions' : 'Chats',
-        onBack: wayBack(context),
         end: agent ? const Text('85 tok/s') : null,
         actions: [
           CloudyBarItem(
@@ -387,20 +413,29 @@ class _ListPage extends StatelessWidget {
         padding: padding,
         items: [
           for (final entry in entries)
-            if (live.place == null || live.place == entry.place) entry,
+            if (live.shows(entry) &&
+                (live.place == null || live.place == entry.place))
+              entry,
         ],
         idOf: (entry) => entry.id,
         toneOf: (entry) => entry.tone,
-        builder: (context, entry) => _row(
-          entry,
-          onPressed: () => Navigator.push(
-            context,
-            CloudyPageRoute<void>(
-              from: entry.id,
-              builder: (_) => _TalkPage(entry, live: live, agent: agent),
+        builder: (context, entry) {
+          final row = _row(
+            entry,
+            onPressed: () => Navigator.push(
+              context,
+              CloudyPageRoute<void>(
+                from: entry.id,
+                builder: (_) => _TalkPage(entry, live: live, agent: agent),
+              ),
             ),
-          ),
-        ),
+          );
+          if (!agent || entry.tone != null) return row;
+          return CloudySwipeActions(
+            end: [Archive.action(() => live.archive.hide(context, entry))],
+            child: row,
+          );
+        },
       ),
     ),
   );
@@ -517,7 +552,7 @@ class _Overview extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TabPage(
     live: live,
-    bar: CloudyTopBar(title: 'Home', onBack: wayBack(context)),
+    bar: const CloudyTopBar(title: 'Home'),
     rows: (context) => [
       for (final entry in entries)
         if (entry.state == CloudyMarkState.waiting)
@@ -538,7 +573,7 @@ class _SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TabPage(
     live: live,
-    bar: CloudyTopBar(title: 'Settings', onBack: wayBack(context)),
+    bar: const CloudyTopBar(title: 'Settings'),
     rows: (context) => [
       CloudyBlock(
         children: [

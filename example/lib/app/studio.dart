@@ -11,16 +11,41 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/account.dart';
 import 'package:cloudy_xui_example/app/agent.dart';
+import 'package:cloudy_xui_example/app/archive.dart';
 import 'package:cloudy_xui_example/app/content.dart';
 import 'package:cloudy_xui_example/app/said.dart';
 import 'package:cloudy_xui_example/app/session.dart';
 import 'package:cloudy_xui_example/app/uploads.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// The app's store. It tells the list; a session tells its own page.
 class Studio extends ChangeNotifier {
   /// Opens with the sessions the computer has.
   Studio() : _sessions = firstSessions() {
+    for (final (i, name) in const [
+      'Check the release notes',
+      'Update the screenshots',
+      'Compare the two builds',
+      'Trim the test logs',
+      'Update the price list',
+      'Check the export',
+      'Test the new filters',
+      'Remove old snapshots',
+      'Sort the receipts',
+    ].indexed) {
+      _sessions.add(
+        Session(
+          SessionCard(
+            id: Object(),
+            name: name,
+            account: 'home',
+            folder: 'price-log',
+            state: CloudyMarkState.ended,
+            when: '${i + 2} d',
+          ),
+        ),
+      );
+    }
     folder.addListener(notifyListeners);
     _soon = [
       Timer(const Duration(seconds: 9), _imagesDone),
@@ -73,7 +98,8 @@ class Studio extends ChangeNotifier {
         [
           for (final (i, session) in _sessions.indexed)
             if (folder.value case final only
-                when only == null || session.card.folder == only)
+                when _archive.shows(session) &&
+                    (only == null || session.card.folder == only))
               (i, session),
         ]..sort((a, b) {
           final rank = _rank(a.$2.card).compareTo(_rank(b.$2.card));
@@ -89,7 +115,9 @@ class Studio extends ChangeNotifier {
   ({int count, SessionCard? calls}) inFolder(String? name) {
     final here = [
       for (final session in _sessions)
-        if (name == null || session.card.folder == name) session.card,
+        if (_archive.shows(session) &&
+            (name == null || session.card.folder == name))
+          session.card,
     ];
     const loudest = [
       CloudyMarkState.waiting,
@@ -136,14 +164,19 @@ class Studio extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Takes the session [id] out of the list.
-  void archive(Object id) {
+  late final Archive<Session> _archive = Archive(notifyListeners, (gone) {
+    _sessions.removeWhere(gone.contains);
+    for (final session in gone) {
+      session.dispose();
+    }
+  });
+
+  /// Takes the session [id] out of sight while the toast offers to undo.
+  void archive(BuildContext context, Object id) {
     final gone = session(id);
+    if (gone.card.tone != null) return;
     _agent.stop(gone);
-    _sessions.remove(gone);
-    notifyListeners();
-    // Its page may still be closing.
-    Timer(const Duration(seconds: 1), gone.dispose);
+    _archive.hide(context, gone);
   }
 
   /// Starts a session that begins with [asked].
@@ -307,6 +340,7 @@ class Studio extends ChangeNotifier {
     for (final timer in _soon) {
       timer.cancel();
     }
+    _archive.dispose();
     _agent.dispose();
     for (final session in _sessions) {
       session.dispose();

@@ -104,7 +104,7 @@ class _ShowAppState extends State<ShowApp> {
           builder: (_) => HomePage(
             _studio,
             look: _look!,
-            onLeave: () => Navigator.maybePop(context),
+            onLeave: () => Navigator.pop(context),
           ),
         ),
       ),

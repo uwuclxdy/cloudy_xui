@@ -13,9 +13,7 @@ void main() {
     skipOffstage: false,
   );
 
-  testWidgets('each opens from its row and its arrow leads back', (
-    tester,
-  ) async {
+  testWidgets('each opens from its row and leads back', (tester) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(393, 852);
@@ -33,7 +31,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(find.byType(GalleryHome).hitTestable(), findsNothing);
-      await tester.tap(find.bySemanticsLabel('Back').first);
+      final back = find.bySemanticsLabel('Back');
+      final id = (key as ValueKey<(String, String)>).value.$2;
+      if (id == 'app' || id == 'frame') {
+        expect(back, findsNothing);
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(back.first);
+      }
       for (var i = 0; i < 80; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }

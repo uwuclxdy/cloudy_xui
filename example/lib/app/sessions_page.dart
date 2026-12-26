@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/app/archive.dart';
 import 'package:cloudy_xui_example/app/chat_page.dart';
 import 'package:cloudy_xui_example/app/said.dart';
 import 'package:cloudy_xui_example/app/session.dart';
@@ -17,13 +18,10 @@ import 'package:material_ui/material_ui.dart';
 /// The tab with the list.
 class SessionsPage extends StatefulWidget {
   /// Constructs the page.
-  const SessionsPage(this.studio, {super.key, this.onLeave});
+  const SessionsPage(this.studio, {super.key});
 
   /// The app's store.
   final Studio studio;
-
-  /// Leaves the app, where another one opened it.
-  final VoidCallback? onLeave;
 
   @override
   State<SessionsPage> createState() => _SessionsPageState();
@@ -58,7 +56,6 @@ class _SessionsPageState extends State<SessionsPage> {
           end: online && studio.speed > 0
               ? Text('${studio.speed} tok/s')
               : null,
-          onBack: widget.onLeave,
         ),
       ),
       notice: online
@@ -143,12 +140,12 @@ class SessionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: studio.online,
-    builder: (context, online, _) => _row(online: online),
+    builder: (context, online, _) => _row(context, online: online),
   );
 
   // Without a connection nothing in it looks as if it were from now, and
   // nothing in it can be answered.
-  Widget _row({required bool online}) {
+  Widget _row(BuildContext context, {required bool online}) {
     final SessionCard(:id, :state, :ask, :says, :speed) = card;
     // One of many that rest says all it has in one line under its name.
     final rests = card.tone == null;
@@ -195,11 +192,7 @@ class SessionRow extends StatelessWidget {
     return CloudySwipeActions(
       end: [
         if (card.tone == null)
-          CloudySwipeAction(
-            icon: CloudyIcons.folder,
-            label: 'Archive',
-            onPressed: () => studio.archive(id),
-          ),
+          Archive.action(() => studio.archive(context, id)),
       ],
       child: row,
     );

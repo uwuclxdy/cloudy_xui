@@ -19,9 +19,83 @@ import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:cloudy_xui/src/theme.dart'
     show CloudyTokens, cloudyPageDragClaimed;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The start menu yields its edge to the open tab's way back. Internal.
+class CloudyMenuEdge extends InheritedWidget {
+  /// Shares the claim with the menu's strip and the pages inside it.
+  const new({required this.claim, required super.child, super.key});
+
+  /// True while a tab has a previous page.
+  final ValueNotifier<bool> claim;
+
+  /// The nearest menu's claim.
+  static ValueNotifier<bool>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyMenuEdge>()?.claim;
+
+  @override
+  bool updateShouldNotify(CloudyMenuEdge oldWidget) => claim != oldWidget.claim;
+}
+
+/// The phone's own back zones, including the iOS route gesture. Internal.
+bool cloudyBackEdge(BuildContext context, PointerDownEvent event) {
+  if (event.kind == PointerDeviceKind.mouse) return false;
+  final media = MediaQuery.maybeOf(context);
+  if (media == null) return false;
+  final x = event.position.dx;
+  final edges = media.systemGestureInsets;
+  if (x < edges.left || x >= media.size.width - edges.right) return true;
+  if (Theme.of(context).platform != TargetPlatform.iOS ||
+      !(ModalRoute.of(context)?.canPop ?? false)) {
+    return false;
+  }
+  return Directionality.of(context) == TextDirection.rtl
+      ? x >= media.size.width - cloudyEdgeStripWidth(media.padding.right)
+      : x < cloudyEdgeStripWidth(media.padding.left);
+}
+
+/// Reject a mostly vertical move before a list below the finger has to compete
+/// with a horizontal drag. A cancellation must not commit a swipe. Internal.
+mixin CloudySideways on HorizontalDragGestureRecognizer {
+  Offset _down = Offset.zero;
+  double _vertical = 0;
+
+  /// Whether the system took this finger away.
+  bool cancelled = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    _down = event.position;
+    _vertical = 0;
+    cancelled = false;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) {
+      _vertical = (event.position.dy - _down.dy).abs();
+    }
+    if (event is PointerCancelEvent) cancelled = true;
+    super.handleEvent(event);
+  }
+
+  int? _pointer;
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _pointer = null;
+    super.didStopTrackingLastPointer(pointer);
+  }
+
+  /// Whether the motion is mostly sideways.
+  bool get sideways => globalDistanceMoved.abs() > _vertical;
+}
 
 /// The strip's height: the vertical extent Android honours of a view's
 /// exclusions per edge (`View.setSystemGestureExclusionRects`).
@@ -180,6 +254,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
 
   ModalRoute<Object?>? _route;
   bool _android = false;
+  ValueNotifier<bool>? _tabs;
   bool _gestureNavigation = false;
   bool _onScreen = true;
   bool _syncPending = false;
@@ -203,6 +278,8 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _tabs?.removeListener(_scheduleSync);
+    _tabs = CloudyMenuEdge.of(context)?..addListener(_scheduleSync);
     final route = ModalRoute.of(context);
     if (route != _route) {
       _route?.animation?.removeStatusListener(_onRouteStatus);
@@ -271,6 +348,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabs?.removeListener(_scheduleSync);
     widget.drawerShown.removeListener(_scheduleSync);
     widget.endDrawerShown.removeListener(_scheduleSync);
     _route?.animation?.removeStatusListener(_onRouteStatus);
@@ -323,6 +401,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   /// entry is no cover itself: an app's own takes one back and leaves the
   /// page.
   bool get _uncovered {
+    if (_tabs?.value ?? false) return false;
     for (var route = _route; route != null;) {
       if (!route.isCurrent || CloudyPanelBack.claimsBackOn(route)) {
         return false;

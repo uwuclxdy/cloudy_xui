@@ -8,8 +8,11 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/edge_strip.dart';
+import 'package:cloudy_xui/src/finger.dart' show cloudyOnceAnswered;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glide_sliver.dart' show CloudyGlideRow;
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -31,7 +34,12 @@ class CloudySwipeAction {
     required this.label,
     required this.onPressed,
     this.tone = CloudyTone.plain,
+    this.farPush = false,
   });
+
+  /// Letting go past half the row runs this action. Only the first action at
+  /// the start or the last at the end can take a far push.
+  final bool farPush;
 
   /// Its drawing.
   final CloudyIcons icon;
@@ -69,8 +77,9 @@ class CloudySwipeAction {
 /// at the edges of the screen.
 ///
 /// The row stands at the finger and opens or closes at the speed the finger
-/// lets go with. A tap anywhere else closes it, and so does a scroll. No drag
-/// runs an action by itself. A screen reader finds the actions on the row, and
+/// lets go with. A tap anywhere else closes it, and so does a scroll. Only
+/// [CloudySwipeAction.farPush] runs an action on release. A screen reader
+/// finds the actions on the row, and
 /// from the focused row an arrow key opens them; offer them on the thing's own
 /// page too, because nobody sees that a row can be pushed.
 class CloudySwipeActions extends StatefulWidget {
@@ -132,21 +141,44 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     super.initState();
     _aside.addListener(_onMove);
     _drag
+      ..dragStartBehavior = DragStartBehavior.down
+      ..onlyAcceptDragOnThreshold = true
       ..onStart = ((_) {
         _dragging = true;
+        _spent = false;
+        CloudyGlideRow.swiping(context);
         _aside.hold(_aside.value);
       })
       ..onUpdate = _move
       ..onEnd = ((details) {
+        if (_drag.cancelled) return _cancel();
         _dragging = false;
         _letGo(details.primaryVelocity ?? 0);
       })
       ..onCancel = _cancel;
   }
 
+  VoidCallback? _unlisten;
+
+  void _swipe(PointerDownEvent event) {
+    final box = _render;
+    if (box == null || !box.attached || !box.hasSize) return;
+    if ((Offset.zero & box.size).contains(box.globalToLocal(event.position))) {
+      _drag.addPointer(event);
+    }
+  }
+
+  @override
+  void deactivate() {
+    _unlisten?.call();
+    _unlisten = null;
+    super.deactivate();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _unlisten ??= CloudyGlideRow.listen(context, _swipe);
     _drag.gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
     final scroll = Scrollable.maybeOf(context)?.position;
     if (identical(scroll, _scroll)) return;
@@ -186,21 +218,22 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
   void _close() {
     if (_goesOut) return;
+    if (_ready) setState(() => _ready = false);
     if (_aside.goal != 0 || _aside.value != 0) _aside.go(context, 0);
   }
 
-  // The strips at the sides of the screen are the phone's: the back gesture.
-  bool _atScreenEdge(PointerDownEvent event) {
-    if (event.kind == PointerDeviceKind.mouse) return false;
-    final insets = MediaQuery.maybeSystemGestureInsetsOf(context);
-    final width = MediaQuery.maybeSizeOf(context)?.width ?? double.infinity;
-    final x = event.position.dx;
-    return x < math.max(_strip, insets?.left ?? 0) ||
-        x >= width - (insets?.right ?? 0);
+  bool _atScreenEdge(PointerDownEvent event) =>
+      _out || cloudyBackEdge(context, event);
+
+  CloudySwipeAction? _far(double at) {
+    if (at == 0) return null;
+    final action = (at > 0) == _ltr
+        ? widget.start.firstOrNull
+        : widget.end.lastOrNull;
+    return action != null && action.farPush ? action : null;
   }
 
-  // Apple's strip for going back, as the framework has it.
-  static const double _strip = 20;
+  bool _ready = false;
 
   // Past its actions a row gives less and less.
   static const double _give = 0.25;
@@ -212,16 +245,26 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     if (room == null) return;
     final over = at.abs() > room;
     final further = by.sign == at.sign || at == 0;
-    var to = at + (over && further ? by * _give : by);
+    var to = at + (over && further && _far(at) == null ? by * _give : by);
     // One side at a time: the row stops at its place unless something lies on
     // the other side too.
     if (to != 0 && _on(right: to > 0).isEmpty) to = 0;
+    final ready = _far(to) != null && to.abs() > _render!.size.width / 2;
+    if (ready && (!_ready || at.sign != to.sign)) cloudySelectionTick(context);
+    if (ready != _ready) setState(() => _ready = ready);
     _aside.hold(to);
   }
 
   void _letGo(double speed) {
     final at = _aside.value;
     if (at == 0) return;
+    if (_ready && at.abs() > _render!.size.width / 2) {
+      final action = _far(at);
+      if (action != null) {
+        _run(action, speed: speed);
+        return;
+      }
+    }
     final side = at.sign.toInt();
     // A flick decides by its direction, a rest by the half.
     final opens = speed.abs() > 300
@@ -250,7 +293,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   void _cancel() {
     if (!_dragging) return;
     _dragging = false;
-    _letGo(0);
+    _close();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -281,7 +324,8 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     return KeyEventResult.handled;
   }
 
-  void _run(CloudySwipeAction action) {
+  void _run(CloudySwipeAction action, {double? speed}) {
+    if (_goesOut) return;
     // An uncovered action runs once: it is spent until the row opens again.
     final open =
         _side != 0 && _on(right: _side > 0).any((a) => identical(a, action));
@@ -290,21 +334,27 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
       _spent = true;
     }
     CloudyGlideRow.acts(context);
+    if (speed != null) {
+      _aside.go(
+        context,
+        _side * _render!.size.width,
+        speed: _side * speed.abs(),
+      );
+    }
     action.onPressed();
     if (!open) return;
     // An action that takes the row out of its list sends it off from where the
     // finger left it; after any other one it goes back to its place.
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_goesOut) {
-          _out = true;
+    cloudyOnceAnswered(this, () {
+      if (_goesOut) {
+        _out = true;
+        if (speed == null) {
           _aside.go(context, _side * (_render?.size.width ?? 0));
-        } else {
-          _close();
         }
-      })
-      ..ensureVisualUpdate();
+      } else if (!_dragging) {
+        _close();
+      }
+    });
   }
 
   // Whether the row leaves its list: it stays aside then, whatever else would
@@ -313,6 +363,14 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
   @override
   Widget build(BuildContext context) {
+    assert(
+      !widget.start.skip(1).any((a) => a.farPush),
+      'Only the first start action can take a far push.',
+    );
+    assert(
+      !widget.end.reversed.skip(1).any((a) => a.farPush),
+      'Only the last end action can take a far push.',
+    );
     final actions = _side == 0 ? <CloudySwipeAction>[] : _on(right: _side > 0);
     // Left to right, as they are drawn.
     final drawn = _ltr ? actions : actions.reversed.toList();
@@ -339,6 +397,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
             key: _box,
             aside: _aside,
             side: _side,
+            ready: _ready,
             onTapRow: _close,
             tile: CloudyControls.swipeAction,
             corners: corners,
@@ -355,6 +414,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
               for (final action in drawn)
                 _Tile(
                   action: action,
+                  ready: _ready && action.farPush,
                   focusNode: identical(action, actions.first) ? _first : null,
                   open: () => _render?.each ?? 0,
                   onPressed: () => _run(action),
@@ -369,7 +429,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
 /// A sideways drag that is taken only where it uncovers something, and never
 /// from the edge of the screen.
-class _SideDrag extends HorizontalDragGestureRecognizer {
+class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   _SideDrag({required this.takes, required this.leaves, super.debugOwner});
 
   final bool Function({required bool toRight}) takes;
@@ -389,6 +449,7 @@ class _SideDrag extends HorizontalDragGestureRecognizer {
         pointerDeviceKind,
         deviceTouchSlop,
       ) &&
+      sideways &&
       takes(toRight: globalDistanceMoved > 0);
 }
 
@@ -396,12 +457,14 @@ class _SideDrag extends HorizontalDragGestureRecognizer {
 class _Tile extends StatelessWidget {
   const _Tile({
     required this.action,
+    required this.ready,
     required this.focusNode,
     required this.open,
     required this.onPressed,
   });
 
   final CloudySwipeAction action;
+  final bool ready;
   final FocusNode? focusNode;
 
   /// How wide it stands open now.
@@ -411,6 +474,17 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
+    final icon = IconTheme(
+      data: IconThemeData(
+        size: ready ? 18 * 1.2 : 18,
+        color: switch (action.tone) {
+          CloudyTone.needsYou => p.warning,
+          CloudyTone.stopped => p.danger,
+          _ => p.text3,
+        },
+      ),
+      child: CloudyIcon(action.icon),
+    );
     return CloudySlot(
       tone: action.tone,
       nested: false,
@@ -423,28 +497,20 @@ class _Tile extends StatelessWidget {
         minHeight: 0,
         padding: const EdgeInsets.symmetric(horizontal: CloudySpace.nested),
         child: Center(
-          child: _Face(
-            open: open,
-            children: [
-              IconTheme(
-                data: IconThemeData(
-                  size: 18,
-                  color: switch (action.tone) {
-                    CloudyTone.needsYou => p.warning,
-                    CloudyTone.stopped => p.danger,
-                    _ => p.text3,
-                  },
+          child: ready
+              ? icon
+              : _Face(
+                  open: open,
+                  children: [
+                    icon,
+                    Text(
+                      action.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: CloudyType.word.copyWith(color: p.text),
+                    ),
+                  ],
                 ),
-                child: CloudyIcon(action.icon),
-              ),
-              Text(
-                action.label,
-                maxLines: 1,
-                softWrap: false,
-                style: CloudyType.word.copyWith(color: p.text),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -590,6 +656,7 @@ class _Aside extends MultiChildRenderObjectWidget {
   const _Aside({
     required this.aside,
     required this.side,
+    required this.ready,
     required this.onTapRow,
     required this.tile,
     required this.corners,
@@ -601,6 +668,7 @@ class _Aside extends MultiChildRenderObjectWidget {
 
   final CloudyGlide aside;
   final int side;
+  final bool ready;
   final VoidCallback onTapRow;
 
   /// The least width of an action.
@@ -636,7 +704,13 @@ class _RenderAside extends RenderBox
   List<Color> _fills = const [];
   Map<CustomSemanticsAction, VoidCallback> _actions = const {};
 
+  bool _ready = false;
+
   void take(_Aside aside) {
+    if (_ready != aside.ready) {
+      _ready = aside.ready;
+      markNeedsPaint();
+    }
     if (_corners != aside.corners || !listEquals(_fills, aside.fills)) {
       _corners = aside.corners;
       _fills = aside.fills;
@@ -747,6 +821,17 @@ class _RenderAside extends RenderBox
   }
 
   List<Rect> _shares(int count) {
+    if (_ready) {
+      final width = _aside.value.abs().clamp(0.0, size.width);
+      final left = _side > 0 ? 0.0 : size.width - width;
+      return [
+        for (var i = 0; i < count; i++)
+          if (i == (_side > 0 ? 0 : count - 1))
+            Rect.fromLTWH(left, 0, width, size.height)
+          else
+            Rect.zero,
+      ];
+    }
     final each = this.each;
     final width = count * each + (count - 1) * _cut;
     final left = _side > 0 ? 0.0 : size.width - width;
@@ -756,7 +841,12 @@ class _RenderAside extends RenderBox
     ];
   }
 
-  Offset _placeIn(Rect share) => Offset(share.center.dx - _tile / 2, share.top);
+  Offset _placeIn(Rect share) {
+    final center = _ready
+        ? (_side > 0 ? share.right - 36 : share.left + 36)
+        : share.center.dx;
+    return Offset(center - _tile / 2, share.top);
+  }
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
@@ -816,8 +906,8 @@ class _RenderAside extends RenderBox
         data.clip.layer = null;
         continue;
       }
-      final left = i == 0;
-      final right = i == tiles.length - 1;
+      final left = _ready || i == 0;
+      final right = _ready || i == tiles.length - 1;
       final corners = BorderRadius.only(
         topLeft: left ? _corners.topLeft : Radius.zero,
         bottomLeft: left ? _corners.bottomLeft : Radius.zero,

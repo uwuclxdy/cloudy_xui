@@ -79,7 +79,7 @@ class CloudyTabLight extends ChangeNotifier {
 
   /// Puts it under a finger that is at [at].
   void follow(double at) {
-    _there.hold(1);
+    if (steps) _there.hold(1);
     _at.hold(at);
   }
 

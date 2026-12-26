@@ -11,16 +11,22 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/edge_strip.dart';
+import 'package:cloudy_xui/src/finger.dart'
+    show cloudyEasedInto, cloudyOnceAnswered;
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tap_keeper.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Reaches the pages of a [CloudyTabPages].
 class CloudyTabPagesController {
   _CloudyTabPagesState? _pages;
+  CloudyPagesBar? _bar;
 
   /// Scrolls the open page to its beginning: what a press on the tab that is
   /// already open asks for. Nothing happens on a page that does not scroll.
@@ -32,6 +38,34 @@ class CloudyTabPagesController {
 
   /// Lets go of them toward the page [to]. Internal, as [follow].
   void land(int to, double speed) => _pages?._land(to, speed);
+}
+
+/// The other end of a page gesture. Internal.
+abstract interface class CloudyPagesBar {
+  /// Whether the pages still match this bar and the bar is not held.
+  bool accepts(int count, int open);
+
+  /// Puts the light at the finger.
+  void follow(double at);
+
+  /// Releases the light and asks the app for a different tab.
+  void land(int to, double speed);
+}
+
+/// Internal connection, kept out of the public controller API.
+extension CloudyBarConnection on CloudyTabPagesController {
+  /// Joins the bar to the pages, in either build order.
+  void attachBar(CloudyPagesBar bar) {
+    _bar = bar;
+    _pages?._claimEdge();
+  }
+
+  /// A departing bar must not disconnect its replacement.
+  void detachBar(CloudyPagesBar bar) {
+    if (_bar != bar) return;
+    _bar = null;
+    _pages?._claimEdge();
+  }
 }
 
 /// The pages of an app's tabs, one of them open.
@@ -58,6 +92,7 @@ class CloudyTabPages extends StatefulWidget {
     required this.children,
     super.key,
     this.controller,
+    this.swipes = true,
   }) : assert(
          selectedIndex >= 0 && selectedIndex < children.length,
          'CloudyTabPages: selectedIndex is outside the children',
@@ -68,6 +103,10 @@ class CloudyTabPages extends StatefulWidget {
 
   /// The pages, start to end, as the tabs stand.
   final List<Widget> children;
+
+  /// Whether dragging can change tabs. Requires a `CloudyTabBar` connected
+  /// through the same [controller]. A child with a sideways drag wins.
+  final bool swipes;
 
   /// The app's handle on the open page's scroll.
   final CloudyTabPagesController? controller;
@@ -112,6 +151,30 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
     widget.controller?._pages = this;
   }
 
+  ValueNotifier<bool>? _edge;
+  CloudyPagesBar? _held;
+  bool get _paired => widget.swipes && widget.controller?._bar != null;
+
+  void _claimEdge() {
+    _edge?.value = _paired && widget.selectedIndex > 0;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final edge = CloudyMenuEdge.of(context);
+    if (_edge != edge) _edge?.value = false;
+    _edge = edge;
+    _claimEdge();
+  }
+
+  @override
+  void deactivate() {
+    _edge?.value = false;
+    _edge = null;
+    super.deactivate();
+  }
+
   @override
   void didUpdateWidget(CloudyTabPages oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -120,6 +183,16 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
         oldWidget.controller!._pages = null;
       }
       widget.controller?._pages = this;
+    }
+    _claimEdge();
+    if (_held != null) {
+      if (_paired &&
+          _held == widget.controller?._bar &&
+          oldWidget.selectedIndex == widget.selectedIndex &&
+          oldWidget.children.length == widget.children.length) {
+        return;
+      }
+      _held = null;
     }
     if (oldWidget.children.length != widget.children.length) {
       _pages.skip(widget.children.length).forEach(_drop);
@@ -133,12 +206,14 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
       _inSight = _seen;
     }
     final to = widget.selectedIndex.toDouble();
-    if (_at.goal == to) return;
+    if (_at.goal == to) {
+      _inSight = _seen;
+      return;
+    }
     if (cloudyReduceMotion(context)) {
-      _under = _at.goal.round();
-      _there
-        ..hold(0)
-        ..go(context, 1, moves: false);
+      _there.hold(0);
+      _under = oldWidget.selectedIndex;
+      _there.go(context, 1, moves: false);
     }
     _at.go(context, to);
     _inSight = _seen;
@@ -185,12 +260,89 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
 
   void _follow(double at) {
     _under = null;
-    _there.hold(1);
+    if (_there.moving) _there.hold(1);
     _at.hold(at);
   }
 
-  void _land(int to, double speed) =>
-      _at.go(context, to.toDouble(), speed: speed);
+  void _land(int to, double speed) {
+    if (cloudyReduceMotion(context) && to != widget.selectedIndex) {
+      _there.hold(0);
+      _under = widget.selectedIndex;
+      _there.go(context, 1, moves: false);
+    }
+    _at.go(context, to.toDouble(), speed: speed);
+  }
+
+  double get _way => Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+
+  bool _takes(PointerDownEvent event) =>
+      _paired &&
+      !cloudyBackEdge(context, event) &&
+      widget.controller!._bar!.accepts(
+        widget.children.length,
+        widget.selectedIndex,
+      );
+
+  bool _canMove(double dx) {
+    if (!_paired) return false;
+    return dx * _way > 0
+        ? _at.value < widget.children.length - 1
+        : _at.value > 0;
+  }
+
+  void _grab(DragStartDetails details) {
+    _held = widget.controller?._bar;
+    _follow(_at.value);
+  }
+
+  void _move(DragUpdateDetails details) {
+    final bar = _held;
+    if (bar == null || bar != widget.controller?._bar) return;
+    final open = widget.selectedIndex;
+    final at = (_at.value + details.primaryDelta! * _way / context.size!.width)
+        .clamp(
+          math.max(0, open - 1).toDouble(),
+          math.min(widget.children.length - 1, open + 1).toDouble(),
+        );
+    _follow(at);
+    bar.follow(at);
+  }
+
+  void _release(double? velocity) {
+    final bar = _held;
+    _held = null;
+    if (bar == null) return;
+    final open = widget.selectedIndex;
+    if (bar != widget.controller?._bar ||
+        !bar.accepts(widget.children.length, open)) {
+      _land(open, 0);
+      return;
+    }
+    final v = (velocity ?? 0) * _way;
+    final delta = _at.value - open;
+    final step = velocity == null
+        ? 0
+        : v.abs() >= 300
+        ? (v.sign == delta.sign || delta == 0 ? v.sign.toInt() : 0)
+        : delta.abs() > 0.5
+        ? delta.sign.toInt()
+        : 0;
+    final to = (open + step).clamp(0, widget.children.length - 1);
+    final speed = cloudyEasedInto(to - _at.value, v / context.size!.width);
+    _land(to, speed);
+    bar.land(to, speed);
+    if (open == to) return;
+    cloudyOnceAnswered(this, () {
+      if (_held != null || widget.controller?._bar != bar) return;
+      if (widget.selectedIndex == to) {
+        cloudySelectionTick(context);
+      } else if (widget.selectedIndex == open &&
+          bar.accepts(widget.children.length, open)) {
+        _land(open, 0);
+        bar.land(open, 0);
+      }
+    });
+  }
 
   void _toStart() {
     final scroll = _pages[widget.selectedIndex].scroll;
@@ -218,6 +370,18 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
       behavior: HitTestBehavior.translucent,
       excludeFromSemantics: true,
       gestures: {
+        _PageDrag: GestureRecognizerFactoryWithHandlers<_PageDrag>(
+          () => _PageDrag(this),
+          (drag) => drag
+            ..gestureSettings = media.gestureSettings
+            ..onlyAcceptDragOnThreshold = true
+            ..dragStartBehavior = DragStartBehavior.down
+            ..onStart = _grab
+            ..onUpdate = _move
+            ..onEnd = ((d) =>
+                _release(drag.cancelled ? null : d.primaryVelocity ?? 0))
+            ..onCancel = () => _release(null),
+        ),
         CloudyTapKeeper: GestureRecognizerFactoryWithHandlers<CloudyTapKeeper>(
           () => CloudyTapKeeper(watch: _watch, debugOwner: this),
           (keeper) => keeper.watch = _watch,
@@ -290,6 +454,27 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
       ),
     );
   }
+}
+
+class _PageDrag extends HorizontalDragGestureRecognizer with CloudySideways {
+  _PageDrag(this.pages) : super(debugOwner: pages);
+
+  final _CloudyTabPagesState pages;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      super.isPointerAllowed(event) &&
+      event is PointerDownEvent &&
+      pages._takes(event);
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind kind,
+    double? slop,
+  ) =>
+      sideways &&
+      super.hasSufficientGlobalDistanceToAccept(kind, slop) &&
+      pages._canMove(globalDistanceMoved);
 }
 
 class _PageData extends ContainerBoxParentData<RenderBox>;

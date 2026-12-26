@@ -471,12 +471,26 @@ class _RowBoxElement extends SingleChildRenderObjectElement
   }
 }
 
+class _MovingHit extends BoxHitTestEntry {
+  _MovingHit(super.target, super.localPosition);
+}
+
 /// Draws a row once, however often it is drawn elsewhere, and says which one of
 /// the list it is.
 class _RenderRowBox extends RenderProxyBox {
   _RenderRowBox(this.entry);
 
   final _Entry entry;
+  final swipes = <PointerDownEventListener>{};
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerDownEvent && entry is _MovingHit) {
+      for (final down in swipes) {
+        down(event);
+      }
+    }
+  }
 
   @override
   bool get isRepaintBoundary => true;
@@ -494,10 +508,30 @@ abstract final class CloudyGlideRow {
   static _RenderRowBox? _of(BuildContext context) =>
       context.findAncestorRenderObjectOfType<_RenderRowBox>();
 
+  /// When a moving row cannot take a tap, its swipe can still compete with
+  /// the list's scroll and the page's drag.
+  static VoidCallback? listen(
+    BuildContext context,
+    PointerDownEventListener down,
+  ) {
+    final box = _of(context);
+    if (box == null) return null;
+    box.swipes.add(down);
+    return () => box.swipes.remove(down);
+  }
+
   /// Whether the row of [context] is gone from the list's items and on its way
   /// out.
   static bool leaves(BuildContext context) =>
       _of(context)?.entry.leaving ?? false;
+
+  /// A sideways drag has its row. Earlier rows can finish leaving even
+  /// while the list keeps new items and reorders back until release.
+  static void swiping(BuildContext context) {
+    if (_of(context)?.parent case final _RenderGlides list) {
+      list._goOn(swiping: true);
+    }
+  }
 
   /// The finger that has just let go did something with the row of [context]:
   /// what comes of it does not wait for the list's rest.
@@ -765,6 +799,9 @@ class _RenderGlides extends RenderSliver
             entry: _Entry.left(entry),
     };
     for (final MapEntry(key: entry, value: (item, tone)) in now.entries) {
+      // Undo can bring back the very same item during its exit. Its swipe
+      // must hear that it is in the list again even when `same` says yes.
+      if (entry.leaving) entry.builtPlace = null;
       entry
         ..item = item
         ..tone = tone
@@ -1032,8 +1069,8 @@ class _RenderGlides extends RenderSliver
   }
 
   // Sends everything that is not where it belongs there.
-  void _goOn() {
-    if (_held || !attached) return;
+  void _goOn({bool swiping = false}) {
+    if ((_held && !swiping) || !attached) return;
     final running = _ticker.isActive;
     if (!running) _now = 0;
     var runs = false;
@@ -1197,7 +1234,10 @@ class _RenderGlides extends RenderSliver
       if (entry.leaving) continue;
       final at = mainAxisPosition - _at(entry);
       if (at < 0 || at >= entry.shown) continue;
-      if (_sways(entry)) return true;
+      if (_sways(entry)) {
+        result.add(_MovingHit(entry.box!, Offset(crossAxisPosition, at)));
+        return true;
+      }
       return hitTestBoxChild(
         BoxHitTestResult.wrap(result),
         entry.box!,

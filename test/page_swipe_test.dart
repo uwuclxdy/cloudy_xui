@@ -1,0 +1,361 @@
+// Copyright (c) 2026 uwuclxdy. All rights reserved.
+// See the LICENSE file in the repository root for the terms.
+
+import 'dart:ui' as ui;
+
+import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/tab_bar.dart' show debugCloudyTabTile;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers/haptics.dart';
+
+const _frame = Duration(milliseconds: 16);
+
+class _Tabs {
+  new(this.tester, {required this.rtl});
+
+  final WidgetTester tester;
+  final bool rtl;
+  final menu = CloudySideMenuController();
+  final pages = CloudyTabPagesController();
+  final picked = <int>[];
+  final built = <int>[];
+  late final List<Object?> played = recordHaptics(tester);
+  int open = 0;
+  double get sign => rtl ? -1 : 1;
+
+  Future<void> show({
+    int tab = 0,
+    bool accept = true,
+    bool paired = true,
+    bool swipes = true,
+    bool still = false,
+    bool back = false,
+    Widget? child,
+  }) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 740)
+      ..gestureSettings = const ui.GestureSettings(physicalTouchSlop: 8)
+      ..systemGestureInsets = back
+          ? const FakeViewPadding(left: 24, right: 24)
+          : FakeViewPadding.zero;
+    addTearDown(tester.view.reset);
+    addTearDown(menu.dispose);
+    open = tab;
+    played.clear();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: Directionality(
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Material(
+                child: CloudySideMenu(
+                  controller: menu,
+                  menu: const Text('Folders'),
+                  child: StatefulBuilder(
+                    builder: (context, set) => Column(
+                      children: [
+                        Expanded(
+                          child: CloudyTabPages(
+                            controller: pages,
+                            swipes: swipes,
+                            selectedIndex: open,
+                            children: [
+                              for (var i = 0; i < 3; i++)
+                                Builder(
+                                  key: ValueKey('page$i'),
+                                  builder: (_) {
+                                    built.add(i);
+                                    return i == tab && child != null
+                                        ? child
+                                        : const ColoredBox(color: Colors.blue);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                        CloudyTabBar(
+                          selectedIndex: open,
+                          pages: paired ? pages : null,
+                          items: const [
+                            CloudyTabBarItem(
+                              icon: CloudyIcons.home,
+                              label: 'A',
+                            ),
+                            CloudyTabBarItem(
+                              icon: CloudyIcons.user,
+                              label: 'B',
+                            ),
+                            CloudyTabBarItem(
+                              icon: CloudyIcons.grid,
+                              label: 'C',
+                            ),
+                          ],
+                          onSelected: (i) {
+                            picked.add(i);
+                            if (accept) set(() => open = i);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  double left(int i) =>
+      tester.getTopLeft(find.byKey(ValueKey('page$i'))).dx * sign;
+
+  double get light {
+    final tile = debugCloudyTabTile(
+      tester.renderObject(find.byKey(const ValueKey('cloudyTabBarTiles'))),
+    ).inflate(2);
+    return rtl ? 2 - tile.left / tile.width : tile.left / tile.width;
+  }
+
+  Future<TestGesture> push(double dx, {double x = 180, double y = 200}) async {
+    final finger = await tester.startGesture(Offset(rtl ? 360 - x : x, y));
+    await finger.moveBy(Offset(10 * dx.sign * sign, 0));
+    await finger.moveBy(Offset((dx - 10 * dx.sign) * sign, 0));
+    await tester.pump();
+    return finger;
+  }
+}
+
+void main() {
+  for (final rtl in [false, true]) {
+    group(rtl ? 'RTL' : 'LTR', () {
+      testWidgets('one light follows a page, even caught on the way', (
+        tester,
+      ) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        await tabs.show();
+        expect(tabs.built, [0]);
+        final finger = await tabs.push(-210, x: 300);
+        expect(tabs.left(0), -210);
+        expect(tabs.built, [0, 1]);
+        expect(tabs.light, closeTo(210 / 360, 0.001));
+        expect(tabs.played, isEmpty);
+        await finger.up();
+        await tester.pump();
+        await tester.pump(_frame);
+        expect(tabs.picked, [1]);
+        expect(tabs.played, [tick]);
+        final before = tabs.left(1);
+        expect(before, inExclusiveRange(0, 150));
+        final back = await tabs.push(110);
+        expect(tabs.left(1), closeTo(before + 110, 0.001));
+        expect(tabs.light, closeTo(1 - tabs.left(1) / 360, 0.001));
+        await back.up();
+        await tester.pumpAndSettle();
+        expect(tabs.picked, [1, 0]);
+        expect(tabs.played, [tick, tick]);
+        expect(tabs.menu.isOpen, isFalse);
+      });
+
+      testWidgets('a short drag returns; a flick and a reverse flick decide', (
+        tester,
+      ) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        await tabs.show();
+        await (await tabs.push(-150)).up();
+        await tester.pumpAndSettle();
+        expect(tabs.picked, isEmpty);
+        expect(tabs.played, isEmpty);
+        final reverse = await tabs.push(-260, x: 300);
+        for (var i = 1; i <= 4; i++) {
+          await reverse.moveBy(
+            Offset(tabs.sign * 10, 0),
+            timeStamp: _frame * (10 + i),
+          );
+        }
+        await reverse.up(timeStamp: _frame * 15);
+        await tester.pumpAndSettle();
+        expect(tabs.picked, isEmpty);
+        await tester.flingFrom(
+          const Offset(180, 200),
+          Offset(-80 * tabs.sign, 0),
+          700,
+        );
+        await tester.pumpAndSettle();
+        expect(tabs.picked, [1]);
+        expect(tabs.played, [tick]);
+      });
+
+      testWidgets('a refusal brings the pages and light back without a tick', (
+        tester,
+      ) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        await tabs.show(accept: false);
+        await (await tabs.push(-245, x: 300)).up();
+        await tester.pumpAndSettle();
+        expect(tabs.picked, [1]);
+        expect(tabs.left(0), 0);
+        expect(tabs.light, closeTo(0, 0.001));
+        expect(tabs.played, isEmpty);
+      });
+
+      testWidgets('reduced motion still follows, then fades in place', (
+        tester,
+      ) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        await tabs.show(still: true);
+        final finger = await tabs.push(-220, x: 300);
+        expect(tabs.left(1), closeTo(140, 0.001));
+        await finger.up();
+        await tester.pump();
+        await tester.pump(_frame);
+        expect(tabs.left(0), 0);
+        expect(tabs.left(1), 0);
+        await tester.pumpAndSettle();
+        expect(tabs.picked, [1]);
+        expect(find.byKey(const ValueKey(0)), findsNothing);
+      });
+
+      for (final paired in [true, false]) {
+        testWidgets('no swipe when ${paired ? 'disabled' : 'unpaired'}', (
+          tester,
+        ) async {
+          final tabs = _Tabs(tester, rtl: rtl);
+          await tabs.show(paired: paired, swipes: !paired);
+          final finger = await tabs.push(-250, x: 290);
+          expect(tabs.left(0), 0);
+          await finger.up();
+          await tester.pumpAndSettle();
+          expect(tabs.picked, isEmpty);
+        });
+      }
+
+      testWidgets('the list and its sideways controls keep their drags', (
+        tester,
+      ) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        final scroll = ScrollController(initialScrollOffset: 40);
+        addTearDown(scroll.dispose);
+        await tabs.show(
+          tab: 1,
+          child: ListView(
+            controller: scroll,
+            children: [
+              const SizedBox(height: 50),
+              CloudyDataTable(
+                columns: [
+                  for (var i = 0; i < 8; i++)
+                    CloudyTableColumn(label: 'Column $i'),
+                ],
+                rows: [
+                  CloudyTableRow(
+                    key: 'a',
+                    cells: [for (var i = 0; i < 8; i++) Text('Number $i')],
+                  ),
+                ],
+              ),
+              CloudyCodeBlock(code: 'x' * 150, wraps: false),
+              CloudySlider(value: 50, onChanged: (_) {}),
+              CloudySegmented(
+                segments: const ['A', 'B'],
+                selectedIndex: 0,
+                onSelected: (_) {},
+              ),
+              const SizedBox(height: 1000),
+            ],
+          ),
+        );
+        for (final type in [
+          CloudyDataTable,
+          CloudyCodeBlock,
+          CloudySlider,
+          CloudySegmented,
+        ]) {
+          final y = tester.getCenter(find.byType(type)).dy;
+          final finger = await tabs.push(100, y: y);
+          expect(tabs.left(1), 0, reason: '$type');
+          await finger.up();
+          await tester.pumpAndSettle();
+        }
+        final finger = await tester.startGesture(const Offset(180, 540));
+        await finger.moveBy(Offset(30 * tabs.sign, 40));
+        await finger.moveBy(const Offset(0, 20));
+        await tester.pump();
+        expect(scroll.offset, lessThan(40));
+        expect(tabs.left(1), 0);
+        await finger.up();
+        await tester.pumpAndSettle();
+      });
+
+      for (final tab in [0, 1, 2]) {
+        testWidgets('menu and page divide the edge and middle at tab $tab', (
+          tester,
+        ) async {
+          final tabs = _Tabs(tester, rtl: rtl);
+          await tabs.show(tab: tab);
+          for (final x in [4.0, 100.0]) {
+            final finger = await tabs.push(80, x: x);
+            if (tab == 0) {
+              expect(find.text('Folders'), findsOneWidget);
+            } else {
+              expect(tabs.left(tab), closeTo(80, 0.001));
+              expect(find.text('Folders'), findsNothing);
+            }
+            await finger.up();
+            await tester.pumpAndSettle();
+          }
+          final next = await tabs.push(-90);
+          expect(tabs.left(tab), tab == 2 ? 0 : -90);
+          await next.up();
+          await tester.pumpAndSettle();
+          expect(tabs.picked, isEmpty);
+        });
+      }
+
+      testWidgets(
+        'a row claims only its direction; both back strips stay free',
+        (tester) async {
+          final tabs = _Tabs(tester, rtl: rtl);
+          await tabs.show(
+            tab: 1,
+            back: true,
+            child: CloudySwipeActions(
+              end: [
+                CloudySwipeAction(
+                  icon: CloudyIcons.folder,
+                  label: 'Archive',
+                  onPressed: () {},
+                ),
+              ],
+              child: const ColoredBox(key: ValueKey('row'), color: Colors.blue),
+            ),
+          );
+          final row = find.byKey(const ValueKey('row'));
+          for (final x in [4.0, 356.0]) {
+            final finger = await tabs.push(x == 4 ? 90 : -90, x: x);
+            expect(tester.getTopLeft(row).dx, 0);
+            expect(find.text('Folders'), findsNothing);
+            await finger.up();
+          }
+          final next = await tabs.push(-100);
+          expect(tabs.left(1), 0);
+          expect(tester.getTopLeft(row).dx * tabs.sign, lessThan(-40));
+          await next.moveBy(Offset(100 * tabs.sign, 0));
+          await next.up();
+          await tester.pumpAndSettle();
+          final previous = await tabs.push(100);
+          expect(tabs.left(1), 100);
+          await previous.up();
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+  }
+}

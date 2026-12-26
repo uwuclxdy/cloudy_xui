@@ -217,7 +217,8 @@ class CloudyTabBar extends StatefulWidget {
 }
 
 class _CloudyTabBarState extends State<CloudyTabBar>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin
+    implements CloudyPagesBar {
   late final CloudyGlassSupport _support;
 
   late CloudyTabLight _light = _lightOf(widget);
@@ -235,11 +236,17 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     _support = CloudyGlassSupport.instance..addListener(_onSupport);
     cloudyHoldForProbe();
     CloudyFootPlace.takeTabs(context);
+    widget.pages?.attachBar(this);
   }
 
   @override
   void didUpdateWidget(covariant CloudyTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.pages != widget.pages) {
+      oldWidget.pages?.detachBar(this);
+      widget.pages?.attachBar(this);
+      _light.go(context, widget.selectedIndex);
+    }
     final to = widget.selectedIndex;
     if (oldWidget.items.length != widget.items.length) {
       // Another set of tabs: one gives way to the other, each with its light.
@@ -255,6 +262,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
 
   @override
   void dispose() {
+    widget.pages?.detachBar(this);
     _support.removeListener(_onSupport);
     for (final light in _lightsBefore) {
       light.dispose();
@@ -277,6 +285,19 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     // Apple's bar draws no light: one still on its way has nowhere to be.
     if (cloudyNativeApple()) _light.put(widget.selectedIndex);
     setState(() {});
+  }
+
+  @override
+  bool accepts(int count, int open) =>
+      !_slides && widget.items.length == count && widget.selectedIndex == open;
+
+  @override
+  void follow(double at) => _light.follow(at);
+
+  @override
+  void land(int to, double speed) {
+    _light.go(context, to, speed: speed);
+    if (to != widget.selectedIndex) widget.onSelected(to);
   }
 
   // A new item ticks; the selected one pressed again does not.

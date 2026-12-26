@@ -42,13 +42,11 @@ class _HomePageState extends State<HomePage> {
     widget.studio,
     // Wherever the menu was opened, it leads to the list it narrows.
     onPicked: () => _tab.value = 0,
+    onLeave: widget.onLeave,
   );
-  late final Widget _box = NewSessionBox(
-    widget.studio,
-    key: const ValueKey('box'),
-  );
+  late final Widget _box = NewSessionBox(widget.studio, key: GlobalKey());
   late final List<Widget> _tabs = [
-    SessionsPage(widget.studio, onLeave: widget.onLeave),
+    SessionsPage(widget.studio),
     AccountsPage(widget.studio.accounts),
     SettingsPage(widget.studio, look: widget.look),
   ];
@@ -67,6 +65,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) => CloudySideMenu(
     controller: _menu,
+    fromAnywhere: true,
     menu: _folders,
     child: CloudyScreen(
       body: (context, _) => ValueListenableBuilder(
@@ -109,7 +108,9 @@ class _HomePageState extends State<HomePage> {
 
 /// The folders. A press narrows the list and closes the menu.
 class _FolderMenu extends StatelessWidget {
-  const _FolderMenu(this.studio, {required this.onPicked});
+  const _FolderMenu(this.studio, {required this.onPicked, this.onLeave});
+
+  final VoidCallback? onLeave;
 
   final Studio studio;
   final VoidCallback onPicked;
@@ -162,6 +163,15 @@ class _FolderMenu extends StatelessWidget {
               Navigator.pop(context);
             },
           ),
+          if (onLeave case final leave?)
+            CloudyRow(
+              'Back to the gallery',
+              leading: const CloudyIcon(CloudyIcons.home),
+              onPressed: () {
+                Navigator.pop(context);
+                leave();
+              },
+            ),
         ],
       );
     },

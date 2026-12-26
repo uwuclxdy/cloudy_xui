@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/app/archive.dart';
 import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +29,7 @@ class ListShowApp extends StatelessWidget {
     builder: (context, theme) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'cloudy_xui lists',
+      builder: (_, child) => CloudyToastStack(child: child!),
       theme: theme,
       home: people ? const PeoplePage() : const AgentSessionsPage(),
     ),
@@ -117,7 +119,7 @@ class AgentSession {
 /// The sessions, in the order they stand, and what can happen to them.
 class AgentSessions extends ChangeNotifier {
   /// The sessions as the last read found them.
-  List<AgentSession> get list => _list;
+  List<AgentSession> get list => _list.where(_archive.shows).toList();
   List<AgentSession> _list = _first;
 
   /// Whether the computer cannot be reached, so the list is an old one.
@@ -193,10 +195,18 @@ class AgentSessions extends ChangeNotifier {
     notifyListeners();
   }
 
+  late final Archive<AgentSession> _archive = Archive(notifyListeners, (gone) {
+    _list = _list.where((s) => !gone.contains(s)).toList();
+  });
+
   /// Takes [session] off the list.
-  void archive(AgentSession session) {
-    _list = _list.where((s) => s.id != session.id).toList();
-    notifyListeners();
+  void archive(BuildContext context, AgentSession session) =>
+      _archive.hide(context, session);
+
+  @override
+  void dispose() {
+    _archive.dispose();
+    super.dispose();
   }
 
   /// Loses the computer, or finds it again.
@@ -414,7 +424,7 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
             onOpen: () => _open(session),
             onAnswer: ({required allow}) =>
                 _sessions.answer(session, allow: allow),
-            onArchive: () => _sessions.archive(session),
+            onArchive: () => _sessions.archive(context, session),
           ),
         ),
       ),
@@ -431,54 +441,68 @@ class _EndedSessions extends StatefulWidget {
 }
 
 class _EndedSessionsState extends State<_EndedSessions> {
-  static final _rows = List.generate(5000, (i) => i + 1);
+  final _rows = List.generate(5000, (i) => i + 1);
   bool _open = false;
   bool _many = true;
+  late final Archive<int> _archive = Archive(
+    () => setState(() {}),
+    (gone) => _rows.removeWhere(gone.contains),
+  );
 
   @override
-  Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(
-      title: 'Sessions',
-      onBack: wayBack(context),
-      actions: [
-        _happens(context, {
-          _many ? 'Show 20 sessions' : 'Show 5,000 sessions': () =>
-              setState(() => _many = !_many),
-        }),
-      ],
-    ),
-    body: (context, padding) => CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: padding.copyWith(bottom: 0),
-          sliver: SliverToBoxAdapter(
-            child: CloudyFoldHeading(
-              title: 'Ended sessions',
-              value: _many ? '5,000' : '20',
-              open: _open,
-              onChanged: (open) => setState(() => _open = open),
+  void dispose() {
+    _archive.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = (_many ? _rows : _rows.takeWhile((i) => i <= 20))
+        .where(_archive.shows)
+        .toList();
+    return CloudyScreen(
+      head: CloudyTopBar(
+        title: 'Sessions',
+        onBack: wayBack(context),
+        actions: [
+          _happens(context, {
+            _many ? 'Show 20 sessions' : 'Show 5,000 sessions': () =>
+                setState(() => _many = !_many),
+          }),
+        ],
+      ),
+      body: (context, padding) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: padding.copyWith(bottom: 0),
+            sliver: SliverToBoxAdapter(
+              child: CloudyFoldHeading(
+                title: 'Ended sessions',
+                value: shown.length == 5000 ? '5,000' : '${shown.length}',
+                open: _open,
+                onChanged: (open) => setState(() => _open = open),
+              ),
             ),
           ),
-        ),
-        SliverPadding(
-          padding: padding.copyWith(top: 0),
-          sliver: CloudyGlideList<int>.sliver(
-            items: !_open
-                ? const []
-                : _many
-                ? _rows
-                : _rows.take(20).toList(),
-            idOf: (i) => i,
-            builder: (context, i) => CloudyListRow(
-              mark: const CloudyStateMark(CloudyMarkState.ended),
-              title: 'Session $i',
-              note: 'Ran the tests',
+          SliverPadding(
+            padding: padding.copyWith(top: 0),
+            sliver: CloudyGlideList<int>.sliver(
+              items: _open ? shown : const [],
+              idOf: (i) => i,
+              builder: (context, i) => CloudySwipeActions(
+                end: [Archive.action(() => _archive.hide(context, i))],
+                child: CloudyListRow(
+                  mark: const CloudyStateMark(CloudyMarkState.ended),
+                  title: 'Session $i',
+                  note: 'Ran the tests',
+                ),
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _SessionRow extends StatelessWidget {
@@ -537,14 +561,7 @@ class _SessionRow extends StatelessWidget {
     // Only what is over can go. The widgets round a row stay the same ones
     // whatever its state, so that it turns from one into the other.
     return CloudySwipeActions(
-      end: [
-        if (session.tone == null)
-          CloudySwipeAction(
-            icon: CloudyIcons.folder,
-            label: 'Archive',
-            onPressed: onArchive,
-          ),
-      ],
+      end: [if (session.tone == null) Archive.action(onArchive)],
       child: row,
     );
   }
