@@ -1206,11 +1206,12 @@ class RenderCloudyChat extends RenderBox
   // The way that ended since the last layout.
   CloudyChatGoal? _left;
 
-  // Whether the reader goes along from here on.
-  void _heed({required bool fresh, required bool byHand}) {
+  // Whether the reader goes along from here on. A [fresh] chat opens [atEnd] or
+  // on a row.
+  void _heed({required bool fresh, required bool atEnd, required bool byHand}) {
     final near = _lastIn && _end <= _view + _near;
     final all = _lastIn && _end <= _view + 1;
-    if (fresh) _follows = _column.startAt == null || all;
+    if (fresh) _follows = atEnd || all;
     if (byHand) {
       _follows = _whole = false;
       // What was shut or answered brings the end back.
@@ -1218,7 +1219,7 @@ class RenderCloudyChat extends RenderBox
     }
     if (_byScroll < 0 && near) _follows = true;
     _byScroll = 0;
-    if (all || byHand || fresh && _column.startAt == null) {
+    if (all || byHand || fresh && atEnd) {
       _see(all: true);
     } else if (_follows && !_whole) {
       _see(all: false);
@@ -1565,9 +1566,28 @@ class RenderCloudyChat extends RenderBox
     final fresh = !_placed;
     final (endKnown, startKnown) = (_low.isFinite, _high.isFinite);
 
-    final (anchor, y) = _anchor(before);
+    final begins = _begins;
+    if (column.count == 0 && !_bare) _had = {...before.keys};
+    _bare = column.count == 0;
+    // The first message is read from its first line, also where it is higher
+    // than the page. Its writer has read it.
+    final startAt =
+        column.startAt ??
+        (begins && column.count == 1 && column.heard == 1 && _wanted == null
+            ? column.idAt(0)
+            : null);
+    final (anchor, y) = _anchor(
+      before,
+      opens: fresh || begins,
+      startAt: startAt,
+    );
     final read = _read;
     final leap = _leap;
+    final anew = fresh || leap != null;
+    // With nothing left to hold on to, or nothing read yet, the rows stand as
+    // in a chat that is opened with them, and come there as rows do.
+    final opens = !anew && (begins || y == null);
+    final asOpened = anew || opens;
     final left = [
       if (leap != null && !fresh && !column.still)
         for (final row in before.values)
@@ -1599,7 +1619,6 @@ class RenderCloudyChat extends RenderBox
       whole = _fill(before) && whole;
     }
 
-    final anew = fresh || leap != null;
     if (leap != null && left.isNotEmpty) {
       if (left.where((row) => _rowOf(row.id) != null).firstOrNull
           case final both?) {
@@ -1618,16 +1637,16 @@ class RenderCloudyChat extends RenderBox
     // may lie too near it, and a fling may have passed it. One that came into
     // sight in any other way pulls nothing.
     final passed = scrolled != 0;
-    if ((anew || passed && !endKnown) &&
+    if ((asOpened || passed && !endKnown) &&
         _lastIn &&
         _end < view &&
         _room == null) {
       move(view - _end);
     }
-    if ((anew || passed && !startKnown) && _firstIn && _start > 0) {
+    if ((asOpened || passed && !startKnown) && _firstIn && _start > 0) {
       move(-_start);
     }
-    if (anew) {
+    if (asOpened) {
       _low = double.negativeInfinity;
       _high = double.infinity;
     } else {
@@ -1643,14 +1662,14 @@ class RenderCloudyChat extends RenderBox
       final down = _view - _end;
       move(_firstIn ? math.min(down, math.max(0, -_start)) : down);
     }
-    _heed(fresh: fresh, byHand: byHand);
+    _heed(fresh: fresh || opens, atEnd: startAt == null, byHand: byHand);
     if (column.still && _goesAlong && _way.isFinite) {
       move(-_way);
       _way = 0;
     }
     _glideRows(
       wasAt,
-      _rows.firstWhere((row) => row.index == anchor).id,
+      opens ? null : _rows.firstWhere((row) => row.index == anchor).id,
       before,
       anew: anew,
     );
@@ -1659,7 +1678,7 @@ class RenderCloudyChat extends RenderBox
     // It stands on the box, and goes with that.
     final last = _endNow;
     _holdFoot(
-      stood == null || anew || turned ? null : stood + (along ? taller : 0),
+      stood == null || asOpened || turned ? null : stood + (along ? taller : 0),
       line: last == null ? 0 : last.height - (heights[last.id] ?? 0),
     );
     for (final row in _away) {
@@ -1715,6 +1734,8 @@ class RenderCloudyChat extends RenderBox
     _sent = null;
     _wanted = null;
     _leap = null;
+    _bare = true;
+    _had = const {};
     _view = size.height;
     _pixels = _position.pixels;
     for (final ghost in _ghosts) {
@@ -1734,9 +1755,30 @@ class RenderCloudyChat extends RenderBox
     _column.onLaid();
   }
 
+  // Whether the last layout found none of the app's rows, and which ones were
+  // laid out when there last were any.
+  bool _bare = false;
+  Set<Object> _had = const {};
+
+  // Whether the first rows come into a chat that stood there without any.
+  // Whoever has scrolled up in what stands under them, or in rows that come
+  // back, keeps their place.
+  bool get _begins {
+    final column = _column;
+    if (!_bare || column.count == 0) return false;
+    if (_follows) return true;
+    return _had.isNotEmpty &&
+        !Iterable.generate(column.count, column.idAt).any(_had.contains);
+  }
+
   // The row the column is laid out from, and where its top was; no place for
-  // one that goes to the end.
-  (int, double?) _anchor(Map<Object, _Row> before) {
+  // one that goes to the end. A chat that [opens] does so on [startAt], or at
+  // its end.
+  (int, double?) _anchor(
+    Map<Object, _Row> before, {
+    required bool opens,
+    required Object? startAt,
+  }) {
     final column = _column;
     int? find(Object? id) {
       if (id == null) return null;
@@ -1749,9 +1791,11 @@ class RenderCloudyChat extends RenderBox
       if (find(leap.id) case final at?) return (at, null);
       _leap = null;
     }
-    if (!_placed) {
-      if (column.startAt case final id?) {
-        if (_indexOf(id, column.count - 1) case final at?) return (at, _top);
+    if (opens) {
+      if (startAt != null) {
+        if (_indexOf(startAt, column.count - 1) case final at?) {
+          return (at, _top);
+        }
       }
       return (column._last, null);
     }
@@ -2080,25 +2124,27 @@ class RenderCloudyChat extends RenderBox
   Duration _stirred = Duration.zero;
 
   // A row that comes fades in where it stands, one that leaves fades out, and
-  // the rows between them glide to their places.
+  // the rows between them glide to their places. The [anchor] stands still, and
+  // the page with it; null where the page itself does.
   void _glideRows(
     Map<Object, double> wasAt,
-    Object anchor,
+    Object? anchor,
     Map<Object, _Row> before, {
     required bool anew,
   }) {
     // One that comes back on its way out goes on from there.
     final seen = {for (final ghost in _ghosts) ghost.id: ghost.seen};
     _ghosts.removeWhere((ghost) => anew || _rowOf(ghost.id) != null);
-    if (anew) _turn = null;
+    if (anew) _turn = _turnsIn = null;
     if (_itemsChanged && !anew && wasAt.isNotEmpty) {
       final had = [...before.values];
       final went = <_Row>[];
       for (final (i, row) in had.indexed) {
         if (_rowOf(row.id) != null || !_drawn(row)) continue;
-        if (_boxes[row.id] == null || _indexOf(row.id, row.index) != null) {
-          continue;
-        }
+        if (_boxes[row.id] == null) continue;
+        // One that is only out of reach now goes with the page. Where the page
+        // stands still it goes by itself.
+        if (anchor != null && _indexOf(row.id, row.index) != null) continue;
         bool stays(_Row other) => _rowOf(other.id) != null;
         went.add(
           row
@@ -2108,8 +2154,10 @@ class RenderCloudyChat extends RenderBox
       }
       _ghosts.addAll(went);
       double at(_Row row) => row.y;
-      final held = _rowOf(anchor)!;
-      final base = wasAt[anchor] == null ? 0.0 : wasAt[anchor]! - at(held);
+      final base = switch (wasAt[anchor]) {
+        final was? => was - at(_rowOf(anchor)!),
+        null => 0.0,
+      };
       final came = _rows.where((row) => !wasAt.containsKey(row.id)).toList();
       final passed = _passed(had);
       final structure =
@@ -2133,7 +2181,7 @@ class RenderCloudyChat extends RenderBox
           }
           // Out of sight on both ends of its way it need not travel.
           if ((off - row.nudge + row.ahead).abs() < 0.5) continue;
-          if (off.abs() < _view) {
+          if (anchor == null || off.abs() < _view) {
             row
               ..nudge = off
               ..ahead = 0;
@@ -2165,9 +2213,11 @@ class RenderCloudyChat extends RenderBox
   // page need not be seen anew for it: a bubble or a check has gone.
   bool _sinks = false;
 
-  // The bubble on its way into a message, and the box that draws both.
+  // The bubble on its way into a message, the box that draws both, and the row
+  // of that.
   CloudyTypingTurn? _turn;
   RenderBox? _turns;
+  _Row? _turnsIn;
 
   @override
   CloudyTypingTurn? turnOf(RenderBox box) =>
@@ -2214,6 +2264,7 @@ class RenderCloudyChat extends RenderBox
       strength: bubble.strength(leaving: bubble.seen < 1),
     );
     _turns = to;
+    _turnsIn = said;
     _ghosts.remove(bubble);
     return said;
   }
@@ -2251,7 +2302,7 @@ class RenderCloudyChat extends RenderBox
       ..share = way.x(seconds)
       ..speed = way.dx(seconds);
     if (1 - turn.share > 0.004 || _stillUp.abs() > 0.5 && box.attached) return;
-    _turn = _turns = null;
+    _turn = _turns = _turnsIn = null;
   }
 
   // A bubble that leaves alone shrinks as it goes.
@@ -2445,11 +2496,17 @@ class RenderCloudyChat extends RenderBox
     // What stands under the rows shows at once, whatever holds the rows back
     // for a placeholder to leave.
     bool stands(_Row row) => identical(row.id, _Edge.below);
-    if (veil == 0 && !_all.any(stands)) {
+    // So does the message a bubble grows into.
+    bool shows(_Row row) => stands(row) || identical(row, _turnsIn);
+    if (veil == 0 && !_all.any(shows)) {
       _clip.layer = null;
       return;
     }
     final foot = _rows.where((row) => row.ahead > 0).firstOrNull;
+    // What has just come is not cut by the edge of what still makes way for it.
+    final leads = _rows
+        .where((row) => stands(row) && row.nudge < 0)
+        .firstOrNull;
     void rows(PaintingContext context, Offset offset) {
       void draw(
         PaintingContext context,
@@ -2461,10 +2518,14 @@ class RenderCloudyChat extends RenderBox
           if (!_drawn(row)) continue;
           if (row.types) row.bubble = _bubbleIn(row);
           final own = row.strength(leaving: leaving);
-          final seen = stands(row) ? own : own * veil;
+          final seen = shows(row) ? own : own * veil;
           if (seen <= 0) continue;
-          void plain(PaintingContext context, Offset offset) =>
-              _paintBehind(row, foot, context, offset);
+          void plain(PaintingContext context, Offset offset) => _paintBehind(
+            row,
+            foot ?? (row.came ? leads : null),
+            context,
+            offset,
+          );
           void whole(PaintingContext context, Offset offset) =>
               leaving && row.types
               ? _shrink(row, context, offset, plain)

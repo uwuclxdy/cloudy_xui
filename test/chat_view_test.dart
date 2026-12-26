@@ -48,6 +48,7 @@ class _Chat extends StatefulWidget {
 class _ChatState extends State<_Chat> {
   double keyboard = 0;
   CloudySentPlace place = CloudySentPlace.top;
+  Widget? below;
   int built = 0;
   late CloudyOlderMessages older = widget.older;
 
@@ -64,6 +65,7 @@ class _ChatState extends State<_Chat> {
         sentPlace: place,
         older: older,
         onOlder: widget.onOlder,
+        below: below,
         itemCount: messages.length,
         idAt: (i) => messages[i].id,
         itemBuilder: (context, i) {
@@ -370,6 +372,56 @@ void main() {
     state.change(() => state.place = CloudySentPlace.top);
     await tester.pumpAndSettle();
     expect(top(tester, 901, 10), 580);
+  });
+
+  testWidgets('the first message of an empty chat is seen from its first line, '
+      'whether what stands under it stays or goes', (tester) async {
+    const line = SizedBox(key: ValueKey('line'), height: 40);
+    for (final stays in [true, false]) {
+      for (final lines in [2, 45]) {
+        final reason = 'stays $stays, $lines lines';
+        final messages = <_Message>[];
+        await show(tester, messages);
+        final state = key.currentState!;
+        state.change(() => state.below = line);
+        await tester.pumpAndSettle();
+        state.change(() {
+          messages.add(_Message(0, lines));
+          if (!stays) state.below = null;
+        });
+        await tester.pumpAndSettle();
+        expect(top(tester, 0), 0, reason: reason);
+        // Of one that is higher than the page there is more to see.
+        expect(chat.newBelow, lines == 45, reason: reason);
+        if (stays && lines == 2) {
+          expect(
+            tester.getRect(find.byKey(line.key!)).top,
+            40 + CloudySpace.part,
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('a reader further up keeps their line while all messages go and '
+      'come back over what stands under them', (tester) async {
+    final messages = mixed(40);
+    await show(tester, messages);
+    final state = key.currentState!;
+    state.change(() => state.below = const SizedBox(height: 40));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CloudyChatView), const Offset(0, 120));
+    await tester.pumpAndSettle();
+    final (id, line) = lineOver(tester, 300) ?? lineAt(tester, 320);
+    final was = top(tester, id, line)!;
+    final all = [...messages];
+    state.change(messages.clear);
+    await tester.pumpAndSettle();
+    expect(top(tester, id, line), isNull);
+    state.change(() => messages.addAll(all));
+    await tester.pumpAndSettle();
+    expect(top(tester, id, line), moreOrLessEquals(was, epsilon: 0.01));
   });
 
   testWidgets('a long message that is sent as the keyboard goes rises to its '

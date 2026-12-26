@@ -501,10 +501,17 @@ class RenderCloudyOutOfTyping extends _RenderInTurn {
       drawn,
       strength * (1 - _part(share, 0.8, 1)),
     );
+    // A message that rests higher up than the bubble stood goes there with what
+    // is on it: its ground alone would come by its words.
+    final rides = math.max<double>(0, turn.over);
     final dots = 1 - _part(share, 0, 0.35);
     if (dots > 0) {
-      final middle =
-          from.center + Offset(0, turn.along) + offset - here.topLeft;
+      final middle = rides > 0
+          ? Offset(
+              from.center.dx + offset.dx - here.left,
+              drawn.top + from.height / 2,
+            )
+          : from.center + Offset(0, turn.along) + offset - here.topLeft;
       context.canvas
         ..save()
         ..clipRect(drawn);
@@ -527,9 +534,11 @@ class RenderCloudyOutOfTyping extends _RenderInTurn {
         _look.joined ? 1 : 0,
         _look.direction,
       ).toRRect(drawn),
-      (context, _) => shows == 1
-          ? super.paint(context, offset)
-          : context.pushOpacity(offset, (shows * 255).round(), super.paint),
+      (context, _) {
+        final at = offset + Offset(0, rides);
+        if (shows == 1) return super.paint(context, at);
+        context.pushOpacity(at, (shows * 255).round(), super.paint);
+      },
     );
   }
 }
