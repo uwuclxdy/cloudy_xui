@@ -40,7 +40,7 @@ class _StudioAppState extends State<StudioApp> {
       brightness: _look.dark ? Brightness.dark : Brightness.light,
       builder: (context, theme) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'cloudy_xui',
+        title: 'cloudy-xui',
         theme: theme,
         // Over the pages: the mascot's switch, the toasts, and the air what is
         // sent flies through from one page into the next.

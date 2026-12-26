@@ -1,4 +1,4 @@
-# cloudy_xui
+# cloudy-xui
 
 A design language for Flutter, one identity on every platform: on iOS 26+ Apple's own controls and Liquid Glass chrome, an opaque tonal surface everywhere else.
 

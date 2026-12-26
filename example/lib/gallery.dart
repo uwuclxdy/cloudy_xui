@@ -58,7 +58,7 @@ class _GalleryAppState extends State<GalleryApp> {
         brightness: _dark ? Brightness.dark : Brightness.light,
         builder: (context, theme) => MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'cloudy_xui gallery',
+          title: 'cloudy-xui',
           theme: theme,
           builder: (context, child) =>
               CloudyToastStack(child: CloudyFlight(child: child!)),
