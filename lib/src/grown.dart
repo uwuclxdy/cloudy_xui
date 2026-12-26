@@ -443,6 +443,7 @@ class CloudyGrownPanel extends StatelessWidget {
         direction: Directionality.of(context),
         safe: safe,
         scrim: p.backdrop,
+        edge: p.ink,
         ground: p.surface1,
         declared: p.declared,
         child: Material(
@@ -502,6 +503,7 @@ class _Grown extends SingleChildRenderObjectWidget {
     required this.direction,
     required this.safe,
     required this.scrim,
+    required this.edge,
     required this.ground,
     required this.declared,
     required super.child,
@@ -515,6 +517,7 @@ class _Grown extends SingleChildRenderObjectWidget {
   final TextDirection direction;
   final EdgeInsets safe;
   final Color scrim;
+  final Color edge;
   final Color ground;
   final Map<int, CloudyChannels> declared;
 
@@ -554,6 +557,7 @@ class _RenderGrown extends RenderBox
 
   // Whether it comes out of a row that stays as it is.
   bool get _hosted => _beside != null && _growth._anchor?.host != null;
+  Color _edge = const Color(0x00000000);
   Color _scrim = const Color(0x00000000);
   Color _ground = const Color(0x00000000);
   Map<int, CloudyChannels> _declared = const {};
@@ -582,7 +586,10 @@ class _RenderGrown extends RenderBox
       _laidIn = null;
       markNeedsLayout();
     }
-    if (_scrim != panel.scrim || _ground != panel.ground) {
+    if (_scrim != panel.scrim ||
+        _edge != panel.edge ||
+        _ground != panel.ground) {
+      _edge = panel.edge;
       _scrim = panel.scrim;
       _ground = panel.ground;
       markNeedsPaint();
@@ -1014,6 +1021,29 @@ class _RenderGrown extends RenderBox
       },
       oldLayer: _clip.layer,
     );
+    cloudyPaintInkEdge(
+      context.canvas,
+      outline.shift(offset),
+      _edge,
+      _growth._fades || _start == null
+          ? 1
+          : _hosted
+          ? _growth.share
+          : cloudyAhead(_growth._open),
+    );
+  }
+}
+
+/// Paints inside the clip's own curve, above the panel's content. Internal.
+void cloudyPaintInkEdge(Canvas canvas, RRect outline, Color ink, double share) {
+  if (outline.isEmpty || share <= 0) return;
+  final paint = Paint()
+    ..color = ink.withValues(alpha: ink.a * _ramp(share, 0, _shapes));
+  final inner = outline.deflate(1.5);
+  if (inner.isEmpty) {
+    canvas.drawRRect(outline, paint);
+  } else {
+    canvas.drawDRRect(outline, inner, paint);
   }
 }
 
@@ -1384,13 +1414,11 @@ class _RenderGhost extends RenderBox {
 }
 
 /// How a panel on `ground` comes out of its control, whose place on the screen
-/// is `out`: null when there is none. Nothing dims the page under it, so a cut
-/// in the tone of the `page` runs round it, as it parts one row of a block from
-/// the next. `vsync` runs a later change of its size. Internal.
+/// is `out`: null when there is none. `vsync` runs a later resize. Internal.
 typedef CloudyUnfold = ({
   ValueGetter<Rect?> out,
   Color ground,
-  Color page,
+  Color edge,
   TickerProvider vsync,
 });
 
@@ -1679,10 +1707,6 @@ class RenderCloudyArriving extends RenderProxyBox {
     _move.layer = null;
     final card = this.card;
     final outline = corners.toRRect(card);
-    context.canvas.drawRRect(
-      outline.shift(offset).inflate(CloudySpace.cut),
-      Paint()..color = _unfold!.page,
-    );
     _clip.layer = context.pushClipRRect(
       needsCompositing,
       offset,
@@ -1708,5 +1732,6 @@ class RenderCloudyArriving extends RenderProxyBox {
       },
       oldLayer: _clip.layer,
     );
+    cloudyPaintInkEdge(context.canvas, outline.shift(offset), _unfold!.edge, 1);
   }
 }

@@ -26,7 +26,6 @@ import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/entry.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/grown.dart';
-import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
@@ -211,8 +210,8 @@ class CloudyMenuItem extends CloudyMenuEntry {
   @internal
   bool get acts => checked == null ? onPressed != null : onToggled != null;
 
-  /// The drawing before the label. In a menu where some rows have one, the
-  /// labels of all stand under each other.
+  /// The drawing before the label. Between dividers the labels line up. In a
+  /// drawn menu a checkbox takes the drawing's place, ticked or not.
   final CloudyIcons? icon;
 
   /// Whether what the row does cannot be undone.
@@ -247,21 +246,28 @@ class CloudyMenuDivider extends CloudyMenuEntry {
   );
 }
 
-/// What stands before the labels of a menu's rows: a box to tick, a drawing.
-/// Every row keeps the room of both, or the labels would stagger.
-typedef _Before = ({bool box, bool drawing});
-
-_Before _beforeOf(List<CloudyMenuEntry> entries) {
-  final rows = entries.whereType<CloudyMenuItem>();
-  return (
-    box: rows.any((row) => row.checked != null),
-    drawing: rows.any((row) => row.icon != null),
-  );
+// Only rows in the same run share a column for a tick or drawing.
+List<bool> _beforeOf(List<CloudyMenuEntry> entries) {
+  final before = List.filled(entries.length, false);
+  var start = 0;
+  var marked = false;
+  for (final (i, entry) in entries.indexed) {
+    if (entry is CloudyMenuItem) {
+      marked |= entry.checked != null || entry.icon != null;
+    } else {
+      if (marked) before.fillRange(start, i, true);
+      start = i + 1;
+      marked = false;
+    }
+  }
+  if (marked) before.fillRange(start, entries.length, true);
+  return before;
 }
 
 class _RowScope extends InheritedWidget {
   const _RowScope({
     required this.before,
+    required this.spot,
     required this.pick,
     required super.child,
     this.toggle,
@@ -269,13 +275,14 @@ class _RowScope extends InheritedWidget {
     this.autofocus = false,
   });
 
-  final _Before before;
+  final bool before;
+  final int spot;
 
   /// Closes the menu and runs the row.
   final void Function(CloudyMenuItem item) pick;
 
   /// Toggles a checkbox row.
-  final void Function(BuildContext row, CloudyMenuItem item)? toggle;
+  final ValueChanged<CloudyMenuItem>? toggle;
 
   final FocusNode? node;
   final bool autofocus;
@@ -283,6 +290,7 @@ class _RowScope extends InheritedWidget {
   // The two closures read the menu's state live.
   @override
   bool updateShouldNotify(_RowScope oldWidget) =>
+      oldWidget.spot != spot ||
       oldWidget.node != node ||
       oldWidget.autofocus != autofocus ||
       oldWidget.before != before;
@@ -511,6 +519,7 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   @override
   void pick(CloudyMenuItem item) {
+    if (!_openNow || _asked) return;
     final action = item.onPressed;
     if (action == null) return;
     _closeToAnchor();
@@ -519,10 +528,10 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   // A checkbox row toggles in place: the menu stays open, and focus lands on
   // the row a pointer toggled, unless a text field would lose its keyboard.
-  void _toggle(BuildContext row, CloudyMenuItem item, FocusNode node) {
+  void _toggle(CloudyMenuItem item, FocusNode node) {
+    if (!_openNow || _asked) return;
     final (checked, run) = (item.checked, item.onToggled);
     if (checked == null || run == null) return;
-    cloudySelectionTick(row);
     if (!cloudyTyping) node.requestFocus();
     // The menu stays open, but a pop the toggle sends reaches the page.
     _back.letGo();
@@ -666,9 +675,9 @@ class _CloudyMenuState extends State<CloudyMenu>
             child: _Rows(
               label: widget.semanticLabel,
               children: [
-                for (final entry in widget.items)
+                for (final (i, entry) in widget.items.indexed)
                   switch (entry) {
-                    CloudyMenuItem() => _scoped(before, entry, _rows[row++]),
+                    CloudyMenuItem() => _scoped(before[i], entry, row++),
                     CloudyMenuDivider() => entry,
                   },
               ],
@@ -679,17 +688,17 @@ class _CloudyMenuState extends State<CloudyMenu>
     );
   }
 
-  // Two short words would make a menu a thumb hides.
-  static const double _least = 160;
+  // Even a single letter leaves a full target.
+  static const double _least = CloudyControls.hit + 2 * CloudySpace.nested;
 
-  Widget _scoped(_Before before, CloudyMenuItem item, FocusNode node) =>
-      _RowScope(
-        before: before,
-        node: node,
-        pick: pick,
-        toggle: (row, item) => _toggle(row, item, node),
-        child: item,
-      );
+  Widget _scoped(bool before, CloudyMenuItem item, int spot) => _RowScope(
+    before: before,
+    spot: spot,
+    node: _rows[spot],
+    pick: pick,
+    toggle: (item) => _toggle(item, _rows[spot]),
+    child: item,
+  );
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -838,9 +847,14 @@ class _Rows extends StatelessWidget {
       child: SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.all(CloudySpace.nested),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: CloudyEntries(
+          ids: [
+            for (final entry in children)
+              if (entry case _RowScope(child: final CloudyMenuItem item))
+                (item.key ?? item.label, item.acts, item.checked != null)
+              else
+                #cut,
+          ],
           children: children,
         ),
       ),
@@ -849,87 +863,37 @@ class _Rows extends StatelessWidget {
 }
 
 /// One row. A checkbox row toggles in place and is a menu item checkbox.
-class _Row extends StatefulWidget {
+class _Row extends StatelessWidget {
   const _Row({required this.item, required this.scope});
 
   final CloudyMenuItem item;
   final _RowScope scope;
 
   @override
-  State<_Row> createState() => _RowState();
-}
-
-class _RowState extends State<_Row> {
-  // The finger that opened the menu is on it.
-  bool _over = false;
-
-  void _onOver(bool over) {
-    if (over) cloudySelectionTick(context);
-    setState(() => _over = over);
-  }
-
-  void _press() {
-    final _Row(:item, :scope) = widget;
-    item.checked == null ? scope.pick(item) : scope.toggle!(context, item);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final _Row(:item, :scope) = widget;
     final checked = item.checked;
-    final press = item.acts ? _press : null;
-    return CloudySlideRow(
-      onOver: _onOver,
-      onPick: press,
-      child: CloudyEntry(
-        rowKey: ValueKey('cloudyMenuRow:${item.label}'),
-        label: item.label,
-        note: item.note,
-        danger: item.danger,
-        held: _over,
-        onPressed: press,
-        focusNode: scope.node,
-        autofocus: scope.autofocus,
-        button: false,
-        role: checked == null
-            ? SemanticsRole.menuItem
-            : SemanticsRole.menuItemCheckbox,
-        checked: checked,
-        leading: scope.before.box || scope.before.drawing
-            ? _Leading(before: scope.before, item: item)
-            : null,
-      ),
+    void press() => checked == null ? scope.pick(item) : scope.toggle!(item);
+    return CloudyEntry(
+      rowKey: ValueKey('cloudyMenuRow:${item.label}'),
+      spot: scope.spot,
+      label: item.label,
+      note: item.note,
+      danger: item.danger,
+      onPressed: item.acts ? press : null,
+      focusNode: scope.node,
+      autofocus: scope.autofocus,
+      button: false,
+      role: checked == null
+          ? SemanticsRole.menuItem
+          : SemanticsRole.menuItemCheckbox,
+      checked: checked,
+      leading: switch (item.icon) {
+        _ when checked != null => _Box(item),
+        final icon? => CloudyIcon(icon),
+        null => scope.before ? const SizedBox.shrink() : null,
+      },
     );
   }
-}
-
-/// What stands before a row's label, in the room every row has for it.
-class _Leading extends StatelessWidget {
-  const _Leading({required this.before, required this.item});
-
-  final _Before before;
-  final CloudyMenuItem item;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: CloudySpace.inset,
-    children: [
-      if (before.box)
-        SizedBox.square(
-          dimension: CloudyEntry.drawing,
-          child: item.checked == null ? null : Center(child: _Box(item)),
-        ),
-      if (before.drawing)
-        SizedBox.square(
-          dimension: CloudyEntry.drawing,
-          child: switch (item.icon) {
-            null => null,
-            final icon => CloudyIcon(icon),
-          },
-        ),
-    ],
-  );
 }
 
 /// A checkbox row's box: the checkbox family's own. The row stays the one
@@ -1008,6 +972,11 @@ Future<void> showCloudyMenu({
       ? items.indexWhere((e) => e is CloudyMenuItem && e.acts)
       : -1;
   final before = _beforeOf(items);
+  var spot = 0;
+  final spots = [
+    for (final item in items)
+      if (item is CloudyMenuItem) spot++ else -1,
+  ];
   return Navigator.push(
     context,
     CloudyPanelRoute<void>(
@@ -1020,16 +989,16 @@ Future<void> showCloudyMenu({
           constraints: const BoxConstraints(
             minWidth: _CloudyMenuState._least - 2 * CloudySpace.nested,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: CloudyEntries(
             children: [
               for (final (i, item) in items.indexed)
                 if (item is CloudyMenuItem)
                   _RowScope(
-                    before: before,
+                    before: before[i],
+                    spot: spots[i],
                     autofocus: i == first,
                     pick: (item) {
+                      if (ModalRoute.isCurrentOf(context) != true) return;
                       Navigator.pop(context);
                       item.onPressed?.call();
                     },

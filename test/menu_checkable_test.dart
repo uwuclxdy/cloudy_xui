@@ -149,6 +149,24 @@ Future<void> _nativeSends(WidgetTester tester, String method, Object? args) =>
 
 void main() {
   group('the drawn menu', () {
+    testWidgets('a release on a cut does nothing, one on a box toggles it', (
+      tester,
+    ) async {
+      final log = await _mountDrawn(tester);
+      final clear = tester.getRect(_row('Clear all'));
+      final finger = await tester.startGesture(clear.topCenter.translate(0, 2));
+      await finger.moveTo(tester.getCenter(find.byType(CloudyMenuDivider)));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, isEmpty);
+      final next = await tester.startGesture(clear.center);
+      await next.moveTo(tester.getCenter(_row('live')));
+      await next.up();
+      await tester.pumpAndSettle();
+      expect(log, ['toggle:live:false']);
+      expect(_state(tester).open, isTrue);
+    });
+
     testWidgets('a checkable row is a menu item checkbox mirroring checked', (
       tester,
     ) async {

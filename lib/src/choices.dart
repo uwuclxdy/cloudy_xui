@@ -7,12 +7,8 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/entry.dart';
 import 'package:cloudy_xui/src/glide.dart';
-import 'package:cloudy_xui/src/haptics.dart';
-import 'package:cloudy_xui/src/moving.dart' show CloudyTileTrack;
+import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/select.dart';
-import 'package:cloudy_xui/src/theme.dart';
-import 'package:cloudy_xui/src/tokens.dart';
-import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/widgets.dart';
 
 /// One of several, each with what it means, all of them in sight: up to about
@@ -110,7 +106,6 @@ class _CloudyChoicesState<T> extends State<CloudyChoices<T>>
 
   void _tap(CloudySelectOption<T> option) {
     final again = option.value == widget.value;
-    if (!again) cloudySelectionTick(context);
     _tapped = option.value;
     _waits = !again;
     widget.onChanged?.call(option.value);
@@ -140,47 +135,39 @@ class _CloudyChoicesState<T> extends State<CloudyChoices<T>>
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
+    final drawing = widget.options.any((option) => option.leading != null);
     final CloudyChoices(:options, :value, :onChanged) = widget;
     final picked = onChanged == null
         ? -1
         : options.indexWhere((one) => one.enabled && one.value == value);
-    final ground = CloudyGround.maybeOf(context);
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: widget.semanticLabel,
-      child: CloudyTileTrack(
+      child: CloudyEntries(
+        slides: ModalRoute.of(context) is CloudyPanelRoute,
         picked: picked < 0 ? null : picked,
-        ids: [for (final option in options) option.value as Object? ?? #none],
-        fill: CloudyToneFills.of(
-          CloudyTone.chosen,
-          p,
-          nested: ground?.nested ?? false,
-        ).rest,
-        corners: ground == null ? CloudyRadii.allBlock : CloudyRadii.allNested,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, option) in options.indexed)
-              CloudyEntry(
-                key: ValueKey(option.value),
-                label: option.label,
-                note: option.note,
-                noteAtEnd: widget.notesAtEnd,
-                leading: option.leading,
-                semanticLabel: option.semanticLabel,
-                picked: option.value == value,
-                spot: i,
-                checked: option.value == value,
-                inGroup: true,
-                onPressed: onChanged == null || !option.enabled
-                    ? null
-                    : () => _tap(option),
-              ),
-          ],
-        ),
+        ids: [for (final option in options) (option.value, option.enabled)],
+        children: [
+          for (final (i, option) in options.indexed)
+            CloudyEntry(
+              key: ValueKey(option.value),
+              label: option.label,
+              note: option.note,
+              noteAtEnd: widget.notesAtEnd,
+              leading: drawing
+                  ? option.leading ?? const SizedBox.shrink()
+                  : null,
+              semanticLabel: option.semanticLabel,
+              picked: option.value == value,
+              spot: i,
+              checked: option.value == value,
+              inGroup: true,
+              onPressed: onChanged == null || !option.enabled
+                  ? null
+                  : () => _tap(option),
+            ),
+        ],
       ),
     );
   }

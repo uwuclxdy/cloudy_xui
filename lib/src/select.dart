@@ -27,7 +27,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
-import 'package:cloudy_xui/src/moving.dart' show CloudyTileTrack;
+import 'package:cloudy_xui/src/moving.dart' show CloudyTurning;
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/native_select.dart';
 import 'package:cloudy_xui/src/panel_back.dart';
@@ -36,6 +36,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
+import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -203,8 +204,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   bool _open = false;
   // The row the keys stand on, or -1 where every option is off.
   int _active = 0;
-  // The row under the finger that opened it.
-  int? _held;
+  bool get _drawings => _options.any((option) => option.leading != null);
   // The row last announced, reset on each open so a reopen speaks.
   int? _announced;
   // Whether the list has been laid with the picked one on the trigger.
@@ -358,10 +358,10 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   }
 
   void _pick(int index) {
+    if (!_open || !_enabled) return;
     final option = _options[index];
     if (!option.enabled) return;
     final again = index == widget.pickedIndex;
-    if (!again) cloudySelectionTick(context);
     _takeFocus();
     if (again) {
       _close();
@@ -504,7 +504,9 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
       if (!down) return KeyEventResult.handled;
       return CloudyKeyVerdict.fire.apply(event, () {
         if (!_open) return _show();
-        if (_active >= 0) _pick(_active);
+        if (_active < 0 || !_options[_active].enabled) return;
+        if (_active != widget.pickedIndex) cloudySelectionTick(context);
+        _pick(_active);
       });
     }
     final arrow =
@@ -630,8 +632,8 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   }
 
   Widget _overlay(BuildContext context) {
-    final beside = _notesBeside(context);
-    final p = CloudyTokens.of(context).palette;
+    final drawings = _drawings;
+    final beside = _notesBeside(context, drawings: drawings);
     final picked = _options.indexWhere(
       (option) => option.enabled && option.value == widget.value,
     );
@@ -659,22 +661,13 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
                     role: SemanticsRole.list,
                     container: true,
                     explicitChildNodes: true,
-                    child: CloudyTileTrack(
+                    child: CloudyEntries(
                       picked: picked < 0 ? null : picked,
-                      fill: CloudyToneFills.of(
-                        CloudyTone.chosen,
-                        p,
-                        nested: false,
-                      ).rest,
-                      corners: CloudyRadii.allNested,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (i, option) in _options.indexed)
-                            _row(i, option, beside: beside),
-                        ],
-                      ),
+                      ids: [for (final o in _options) (o.value, o.enabled)],
+                      children: [
+                        for (final (i, option) in _options.indexed)
+                          _row(i, option, beside: beside, drawings: drawings),
+                      ],
                     ),
                   ),
                 ),
@@ -689,7 +682,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   // Whether every option has room for what it means at the end of its line,
   // which it has in a list as wide as a row: all stand alike, or all under
   // their names.
-  bool _notesBeside(BuildContext context) {
+  bool _notesBeside(BuildContext context, {required bool drawings}) {
     final wide = _growth.hostWidth;
     if (wide == null) return false;
     final scaler = MediaQuery.textScalerOf(context);
@@ -710,49 +703,42 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
       final note = option.note;
       if (note == null) return true;
       final needs =
-          2 * (CloudySpace.nested + CloudySpace.inset) +
-          (option.leading == null
-              ? 0
-              : CloudyEntry.drawing + CloudySpace.inset) +
+          2 * (CloudySpace.nested + CloudySpace.handle) +
+          (drawings ? CloudyEntry.drawing + CloudySpace.inset : 0) +
           width(option.label, style.merge(CloudyType.row)) +
-          CloudySpace.speaker +
+          CloudySpace.inset +
           width(note, style.merge(CloudyType.note));
       return needs <= wide;
     });
   }
 
-  Widget _row(int i, CloudySelectOption<T> option, {required bool beside}) {
+  Widget _row(
+    int i,
+    CloudySelectOption<T> option, {
+    required bool beside,
+    required bool drawings,
+  }) {
     final picked = i == widget.pickedIndex;
-    final pick = option.enabled ? () => _pick(i) : null;
-    // Where the keys stand is only drawn for whoever has some.
     final keys =
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    return CloudySlideRow(
+    return MouseRegion(
       key: _rows[i],
-      onOver: (over) {
-        if (over) cloudySelectionTick(context);
-        setState(() => _held = over ? i : null);
-      },
-      onPick: pick,
-      child: MouseRegion(
-        onHover: option.enabled && i != _active
-            ? (_) => _activate(i, announce: false)
-            : null,
-        child: CloudyEntry(
-          label: option.label,
-          note: option.note,
-          noteAtEnd: beside,
-          leading: option.leading,
-          semanticLabel: option.semanticLabel,
-          picked: picked,
-          spot: i,
-          active: keys && i == _active,
-          held: i == _held,
-          onPressed: pick,
-          role: SemanticsRole.listItem,
-          button: false,
-          selected: picked,
-        ),
+      onHover: option.enabled && i != _active
+          ? (_) => _activate(i, announce: false)
+          : null,
+      child: CloudyEntry(
+        label: option.label,
+        note: option.note,
+        noteAtEnd: beside,
+        leading: drawings ? option.leading ?? const SizedBox.shrink() : null,
+        semanticLabel: option.semanticLabel,
+        picked: picked,
+        spot: i,
+        active: keys && i == _active,
+        onPressed: option.enabled ? () => _pick(i) : null,
+        role: SemanticsRole.listItem,
+        button: false,
+        selected: picked,
       ),
     );
   }
@@ -804,7 +790,7 @@ class _OutsideTap {
   void dispose() => _down.keys.toList().forEach(_forget);
 }
 
-/// The control at rest: the picked label and an arrow, on the track of the row
+/// The control at rest: the picked label and an arrow, a tone above the row
 /// it lies in or on a block of its own on the page. The select's keys run on
 /// its own node inside the press. Internal.
 class CloudySelectTrigger extends StatelessWidget {
@@ -869,7 +855,7 @@ class CloudySelectTrigger extends StatelessWidget {
     final fill = wrong
         ? p.dangerQuiet
         : inRow
-        ? p.track
+        ? CloudyGround.up(context, p)
         : p.surface1;
     final value = this.value;
     final says = value ?? placeholder;
@@ -883,8 +869,6 @@ class CloudySelectTrigger extends StatelessWidget {
       fill: fill,
       pressedFill: wrong
           ? cloudyOneUp(fill, p.danger, p)
-          : inRow
-          ? cloudySunkUp(context, fill, p)
           : cloudyOneUp(fill, p.ink, p),
       corners: inRow ? CloudyRadii.pillAll : CloudyRadii.allNested,
       // Disabled vetoes focus as an ancestor, so the select's node keeps the
@@ -910,16 +894,21 @@ class CloudySelectTrigger extends StatelessWidget {
                 spacing: CloudySpace.nested,
                 children: [
                   Expanded(
-                    child: Text(
-                      says,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _triggerStyle.copyWith(
-                        color: off
-                            ? p.textDisabled
-                            : value == null
-                            ? p.text4
-                            : p.text,
+                    child: CloudySwap(
+                      state: says,
+                      inTurn: true,
+                      focus: false,
+                      child: Text(
+                        says,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _triggerStyle.copyWith(
+                          color: off
+                              ? p.textDisabled
+                              : value == null
+                              ? p.text4
+                              : p.text,
+                        ),
                       ),
                     ),
                   ),
@@ -928,11 +917,8 @@ class CloudySelectTrigger extends StatelessWidget {
                       color: off ? p.textDisabled : p.text4,
                       size: _arrow,
                     ),
-                    // It turns over while the options are out, as at a head.
-                    child: CloudyGlideBuilder(
-                      to: expanded ? 1 : 0,
-                      builder: (context, share, icon) =>
-                          Transform.rotate(angle: math.pi * share, child: icon),
+                    child: CloudyTurning(
+                      turned: expanded,
                       child: const CloudyIcon(CloudyIcons.chevronDown),
                     ),
                   ),

@@ -133,105 +133,121 @@ class _ChoosingPageState extends State<ChoosingPage> {
     final shown = _shown.toList();
     return CloudyScreen(
       head: const WayBack(child: _Head()),
-      body: (context, padding) => ListView(
-        padding: padding,
-        children: [
-          Row(
-            spacing: CloudySpace.between,
-            children: [
-              Expanded(
-                child: CloudySearchField(
-                  placeholder: 'Search recordings',
-                  semanticLabel: 'Search recordings',
-                  onChanged: (words) => setState(() => _words = words),
-                ),
-              ),
-              CloudyMenu(
-                open: _tagging,
-                onOpenChanged: (open) => setState(() => _tagging = open),
-                semanticLabel: 'Tags',
-                anchor: CloudyButton(
-                  label: _ticked.isEmpty ? 'Tags' : 'Tags ${_ticked.length}',
-                  icon: CloudyIcons.filter,
-                  variant: CloudyButtonVariant.secondary,
-                  onPressed: () => setState(() => _tagging = !_tagging),
-                ),
-                items: [
-                  for (final MapEntry(key: id, value: name) in _tags.entries)
-                    CloudyMenuItem(
-                      label: name,
-                      checked: _ticked.contains(id),
-                      onToggled: (on) => setState(
-                        () => on ? _ticked.add(id) : _ticked.remove(id),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: CloudySpace.between),
-          CloudyBlock(
-            children: [
-              CloudyBlockRow(
-                // In large text the pick goes under its label.
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: CloudySpace.inset,
+      body: (context, padding) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: padding.copyWith(bottom: 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  Row(
+                    spacing: CloudySpace.between,
                     children: [
-                      Text(
-                        'Order',
-                        style: CloudyType.row.copyWith(color: p.text),
+                      Expanded(
+                        child: CloudySearchField(
+                          placeholder: 'Search recordings',
+                          semanticLabel: 'Search recordings',
+                          onChanged: (words) => setState(() => _words = words),
+                        ),
                       ),
-                      CloudySelect<Order>(
-                        value: _order,
-                        semanticLabel: 'Order',
-                        onChanged: (order) => setState(() => _order = order),
-                        options: const [
-                          CloudySelectOption(
-                            value: Order.newest,
-                            label: 'Newest first',
-                          ),
-                          CloudySelectOption(
-                            value: Order.longest,
-                            label: 'Longest first',
-                            note: 'Not for a list with filters',
-                            enabled: false,
-                          ),
-                          CloudySelectOption(
-                            value: Order.name,
-                            label: 'By name',
-                          ),
+                      CloudyMenu(
+                        open: _tagging,
+                        onOpenChanged: (open) =>
+                            setState(() => _tagging = open),
+                        semanticLabel: 'Tags',
+                        anchor: CloudyButton(
+                          label: _ticked.isEmpty
+                              ? 'Tags'
+                              : 'Tags ${_ticked.length}',
+                          icon: CloudyIcons.filter,
+                          variant: CloudyButtonVariant.secondary,
+                          onPressed: () => setState(() => _tagging = !_tagging),
+                        ),
+                        items: [
+                          for (final MapEntry(key: id, value: name)
+                              in _tags.entries)
+                            CloudyMenuItem(
+                              label: name,
+                              checked: _ticked.contains(id),
+                              onToggled: (on) => setState(
+                                () => on ? _ticked.add(id) : _ticked.remove(id),
+                              ),
+                            ),
                         ],
                       ),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: CloudySpace.between),
-          if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(CloudySpace.inset),
-              child: Text(
-                'Nothing here goes by all of these tags.',
-                style: CloudyType.reading.copyWith(color: p.text3),
-              ),
-            )
-          else
-            CloudyBlock(
-              children: [
-                for (final recording in shown)
-                  _RecordingRow(
-                    recording,
-                    key: ValueKey(recording.id),
-                    onDelete: () => _delete(recording),
+                  const SizedBox(height: CloudySpace.between),
+                  CloudyBlock(
+                    children: [
+                      CloudyBlockRow(
+                        // In large text the pick goes under its label.
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: CloudySpace.inset,
+                            children: [
+                              Text(
+                                'Order',
+                                style: CloudyType.row.copyWith(color: p.text),
+                              ),
+                              CloudySelect<Order>(
+                                value: _order,
+                                semanticLabel: 'Order',
+                                onChanged: (order) =>
+                                    setState(() => _order = order),
+                                options: const [
+                                  CloudySelectOption(
+                                    value: Order.newest,
+                                    label: 'Newest first',
+                                  ),
+                                  CloudySelectOption(
+                                    value: Order.longest,
+                                    label: 'Longest first',
+                                    note: 'Not for a list with filters',
+                                    enabled: false,
+                                  ),
+                                  CloudySelectOption(
+                                    value: Order.name,
+                                    label: 'By name',
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: CloudySpace.between),
+                ],
+              ),
             ),
+          ),
+          SliverPadding(
+            padding: padding.copyWith(top: 0),
+            sliver: CloudyGlideList<Recording?>.sliver(
+              items: shown.isEmpty ? const [null] : shown,
+              idOf: (recording) => recording?.id ?? #empty,
+              toneOf: (recording) =>
+                  recording == null ? null : CloudyTone.plain,
+              builder: (context, recording) => recording == null
+                  ? Padding(
+                      padding: const EdgeInsets.all(CloudySpace.inset),
+                      child: Text(
+                        'Nothing here goes by all of these tags.',
+                        style: CloudyType.reading.copyWith(color: p.text3),
+                      ),
+                    )
+                  : _RecordingRow(
+                      recording,
+                      key: ValueKey(recording.id),
+                      onDelete: () => _delete(recording),
+                    ),
+            ),
+          ),
         ],
       ),
       foot: _Foot(quality: _quality, onQuality: _pickQuality),
@@ -284,12 +300,14 @@ class _StorageState extends State<_Storage> {
           info.childPaintTransform,
           Offset.zero & info.childSize,
         );
-        return Positioned(
+        return Positioned.directional(
+          textDirection: Directionality.of(context),
           top: button.bottom,
-          right: info.overlaySize.width - button.right,
-          width: 260,
+          end: CloudySpace.edge,
+          width: 260.0.clamp(0, info.overlaySize.width).toDouble(),
           child: TapRegion(
             groupId: this,
+            consumeOutsideTaps: true,
             onTapOutside: (_) => _popover.hide(),
             child: CloudyPopover(
               origin: AlignmentDirectional.topEnd,
@@ -433,10 +451,8 @@ class _QualityListState extends State<_QualityList> {
   @override
   Widget build(BuildContext context) => CloudyChoices<Quality>(
     value: _picked,
-    onChanged: (quality) {
-      setState(() => _picked = quality);
-      widget.onChanged(quality);
-    },
+    onChanged: (quality) => setState(() => _picked = quality),
+    onSeen: () => widget.onChanged(_picked),
     semanticLabel: 'Sound quality',
     options: const [
       CloudySelectOption(

@@ -18,7 +18,149 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// Where the finger is that opened a panel, and the row under it. Internal.
+/// A finger in an open list. Inside its scroll view, so the two recognizers
+/// compete for the same gesture. Internal.
+class CloudySlideList extends StatelessWidget {
+  /// Only rows in [child] take part.
+  const CloudySlideList({required this.rows, required this.child, super.key});
+
+  /// Changes when another action could take the place of the one touched.
+  final Object rows;
+
+  /// The rows, including any dividers.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    excludeFromSemantics: true,
+    gestures: {
+      _Across: GestureRecognizerFactoryWithHandlers<_Across>(
+        () => _Across(context),
+        (gesture) => gesture
+          ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+          ..rows = rows,
+      ),
+    },
+    child: child,
+  );
+}
+
+class _Across extends OneSequenceGestureRecognizer {
+  _Across(this.context)
+    : super(
+        supportedDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.invertedStylus,
+        },
+      );
+
+  final BuildContext context;
+  late final CloudySlide _slide = CloudySlide(_rowAt);
+  int? _pointer;
+  Timer? _wait;
+  bool _won = false;
+  late Offset _at;
+  Object? _started;
+  late Object rows;
+
+  RenderCloudySlideRow? _rowAt(Offset at) {
+    if (!context.mounted || _started != rows) return null;
+    final result = HitTestResult();
+    GestureBinding.instance.hitTestInView(result, at, View.of(context).viewId);
+    final box = context.findRenderObject();
+    RenderCloudySlideRow? row;
+    for (final entry in result.path) {
+      final target = entry.target;
+      if (target is RenderCloudySlideRow && target.onPick != null) row = target;
+      if (target == box) return row;
+    }
+    return null;
+  }
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (event.buttons != kPrimaryButton) return;
+    if (_pointer != null) {
+      // Neither a second tap nor its scroll may pick a row.
+      GestureBinding.instance.gestureArena
+          .add(event.pointer, this)
+          .resolve(GestureDisposition.accepted);
+      return;
+    }
+    _started = rows;
+    if (_rowAt(event.position) == null) return;
+    super.addAllowedPointer(event);
+    _pointer = event.pointer;
+    _at = event.position;
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (position != null &&
+        position.hasContentDimensions &&
+        position.maxScrollExtent > position.minScrollExtent) {
+      // A quick drag wins before the press settles. Once either wins the
+      // other cannot turn the same stream into a pick or a scroll later.
+      _wait = Timer(kPressTimeout, _claim);
+    } else {
+      _claim();
+    }
+  }
+
+  void _claim() => resolve(GestureDisposition.accepted);
+
+  @override
+  void acceptGesture(int pointer) {
+    if (pointer != _pointer) return;
+    _won = true;
+    _slide.to(_at);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    if (pointer == _pointer) _finish(taken: true);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    if (event is PointerMoveEvent) {
+      _at = event.position;
+      if (_won) _slide.to(_at);
+    } else if (event is PointerUpEvent) {
+      _at = event.position;
+      if (!_won) _claim();
+      if (_pointer == null) return;
+      _finish(taken: !_won);
+    } else if (event is PointerCancelEvent) {
+      resolve(GestureDisposition.rejected);
+      _finish(taken: true);
+    }
+  }
+
+  void _finish({required bool taken}) {
+    final pointer = _pointer;
+    if (pointer == null) return;
+    _pointer = null;
+    _wait?.cancel();
+    _won = false;
+    stopTrackingPointer(pointer);
+    _slide.end(taken: taken, at: _at);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _pointer = null;
+    super.dispose();
+  }
+
+  @override
+  String get debugDescription => 'slide in a list';
+}
+
+/// Where a finger is, and the row under it. Internal.
 class CloudySlide {
   /// Finds rows by the function given here.
   CloudySlide(this._rowAt);
@@ -45,7 +187,9 @@ class CloudySlide {
   }
 
   /// The finger is up, or [taken] away: a row under it is picked by the first.
-  void end({required bool taken}) {
+  void end({required bool taken, Offset? at}) {
+    if (at != null) _finger = at;
+    if (!taken) look();
     final over = _over;
     _finger = null;
     _leave();

@@ -85,6 +85,161 @@ final Finder _anchor = find.widgetWithText(CloudyButton, 'Actions');
 Finder _row(String label) => find.byKey(ValueKey('cloudyMenuRow:$label'));
 
 void main() {
+  testWidgets('a slide in an open menu acts only on the release row', (
+    tester,
+  ) async {
+    final page = await _mount(tester, const _Page());
+    await tester.tap(_anchor);
+    await tester.pumpAndSettle();
+    final start = tester.getCenter(_row('Rename'));
+    final end = tester.getCenter(_row('Delete'));
+    for (final to in [tester.getCenter(_row('Share')), Offset.zero, end]) {
+      final finger = await tester.startGesture(start);
+      await finger.moveTo(end);
+      await finger.moveTo(to);
+      if (to == end) {
+        await finger.cancel();
+      } else {
+        await finger.up();
+      }
+      await tester.pumpAndSettle();
+      expect(page.log, isEmpty);
+      expect(page.open, isTrue);
+    }
+    final finger = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 300));
+    await finger.moveTo(end);
+    expect(page.log, isEmpty);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(page.log, ['delete']);
+    expect(page.open, isFalse);
+  });
+
+  testWidgets('a new action sliding under a resting finger cannot fire', (
+    tester,
+  ) async {
+    final changed = ValueNotifier(false);
+    addTearDown(changed.dispose);
+    final log = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Center(
+          child: ValueListenableBuilder(
+            valueListenable: changed,
+            builder: (context, remove, _) => CloudyMenu(
+              open: true,
+              anchor: CloudyButton(label: 'Actions', onPressed: () {}),
+              onOpenChanged: (_) {},
+              items: [
+                if (!remove)
+                  CloudyMenuItem(
+                    label: 'Rename',
+                    onPressed: () => log.add('rename'),
+                  ),
+                CloudyMenuItem(
+                  label: 'Delete',
+                  onPressed: () => log.add('delete'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_row('Rename')));
+    changed.value = true;
+    await tester.pumpAndSettle();
+    await finger.up();
+    expect(log, isEmpty);
+    await tester.tap(_row('Delete'));
+    expect(log, ['delete']);
+  });
+
+  testWidgets('a slide in an open select picks the last option touched', (
+    tester,
+  ) async {
+    final page = await _mount(tester, const _Page());
+    await tester.tap(find.byType(CloudySelect<String>));
+    await tester.pumpAndSettle();
+    final low = tester.getCenter(find.text('Low'));
+    final finger = await tester.startGesture(low);
+    await finger.moveTo(tester.getCenter(find.text('High')));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(page.tone, 'high');
+    expect(find.byKey(_options), findsNothing);
+  });
+
+  for (final choices in [true, false]) {
+    final kind = choices ? 'choices' : 'actions';
+    testWidgets('a panel of $kind scrolls on a swipe and picks on a slow '
+        'slide', (tester) async {
+      final log = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Builder(
+            builder: (context) => Center(
+              child: CloudyPressable(
+                id: 'show',
+                semanticLabel: 'Show',
+                onPressed: () => choices
+                    ? Navigator.push(
+                        context,
+                        CloudyPanelRoute<void>(
+                          from: 'show',
+                          semanticLabel: 'Choices',
+                          builder: (_) => CloudyChoices<int>(
+                            value: 0,
+                            semanticLabel: 'Choices',
+                            onChanged: log.add,
+                            options: [
+                              for (var i = 0; i < 30; i++)
+                                CloudySelectOption(value: i, label: 'Row $i'),
+                            ],
+                          ),
+                        ),
+                      )
+                    : showCloudyMenu(
+                        context: context,
+                        from: 'show',
+                        semanticLabel: 'Actions',
+                        items: [
+                          for (var i = 0; i < 30; i++)
+                            CloudyMenuItem(
+                              label: 'Row $i',
+                              onPressed: () => log.add(i),
+                            ),
+                        ],
+                      ),
+                child: const Text('Show'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      final row = find.text('Row 5');
+      final before = tester.getCenter(row);
+      await tester.drag(row, const Offset(0, -130));
+      await tester.pumpAndSettle();
+      expect(log, isEmpty);
+      expect(tester.getCenter(row).dy, lessThan(before.dy - 50));
+      final finger = await tester.startGesture(tester.getCenter(row));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        await finger.moveBy(const Offset(0, 4));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, [6]);
+    });
+  }
+
   testWidgets('a finger rests on the button, goes to a row and lets go: that '
       'row runs, once', (tester) async {
     final page = await _mount(tester, const _Page(scrolls: true));

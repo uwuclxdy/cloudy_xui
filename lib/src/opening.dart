@@ -26,7 +26,12 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/foot.dart' show CloudyKeyboardOver;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart'
-    show cloudyLying, cloudyPaintUnfolded, cloudyUnfolded;
+    show
+        CloudyReshape,
+        cloudyLying,
+        cloudyPaintInkEdge,
+        cloudyPaintUnfolded,
+        cloudyUnfolded;
 import 'package:cloudy_xui/src/held_page.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/press.dart'
@@ -2231,6 +2236,7 @@ class _OpeningView extends StatelessWidget {
       safe: media.padding + media.viewInsets,
       scrim: p.backdrop,
       ground: route._panel ? p.surface1 : p.bg,
+      edge: p.ink,
       declared: p.declared,
       direction: Directionality.of(context),
       gestures: media.gestureSettings,
@@ -2403,6 +2409,7 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
     required this.opening,
     required this.safe,
     required this.scrim,
+    required this.edge,
     required this.ground,
     required this.declared,
     required this.direction,
@@ -2413,6 +2420,7 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
   final CloudyOpening opening;
   final EdgeInsets safe;
   final Color scrim;
+  final Color edge;
   final Color ground;
   final Map<int, CloudyChannels> declared;
   final TextDirection direction;
@@ -2433,6 +2441,7 @@ class _RenderOpening extends RenderBox
 
   final CloudyOpening _opening;
   EdgeInsets _safe = EdgeInsets.zero;
+  Color _edge = const Color(0x00000000);
   Color _scrim = const Color(0x00000000);
   Color _ground = const Color(0x00000000);
   Map<int, CloudyChannels> _declared = const {};
@@ -2441,11 +2450,16 @@ class _RenderOpening extends RenderBox
   void take(_OpeningBox boxes) {
     if (_safe != boxes.safe) {
       _safe = boxes.safe;
-      if (_opening._panel) markNeedsLayout();
+      if (_opening._panel) {
+        _end = null;
+        markNeedsLayout();
+      }
     }
     if (_scrim != boxes.scrim ||
         _ground != boxes.ground ||
+        _edge != boxes.edge ||
         direction != boxes.direction) {
+      _edge = boxes.edge;
       _scrim = boxes.scrim;
       _ground = boxes.ground;
       direction = boxes.direction;
@@ -2474,7 +2488,7 @@ class _RenderOpening extends RenderBox
   // stands, it hears where.
   void _moved() {
     markNeedsPaint();
-    if (_opening.flying) return;
+    if (_opening.flying || _reshape.moving) return;
     markNeedsSemanticsUpdate();
     if (_opening.frame case final RenderObject frame) {
       frame.markNeedsSemanticsUpdate();
@@ -2507,6 +2521,19 @@ class _RenderOpening extends RenderBox
         ),
         parentUsesSize: true,
       );
+      final was = _end;
+      if (was != null &&
+          was.size != page.size &&
+          !_opening._reduces &&
+          !_opening.flying) {
+        _before = was;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _before = null;
+          final navigator = _opening.route.navigator;
+          if (!attached || navigator == null) return;
+          _reshape.shove(navigator, navigator.context, was, _place);
+        });
+      }
       _end = null;
     } else {
       page.layout(BoxConstraints.tight(size));
@@ -2514,11 +2541,17 @@ class _RenderOpening extends RenderBox
   }
 
   Rect? _end;
+  Rect? _before;
+  late final _reshape = CloudyReshape(_moved);
 
   /// Where it stands once open: a page fills its box, a menu covers its
   /// button by [CloudySpace.lap] and reaches to where there is room.
   Rect get end {
     if (!_opening._panel) return Offset.zero & size;
+    return _reshape.at(_before ?? _place);
+  }
+
+  Rect get _place {
     final end = _end;
     if (end != null) return end;
     final panel = child!.size;
@@ -2652,6 +2685,7 @@ class _RenderOpening extends RenderBox
 
   @override
   void dispose() {
+    _reshape.dispose();
     _again.dispose();
     _sideways.dispose();
     _clip.layer = null;
@@ -2781,6 +2815,14 @@ class _RenderOpening extends RenderBox
       },
       oldLayer: _clip.layer,
     );
+    if (_opening._panel) {
+      cloudyPaintInkEdge(
+        context.canvas,
+        outline.shift(offset),
+        _edge,
+        pose.lying == null ? 1 : _opening._ahead,
+      );
+    }
   }
 
   // Takes back what of the page's head shows too much: the card's own ground

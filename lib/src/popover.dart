@@ -7,8 +7,8 @@
 // CloudyPopoverController that shows it hides it. The consumer places it, in an
 // OverlayPortal as every floating panel mounts. On iOS 26+ it is one static
 // glass pane on its own glass host; everywhere else, and under Reduce
-// Transparency, an opaque tone over that of the page's blocks, cut free of
-// whatever lies under it, with a tight corner at its trigger. The content clips
+// Transparency, an opaque tone over that of the page's blocks inside an ink
+// edge, with a tight corner at its trigger. The content clips
 // to the corners: the native pane rounds its own material but never the Flutter
 // content above it.
 import 'package:cloudy_xui/src/glass.dart';
@@ -407,7 +407,7 @@ class _Surface extends StatelessWidget {
           // Glass moves as one pane: its material takes no other clip.
           unfold: glass
               ? null
-              : (out: out, ground: tone, page: p.bg, vsync: vsync),
+              : (out: out, ground: tone, edge: p.ink, vsync: vsync),
           child: CloudyPanelSurface(
             tonal: tonal,
             shape: const CloudyGlassShape.radius(CloudyRadii.menu),
