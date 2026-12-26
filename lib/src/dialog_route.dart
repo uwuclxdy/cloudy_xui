@@ -923,8 +923,8 @@ class _RenderDialog extends RenderCloudyCard {
     return wide == 0 ? 1 : 1 - 2 * _gives * (_sunk?.value ?? 0) / wide;
   }
 
-  // Twice as far as a pressed part sinks: nobody's finger is on it.
-  static const double _gives = 2 * CloudyMotion.sink;
+  // Further than a pressed part draws in: nobody's finger is on it.
+  static const double _gives = 6;
 
   final LayerHandle<TransformLayer> _given = LayerHandle<TransformLayer>();
 

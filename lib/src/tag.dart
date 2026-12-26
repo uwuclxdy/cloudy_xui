@@ -7,11 +7,10 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/control_paint.dart' show CloudyToneFade;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/moving.dart';
-import 'package:cloudy_xui/src/opening.dart'
-    show CloudyOpener, CloudyOpenerScope;
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -126,12 +125,6 @@ class CloudyTag extends StatefulWidget {
 }
 
 class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
-  // The press on it, which only adds its tone to the ground under it; the
-  // ground sinks with it.
-  CloudyOpener? _press;
-
-  Rect? _sunk() => _press?.look;
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -206,18 +199,18 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         ),
       );
     }
-    return CloudyTintedGround(
-      vsync: this,
-      colour: fill,
+    return CloudyPressable(
+      key: const ValueKey('cloudyTagBody'),
+      onPressed: onPressed,
+      semanticLabel: widget.removeLabel ?? widget.semanticLabel ?? widget.label,
+      fill: fill,
+      pressedFill: cloudyOneUp(fill, ink, p),
       corners: CloudyRadii.pillAll,
-      box: _sunk,
-      child: CloudyPressable(
-        key: const ValueKey('cloudyTagBody'),
-        onPressed: onPressed,
-        semanticLabel:
-            widget.removeLabel ?? widget.semanticLabel ?? widget.label,
-        pressedFill: ink.withValues(alpha: 0.12),
+      child: CloudyToneFade(
+        state: widget.variant,
+        tone: (fill: fill, ink: ink),
         corners: CloudyRadii.pillAll,
+        inks: false,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
           child: Padding(
@@ -228,14 +221,7 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
               widget.onRemove == null ? CloudySpace.inset : CloudySpace.between,
               CloudySpace.nested,
             ),
-            child: Builder(
-              builder: (context) {
-                _press = context
-                    .getInheritedWidgetOfExactType<CloudyOpenerScope>()
-                    ?.opener;
-                return inked;
-              },
-            ),
+            child: inked,
           ),
         ),
       ),

@@ -102,6 +102,23 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('in a block it is one row, pressed all over', (tester) async {
+    final calls = <bool>[];
+    final box = CloudyCheckbox(
+      value: false,
+      onChanged: calls.add,
+      label: 'Auto-deploy',
+    );
+    for (final row in [box, CloudyBlockRow(child: box)]) {
+      calls.clear();
+      await tester.pumpWidget(_app(CloudyBlock(children: [row])));
+      final place = tester.getRect(find.byType(CloudyBlock));
+      expect(place.height, CloudyControls.row);
+      await tester.tapAt(place.centerRight - const Offset(20, 0));
+      expect(calls, [true]);
+    }
+  });
+
   testWidgets('a checkbox tap steps false -> true -> false, null -> true', (
     tester,
   ) async {

@@ -235,7 +235,7 @@ void main() {
         ),
       ),
     );
-    final top = tester.getRect(_rowOf(2)).top;
+    final top = tester.getRect(_rowOf(2)).top + CloudySpace.loose;
     final rest = _Living.painted.last.dy;
     final inRow = tester.getTopLeft(find.byType(_Spy)).dy - top;
     await tester.tapAt(tester.getRect(_rowOf(2)).topLeft + const Offset(9, 9));
@@ -338,7 +338,7 @@ void main() {
           expect(last.left, greaterThan(390));
         } else {
           expect(last.top, closeTo(end + 4, 6));
-          expect(last.height, closeTo(80, 3));
+          expect(last.height, closeTo(80 - 2 * CloudySpace.loose, 3));
         }
       });
     }

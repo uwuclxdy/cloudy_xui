@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/steps_values.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart' show cloudyOneUp;
 import 'package:cloudy_xui/src/words_light.dart' show CloudyLightSweep;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -350,14 +351,10 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
       onPressed: () => _show(failed[next % failed.length].id),
       semanticLabel: words,
       fill: p.dangerQuiet,
-      pressedFill: CloudyMix.tint(p.danger, 0.1, p.dangerQuiet, p),
+      pressedFill: cloudyOneUp(p.dangerQuiet, p.danger, p),
       corners: CloudyRadii.pillAll,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: CloudySpace.inset,
-          vertical: CloudySpace.nested,
-        ),
-        child: Row(
+      child: _pill(
+        Row(
           mainAxisSize: MainAxisSize.min,
           spacing: CloudySpace.nested,
           children: [
@@ -372,6 +369,17 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
     );
   }
 
+  static Widget _pill(Widget child) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: CloudySpace.inset,
+        vertical: CloudySpace.nested,
+      ),
+      child: Center(widthFactor: 1, heightFactor: 1, child: child),
+    ),
+  );
+
   // Which step this is, and the way to all of them.
   Widget _placeOf(int index) {
     final p = CloudyTokens.of(context).palette;
@@ -382,12 +390,8 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
       semanticLabel: '$place, ${words.allSteps(_steps.length)}',
       fill: p.surface2,
       corners: CloudyRadii.pillAll,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: CloudySpace.inset,
-          vertical: CloudySpace.nested,
-        ),
-        child: Text(place, style: CloudyType.word.copyWith(color: p.text2)),
+      child: _pill(
+        Text(place, style: CloudyType.word.copyWith(color: p.text2)),
       ),
     );
   }

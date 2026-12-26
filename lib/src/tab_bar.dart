@@ -51,6 +51,8 @@ const double cloudyTabBarGap = CloudySpace.edge;
 const double cloudyNativeTabBarHeight = 49;
 
 const double _pad = CloudySpace.nested;
+// How far inside its tab the light lies, and the ground under a finger.
+const double _apart = CloudySpace.loose / 2;
 const double _glyph = CloudyControls.glyph;
 // The number is a pill, and the drawing stands in the middle of its place.
 const double _place = CloudyControls.pill;
@@ -450,6 +452,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
           button: false,
           selected: open,
           pressedFill: cloudyPressBesideLight(p),
+          groundInset: const EdgeInsets.symmetric(horizontal: _apart),
           semanticLabel: item.badge == null
               ? item.label
               : '${item.label} ${item.badge}',
@@ -466,7 +469,10 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     final items = widget.items;
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.all(_pad),
+        padding: const EdgeInsets.symmetric(
+          horizontal: _pad - _apart,
+          vertical: _pad,
+        ),
         child: CloudySwap(
           state: items.length,
           inTurn: true,
@@ -767,9 +773,13 @@ class _RenderTileRow extends RenderProxyBox {
   Rect _boxAt(double at) {
     final width = size.width / _light.count;
     final from = _mirrored ? _light.count - 1 - at : at;
-    final box = Offset(from * width, 0) & Size(width, size.height);
-    if (_still) return box;
-    return box.deflate(math.min(CloudyMotion.sink, width * 0.04) * _down.value);
+    final box = Rect.fromLTWH(
+      from * width + _apart,
+      0,
+      width - 2 * _apart,
+      size.height,
+    );
+    return _still ? box : box.deflate(CloudyMotion.sink * _down.value);
   }
 
   /// The tile as drawn now.

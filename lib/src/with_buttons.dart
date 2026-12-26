@@ -2,9 +2,11 @@
 // See the LICENSE file in the repository root for the terms.
 
 // Words and the buttons that belong to them. A button stands at the end edge,
-// on the first line that has room for all of it, or else on a line of its own
-// under everything. The words never break anew to make that room, and a button
-// whose place changes goes there in one move, beside the room that grows.
+// beside all of the words and in their middle where each of them leaves it
+// room, or else on a line of its own under everything: never level with a part
+// of what it belongs to. The words never break anew to make that room, and a
+// button whose place changes goes there in one move, beside the room that
+// grows.
 // Internal: a notice and a card lay out their buttons by it.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
@@ -23,17 +25,17 @@ import 'package:flutter/widgets.dart';
 
 /// What a [CloudyWordsPlace] marks in the words of a [CloudyWithButtons].
 enum CloudyWordsSpot {
-  /// Their upper end: room is made here for a button higher than the line it
-  /// stands on.
+  /// Their upper end: room is made here for a button higher than the words it
+  /// stands beside.
   top,
 
-  /// The line a button goes to first.
+  /// The first line.
   first,
 
   /// What already stands at the end of that line, before which a button stops.
   ending,
 
-  /// The line a button goes to next.
+  /// What stands under it, of the same words.
   second,
 
   /// The words the foot's buttons share a line with.
@@ -201,10 +203,11 @@ class CloudyButtonRoom {
     this.top = 0,
     this.between = 0,
     this.level = 0,
+    this.under = 0,
     this.foot = 0,
     this.gap = CloudySpace.action,
     this.lineIsRow = false,
-    this.cornered = false,
+    this.beside = true,
   });
 
   /// From the start edge to the words of a line.
@@ -226,7 +229,11 @@ class CloudyButtonRoom {
   /// second one.
   final double level;
 
-  /// From the last words to the lower edge, inside the [CloudyWordsSpot.foot].
+  /// From the last words to the [CloudyWordsSpot.foot], where they keep room of
+  /// their own.
+  final double under;
+
+  /// From there to the lower edge, inside the [CloudyWordsSpot.foot].
   final double foot;
 
   /// From the last words to a line of buttons alone.
@@ -236,9 +243,9 @@ class CloudyButtonRoom {
   /// button; else the button reaches past the line, into room that is empty.
   final bool lineIsRow;
 
-  /// Whether what ends the first line reaches down beside the second, which
-  /// then has no edge to give.
-  final bool cornered;
+  /// Whether a button may stand beside the words. Off where the words are
+  /// pressed: their ground would lie under it and swallow it.
+  final bool beside;
 
   @override
   bool operator ==(Object other) =>
@@ -249,10 +256,11 @@ class CloudyButtonRoom {
       other.top == top &&
       other.between == between &&
       other.level == level &&
+      other.under == under &&
       other.foot == foot &&
       other.gap == gap &&
       other.lineIsRow == lineIsRow &&
-      other.cornered == cornered;
+      other.beside == beside;
 
   @override
   int get hashCode => Object.hash(
@@ -262,10 +270,11 @@ class CloudyButtonRoom {
     top,
     between,
     level,
+    under,
     foot,
     gap,
     lineIsRow,
-    cornered,
+    beside,
   );
 }
 
@@ -273,8 +282,8 @@ class CloudyButtonRoom {
 /// foot.
 ///
 /// The lines are what a [CloudyWordsPlace] in [words] marks. The [buttons] stay
-/// together: all of them on the first line that has room for them, or all at
-/// the foot, where they break into lines that each end at the edge.
+/// together: all of them beside the words, or all at the foot, where they break
+/// into lines that each end at the edge.
 class CloudyWithButtons extends StatefulWidget {
   /// Lays out buttons beside or under [words].
   const CloudyWithButtons({
@@ -392,8 +401,9 @@ class _WithButtons extends MultiChildRenderObjectWidget {
   ) => renderObject._take(this);
 }
 
-/// Where a line of buttons stands.
-enum _On { first, second, hint, foot }
+/// Where a line of buttons stands: beside the only line, beside both, on the
+/// line of the hint, or under everything.
+enum _On { first, both, hint, foot }
 
 /// Where a thing stands, which glides after the place it is given: straight
 /// along or straight up and down. One that would have to go across, or that is
@@ -591,8 +601,8 @@ class RenderCloudyWithButtons extends RenderBox
   double? _wide(CloudyWordsSpot spot) =>
       _at(spot)?.getMaxIntrinsicWidth(double.infinity);
 
-  double _high(CloudyWordsSpot spot, [double width = double.infinity]) =>
-      _at(spot)?.getMinIntrinsicHeight(width) ?? 0;
+  double _high(CloudyWordsSpot spot) =>
+      _at(spot)?.getMinIntrinsicHeight(double.infinity) ?? 0;
 
   // Between two buttons, and between the words and a button beside them.
   static const double _gap = CloudySpace.between;
@@ -602,12 +612,8 @@ class RenderCloudyWithButtons extends RenderBox
   double get _footGap => _at(CloudyWordsSpot.hint) != null
       ? _gap
       : _at(CloudyWordsSpot.second) != null
-      ? _room.gap
-      : _room.gap - _room.level;
-
-  // From a button to the words over or under it. A line of text brings some
-  // air of its own.
-  static const double _clear = CloudySpace.cut;
+      ? _room.gap - _room.under
+      : _room.gap - _room.level - _room.under;
 
   // Sets [buttons] in lines [width] wide.
   _Set _setIn(
@@ -675,7 +681,7 @@ class RenderCloudyWithButtons extends RenderBox
       if (!_widget.there[i]) continue;
       (i < _widget.first ? own : foots).add(button);
     }
-    final CloudyButtonRoom(:lead, :edge, :top, :between, :foot, :gap) = _room;
+    final CloudyButtonRoom(:edge, :top, :between, :under, :foot, :gap) = _room;
     final within = width - 2 * edge;
     if (own.isNotEmpty) {
       final set = _setIn(within, own, sizeOf, places: places);
@@ -693,28 +699,7 @@ class RenderCloudyWithButtons extends RenderBox
               end: set.size.width + _gap,
             );
           } else {
-            var rest = foot;
-            if (_wide(CloudyWordsSpot.second) case final second?) {
-              final free =
-                  lead + second + _air + set.size.width + _kept <= width + 0.01;
-              final push = free
-                  ? 0.0
-                  : math.max<double>(0, past + _clear - between);
-              plan.rooms[CloudyWordsSpot.second] = (
-                over: push,
-                under: 0,
-                end: 0,
-              );
-              rest +=
-                  between +
-                  push +
-                  _high(
-                    CloudyWordsSpot.second,
-                    width - lead - (_room.cornered ? _kept : CloudySpace.inset),
-                  );
-            } else {
-              rest += _room.level;
-            }
+            final rest = _room.level + under + foot;
             plan.rooms[CloudyWordsSpot.top] = (
               over: math.max(0, past + edge - top),
               under: 0,
@@ -726,19 +711,20 @@ class RenderCloudyWithButtons extends RenderBox
               end: 0,
             );
           }
-        case _On.second:
-          final past = math.max<double>(
-            0,
-            reach - _high(CloudyWordsSpot.second) / 2,
-          );
-          plan.sets[_On.second] = set;
-          plan.rooms[CloudyWordsSpot.second] = (
-            over: math.max(0, past + _clear - between),
+        case _On.both:
+          final lines =
+              _high(CloudyWordsSpot.first) +
+              between +
+              _high(CloudyWordsSpot.second);
+          final past = reach + edge - lines / 2;
+          plan.sets[_On.both] = set;
+          plan.rooms[CloudyWordsSpot.top] = (
+            over: math.max(0, past - top),
             under: 0,
             end: 0,
           );
           plan.rooms[CloudyWordsSpot.foot] = (
-            over: math.max(0, past + edge - foot),
+            over: math.max(0, past - under - foot),
             under: 0,
             end: 0,
           );
@@ -781,19 +767,19 @@ class RenderCloudyWithButtons extends RenderBox
     return plan;
   }
 
-  // The first line of words that leaves [wide] free beside all of its text.
+  // Where [wide] is free beside all of the words; null where it is not.
   _On? _lineFor(double width, double wide) {
+    final first = _wide(CloudyWordsSpot.first);
+    if (first == null || !_room.beside) return null;
     bool fits(double words, double kept) =>
         _room.lead + words + _air + wide + kept <= width + 0.01;
-    if (_wide(CloudyWordsSpot.first) case final first?
-        when fits(first, _kept)) {
-      return _On.first;
+    final second = _wide(CloudyWordsSpot.second);
+    if (second == null || _room.lineIsRow) {
+      return fits(first, _kept) ? _On.first : null;
     }
-    if (_wide(CloudyWordsSpot.second) case final second?
-        when !_room.cornered && fits(second, _room.edge)) {
-      return _On.second;
-    }
-    return null;
+    // What ends the first line has the corner a button would stand under.
+    final free = _kept == _room.edge && fits(math.max(first, second), _kept);
+    return free ? _On.both : null;
   }
 
   // From a button on the first line to the end edge.
@@ -868,10 +854,7 @@ class RenderCloudyWithButtons extends RenderBox
   void _stand(_Plan plan) {
     final turned = _within != size.width;
     _within = size.width;
-    final own = [
-      _On.first,
-      _On.second,
-    ].where(plan.sets.containsKey).firstOrNull;
+    final own = [_On.first, _On.both].where(plan.sets.containsKey).firstOrNull;
     final leaps = own != _was;
     _was = own;
     final standing = <RenderBox>{};
@@ -930,8 +913,13 @@ class RenderCloudyWithButtons extends RenderBox
           wide > 0 ? math.max(edge, wide + _room.ending) : edge,
           on_(CloudyWordsSpot.first),
         );
-      case _On.second:
-        return (edge, on_(CloudyWordsSpot.second));
+      case _On.both:
+        double half(CloudyWordsSpot spot) => place(spot)._laid.height / 2;
+        const over = CloudyWordsSpot.first;
+        const under = CloudyWordsSpot.second;
+        final from = middle(over) - half(over);
+        final to = middle(under) + half(under);
+        return (edge, (from + to - set.size.height) / 2);
       case _On.hint:
         return (edge, on_(CloudyWordsSpot.hint));
       case _On.foot:
@@ -1049,7 +1037,10 @@ class RenderCloudyWithButtons extends RenderBox
       words,
       if (own > 0)
         _room.lead +
-            (_wide(CloudyWordsSpot.first) ?? 0) +
+            math.max(
+              _wide(CloudyWordsSpot.first) ?? 0,
+              _wide(CloudyWordsSpot.second) ?? 0,
+            ) +
             own +
             _kept -
             _gap +

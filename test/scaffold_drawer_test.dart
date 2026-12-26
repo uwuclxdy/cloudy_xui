@@ -212,11 +212,11 @@ void main() {
         expect(press, findsOneWidget);
         expect(tester.getSemantics(press).label, 'Menu');
         final menu = tester.getRect(_menu);
-        // Over the marks of the rows under it, centred in the 52px head under
-        // the 47px inset, the title over the rows' names.
+        // Over the edge of the blocks under it, centred in the 52px head under
+        // the 47px inset, the title clear of the ground it shows.
         expect(menu.left, 8);
         expect(menu.center.dy, osTop + 52 / 2);
-        expect(tester.getRect(find.text('Library')).left, 50);
+        expect(tester.getRect(find.text('Library')).left, 56);
         handle.dispose();
       });
     }

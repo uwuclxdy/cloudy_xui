@@ -475,6 +475,13 @@ class _NoticeState extends State<_Notice> {
     final owned = CloudyAnnouncementOwner.owns(context);
     // In a live region the words are its label, which is read first.
     final ordered = notice.actions.isNotEmpty && !owned && !notice.pageNotice;
+    Widget fold(Key key, Widget child) => CloudyFold.inTurn(
+      part: widget.part,
+      key: key,
+      keeps: false,
+      open: widget.open,
+      child: child,
+    );
     final block = CloudyNoticeGround(
       tone: cloudyCalloutTone(notice.variant),
       nested: widget.nested,
@@ -489,7 +496,11 @@ class _NoticeState extends State<_Notice> {
           top: CloudySpace.notice,
           between: 2 * CloudySpace.cut,
           level: CloudySpace.cut,
-          foot: _footOf(notice),
+          under: _footOf(notice),
+          // Under a finger the ground of the words ends as far from them as it
+          // begins, and a button stands clear of it.
+          gap: CloudySpace.notice,
+          beside: onPressed == null,
         ),
         words: CloudySwap(
           room: CloudySwapRoom.glides,
@@ -498,31 +509,62 @@ class _NoticeState extends State<_Notice> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CloudyReadAt(
-                0,
-                apart: ordered,
-                child: onPressed == null
-                    ? Padding(padding: inside, child: line)
-                    : CloudyBlockRow.pressable(
-                        onPressed: onPressed,
-                        semanticLabel: words,
-                        semanticValue: more > 0 ? _others(more) : null,
-                        expanded: widget.all ?? widget.open,
-                        padding: inside,
-                        minHeight: 0,
-                        child: line,
+              Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  // Under the words, not round them: a reader hears the reason
+                  // by itself, and a link in it keeps its own press.
+                  if (onPressed != null)
+                    Positioned.fill(
+                      child: CloudyReadAt(
+                        0,
+                        apart: ordered,
+                        child: CloudyPressable(
+                          onPressed: onPressed,
+                          semanticLabel: words,
+                          semanticValue: more > 0 ? _others(more) : null,
+                          expanded: widget.all ?? widget.open,
+                          corners: cloudyLooseCorners(context),
+                          groundInset: const EdgeInsets.all(CloudySpace.loose),
+                          child: const SizedBox.expand(),
+                        ),
                       ),
+                    ),
+                  _LetsThrough(
+                    key: const ValueKey('words'),
+                    lets: onPressed != null,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CloudyReadAt(
+                          0,
+                          apart: ordered && onPressed == null,
+                          child: ExcludeSemantics(
+                            excluding: onPressed != null,
+                            child: Padding(padding: inside, child: line),
+                          ),
+                        ),
+                        if (reason)
+                          fold(
+                            const ValueKey('reason'),
+                            CloudyReadAt(
+                              1,
+                              apart: ordered,
+                              child: _Reason(notice),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               if (reason)
-                CloudyFold.inTurn(
-                  part: widget.part,
-                  key: const ValueKey('reason'),
-                  keeps: false,
-                  open: widget.open,
-                  child: CloudyReadAt(
-                    1,
-                    apart: ordered,
-                    child: _Reason(notice),
+                fold(
+                  const ValueKey('foot'),
+                  const CloudyWordsPlace(
+                    CloudyWordsSpot.foot,
+                    child: SizedBox(width: double.infinity),
                   ),
                 ),
             ],
@@ -544,6 +586,36 @@ class _NoticeState extends State<_Notice> {
       alert: notice.variant == CloudyCalloutVariant.danger,
       child: block,
     );
+  }
+}
+
+/// Lets a finger through [child] to the press that lies under it.
+class _LetsThrough extends SingleChildRenderObjectWidget {
+  const _LetsThrough({required this.lets, required super.child, super.key});
+
+  /// Whether a press lies under it.
+  final bool lets;
+
+  @override
+  _RenderLetsThrough createRenderObject(BuildContext context) =>
+      _RenderLetsThrough()..lets = lets;
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLetsThrough renderObject,
+  ) => renderObject.lets = lets;
+}
+
+class _RenderLetsThrough extends RenderProxyBox {
+  bool lets = false;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // What says no is passed on to what lies under it. A link in the words
+    // hears the finger first, so the tap is its own.
+    final hit = super.hitTest(result, position: position);
+    return hit && !lets;
   }
 }
 
@@ -635,8 +707,8 @@ const double _foot = CloudySpace.notice - CloudySpace.cut;
 double _footOf(CloudyCallout notice) =>
     notice.title == null ? _foot : CloudySpace.notice;
 
-/// A notice's body, under the words of its title, and the foot its buttons go
-/// to where no line has room for them.
+/// A notice's body, under the words of its title, and the room under the
+/// words.
 class _Reason extends StatelessWidget {
   const _Reason(this.notice);
 
@@ -665,10 +737,7 @@ class _Reason extends StatelessWidget {
               ),
             ),
           ),
-        CloudyWordsPlace(
-          CloudyWordsSpot.foot,
-          child: SizedBox(height: _footOf(notice)),
-        ),
+        SizedBox(height: _footOf(notice)),
       ],
     );
   }

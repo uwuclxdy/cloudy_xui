@@ -455,7 +455,9 @@ void main() {
       final found = find.text('Page 9', skipOffstage: false).evaluate();
       if (found.isEmpty) break;
       card = _card(tester);
-      final row = tester.getRect(find.bySemanticsLabel('Row 9'));
+      final row = tester
+          .getRect(find.bySemanticsLabel('Row 9'))
+          .deflate(CloudySpace.loose);
       gap = (card.topLeft - row.topLeft).distance;
     }
     expect(card, isNotNull);

@@ -272,6 +272,11 @@ class _TabWord extends StatelessWidget {
   final bool autofocus;
   final VoidCallback onPressed;
 
+  // The tile and the ground under a finger stand apart.
+  static const EdgeInsets _inset = EdgeInsets.symmetric(
+    horizontal: CloudySpace.loose / 2,
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -283,9 +288,10 @@ class _TabWord extends StatelessWidget {
       button: false,
       selected: picked,
       semanticLabel: badge == null ? tab.label : '${tab.label} $badge',
-      // Inside the press, so the tile sinks with its word.
+      groundInset: _inset,
       child: CloudyTileSpot(
         index: index,
+        inset: _inset,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.button),
           child: Padding(

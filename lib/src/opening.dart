@@ -186,7 +186,7 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
                  FocusHighlightMode.traditional,
        );
 
-  /// Builds the panel's content; the panel gives it its ground, its edge and
+  /// Builds the panel's content; the panel gives it its ground and
   /// its width, that of the widest entry.
   final WidgetBuilder builder;
 
@@ -2231,7 +2231,6 @@ class _OpeningView extends StatelessWidget {
       safe: media.padding + media.viewInsets,
       scrim: p.backdrop,
       ground: route._panel ? p.surface1 : p.bg,
-      edge: p.ink,
       declared: p.declared,
       direction: Directionality.of(context),
       gestures: media.gestureSettings,
@@ -2405,7 +2404,6 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
     required this.safe,
     required this.scrim,
     required this.ground,
-    required this.edge,
     required this.declared,
     required this.direction,
     required this.gestures,
@@ -2416,7 +2414,6 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
   final EdgeInsets safe;
   final Color scrim;
   final Color ground;
-  final Color edge;
   final Map<int, CloudyChannels> declared;
   final TextDirection direction;
   final DeviceGestureSettings gestures;
@@ -2438,7 +2435,6 @@ class _RenderOpening extends RenderBox
   EdgeInsets _safe = EdgeInsets.zero;
   Color _scrim = const Color(0x00000000);
   Color _ground = const Color(0x00000000);
-  Color _edge = const Color(0x00000000);
   Map<int, CloudyChannels> _declared = const {};
   TextDirection direction = TextDirection.ltr;
 
@@ -2449,11 +2445,9 @@ class _RenderOpening extends RenderBox
     }
     if (_scrim != boxes.scrim ||
         _ground != boxes.ground ||
-        _edge != boxes.edge ||
         direction != boxes.direction) {
       _scrim = boxes.scrim;
       _ground = boxes.ground;
-      _edge = boxes.edge;
       direction = boxes.direction;
       markNeedsPaint();
     }
@@ -2686,9 +2680,6 @@ class _RenderOpening extends RenderBox
   // The lines of a menu, looked up once for a way.
   CloudyWholes? _wholes;
 
-  /// The width of a menu's ink edge.
-  static const double _edgeWidth = 1.5;
-
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!_opening.flying && !_opening._panel) {
@@ -2790,15 +2781,6 @@ class _RenderOpening extends RenderBox
       },
       oldLayer: _clip.layer,
     );
-    if (_opening._panel) {
-      final line = outline.shift(offset);
-      final share = 1 - pose.content;
-      context.canvas.drawDRRect(
-        line,
-        line.deflate(_edgeWidth),
-        Paint()..color = _edge.withValues(alpha: _edge.a * share),
-      );
-    }
   }
 
   // Takes back what of the page's head shows too much: the card's own ground

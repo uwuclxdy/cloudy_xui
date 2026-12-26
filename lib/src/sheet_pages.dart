@@ -88,6 +88,9 @@ class CloudySheetHead extends StatelessWidget {
                 semanticLabel:
                     backLabel ??
                     MaterialLocalizations.of(context).backButtonTooltip,
+                groundInset: const EdgeInsets.symmetric(
+                  horizontal: CloudySpace.loose,
+                ),
                 child: SizedBox(
                   width: CloudyControls.hit,
                   height: CloudyControls.button,
@@ -99,6 +102,7 @@ class CloudySheetHead extends StatelessWidget {
                   ),
                 ),
               ),
+            if (onBack != null) const SizedBox(width: CloudySpace.loose),
             Expanded(
               // The finger goes through to the handle and the sheet.
               child: IgnorePointer(

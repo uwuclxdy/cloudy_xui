@@ -123,10 +123,11 @@ class _CloudyUnsavedState extends State<CloudyUnsaved> {
       child: CloudyPressable(
         onPressed: _differs ? _undo : null,
         semanticLabel: widget.semanticLabel,
+        groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: Container(
           height: CloudyControls.inRow,
           // Clear of the round end of a box in a row.
-          padding: const EdgeInsets.symmetric(horizontal: CloudySpace.beside),
+          padding: const EdgeInsets.symmetric(horizontal: CloudySpace.inset),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: CloudySpace.line,

@@ -235,6 +235,7 @@ class CloudyAttachmentTile extends StatelessWidget {
             fill: fill.rest,
             pressedFill: fill.up,
             corners: corners,
+            childCovers: picture != null,
             child: face,
           );
     final remove = onRemove;
@@ -255,7 +256,6 @@ class CloudyAttachmentTile extends StatelessWidget {
             onPressed: remove,
             semanticLabel: '${words.remove} $name',
             fill: p.surface3,
-            pressedFill: CloudyMix.tint(p.ink, 0.12, p.surface3, p),
             corners: CloudyRadii.pillAll,
             child: SizedBox.square(
               dimension: CloudyControls.cross,

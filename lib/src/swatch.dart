@@ -107,6 +107,7 @@ class CloudySwatch extends StatelessWidget {
             onPressed: onTap,
             semanticLabel: semanticLabel,
             selected: selected,
+            childCovers: true,
             child: chip,
           );
     final label = this.label;

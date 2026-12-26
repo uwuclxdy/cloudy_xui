@@ -7,9 +7,9 @@
 // CloudyPopoverController that shows it hides it. The consumer places it, in an
 // OverlayPortal as every floating panel mounts. On iOS 26+ it is one static
 // glass pane on its own glass host; everywhere else, and under Reduce
-// Transparency, an opaque tone inside the ink edge every panel has. The content
-// clips to the corners: the native pane rounds its own material but never the
-// Flutter content above it.
+// Transparency, an opaque tone inside an ink edge: no scrim sets it off from
+// the page. The content clips to the corners: the native pane rounds its own
+// material but never the Flutter content above it.
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart';

@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart' show cloudySunkUp;
 import 'package:flutter/widgets.dart';
 
 /// A machine value (a host, a commit, a token) that a tap copies. [onCopy] is
@@ -93,7 +94,7 @@ class _CloudyCopyChipState extends State<CloudyCopyChip> {
         semanticLabel: _beat.label(widget.copyLabel),
         semanticValue: widget.value,
         fill: p.well,
-        pressedFill: p.surface2,
+        pressedFill: cloudySunkUp(context, p.well, p),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
           child: Padding(

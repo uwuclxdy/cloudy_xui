@@ -66,7 +66,7 @@ class CloudyScreenNotice extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsetsDirectional.only(
           start: CloudySpace.text,
-          end: CloudySpace.nested,
+          end: CloudySpace.loose,
           top: CloudySpace.nested,
           bottom: CloudySpace.nested,
         ),
@@ -103,6 +103,9 @@ class CloudyScreenNotice extends StatelessWidget {
                     : CloudyPressable(
                         onPressed: onRetry,
                         semanticLabel: retryLabel,
+                        groundInset: const EdgeInsets.symmetric(
+                          horizontal: CloudySpace.loose,
+                        ),
                         child: Center(
                           child: IconTheme(
                             data: IconThemeData(color: p.text3, size: 16),

@@ -1,11 +1,23 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The press of the phone look: the pressed part sinks a little, goes one tone
-// up and rounds off where it is cut from its neighbours. A part whose tone or
-// place in its block changes goes over into the new one. The pointer, the
-// keyboard, the semantics and the touch ring are CloudyPress's; this file adds
-// how it looks, and what a page needs to grow out of it.
+// The press of the phone look, one rule for everything that can be pressed:
+//
+// - What has a ground at rest keeps it: under a finger it goes one tone up,
+//   draws in by the same 2px on every side and rounds off where it is cut from
+//   its neighbours. So a row comes loose from its block.
+// - What has none shows one: 4px inside the place a row has, all round, with
+//   corners as much smaller than its block's; or the 40px a sign stands in,
+//   36px in a row.
+// - One tone up is as far as one surface from the next, on any ground.
+// - What is written on it never moves.
+// - A mouse shows the same ground in the same place, a little fainter, and the
+//   keyboard's ring goes round it.
+//
+// A part whose tone or place in its block changes goes over into the new one.
+// The pointer, the keyboard, the semantics and the touch ring are
+// CloudyPress's; this file adds how it looks, and what a page needs to grow out
+// of it.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -28,10 +40,11 @@ import 'package:flutter/widgets.dart';
 /// Anything a finger can press that stands by itself: a button, an icon in a
 /// page's head, an entry of a menu. A row of a block is a `CloudyBlockRow`.
 ///
-/// It answers in the frame the finger lands: it sinks by up to
-/// [CloudyMotion.sink] a side, takes [pressedFill] and rounds to
-/// [pressedCorners]; a finger that slides off lets it go and fires nothing. A
-/// mouse gets the tone on hover. Enter and Space fire it once per press, focus
+/// Its ground answers in the frame the finger lands: it goes over into
+/// [pressedFill], and one that is there at rest draws in by up to
+/// [CloudyMotion.sink] a side and rounds to [pressedCorners]. [child] stands
+/// still. A finger that slides off lets it go and fires nothing. A mouse gets
+/// the same ground, fainter. Enter and Space fire it once per press, focus
 /// wears the package's ring, and a finger reaches 48 by 48 on Android and 44
 /// by 44 on iOS however small [child] is.
 ///
@@ -70,6 +83,8 @@ class CloudyPressable extends StatefulWidget {
     this.role,
     this.cursor = SystemMouseCursors.click,
     this.touchBand = EdgeInsets.zero,
+    this.groundInset = EdgeInsets.zero,
+    this.childCovers = false,
     this.focusNode,
     this.autofocus = false,
   }) : _ringInside = false;
@@ -96,9 +111,11 @@ class CloudyPressable extends StatefulWidget {
     required this.button,
     required this.role,
     required this.cursor,
+    required this.groundInset,
     required this.focusNode,
     required this.autofocus,
   }) : touchBand = EdgeInsets.zero,
+       childCovers = false,
        _ringInside = true;
 
   /// Runs on a tap, on Enter and on Space. Null switches it off: no press, no
@@ -122,7 +139,8 @@ class CloudyPressable extends StatefulWidget {
   /// Its fill at rest; null shows what it lies on.
   final Color? fill;
 
-  /// Its fill under a finger; null is one tone above what it lies on.
+  /// Its fill under a finger; null is one tone up from [fill], or with none
+  /// from what it lies on.
   final Color? pressedFill;
 
   /// Its corners at rest.
@@ -175,6 +193,15 @@ class CloudyPressable extends StatefulWidget {
   /// How much of its outer edge only a finger reaches: its look and a mouse
   /// stay inside this.
   final EdgeInsets touchBand;
+
+  /// How far inside its box its ground lies, so [child] stands where it would
+  /// without one: `CloudySpace.loose` all round for what is as large as the
+  /// place it is in and has no [fill].
+  final EdgeInsetsGeometry groundInset;
+
+  /// Whether [child] hides its ground, as a picture does: a press then shows as
+  /// a veil over it.
+  final bool childCovers;
 
   /// Its focus node; it makes its own when null.
   final FocusNode? focusNode;
@@ -280,11 +307,22 @@ class _CloudyPressableState extends State<CloudyPressable>
 
   void _fire() => CloudyOpener.pressing(this, press);
 
+  // Over a picture a tone reads weaker than on an even ground.
+  static const double _veil = 0.16;
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final fill = widget.fill ?? const Color(0x00000000);
-    final up = widget.pressedFill ?? CloudyGround.up(context, p);
+    final up =
+        widget.pressedFill ??
+        (fill.a == 0
+            ? CloudyGround.up(context, p)
+            : cloudyOneUp(fill, p.ink, p));
+    final inset = widget.groundInset.resolve(Directionality.maybeOf(context));
+    // Round a ground that lies inside its place the ring would run over the
+    // edge of that place: it lies on the ground's own edge there.
+    final ringInside = widget._ringInside || inset != EdgeInsets.zero;
     final button =
         widget.button ??
         (!widget.link &&
@@ -321,15 +359,19 @@ class _CloudyPressableState extends State<CloudyPressable>
                     color: p.focusRing,
                     radius: CloudyRadii.nested,
                     corners: widget.corners,
-                    offset: widget._ringInside ? -2 : 3,
-                    keyline: widget._ringInside ? null : p.bg,
+                    offset: ringInside ? -2 : 3,
+                    keyline: ringInside ? null : p.bg,
+                    inset: inset,
                     child: _Sinking(
                       lookKey: _look,
                       opener: this,
                       pressed: pressed,
                       hovered: hovered,
                       crosses: widget._ringInside,
-                      ground: _Ground(fill, up, widget.corners),
+                      veil: widget.childCovers
+                          ? p.ink.withValues(alpha: _veil)
+                          : null,
+                      ground: _Ground(fill, up, widget.corners, inset),
                       loose: widget.pressedCorners ?? widget.corners,
                       palette: p,
                       child: CloudyOpenerScope(
@@ -380,6 +422,7 @@ class CloudyBlockRow extends StatelessWidget {
        button = null,
        role = null,
        cursor = MouseCursor.defer,
+       groundInset = null,
        focusNode = null,
        autofocus = false;
 
@@ -405,6 +448,7 @@ class CloudyBlockRow extends StatelessWidget {
     this.button,
     this.role,
     this.cursor = SystemMouseCursors.click,
+    this.groundInset,
     this.focusNode,
     this.autofocus = false,
   }) : _pressable = true;
@@ -476,6 +520,10 @@ class CloudyBlockRow extends StatelessWidget {
   /// See [CloudyPressable.cursor].
   final MouseCursor cursor;
 
+  /// See [CloudyPressable.groundInset]. Null fills the place of a row that has
+  /// a tone, and keeps [CloudySpace.loose] all round for one that has none.
+  final EdgeInsetsGeometry? groundInset;
+
   /// See [CloudyPressable.focusNode].
   final FocusNode? focusNode;
 
@@ -486,6 +534,15 @@ class CloudyBlockRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final slot = CloudySlot.maybeOf(context);
+    if (child case final CloudyOwnRow own
+        when slot != null &&
+            own.isRow &&
+            !_pressable &&
+            this.tone == null &&
+            minHeight == CloudyControls.row &&
+            padding == _padding) {
+      return child;
+    }
     final ground = CloudyGround.maybeOf(context);
     final tone = this.tone ?? slot?.tone;
     final nested = slot?.nested ?? ground?.nested ?? false;
@@ -493,7 +550,11 @@ class CloudyBlockRow extends StatelessWidget {
         ? null
         : CloudyToneFills.of(tone, p, nested: nested);
     final inside = slot == null ? ground != null : slot.nested || slot.inTray;
-    final round = inside ? CloudyRadii.allNested : CloudyRadii.allBlock;
+    final round = groundInset != null
+        ? CloudyRadii.allNested
+        : fills == null
+        ? (nested ? CloudyRadii.allCell : CloudyRadii.allLoose)
+        : (inside ? CloudyRadii.allNested : CloudyRadii.allBlock);
     final corners = slot == null
         ? round
         : BorderRadius.vertical(
@@ -522,6 +583,7 @@ class CloudyBlockRow extends StatelessWidget {
           fills?.rest ?? const Color(0x00000000),
           const Color(0x00000000),
           corners,
+          EdgeInsets.zero,
         ),
         loose: corners,
         palette: p,
@@ -548,6 +610,11 @@ class CloudyBlockRow extends StatelessWidget {
       button: button,
       role: role,
       cursor: cursor,
+      groundInset:
+          groundInset ??
+          (fills == null
+              ? const EdgeInsets.all(CloudySpace.loose)
+              : EdgeInsets.zero),
       focusNode: focusNode,
       autofocus: autofocus,
       child: content,
@@ -555,14 +622,30 @@ class CloudyBlockRow extends StatelessWidget {
   }
 }
 
-/// The ground of a part: its fill at rest and under a finger, and its corners.
+/// The corners of the ground a row without one shows under a finger at
+/// [context], [CloudySpace.loose] inside the block it lies in. Internal.
+BorderRadius cloudyLooseCorners(BuildContext context) =>
+    CloudyGround.maybeOf(context)?.nested ?? false
+    ? CloudyRadii.allCell
+    : CloudyRadii.allLoose;
+
+/// A control that is a whole row of a block by itself: all a [CloudyBlockRow]
+/// holds, it takes the row's place and is pressed all over. Internal.
+abstract interface class CloudyOwnRow implements Widget {
+  /// Whether it is one as it is built now.
+  bool get isRow;
+}
+
+/// The ground of a part: its fill at rest and under a finger, its corners, and
+/// how far inside the part's box it lies.
 @immutable
 class _Ground {
-  const _Ground(this.fill, this.up, this.corners);
+  const _Ground(this.fill, this.up, this.corners, this.inset);
 
   final Color fill;
   final Color up;
   final BorderRadius corners;
+  final EdgeInsets inset;
 
   /// The ground [t] of the way to [to].
   _Ground toward(_Ground to, double t, Map<int, CloudyChannels> declared) =>
@@ -570,6 +653,7 @@ class _Ground {
         cloudyOklabLerp(fill, to.fill, t, declared),
         cloudyOklabLerp(up, to.up, t, declared),
         BorderRadius.lerp(corners, to.corners, t)!,
+        EdgeInsets.lerp(inset, to.inset, t)!,
       );
 
   @override
@@ -577,10 +661,11 @@ class _Ground {
       other is _Ground &&
       other.fill == fill &&
       other.up == up &&
-      other.corners == corners;
+      other.corners == corners &&
+      other.inset == inset;
 
   @override
-  int get hashCode => Object.hash(fill, up, corners);
+  int get hashCode => Object.hash(fill, up, corners, inset);
 }
 
 /// What moves in a part's look, told to the look alone, which only repaints:
@@ -636,6 +721,7 @@ class _Sinking extends StatefulWidget {
     this.opener,
     this.pressed = false,
     this.hovered = false,
+    this.veil,
   });
 
   final Key? lookKey;
@@ -648,6 +734,9 @@ class _Sinking extends StatefulWidget {
   final bool crosses;
   final _Ground ground;
   final BorderRadius loose;
+
+  /// What a press lays over a child that hides the ground; null lays nothing.
+  final Color? veil;
   final CloudyPalette palette;
   final Widget child;
 
@@ -722,6 +811,7 @@ class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
     still: cloudyReduceMotion(context),
     ground: widget.ground,
     loose: widget.loose,
+    veil: widget.veil,
     declared: widget.palette.declared,
     child: widget.child,
   );
@@ -734,6 +824,7 @@ class _Look extends SingleChildRenderObjectWidget {
     required this.still,
     required this.ground,
     required this.loose,
+    required this.veil,
     required this.declared,
     required super.child,
     super.key,
@@ -744,6 +835,7 @@ class _Look extends SingleChildRenderObjectWidget {
   final bool still;
   final _Ground ground;
   final BorderRadius loose;
+  final Color? veil;
   final Map<int, CloudyChannels> declared;
 
   @override
@@ -765,20 +857,24 @@ class _RenderLook extends RenderProxyBox {
     Color(0x00000000),
     Color(0x00000000),
     BorderRadius.zero,
+    EdgeInsets.zero,
   );
   BorderRadius _loose = BorderRadius.zero;
+  Color? _veil;
   Map<int, CloudyChannels> _declared = const {};
 
   void take(_Look look) {
     if (_still == look.still &&
         _ground == look.ground &&
         _loose == look.loose &&
+        _veil == look.veil &&
         identical(_declared, look.declared)) {
       return;
     }
     _still = look.still;
     _ground = look.ground;
     _loose = look.loose;
+    _veil = look.veil;
     _declared = look.declared;
     markNeedsPaint();
   }
@@ -795,32 +891,32 @@ class _RenderLook extends RenderProxyBox {
     super.detach();
   }
 
-  // A wide row sinks its full 3px a side; a small button less, or it would
-  // read as shrinking rather than going down.
-  static const double _smallShare = 0.04;
+  // A ground lower than 40px gives less, or it would read as shrinking.
+  static const double _smallShare = 0.05;
 
-  double get _scale {
-    if (_still || size.width == 0) return 1;
-    final side = math.min(CloudyMotion.sink, size.width * _smallShare);
-    return 1 - 2 * side * _moves.down / size.width;
-  }
+  // How much of its tone a mouse gives it.
+  static const double _faint = 0.6;
 
-  /// The box as drawn now: sunk under a finger.
+  // A mouse and a finger move it alike.
+  double get _given => math.max(_moves.down, _moves.hover);
+
+  /// The ground's box as drawn now: one that is there at rest draws in under a
+  /// finger; one that only shows then has its place from the start.
   Rect get look {
-    final box = Offset.zero & size;
-    final scale = _scale;
-    return Rect.fromCenter(
-      center: box.center,
-      width: size.width * scale,
-      height: size.height * scale,
-    );
+    final ground = _moves.on(_ground, _declared);
+    final box = ground.inset.deflateRect(Offset.zero & size);
+    if (_still || ground.fill.a == 0 || _veil != null) return box;
+    final side = math.min(CloudyMotion.sink, box.shortestSide * _smallShare);
+    return box.deflate(side * _given);
   }
+
+  double get _toned =>
+      math.max(_moves.down, _moves.hover * _faint).clamp(0.0, 1.0);
 
   /// The fill as drawn now.
   Color get fillNow {
     final ground = _moves.on(_ground, _declared);
-    final share = math.max(_moves.down, _moves.hover).clamp(0.0, 1.0);
-    return cloudyOklabLerp(ground.fill, ground.up, share, _declared);
+    return cloudyOklabLerp(ground.fill, ground.up, _toned, _declared);
   }
 
   /// The corners as drawn now.
@@ -829,16 +925,8 @@ class _RenderLook extends RenderProxyBox {
       : BorderRadius.lerp(
           _moves.on(_ground, _declared).corners,
           _loose,
-          _moves.down.clamp(0.0, 1.0),
+          _given.clamp(0.0, 1.0),
         )!;
-
-  Matrix4 get _sunk {
-    final scale = _scale;
-    final centre = size.center(Offset.zero);
-    return Matrix4.translationValues(centre.dx, centre.dy, 0)
-      ..scaleByDouble(scale, scale, 1, 1)
-      ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
-  }
 
   // What draws its content now, and how much of it is left here.
   CloudyCover? get _cover => switch (_opener) {
@@ -861,18 +949,25 @@ class _RenderLook extends RenderProxyBox {
       _ground.corners.toRRect(Offset.zero & size).contains(position);
 
   @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    if (_scale != 1) transform.multiply(_sunk);
-  }
-
-  void _paintLook(PaintingContext context, Offset offset) {
-    final fill = fillNow;
-    if (fill.a > 0) {
+  void paint(PaintingContext context, Offset offset) {
+    if (_away) {
+      _leftLayer.layer = null;
+      return;
+    }
+    void lay(Color fill) {
+      if (fill.a == 0) return;
       context.canvas.drawRRect(
-        cornersNow.toRRect(offset & size),
+        cornersNow.toRRect(look.shift(offset)),
         Paint()..color = fill,
       );
     }
+
+    lay(fillNow);
+    _paintLeft(context, offset);
+    if (_veil case final veil?) lay(veil.withValues(alpha: veil.a * _toned));
+  }
+
+  void _paintLeft(PaintingContext context, Offset offset) {
     final left = _left;
     if (left == 1) {
       _leftLayer.layer = null;
@@ -889,15 +984,10 @@ class _RenderLook extends RenderProxyBox {
     }
   }
 
-  final LayerHandle<TransformLayer> _layer = LayerHandle<TransformLayer>();
-  final LayerHandle<TransformLayer> _contentLayer =
-      LayerHandle<TransformLayer>();
   final LayerHandle<OpacityLayer> _leftLayer = LayerHandle<OpacityLayer>();
 
   @override
   void dispose() {
-    _layer.layer = null;
-    _contentLayer.layer = null;
     _leftLayer.layer = null;
     super.dispose();
   }
@@ -911,40 +1001,7 @@ class _RenderLook extends RenderProxyBox {
     }
   }
 
-  /// Draws the content where a page has it, sunk as it is here.
-  void paintContent(PaintingContext context, Offset offset) {
-    if (child == null) return;
-    if (_scale == 1) {
-      _contentLayer.layer = null;
+  /// Draws the content where a page has it.
+  void paintContent(PaintingContext context, Offset offset) =>
       super.paint(context, offset);
-      return;
-    }
-    _contentLayer.layer = context.pushTransform(
-      true,
-      offset,
-      _sunk,
-      super.paint,
-      oldLayer: _contentLayer.layer,
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_away) {
-      _layer.layer = null;
-      return;
-    }
-    if (_scale == 1) {
-      _layer.layer = null;
-      _paintLook(context, offset);
-      return;
-    }
-    _layer.layer = context.pushTransform(
-      needsCompositing,
-      offset,
-      _sunk,
-      _paintLook,
-      oldLayer: _layer.layer,
-    );
-  }
 }

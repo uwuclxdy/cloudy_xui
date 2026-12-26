@@ -340,8 +340,8 @@ class _Tile extends StatelessWidget {
       semanticLabel: label,
       fill: fill,
       pressedFill: main
-          ? CloudyMix.tint(p.inkOnEye, 0.08, p.eye, p)
-          : CloudyMix.tint(p.ink, 0.10, fills.up, p),
+          ? cloudyOneUp(p.eye, p.inkOnEye, p)
+          : cloudyOneUp(fills.up, p.ink, p),
       child: CloudyToneFade(
         state: main,
         tone: (fill: fill, ink: main ? p.inkOnEye : p.textDisabled),

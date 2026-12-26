@@ -872,7 +872,8 @@ class _Folded extends StatelessWidget {
         semanticLabel: words,
         expanded: false,
         pressedFill: p.surface1,
-        corners: BorderRadius.zero,
+        corners: CloudyRadii.allCell,
+        groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
           child: Row(

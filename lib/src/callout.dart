@@ -284,9 +284,9 @@ class CloudyCallout extends StatefulWidget {
   /// What it weighs: its tone and its icon.
   final CloudyCalloutVariant variant;
 
-  /// The way out: its buttons, at the end edge. They stay together on the first
-  /// line that has room for all of them beside its words, the title's or a
-  /// [body] of one line, and go under everything where none has.
+  /// The way out: its buttons, at the end edge. They stay together, beside all
+  /// of the words where the [title] and a [body] of one line both leave them
+  /// room, and go under everything where one does not.
   final List<Widget> actions;
 
   /// Called once, when the callout is gone. Null drops the dismiss control.
@@ -513,10 +513,12 @@ class _CloudyCalloutState extends State<CloudyCallout> {
       room: CloudyButtonRoom(
         lead: cloudyNoticeLead,
         edge: CloudySpace.nested,
+        ending: CloudySpace.between,
         top: CloudySpace.notice,
         between: CloudySpace.cut,
-        foot: CloudySpace.notice,
-        cornered: crossed,
+        under: CloudySpace.notice,
+        // Under one line it would stand close under the cross.
+        gap: crossed ? CloudySpace.notice : CloudySpace.action,
       ),
       // Other words take another room, which is gone over into.
       words: CloudySwap(
@@ -534,7 +536,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
                   padding: const EdgeInsets.symmetric(
                     horizontal: CloudySpace.inset,
                     vertical: CloudySpace.notice,
-                  ).copyWith(bottom: 0),
+                  ),
                   child: CloudyCalloutMark(widget),
                 ),
                 Expanded(
@@ -542,6 +544,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
                     padding: EdgeInsetsDirectional.only(
                       top: CloudySpace.notice,
                       end: crossed ? 0 : CloudySpace.inset,
+                      bottom: CloudySpace.notice,
                     ),
                     child: _read(0, text, apart: !_joins(context)),
                   ),
@@ -555,7 +558,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
             ),
             const CloudyWordsPlace(
               CloudyWordsSpot.foot,
-              child: SizedBox(height: CloudySpace.notice),
+              child: SizedBox(width: double.infinity),
             ),
           ],
         ),
@@ -803,7 +806,10 @@ class _Dismiss extends StatelessWidget {
           0,
           CloudySpace.notice + (cloudyNoticeLine(context) - box) / 2,
         ),
-        end: CloudySpace.nested,
+        // As far from the end, and from the lower edge of a notice of one line,
+        // as from the upper one.
+        end: CloudySpace.between,
+        bottom: CloudySpace.between,
       ),
       child: CloudyPressable(
         key: const ValueKey('cloudyCalloutClose'),

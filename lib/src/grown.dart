@@ -444,7 +444,6 @@ class CloudyGrownPanel extends StatelessWidget {
         safe: safe,
         scrim: p.backdrop,
         ground: p.surface1,
-        edge: p.ink,
         declared: p.declared,
         child: Material(
           type: MaterialType.transparency,
@@ -504,7 +503,6 @@ class _Grown extends SingleChildRenderObjectWidget {
     required this.safe,
     required this.scrim,
     required this.ground,
-    required this.edge,
     required this.declared,
     required super.child,
   });
@@ -518,7 +516,6 @@ class _Grown extends SingleChildRenderObjectWidget {
   final EdgeInsets safe;
   final Color scrim;
   final Color ground;
-  final Color edge;
   final Map<int, CloudyChannels> declared;
 
   @override
@@ -559,7 +556,6 @@ class _RenderGrown extends RenderBox
   bool get _hosted => _beside != null && _growth._anchor?.host != null;
   Color _scrim = const Color(0x00000000);
   Color _ground = const Color(0x00000000);
-  Color _edge = const Color(0x00000000);
   Map<int, CloudyChannels> _declared = const {};
 
   void take(_Grown panel) {
@@ -586,12 +582,9 @@ class _RenderGrown extends RenderBox
       _laidIn = null;
       markNeedsLayout();
     }
-    if (_scrim != panel.scrim ||
-        _ground != panel.ground ||
-        _edge != panel.edge) {
+    if (_scrim != panel.scrim || _ground != panel.ground) {
       _scrim = panel.scrim;
       _ground = panel.ground;
-      _edge = panel.edge;
       markNeedsPaint();
     }
     _declared = panel.declared;
@@ -1021,13 +1014,6 @@ class _RenderGrown extends RenderBox
       },
       oldLayer: _clip.layer,
     );
-    // A row that opens is the block it lies in, which wears no edge.
-    if (_hosted && _start != null) return;
-    cloudyPaintInkEdge(
-      context.canvas,
-      outline.shift(offset),
-      _edge.withValues(alpha: _edge.a * (1 - pose.content)),
-    );
   }
 }
 
@@ -1228,7 +1214,8 @@ bool get cloudyTyping =>
         ?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
 
-/// Draws the 1.5px ink edge that sets a panel off from the page. Internal.
+/// Draws the 1.5px ink edge that sets a panel with no scrim under it off from
+/// the page. Internal.
 void cloudyPaintInkEdge(Canvas canvas, RRect outline, Color color) =>
     canvas.drawDRRect(outline, outline.deflate(1.5), Paint()..color = color);
 

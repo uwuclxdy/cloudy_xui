@@ -5,6 +5,7 @@
 // it, and what comes, goes or turns worse on the way never leaves one standing
 // that is over.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -225,6 +226,35 @@ void main() {
         );
       }
     }
+  });
+
+  testWidgets('a link in a reason keeps its own press where the words round it '
+      'fold the notice', (tester) async {
+    var opened = 0;
+    final link = TapGestureRecognizer()..onTap = () => opened++;
+    addTearDown(link.dispose);
+    await _show(tester, [
+      CloudyCallout(
+        title: 'The key is wrong',
+        body: 'Read how to make one.',
+        bodySpan: TextSpan(
+          children: [
+            const TextSpan(text: 'Read '),
+            TextSpan(text: 'how to make one', recognizer: link),
+          ],
+        ),
+      ),
+      _missed,
+    ]);
+    final reason = tester.getRect(find.textContaining('how to make one'));
+    await tester.tapAt(reason.centerLeft + const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.text('+1'), findsOneWidget);
+    await tester.tapAt(reason.centerLeft + const Offset(8, 0));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.text('+1'), findsNothing);
   });
 
   testWidgets('nothing overflows and no line is cut with large text on a '

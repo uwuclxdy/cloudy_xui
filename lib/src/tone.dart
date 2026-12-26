@@ -40,6 +40,18 @@ extension CloudyHandTones on CloudyPalette {
   Color get said => _dark ? surface2 : surface3;
 }
 
+/// One tone up from [fill], for a ground that is none of the palette's
+/// surfaces: a little of [ink], what is written on it, laid over it. As far as
+/// one surface is from the next. Internal.
+Color cloudyOneUp(Color fill, Color ink, CloudyPalette p) =>
+    CloudyMix.tint(ink, 0.08, fill, p);
+
+/// The tone of a control sunk into what it lies on, under a finger. On a dark
+/// page a step up from [fill] would be the very tone round it, and the control
+/// would be gone: it takes the ground everything else shows there. Internal.
+Color cloudySunkUp(BuildContext context, Color fill, CloudyPalette p) =>
+    p._dark ? CloudyGround.up(context, p) : cloudyOneUp(fill, p.ink, p);
+
 /// The fills one tone takes. Internal: the block and the part read them.
 @immutable
 class CloudyToneFills {

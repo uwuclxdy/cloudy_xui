@@ -103,7 +103,7 @@ CloudyButtonTone cloudyButtonTone(
     CloudyButtonVariant.primary => lifted(quiet),
     CloudyButtonVariant.fill => (
       fill: p.eye,
-      up: CloudyMix.tint(p.inkOnEye, _eyeStep, p.eye, p),
+      up: cloudyOneUp(p.eye, p.inkOnEye, p),
       ink: p.inkOnEye,
     ),
     // On the stopped tone it would lie on itself.
@@ -151,7 +151,6 @@ double cloudyButtonWidth(
 
 // How far a pressed ground steps toward its own strong colour.
 const double _step = 0.10;
-const double _eyeStep = 0.08;
 
 /// One widget for every button: words, an icon, or both.
 ///

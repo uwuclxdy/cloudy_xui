@@ -129,6 +129,8 @@ class _CloudySearchFieldState extends State<CloudySearchField> {
       child: CloudyPressable(
         onPressed: _holds ? _clear : null,
         semanticLabel: widget.clearLabel,
+        corners: low ? CloudyRadii.allNested : CloudyRadii.allCell,
+        groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: SizedBox.square(
           dimension: low ? CloudyControls.inRow : CloudyControls.button,
           child: Center(

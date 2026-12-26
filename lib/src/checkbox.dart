@@ -9,6 +9,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/block.dart' show CloudySlot;
 import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
@@ -42,7 +43,10 @@ enum CloudyCheckboxVariant {
 ///
 /// A null [value] (checkbox only) stands for some of a set, not all; a
 /// label-less form names itself through [semanticLabel].
-class CloudyCheckbox extends StatelessWidget {
+///
+/// With a [label] in a `CloudyBlock` it is a row of it, by itself or in a
+/// `CloudyBlockRow` that holds nothing else, and is pressed all over.
+class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
   /// Constructs a [CloudyCheckbox].
   const CloudyCheckbox({
     required this.value,
@@ -91,6 +95,9 @@ class CloudyCheckbox extends StatelessWidget {
 
   bool get _radio => variant == CloudyCheckboxVariant.radio;
 
+  @override
+  bool get isRow => label != null;
+
   // A press that changes the value ticks; a radio pressed on itself does not.
   void _press(BuildContext context) {
     final next = _radio || value != true;
@@ -105,44 +112,71 @@ class CloudyCheckbox extends StatelessWidget {
     final ink = enabled ? p.text : p.textDisabled;
     final box = _Box(value: value, radio: _radio, enabled: enabled);
     final label = this.label;
+    final onPressed = enabled ? () => _press(context) : null;
+    final mixed = value == null ? true : null;
+    if (label == null) {
+      return CloudyPressable(
+        onPressed: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        semanticLabel: semanticLabel ?? '',
+        checked: value,
+        mixed: mixed,
+        inMutuallyExclusiveGroup: _radio,
+        corners: _radio
+            ? CloudyRadii.pillAll
+            : const BorderRadius.all(
+                Radius.circular(_BoxPainter.corner + CloudySpace.loose),
+              ),
+        groundInset: const EdgeInsets.all(-CloudySpace.loose),
+        child: box,
+      );
+    }
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: CloudySpace.inset,
+      children: [
+        box,
+        Flexible(
+          child: CloudyToneFade(
+            state: enabled,
+            tone: (fill: const Color(0x00000000), ink: ink),
+            corners: BorderRadius.zero,
+            child: Text(label, style: CloudyType.row.copyWith(color: ink)),
+          ),
+        ),
+      ],
+    );
+    if (CloudySlot.maybeOf(context) != null) {
+      return CloudyBlockRow.pressable(
+        onPressed: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        semanticLabel: semanticLabel ?? label,
+        checked: value,
+        mixed: mixed,
+        inMutuallyExclusiveGroup: _radio,
+        child: line,
+      );
+    }
     return CloudyPressable(
-      onPressed: enabled ? () => _press(context) : null,
+      onPressed: onPressed,
       focusNode: focusNode,
       autofocus: autofocus,
-      semanticLabel: semanticLabel ?? label ?? '',
+      semanticLabel: semanticLabel ?? label,
       checked: value,
-      mixed: value == null ? true : null,
+      mixed: mixed,
       inMutuallyExclusiveGroup: _radio,
-      // The box answers with its tick; a tile under it would be one more box.
-      pressedFill: const Color(0x00000000),
-      corners: label != null
-          ? CloudyRadii.allNested
-          : _radio
-          ? CloudyRadii.pillAll
-          : const BorderRadius.all(Radius.circular(_BoxPainter.corner)),
-      child: label == null
-          ? box
-          : ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: CloudyControls.row),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: CloudySpace.inset,
-                children: [
-                  box,
-                  Flexible(
-                    child: CloudyToneFade(
-                      state: enabled,
-                      tone: (fill: const Color(0x00000000), ink: ink),
-                      corners: BorderRadius.zero,
-                      child: Text(
-                        label,
-                        style: CloudyType.row.copyWith(color: ink),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      // It starts at the edge of the text round it, and its ground a little
+      // before that.
+      groundInset: const EdgeInsets.symmetric(
+        horizontal: -CloudySpace.between,
+        vertical: CloudySpace.loose,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: CloudyControls.row),
+        child: line,
+      ),
     );
   }
 }

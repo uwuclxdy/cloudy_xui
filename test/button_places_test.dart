@@ -9,8 +9,9 @@ import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Where a button stands to a line of words.
-enum _On { title, body, foot }
+/// Where a button stands to the words: level with the only line, with the
+/// middle of both, or under them.
+enum _On { line, both, foot }
 
 Widget _app(
   Widget child, {
@@ -61,10 +62,8 @@ void main() {
   const watch = 'This phone may only watch.';
   const disk = 'Disk 2 of 4 stopped at 03:12. The backup is whole.';
 
-  testWidgets('a notice puts its button at the end of the first line that has '
-      'room for all of it, and no word breaks anew or lies under it', (
-    tester,
-  ) async {
+  testWidgets('a notice puts its button beside all of its words or under all '
+      'of them, and no word breaks anew or lies under it', (tester) async {
     Widget notice(String? title, String body, List<String> buttons) =>
         CloudyNotices(
           notices: [
@@ -102,8 +101,8 @@ void main() {
             _On,
           )
         >[
-          (notice, null, older, ['Try again'], 377, 1, _On.title),
-          (callout, null, older, ['Try again'], 377, 1, _On.title),
+          (notice, null, older, ['Try again'], 377, 1, _On.line),
+          (callout, null, older, ['Try again'], 377, 1, _On.line),
           (notice, null, older, ['Try again'], 344, 1, _On.foot),
           (notice, null, older, ['Try again'], 344, 1.3, _On.foot),
           (callout, null, older, ['Try again'], 377, 2, _On.foot),
@@ -114,7 +113,7 @@ void main() {
             ['Take it out'],
             377,
             1,
-            _On.title,
+            _On.foot,
           ),
           (
             callout,
@@ -123,13 +122,15 @@ void main() {
             ['Take it out'],
             344,
             1.3,
-            _On.title,
+            _On.foot,
           ),
-          (closed, 'Your card expires', disk, ['Update'], 377, 1, _On.title),
-          (callout, refused, watch, ['Try again'], 377, 1, _On.body),
-          (notice, refused, watch, ['Try again'], 377, 1, _On.body),
-          (closed, refused, watch, ['Try again'], 377, 1, _On.foot),
-          (callout, 'Two ways', watch, ['Update', 'Later'], 377, 1, _On.title),
+          (callout, 'A disk failed', watch, ['Try again'], 377, 1, _On.both),
+          (notice, 'A disk failed', watch, ['Try again'], 377, 1, _On.both),
+          (closed, 'A disk failed', watch, ['Update'], 377, 1, _On.foot),
+          (closed, null, watch, ['Update'], 377, 1, _On.line),
+          (callout, refused, watch, ['Try again'], 377, 1, _On.foot),
+          (notice, refused, watch, ['Try again'], 377, 1, _On.foot),
+          (callout, 'Two ways', watch, ['Update', 'Later'], 377, 1, _On.both),
           (callout, refused, watch, ['Update', 'Later'], 344, 1, _On.foot),
         ]) {
       final reason = '$title, $body, $buttons at $width x $scale';
@@ -168,8 +169,8 @@ void main() {
           }
         }
         final line = switch (on) {
-          _On.title => words[title ?? body]!.center.dy,
-          _On.body => words[body]!.center.dy,
+          _On.line => words[body]!.center.dy,
+          _On.both => (words[title]!.top + words[body]!.bottom) / 2,
           _On.foot => null,
         };
         if (line == null) {
@@ -180,8 +181,8 @@ void main() {
         } else {
           expect(last.center.dy, moreOrLessEquals(line, epsilon: 0.6));
         }
-        // The cross holds the edge of the title's line.
-        final edge = form == closed && on == _On.title ? 42.0 : 6.0;
+        // The cross holds the edge of the only line, 8 clear of the button.
+        final edge = form == closed && on == _On.line ? 52.0 : 6.0;
         expect(
           direction == TextDirection.ltr ? width - last.right : last.left,
           moreOrLessEquals(edge, epsilon: 0.01),
@@ -209,7 +210,7 @@ void main() {
     expect(await high([_button('Try again')]), await high(const []));
   });
 
-  testWidgets('on the line that opens a stack the button is its own: it runs '
+  testWidgets('in the notice that opens a stack the button is its own: it runs '
       'and opens nothing', (tester) async {
     var pressed = 0;
     await tester.pumpWidget(
@@ -227,15 +228,12 @@ void main() {
         ),
       ),
     );
-    final title = tester.getRect(find.text('A disk has failed'));
-    final button = tester.getRect(find.byType(CloudyButton));
-    expect(button.center.dy, moreOrLessEquals(title.center.dy, epsilon: 0.6));
-    expect(tester.getRect(find.text('+1')).left, greaterThan(button.right));
     await tester.tap(find.text('Take it out'));
     await tester.pumpAndSettle();
     expect(pressed, 1);
     expect(find.text('An update is ready'), findsNothing);
-    await tester.tap(find.text('A disk has failed'));
+    // Any of its words opens it, the reason too.
+    await tester.tapAt(tester.getCenter(find.text(disk)));
     await tester.pumpAndSettle();
     expect(pressed, 1);
     expect(find.text('An update is ready'), findsOneWidget);
@@ -290,7 +288,7 @@ void main() {
     Future<void> show(String body) => tester.pumpWidget(
       _app(
         CloudyCallout(
-          title: refused,
+          title: 'A disk failed',
           body: body,
           actions: [_button('Try again')],
         ),
@@ -308,7 +306,7 @@ void main() {
         expect(now.dx, start.dx);
         expect((now.dy - last.dy) * sign, greaterThanOrEqualTo(-0.01));
         // The spring's fastest frame moves an eighth of its way.
-        expect((now.dy - last.dy).abs(), lessThan(8));
+        expect((now.dy - last.dy).abs(), lessThan(9));
         final notice = tester.getRect(find.byType(CloudyCallout));
         expect(tester.getRect(button).bottom, lessThanOrEqualTo(notice.bottom));
         last = now;

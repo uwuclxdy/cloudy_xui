@@ -750,7 +750,8 @@ class _NotTakenState extends State<_NotTaken> with TickerProviderStateMixin {
         : CloudyPressable(
             onPressed: widget.failed ? _again : () {},
             semanticLabel: widget.label,
-            fill: p.surface1,
+            fill: p.surface2,
+            pressedFill: p.surface3,
             corners: CloudyRadii.pillAll,
             child: SizedBox.square(
               dimension: CloudyControls.md,

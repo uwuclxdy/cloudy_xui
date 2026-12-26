@@ -210,7 +210,7 @@ class CloudyDownloadRow extends StatelessWidget {
   bool get _failed => state == CloudyDownloadState.failed;
 
   // How far its button stands off its end.
-  double get _end => CloudySpace.inset;
+  double get _end => CloudySpace.nested;
 
   (CloudyDrawing, String, VoidCallback?) get _deed => switch (state) {
     CloudyDownloadState.none => (CloudyDrawing.load, words.load, onLoad),

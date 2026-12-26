@@ -329,6 +329,14 @@ class _CloudyNowRowState extends State<CloudyNowRow> {
           : CloudyPressable(
               id: step!.from,
               semanticLabel: label,
+              corners: CloudyRadii.allLoose,
+              // The line is two px lower than what is pressed in a row.
+              groundInset: const EdgeInsets.fromLTRB(
+                CloudySpace.loose,
+                -1,
+                CloudySpace.loose,
+                -1,
+              ),
               onPressed: () => _step?.onPressed?.call(),
               child: line,
             ),

@@ -136,7 +136,7 @@ class CloudyScanFrame extends StatelessWidget {
                   fill: p.surface1,
                   pressedFill: p.surface2,
                   child: SizedBox.square(
-                    dimension: CloudyControls.hit,
+                    dimension: CloudyControls.button,
                     child: Center(
                       child: IconTheme(
                         data: IconThemeData(color: p.text2, size: 18),

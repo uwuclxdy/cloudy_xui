@@ -366,7 +366,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       children: [
         step(CloudyIcons.chevronLeft, words.back, at == 0 ? null : at - 1),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: CloudySpace.between),
           child: Semantics(
             liveRegion: true,
             child: CloudyAskSwap<String>(

@@ -443,7 +443,8 @@ class _CloudyStepsState extends State<CloudySteps>
                 if (denied > 0) words.denied(denied),
               ].join(', '),
               expanded: inSheet ? null : open,
-              corners: CloudyRadii.allBlock,
+              corners: cloudyLooseCorners(context),
+              groundInset: const EdgeInsets.all(CloudySpace.loose),
               child: const SizedBox.expand(),
             )
           : null,
@@ -587,7 +588,6 @@ class _CloudyStepsState extends State<CloudySteps>
       step: step,
       words: widget.words,
       id: sideways ? id : null,
-      corners: alone ? CloudyRadii.allBlock : null,
       wordless: wordless,
       open: _open.contains(step.id) || !alone && _folding.contains(step.id),
       sideways: sideways,
@@ -911,7 +911,6 @@ class CloudyStepRow extends StatefulWidget {
     this.sideways = false,
     this.wordless = false,
     this.id,
-    this.corners,
   });
 
   /// The step.
@@ -919,9 +918,6 @@ class CloudyStepRow extends StatefulWidget {
 
   /// What a page finds its line by.
   final Object? id;
-
-  /// The corners of its line under a finger; null for those of a row.
-  final BorderRadius? corners;
 
   /// What it says to a screen reader.
   final CloudyStepsWords words;
@@ -1066,7 +1062,8 @@ class _CloudyStepRowState extends State<CloudyStepRow> {
             onPressed: onPressed,
             semanticLabel: widget.words.describe(step),
             expanded: widget.sideways ? null : widget.open,
-            corners: widget.corners ?? CloudyRadii.allNested,
+            corners: cloudyLooseCorners(context),
+            groundInset: const EdgeInsets.all(CloudySpace.loose),
             child: line,
           );
     if (widget.details == null) return row;

@@ -502,7 +502,7 @@ class RenderCloudyTileTrack extends RenderCloudyMoving {
   RenderCloudyTileTrack(super.glide, this._there);
 
   final ValueListenable<double> _there;
-  final Map<int, RenderBox> _spots = {};
+  final Map<int, _RenderSpot> _spots = {};
   Color _fill = const Color(0x00000000);
   BorderRadius _corners = BorderRadius.zero;
   ValueChanged<Rect>? _heard;
@@ -538,9 +538,9 @@ class RenderCloudyTileTrack extends RenderCloudyMoving {
     return Rect.lerp(_boxOf(from), _boxOf(to), last == 0 ? 0 : at - low);
   }
 
-  Rect _boxOf(RenderBox spot) => MatrixUtils.transformRect(
+  Rect _boxOf(_RenderSpot spot) => MatrixUtils.transformRect(
     spot.getTransformTo(this),
-    Offset.zero & spot.size,
+    spot.inset.deflateRect(Offset.zero & spot.size),
   );
 
   @override
@@ -569,21 +569,40 @@ class RenderCloudyTileTrack extends RenderCloudyMoving {
 /// One of the places a [CloudyTileTrack] above lays its tile under.
 class CloudyTileSpot extends SingleChildRenderObjectWidget {
   /// Marks [child] as the spot [index].
-  const CloudyTileSpot({required this.index, required super.child, super.key});
+  const CloudyTileSpot({
+    required this.index,
+    required super.child,
+    super.key,
+    this.inset = EdgeInsets.zero,
+  });
 
   /// Its place among the spots, from 0.
   final int index;
 
+  /// How far inside [child] the tile lies.
+  final EdgeInsets inset;
+
   @override
-  RenderProxyBox createRenderObject(BuildContext context) => _RenderSpot(index);
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderSpot(index, inset);
 
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) =>
-      (renderObject as _RenderSpot).index = index;
+      (renderObject as _RenderSpot)
+        ..index = index
+        ..inset = inset;
 }
 
 class _RenderSpot extends RenderProxyBox {
-  _RenderSpot(this._index);
+  _RenderSpot(this._index, this._inset);
+
+  EdgeInsets _inset;
+  EdgeInsets get inset => _inset;
+  set inset(EdgeInsets value) {
+    if (value == _inset) return;
+    _inset = value;
+    _track?.markNeedsPaint();
+  }
 
   int _index;
   int get index => _index;

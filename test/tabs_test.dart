@@ -80,7 +80,11 @@ void main() {
       final next =
           tester.getRect(find.text('Folders')).left -
           tester.getRect(find.text('Newest')).left;
-      expect(_tile(tester).left, closeTo(next * at.at, 0.1), reason: '$i');
+      expect(
+        _tile(tester).left - first.left,
+        closeTo(next * at.at, 0.1),
+        reason: '$i',
+      );
     }
     await tester.pumpAndSettle();
     expect(_tile(tester), first);

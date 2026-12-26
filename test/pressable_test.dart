@@ -5,6 +5,7 @@
 // it back, it reaches a finger's floor, and it speaks and takes keys as every
 // control of the package does.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RendererBinding, SemanticsRole;
@@ -22,36 +23,42 @@ Future<void> _pumpRow(
   WidgetTester tester, {
   required VoidCallback? onPressed,
   bool reduce = false,
-}) => tester.pumpWidget(
-  MaterialApp(
-    theme: buildCloudyTheme(),
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
-      child: child!,
-    ),
-    home: Center(
-      child: SizedBox(
-        width: 400,
-        child: CloudyBlock(
-          children: [
-            const CloudyBlockRow(child: SizedBox(height: 40)),
-            CloudyBlockRow.pressable(
-              onPressed: onPressed,
-              semanticLabel: 'Row',
-              padding: EdgeInsets.zero,
-              minHeight: 80,
-              child: const SizedBox(
-                key: _inside,
-                width: double.infinity,
-                height: 80,
-              ),
-            ),
-          ],
+  bool block = true,
+}) {
+  final row = CloudyBlockRow.pressable(
+    onPressed: onPressed,
+    semanticLabel: 'Row',
+    padding: EdgeInsets.zero,
+    minHeight: 80,
+    child: const SizedBox(key: _inside, width: double.infinity, height: 80),
+  );
+  return tester.pumpWidget(
+    MaterialApp(
+      theme: buildCloudyTheme(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+        child: child!,
+      ),
+      home: Center(
+        child: SizedBox(
+          width: 400,
+          child: !block
+              ? row
+              : CloudyBlock(
+                  children: [
+                    const CloudyBlockRow(child: SizedBox(height: 40)),
+                    row,
+                  ],
+                ),
         ),
       ),
     ),
-  ),
-);
+  );
+}
+
+/// The ground of the one pressable as drawn now, in its own box.
+Rect _ground(WidgetTester tester) =>
+    (tester.state(find.byType(CloudyPressable)) as CloudyOpener).look;
 
 /// The row's colour in the middle, as painted.
 PaintPattern _painted(Color tone) => paints..rrect(color: tone);
@@ -61,19 +68,35 @@ void main() {
       'off takes it back and fires nothing', (tester) async {
     var fired = 0;
     await _pumpRow(tester, onPressed: () => fired++);
-    double sunk() => (400 - tester.getRect(find.byKey(_inside)).width) / 2;
+    final written = tester.getRect(find.byKey(_inside));
+    // How far the ground has drawn in, which is as far on every side; what is
+    // written on it stands still.
+    double sunk() {
+      expect(tester.getRect(find.byKey(_inside)), written);
+      final ground = _ground(tester);
+      final in_ = ground.left;
+      expect(
+        ground,
+        within<Rect>(
+          distance: 0.001,
+          from: Rect.fromLTRB(in_, in_, 400 - in_, 80 - in_),
+        ),
+      );
+      return in_;
+    }
+
     expect(sunk(), 0);
 
     final finger = await tester.startGesture(
       tester.getCenter(find.byKey(_inside)),
     );
     await tester.pump();
-    // The spring's place one frame of 60 Hz in, of its 3px a side.
+    // The spring's place one frame of 60 Hz in, of its 2px a side.
     const frame = Duration(microseconds: 16667);
-    expect(sunk(), closeTo(3 * glideFrom(downSpring, 0, 1, 0, frame).at, 0.01));
-    expect(sunk(), greaterThan(0.4));
+    expect(sunk(), closeTo(2 * glideFrom(downSpring, 0, 1, 0, frame).at, 0.01));
+    expect(sunk(), greaterThan(0.25));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(sunk(), closeTo(3, 0.01));
+    expect(sunk(), closeTo(2, 0.01));
     expect(
       find.byType(CloudyPressable),
       _painted(cloudyMocha.surface2),
@@ -101,23 +124,34 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.getRect(find.byKey(_inside)).width, 400);
+    expect(_ground(tester), const Rect.fromLTWH(0, 0, 400, 80));
     expect(find.byType(CloudyPressable), _painted(cloudyMocha.surface2));
     await finger.up();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a mouse over it gets the tone and moves nothing', (
+  testWidgets('a mouse shows the ground a finger does, in its place', (
     tester,
   ) async {
-    await _pumpRow(tester, onPressed: () {});
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.byKey(_inside)));
-    await tester.pumpAndSettle();
-    expect(find.byType(CloudyPressable), _painted(cloudyMocha.surface2));
-    expect(tester.getRect(find.byKey(_inside)).width, 400);
+    // One with a ground of its own, and one that has none at rest.
+    for (final block in [true, false]) {
+      await _pumpRow(tester, onPressed: () {}, block: block);
+      final at = tester.getCenter(find.byKey(_inside));
+      await mouse.moveTo(at);
+      await tester.pumpAndSettle();
+      final under = _ground(tester);
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(at);
+      await tester.pumpAndSettle();
+      expect(_ground(tester), under);
+      expect(under, const Rect.fromLTWH(0, 0, 400, 80).deflate(block ? 2 : 4));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('it speaks its name, its role and its state, and a held key '

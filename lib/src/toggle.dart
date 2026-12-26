@@ -113,7 +113,7 @@ class _CloudyToggleState extends State<CloudyToggle> {
       semanticLabel: widget.semanticLabel,
       toggled: widget.value,
       corners: CloudyRadii.pillAll,
-      pressedFill: const Color(0x00000000),
+      groundInset: const EdgeInsets.all(-CloudySpace.loose),
       child: CloudyToggleTrack(
         key: _track,
         value: widget.value,

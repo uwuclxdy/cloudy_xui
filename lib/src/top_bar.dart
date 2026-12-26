@@ -58,10 +58,6 @@ const double cloudyNativeTopBarHeight = 54;
 const double _mark = 20;
 const double _beside = 10;
 
-/// The box of the way in or back: its icon stands over the marks of the rows
-/// under the bar, and what follows it over their text.
-const double _lead = CloudySpace.inset + _mark + _beside;
-
 /// The glyph of an icon that stands alone, and of one beside a word.
 const double _glyph = 18;
 const double _glyphBeside = 16;
@@ -101,7 +97,9 @@ double cloudyTopBarHeight(BuildContext context, CloudyTopBar bar) {
   final lines =
       (bar.title == null ? 0 : _line(_titleStyle(bar), scaler)) +
       _secondLine(bar, scaler);
-  return math.max(CloudyControls.head, lines);
+  // One that is pressed keeps room over and under its lines for its ground.
+  final round = bar.details == null ? 0 : CloudySpace.nested;
+  return math.max(CloudyControls.head, lines + round);
 }
 
 /// How far the line under Apple's bar reaches below it; 0 with none.
@@ -546,25 +544,38 @@ class _MetaText extends StatelessWidget {
 
 // MARK: the package's bar
 
-/// An action as its icon alone, in the box a finger needs.
+/// An action as its icon alone, in the box a finger needs, with its ground in
+/// the middle of it. One that [leads] has its ground at the box's start, over
+/// the edge of the blocks under the bar.
 class _IconPress extends StatelessWidget {
-  const _IconPress(this.item, {this.width = CloudyControls.hit});
+  const _IconPress(this.item, {this.leads = false});
 
   final CloudyBarItem item;
-  final double width;
+  final bool leads;
+
+  static const EdgeInsetsGeometry _round = EdgeInsets.all(CloudySpace.loose);
+  static const EdgeInsetsGeometry _before = EdgeInsetsDirectional.fromSTEB(
+    0,
+    CloudySpace.loose,
+    2 * CloudySpace.loose,
+    CloudySpace.loose,
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final ink = item.onPressed == null ? p.textDisabled : p.text3;
+    final inset = leads ? _before : _round;
     return CloudyPressable(
       onPressed: item.onPressed,
       semanticLabel: item.label,
       focusNode: item.focusNode,
       id: item.id,
-      child: SizedBox(
-        width: width,
+      groundInset: inset,
+      child: Container(
+        width: CloudyControls.hit,
         height: CloudyControls.hit,
+        padding: inset,
         child: Center(
           child: CloudySwap(
             state: item.icon,
@@ -614,10 +625,10 @@ class _WordPress extends StatelessWidget {
       _widthOf(item.label, _style(filled: filled), scaler, direction) +
       (item.icon == null ? 0 : _glyphBeside + _glyphGap) +
       _pad.horizontal +
-      _gap;
+      2 * _gap;
 
-  /// What parts it from the bar's edge or from what follows.
-  static const double _gap = CloudySpace.nested;
+  /// As much as an icon keeps round its ground.
+  static const double _gap = CloudySpace.loose;
 
   @override
   Widget build(BuildContext context) {
@@ -630,16 +641,14 @@ class _WordPress extends StatelessWidget {
         ? p.inkOnEye
         : p.text2;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: _gap),
+      padding: const EdgeInsets.symmetric(horizontal: _gap),
       child: CloudyPressable(
         onPressed: item.onPressed,
         semanticLabel: item.label,
         focusNode: item.focusNode,
         id: item.id,
         fill: live ? p.eye : p.surface1,
-        pressedFill: live
-            ? CloudyMix.tint(p.inkOnEye, 0.14, p.eye, p)
-            : p.surface2,
+        pressedFill: live ? cloudyOneUp(p.eye, p.inkOnEye, p) : p.surface2,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.button),
           child: Padding(
@@ -752,13 +761,17 @@ class _PackageTopBarState extends State<_PackageTopBar> {
     final leads = (menu == null ? 0 : 1) + (back == null ? 0 : 1);
     final start = leads == 0
         ? CloudySpace.text
-        : CloudySpace.edge + leads * _lead;
+        : CloudySpace.edge + leads * CloudyControls.hit;
     final cta = bar.cta;
-    // A button brings air of its own; words end where the page's words do.
-    final farEnd = bar.actions.isEmpty && cta == null
-        ? CloudySpace.text
-        : CloudySpace.nested;
+    // A button brings air of its own, so its ground ends where the page's
+    // blocks do; words end where the page's words do.
+    final acts = bar.actions.isNotEmpty || cta != null;
+    final farEnd = acts ? CloudySpace.loose : CloudySpace.text;
     final opens = bar.details != null;
+    final round = EdgeInsetsDirectional.only(
+      start: opens && leads > 0 ? CloudySpace.loose : 0,
+      end: opens && acts ? CloudySpace.between : 0,
+    );
     final titleWidth = math.max(
       bar.title == null
           ? 0.0
@@ -772,6 +785,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
         (bar.mark == null ? 0 : _mark + _beside) +
         titleWidth +
         (opens ? _chevron : 0) +
+        round.horizontal +
         farEnd;
     return CloudyReadingOrder(
       child: SizedBox(
@@ -804,7 +818,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
                       alignment: AlignmentDirectional.centerStart,
                       child: menu == null
                           ? null
-                          : _IconPress(menu, width: _lead),
+                          : _IconPress(menu, leads: true),
                     ),
                     CloudySwap(
                       inTurn: true,
@@ -819,7 +833,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
                                 label: words.backButtonTooltip,
                                 onPressed: back,
                               ),
-                              width: _lead,
+                              leads: true,
                             ),
                     ),
                     SizedBox(
@@ -828,7 +842,19 @@ class _PackageTopBarState extends State<_PackageTopBar> {
                           : 0,
                     ),
                     Expanded(
-                      child: _Middle(bar: bar, details: widget.details),
+                      child: _Middle(
+                        bar: bar,
+                        details: widget.details,
+                        round: round,
+                        // Over the edges of the blocks under the bar where
+                        // nothing stands beside it.
+                        reach: EdgeInsetsDirectional.only(
+                          start: leads > 0
+                              ? CloudySpace.loose
+                              : CloudySpace.inset,
+                          end: acts ? 0 : CloudySpace.inset,
+                        ),
+                      ),
                     ),
                     _end(fit, words, constraints.maxWidth),
                     SizedBox(width: farEnd),
@@ -896,10 +922,21 @@ class _PackageTopBarState extends State<_PackageTopBar> {
 /// The mark, the title over its meta line, and what stands at their end: the
 /// press that brings the details down.
 class _Middle extends StatefulWidget {
-  const _Middle({required this.bar, required this.details});
+  const _Middle({
+    required this.bar,
+    required this.details,
+    required this.round,
+    required this.reach,
+  });
 
   final CloudyTopBar bar;
   final _DetailsHandle details;
+
+  /// The room its words keep where they are pressed.
+  final EdgeInsetsGeometry round;
+
+  /// How far the ground under a finger reaches past it.
+  final EdgeInsetsDirectional reach;
 
   @override
   State<_Middle> createState() => _MiddleState();
@@ -1025,13 +1062,19 @@ class _MiddleState extends State<_Middle> {
         semanticLabel: title ?? '',
         semanticValue: meta == null ? subtitle : bar.spokenMeta,
         expanded: details.open.value,
+        groundInset: EdgeInsetsDirectional.fromSTEB(
+          -widget.reach.start,
+          CloudySpace.cut,
+          -widget.reach.end,
+          CloudySpace.cut,
+        ),
         // The name arrives from the row this page grew out of: it belongs to
         // the page, and to no press in it.
         child: CloudyOpenerScope(opener: null, child: child!),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: CloudyControls.hit),
-        child: row,
+        child: Padding(padding: widget.round, child: row),
       ),
     );
   }

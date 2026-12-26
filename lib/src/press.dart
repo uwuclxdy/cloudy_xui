@@ -563,7 +563,8 @@ KeyEventResult _onHeldKey(KeyEvent event) {
 /// draws the same ring round its knob itself.
 /// An [offset] of -2 lays the ring inside the box, painted over its own fill:
 /// the web's inset ring for a row whose outside belongs to its neighbours
-/// (the disclosure summary, a menu row), and such a row keeps no keyline.
+/// (the disclosure summary, a menu row), and such a row keeps no keyline. A
+/// ground that lies [inset] inside the box has the ring round itself.
 Widget cloudyFocusRing({
   required Widget child,
   required bool focused,
@@ -572,12 +573,14 @@ Widget cloudyFocusRing({
   BorderRadius? corners,
   double offset = 3,
   Color? keyline,
+  EdgeInsets inset = EdgeInsets.zero,
 }) {
   final painter = _FocusRingPainter(
     color: focused ? color : null,
     corners: corners ?? BorderRadius.circular(radius),
     offset: offset,
     keyline: focused ? keyline : null,
+    inset: inset,
   );
   // A ring inside the box lies over the box's own fill, as the web's outline
   // paints over its background; an outside one never meets the box.
@@ -597,7 +600,11 @@ class _FocusRingPainter extends CustomPainter {
     required this.corners,
     required this.offset,
     required this.keyline,
+    required this.inset,
   });
+
+  /// How far inside the box lies what the ring goes round.
+  final EdgeInsets inset;
 
   /// The ring colour; null paints no ring.
   final Color? color;
@@ -618,7 +625,7 @@ class _FocusRingPainter extends CustomPainter {
   RRect _grown(Size size, double by) {
     Radius grow(Radius r) => r.x == 0 ? Radius.zero : Radius.circular(r.x + by);
     return RRect.fromRectAndCorners(
-      (Offset.zero & size).inflate(by),
+      inset.deflateRect(Offset.zero & size).inflate(by),
       topLeft: grow(corners.topLeft),
       topRight: grow(corners.topRight),
       bottomLeft: grow(corners.bottomLeft),
@@ -651,5 +658,6 @@ class _FocusRingPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.corners != corners ||
       oldDelegate.offset != offset ||
-      oldDelegate.keyline != keyline;
+      oldDelegate.keyline != keyline ||
+      oldDelegate.inset != inset;
 }

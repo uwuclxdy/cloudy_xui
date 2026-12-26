@@ -201,14 +201,21 @@ class CloudyEntry extends StatelessWidget {
       ],
     );
     final spoken = semanticLabel ?? (note == null ? label : '$label, $note');
+    // Two of them stand 4px from each other, the picked one and the one under a
+    // finger too, and as far again from what the panel round them keeps. On the
+    // page their sides are those of the blocks.
+    final onPage = CloudyGround.maybeOf(context) == null;
+    final round = onPage ? CloudyRadii.allBlock : CloudyRadii.allNested;
+    final inset = EdgeInsets.symmetric(
+      horizontal: onPage ? 0 : CloudySpace.loose / 2,
+      vertical: CloudySpace.loose / 2,
+    );
     // A ring where the keys stand, a veil where a finger does that went down
     // elsewhere.
-    Widget marked(Widget row) => DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        color: p.ink.withValues(alpha: held ? _held : 0),
-        borderRadius: CloudyRadii.allNested,
-      ),
+    Widget marked(Widget row) => CustomPaint(
+      foregroundPainter: held
+          ? _Veil(p.ink.withValues(alpha: _held), round, inset)
+          : null,
       child: cloudyFocusRing(
         focused:
             active &&
@@ -216,7 +223,9 @@ class CloudyEntry extends StatelessWidget {
                 FocusHighlightMode.traditional,
         color: p.focusRing,
         radius: CloudyRadii.nested,
+        corners: round,
         offset: -2,
+        inset: inset,
         child: row,
       ),
     );
@@ -233,6 +242,8 @@ class CloudyEntry extends StatelessWidget {
               ).rest
             : null,
         pressedFill: cloudyPressBesideLight(p),
+        corners: round,
+        groundInset: inset,
         role: role,
         button: button,
         checked: checked,
@@ -240,9 +251,9 @@ class CloudyEntry extends StatelessWidget {
         inMutuallyExclusiveGroup: inGroup,
         focusNode: focusNode,
         autofocus: autofocus,
-        // Inside the press, so the light sinks with its entry.
         child: CloudyTileSpot(
           index: spot,
+          inset: inset,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: tall),
             child: Padding(
@@ -266,6 +277,7 @@ class CloudyEntry extends StatelessWidget {
         checked: checked,
         selected: selected,
         inMutuallyExclusiveGroup: inGroup,
+        groundInset: inset,
         focusNode: focusNode,
         autofocus: autofocus,
         child: line,
@@ -274,6 +286,28 @@ class CloudyEntry extends StatelessWidget {
   }
 
   static const double _held = 0.08;
+}
+
+/// A veil over an entry's ground.
+class _Veil extends CustomPainter {
+  const _Veil(this.color, this.corners, this.inset);
+
+  final Color color;
+  final BorderRadius corners;
+  final EdgeInsets inset;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    corners.toRRect(inset.deflateRect(Offset.zero & size)),
+    Paint()..color = color,
+  );
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_Veil old) =>
+      old.color != color || old.corners != corners || old.inset != inset;
 }
 
 /// The place of the drawing before a name. One that is a little wider than the

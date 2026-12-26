@@ -57,7 +57,9 @@ void main() {
         ),
       ),
     );
-    final row = tester.getRect(find.byType(CloudyBlockRow));
+    final row = tester
+        .getRect(find.byType(CloudyBlockRow))
+        .deflate(CloudySpace.loose);
     await tester.tapAt(row.center);
     await tester.pumpAndSettle();
     tester.state<NavigatorState>(find.byType(Navigator)).pop();

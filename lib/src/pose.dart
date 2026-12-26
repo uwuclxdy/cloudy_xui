@@ -173,7 +173,6 @@ class CloudyTintedGround extends SingleChildRenderObjectWidget {
     required this.corners,
     required super.child,
     super.key,
-    this.box,
   });
 
   /// Whose clock the colour runs on.
@@ -184,10 +183,6 @@ class CloudyTintedGround extends SingleChildRenderObjectWidget {
 
   /// Its corners.
   final BorderRadius corners;
-
-  /// Where the ground lies now, for one that sinks under a finger; null is
-  /// the whole of this.
-  final Rect? Function()? box;
 
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
@@ -219,9 +214,8 @@ class _RenderTintedGround extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final box = _ground.box?.call() ?? Offset.zero & size;
     context.canvas.drawRRect(
-      _ground.corners.toRRect(box.shift(offset)),
+      _ground.corners.toRRect(offset & size),
       Paint()..color = _run.now,
     );
     super.paint(context, offset);

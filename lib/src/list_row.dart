@@ -398,8 +398,8 @@ enum _Slot { part, end, below }
 
 /// The row, and what in it is pressed by itself. A guest is a child of this
 /// box, so its touches and its words are its own and not the row's; the row's
-/// content keeps a [_Place] for it and draws it there, so it sinks with the
-/// row and goes with it into the page.
+/// content keeps a [_Place] for it and draws it there, so it goes with the row
+/// into the page.
 class _Hosting extends SlottedMultiChildRenderObjectWidget<_Slot, RenderBox> {
   const _Hosting({
     required this.part,

@@ -881,7 +881,11 @@ class CloudySelectTrigger extends StatelessWidget {
       // With a field label the picked option is the node's value.
       semanticValue: semanticLabel == null ? null : says,
       fill: fill,
-      pressedFill: CloudyMix.tint(wrong ? p.danger : p.ink, 0.10, fill, p),
+      pressedFill: wrong
+          ? cloudyOneUp(fill, p.danger, p)
+          : inRow
+          ? cloudySunkUp(context, fill, p)
+          : cloudyOneUp(fill, p.ink, p),
       corners: inRow ? CloudyRadii.pillAll : CloudyRadii.allNested,
       // Disabled vetoes focus as an ancestor, so the select's node keeps the
       // `canRequestFocus` the app gave it, read live.

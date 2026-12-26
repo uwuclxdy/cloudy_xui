@@ -273,7 +273,8 @@ class _RenderPaling extends RenderProxyBox {
   /// block still reads at 4.5:1.
   static const double _left = 0.8;
 
-  /// How far each side sinks: a third of a working control's.
+  /// How far each side sinks: half of a working control's ground. The words go
+  /// along, since the control is one pale picture here.
   static const double _sink = 1;
 
   final ValueListenable<double> _pale;

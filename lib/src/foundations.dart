@@ -364,6 +364,10 @@ abstract final class CloudySpace {
   /// 6px, a block's edge to a block or a button lying in it.
   static const double nested = 6;
 
+  /// 4px, a ground that only shows under a finger or a mouse to the edge of the
+  /// place it shows in, and the least between two such grounds.
+  static const double loose = 4;
+
   /// 8px, one block to the next.
   static const double between = 8;
 
@@ -456,6 +460,10 @@ abstract final class CloudyRadii {
   /// 14px: what lies inside a block.
   static const double nested = 14;
 
+  /// 16px: the ground a row shows only under a finger, as much smaller than its
+  /// [block]'s as it lies inside it.
+  static const double loose = block - CloudySpace.loose;
+
   /// 17px: a menu.
   static const double menu = 17;
 
@@ -475,6 +483,9 @@ abstract final class CloudyRadii {
   static const BorderRadius allNested = BorderRadius.all(
     Radius.circular(nested),
   );
+
+  /// [loose] on every corner.
+  static const BorderRadius allLoose = BorderRadius.all(Radius.circular(loose));
 
   /// [cell] on every corner.
   static const BorderRadius allCell = BorderRadius.all(Radius.circular(cell));
@@ -827,8 +838,9 @@ abstract final class CloudyMotion {
     damping: 38.99,
   );
 
-  /// How far each side of a pressed part sinks, in px, at most.
-  static const double sink = 3;
+  /// How far a pressed ground draws in on every side, in px, at most. What is
+  /// written on it stands still.
+  static const double sink = 2;
 
   // The phone's fixed times, for what no finger moves.
   /// What would travel, under reduced motion: it fades in or out in place.

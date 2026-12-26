@@ -58,7 +58,7 @@ class CloudyAskTones {
   CloudyAskTone get main => (
     says: #main,
     fill: p.eye,
-    up: CloudyMix.tint(p.inkOnEye, 0.14, p.eye, p),
+    up: cloudyOneUp(p.eye, p.inkOnEye, p),
     ink: p.inkOnEye,
   );
 

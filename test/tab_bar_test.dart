@@ -31,8 +31,9 @@ final Finder _tiles = find.byKey(const ValueKey('cloudyTabBarTiles'));
 
 /// The tile as drawn now, from the bar's start, counted in tabs.
 double _tileAt(WidgetTester tester) {
-  final tile = debugCloudyTabTile(tester.renderObject(_tiles));
-  return tile.left / tile.width;
+  // The tile lies 2px inside its tab at either side.
+  final tab = debugCloudyTabTile(tester.renderObject(_tiles)).inflate(2);
+  return tab.left / tab.width;
 }
 
 void main() {

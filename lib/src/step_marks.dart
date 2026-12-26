@@ -248,8 +248,9 @@ class _DotsPainter extends CustomPainter {
   static const double _pitch = 7;
   static const double _nearest = 3.5;
 
-  // The middle of a dot over the lower edge of the line.
-  static const double _foot = 8;
+  // The middle of a dot over the lower edge of the line: as near to the words
+  // as to the edge of the ground under a finger.
+  static const double _foot = 10;
 
   @override
   void paint(Canvas canvas, Size size) {
