@@ -267,6 +267,12 @@ void main() {
     expect(app.sent, isEmpty);
     await tester.tap(find.bySemanticsLabel('Pick this one').last);
     await _rest(tester);
+    expect(app.sent, isEmpty);
+    expect(find.text('Two tabs, Password').hitTestable(), findsOneWidget);
+    expect(find.text('a phone too').hitTestable(), findsOneWidget);
+    expect(find.text('not v2').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Send').hitTestable());
+    await _rest(tester);
     expect(app.sent, [
       const [
         CloudyAnswer('where'),
@@ -277,22 +283,224 @@ void main() {
   });
 
   testWidgets('nothing picked is never sent as an answer', (tester) async {
-    final app = _App()..questions = _three.sublist(0, 2);
+    final app = _App()..questions = _three;
     await _pump(tester, app);
-    for (var i = 0; i < 2; i++) {
+    for (final _ in _three) {
       await tester.tap(find.bySemanticsLabel('Skip').hitTestable());
-      await _run(tester, 500);
+      await _rest(tester);
     }
-    expect(app.sent, isEmpty);
-    expect(
-      find.text('Answer at least one question.').hitTestable(),
-      findsOneWidget,
-    );
+    final warning = find.text('Answer at least one question.').hitTestable();
+    expect(warning, findsNothing);
+    await tester.tap(find.text('Send').hitTestable());
+    await _rest(tester);
+    expect(warning, findsOneWidget);
     var skipped = 0;
     app.change(() => app.onSkip = () => skipped++);
     await tester.pump(_frame);
-    await tester.tap(find.bySemanticsLabel('Skip').hitTestable());
-    expect((skipped, app.sent.length), (1, 0));
+    await tester.tap(find.text('Send').hitTestable());
+    await tester.tap(find.text('Send').hitTestable());
+    expect(skipped, 1);
+    expect(app.sent, isEmpty);
+  });
+
+  testWidgets('only Send commits the edited answers, once', (tester) async {
+    final app = _App()..questions = [..._three.take(2), _cookie];
+    await _pump(
+      tester,
+      app,
+      around: (_) => SingleChildScrollView(
+        child: CloudyQuestionCard(
+          questions: app.questions,
+          onAnswer: app.sent.add,
+        ),
+      ),
+    );
+    Future<void> tap(Finder target) async {
+      await tester.tap(target.hitTestable());
+      await _rest(tester);
+    }
+
+    await tap(find.text('Back'));
+    await tap(find.text('Old cookie'));
+    await tap(find.bySemanticsLabel('Next question').last);
+    await tap(find.text('Neither'));
+    expect(app.sent, isEmpty);
+    await tap(find.text('Where to?'));
+    await tap(find.text('Account'));
+    await tap(find.text('Which tests?'));
+    await tap(find.bySemanticsLabel('Skip'));
+    expect(app.sent, isEmpty);
+    final send = find.text('Send').hitTestable();
+    await tester.tap(send);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(send);
+    expect(app.sent, [
+      const [
+        CloudyAnswer('where', options: ['Account']),
+        CloudyAnswer('tests'),
+        CloudyAnswer('Which cookie should win?', options: ['Neither']),
+      ],
+    ]);
+    await _rest(tester);
+  });
+
+  testWidgets('submitting text or advancing with either arrow reviews without '
+      'sending', (tester) async {
+    final app = _App()..questions = _three;
+    await _pump(tester, app);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.bySemanticsLabel('Next question').first);
+      await _rest(tester);
+    }
+    await tester.enterText(find.byType(EditableText).last, 'My choice');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _rest(tester);
+    expect(app.sent, isEmpty);
+    for (final end in [false, true]) {
+      await tester.tap(find.bySemanticsLabel('Previous question'));
+      await _rest(tester);
+      final arrows = find.bySemanticsLabel('Review').hitTestable();
+      expect(arrows, findsNWidgets(2));
+      await tester.tap(end ? arrows.last : arrows.first);
+      await _rest(tester);
+      expect(app.sent, isEmpty);
+    }
+    await tester.tap(find.text('Send').hitTestable());
+    expect(app.sent, [
+      const [
+        CloudyAnswer('where'),
+        CloudyAnswer('tests'),
+        CloudyAnswer('how', words: 'My choice'),
+      ],
+    ]);
+  });
+
+  testWidgets('a refused or reopened set of answers has one live review and '
+      'one action per answer', (tester) async {
+    final app = _App()
+      ..questions = _three
+      ..answers = const [
+        CloudyAnswer('where', options: ['Back']),
+        CloudyAnswer('tests', options: [1, 3]),
+        CloudyAnswer('how'),
+      ]
+      ..reason = 'Try another way'
+      ..state = CloudyAskState.refused
+      ..reopen = true;
+    await _pump(tester, app);
+    void review() {
+      final title = find.semantics.byLabel('Check your answers');
+      expect(title.evaluate().single, isSemantics(isLiveRegion: true));
+      for (final label in [
+        'Where to?\nBack',
+        'Which tests?\nTwo tabs, Password',
+        'How?\nSkipped',
+        'Send',
+      ]) {
+        expect(
+          find.semantics.byLabel(label).evaluate().single,
+          isSemantics(isButton: true, hasTapAction: true),
+        );
+      }
+      expect(
+        find.semantics.byLabel('Next question').evaluate().single,
+        isSemantics(hasTapAction: false),
+      );
+    }
+
+    review();
+    expect(find.text('Try another way').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Send').hitTestable());
+    await _rest(tester);
+    app.change(() => app.state = CloudyAskState.answered);
+    await _rest(tester);
+    await tester.tap(find.text('Back').hitTestable());
+    await _rest(tester);
+    review();
+    await tester.tap(find.text('Send').hitTestable());
+    await _rest(tester);
+    expect(app.sent, [app.answers]);
+    expect(find.semantics.byLabel('Send'), findsNothing);
+  });
+
+  // Both draft owners need real eviction from the lazy list, with the fold
+  // and page changes settled before each scroll.
+  testWidgets('a folded review survives a long scroll, even when empty', (
+    tester,
+  ) async {
+    for (final held in [false, true]) {
+      final draft = held ? CloudyQuestionDraft() : null;
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      if (draft != null) addTearDown(draft.dispose);
+      final app = _App()..questions = _three;
+      var folded = false;
+      await _pump(
+        tester,
+        app,
+        around: (_) => ListView.builder(
+          controller: scroll,
+          itemCount: 60,
+          itemBuilder: (context, i) => i == 0
+              ? CloudyQuestionCard(
+                  questions: app.questions,
+                  draft: draft,
+                  folded: folded,
+                  state: app.state,
+                  reason: app.reason,
+                  answers: app.answers,
+                  onAnswer: app.take,
+                )
+              : const SizedBox(height: 200),
+        ),
+      );
+      Future<void> away({bool fold = false}) async {
+        if (fold) app.change(() => folded = true);
+        await _rest(tester);
+        scroll.jumpTo(9000);
+        await _rest(tester);
+        app.change(() => folded = false);
+        scroll.jumpTo(0);
+        await _rest(tester);
+        // A row unfolding above the viewport keeps its neighbours in place.
+        if (scroll.offset != 0) {
+          scroll.jumpTo(0);
+          await _rest(tester);
+        }
+      }
+
+      for (final _ in _three) {
+        await tester.tap(find.bySemanticsLabel('Skip').hitTestable());
+        await _rest(tester);
+      }
+      await away(fold: true);
+      await away();
+      expect(find.text('Skipped').hitTestable(), findsNWidgets(3));
+      await tester.tap(find.text('Where to?').hitTestable());
+      await away();
+      await tester.tap(find.text('Back').hitTestable());
+      await away(fold: true);
+      expect(find.semantics.byLabel('Where to?\nBack'), findsOneWidget);
+      if (draft != null) expect(draft.page, 2);
+      await tester.tap(find.text('Send').hitTestable());
+      await away();
+      app.change(
+        () => app
+          ..state = CloudyAskState.refused
+          ..reason = 'Try later',
+      );
+      await _rest(tester);
+      expect(find.text('Try later').hitTestable(), findsOneWidget);
+      expect(find.semantics.byLabel('Where to?\nBack'), findsOneWidget);
+      expect(app.sent, [
+        const [
+          CloudyAnswer('where', options: ['Back']),
+          CloudyAnswer('tests'),
+          CloudyAnswer('how'),
+        ],
+      ]);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('an answered card is no button, unless it may be opened again', (
@@ -564,6 +772,7 @@ void main() {
           app.change(
             () => app
               ..state = state
+              ..reason = 'The session is busy. Try again.'
               ..answers = const [
                 CloudyAnswer('where', options: ['Back']),
                 CloudyAnswer('tests', options: [1, 3], words: 'a phone too'),

@@ -199,6 +199,8 @@ class CloudyAskWords {
     this.skipped = 'Skipped',
     this.goOn = 'Next question',
     this.back = 'Previous question',
+    this.review = 'Review', // PLACEHOLDER(copy)
+    this.reviewTitle = 'Check your answers', // PLACEHOLDER(copy)
     this.send = 'Send',
     this.nothing = 'Pick an option or type an answer.',
     this.nothingAtAll = 'Answer at least one question.',
@@ -271,8 +273,14 @@ class CloudyAskWords {
   /// Leaves a question without an answer.
   final String skip;
 
-  /// A question left without one, for a screen reader.
+  /// An unanswered question, on the review and for a screen reader.
   final String skipped;
+
+  /// The way to the review, and its place in the card.
+  final String review;
+
+  /// The heading over the answers to check.
+  final String reviewTitle;
 
   /// The way to the next question.
   final String goOn;

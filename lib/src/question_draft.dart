@@ -15,12 +15,21 @@ import 'package:flutter/widgets.dart';
 class CloudyQuestionDraft extends ChangeNotifier {
   final Map<Object, CloudyQuestionPart> _parts = {};
   int _page = 0;
+  int? _review;
+  bool _editing = false;
 
-  /// The question that shows, from 0.
-  int get page => _page;
-  set page(int value) {
-    if (value == _page) return;
-    _page = value;
+  /// The question that shows, from 0, or the last one during review.
+  int get page => _review ?? _page;
+  set page(int value) => _show(value);
+
+  /// Whether the answers are open for review.
+  bool get reviewing => _review != null;
+
+  void _show(int page, {int? review, bool editing = false}) {
+    if (_page == page && _review == review && _editing == editing) return;
+    _page = page;
+    _review = review;
+    _editing = editing;
     notifyListeners();
   }
 
@@ -65,6 +74,8 @@ class CloudyQuestionDraft extends ChangeNotifier {
       part._clear();
     }
     _page = 0;
+    _review = null;
+    _editing = false;
     notifyListeners();
   }
 
@@ -76,6 +87,25 @@ class CloudyQuestionDraft extends ChangeNotifier {
     _parts.clear();
     super.dispose();
   }
+}
+
+/// The card keeps the last question behind the review while it slides away.
+/// Internal.
+extension CloudyQuestionPages on CloudyQuestionDraft {
+  /// Which question to draw, including on the way to the review.
+  int get questionPage => _page;
+
+  /// Whether the way on leads straight back to the review.
+  bool get editing => _editing;
+
+  /// Opens the answers without moving the question that is leaving.
+  void review(int last) => _show(_page, review: last);
+
+  /// Opens a question from its answer.
+  void edit(int page) => _show(page, editing: true);
+
+  /// Leaves one question unanswered.
+  void skip(CloudyQuestion question) => part(question)._clear();
 }
 
 /// The draft of one question. Internal.

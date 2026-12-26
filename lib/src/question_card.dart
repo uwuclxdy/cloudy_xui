@@ -35,9 +35,10 @@ import 'package:flutter/widgets.dart';
 /// Asks one thing or several, with options to pick, a line for words of one's
 /// own, and a note.
 ///
-/// A single question answers at the tap; one that takes several options, and
-/// every one of several questions, goes on by the arrow at its end. Once
-/// answered the card turns: the rest folds away and the answer stays, on a
+/// A single question sends at the tap or, for several picks or typed words,
+/// by the arrow at its end. Several questions lead to a review: each answer
+/// opens its question again, and only Send commits the answers. Once answered
+/// the card turns: the rest folds away and the answer stays, on a
 /// quiet block until something is said after it ([followed]), then as plain
 /// text. With [reopen] it stays something to press, and a tap opens the card
 /// again. A refused answer opens it by itself, the answer still picked.
@@ -143,6 +144,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
 
   final CloudyAskOnce _once = CloudyAskOnce();
   CloudyQuestionDraft? _own;
+  _Review? _review;
   List<CloudyAnswer>? _given;
   bool _opened = false;
   bool _missing = false;
@@ -155,12 +157,19 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
 
   bool get _open => !widget.state.settled || _opened;
 
-  // Words typed here live nowhere else.
+  bool get _many => widget.questions.length > 1;
+  bool get _reviewing => _many && _draft.reviewing;
+  bool get _toReview => _draft.editing || _page == widget.questions.length - 1;
+
   @override
   bool get wantKeepAlive =>
       widget.folded ||
+      _opened ||
       _open &&
-          (widget.onFold != null || widget.draft == null && !_draft.isEmpty);
+          (widget.onFold != null ||
+              widget.draft == null &&
+                  (!_draft.isEmpty || _reviewing || _draft.editing)) ||
+      _sends && _given != null && widget.answers == null;
 
   VoidCallback? get _fold => widget.state.settled ? null : widget.onFold;
 
@@ -171,20 +180,18 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     _recall();
   }
 
-  // A card built anew after its answer was refused shows that answer picked. A
-  // draft of the app's own is the app's to fill.
   void _recall() {
-    final answers = widget.answers;
-    if (widget.state != CloudyAskState.refused ||
-        answers == null ||
-        widget.draft != null ||
-        !_draft.isEmpty) {
-      return;
+    if (widget.state != CloudyAskState.refused) return;
+    final draft = _draft;
+    // A scroll back to an edit is not another refusal.
+    if (draft.editing || draft.reviewing) return;
+    draft.removeListener(_drafted);
+    final answers = widget.answers ?? _given;
+    if (draft.isEmpty && answers != null && (_many || widget.draft == null)) {
+      draft.take(widget.questions, answers);
     }
-    _draft
-      ..removeListener(_drafted)
-      ..take(widget.questions, answers)
-      ..addListener(_drafted);
+    if (_many) draft.review(widget.questions.length - 1);
+    draft.addListener(_drafted);
   }
 
   void _drafted() {
@@ -202,21 +209,23 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       (oldWidget.draft ?? _own)?.removeListener(_drafted);
       _draft.addListener(_drafted);
     }
-    if (!_sameAsk(oldWidget.questions, widget.questions)) {
+    final changed = !_sameAsk(oldWidget.questions, widget.questions);
+    if (changed) {
       _given = null;
-      _opened = _missing = false;
       _preview.clear();
-      _once.told();
+      _review = null;
       if (_own case final own?) {
         own
           ..removeListener(_drafted)
-          ..clear()
-          ..addListener(_drafted);
+          ..clear();
+        if (widget.draft == null) own.addListener(_drafted);
       }
     }
-    if (oldWidget.state != widget.state) {
+    if (changed || oldWidget.state != widget.state) {
       _once.told();
-      _opened = false;
+      _opened = _missing = false;
+      _recall();
+    } else if (oldWidget.draft != widget.draft) {
       _recall();
     }
     if (!widget.reopen) _opened = false;
@@ -231,36 +240,71 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     super.dispose();
   }
 
-  int get _page => _draft.page.clamp(0, widget.questions.length - 1);
+  int get _page => _draft.questionPage.clamp(0, widget.questions.length - 1);
 
   int _indexOf(CloudyQuestion question) =>
       widget.questions.indexWhere((q) => q.id == question.id);
 
+  bool get _live => _open && !widget.folded && !widget.readOnly && !_once.out;
+
+  bool _here(CloudyQuestion question) =>
+      !_reviewing && _indexOf(question) == _page;
+
   void _pick(CloudyQuestion question, CloudyQuestionOption option) {
-    if (widget.folded || _once.out) return;
+    if (!_live || !_here(question)) return;
     cloudySelectionTick(context);
     _draft.part(question).pick(option.id);
     if (!question.several) _next(question);
   }
 
-  // The way on from a question that has an answer, or is left without one.
-  void _next(CloudyQuestion question) {
-    if (widget.folded) return;
-    final last = widget.questions.length - 1;
-    final at = _indexOf(question);
-    if (at < last) {
-      CloudyOpenedByHand.tell(context);
-      _draft.page = at + 1;
-      return;
+  void _next(CloudyQuestion question, {bool skip = false}) {
+    if (!_live || !_here(question)) return;
+    if (!_many) return _send();
+    if (skip) _draft.skip(question);
+    CloudyOpenedByHand.tell(context);
+    if (_toReview) {
+      _draft.review(widget.questions.length - 1);
+    } else {
+      _draft.page = _page + 1;
     }
+  }
+
+  void _reopen(CloudyQuestion question) {
+    if (widget.folded || !widget.reopen || _sends) return;
+    CloudyOpenedByHand.tell(context);
+    final given = widget.answers ?? _given;
+    if (given != null && !listEquals(given, _draft.answers(widget.questions))) {
+      _draft.take(widget.questions, given);
+    }
+    if (_many) {
+      _draft.review(widget.questions.length - 1);
+    } else {
+      _draft.page = _indexOf(question);
+    }
+    setState(() => _opened = true);
+    updateKeepAlive();
+  }
+
+  void _show(CloudyQuestion question, CloudyQuestionOption option) {
+    CloudyOpenedByHand.tell(context);
+    setState(
+      () => _preview[question.id] = _preview[question.id] == option.id
+          ? null
+          : option.id,
+    );
+  }
+
+  void _send() {
+    if (!_live || _many && !_reviewing) return;
     final answers = _draft.answers(widget.questions);
     if (answers.every((answer) => answer.skipped)) {
-      if (last > 0 && widget.onSkip != null) return _once.run(widget.onSkip!);
+      if (_many && widget.onSkip != null) return _once.run(widget.onSkip!);
       return setState(() => _missing = true);
     }
     // Opened again and left as it was: nothing to send.
     if (_opened && listEquals(answers, widget.answers ?? _given)) {
-      return setState(() => _opened = false);
+      setState(() => _opened = false);
+      return updateKeepAlive();
     }
     CloudyOpenedByHand.tell(context);
     _once.run(() {
@@ -268,6 +312,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
         _given = answers;
         _opened = false;
       });
+      updateKeepAlive();
       widget.onAnswer(answers);
     });
   }
@@ -290,7 +335,11 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     super.build(context);
     final p = CloudyTokens.of(context).palette;
     final questions = widget.questions;
-    final many = questions.length > 1;
+    final many = _many;
+    // Keep the answers on the leaving page while an edit changes the draft.
+    if (_open && _reviewing) {
+      _review = _Review(card: this, answers: _draft.answers(questions));
+    }
     // Answered and shut for good it lies on the page like any other text, but
     // no sooner than the answer has arrived and something follows it: a line
     // on a bare page, with nothing after it, would hang in the air.
@@ -324,18 +373,24 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
                 children: [
                   if (many) CloudyAskFold(open: _open, child: _pager(p)),
                   CloudyAskPages(
-                    page: _page,
-                    all: !_open,
-                    gap: CloudySpace.part,
+                    page: _open && _reviewing ? 1 : 0,
                     children: [
-                      for (final (i, question) in questions.indexed)
-                        _QuestionView(
-                          key: ValueKey(question.id),
-                          card: this,
-                          question: question,
-                          last: i == questions.length - 1,
-                          plain: plain,
-                        ),
+                      CloudyAskPages(
+                        key: ValueKey(_turn),
+                        page: _page,
+                        all: !_open,
+                        gap: CloudySpace.part,
+                        children: [
+                          for (final question in questions)
+                            _QuestionView(
+                              key: ValueKey(question.id),
+                              card: this,
+                              question: question,
+                              plain: plain,
+                            ),
+                        ],
+                      ),
+                      ?_review,
                     ],
                   ),
                   if (widget.readOnly)
@@ -360,6 +415,17 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     return CloudyAskFold(open: !widget.folded, child: card);
   }
 
+  // Start the pages behind the review on the chosen question, without
+  // sliding through the ones in between.
+  int _turn = 0;
+
+  void _edit(int page) {
+    if (!_reviewing || !_open || widget.folded) return;
+    CloudyOpenedByHand.tell(context);
+    if (page != _page) _turn++;
+    _draft.edit(page);
+  }
+
   Widget _pager(CloudyPalette p) {
     final words = widget.words;
     // An ink covers, so the pale one is mixed with what it lies on.
@@ -367,27 +433,34 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       p.text4.withValues(alpha: 0.4),
       CloudyToneFills.of(CloudyTone.needsYou, p, nested: false).rest,
     );
-    Widget step(CloudyIcons icon, String label, int? to) => CloudyPressable(
-      onPressed: to == null ? null : () => _draft.page = to,
-      semanticLabel: label,
-      child: SizedBox.square(
-        dimension: CloudyControls.inRow,
-        child: Center(
-          child: CloudyAskInk(
-            color: to == null ? pale : p.text2,
-            child: CloudyIcon(icon, size: CloudyIconSize.base),
+    Widget step(CloudyIcons icon, String label, VoidCallback? go) =>
+        CloudyPressable(
+          onPressed: go,
+          semanticLabel: label,
+          child: SizedBox.square(
+            dimension: CloudyControls.inRow,
+            child: Center(
+              child: CloudyAskInk(
+                color: go == null ? pale : p.text2,
+                child: CloudyIcon(icon, size: CloudyIconSize.base),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
     final at = _page;
+    final last = widget.questions.length - 1;
     final ltr = Directionality.of(context) == TextDirection.ltr;
+    final review = _reviewing;
     return Row(
       children: [
         step(
           ltr ? CloudyIcons.chevronLeft : CloudyIcons.chevronRight,
           words.back,
-          at == 0 ? null : at - 1,
+          review
+              ? () => _edit(last)
+              : at == 0
+              ? null
+              : () => _draft.page = at - 1,
         ),
         Flexible(
           child: Padding(
@@ -395,11 +468,9 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
               horizontal: CloudySpace.between,
             ),
             child: Semantics(
-              liveRegion: true,
+              liveRegion: !review,
               child: CloudyAskSwap<String>(
-                value: words.place(at + 1, widget.questions.length),
-                // Only a digit of it changes.
-                cross: CloudyAskCross.same,
+                value: review ? words.review : words.place(at + 1, last + 1),
                 builder: (context, place, _) => CloudyOwnWay(
                   place,
                   style: CloudyType.word.copyWith(
@@ -413,8 +484,12 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
         ),
         step(
           ltr ? CloudyIcons.chevronRight : CloudyIcons.chevronLeft,
-          words.goOn,
-          at == widget.questions.length - 1 ? null : at + 1,
+          !review && _toReview ? words.review : words.goOn,
+          review || widget.readOnly && at == last
+              ? null
+              : widget.readOnly
+              ? () => _draft.page = at + 1
+              : () => _next(widget.questions[at]),
         ),
         if (_fold != null) const SizedBox(width: CloudyControls.hit),
       ],
@@ -422,19 +497,138 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   }
 }
 
+class _Review extends StatelessWidget {
+  const _Review({required this.card, required this.answers});
+
+  final _CloudyQuestionCardState card;
+  final List<CloudyAnswer> answers;
+
+  @override
+  Widget build(BuildContext context) {
+    final ask = card.widget;
+    final words = ask.words;
+    final p = CloudyTokens.of(context).palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Reason(ask: ask),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+          child: Semantics(
+            container: true,
+            header: true,
+            liveRegion: true,
+            child: CloudyOwnWay(
+              words.reviewTitle,
+              style: CloudyType.name.copyWith(color: p.text),
+            ),
+          ),
+        ),
+        CloudyBlock(
+          tone: CloudyTone.needsYou,
+          children: [
+            for (final (i, question) in ask.questions.indexed)
+              _row(p, i, question, answers[i]),
+          ],
+        ),
+        if (!ask.readOnly) ...[
+          const SizedBox(height: CloudySpace.nested),
+          CloudySeenGate(
+            sight: false,
+            onPressed: card._send,
+            builder: (context, _, press) => CloudyAskButton(
+              tone: CloudyAskTones(p, CloudyTone.needsYou).main,
+              onPressed: press,
+              semanticLabel: words.send,
+              child: CloudyAskWord(words.send, maxLines: null),
+            ),
+          ),
+          CloudyAskFold(
+            open: card._missing,
+            words: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: CloudyAskLine(
+                words.nothingAtAll,
+                icon: CloudyAskSigns.warning,
+                color: p.warning,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _row(
+    CloudyPalette p,
+    int index,
+    CloudyQuestion question,
+    CloudyAnswer answer,
+  ) {
+    final title = CloudyAskText(question.text);
+    final lines = [
+      if (answer.skipped) card.widget.words.skipped,
+      if (answer.options.isNotEmpty)
+        [
+          for (final option in question.options)
+            if (answer.options.contains(option.id))
+              CloudyAskText(option.label).spoken,
+        ].join(', '),
+      if (answer.words.isNotEmpty) answer.words,
+      if (answer.note.isNotEmpty) answer.note,
+    ];
+    return CloudyBlockRow.pressable(
+      onPressed: () => card._edit(index),
+      semanticLabel: [title.spoken, ...lines].join('\n'),
+      minHeight: CloudyControls.rowAnswer,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CloudyOwnWay(
+            title.spoken,
+            style: CloudyType.note.copyWith(color: p.text3),
+          ),
+          for (final line in lines)
+            CloudyOwnWay(line, style: CloudyType.row.copyWith(color: p.text)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Reason extends StatelessWidget {
+  const _Reason({required this.ask});
+
+  final CloudyQuestionCard ask;
+
+  @override
+  Widget build(BuildContext context) => CloudyAskLast<String>(
+    value: ask.state == CloudyAskState.refused ? ask.reason : null,
+    builder: (context, reason, _) => Padding(
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+      child: CloudyAskLine(
+        reason,
+        icon: CloudyAskSigns.warning,
+        color: CloudyTokens.of(context).palette.dangerText,
+        loud: true,
+      ),
+    ),
+  );
+}
+
 /// One question: its words, its options, and the row for words of one's own.
 class _QuestionView extends StatefulWidget {
   const _QuestionView({
     required this.card,
     required this.question,
-    required this.last,
     required this.plain,
     super.key,
   });
 
   final _CloudyQuestionCardState card;
   final CloudyQuestion question;
-  final bool last;
 
   /// Whether the card lies on the page as text.
   final bool plain;
@@ -521,18 +715,7 @@ class _QuestionViewState extends State<_QuestionView> {
             ],
           ),
         ),
-        CloudyAskLast<String>(
-          value: _ask.state == CloudyAskState.refused ? _ask.reason : null,
-          builder: (context, reason, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-            child: CloudyAskLine(
-              reason,
-              icon: CloudyAskSigns.warning,
-              color: p.dangerText,
-              loud: true,
-            ),
-          ),
-        ),
+        _Reason(ask: _ask),
         const SizedBox(height: 10),
         for (final (i, option) in options.indexed)
           _Option(
@@ -571,18 +754,32 @@ class _QuestionViewState extends State<_QuestionView> {
             ),
           ),
         ),
-        CloudyAskFold(
-          open: live && _card._missing,
-          words: true,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
-            child: CloudyAskLine(
-              many ? _ask.words.nothingAtAll : _ask.words.nothing,
-              icon: CloudyAskSigns.warning,
-              color: p.warning,
+        if (many && !_ask.readOnly)
+          CloudyAskFold(
+            open: live && _card._draft.editing && _had,
+            child: Padding(
+              padding: const EdgeInsets.only(top: CloudySpace.nested),
+              child: CloudyAskButton(
+                tone: CloudyAskTones(p, CloudyTone.needsYou).tile,
+                onPressed: () => _card._next(question, skip: true),
+                semanticLabel: _ask.words.skip,
+                child: CloudyAskWord(_ask.words.skip, maxLines: null),
+              ),
+            ),
+          )
+        else if (!many)
+          CloudyAskFold(
+            open: live && _card._missing,
+            words: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: CloudyAskLine(
+                _ask.words.nothing,
+                icon: CloudyAskSigns.warning,
+                color: p.warning,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -699,7 +896,7 @@ class _QuestionViewState extends State<_QuestionView> {
     final says = !_open && words.isNotEmpty;
     // A tap that answers leads away by itself: its button stays as it was
     // while the question goes.
-    final here = _open && _card._indexOf(question) == _card._page;
+    final here = _open && _card._here(question);
     if (here) {
       _had = many || question.several
           ? !part.isEmpty
@@ -780,12 +977,16 @@ class _QuestionViewState extends State<_QuestionView> {
     final arrow = CloudyAskButton(
       tone: has ? tones.main : tones.off,
       onPressed: () => _card._next(_question),
-      semanticLabel: widget.last ? words.send : words.goOn,
+      semanticLabel: !many
+          ? words.send
+          : _card._toReview
+          ? words.review
+          : words.goOn,
       child: SizedBox.square(
         dimension: CloudyControls.button,
         child: Center(
           child: CloudyIcon(
-            widget.last
+            !many
                 ? CloudyIcons.arrowUp
                 : Directionality.of(context) == TextDirection.ltr
                 ? CloudyIcons.arrowRight
@@ -1121,33 +1322,6 @@ class _Option extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on _CloudyQuestionCardState {
-  // Opens again on [question], the answers it shows picked, whoever gave them.
-  void _reopen(CloudyQuestion question) {
-    CloudyOpenedByHand.tell(context);
-    final given = widget.answers ?? _given;
-    if (given != null && !listEquals(given, _draft.answers(widget.questions))) {
-      _draft.take(widget.questions, given);
-    }
-    _draft.page = _indexOf(question);
-    _change(() => _opened = true);
-  }
-
-  void _show(CloudyQuestion question, CloudyQuestionOption option) {
-    CloudyOpenedByHand.tell(context);
-    _change(
-      () => _preview[question.id] = _preview[question.id] == option.id
-          ? null
-          : option.id,
-    );
-  }
-
-  // Extensions are not subclasses, so the state's own setState is out of reach
-  // to the analyzer here.
-  // ignore: invalid_use_of_protected_member
-  void _change(VoidCallback change) => setState(change);
 }
 
 /// The mark of a picked option: a box that is inked in, or, [plain], the bare
