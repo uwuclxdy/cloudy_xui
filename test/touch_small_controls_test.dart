@@ -43,7 +43,7 @@ Widget _segmented({
 
 final Finder _chipBody = find.byKey(const ValueKey('cloudyTagBody'));
 
-const _chipSize = Size(112.90, 36);
+const _chipSize = Size(114.90, 32);
 
 Future<void> _pump(
   WidgetTester tester,

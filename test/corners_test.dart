@@ -70,7 +70,7 @@ Widget _app(
 
 /// The families that draw their corners as a decoration, and which ones.
 final List<(String, Widget, Set<double>)> _families = [
-  ('image placeholder', const CloudyImagePlaceholder(label: 'Hero'), {20, 14}),
+  ('image placeholder', const CloudyImagePlaceholder(label: 'Hero'), {20}),
   // Three tenths of its side.
   ('brand mark', const CloudySona(), {9.6}),
   ('swatch', const CloudySwatch(color: Color(0xFF68BBEF)), {14}),

@@ -39,15 +39,21 @@ curl -fsS "$canary/healthz"''';
 /// The canary runner's address, long enough to wrap at a dot on a phone.
 const String _runnerHost = 'runner-eu-7.checkout.tail1234abcd.ts.net:8443';
 
-/// The config diff: each line and whether it was added, removed or kept.
-const List<(String, CloudyDiffVariant?)> _diff = [
-  ('service: checkout', null),
-  ('  image: checkout:3.2.0', CloudyDiffVariant.remove),
-  ('  image: checkout:3.2.1', CloudyDiffVariant.add),
-  ('  replicas: 8', CloudyDiffVariant.remove),
-  ('  replicas: 12', CloudyDiffVariant.add),
-  ('  health: /healthz', null),
-];
+/// What the release changes in the service's config.
+final CloudyDiff _diff = CloudyDiff.between(
+  '''
+service: checkout
+  image: checkout:3.2.0
+  replicas: 8
+  health: /healthz
+''',
+  '''
+service: checkout
+  image: checkout:3.2.1
+  replicas: 12
+  health: /healthz
+''',
+);
 
 /// The content page.
 class ContentPage extends StatefulWidget {
@@ -313,38 +319,24 @@ class _ContentPageState extends State<ContentPage> {
         GallerySection(
           title: 'Config change',
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            CloudyDiffView(_diff, fileName: 'deploy/checkout.yaml'),
+            Wrap(
+              spacing: CloudySpace.point,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const CloudyCodeHead(
-                  fileName: 'deploy/checkout.yaml',
-                  language: 'yaml',
+                // PLACEHOLDER(copy): this line, up to the last figure.
+                Text(
+                  'Replicas go from',
+                  style: CloudyType.reading.copyWith(color: p.text2),
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: p.well,
-                    border: Border.all(color: p.lineSoft),
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(CloudyRadii.r1),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(CloudySpace.s4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: CloudySpace.s1,
-                      children: [
-                        for (final (line, variant) in _diff)
-                          if (variant == null)
-                            Text(
-                              line,
-                              style: CloudyType.code.copyWith(color: p.text2),
-                            )
-                          else
-                            CloudyDiffMark(text: line, variant: variant),
-                      ],
-                    ),
-                  ),
+                const CloudyDiffMark(
+                  text: '8',
+                  variant: CloudyDiffVariant.remove,
+                ),
+                Text('to', style: CloudyType.reading.copyWith(color: p.text2)),
+                const CloudyDiffMark(
+                  text: '12',
+                  variant: CloudyDiffVariant.add,
                 ),
               ],
             ),

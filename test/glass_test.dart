@@ -945,9 +945,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        // By hand: oklch(0.7 0.14 h) at the hue of each, 150.2 and 7.0, is
+        // #54B66E and #E6768F; 15% of it over the pane's #1C2233.
         for (final (variant, expected) in [
-          ('add', inCard ? 0x388FE1A1 : 0xFF354C4B),
-          ('remove', inCard ? 0x38FFC5CF : 0xFF5C4656),
+          ('add', inCard ? 0x2654B66E : 0xFF24383C),
+          ('remove', inCard ? 0x26E6768F : 0xFF3A2F41),
         ]) {
           expect(
             boxColor(

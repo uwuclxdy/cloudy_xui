@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thin_ground.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words.dart';
@@ -51,12 +52,21 @@ CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) =>
     switch (variant) {
       CloudyTagVariant.standard => (fill: cloudyQuietInk(p), text: p.text2),
       CloudyTagVariant.accent || CloudyTagVariant.info => (
-        fill: p.accentQuiet,
+        fill: cloudyThinGround(p.accent, p),
         text: CloudyMix.accentLabel(p),
       ),
-      CloudyTagVariant.success => (fill: p.successQuiet, text: p.success),
-      CloudyTagVariant.warning => (fill: p.warningQuiet, text: p.warning),
-      CloudyTagVariant.danger => (fill: p.dangerQuiet, text: p.dangerText),
+      CloudyTagVariant.success => (
+        fill: cloudyThinGround(p.success, p),
+        text: p.success,
+      ),
+      CloudyTagVariant.warning => (
+        fill: cloudyThinGround(p.warning, p),
+        text: p.warning,
+      ),
+      CloudyTagVariant.danger => (
+        fill: cloudyThinGround(p.danger, p),
+        text: p.dangerText,
+      ),
       CloudyTagVariant.chosen => (fill: p.ink, text: p.onInk),
     };
 
@@ -69,8 +79,8 @@ CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) =>
 /// Where its room is less than its words need (`Flexible` in a row) they end
 /// in dots; a screen reader hears them whole.
 ///
-/// With [onTap] it is a button, and stands [CloudyControls.inRow] high so that
-/// a person sees it; a finger reaches the full target round it. With
+/// With [onTap] it is a button, and stands a third higher so that a person sees
+/// it; a finger reaches the full target round it. With
 /// [onRemove] it is a filter that can be taken away: the whole pill removes
 /// it, and its accessible name is [removeLabel] (`Remove live filter`). Lay
 /// several of those in a `CloudyTagWrap`.
@@ -125,6 +135,15 @@ class CloudyTag extends StatefulWidget {
 }
 
 class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
+  // How high one is that does something, at the usual text size.
+  static const double _button = 32;
+
+  // The stone that leads its words, and the cross that ends them: smaller than
+  // those that stand alone, as the word is what a person reads.
+  static const double _stone = 8;
+  static const double _glyph = 14;
+  static const double _cross = 0.75;
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
@@ -148,11 +167,11 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         if (widget.dot) ...[
           Container(
             key: const ValueKey('cloudyTagDot'),
-            width: CloudyControls.stone * scale,
-            height: CloudyControls.stone * scale,
+            width: _stone * scale,
+            height: _stone * scale,
             decoration: BoxDecoration(
               color: ink,
-              borderRadius: BorderRadius.circular(3 * scale),
+              borderRadius: BorderRadius.circular(_stone * 0.3 * scale),
             ),
           ),
           const SizedBox(width: CloudySpace.point),
@@ -169,12 +188,14 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
           ),
         ),
         if (widget.onRemove != null) ...[
-          const SizedBox(width: CloudySpace.cut),
+          const SizedBox(width: CloudySpace.point),
+          // Quieter than the word: that is read, the cross is only found.
           IconTheme(
             key: const ValueKey('cloudyTagClose'),
             data: IconThemeData(
               color: ink,
-              size: CloudyControls.glyphInText * scale,
+              opacity: _cross,
+              size: _glyph * scale,
             ),
             child: const CloudyIcon(CloudyIcons.x),
           ),
@@ -212,13 +233,13 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         corners: CloudyRadii.pillAll,
         inks: false,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
+          constraints: const BoxConstraints(minHeight: _button),
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
               CloudySpace.inset,
               CloudySpace.nested,
               // The cross has air of its own round it.
-              widget.onRemove == null ? CloudySpace.inset : CloudySpace.between,
+              widget.onRemove == null ? CloudySpace.inset : CloudySpace.beside,
               CloudySpace.nested,
             ),
             child: inked,

@@ -116,6 +116,7 @@ void main() {
       build: () => CloudyTag('+2', onTap: () => taps++),
       box: find.byType(CloudyTag),
       count: () => taps,
+      height: 32,
     );
   });
 }

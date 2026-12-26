@@ -60,7 +60,7 @@ void main() {
         await show(tester, steps[last - 1]);
         final alone = places(tester);
         final height = tester.getSize(find.byType(CloudyTags)).height;
-        expect(height, last == 5 ? 0 : greaterThan(40), reason: reason);
+        expect(height, last == 5 ? 0 : greaterThan(32), reason: reason);
         await tester.pumpWidget(const SizedBox());
         for (final labels in steps.take(last)) {
           await show(tester, labels);

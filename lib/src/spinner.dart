@@ -1,18 +1,19 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// CloudySpinner: the mark of something under way, an open ring that goes round
-// once in CloudyMotion.turn. Every ring stands where the clock says, so two of
-// them turn together, and only painting turns it. Under reduced motion it
-// rests: an open ring still reads as under way. The controls open a knob of
-// theirs into the same ring while the app is at what they asked for. On iOS 26+
-// a spinner by itself is Apple's UIActivityIndicatorView (native_control.dart),
-// turning as Apple's does under Reduce Motion too; the ring in a control stays
-// drawn.
+// CloudySpinner: the mark of something under way, a drop that runs round once
+// in CloudyMotion.turn and draws a trail that gets thinner. Every drop stands
+// where the clock says, so two of them run together, and only painting moves
+// it. Under reduced motion it rests: the trail still says which way it goes.
+// The controls open a knob of theirs into the same drop while the app is at
+// what they asked for. On iOS 26+ a spinner by itself is Apple's
+// UIActivityIndicatorView (native_control.dart), turning as Apple's does under
+// Reduce Motion too; the drop in a control stays drawn.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
 import 'package:cloudy_xui/src/endless.dart';
+import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -29,7 +30,8 @@ enum CloudySpinnerVariant {
 }
 
 /// One widget for the mark of something under way, 16px whatever room it is
-/// given: in a larger one it stands at the start. Reach for a
+/// given: in a larger one it stands at the start. By itself it grows with the
+/// text beside it; a control grows its own. Reach for a
 /// `CloudyProgress` once it is known how much is done, and for a
 /// `CloudySkeleton` where content is coming.
 ///
@@ -49,7 +51,7 @@ class CloudySpinner extends StatefulWidget {
   /// Where it stands.
   final CloudySpinnerVariant variant;
 
-  /// The ring's colour where the host has one (a filled button's ink, a step
+  /// The drop's colour where the host has one (a filled button's ink, a step
   /// mark's glyph colour). Null takes the variant's own. On iOS 26+ with
   /// Liquid Glass it tints Apple's spinner; null there takes the accent in
   /// dark and the light palette's `accentHover` in light.
@@ -139,10 +141,15 @@ class _CloudySpinnerState extends State<CloudySpinner> {
     final p = CloudyTokens.of(context).palette;
     final inControl = widget.variant == CloudySpinnerVariant.button;
     final color = widget.color ?? (inControl ? p.accentText : p.accent);
+    // A control grows its mark itself.
+    final beside = CloudyType.row.fontSize!;
+    final grown = inControl
+        ? 1.0
+        : MediaQuery.textScalerOf(context).scale(beside) / beside;
     Widget ring = CloudyTurning(
       turns: true,
       builder: (context, turn) => CustomPaint(
-        size: const Size.square(2 * cloudyTurningRadius),
+        size: Size.square(2 * cloudyTurningRadius * grown),
         painter: CloudyRingPainter(color, turn: turn),
       ),
     );
@@ -209,13 +216,14 @@ class _CloudyTurningState extends State<CloudyTurning> {
   Widget build(BuildContext context) => widget.builder(context, _turn);
 }
 
-/// The ring's outer radius, and the width of its line. Internal.
+/// How far the drop runs from the middle, and how thick it is where it is
+/// thickest. Internal.
 const double cloudyTurningRadius = 8;
 
 /// See [cloudyTurningRadius].
-const double cloudyTurningLine = 2;
+const double cloudyTurningLine = 3.4;
 
-/// Paints a disc of [radius] round [middle] that has [opened] into the ring of
+/// Paints a disc of [radius] round [middle] that has [opened] into the drop of
 /// something under way, all of it at 1. Internal.
 void cloudyPaintOpening(
   Canvas canvas,
@@ -232,21 +240,24 @@ void cloudyPaintOpening(
   double toward(double from, double to, double share) =>
       from + (to - from) * share;
   final outer = toward(radius, cloudyTurningRadius, opened);
-  // A hole of a pixel is no hole: it shuts before the disc stands.
-  final hole = ((opened - 0.2) / 0.8).clamp(0.0, 1.0);
-  final line = toward(outer, cloudyTurningLine, hole);
+  // First it becomes a ring, and only a ring that is thin enough opens: a disc
+  // with a crack in it would look broken. A hole of a pixel is no hole either:
+  // it shuts before the disc stands.
+  final hole = ((opened - 0.1) / 0.55).clamp(0.0, 1.0);
   cloudyPaintTurning(
     canvas,
     Rect.fromCircle(center: middle, radius: outer),
     color: color,
-    line: line,
-    opened: opened,
+    line: toward(outer, cloudyTurningLine, hole),
+    opened: ((opened - 0.45) / 0.55).clamp(0.0, 1.0),
     turn: turn,
   );
 }
 
-/// Paints the ring that fills [box], open by a quarter where it has [opened]
-/// all the way. Its gap stands at the top when a round begins. Internal.
+/// Paints the drop that runs round in [box]: [line] thick at its head, and
+/// thinner all the way along the trail it draws. Before it has [opened] it is
+/// a whole ring, equally thick. Its head stands just before the top when a
+/// round begins; it is slowest there and fastest at the bottom. Internal.
 void cloudyPaintTurning(
   Canvas canvas,
   Rect box, {
@@ -256,36 +267,64 @@ void cloudyPaintTurning(
   double opened = 1,
 }) {
   turn.painted();
-  final gap = math.pi / 2 * opened;
-  canvas.drawArc(
-    box.deflate(line / 2),
-    (gap - math.pi) / 2 + turn.value * 2 * math.pi,
-    2 * math.pi - gap,
-    false,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = line
-      ..strokeCap = StrokeCap.round
-      ..color = color,
+  final round = 2 * math.pi * turn.value;
+  final head = round - _swing * math.sin(round) - math.pi / 2 - _gap / 2;
+  final trail = 2 * math.pi - _gap * opened;
+  final radius = (box.shortestSide - line) / 2;
+  // Its outer and its inner edge, from the trail's end to the head.
+  final outer = <Offset>[];
+  final inner = <Offset>[];
+  for (var i = 0; i <= _steps; i++) {
+    final along = i / _steps;
+    final half = line / 2 * (1 - (1 - _thin) * (1 - along) * opened);
+    final to = Offset.fromDirection(head - trail * (1 - along));
+    outer.add(box.center + to * (radius + half));
+    inner.add(box.center + to * (radius - half));
+  }
+  canvas.drawPath(
+    Path()
+      ..addPolygon([...outer, ...inner.reversed], true)
+      ..addOval(
+        Rect.fromCircle(
+          center: box.center + Offset.fromDirection(head, radius),
+          radius: line / 2,
+        ),
+      ),
+    Paint()..color = color,
   );
 }
 
-/// Draws a spinner's ring. Internal: tests read it.
+// How much of the round lies between the head and the end of its trail, how
+// thin that end is beside the head, and how far the head runs ahead of an even
+// turn.
+const double _gap = math.pi * 0.6;
+const double _thin = 0.12;
+const double _swing = 0.35;
+
+// So many straight lines nobody tells from a round one.
+const int _steps = 40;
+
+/// Draws a spinner's drop. Internal: tests read it.
 class CloudyRingPainter extends CustomPainter {
-  /// Constructs the ring painter with its [color], turned by [turn].
+  /// Constructs the painter of a drop of [color], turned by [turn].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyRingPainter(this.color, {required this.turn})
     : super(repaint: turn);
 
-  /// The ring colour.
+  /// The drop's colour.
   final Color color;
 
   /// How much of a round it stands turned.
   final CloudyTurn turn;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      cloudyPaintTurning(canvas, Offset.zero & size, color: color, turn: turn);
+  void paint(Canvas canvas, Size size) => cloudyPaintTurning(
+    canvas,
+    Offset.zero & size,
+    color: color,
+    turn: turn,
+    line: cloudyTurningLine * size.width / (2 * cloudyTurningRadius),
+  );
 
   @override
   bool shouldRepaint(CloudyRingPainter oldDelegate) =>

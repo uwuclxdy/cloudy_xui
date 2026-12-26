@@ -4,8 +4,11 @@
 // The small parts: each reads on every ground, says its name once, and stays
 // whole with large text.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/avatar.dart' show cloudyFaceColours;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
 import 'package:cloudy_xui/src/icon_tile.dart' show cloudyIconTileColors;
+import 'package:cloudy_xui/src/sky.dart' show cloudySkyLight;
+import 'package:cloudy_xui/src/thin_ground.dart' show cloudyThinGround;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,13 +33,27 @@ Widget _app(Widget child, {double width = 377, double scale = 1}) =>
 
 void _noop() {}
 
+// One of each colour a face has.
+const List<String> _faces = ['A', 'B', 'C', 'D', 'E'];
+
 void main() {
+  test('a face keeps its colour from one run of the app and one release to '
+      'the next', () {
+    // By hand: ((7 * 31 + 77) * 31 + 79) % 9973 is 9193, and 9193 % 5 is 3:
+    // the fourth hue, 55.
+    expect(cloudyFaceColours(cloudyMocha, 'MO').fill, const Color(0xFFDDA783));
+    expect({
+      for (final label in _faces) cloudyFaceColours(cloudyMocha, label).fill,
+    }, hasLength(5));
+  });
+
   test('every text and icon of theirs reads on the page and in a block', () {
     for (final p in [cloudyMocha, cloudyLatte]) {
       final grounds = [
         p.bg,
-        for (final nested in [false, true])
-          CloudyToneFills.of(CloudyTone.plain, p, nested: nested).rest,
+        for (final tone in CloudyTone.values)
+          for (final nested in [false, true])
+            CloudyToneFills.of(tone, p, nested: nested).rest,
       ];
       final quiet = cloudyQuietInk(p);
       for (final (name, ink, over, least) in [
@@ -47,9 +64,24 @@ void main() {
         ('code word', p.text, quiet, 4.5),
         ('chip', p.text2, p.well, 4.5),
         ('chip off', p.textDisabled, p.well, 4.5),
-        ('initials', CloudyMix.accentLabel(p), p.accentQuiet, 4.5),
-        ('came', p.text, CloudyMix.tint(p.success, 0.22, p.tintGround, p), 4.5),
-        ('went', p.text, CloudyMix.tint(p.danger, 0.22, p.tintGround, p), 4.5),
+        for (final label in _faces) ...[
+          (
+            'initials $label',
+            cloudyFaceColours(p, label).ink,
+            cloudyFaceColours(p, label).fill,
+            4.5,
+          ),
+          ('face $label', cloudyFaceColours(p, label).fill, null, 3.0),
+        ],
+        ('there', p.success, null, 3.0),
+        ('away', p.warning, null, 3.0),
+        ('busy', p.danger, null, 3.0),
+        ('spinner', p.accent, null, 3.0),
+        ('came', p.success, cloudyThinGround(p.success, p), 4.5),
+        ('went', p.dangerText, cloudyThinGround(p.danger, p), 4.5),
+        ('flag', p.accent2, cloudyThinGround(p.accent2, p), 4.5),
+        ('marked words', p.text4, cloudyThinGround(p.accent2, p), 4.5),
+        ('under the light', p.text4, cloudySkyLight(p), 4.5),
         ('copied', p.success, p.well, 3.0),
         ('refused', p.danger, p.well, 3.0),
         for (final variant in CloudyIconTileVariant.values)
@@ -89,6 +121,14 @@ void main() {
       (const CloudyAnnot(label: 'Rollout'), [('Rollout', false)]),
       (const CloudyIconTile(CloudyIcons.terminal), []),
       (const CloudySona(), []),
+      for (final width in [40.0, 240.0])
+        (
+          SizedBox(
+            width: width,
+            child: const CloudyImagePlaceholder(label: 'the cabin'),
+          ),
+          [('the cabin', false)],
+        ),
       (
         const CloudySwatch(
           color: Color(0xFF336699),

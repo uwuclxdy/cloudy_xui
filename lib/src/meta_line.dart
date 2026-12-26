@@ -78,7 +78,7 @@ class CloudyMetaLine extends StatelessWidget {
   /// Where it is: a folder, a room, a list.
   final String? place;
 
-  /// Which part of the place: a branch, a label. A thin line parts the two.
+  /// Which part of the place: a branch, a label. It is quieter than the place.
   final String? detail;
 
   /// What was said last, for a row that has no line of its own for it.

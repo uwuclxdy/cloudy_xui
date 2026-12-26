@@ -20,10 +20,12 @@ import 'package:cloudy_xui/src/balanced_text.dart';
 import 'package:cloudy_xui/src/code_block.dart';
 import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/glued_text.dart';
+import 'package:cloudy_xui/src/laid_ground.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/prose_table.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/words_ground.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -578,8 +580,9 @@ class _FurtherIn extends StatelessWidget {
   );
 }
 
-/// A quote of [child]: quieter text beside a bar at its start. A quote of
-/// several blocks takes a [CloudyProse] as its [child].
+/// A quote of [child]: what somebody else said, on a ground of its own as wide
+/// as the column, its words under those round it. A quote of several blocks
+/// takes a [CloudyProse] as its [child].
 class CloudyProseQuote extends StatefulWidget {
   /// Constructs a [CloudyProseQuote].
   const CloudyProseQuote({required this.child, super.key});
@@ -604,54 +607,47 @@ class _CloudyProseQuoteState extends State<CloudyProseQuote> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final scope = _ProseScope.maybeOf(context);
-    return _Inset(
-      child: CustomPaint(
-        painter: _QuoteBar(
-          p.text4.withValues(alpha: 0.4),
-          Directionality.of(context),
-        ),
+    final ground = cloudyLaidGround(
+      context,
+      child: _ProseScope(
+        flow: _Flow.quote,
+        inset: 0,
+        lists: scope?.lists ?? 0,
+        orderedLists: scope?.orderedLists ?? 0,
+        quoted: true,
+        child: _Blocks(flow: _Flow.quote, blocks: [_child]),
+      ),
+    );
+    final fill = ground.fills(p).rest;
+    // The corner a message of somebody else has at its foot.
+    const round = Radius.circular(CloudyRadii.nested);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: const BorderRadiusDirectional.only(
+          topStart: round,
+          topEnd: round,
+          bottomEnd: round,
+          bottomStart: Radius.circular(CloudyRadii.word),
+        ).resolve(Directionality.of(context)),
+      ),
+      // With the room round the words in it: the ground then comes whole, its
+      // foot with it, as its words are written.
+      child: CloudyWordsGround(
+        ground: fill,
         child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: CloudySpace.hang),
-          child: _FurtherIn(
-            by: CloudySpace.hang,
-            child: _ProseScope(
-              flow: _Flow.quote,
-              inset: 0,
-              lists: scope?.lists ?? 0,
-              orderedLists: scope?.orderedLists ?? 0,
-              quoted: true,
-              child: _Blocks(flow: _Flow.quote, blocks: [_child]),
-            ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: CloudySpace.inset,
+            vertical: CloudySpace.beside,
+          ),
+          child: CloudyCodeFurtherIn(
+            by: CloudyCodeFurtherIn.of(context) + 2 * CloudySpace.inset,
+            child: ground,
           ),
         ),
       ),
     );
   }
-}
-
-class _QuoteBar extends CustomPainter {
-  const _QuoteBar(this.color, this.direction);
-
-  final Color color;
-  final TextDirection direction;
-
-  static const double _width = 3;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final left = direction == TextDirection.ltr ? 0.0 : size.width - _width;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, 0, _width, size.height),
-        const Radius.circular(_width / 2),
-      ),
-      Paint()..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_QuoteBar oldDelegate) =>
-      color != oldDelegate.color || direction != oldDelegate.direction;
 }
 
 /// Which flow a run of blocks stands in.
@@ -740,7 +736,6 @@ class _Blocks extends StatefulWidget {
       block is CloudyProseParagraph ||
       block is CloudyProseHeading ||
       block is CloudyProseList ||
-      block is CloudyProseQuote ||
       block is CloudyProse;
 
   /// What stands between the point [above] and the one under it: more than

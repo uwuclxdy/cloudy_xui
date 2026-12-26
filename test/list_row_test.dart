@@ -399,14 +399,16 @@ void main() {
 
     final wide = await at(500);
     expect(wide.keys, ['account', 'folder', 'branch', 'ring']);
-    final room = wide.values.reduce((a, b) => a + b) + 3 * 8;
+    final room = wide.values.reduce((a, b) => a + b) + 3 * 12;
+    // Twelve short: they stand closer, and no word is cut for it.
+    expect(await at(room - 12), wide);
     // Twenty short: only the first in the order gets narrower.
     final short = await at(room - 20);
     expect(short['folder'], lessThan(wide['folder']!));
     expect(short['branch'], wide['branch']);
     expect(short['account'], wide['account']);
-    // Three times 60, the ring and three spaces are 218: below that they
-    // leave one by one.
+    // Three times 60, the ring and three spaces at their closest are 218: below
+    // that they leave one by one.
     expect((await at(218)).keys, ['account', 'folder', 'branch', 'ring']);
     expect((await at(200)).keys, ['account', 'branch', 'ring']);
     expect((await at(120)).keys, ['account', 'ring']);

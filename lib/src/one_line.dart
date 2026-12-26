@@ -48,13 +48,14 @@ class CloudyOneLine extends StatefulWidget {
   const CloudyOneLine({
     required this.parts,
     super.key,
-    this.spacing = CloudySpace.between,
+    this.spacing = CloudySpace.part,
   });
 
   /// What stands on it: [CloudyLinePart]s and plain widgets.
   final List<Widget> parts;
 
-  /// The space between two of them.
+  /// The space between any two of them, the same all along the line. They stand
+  /// up to a third closer before a word is cut for want of room.
   final double spacing;
 
   @override
@@ -105,7 +106,10 @@ class _CloudyOneLineState extends State<CloudyOneLine>
 
   @override
   Widget build(BuildContext context) => DefaultTextStyle(
-    style: DefaultTextStyle.of(context).style,
+    // The quiet line under a name, unless a value says otherwise.
+    style: DefaultTextStyle.of(context).style.merge(
+      CloudyType.note.copyWith(color: CloudyTokens.of(context).palette.text4),
+    ),
     maxLines: 1,
     softWrap: false,
     overflow: TextOverflow.ellipsis,
@@ -115,8 +119,6 @@ class _CloudyOneLineState extends State<CloudyOneLine>
       spacing: widget.spacing,
       // A value cut to its least still shows a letter or two in large text.
       grown: MediaQuery.textScalerOf(context).scale(1),
-      // Lighter than the words it parts, on every ground they stand on.
-      between: CloudyTokens.of(context).palette.text4.withValues(alpha: 0.4),
       direction: Directionality.of(context),
       gone: {
         for (final (i, (id, _)) in _parts.indexed)
@@ -171,7 +173,8 @@ class CloudyLinePart extends ParentDataWidget<_PartData> {
   /// width; [double.infinity] lets nothing narrow it, for a drawing.
   final double least;
 
-  /// Whether a thin line parts it from the one before.
+  /// Whether it would read as one with the value before it, as a branch behind
+  /// its folder: it then keeps its whole distance where others move closer.
   final bool parted;
 
   /// Whether it leaves whole as soon as the room is short.
@@ -226,7 +229,6 @@ class _Line extends MultiChildRenderObjectWidget {
     required this.still,
     required this.spacing,
     required this.grown,
-    required this.between,
     required this.direction,
     required this.gone,
     required this.onSettled,
@@ -237,7 +239,6 @@ class _Line extends MultiChildRenderObjectWidget {
   final bool still;
   final double spacing;
   final double grown;
-  final Color between;
   final TextDirection direction;
 
   /// Which of the children have left the line.
@@ -273,7 +274,6 @@ class _RenderLine extends RenderBox
   bool _still = false;
   double _spacing = 0;
   double _grown = 1;
-  Color _between = const Color(0x00000000);
   TextDirection _direction = TextDirection.ltr;
   Set<int> _gone = const {};
   late VoidCallback _onSettled;
@@ -294,14 +294,7 @@ class _RenderLine extends RenderBox
       _direction = line.direction;
       markNeedsLayout();
     }
-    if (line.between != _between) {
-      _between = line.between;
-      markNeedsPaint();
-    }
   }
-
-  static const double _line = 1;
-  static const double _lineHeight = 12;
 
   @override
   void setupParentData(RenderBox child) {
@@ -353,17 +346,13 @@ class _RenderLine extends RenderBox
     super.dropChild(child);
   }
 
-  // What a part takes beside its own width: the space before it, and its line.
-  double _before(_PartData data, {required bool first}) {
-    if (first) return 0;
-    final space = _spacing - _closer;
-    return space + (data.parted ? _line + space : 0);
-  }
+  // What a part takes beside its own width: the space before it.
+  double _before(_PartData data, {required bool first}) =>
+      first ? 0 : _spacing - (data.parted ? 0 : _closer);
 
-  // How much closer they stand than usual: nobody sees a pixel or two less
-  // between two of them, but everybody sees a word cut for them.
+  // How much closer they stand than usual: hardly anybody sees a few pixels
+  // less between two of them, but everybody sees a word cut for them.
   double _closer = 0;
-  static const double _closest = 2;
 
   _Room _roomIn(List<RenderBox> parts, double room) {
     final count = parts.length;
@@ -393,12 +382,13 @@ class _RenderLine extends RenderBox
       for (var i = 0; i < count; i++) {
         if (!here[i]) continue;
         used += _before(data[i], first: first) + natural[i];
-        if (!first) spaces += data[i].parted ? 2 : 1;
+        if (!first && !data[i].parted) spaces++;
         first = false;
       }
       var over = used - room;
       if (over <= precisionErrorTolerance) return (here: here, width: width);
-      if (over <= spaces * _closest) {
+      final closest = _spacing / 3;
+      if (over <= spaces * closest) {
         _closer = over / spaces;
         return (here: here, width: width);
       }
@@ -408,6 +398,8 @@ class _RenderLine extends RenderBox
         if (!here.contains(true)) return (here: here, width: width);
         continue;
       }
+      _closer = closest;
+      over -= spaces * closest;
       for (final i in order) {
         if (!here[i] || over <= 0) continue;
         final gives = math.min(
@@ -640,7 +632,6 @@ class _RenderLine extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    var first = true;
     for (final part in getChildrenAsList()) {
       final data = _data(part);
       if (!_drawn(part)) {
@@ -649,22 +640,6 @@ class _RenderLine extends RenderBox
       }
       final at = offset + _at(data);
       final shows = _seen(data);
-      if (data.parted && !first) {
-        final before = _direction == TextDirection.ltr
-            ? at.dx - _spacing + _closer - _line
-            : at.dx + part.size.width + _spacing - _closer;
-        context.canvas.drawRect(
-          Rect.fromLTWH(
-            // On a whole pixel, or it would be two faint ones.
-            before.roundToDouble(),
-            offset.dy + (size.height - _lineHeight) / 2,
-            _line,
-            _lineHeight,
-          ),
-          Paint()..color = _between.withValues(alpha: _between.a * shows),
-        );
-      }
-      if (data.here) first = false;
       if (shows <= 0) {
         data.fade.layer = null;
         continue;

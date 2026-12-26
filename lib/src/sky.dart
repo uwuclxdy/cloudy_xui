@@ -1,21 +1,21 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudySky: the one light above the page (tokens.css `body::after`, the block
-// opening "The sky:"; stacking slot -2). A radial ground 780px tall: a 62% x
-// 100% ellipse hung from the top centre, skyPeak at 0%, skyMid at 42%, bg at
-// its own edge, so the box draws no seam where it ends. It drifts up at a
-// quarter of the scroll speed (`translateY(-780px)` over
-// `animation-range: 0 3120px`) and is gone once the page has scrolled 3120px.
-// The web runs that drift only under `prefers-reduced-motion: no-preference`;
-// otherwise the sky stays `position: absolute` and scrolls with the page.
+// CloudySky: light that falls on a page from over its head. It is wider than
+// any phone and goes out so slowly that it has no edge, neither at its sides
+// nor under it: a page is brighter where it begins, and nobody sees a shape. It
+// goes up at a quarter of the speed the page is scrolled at; under reduced
+// motion it goes with the page.
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The page's ground light, painted behind the page's scrollable.
+/// The light on a page's ground, painted behind the page's scrollable:
+/// brightest behind its head, gone before the first rows are over.
 ///
 /// ```dart
 /// Scaffold(
@@ -89,9 +89,7 @@ class _CloudySkyState extends State<CloudySky> {
       child: CustomPaint(
         painter: _SkyPainter(
           controller: widget.controller,
-          peak: p.skyPeak,
-          mid: p.skyMid,
-          ground: p.bg,
+          light: cloudySkyLight(p),
           drift: !cloudyReduceMotion(context),
           onShared: _reportShared,
         ),
@@ -101,34 +99,38 @@ class _CloudySkyState extends State<CloudySky> {
   }
 }
 
+/// The light where it is strongest, in the middle of the page's upper edge:
+/// words still read on it. Internal.
+Color cloudySkyLight(CloudyPalette p) =>
+    CloudyMix.tint(CloudyMix.tint(p.accent, 0.14, p.skyPeak, p), 0.8, p.bg, p);
+
 class _SkyPainter extends CustomPainter {
   /// Constructs the painter; it repaints whenever [controller] notifies.
   // ignore: unnecessary_type_name_in_constructor
   _SkyPainter({
     required this.controller,
-    required this.peak,
-    required this.mid,
-    required this.ground,
+    required this.light,
     required this.drift,
     required this.onShared,
   }) : super(repaint: controller);
 
-  /// The `body::after` box height.
-  static const double _height = 780;
+  /// How far down the light reaches. A block further down has the page's own
+  /// ground round it.
+  static const double _height = 220;
 
-  /// The drift speed against the scroll.
+  /// How fast it goes, beside the page.
   static const double _speed = 0.25;
 
-  /// The `animation-range` end: the scroll at which the sky has left.
-  static const double _range = _height / _speed;
+  /// How far it reaches to each side, as a share of the page's width: at the
+  /// page's own edges there is some of it left.
+  static const double _wide = 1.4;
 
-  /// The ellipse's horizontal radius, as a share of the box width.
-  static const double _widthShare = 0.62;
+  /// How much of the light is left on its way out: less and less is taken off,
+  /// so there is no place where it ends.
+  static final List<double> _stops = [for (var i = 0; i <= 12; i++) i / 12];
 
   final ScrollController controller;
-  final Color peak;
-  final Color mid;
-  final Color ground;
+  final Color light;
 
   /// Whether the sky drifts at [_speed]; off, it scrolls with the page.
   final bool drift;
@@ -148,25 +150,28 @@ class _SkyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final offset = _offset;
-    final top = drift ? -_speed * offset.clamp(0, _range) : -offset;
+    // A page pulled down past its top takes no light with it.
+    final top = drift ? -_speed * math.max(0, offset) : -offset;
     if (top <= -_height || size.width <= 0) return;
     final centre = Offset(size.width / 2, top);
-    // A circle of the vertical radius, stretched across to the horizontal one
-    // about the centre: the CSS `ellipse 62% 100%`.
+    // A circle as wide as the light is high, stretched across the page.
     final stretch = Matrix4.identity()
       ..translateByDouble(centre.dx, centre.dy, 0, 1)
-      ..scaleByDouble(_widthShare * size.width / _height, 1, 1, 1)
+      ..scaleByDouble(_wide * size.width / _height, 1, 1, 1)
       ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
-    // The drifted part leaves through the box's own top edge, as the web's
-    // leaves through the viewport's.
+    // What is gone over the upper edge leaves the page there, and is not
+    // drawn over what stands above it.
     canvas.drawRect(
       Rect.fromLTWH(0, top, size.width, _height).intersect(Offset.zero & size),
       Paint()
         ..shader = ui.Gradient.radial(
           centre,
           _height,
-          [peak, mid, ground],
-          const [0, 0.42, 1],
+          [
+            for (final out in _stops)
+              light.withValues(alpha: light.a * (1 - out) * (1 - out)),
+          ],
+          _stops,
           TileMode.clamp,
           stretch.storage,
         ),
@@ -175,9 +180,5 @@ class _SkyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SkyPainter old) =>
-      old.controller != controller ||
-      old.peak != peak ||
-      old.mid != mid ||
-      old.ground != ground ||
-      old.drift != drift;
+      old.controller != controller || old.light != light || old.drift != drift;
 }
