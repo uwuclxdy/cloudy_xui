@@ -44,10 +44,12 @@ import 'package:flutter/widgets.dart';
 /// a request in the chat waits for the person, the line says that by itself;
 /// the words for it are those of the `CloudyChatView`.
 ///
-/// While an answer comes into a `CloudyArrivingText` of the chat, Caret's block
-/// eye writes it as the cursor and the line is empty: he goes one of the
+/// While an answer comes into a `CloudyArrivingText` of the chat, the line is
+/// empty. Slow words Caret's block eye writes as the cursor: he goes one of the
 /// [CloudyMascot.ways] and comes back round his eye once the answer is through.
-/// A screen reader hears from the line that an answer comes.
+/// Fast ones need no cursor: he goes out where he sits, and is there again
+/// after the last of them. A screen reader hears from the line that an answer
+/// comes.
 ///
 /// What goes on ends in three dots, which the line sets, and has a light
 /// running through it; from three seconds on its time stands behind it. What
@@ -185,9 +187,10 @@ class _CloudyNowRowState extends State<CloudyNowRow> {
     final writes = asks == CloudyNowSays.writes;
     _spoken = writes ? wordsOf!(asks!) : null;
     final says = writes ? null : asks;
-    final own = step == null && says == null && !(now?.eye.isGone ?? false)
-        ? widget.words
-        : null;
+    // He may still hear how fast they come.
+    final eye = now?.eye;
+    final written = eye != null && (eye.isGone || eye.writer != null);
+    final own = step == null && says == null && !written ? widget.words : null;
     // Only what somebody is at takes time.
     final since = (now ?? _clock).sinceOf(
       own == null || !widget.works ? null : cloudyWords(own),

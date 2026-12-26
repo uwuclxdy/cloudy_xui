@@ -120,9 +120,13 @@ class CloudyCaretAct {
   // How wide the dark rim is that parts a lit eye from him behind it.
   final _Track _rim;
 
-  // From when to when the eye is lit in his face too. It changes while it is
-  // shut. Else it is dark where it lies on him and lit where it does not.
+  // From when to when the eye is lit in his face too: the light comes and goes
+  // in it while it stays open. Else it is dark where it lies on him and lit
+  // where it does not.
   final (double, double) _lit;
+
+  // How long the light takes to come, and to go.
+  static const double _lights = 80;
 
   // From when to when nothing of him is seen past the cursor.
   final (double, double) _wipes;
@@ -199,7 +203,10 @@ class CloudyCaretAct {
   }
 
   /// Whether the eye is lit in his face too at [ms].
-  bool isLitAt(double ms) => ms >= _lit.$1 && ms < _lit.$2;
+  bool isLitAt(double ms) => _litAt(ms) > 0;
+
+  double _litAt(double ms) =>
+      (math.min(ms - _lit.$1, _lit.$2 - ms) / _lights).clamp(0.0, 1.0);
 
   /// The corners of the eye at [ms], from its upper left one round, while the
   /// cursor stands [ridden] from the start of the line.
@@ -245,7 +252,8 @@ class CloudyCaretAct {
     final head = cloudyCaretHead(pose)
         .transform(_place(pose, ms, ridden, ducks).storage);
     if (!eye) return canvas.drawPath(head, ink);
-    if (!isLitAt(ms)) {
+    final lit = _litAt(ms);
+    if (lit == 0) {
       canvas.drawPath(
         Path()
           ..fillType = PathFillType.evenOdd
@@ -262,7 +270,7 @@ class CloudyCaretAct {
         Path()
           ..fillType = PathFillType.evenOdd
           ..addRect(const Rect.fromLTRB(-99, -99, 9999, 99))
-          ..addPolygon(_widened(corners, _rim.at(ms)), true),
+          ..addPolygon(_widened(corners, _rim.at(ms) * lit), true),
       );
     if (ms >= _wipes.$1 && ms < _wipes.$2) {
       canvas.clipRect(Rect.fromLTRB(-99, -99, _left.at(ms) + ridden, 99));
@@ -270,7 +278,10 @@ class CloudyCaretAct {
     canvas
       ..drawPath(head, ink)
       ..restore()
-      ..drawPath(Path()..addPolygon(corners, true), ink);
+      ..drawPath(
+        Path()..addPolygon(corners, true),
+        Paint()..color = ink.color.withValues(alpha: ink.color.a * lit),
+      );
   }
 
   static List<Offset> _widened(List<Offset> eye, double by) {
@@ -287,27 +298,23 @@ const Map<CloudyCaretPart, double> _pricked = {
   CloudyCaretPart.rightEar: -8,
 };
 
-const CloudyCaretKeys _blinks = [
-  (0, {..._sees, CloudyCaretPart.tilt: 0, CloudyCaretPart.lid: 0}),
-  (75, {CloudyCaretPart.lid: 1}),
-];
-
 // The words are coming: he sits up, and stands still for it.
 const Map<CloudyCaretPart, double> _sees = {
   CloudyCaretPart.x: 50,
   CloudyCaretPart.y: 57,
   CloudyCaretPart.lookX: 0,
   CloudyCaretPart.lookY: 0,
+  CloudyCaretPart.lid: 1,
   CloudyCaretPart.breath: 0,
   CloudyCaretPart.chevron: 1,
   CloudyCaretPart.cursorHeight: 1,
   ..._pricked,
 };
 
-// The eye opens lit from his blink, and he hides behind it as behind a post.
+// His eye lights up, and he hides behind it as behind a post.
 final CloudyCaretAct _ducks = CloudyCaretAct._(
   keys: const [
-    ..._blinks,
+    (0, {..._sees, CloudyCaretPart.tilt: 0}),
     (75, {CloudyCaretPart.lookX: -0.1}),
     (110, {CloudyCaretPart.lookX: 0.1}),
     // His ears hang back while he rides along.
@@ -327,7 +334,7 @@ final CloudyCaretAct _ducks = CloudyCaretAct._(
   free: _Track(0, [(85, 1, _spring(34))]),
   left: _Track(CloudyCaretAct._home, [(230, 0, _ease(145, Curves.easeInOut))]),
   rim: _Track(1.4, [(285, 1.1, _ease(100, Curves.easeInOut))]),
-  lit: (90, double.infinity),
+  lit: (15, double.infinity),
   rides: true,
 );
 
@@ -336,8 +343,6 @@ final CloudyCaretAct _peeks = CloudyCaretAct._(
   keys: const [
     (110, {CloudyCaretPart.rightEar: -8, CloudyCaretPart.lookX: 0.1}),
     (330, {CloudyCaretPart.lookX: 0}),
-    (375, {CloudyCaretPart.lid: 0}),
-    (460, {CloudyCaretPart.lid: 1}),
     (520, null),
   ],
   lasts: 700,
@@ -360,15 +365,7 @@ final CloudyCaretAct _peeks = CloudyCaretAct._(
 // lets go, and he springs back into his shape.
 final CloudyCaretAct _backsOut = CloudyCaretAct._(
   keys: const [
-    (
-      0,
-      {
-        ..._sees,
-        CloudyCaretPart.lid: 1,
-        CloudyCaretPart.tilt: 4,
-        CloudyCaretPart.stretch: 0.53,
-      },
-    ),
+    (0, {..._sees, CloudyCaretPart.tilt: 4, CloudyCaretPart.stretch: 0.53}),
     (165, {CloudyCaretPart.tilt: -9}),
     (
       335,
@@ -420,7 +417,7 @@ final CloudyCaretAct _runsIn = CloudyCaretAct._(
 // way to the start of the line.
 final CloudyCaretAct _isWiped = CloudyCaretAct._(
   keys: const [
-    ..._blinks,
+    (0, {..._sees, CloudyCaretPart.tilt: 0}),
     (
       230,
       {
@@ -440,17 +437,12 @@ final CloudyCaretAct _isWiped = CloudyCaretAct._(
     (175, 0, _ease(200, Curves.easeInOutSine)),
   ]),
   rim: const _Track(1.4),
-  lit: (90, double.infinity),
+  lit: (15, double.infinity),
   wipes: (190, double.infinity),
 );
 
 final CloudyCaretAct _isTyped = CloudyCaretAct._(
-  keys: const [
-    (0, _pricked),
-    (335, {CloudyCaretPart.lid: 0}),
-    (420, {CloudyCaretPart.lid: 1}),
-    (480, null),
-  ],
+  keys: const [(0, _pricked), (480, null)],
   lasts: 700,
   left: _Track(0, [(60, CloudyCaretAct._home, _ease(230, Curves.easeInOut))]),
   free: _Track(1, [(275, 0, _spring(34))]),

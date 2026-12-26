@@ -22,15 +22,19 @@ import 'package:cloudy_xui/src/flight.dart'
         CloudyFlightWords;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/last_seen.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/plain_marks.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/state_mark.dart';
+import 'package:cloudy_xui/src/steps_now.dart'
+    show cloudyChatRowIdOf, cloudyChatRowOf;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/typing_bubble.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -60,7 +64,9 @@ enum CloudyMessageState {
   /// that was [sent], and a screen reader says so.
   delivered,
 
-  /// Read by the other side: a small check at its corner.
+  /// Read by the other side. Under one's own a blue check is written; in a
+  /// `CloudyChatView` only the last one that was read wears it, so an app may
+  /// give this to all that were.
   seen,
 
   /// Not taken: it stays faded, with a red mark beside it, the button of
@@ -126,9 +132,10 @@ class CloudyMessageWords {
 /// )
 /// ```
 ///
-/// Its [state] shows in how strong it stands, in a small sign at its corner
-/// and beside it. None of them moves a word or another message; only a
-/// [reason] takes a line.
+/// Its [state] shows in how strong it stands, in a small sign at its corner,
+/// under it and beside it. None of them moves a word or another message; only a
+/// [reason] takes a line, and the check a little room where nothing stands
+/// [below] and the next message or the end of the chat is too close for it.
 ///
 /// A machine's answer that fills the page is no message: it stands in the chat
 /// as plain text.
@@ -221,6 +228,43 @@ class _CloudyMessageState extends State<CloudyMessage>
   bool _stuck = false;
   Timer? _slow;
 
+  // The chat it stands in, and which of its rows it is.
+  CloudyLastSeen? _chat;
+  Object? _row;
+
+  // Whether it has come far enough to wear the check one day.
+  bool _arrives = false;
+
+  bool get _own => widget.side == CloudyMessageSide.own;
+  bool get _isSeen => _own && widget.state == CloudyMessageState.seen;
+
+  // Whether it wears the check. Those that stand there hear of a change all in
+  // the same frame, so the check goes from one to the other in one move.
+  bool _checked = false;
+  bool get _isLast => _isSeen && (_chat == null || _chat!.last == _row);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final row = cloudyChatRowIdOf(cloudyChatRowOf(context));
+    final chat = row == null ? null : CloudyLastSeenScope.maybeOf(context);
+    if (row != _row || !identical(chat, _chat)) {
+      _chat?.removeListener(_look);
+      _row = row;
+      _chat = chat?..addListener(_look);
+      _tell();
+    }
+    _checked = _isLast;
+  }
+
+  void _look() {
+    if (_checked != _isLast) setState(() => _checked = _isLast);
+  }
+
+  void _tell() {
+    if (_row case final row?) _chat?.tell(row, seen: _isSeen);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -232,6 +276,8 @@ class _CloudyMessageState extends State<CloudyMessage>
   void didUpdateWidget(CloudyMessage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.state == widget.state) return;
+    _tell();
+    if (_chat == null || !_isSeen) _checked = _isLast;
     // It goes on from the breath it is in.
     _strong.hold(_strength);
     _count();
@@ -240,6 +286,7 @@ class _CloudyMessageState extends State<CloudyMessage>
 
   @override
   void dispose() {
+    _chat?.removeListener(_look);
     _slow?.cancel();
     _breath.dispose();
     _strong.dispose();
@@ -267,9 +314,6 @@ class _CloudyMessageState extends State<CloudyMessage>
 
   CloudyIcons? _sign({required bool still}) => switch (widget.state) {
     CloudyMessageState.queued => CloudyIcons.clock,
-    // The mark of one that was delivered goes here.
-    CloudyMessageState.delivered => null,
-    CloudyMessageState.seen => CloudyIcons.check,
     CloudyMessageState.sending when _stuck && still => CloudyIcons.more,
     _ => null,
   };
@@ -278,8 +322,29 @@ class _CloudyMessageState extends State<CloudyMessage>
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyMessage(:above, :below, :reason, :action) = widget;
-    final own = widget.side == CloudyMessageSide.own;
+    final own = _own;
     final failed = widget.state == CloudyMessageState.failed;
+    _arrives =
+        _arrives ||
+        _isSeen ||
+        own && widget.state == CloudyMessageState.delivered;
+    final line = _fold(
+      _Place.below,
+      below == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CloudySpace.inset,
+                CloudySpace.joined,
+                CloudySpace.inset,
+                0,
+              ),
+              child: DefaultTextStyle.merge(
+                style: CloudyType.note.copyWith(color: p.text4),
+                child: _beside(below),
+              ),
+            ),
+    );
     final across = own ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     final side = own
         ? AlignmentDirectional.centerEnd
@@ -307,7 +372,7 @@ class _CloudyMessageState extends State<CloudyMessage>
                     ),
                     child: DefaultTextStyle.merge(
                       style: CloudyType.group.copyWith(color: p.text3),
-                      child: CloudyFlightBeside(child: above),
+                      child: _beside(above),
                     ),
                   ),
           ),
@@ -343,27 +408,29 @@ class _CloudyMessageState extends State<CloudyMessage>
                     child: action,
                   ),
           ),
-          ?_fold(
-            _Place.below,
-            below == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      CloudySpace.inset,
-                      CloudySpace.joined,
-                      CloudySpace.inset,
-                      0,
-                    ),
-                    child: DefaultTextStyle.merge(
-                      style: CloudyType.note.copyWith(color: p.text4),
-                      child: CloudyFlightBeside(child: below),
-                    ),
-                  ),
-          ),
+          if (_arrives)
+            CloudyUnderMessage(
+              seen: _checked,
+              // The next message of a group is too close for it, and the edge
+              // of the chat.
+              opens:
+                  below == null &&
+                  (widget.joinsBelow ||
+                      (_row != null && (_chat?.isAtEnd(_row!) ?? false))),
+              beside: below != null,
+              line: line,
+            )
+          else
+            ?line,
         ],
       ),
     );
   }
+
+  // What stands over or under it comes when it is there itself, whether it flew
+  // there or grew out of a bubble.
+  Widget _beside(Widget line) =>
+      _own ? CloudyFlightBeside(child: line) : CloudyBesideTyping(child: line);
 
   Widget _body(
     BuildContext context,
@@ -414,14 +481,17 @@ class _CloudyMessageState extends State<CloudyMessage>
           ),
       ],
     );
-    if (block != null) return body;
     // Files alone: there are no words that would say how they stand.
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: widget.words._of(widget.state),
-      child: body,
-    );
+    final said = block != null
+        ? body
+        : Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: widget.words._of(widget.state),
+            child: body,
+          );
+    if (own) return said;
+    return CloudyOutOfTyping(joined: widget.joinsAbove, child: said);
   }
 
   Widget? _block(BuildContext context, CloudyPalette p) {

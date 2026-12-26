@@ -628,6 +628,8 @@ void main() {
       WidgetTester tester,
       Widget Function(int id) row, {
       int count = 30,
+      CloudySentPlace place = CloudySentPlace.top,
+      Widget? Function()? below,
     }) {
       ids = [for (var i = 0; i < count; i++) i];
       return _show(
@@ -637,14 +639,152 @@ void main() {
             change = setState;
             return CloudyChatView(
               controller: chat,
+              sentPlace: place,
               itemCount: ids.length,
               idAt: (i) => ids[i],
               itemBuilder: (context, i) => row(ids[i]),
+              below: below?.call(),
             );
           },
         ),
       );
     }
+
+    testWidgets('a screen reader hears once that somebody types; the lines go '
+        'up for the bubble and on up for its message, and no line moves for '
+        'who reads further up', (tester) async {
+      var types = false;
+      await show(
+        tester,
+        (id) => CloudyMessage(
+          text: id < 30 ? 'row $id' : 'a message of more than one line ' * 5,
+          side: CloudyMessageSide.other,
+        ),
+        place: CloudySentPlace.end,
+        below: () =>
+            types ? const CloudyTypingBubble(label: 'Maya is typing') : null,
+      );
+      await tester.pumpAndSettle();
+      double top(int id) => tester.getRect(find.text('row $id')).top;
+
+      // Where a row stands in each picture of a second, or of so many.
+      Future<List<double>> goes({int id = 29, int pictures = 62}) async => [
+        for (var i = 0; i < pictures; i++)
+          await tester
+              .pump(const Duration(milliseconds: 16))
+              .then((_) => top(id)),
+      ];
+      void expectUp(List<double> tops, double from) {
+        expect(tops.last, lessThan(from - 20));
+        for (var i = 1; i < tops.length; i++) {
+          expect(tops[i], lessThanOrEqualTo(tops[i - 1] + 0.01));
+        }
+      }
+
+      final stood = top(29);
+      change(() => types = true);
+      final typed = await goes();
+      expectUp(typed, stood);
+      expect(
+        tester.getSemantics(find.byType(CloudyTypingBubble)),
+        isSemantics(label: 'Maya is typing', isLiveRegion: true),
+      );
+
+      // The word that she types no more comes a moment before her message.
+      change(() => types = false);
+      final waits = await goes(pictures: 6);
+      change(() => ids.add(30));
+      expectUp([...waits, ...await goes()], typed.last);
+      expect(find.byType(CloudyTypingBubble), findsNothing);
+      expect(chat.atEnd, isTrue);
+
+      // Taken away alone, the lines come down again.
+      final rests = top(29);
+      change(() => types = true);
+      await goes();
+      change(() => types = false);
+      expect((await goes()).last, moreOrLessEquals(rests, epsilon: 0.5));
+
+      await tester.drag(find.byType(CloudyChatView), const Offset(0, 900));
+      await tester.pumpAndSettle();
+      final read = find
+          .textContaining('row ')
+          .hitTestable()
+          .evaluate()
+          .map((row) => int.parse((row.widget as Text).data!.substring(4)))
+          .first;
+      final place = top(read);
+      change(() => types = true);
+      expect(await goes(id: read), everyElement(place));
+      change(() {
+        types = false;
+        ids.add(31);
+      });
+      expect(await goes(id: read), everyElement(place));
+    });
+
+    testWidgets('only the last message that was read wears the check', (
+      tester,
+    ) async {
+      const states = CloudyMessageState.values;
+      final (sent, delivered, seen) = (states[2], states[3], states[4]);
+      expect(
+        (sent.name, delivered.name, seen.name),
+        ('sent', 'delivered', 'seen'),
+      );
+      final state = <int, CloudyMessageState>{};
+      await show(
+        tester,
+        (id) => CloudyMessage(
+          text: 'row $id',
+          state: state[id] ?? sent,
+          side: id == 3 ? CloudyMessageSide.other : CloudyMessageSide.own,
+        ),
+        count: 5,
+      );
+      // Those with something of the accent under them.
+      Future<List<int>> checked() async {
+        await tester.pumpAndSettle();
+        final view = find.byType(CloudyChatView);
+        final page = tester.renderObject(
+          find.ancestor(of: view, matching: find.byType(RepaintBoundary)).first,
+        ) as RenderRepaintBoundary;
+        final wide = page.size.width.round();
+        final bytes = await tester.runAsync(() async {
+          final image = await page.toImage();
+          final data = await image.toByteData();
+          image.dispose();
+          return data!.buffer.asUint8List();
+        });
+        bool blue(int id) {
+          final row = tester.getRect(find.text('row $id'));
+          for (var y = row.bottom.ceil() + 9; y < row.bottom + 26; y++) {
+            for (var x = wide - 40; x < wide; x++) {
+              final i = 4 * (y * wide + x);
+              if (bytes![i + 2] - bytes[i] > 80) return true;
+            }
+          }
+          return false;
+        }
+
+        return [
+          for (final id in ids)
+            if (blue(id)) id,
+        ];
+      }
+
+      expect(await checked(), isEmpty);
+      change(() => state.addAll({0: delivered, 1: delivered, 2: delivered}));
+      expect(await checked(), isEmpty);
+      change(() => state.addAll({0: seen, 1: seen}));
+      expect(await checked(), [1]);
+      change(() => state.addAll({2: seen, 3: seen, 4: delivered}));
+      expect(await checked(), [2]);
+      change(() => state[4] = seen);
+      expect(await checked(), [4]);
+      change(() => ids.remove(4));
+      expect(await checked(), [2]);
+    });
 
     testWidgets('a sent message that is taken back leaves no blank page', (
       tester,

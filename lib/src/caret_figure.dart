@@ -493,18 +493,32 @@ class CloudyRenderCaret extends RenderBox implements CloudyEndless {
     return false;
   }
 
+  // The mood he comes back in.
+  CloudyCaretMood get _comesAs => switch (_figure.mood!) {
+    // He is glad of it once he is here.
+    CloudyCaretMood.done || CloudyCaretMood.unread => CloudyCaretMood.idle,
+    final mood => mood,
+  };
+
   void _paintOut(Canvas canvas, CloudyCaretEye eye, double now) {
     if (_eyeAt == CloudyEyeAt.away) return;
+    final sets = _part != eye.since;
+    _part = eye.since;
     if (eye.isStill || _box.still) {
-      final share = clampDouble((now - eye.since) / CloudyCaretEye.fades, 0, 1);
-      final shows = _eyeAt == CloudyEyeAt.leaves ? 1 - share : share;
-      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, shows));
-      if (_eyeAt != CloudyEyeAt.leaves) _pictures.clear();
+      final share = eye.shareAt(now);
+      final leaves = _eyeAt == CloudyEyeAt.leaves;
+      canvas.saveLayer(
+        null,
+        Paint()..color = Color.fromRGBO(0, 0, 0, leaves ? 1 - share : share),
+      );
+      if (!leaves) _pictures.clear();
+      // He may have ducked behind his eye before.
+      if (sets && !leaves && !_box.still) {
+        _story = CloudyCaretStory(_comesAs, who: _box.who ?? _self);
+      }
       _paintHome(canvas, Offset.zero, now);
       return canvas.restore();
     }
-    final sets = _part != eye.since;
-    _part = eye.since;
     switch (_eyeAt) {
       case CloudyEyeAt.leaves:
         _paintLeaving(canvas, eye, now, sets: sets);
@@ -620,16 +634,7 @@ class CloudyRenderCaret extends RenderBox implements CloudyEndless {
       final act = CloudyCaretAct.comes(eye.way!);
       _story = CloudyCaretStory.standing(act.stands)
         ..who = _box.who ?? _self
-        ..act(
-          act.keys,
-          _cameAt,
-          mood: switch (_figure.mood!) {
-            // He is glad of it once he is here.
-            CloudyCaretMood.done ||
-            CloudyCaretMood.unread => CloudyCaretMood.idle,
-            final mood => mood,
-          },
-        );
+        ..act(act.keys, _cameAt, mood: _comesAs);
     }
     final ms = eye.stepAt(now);
     final pose = _shown = _story.at(_cameAt + ms);

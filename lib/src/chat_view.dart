@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/flight.dart';
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/last_seen.dart';
 import 'package:cloudy_xui/src/message.dart' show CloudyMessage;
 import 'package:cloudy_xui/src/opening.dart'
     show CloudyOpening, cloudyOpeningOf;
@@ -27,6 +28,7 @@ import 'package:cloudy_xui/src/steps.dart' show CloudySteps;
 import 'package:cloudy_xui/src/steps_now.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/typing_bubble.dart' show CloudyTypingBubble;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -304,9 +306,10 @@ class CloudyChatView extends StatefulWidget {
   final Widget? empty;
 
   /// What stands under the last row that was heard, whatever that is: a
-  /// `CloudyNowLine`, the buttons of the last answer. The line also says which
-  /// step is at work in the `CloudySteps` among the rows; without one they say
-  /// it themselves.
+  /// `CloudyNowLine`, the buttons of the last answer, a [CloudyTypingBubble]
+  /// while somebody types, which grows into the message that takes its place.
+  /// The line also says which step is at work in the `CloudySteps` among the
+  /// rows; without one they say it themselves.
   final Widget? below;
 
   /// Whether the row at an index is a message that waits to be heard. Several
@@ -358,6 +361,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
       ..hides = (box, place) => _chat?.hides(box, place) ?? false;
     _sort();
     _date();
+    _hearTyping();
     _join(widget.controller);
   }
 
@@ -566,6 +570,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
     super.didUpdateWidget(oldWidget);
     _sort();
     _date();
+    _seen.look();
     if (!identical(oldWidget.controller, widget.controller)) {
       _leave(oldWidget.controller);
       _join(widget.controller);
@@ -574,6 +579,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
         oldWidget.itemCount != widget.itemCount) {
       _asked = false;
     }
+    _hearTyping();
     if (oldWidget.below != null && widget.below == null) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (mounted) _now.lookForLine();
@@ -584,6 +590,41 @@ class _CloudyChatViewState extends State<CloudyChatView>
     if (had == has) return;
     _emptied.go(context, has ? 0 : 1, moves: false);
   }
+
+  // The bubble while somebody types, and a moment longer: their message may
+  // come a little after the word that they type no more, and grows out of it
+  // then.
+  CloudyTypingBubble? _typing;
+  Timer? _typed;
+  Object? _lastHeard;
+  static const Duration _waitsForWords = Duration(milliseconds: 250);
+
+  static CloudyTypingBubble? _typingOf(CloudyChatView view) =>
+      switch (view.below) {
+        final CloudyTypingBubble typing => typing,
+        _ => null,
+      };
+
+  Object? get _heardLast => _heard == 0 ? null : widget.idAt(_at(_heard - 1));
+
+  void _hearTyping() {
+    final said = _heardLast != _lastHeard;
+    _lastHeard = _heardLast;
+    final typing = _typingOf(widget);
+    if (typing != null || said || widget.below != null) {
+      _typed?.cancel();
+      _typed = null;
+      _typing = typing;
+    } else if (_typing != null) {
+      _typed ??= Timer(_waitsForWords, () {
+        _typed = null;
+        setState(() => _typing = null);
+      });
+    }
+  }
+
+  // What stands under the rows now.
+  Widget? get _under => widget.below ?? _typing;
 
   void _emptySeen() {
     if (_emptied.moving || _emptied.value > 0 || _empty == null) return;
@@ -597,6 +638,8 @@ class _CloudyChatViewState extends State<CloudyChatView>
   @override
   void dispose() {
     _leave(widget.controller);
+    _typed?.cancel();
+    _seen.dispose();
     _now.dispose();
     _behind.dispose();
     _veil.dispose();
@@ -643,11 +686,23 @@ class _CloudyChatViewState extends State<CloudyChatView>
 
   void _hearPointer(PointerEvent event) => _chat?.hearPointer(event);
 
+  // The message read last, which alone wears the check.
+  late final CloudyLastSeen _seen = CloudyLastSeen(
+    () => Iterable.generate(
+      widget.itemCount,
+      (i) => widget.idAt(_at(widget.itemCount - 1 - i)),
+    ),
+    isAtEnd: (id) =>
+        _under == null &&
+        widget.itemCount > 0 &&
+        widget.idAt(_at(widget.itemCount - 1)) == id,
+  );
+
   // The step at work, which the line under the rows says.
   late final CloudyStepsNow _now = CloudyStepsNow()
     ..lined.value = widget.below != null;
 
-  Widget? get _below => switch (widget.below) {
+  Widget? get _below => switch (_under) {
     null => null,
     final below => CloudyBelowChat(now: _now, child: below),
   };
@@ -713,8 +768,11 @@ class _CloudyChatViewState extends State<CloudyChatView>
                 writtenIn: _writtenIn,
                 writes: () => _now.eye.writer != null,
                 older: older,
+                typing: _typing,
                 below: switch (_below) {
-                  final below? when widget.controller != null =>
+                  // A bubble stays where it is, and the message flies over it.
+                  final below?
+                      when widget.controller != null && _typing == null =>
                     CloudyFlightTail(behind: _behind, child: below),
                   final below => below,
                 },
@@ -728,7 +786,10 @@ class _CloudyChatViewState extends State<CloudyChatView>
     return Stack(
       fit: StackFit.expand,
       children: [
-        CloudyStepsNowScope(now: _now, child: column),
+        CloudyStepsNowScope(
+          now: _now,
+          child: CloudyLastSeenScope(seen: _seen, child: column),
+        ),
         if (empty != null)
           IgnorePointer(
             ignoring: widget.itemCount > 0,

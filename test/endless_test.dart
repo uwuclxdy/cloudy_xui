@@ -50,6 +50,10 @@ final Map<String, (_Pace, Widget Function())> _parts = {
       state: CloudyMessageState.sending,
     ),
   ),
+  'the dots of somebody who types': (
+    _Pace.slow,
+    () => const CloudyTypingBubble(label: 'Maya is typing'),
+  ),
   'the spinner': (_Pace.quick, () => const CloudySpinner()),
   'a ring that waits': (
     _Pace.quick,

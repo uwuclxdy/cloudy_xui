@@ -256,6 +256,36 @@ void main() {
     }
   });
 
+  testWidgets('fast words come without his eye; it comes to them once they '
+      'stop, goes when they are fast again, and he is back at the end', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await frames(tester, 900);
+    final whole = await blue(tester);
+
+    // 520 letters a second, seen every 32 ms.
+    Future<List<int>> fast() async {
+      final all = <int>[];
+      for (var i = 0; i < 30; i++) {
+        change(() => text = '${text ?? ''}and nineteen of them ');
+        await frames(tester, 40);
+        all.add(await blue(tester));
+      }
+      return all;
+    }
+
+    // He has gone out before the first letter is there.
+    expect((await fast()).skip(8), everyElement(0));
+    await frames(tester, 2000);
+    expect(await blue(tester), closeTo(9 * 19, 40));
+    // After a stop like that more is kept in hand, so they begin slowly.
+    expect((await fast()).skip(22), everyElement(0));
+    change(() => arriving = false);
+    await frames(tester, 3000);
+    expect(await blue(tester), closeTo(whole, 25));
+  });
+
   testWidgets('a chat opened in the middle of an answer shows all of it at '
       'once, and he comes back once it is through', (tester) async {
     text = _said;
@@ -325,12 +355,19 @@ void main() {
     await tester.pumpWidget(app(prose: true));
     await frames(tester, 900);
 
-    // The cursor's place on the page.
-    Future<Offset?> cursor(double top) async {
+    // The place of the last letter that has come to light, in [page].
+    Future<Offset?> letter(Rect page) async {
       final all = await pixels(tester);
-      for (var i = 0; i < all.length; i += 4) {
-        if (all[i + 2] - all[i] <= 80) continue;
-        return Offset(i / 4 % 393, i ~/ 4 ~/ 393 - top);
+      bool isLight(int x, int y) => all[4 * (y * 393 + x)] > 120;
+      for (var y = math.min(600, page.bottom.floor()) - 1; y > 0; y--) {
+        for (var x = 392; x >= 0; x--) {
+          if (!isLight(x, y)) continue;
+          for (var right = 392; ; right--) {
+            for (var up = y; up > math.max(0, y - 14); up--) {
+              if (isLight(right, up)) return Offset(right + 0.0, y - page.top);
+            }
+          }
+        }
       }
       return null;
     }
@@ -347,8 +384,8 @@ void main() {
       await tester.pump(_frame);
       final page = tester.getRect(find.byType(CloudyProse));
       tops.add(page.top);
-      final at = await cursor(page.top);
-      // He takes his leave before he writes, and it rests at the end.
+      final at = await letter(page);
+      // He takes his leave before the first one, and the last one stays.
       final writes = i > 40 && at != null && at.dy < page.height - 40;
       stands = writes && (at - (last ?? at)).distance < 1.5 ? stands + 1 : 0;
       longest = math.max(longest, stands);
@@ -436,7 +473,7 @@ void main() {
   });
 
   testWidgets('a frame of it builds nothing and lays no words out, and nobody '
-      'asks for one between two blinks or out of sight', (tester) async {
+      'asks for one once it stands or out of sight', (tester) async {
     await tester.pumpWidget(app());
     await frames(tester, 900);
     change(() => text = _said * 6);
@@ -460,8 +497,11 @@ void main() {
     }
     expect((builds, layouts, words), (0, 0, 0));
 
-    await frames(tester, 1600);
-    expect((await drawnIn(tester, 4000)).length, inInclusiveRange(7, 9));
+    // Its eye waits for more, and does not blink.
+    await frames(tester, 3000);
+    expect(await blue(tester), closeTo(9 * 19, 40));
+    expect(await drawnIn(tester, 4000), isEmpty);
+    expect(await blue(tester), closeTo(9 * 19, 40));
 
     tester
         .state<NavigatorState>(find.byType(Navigator))

@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/flight.dart' show CloudyFlightChat;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintSoft;
+import 'package:cloudy_xui/src/typing_bubble.dart';
 import 'package:cloudy_xui/src/words_ground.dart' show RenderCloudyWordsGround;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
@@ -311,7 +312,11 @@ class CloudyChatColumn extends RenderObjectWidget {
     this.startAt,
     this.older,
     this.below,
+    this.typing,
   });
+
+  /// The bubble [below] is, while somebody types.
+  final CloudyTypingBubble? typing;
 
   /// Whether a message just sent goes to the end like any other, and not to the
   /// top with room under it.
@@ -384,7 +389,13 @@ class CloudyChatColumn extends RenderObjectWidget {
 
   double _gap(int index) {
     if (index == _first) return 0;
-    if (below != null && index == heard) return CloudySpace.part;
+    if (below != null && index == heard) {
+      return switch (typing?.joinsAbove) {
+        null => CloudySpace.part,
+        true => CloudySpace.joined,
+        false => CloudySpace.speaker,
+      };
+    }
     final item = _item(index);
     // The first one, under older messages or under what stands [below].
     if (item == 0) {
@@ -561,6 +572,11 @@ class _Row {
   /// goes there and comes here, and never runs through the other.
   double? passes;
 
+  /// Whether it holds the bubble of somebody who types, and where that was
+  /// painted last.
+  bool types = false;
+  Rect? bubble;
+
   /// Once it leaves: the rows it stood between.
   _Row? over;
   _Row? under;
@@ -594,7 +610,7 @@ class _Read {
 
 /// The render object of the chat's column.
 class RenderCloudyChat extends RenderBox
-    implements RenderAbstractViewport, CloudyFlightChat {
+    implements RenderAbstractViewport, CloudyFlightChat, CloudyTypingChat {
   RenderCloudyChat._(this._element);
 
   @override
@@ -876,6 +892,7 @@ class RenderCloudyChat extends RenderBox
       _sent = id;
     }
     _wanted = goal;
+    _sinks = false;
     switch (goal) {
       case CloudyChatEnd():
         _follows = true;
@@ -1491,7 +1508,9 @@ class RenderCloudyChat extends RenderBox
         ? (old..index = index)
         : _Row(id, index, box);
     box.layout(_across, parentUsesSize: true);
-    return row..height = box.size.height;
+    return row
+      ..height = box.size.height
+      ..types = id == _Edge.below && _column.typing != null;
   }
 
   @override
@@ -1540,6 +1559,7 @@ class RenderCloudyChat extends RenderBox
     final along = _along;
 
     final before = {for (final row in _rows) row.id: row};
+    _typedNow = column.typing == null && (foot?.types ?? false);
     final wasAt = {for (final row in _rows) row.id: row.drawnAt};
     final heights = {for (final row in _rows) row.id: row.height};
     final fresh = !_placed;
@@ -1904,15 +1924,17 @@ class RenderCloudyChat extends RenderBox
           ? _again()
           : _wanted ??= const CloudyChatEnd(taken: true);
     }
-    // The rows come down again when the last message goes or gets lower: nobody
-    // waits for an answer in the room that is left.
-    if (column.sentAtEnd &&
+    // The rows come down again when the last message goes or gets lower, or
+    // somebody types no more: nobody waits for an answer in the room that is
+    // left.
+    if ((column.sentAtEnd || _typedNow) &&
         _came < -0.5 &&
         _goesAlong &&
         _wanted == null &&
         !byHand &&
         leftTo(const CloudyChatEnd())! < -0.5) {
       _wanted = const CloudyChatEnd();
+      _sinks = _typedNow || leftTo(const CloudyChatEnd())! > -_step;
     }
     if (_wanted == null && byHand && !_position.moving && _fingers.isEmpty) {
       final open = CloudyChatOpened(_hand!, line: _handLine, was: _handWas);
@@ -1971,7 +1993,8 @@ class RenderCloudyChat extends RenderBox
     if (column.still) _isThere(goal);
     if (column.still && left != null) {
       if (left == 0) return;
-      if (!taken) onLeap?.call();
+      if (!taken && !_sinks) onLeap?.call();
+      _sinks = false;
       _position.jumpTo(_position.pixels - left);
       return;
     }
@@ -2064,7 +2087,10 @@ class RenderCloudyChat extends RenderBox
     Map<Object, _Row> before, {
     required bool anew,
   }) {
+    // One that comes back on its way out goes on from there.
+    final seen = {for (final ghost in _ghosts) ghost.id: ghost.seen};
     _ghosts.removeWhere((ghost) => anew || _rowOf(ghost.id) != null);
+    if (anew) _turn = null;
     if (_itemsChanged && !anew && wasAt.isNotEmpty) {
       final had = [...before.values];
       final went = <_Row>[];
@@ -2114,9 +2140,11 @@ class RenderCloudyChat extends RenderBox
             _moved.add(row);
           }
         }
+        final said = _column.still ? null : _saidOf(came, wasAt);
         for (final row in came) {
+          if (row == said) continue;
           row
-            ..seen = 0
+            ..seen = seen[row.id] ?? 0
             ..came = true
             ..waits = _ghosts.isNotEmpty;
         }
@@ -2128,6 +2156,125 @@ class RenderCloudyChat extends RenderBox
     _startStir();
   }
 
+  // -- somebody types -------------------------------------------------------
+
+  // Whether somebody typed until this layout.
+  bool _typedNow = false;
+
+  // Whether the rows come down by so little that, where nothing travels, the
+  // page need not be seen anew for it: a bubble or a check has gone.
+  bool _sinks = false;
+
+  // The bubble on its way into a message, and the box that draws both.
+  CloudyTypingTurn? _turn;
+  RenderBox? _turns;
+
+  @override
+  CloudyTypingTurn? turnOf(RenderBox box) =>
+      identical(box, _turns) ? (_turn?..left = _stillUp) : null;
+
+  @override
+  CloudyTypingTurn? turnRound(RenderBox box) {
+    if (_turn == null) return null;
+    RenderObject rowOf(RenderObject at) {
+      var row = at;
+      while (row.parent != null && !identical(row.parent, this)) {
+        row = row.parent!;
+      }
+      return row;
+    }
+
+    return identical(rowOf(box), rowOf(_turns!)) ? _turn : null;
+  }
+
+  // How much further the end still goes up, or down when that is less.
+  double get _stillUp {
+    if (!_follows || !_lastIn) return 0;
+    if (_way > 0) return _way.isFinite ? _way : 0;
+    return switch (_wanted ?? _position.goal) {
+      CloudyChatEnd(taken: false) => leftTo(const CloudyChatEnd())!,
+      _ => 0,
+    };
+  }
+
+  // The first of the messages that just [came] at the end, when it takes the
+  // place of a bubble: it is there at once and grows out of that.
+  _Row? _saidOf(List<_Row> came, Map<Object, double> wasAt) {
+    final bubble = _ghosts.where((ghost) => ghost.types).lastOrNull;
+    final said = came.where((row) => !_isFoot(row)).firstOrNull;
+    if (bubble == null || said == null) return null;
+    final isLast = _rows
+        .skipWhile((row) => row != said)
+        .every((row) => _isFoot(row) || !wasAt.containsKey(row.id));
+    final from = bubble.bubble;
+    final to = _find<RenderCloudyOutOfTyping>(said.box);
+    if (!isLast || from == null || to == null) return null;
+    _turn = CloudyTypingTurn(
+      from.shift(_at(bubble)),
+      strength: bubble.strength(leaving: bubble.seen < 1),
+    );
+    _turns = to;
+    _ghosts.remove(bubble);
+    return said;
+  }
+
+  static T? _find<T extends RenderBox>(RenderObject under) {
+    if (under is T) return under;
+    T? found;
+    under.visitChildren((child) => found ??= _find<T>(child));
+    return found;
+  }
+
+  // Where in its row a bubble is seen. That is looked up as it is painted: the
+  // sizes of boxes so far down are not to be asked for in a layout.
+  static Rect? _bubbleIn(_Row row) {
+    final box = CloudyTypingChat.bubbleIn(row.box);
+    if (box == null) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(row.box),
+      Offset.zero & box.size,
+    );
+  }
+
+  void _goOnTurning(double seconds) {
+    final turn = _turn;
+    final box = _turns;
+    if (turn == null || box == null) return;
+    if (box.attached) box.markNeedsPaint();
+    final way = SpringSimulation(
+      CloudyMotion.follows,
+      turn.share,
+      1,
+      turn.speed,
+    );
+    turn
+      ..share = way.x(seconds)
+      ..speed = way.dx(seconds);
+    if (1 - turn.share > 0.004 || _stillUp.abs() > 0.5 && box.attached) return;
+    _turn = _turns = null;
+  }
+
+  // A bubble that leaves alone shrinks as it goes.
+  void _shrink(
+    _Row row,
+    PaintingContext context,
+    Offset offset,
+    PaintingContextCallback painter,
+  ) {
+    final bubble = row.bubble;
+    if (bubble == null || _column.still) return painter(context, offset);
+    context.pushTransform(
+      needsCompositing,
+      offset,
+      CloudyTypingChat.shrunk(
+        bubble.shift(_at(row)),
+        row.seen,
+        fromRight: bubble.left > 0.5,
+      ),
+      painter,
+    );
+  }
+
   // What stands under the rows that were heard. While the chat goes along with
   // what grows over it, it stands where it stood: the way still to go is taken
   // off its place, and what grew comes up from behind it.
@@ -2137,10 +2284,19 @@ class RenderCloudyChat extends RenderBox
   // where it stood on the screen until now.
   double? _heldFoot(double? stood) {
     final foot = _rowOf(_Edge.below);
-    if (!_goesAlong || !_lastIn) return null;
+    // A bubble stays on the box also while one's own message comes over it.
+    final stays =
+        (foot?.types ?? false) &&
+        switch (_wanted ?? _position.goal) {
+          CloudyChatEnd(:final sent) => sent,
+          _ => false,
+        };
+    if (!_goesAlong && !stays || !_lastIn) return null;
     final past = _whole ? _way : _end - _view;
     if (past > 0) {
       if (_column.still) return null;
+      // A bubble that has just come goes up with the lines over it.
+      if (stood == null && (foot?.types ?? false)) return null;
       // Something came under it: it goes up with the rows as far as its place
       // on the box, and never down.
       return foot == null || stood == null
@@ -2203,7 +2359,7 @@ class RenderCloudyChat extends RenderBox
   }
 
   void _startStir() {
-    if (!_rows.followedBy(_ghosts).any(_stirs)) return;
+    if (_turn == null && !_rows.followedBy(_ghosts).any(_stirs)) return;
     final stir = _stir ??= _column.vsync.createTicker(_onStir);
     if (stir.isActive) return;
     _stirred = Duration.zero;
@@ -2249,12 +2405,13 @@ class RenderCloudyChat extends RenderBox
         }
       }
     }
+    _goOnTurning(seconds);
     final spent = _ghosts.where((row) => row.seen == 0).toList();
     if (spent.isNotEmpty) {
       _ghosts.removeWhere(spent.contains);
       markNeedsLayout();
     }
-    if (!_rows.followedBy(_ghosts).any(_stirs)) {
+    if (_turn == null && !_rows.followedBy(_ghosts).any(_stirs)) {
       _stir!.stop();
       markNeedsSemanticsUpdate();
     }
@@ -2295,10 +2452,15 @@ class RenderCloudyChat extends RenderBox
       }) {
         for (final (i, row) in some.indexed) {
           if (!_drawn(row)) continue;
+          if (row.types) row.bubble = _bubbleIn(row);
           final seen = row.strength(leaving: leaving);
           if (seen <= 0) continue;
-          void whole(PaintingContext context, Offset offset) =>
+          void plain(PaintingContext context, Offset offset) =>
               _paintBehind(row, foot, context, offset);
+          void whole(PaintingContext context, Offset offset) =>
+              leaving && row.types
+              ? _shrink(row, context, offset, plain)
+              : plain(context, offset);
           void faint(PaintingContext context, Offset offset) => seen == 1
               ? whole(context, offset)
               : context.pushOpacity(offset, (seen * 255).round(), whole);

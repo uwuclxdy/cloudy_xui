@@ -744,17 +744,30 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
     _after(1200, () => letter.state = CloudyMessageState.delivered);
     _after(2400, () => letter.state = CloudyMessageState.seen);
     // Several in a row have one answer.
-    _after(4200, () {
+    _after(3100, () {
       if (_letters.lastWhere((one) => one.by == null) != letter) return;
       final (by, text) = _replies[_answers++ % _replies.length];
       _write(by, text);
     });
   }
 
-  void _write(String by, String text) =>
+  // Who types now.
+  String? _types;
+
+  void _write(String by, String text) {
+    _types = by;
+    _after(2600, () {
+      _types = null;
       _letters.add(_Letter(_ids++, by, text, at: '19:41'));
+    });
+  }
 
   void _hear(String by, String text) => setState(() => _write(by, text));
+
+  void _stop(String by) {
+    setState(() => _types = by);
+    _after(2600, () => _types = null);
+  }
 
   bool _joins(int a, int b) =>
       a >= 0 && b < _letters.length && _letters[a].by == _letters[b].by;
@@ -766,6 +779,8 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
       note: 'Mira, Jon and Ada',
       actions: {
         'Mira writes': () => _hear('Mira', 'The key is under the third stone'),
+        // PLACEHOLDER(copy)
+        'Jon types and sends nothing': () => _stop('Jon'),
         // PLACEHOLDER(copy)
         'The next message fails': () => _refusesOnce = true,
         'Go to the first message': () => _chat.show(_letters.first.id),
@@ -804,6 +819,14 @@ class _FriendsChatPageState extends State<FriendsChatPage> {
             ],
           ),
         );
+      },
+      below: switch (_types) {
+        null => null,
+        final by => CloudyTypingBubble(
+          // PLACEHOLDER(copy)
+          label: '$by is typing',
+          joinsAbove: _letters.last.by == by,
+        ),
       },
     ),
     foot: CloudyJumpRow(

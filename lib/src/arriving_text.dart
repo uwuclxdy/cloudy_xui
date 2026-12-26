@@ -1,15 +1,14 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// Words that come in: a cursor runs along their lines and a letter is there
-// once it has passed. In a chat with Caret on its line the cursor is his block
-// eye. The words are laid out and read as they are; only what is still to come
-// is kept out of the picture, and what they are painted in is kept from one
-// picture to the next.
+// Words that come in: a cursor runs along their lines and a letter comes to
+// light once it has passed. It is seen only while it is slow. In a chat with
+// Caret on its line it is his block eye. The words are laid out and read as
+// they are; only what is still to come is kept out of the picture, and what
+// they are painted in is kept from one picture to the next.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Gradient;
 import 'dart:ui' show BoxHeightStyle, clampDouble;
@@ -26,10 +25,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// Words that come in: a cursor writes the new ones at one even pace, about
-/// half a second behind a steady stream and up to 1.2 s behind one that comes
-/// in bunches, so that it does not stop between two of them. Once there are no
-/// more it waits blinking.
+/// Words that come in: the new ones come to light one letter after the other at
+/// one even pace, about half a second behind a steady stream and up to 1.2 s
+/// behind one that comes in bunches, so that nothing stops between two of them.
+/// Slow ones are written by a cursor, which also waits at the end for more and
+/// stands still there. Fast ones need none: only the soft edge of the light
+/// goes along the lines.
 ///
 /// What comes whole takes about two seconds at the most, however long it is:
 /// what lies under the edge of the screen is just there, and so is what came
@@ -116,7 +117,6 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
       arriving: widget.arriving,
       old: _old,
       still: cloudyReduceMotion(context),
-      runs: TickerMode.valuesOf(context).enabled,
       ink: CloudyTokens.of(context).palette.accent,
       now: now,
       answer: cloudyChatRowIdOf(_row) ?? this,
@@ -136,7 +136,6 @@ class _Arriving extends SingleChildRenderObjectWidget {
     required this.arriving,
     required this.old,
     required this.still,
-    required this.runs,
     required this.ink,
     required this.now,
     required this.answer,
@@ -149,7 +148,6 @@ class _Arriving extends SingleChildRenderObjectWidget {
   final bool arriving;
   final bool old;
   final bool still;
-  final bool runs;
   final Color ink;
   final CloudyStepsNow? now;
   final Object answer;
@@ -214,24 +212,30 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   late final Ticker _ticker;
 
   void _take(_Arriving shows) {
-    if (_eye != shows.now?.eye) _eye?.giveBack(this, _now, still: true);
+    if (_shows.now?.eye != shows.now?.eye) {
+      _eye.giveBack(this, _now, still: true);
+    }
     if (_shows.arriving != shows.arriving) {
       _through = shows.arriving ? null : (at: _now - _held, speed: _speed);
     }
     _shows = shows;
-    if (!shows.arriving && !_on) _eye?.giveBack(this, _now, still: _still);
+    if (!shows.arriving && !_on) _eye.giveBack(this, _now, still: _still);
     // Words may change in a box that keeps its size.
     markNeedsLayout();
   }
 
-  CloudyCaretEye? get _eye => _shows.now?.eye;
+  // Outside a chat, or with nobody on its line, a cursor of its own that keeps
+  // the same times.
+  late final CloudyCaretEye _plain = CloudyCaretEye();
+  CloudyCaretEye get _eye => _shows.now?.eye ?? _plain;
   bool get _still => _shows.still;
   double get _now => CloudyEndlessClock.now;
 
   // -- times ------------------------------------------------------------------
 
-  /// A letter has its full strength so long after the cursor has passed it.
-  static const double _fades = 70;
+  /// A letter comes to light over this time, softly at both ends, whatever the
+  /// pace: at that of a real answer the edge of the light is wider than a line.
+  static const double _fades = 100;
 
   /// What comes as one takes a little longer.
   static const double _comesIn = 110;
@@ -244,7 +248,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   /// Many at once are written at so many letters a millisecond, but take no
   /// longer than this.
   static const double _calm = 0.5;
-  static const double _whole = 1800;
+  static const double _whole = 1770;
 
   /// The same for all that is still in hand, or a fast stream would be left
   /// behind.
@@ -261,19 +265,49 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   /// The slowest it goes, in pixels a millisecond, once there are no more.
   static const double _slowest = 0.16;
 
-  /// It stands so long before it blinks, and then half of that time each.
-  static const double _blinks = 500;
-
   /// It stands so long behind the last letter before it goes.
-  static const double _rests = 200;
+  static const double _rests = 170;
+
+  /// Words come fast from so many letters a millisecond on. Who hears so many
+  /// at once knows it, and else with the next ones, or once those are this
+  /// late.
+  static const double _isFast = 0.2;
+  static const int _many = 60;
+  static const double _isLate = 56;
+
+  /// Faster than [_fast], in pixels a millisecond on a line of usual height,
+  /// they come without a cursor. It comes back once they have been slower than
+  /// [_slow], or stood, for so long. Between the two it stays as it is.
+  static const double _fast = 2;
+  static const double _slow = 1.1;
+  static const double _lingersFirst = 500;
+
+  /// How long it takes to go and to come: it would sweep over fast words.
+  static const double _changes = 140;
+
+  /// The first words are written faster than the rest of a slow stream: so long
+  /// it takes to believe a pace.
+  static const double _drivesOn = 150;
 
   // -- the way ----------------------------------------------------------------
 
   // Whether all that the next look finds was there before.
   bool _old = false;
 
-  // Whether the cursor is out.
+  // Whether words are being written.
   bool _on = false;
+
+  // Whether nobody knows yet how fast they come.
+  bool _hears = false;
+
+  // How many signs there were before these.
+  int _heardFrom = 0;
+
+  // The pace they are believed to have, since when they have been slow, and for
+  // how long they have to be before the cursor comes back.
+  double _drives = 0;
+  double? _slowSince;
+  double _lingers = _lingersFirst;
 
   // How many signs, over all paragraphs, need no cursor any more; null until
   // the first look when all of them are old. The same for blocks without words.
@@ -410,6 +444,10 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     }
     if (!_shows.arriving) return;
     if (!_on) _ask();
+    // He goes from where he stands: his line makes room once he is off it.
+    if (_hears && !_on && _room == CloudyCaretAct.line && _eye.hasHim) {
+      _room = _sliver;
+    }
     if (_waits != null) return;
     _waits = _now;
     _watch();
@@ -429,7 +467,57 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   // Asks for the eye if there is anything to write. For words that were there
   // before he has been gone as long, and nobody sees him go.
   void _ask() {
-    if (_isNew) _eye?.take(this, _now, quietly: _old, still: _still);
+    if (!_isNew) return;
+    if (_old || _still) {
+      _hears = false;
+      _eye.take(this, _now, quietly: _old, still: _still);
+    } else if (_eye.hear(this, _now)) {
+      _hears = true;
+    }
+  }
+
+  // Enough to be painted, and so to have a place.
+  static const double _sliver = 1;
+
+  // Whether he has heard how fast the words come. Slow ones his eye writes, and
+  // he takes his leave of it; for fast ones he goes out where he is.
+  void _listen(double now) {
+    final (count, came) = (_count - _heardFrom, _came);
+    if (came == null) return;
+    final began = _eye.writesFrom - (_eye.hasHim ? CloudyCaretAct.writesAt : 0);
+    final pieces = _gaps.length + 1;
+    if (count < _many && pieces == 1 && now - came < _isLate) return;
+    _hears = false;
+    // One piece alone says nothing of the next.
+    final long = pieces == 1
+        ? _many / _isFast
+        : (came - began) * pieces / (pieces - 1);
+    final fast = count / long >= _isFast;
+    _eye.take(this, now, quietly: false, still: false, fast: fast);
+  }
+
+  // The cursor is there while the words come slowly. Each time it has gone it
+  // waits twice as long before it comes back: a stream that goes up and down
+  // does not make it flicker.
+  void _lead(double now, double passes) {
+    final line = _lineAt(_front);
+    if (_still || _hears || line == null || now < _from) return;
+    final scale = line.words ? line.box.height / CloudyCaretAct.line : 1.0;
+    _drives += (_aims / scale - _drives) * (1 - math.exp(-passes / _drivesOn));
+    _slowSince = _speed < _slow * scale ? _slowSince ?? now : null;
+    final eye = _eye;
+    // What he does with it he does to its end first.
+    if (eye.draws(now)) return;
+    if (eye.lit && _drives > _fast) {
+      eye.lit = false;
+      _lingers *= 2;
+    } else if (!eye.lit &&
+        _shows.arriving &&
+        now - (_slowSince ?? now) >= _lingers) {
+      eye.lit = true;
+    }
+    final by = passes / _changes;
+    eye.light = clampDouble(eye.light + (eye.lit ? by : -by), 0, 1);
   }
 
   // Since when something waits to be painted for the first time. A new row
@@ -477,8 +565,11 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       seen = _seen = math.min(seen, count);
       if (!quiet && count == seen && blocks <= _blocks) return;
       _on = true;
-      _count = seen;
-      _from = _eye?.writesFrom ?? _now;
+      _count = _heardFrom = seen;
+      _drives = 0;
+      _slowSince = _opensSince = null;
+      _lingers = _lingersFirst;
+      _from = _eye.writesFrom;
       _front = _clear = _speed = 0;
       _passed = null;
       _stands = null;
@@ -753,42 +844,58 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   void _tick() {
     final now = _now;
     final eye = _eye;
-    if (eye != null) {
-      // Other words have it by now.
-      if (!identical(eye.writer, this)) {
-        _finish(now);
-        return _grow(_room);
-      }
-      if (eye.missedAt(_last)) eye.isUnseen(now);
-      eye.step(now);
-      _from = eye.writesFrom;
+    // Other words have it by now.
+    if (!identical(eye.writer, this)) {
+      _finish(now);
+      return _grow(_room);
     }
+    if (_hears) _listen(now);
+    if (eye.missedAt(_last)) eye.isUnseen(now);
+    eye.step(now);
+    _from = eye.writesFrom;
     final passes = math.max<double>(0, now - _last);
     _last = now;
     if (now >= _from) {
       _still ? _appear(now) : _run(now, math.min(passes, now - _from));
     }
+    _lead(now, passes);
     // It has left the line on which he let go of it.
-    if (eye != null && eye.at(now) == CloudyEyeAt.leaves && ridden == null) {
-      eye.cut();
-    }
+    if (eye.at(now) == CloudyEyeAt.leaves && ridden == null) eye.cut();
     _pass(now);
     final way = _way;
     if (_front >= way && _clear >= way) {
       _bunches.clear();
       if (now >= _from) _stands ??= now;
-      final held = eye != null && now < eye.until && eye.isGone;
+      final held = now < eye.until && eye.isGone;
       final stands = now - (_stands ?? now);
       if (!_shows.arriving && !held && _stands != null && stands >= _rests) {
         return _finish(now);
       }
-      if (_shows.arriving && !held && _comes.isEmpty && _stands != null) {
-        if (!_waitsUnder) _ticker.stop();
+      // With the cursor there nothing moves any more.
+      if (_shows.arriving && !held && eye.light == 1 && _comes.isEmpty) {
+        if (_stands != null && !_waitsUnder) _ticker.stop();
       }
     }
     if (!_waitsUnder) _keepPlace(now);
-    _grow(_room == double.infinity ? _room : _reached(passes));
+    if (_room == _sliver) {
+      // One who goes out where he stands is gone before his line moves.
+      final goesOut = !eye.lit && eye.at(now) == CloudyEyeAt.leaves;
+      if (_hears || goesOut) return markNeedsPaint();
+      _opensSince ??= now;
+    }
+    _grow(_room == double.infinity ? _room : _opened(now, _reached(passes)));
     markNeedsPaint();
+  }
+
+  // The room of the first line opens as softly as he goes to it.
+  double? _opensSince;
+  double _opened(double now, double room) {
+    final since = _opensSince;
+    if (since == null) return room;
+    final x = 0.026 * (now - since);
+    final left = math.exp(-x) * (1 + x);
+    if (left < 0.01) _opensSince = null;
+    return room - (room - _sliver) * left;
   }
 
   // How long after they came words are written: a stop of the stream no longer
@@ -1024,9 +1131,9 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
     _lines = const [];
     _comes.clear();
     _ticker.stop();
-    _blink?.cancel();
-    _blink = null;
-    _eye?.giveBack(this, now, still: _still);
+    _hears = false;
+    // With nothing to see where it was he does not come back round it either.
+    _eye.giveBack(this, now, still: _still || _eye.light < 1);
     markNeedsPaint();
   }
 
@@ -1039,7 +1146,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
 
   @override
   void detach() {
-    _on ? _finish(_now) : _eye?.giveBack(this, _now, still: _still);
+    _on ? _finish(_now) : _eye.giveBack(this, _now, still: _still);
     super.detach();
   }
 
@@ -1087,7 +1194,7 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   void _keepPlace(double now) {
     final line = _lineAt(_front);
     final under = line == null || line.words ? null : line.box.top;
-    // It is seen to have come there before it blinks.
+    // It is seen to have come there before it goes.
     if (under != null && _stoodUnder == null && _stands != null) _stands = now;
     _stood = _cursor;
     _stoodUnder = under;
@@ -1185,26 +1292,6 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       ? (_begins?.box.top ?? 0) + (_shows.now?.roomOver?.call() ?? 0)
       : 0;
 
-  Timer? _blink;
-
-  // Whether the cursor shows [now]. Standing, it goes and comes at once, and
-  // asks for a picture only then and only while somebody looks at it.
-  bool _showsAt(double now) {
-    _blink?.cancel();
-    _blink = null;
-    final since = _stands;
-    if (since == null || _still || !_shows.arriving) return true;
-    final stood = now - since;
-    if (_shows.runs) {
-      final next = (stood ~/ _blinks + 1) * _blinks - stood;
-      _blink = Timer(
-        Duration(microseconds: (next * 1000 * timeDilation).ceil()),
-        markNeedsPaint,
-      );
-    }
-    return (stood ~/ _blinks).isEven;
-  }
-
   // -- drawing ----------------------------------------------------------------
 
   @override
@@ -1228,12 +1315,17 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
         _hide(context.canvas, offset, now);
       });
     }
-    final shows = _showsAt(now);
-    if (now < _from || !shows || (_eye?.draws(now) ?? false)) return;
-    final cursor = _cursor;
+    final shows = now < _from || _eye.draws(now) ? 0.0 : _eye.light;
+    final cursor = shows == 0 ? null : _cursor;
     if (cursor == null) return;
-    context.canvas.drawRect(cursor.shift(offset), Paint()..color = _shows.ink);
+    final ink = _shows.ink;
+    context.canvas.drawRect(
+      cursor.shift(offset),
+      Paint()..color = ink.withValues(alpha: ink.a * shows),
+    );
   }
+
+  static double _soft(double way) => way * way * (3 - 2 * way);
 
   void _hide(Canvas canvas, Offset offset, double now) {
     // Off a ground of its own a word is taken out of the picture; on one that
@@ -1267,13 +1359,28 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
           ? box.right - (way - line.from)
           : box.left + (way - line.from);
       final full = line.ground ?? const Color(0xFF000000);
+      final wide = math.max(0.1, _front - _clear);
       canvas.drawRect(
         box,
         cover(line.ground, 1)
           ..shader = ui.Gradient.linear(
             Offset(x(_clear), 0),
-            Offset(x(math.max(_front, _clear + 0.1)), 0),
-            [full.withValues(alpha: 0), full],
+            Offset(x(_clear + wide), 0),
+            // Each place by when the cursor passed it.
+            [
+              full.withValues(alpha: 0),
+              for (final (at, _) in _trail.skip(1))
+                full.withValues(
+                  alpha: 1 - _soft(clampDouble((now - at) / _fades, 0, 1)),
+                ),
+              full,
+            ],
+            [
+              0,
+              for (final (_, front) in _trail.skip(1))
+                clampDouble((front - _clear) / wide, 0, 1),
+              1,
+            ],
           ),
       );
     }

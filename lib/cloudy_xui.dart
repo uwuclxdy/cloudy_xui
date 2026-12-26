@@ -206,6 +206,7 @@ export 'src/toggle.dart' show CloudyToggle;
 export 'src/tokens.dart';
 export 'src/tone.dart' show CloudyHandTones, CloudyTone;
 export 'src/top_bar.dart' show CloudyTopBar;
+export 'src/typing_bubble.dart' show CloudyTypingBubble;
 export 'src/unavailable.dart' show CloudyUnavailable;
 export 'src/unsaved.dart' show CloudyUnsaved;
 export 'src/words_light.dart' show CloudyFindHighlight, CloudyLightSweep;

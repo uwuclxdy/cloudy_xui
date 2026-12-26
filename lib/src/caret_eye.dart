@@ -3,7 +3,7 @@
 
 // Caret's block eye between him and the words it writes. Whoever writes asks
 // for it and gives it back; the times in between are the same for both, so in
-// each frame exactly one of them draws the eye. Internal.
+// no frame both of them draw the eye. Internal.
 //
 // Times are those of CloudyEndlessClock.
 //
@@ -86,7 +86,8 @@ class CloudyCaretEye {
   /// A frame of the words that it writes: [now].
   void step(double now) => goes._step(at(now) == CloudyEyeAt.leaves);
 
-  /// How long a part of a way takes under reduced motion.
+  /// How long he takes to go out or to come to light where nothing moves: for
+  /// fast words, and under reduced motion.
   static const double fades = 180;
 
   CloudyWriter? _writer;
@@ -99,6 +100,13 @@ class CloudyCaretEye {
 
   /// When the last picture of him was drawn.
   double seenAt = double.negativeInfinity;
+
+  /// Whether the cursor is there over the words, and how much of it shows by
+  /// now. Whoever writes next goes on with it.
+  bool lit = true;
+
+  /// See [lit].
+  double light = 1;
 
   // Where in his way back he turned, and how fast he goes there.
   double _turned = 0;
@@ -159,12 +167,13 @@ class CloudyCaretEye {
     _ => true,
   };
 
+  /// How far through a fade he is [now].
+  double shareAt(double now) =>
+      ((now - _since) / (until - _since)).clamp(0.0, 1.0);
+
   /// From when on the words may come.
-  double get writesFrom => switch (_at) {
-    CloudyEyeAt.leaves => _since + (_still ? fades : CloudyCaretAct.writesAt),
-    CloudyEyeAt.turnsBack => until,
-    _ => _since,
-  };
+  double get writesFrom => _writesFrom;
+  double _writesFrom = double.negativeInfinity;
 
   /// The words begin too far from him for the eye to stand there when he lets
   /// go: it goes there at once.
@@ -176,54 +185,101 @@ class CloudyCaretEye {
   // As long as he may take to turn round.
   static const double _turns = 300;
 
+  /// Whether some line has him, and so words wait until he is through.
+  bool get hasHim => onChanged != null;
+
+  /// [writer] has words that begin to come [now], and nobody knows yet how
+  /// fast. Whether he stays where he is until that is known, and they [take]
+  /// his eye.
+  bool hear(CloudyWriter writer, double now) {
+    if (identical(writer, _writer)) return false;
+    final stood = at(now);
+    if (stood != CloudyEyeAt.home && stood != CloudyEyeAt.comes) {
+      take(writer, now, quietly: false, still: false);
+      return false;
+    }
+    _writer = writer;
+    _answer = writer.answer;
+    _writesFrom = hasHim ? now + CloudyCaretAct.writesAt : now;
+    onMoved?.call();
+    return true;
+  }
+
   /// [writer] has words that come [now]. With [quietly] they were there before
-  /// anybody looked, and he has been gone for as long.
+  /// anybody looked, and he has been gone for as long. [fast] ones need no
+  /// cursor: he goes out where he stands.
   void take(
     CloudyWriter writer,
     double now, {
     required bool quietly,
     required bool still,
+    bool fast = false,
   }) {
     final (stood, step) = (at(now), stepAt(now));
     final other = !identical(writer, _writer);
     _writer = writer;
     _answer = writer.answer;
+    if (quietly || still || stood != CloudyEyeAt.away) {
+      lit = !fast;
+      light = fast ? 0 : 1;
+    }
     if (stood == CloudyEyeAt.away ||
         !quietly &&
             (stood == CloudyEyeAt.leaves || stood == CloudyEyeAt.turnsBack)) {
+      if (other && stood == CloudyEyeAt.away) _writesFrom = now;
       if (other) onMoved?.call();
       return;
     }
-    if (quietly || onChanged == null) {
+    if (quietly || !hasHim) {
       way = null;
-      return _go(CloudyEyeAt.away, now);
+      return isUnseen(now);
     }
     if (stood == CloudyEyeAt.comes && !_still && step < _isBack) {
       _turned = step;
       _pace = math.max(1, step / _turns);
-      return _go(CloudyEyeAt.turnsBack, now);
+      _go(CloudyEyeAt.turnsBack, now);
+      _writesFrom = until;
+      return;
     }
+    // One who is still coming to light goes out again from there.
+    final fading = _still && stood == CloudyEyeAt.comes;
+    final seen = fading ? shareAt(now) : 1.0;
     way = null;
     _cut = false;
-    _still = still;
-    _go(CloudyEyeAt.leaves, now);
+    _still = still || fast || fading;
+    _go(CloudyEyeAt.leaves, _still ? now - (1 - seen) * fades : now);
+    if (still) {
+      _writesFrom = now + fades;
+    } else if (!_still) {
+      _writesFrom = now + CloudyCaretAct.writesAt;
+    }
   }
 
   /// Whether he was on his way in the frame of [then] and nobody drew him: his
   /// line is out of sight.
   bool missedAt(double then) =>
-      _at == CloudyEyeAt.leaves && then > _since && seenAt < then;
+      at(then) == CloudyEyeAt.leaves && then > _since && seenAt < then;
 
   /// Nobody sees him go: the words need not wait.
-  void isUnseen(double now) => _go(CloudyEyeAt.away, now);
+  void isUnseen(double now) {
+    _go(CloudyEyeAt.away, now);
+    _writesFrom = now;
+  }
 
-  /// [writer] is through: he comes back.
+  /// [writer] is through: he comes back, unless he never went. [still] when
+  /// nobody sees the eye there, or nothing may move.
   void giveBack(CloudyWriter writer, double now, {required bool still}) {
     if (!identical(_writer, writer)) return;
     _writer = null;
-    if (_at == CloudyEyeAt.home) return;
-    _still = still;
-    _go(CloudyEyeAt.comes, now);
+    final stood = at(now);
+    if (stood == CloudyEyeAt.home || stood == CloudyEyeAt.comes) {
+      onMoved?.call();
+      return;
+    }
+    final fading = _still && stood == CloudyEyeAt.leaves;
+    final gone = fading ? shareAt(now) : 1.0;
+    _still = still || fading;
+    _go(CloudyEyeAt.comes, _still ? now - (1 - gone) * fades : now);
   }
 
   /// He is home again.

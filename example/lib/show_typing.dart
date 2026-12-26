@@ -733,12 +733,15 @@ class TalkView extends StatelessWidget {
         ),
       );
     },
-    below: talk.answering && !talk.between
-        ? const Padding(
-            padding: EdgeInsets.all(CloudySpace.inset),
-            child: CloudySpinner(semanticLabel: 'Answering'),
-          )
-        : null,
+    below: switch (talk) {
+      Talk(answering: false) => null,
+      // PLACEHOLDER(copy)
+      Talk(between: true) => const CloudyTypingBubble(label: 'Nora is typing'),
+      _ => const Padding(
+        padding: EdgeInsets.all(CloudySpace.inset),
+        child: CloudySpinner(semanticLabel: 'Answering'),
+      ),
+    },
   );
 }
 
