@@ -210,10 +210,40 @@ class _CloudyAskFoldState extends State<CloudyAskFold>
     shuts: _shuts,
     tall: _tall,
     keeper: _keeper,
-    child: widget.words
-        ? widget.child
-        : ExcludeFocus(excluding: !widget.open, child: widget.child),
+    child: _visiblePart(
+      context,
+      widget.child,
+      shown: widget.open,
+      words: widget.words,
+    ),
   );
+}
+
+// Select All walks registered paragraphs, including those kept for later.
+// Keep the same parent on either side of a turn or the fields lose state.
+Widget _visiblePart(
+  BuildContext context,
+  Widget child, {
+  required bool shown,
+  required bool words,
+}) {
+  final part = words ? child : ExcludeFocus(excluding: !shown, child: child);
+  final registrar = SelectionContainer.maybeOf(context);
+  if (registrar == null) return part;
+  return SelectionRegistrarScope(
+    registrar: shown ? registrar : const _Hidden(),
+    child: part,
+  );
+}
+
+class _Hidden implements SelectionRegistrar {
+  const _Hidden();
+
+  @override
+  void add(Selectable selectable) {}
+
+  @override
+  void remove(Selectable selectable) {}
 }
 
 class _Fold extends SingleChildRenderObjectWidget {
@@ -270,7 +300,7 @@ class _RenderFold extends RenderProxyBox
       _shown * (1 - (1 - _faintest) * _faint.value.clamp(0.0, 1.0));
 
   @override
-  bool veils(RenderObject child) => _open.goal == 1 && _shown < 1;
+  bool veils(RenderObject child) => _there ? _shown < 1 : _share > 0;
 
   @override
   double shareOf(RenderObject child) => _share;
@@ -646,13 +676,12 @@ class _CloudyAskPagesState extends State<CloudyAskPages>
     keeper: _keeper,
     children: [
       for (final (i, child) in widget.children.indexed)
-        if (widget.words)
-          child
-        else
-          ExcludeFocus(
-            excluding: !widget.all && i != widget.page,
-            child: child,
-          ),
+        _visiblePart(
+          context,
+          child,
+          shown: widget.all || i == widget.page,
+          words: widget.words,
+        ),
     ],
   );
 }

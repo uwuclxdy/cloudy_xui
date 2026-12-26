@@ -236,7 +236,8 @@ final List<Entry> agentAsks = [
       ],
     ),
     CloudyQuestion(
-      'How should the old cookie go away?',
+      // PLACEHOLDER(copy)
+      'How should the **old** `sid` cookie go away?',
       note: true,
       options: [
         CloudyQuestionOption(
@@ -335,7 +336,11 @@ class ShowQuestions extends StatefulWidget {
 }
 
 class _ShowQuestionsState extends State<ShowQuestions> {
-  final ScrollController _scroll = ScrollController();
+  final CloudyChatController _scroll = CloudyChatController();
+  final CloudyComposerController _box = CloudyComposerController();
+  final Map<String, CloudyQuestionDraft> _drafts = {};
+  final Set<String> _folded = {};
+  int _sent = 0;
   final Set<Timer> _clocks = {};
   late final List<Entry> _asks = widget.friends ? friendAsks : agentAsks;
   late int _next = widget.first;
@@ -373,6 +378,10 @@ class _ShowQuestionsState extends State<ShowQuestions> {
     for (final clock in _clocks) {
       clock.cancel();
     }
+    _box.dispose();
+    for (final draft in _drafts.values) {
+      draft.dispose();
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -406,19 +415,61 @@ class _ShowQuestionsState extends State<ShowQuestions> {
   }
 
   void _askNext() {
+    final id = _asks[_next % _asks.length].id;
+    if (_folded.contains(id)) {
+      _next++;
+      return _open(id);
+    }
+    if (_entries.any(
+      (entry) =>
+          entry.id == id &&
+          entry is Asked &&
+          entry.state == CloudyAskState.answered,
+    )) {
+      _drafts[id]?.clear();
+    }
     setState(_ask);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      final end = _scroll.position.maxScrollExtent;
-      if (cloudyReduceMotion(context)) return _scroll.jumpTo(end);
-      unawaited(
-        _scroll.animateTo(
-          end,
-          duration: CloudyMotion.toEnd,
-          curve: CloudyMotion.easeOut,
-        ),
-      );
-    });
+    _scroll.toEnd();
+  }
+
+  void _open(String id) {
+    setState(() => _folded.remove(id));
+    _scroll.show(id);
+  }
+
+  void _send() {
+    final text = _box.take().trim();
+    if (text.isEmpty) return;
+    final message = Words('sent${_sent++}', text, own: true);
+    setState(() => _entries.add(message));
+    _scroll.sent(message.id);
+  }
+
+  Widget _bar() {
+    final id = _folded.firstOrNull;
+    final entry = id == null ? null : _get<Entry>(id);
+    return CloudyAskBar(
+      title: switch (entry) {
+        Asked(:final questions) => questions[_drafts[id]!.page].text,
+        Wanted(:final title) => title,
+        _ => null,
+      },
+      icon: entry is Wanted ? CloudyIcon(entry.icon) : null,
+      marks: entry is Asked,
+      others: id == null ? 0 : _folded.length - 1,
+      tone: entry is Wanted && entry.risk.level == CloudyRiskLevel.notUndone
+          ? CloudyTone.stopped
+          : CloudyTone.needsYou,
+      onOpen: () {
+        if (id != null) _open(id);
+      },
+      child: CloudyComposer(
+        controller: _box,
+        // PLACEHOLDER(copy)
+        hint: 'Message',
+        onSend: _send,
+      ),
+    );
   }
 
   void _answer(Asked ask, List<CloudyAnswer> answers) {
@@ -456,31 +507,24 @@ class _ShowQuestionsState extends State<ShowQuestions> {
       title: widget.friends ? 'Climbing' : 'Fix the login loop',
       onBack: wayBack(context),
     ),
-    // A long command goes on behind the foot: the fade says so.
     body: (context, padding) => CloudyScrollFade(
       axis: Axis.vertical,
-      child: ListView.builder(
+      child: CloudyChatView(
         controller: _scroll,
         padding: padding,
         itemCount: _entries.length,
-        findChildIndexCallback: (key) {
-          final at = _entries.indexWhere((e) => ValueKey(e.id) == key);
-          return at < 0 ? null : at;
-        },
-        itemBuilder: (context, i) => Padding(
-          key: ValueKey(_entries[i].id),
-          padding: EdgeInsets.only(top: i == 0 ? 0 : CloudySpace.speaker),
-          child: _view(_entries[i]),
-        ),
+        idAt: (i) => _entries[i].id,
+        itemBuilder: (context, i) => _view(_entries[i]),
       ),
     ),
-    foot: CloudyBlock(
+    foot: CloudyFoot(
       children: [
         CloudyBlockRow.pressable(
           onPressed: _askNext,
           semanticLabel: 'Next question',
           child: const Text('Next question', style: CloudyType.row),
         ),
+        _bar(),
       ],
     ),
   );
@@ -489,6 +533,9 @@ class _ShowQuestionsState extends State<ShowQuestions> {
     final Words words => _Said(words),
     final Asked ask => CloudyQuestionCard(
       questions: ask.questions,
+      draft: _drafts.putIfAbsent(ask.id, CloudyQuestionDraft.new),
+      folded: _folded.contains(ask.id),
+      onFold: () => setState(() => _folded.add(ask.id)),
       source: ask.source,
       state: ask.state,
       answers: ask.answers,
@@ -498,6 +545,8 @@ class _ShowQuestionsState extends State<ShowQuestions> {
     ),
     final Wanted wanted => CloudyPermissionCard(
       id: wanted.id,
+      folded: _folded.contains(wanted.id),
+      onFold: () => setState(() => _folded.add(wanted.id)),
       icon: CloudyIcon(wanted.icon),
       title: wanted.title,
       purpose: wanted.line,

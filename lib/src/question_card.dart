@@ -73,6 +73,8 @@ class CloudyQuestionCard extends StatefulWidget {
     this.reason,
     this.source,
     this.readOnly = false,
+    this.folded = false,
+    this.onFold,
     this.onSkip,
     this.reopen = false,
     this.followed = true,
@@ -103,6 +105,13 @@ class CloudyQuestionCard extends StatefulWidget {
 
   /// Whether the reader may only look.
   final bool readOnly;
+
+  /// Hides the card in place, keeping its page, preview and answers.
+  final bool folded;
+
+  /// Shows an x while an answer is pending. Set [folded] and give the
+  /// question to a `CloudyAskBar` to let the reader come back to it.
+  final VoidCallback? onFold;
 
   /// Runs when every question of several was skipped. Without it the card asks
   /// for at least one answer.
@@ -148,7 +157,12 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
 
   // Words typed here live nowhere else.
   @override
-  bool get wantKeepAlive => widget.draft == null && _open && !_draft.isEmpty;
+  bool get wantKeepAlive =>
+      widget.folded ||
+      _open &&
+          (widget.onFold != null || widget.draft == null && !_draft.isEmpty);
+
+  VoidCallback? get _fold => widget.state.settled ? null : widget.onFold;
 
   @override
   void initState() {
@@ -223,7 +237,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       widget.questions.indexWhere((q) => q.id == question.id);
 
   void _pick(CloudyQuestion question, CloudyQuestionOption option) {
-    if (_once.out) return;
+    if (widget.folded || _once.out) return;
     cloudySelectionTick(context);
     _draft.part(question).pick(option.id);
     if (!question.several) _next(question);
@@ -231,6 +245,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
 
   // The way on from a question that has an answer, or is left without one.
   void _next(CloudyQuestion question) {
+    if (widget.folded) return;
     final last = widget.questions.length - 1;
     final at = _indexOf(question);
     if (at < last) {
@@ -282,7 +297,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     final plain = !_open && !widget.reopen && widget.followed && !_sends;
     final tone = _open ? CloudyTone.needsYou : CloudyTone.plain;
     final ground = CloudyToneFills.of(tone, p, nested: false).rest;
-    return CloudySeenScope(
+    final card = CloudySeenScope(
       after: _settles,
       child: Semantics(
         container: true,
@@ -299,8 +314,10 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
           says: (tone, plain),
           child: CloudyGround(
             tone: plain ? null : tone,
-            child: Padding(
-              padding: const EdgeInsets.all(CloudySpace.nested),
+            child: CloudyAskInset(
+              onFold: _fold,
+              label: widget.words.fold,
+              pages: many,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,6 +357,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
         ),
       ),
     );
+    return CloudyAskFold(open: !widget.folded, child: card);
   }
 
   Widget _pager(CloudyPalette p) {
@@ -371,19 +389,23 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
           words.back,
           at == 0 ? null : at - 1,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: CloudySpace.between),
-          child: Semantics(
-            liveRegion: true,
-            child: CloudyAskSwap<String>(
-              value: words.place(at + 1, widget.questions.length),
-              // Only a digit of it changes.
-              cross: CloudyAskCross.same,
-              builder: (context, place, _) => CloudyOwnWay(
-                place,
-                style: CloudyType.word.copyWith(
-                  color: p.text2,
-                  fontFeatures: CloudyType.tnum,
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: CloudySpace.between,
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: CloudyAskSwap<String>(
+                value: words.place(at + 1, widget.questions.length),
+                // Only a digit of it changes.
+                cross: CloudyAskCross.same,
+                builder: (context, place, _) => CloudyOwnWay(
+                  place,
+                  style: CloudyType.word.copyWith(
+                    color: p.text2,
+                    fontFeatures: CloudyType.tnum,
+                  ),
                 ),
               ),
             ),
@@ -394,6 +416,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
           words.goOn,
           at == widget.questions.length - 1 ? null : at + 1,
         ),
+        if (_fold != null) const SizedBox(width: CloudyControls.hit),
       ],
     );
   }
@@ -477,16 +500,16 @@ class _QuestionViewState extends State<_QuestionView> {
                     child: Semantics(
                       header: true,
                       child: CloudyBalancedText(
-                        child: Text(
-                          question.text,
-                          style: CloudyType.name.copyWith(color: p.text),
-                        ),
+                        child: CloudyAskText(question.text)
+                            .draw(CloudyType.name.copyWith(color: p.text)),
                       ),
                     ),
                   ),
                   // Its room is there from the start, so no sign that comes
                   // sets the question anew.
-                  if (_card._indexOf(question) == 0)
+                  if (!many && _card._fold != null)
+                    const SizedBox(width: CloudyControls.inRow)
+                  else if (_card._indexOf(question) == 0)
                     CloudyAskMark(
                       beside: CloudyType.name,
                       child: SizedBox.square(dimension: 16, child: _sign()),
@@ -953,15 +976,16 @@ class _Option extends StatelessWidget {
     final question = view._question;
     final words = view._ask.words;
     final open = view._open;
-    final says = option.note == null
-        ? option.label
-        : '${option.label}, ${option.note}';
+    final label = CloudyAskText(option.label);
+    final detail = option.note == null ? null : CloudyAskText(option.note!);
+    final says = detail == null
+        ? label.spoken
+        : '${label.spoken}, ${detail.spoken}';
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(option.label, style: CloudyType.row.copyWith(color: p.text)),
-        if (option.note case final note?)
-          Text(note, style: CloudyType.note.copyWith(color: p.text4)),
+        label.draw(CloudyType.row.copyWith(color: p.text)),
+        ?detail?.draw(CloudyType.note.copyWith(color: p.text4)),
       ],
     );
     final tick = CloudyAskMark(

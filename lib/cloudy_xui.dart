@@ -16,6 +16,7 @@ export 'src/ask.dart'
         CloudyQuestionOption,
         CloudyRisk,
         CloudyRiskLevel;
+export 'src/ask_bar.dart' show CloudyAskBar;
 export 'src/attachment_tile.dart'
     show CloudyAttachmentState, CloudyAttachmentTile, CloudyAttachmentWords;
 export 'src/avatar.dart'

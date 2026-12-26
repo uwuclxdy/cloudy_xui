@@ -205,7 +205,11 @@ class CloudyAskWords {
     this.change = 'Change the answer',
     this.place = _place,
     this.others = _others,
+    this.fold = 'Fold',
   });
+
+  /// The button that puts the request away without answering it.
+  final String fold;
 
   /// Lets it run.
   final String allow;

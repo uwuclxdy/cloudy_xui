@@ -35,11 +35,28 @@ class _ChatPageState extends State<ChatPage> {
 
   Session get _session => widget.session;
 
-  // Built once: what comes in while the agent answers builds the rows and the
-  // head, not the box.
+  final ValueNotifier<Set<Question>> _folded = ValueNotifier({});
+
   late final Widget _foot = CloudyJumpRow(
     controller: _chat,
-    child: ChatBox(_session, studio: widget.studio, onSent: _chat.sent),
+    child: ValueListenableBuilder(
+      valueListenable: _folded,
+      child: ChatBox(_session, studio: widget.studio, onSent: _chat.sent),
+      builder: (context, folded, box) {
+        final first = folded.firstOrNull;
+        return CloudyAskBar(
+          title: first?.questions.first.text,
+          others: first == null ? 0 : folded.length - 1,
+          marks: true,
+          onOpen: () {
+            if (first == null) return;
+            _folded.value = {...folded}..remove(first);
+            _chat.show(first.id);
+          },
+          child: box!,
+        );
+      },
+    ),
   );
 
   late final Widget _now = SessionNow(_session, studio: widget.studio);
@@ -47,8 +64,18 @@ class _ChatPageState extends State<ChatPage> {
   // Each row listens to what it shows, so it is made once.
   final Map<Said, Widget> _made = {};
 
-  Widget _row(Said said) =>
-      _made[said] ??= SaidRow(said, session: _session, studio: widget.studio);
+  Widget _row(Said said) => _made[said] ??= said is Question
+      ? ValueListenableBuilder(
+          valueListenable: _folded,
+          builder: (context, folded, _) => SaidRow(
+            said,
+            session: _session,
+            studio: widget.studio,
+            folded: folded.contains(said),
+            onFold: () => _folded.value = {..._folded.value, said},
+          ),
+        )
+      : SaidRow(said, session: _session, studio: widget.studio);
 
   @override
   void initState() {
@@ -61,6 +88,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _session.looked = false;
+    _folded.dispose();
     _chat.dispose();
     super.dispose();
   }

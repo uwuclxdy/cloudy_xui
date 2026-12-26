@@ -22,7 +22,15 @@ class SaidRow extends StatelessWidget {
     required this.session,
     required this.studio,
     super.key,
+    this.folded = false,
+    this.onFold,
   });
+
+  /// Whether this question waits above the box.
+  final bool folded;
+
+  /// Puts the question away.
+  final VoidCallback? onFold;
 
   /// What it shows.
   final Said said;
@@ -72,6 +80,8 @@ class SaidRow extends StatelessWidget {
       ),
       final Question question => CloudyQuestionCard(
         questions: question.questions,
+        folded: folded && !question.state.settled,
+        onFold: onFold,
         state: question.state,
         answers: question.answers,
         followed: !identical(session.said.last, question),

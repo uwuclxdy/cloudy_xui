@@ -10,12 +10,156 @@ import 'dart:async';
 
 import 'package:cloudy_xui/src/ask_ground.dart';
 import 'package:cloudy_xui/src/ask_motion.dart';
+import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/letters.dart';
+import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/widgets.dart';
+
+/// The drawn question, also used for the name of a press. Its source stays
+/// on the question and the option as their answer keys.
+class CloudyAskText {
+  /// Reads marks in [source] unless this is a permission.
+  CloudyAskText(this.source, {bool marks = true})
+    : _span = marks ? _read(source) : null;
+
+  /// The original words.
+  final String source;
+  final TextSpan? _span;
+
+  /// What the reader hears, including the literal contents of code.
+  String get spoken => _span?.toPlainText() ?? source;
+
+  /// Keeps the plain text path for a question without a pair.
+  Widget draw(TextStyle style) => switch (_span) {
+    null => Text(source, style: style),
+    final span => CloudyGluedText(span, style: style),
+  };
+
+  static final RegExp _sign = RegExp(
+    r'`([^\S\r\n]*[^`\s][^`\r\n]*)`|\*\*|[\r\n]',
+  );
+  static const _strong = TextStyle(fontWeight: FontWeight.w800);
+
+  static TextSpan? _read(String text) {
+    final spans = <InlineSpan>[];
+    var from = 0;
+    int? stars;
+    var before = 0;
+    void plain(int end) {
+      if (end > from) spans.add(TextSpan(text: text.substring(from, end)));
+    }
+
+    var marked = false;
+    for (final sign in _sign.allMatches(text)) {
+      if (sign[1] case final code?) {
+        plain(sign.start);
+        spans.add(CloudyCodeSpan(code));
+        from = sign.end;
+        marked = true;
+      } else if (sign[0] == '**') {
+        plain(sign.start);
+        from = sign.end;
+        if (stars != null && sign.start > stars) {
+          final inside = text.substring(stars, sign.start);
+          if (inside.trim() == inside) {
+            final runs = spans.sublist(before + 1);
+            spans
+              ..removeRange(before, spans.length)
+              ..add(TextSpan(style: _strong, children: runs));
+            stars = null;
+            marked = true;
+            continue;
+          }
+        }
+        // Leave the opener literal until a valid partner replaces it.
+        before = spans.length;
+        spans.add(const TextSpan(text: '**'));
+        stars = sign.end;
+      } else {
+        stars = null;
+      }
+    }
+    if (!marked) return null;
+    plain(text.length);
+    return TextSpan(children: spans);
+  }
+}
+
+/// The card's inset and its optional close target. The target reaches the
+/// edges of the card, past the inset of the title and the options.
+class CloudyAskInset extends StatelessWidget {
+  /// Insets [child], leaving the end of the first line to [onFold].
+  const CloudyAskInset({
+    required this.onFold,
+    required this.label,
+    required this.child,
+    this.pages = false,
+    super.key,
+  });
+
+  /// Whether the arrows stand over the title.
+  final bool pages;
+
+  /// Puts the request away without answering it.
+  final VoidCallback? onFold;
+
+  /// What the x says.
+  final String label;
+
+  /// The contents, with room for the target beside the title or arrows.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const hit = CloudyControls.hit;
+    const inset = CloudySpace.nested;
+    const name = CloudyType.name;
+    final line = pages
+        ? CloudyControls.inRow
+        : MediaQuery.textScalerOf(context).scale(name.fontSize!) * name.height!;
+    final before = inset + (pages ? 0 : 4);
+    final extra = (hit - line) / 2 - before;
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            inset + (onFold != null && extra > 0 ? extra : 0),
+            inset,
+            inset,
+          ),
+          child: child,
+        ),
+        if (onFold != null)
+          PositionedDirectional(
+            top: extra < 0 ? -extra : 0,
+            end: 0,
+            child: CloudyPressable(
+              onPressed: onFold,
+              semanticLabel: label,
+              groundInset: const EdgeInsets.all(CloudySpace.nested),
+              child: SizedBox.square(
+                dimension: hit,
+                child: Center(
+                  child: IconTheme(
+                    data: IconThemeData(
+                      size: 16,
+                      color: CloudyTokens.of(context).palette.text2,
+                    ),
+                    child: const CloudyIcon(CloudyIcons.x),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 /// The drawings of how an ask stands, for both cards.
 abstract final class CloudyAskSigns {

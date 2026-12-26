@@ -81,6 +81,8 @@ class CloudyPermissionCard extends StatelessWidget {
     this.reason,
     this.line,
     this.readOnly = false,
+    this.folded = false,
+    this.onFold,
     this.words = const CloudyAskWords(),
   });
 
@@ -137,6 +139,14 @@ class CloudyPermissionCard extends StatelessWidget {
   /// Whether the reader may only look: no buttons.
   final bool readOnly;
 
+  /// Hides the card in place. The switch stays as it was, but everything
+  /// must be seen again before the request can be allowed.
+  final bool folded;
+
+  /// Shows an x while the request waits. Set [folded] and give the title
+  /// to a `CloudyAskBar` to let the reader come back to it.
+  final VoidCallback? onFold;
+
   /// Runs on an Allow that goes through, once per answer.
   final void Function({required bool always}) onAllow;
 
@@ -164,6 +174,8 @@ class CloudyPermissionCard extends StatelessWidget {
       onDeny: onDeny,
     ),
     judging: judging,
+    folded: folded,
+    onFold: onFold,
     words: words,
     icon: icon,
     line: line,
@@ -184,7 +196,15 @@ class CloudyAsking extends StatefulWidget {
     this.line,
     this.row,
     this.whole = false,
+    this.folded = false,
+    this.onFold,
   });
+
+  /// See [CloudyPermissionCard.folded].
+  final bool folded;
+
+  /// See [CloudyPermissionCard.onFold].
+  final VoidCallback? onFold;
 
   /// See [CloudyPermissionCard.id].
   final Object id;
@@ -227,7 +247,13 @@ class CloudyAsking extends StatefulWidget {
   State<CloudyAsking> createState() => _CloudyAskingState();
 }
 
-class _CloudyAskingState extends State<CloudyAsking> {
+class _CloudyAskingState extends State<CloudyAsking>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => widget.folded || _fold != null;
+
+  VoidCallback? get _fold => _closed ? null : widget.onFold;
+
   final CloudyAskOnce _once = CloudyAskOnce();
   bool _always = false;
   bool? _gave;
@@ -256,6 +282,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
   @override
   void didUpdateWidget(CloudyAsking oldWidget) {
     super.didUpdateWidget(oldWidget);
+    updateKeepAlive();
     if (oldWidget.id != widget.id) {
       _always = false;
       _gave = null;
@@ -273,6 +300,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
   }
 
   void _answer({required bool allow}) {
+    if (widget.folded) return;
     CloudyOpenedByHand.tell(context);
     _once.run(() {
       _gave = allow;
@@ -286,12 +314,13 @@ class _CloudyAskingState extends State<CloudyAsking> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final p = CloudyTokens.of(context).palette;
     // What folds away keeps its tone; only the ground under it turns.
     final tone = _final ? CloudyTone.stopped : CloudyTone.needsYou;
-    return CloudySeenScope(
-      id: widget.id,
-      holds: widget.judging,
+    final card = CloudySeenScope(
+      id: (widget.id, widget.folded),
+      holds: widget.judging || widget.folded,
       child: Semantics(
         container: true,
         explicitChildNodes: true,
@@ -308,6 +337,8 @@ class _CloudyAskingState extends State<CloudyAsking> {
         },
       ),
     );
+    if (widget.row != null) return card;
+    return CloudyAskFold(open: !widget.folded, child: card);
   }
 
   bool get _slow => _ask.state == CloudyAskState.slow;
@@ -320,8 +351,9 @@ class _CloudyAskingState extends State<CloudyAsking> {
       says: ground,
       child: CloudyGround(
         tone: tone,
-        child: Padding(
-          padding: const EdgeInsets.all(CloudySpace.nested),
+        child: CloudyAskInset(
+          onFold: _fold,
+          label: widget.words.fold,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -428,6 +460,7 @@ class _CloudyAskingState extends State<CloudyAsking> {
             ],
           ),
         ),
+        if (_fold != null) const SizedBox(width: CloudyControls.inRow),
       ],
     ),
   );
