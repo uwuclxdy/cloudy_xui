@@ -11,13 +11,17 @@ import 'package:cloudy_xui/src/comings.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/pose.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thumb_row.dart' show CloudyPickFeedback;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:material_ui/material_ui.dart';
 
@@ -48,7 +52,8 @@ class CloudyTab {
 ///
 /// The words start [CloudySpace.inset] from its edge, as the text of a block
 /// does. Tabs that do not all fit scroll, and go soft at the edge where there
-/// are more.
+/// are more. When they fit, sliding from the picked tab takes the tile along;
+/// sliding from another lights the words instead. Lift to pick.
 class CloudyTabs extends StatefulWidget {
   /// A row of [tabs].
   const CloudyTabs({
@@ -69,7 +74,7 @@ class CloudyTabs extends StatefulWidget {
   /// Which one is picked.
   final int selectedIndex;
 
-  /// Hears the index of a tab on a tap, Enter or Space.
+  /// Hears the index of a tab on a tap, slide, Enter or Space.
   final ValueChanged<int> onSelected;
 
   /// Whether the picked tab takes focus when it appears.
@@ -82,15 +87,63 @@ class CloudyTabs extends StatefulWidget {
 class _CloudyTabsState extends State<CloudyTabs> with TickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
   final Map<(String, int), GlobalKey> _spots = {};
+  late List<GlobalKey> _keys = _keysForTabs();
 
   // A tab is told by its label, two with the same one by their number.
-  GlobalKey _spotOf(int i) {
-    final label = widget.tabs[i].label;
-    final n = widget.tabs.take(i).where((tab) => tab.label == label).length;
-    return _spots.putIfAbsent((label, n), GlobalKey.new);
+  List<GlobalKey> _keysForTabs() {
+    final seen = <String, int>{};
+    return widget.tabs.map((tab) {
+      final n = seen.update(tab.label, (n) => n + 1, ifAbsent: () => 0);
+      return _spots.putIfAbsent((tab.label, n), GlobalKey.new);
+    }).toList();
   }
 
   _OnTheWay? _way;
+  int? _pointer;
+  bool _carries = false;
+  int? _under;
+
+  bool get _fits => _scroll.position.maxScrollExtent == 0;
+
+  int? _at(Offset global) {
+    if (!_fits) return null;
+    for (var i = 0; i < widget.tabs.length; i++) {
+      final box = _keys[i].currentContext?.findRenderObject();
+      if (box is RenderBox && box.size.contains(box.globalToLocal(global))) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  void _down(PointerDownEvent event) {
+    if (_pointer != null) return _cancel();
+    if (event.pointer == cloudyTakenPointer) return;
+    final start = _at(event.position);
+    if (start == null) return;
+    _pointer = event.pointer;
+    _carries = start == widget.selectedIndex;
+  }
+
+  void _slide(Offset global) {
+    if (_pointer == null) return;
+    final under = _at(global);
+    if (_under != under) setState(() => _under = under);
+  }
+
+  // A cancelled pointer ends an accepted drag too. Only an up can commit it.
+  void _up(PointerUpEvent event) {
+    if (!mounted || event.pointer != _pointer) return;
+    final pick = _under;
+    _cancel();
+    if (pick == null || pick == widget.selectedIndex) return;
+    if (_at(event.position) == pick) _select(pick);
+  }
+
+  void _cancel() {
+    _pointer = null;
+    if (mounted && _under != null) setState(() => _under = null);
+  }
 
   @override
   void initState() {
@@ -101,8 +154,13 @@ class _CloudyTabsState extends State<CloudyTabs> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(CloudyTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedIndex != widget.selectedIndex ||
-        oldWidget.tabs.length != widget.tabs.length) {
+    final keys = _keysForTabs();
+    final changed = oldWidget.selectedIndex != widget.selectedIndex;
+    if (changed || !listEquals(_keys, keys)) {
+      _pointer = _under = null;
+    }
+    _keys = keys;
+    if (changed || oldWidget.tabs.length != widget.tabs.length) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _show(at: false));
     }
   }
@@ -119,7 +177,7 @@ class _CloudyTabsState extends State<CloudyTabs> with TickerProviderStateMixin {
     if (!mounted || !_scroll.hasClients) return;
     final position = _scroll.position;
     if (position.maxScrollExtent == 0) return;
-    final spot = _spotOf(widget.selectedIndex).currentContext;
+    final spot = _keys[widget.selectedIndex].currentContext;
     final row = position.context.storageContext.findRenderObject();
     if (spot == null || row is! RenderBox) return;
     final box = spot.findRenderObject()! as RenderBox;
@@ -168,41 +226,55 @@ class _CloudyTabsState extends State<CloudyTabs> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    // The tabs are one control to a menu round them.
+    final tile = (_carries ? _under : null) ?? widget.selectedIndex;
+    final track = CloudyTileTrack(
+      picked: tile,
+      ids: _keys,
+      fill: CloudyGround.up(context, p),
+      corners: CloudyRadii.allNested,
+      child: CloudyComings(
+        axis: Axis.horizontal,
+        builder: (children) => Row(children: children),
+        entries: [
+          for (final (i, tab) in widget.tabs.indexed)
+            (
+              id: tab.label,
+              child: _TabWord(
+                tab,
+                key: _keys[i],
+                index: i,
+                vsync: this,
+                picked: i == widget.selectedIndex,
+                lit: i == tile,
+                held: i == _under,
+                autofocus: widget.autofocus && i == widget.selectedIndex,
+                onPressed: () => _select(i),
+              ),
+            ),
+        ],
+      ),
+    );
+    // Inside this detector the scroller gets first claim on a sideways drag.
     return CloudyControlFamily(
       child: CloudyReadingOrder(
-        child: CloudyScrollFade(
-          axis: Axis.horizontal,
-          child: ClipRect(
-            clipper: _WithRing(_scroll),
-            child: SingleChildScrollView(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              child: CloudyTileTrack(
-                picked: widget.selectedIndex,
-                ids: [for (final tab in widget.tabs) tab.label],
-                fill: CloudyGround.up(context, p),
-                corners: CloudyRadii.allNested,
-                child: CloudyComings(
-                  axis: Axis.horizontal,
-                  builder: (children) => Row(children: children),
-                  entries: [
-                    for (final (i, tab) in widget.tabs.indexed)
-                      (
-                        id: tab.label,
-                        child: _TabWord(
-                          tab,
-                          key: _spotOf(i),
-                          index: i,
-                          vsync: this,
-                          picked: i == widget.selectedIndex,
-                          autofocus:
-                              widget.autofocus && i == widget.selectedIndex,
-                          onPressed: () => _select(i),
-                        ),
-                      ),
-                  ],
+        child: Listener(
+          onPointerDown: _down,
+          onPointerUp: _up,
+          onPointerCancel: (_) => _cancel(),
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onHorizontalDragStart: (d) => _slide(d.globalPosition),
+            onHorizontalDragUpdate: (d) => _slide(d.globalPosition),
+            onHorizontalDragCancel: _cancel,
+            child: CloudyScrollFade(
+              axis: Axis.horizontal,
+              child: ClipRect(
+                clipper: _WithRing(_scroll),
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  child: track,
                 ),
               ),
             ),
@@ -260,6 +332,8 @@ class _TabWord extends StatelessWidget {
     required this.index,
     required this.vsync,
     required this.picked,
+    required this.lit,
+    required this.held,
     required this.autofocus,
     required this.onPressed,
     super.key,
@@ -269,10 +343,15 @@ class _TabWord extends StatelessWidget {
   final int index;
   final TickerProvider vsync;
   final bool picked;
+  final bool lit;
+  final bool held;
   final bool autofocus;
   final VoidCallback onPressed;
 
-  // The tile and the ground under a finger stand apart.
+  static const double _give = CloudyMotion.sink / CloudyControls.button;
+  static CloudyStand _press(double t) =>
+      (opacity: 1, scale: 1 - _give * t, turn: 0);
+
   static const EdgeInsets _inset = EdgeInsets.symmetric(
     horizontal: CloudySpace.loose / 2,
   );
@@ -281,56 +360,75 @@ class _TabWord extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final badge = tab.badge;
-    final word = picked ? p.accentText : p.text3;
     return CloudyPressable(
       onPressed: onPressed,
       autofocus: autofocus,
       button: false,
       selected: picked,
       semanticLabel: badge == null ? tab.label : '${tab.label} $badge',
+      pressedFill: const Color(0x00000000),
       groundInset: _inset,
-      child: CloudyTileSpot(
-        index: index,
-        inset: _inset,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: CloudyControls.button),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CloudySpace.inset,
-              vertical: 6,
+      child: CloudyPickFeedback(
+        builder: (context, touch) {
+          final touched = touch.down || held;
+          final bright = touched || touch.over;
+          final still = cloudyReduceMotion(context);
+          final word = lit && !(touched && still)
+              ? p.accentText
+              : bright
+              ? p.text
+              : p.text3;
+          return CloudyPosed(
+            to: touched && !still ? (lit ? 1 : -1) : 0,
+            at: _press,
+            child: CloudyTileSpot(
+              index: index,
+              inset: _inset,
+              child: _label(p, word, badge, bright),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                CloudyTinted(
-                  vsync: vsync,
-                  colour: word,
-                  child: Text(
-                    tab.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: CloudyType.row.copyWith(color: word),
-                  ),
-                ),
-                if (badge != null)
-                  CloudyWords(
-                    badge,
-                    key: ValueKey(tab.label),
-                    vsync: vsync,
-                    glidesWidth: true,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: CloudyType.note.copyWith(
-                      color: p.text4,
-                      fontFeatures: CloudyType.tnum,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
+
+  Widget _label(CloudyPalette p, Color word, String? badge, bool bright) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: CloudyControls.button),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CloudySpace.inset,
+            vertical: 6,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              CloudyTinted(
+                vsync: vsync,
+                colour: word,
+                child: Text(
+                  tab.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: CloudyType.row.copyWith(color: word),
+                ),
+              ),
+              if (badge != null)
+                CloudyWords(
+                  badge,
+                  key: ValueKey(tab.label),
+                  vsync: vsync,
+                  glidesWidth: true,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: CloudyType.note.copyWith(
+                    color: bright ? p.text : p.text4,
+                    fontFeatures: CloudyType.tnum,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }

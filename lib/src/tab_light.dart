@@ -110,6 +110,8 @@ class CloudyTabInk extends SingleChildRenderObjectWidget {
     required this.light,
     required this.index,
     required this.rest,
+    required this.held,
+    required this.bright,
     required this.lit,
     required this.asLit,
     required this.declared,
@@ -126,7 +128,13 @@ class CloudyTabInk extends SingleChildRenderObjectWidget {
   /// The colour away from the light.
   final Color rest;
 
-  /// The colour under it.
+  /// How far the ink has brightened under a finger or mouse.
+  final ValueListenable<double> held;
+
+  /// The colour under a finger away from the light.
+  final Color bright;
+
+  /// The colour under the light.
   final Color lit;
 
   /// Whether [child] is built in [lit].
@@ -147,22 +155,32 @@ class CloudyTabInk extends SingleChildRenderObjectWidget {
 class _RenderInk extends RenderProxyBox {
   late CloudyTabInk _ink;
 
+  void _hear({required bool on}) {
+    for (final change in <Listenable>[_ink.light, _ink.held]) {
+      if (on) {
+        change.addListener(markNeedsPaint);
+      } else {
+        change.removeListener(markNeedsPaint);
+      }
+    }
+  }
+
   void _take(CloudyTabInk ink) {
-    if (attached) _ink.light.removeListener(markNeedsPaint);
+    if (attached) _hear(on: false);
     _ink = ink;
-    if (attached) _ink.light.addListener(markNeedsPaint);
+    if (attached) _hear(on: true);
     markNeedsPaint();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _ink.light.addListener(markNeedsPaint);
+    _hear(on: true);
   }
 
   @override
   void detach() {
-    _ink.light.removeListener(markNeedsPaint);
+    _hear(on: false);
     super.detach();
   }
 
@@ -172,8 +190,12 @@ class _RenderInk extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final share = _ink.light.on(_ink.index);
-    if (share == (_ink.asLit ? 1 : 0)) return super.paint(context, offset);
-    final now = cloudyOklabLerp(_ink.rest, _ink.lit, share, _ink.declared);
+    final held = _ink.held.value.clamp(0.0, 1.0);
+    if (_ink.asLit ? share == 1 : share == 0 && held == 0) {
+      return super.paint(context, offset);
+    }
+    final rest = cloudyOklabLerp(_ink.rest, _ink.bright, held, _ink.declared);
+    final now = cloudyOklabLerp(rest, _ink.lit, share, _ink.declared);
     context.canvas.saveLayer(
       (offset & size).inflate(_over),
       Paint()..colorFilter = ColorFilter.mode(now, BlendMode.srcIn),

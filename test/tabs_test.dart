@@ -4,11 +4,13 @@
 // The tabs: what they report and say, the tile that goes on from where it
 // stands, and the picked one kept in sight when there are more than fit.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/moving.dart' show RenderCloudyTileTrack;
+import 'package:cloudy_xui/src/moving.dart'
+    show CloudyTileTrack, RenderCloudyTileTrack;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/glide_oracle.dart';
+import 'helpers/painted.dart';
 
 const _tabs = [
   CloudyTab('Newest'),
@@ -64,6 +66,74 @@ void main() {
     expect(heard, [1]);
     handle.dispose();
   });
+
+  testWidgets('holding a tab leaves just the tile, even on release', (
+    tester,
+  ) async {
+    await _pump(tester, 0);
+    final track = find.byType(CloudyTileTrack);
+    final ground = boxesOf(tester, track).single;
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Bin')),
+    );
+    await tester.pumpAndSettle();
+    expect(boxesOf(tester, track), [ground]);
+    await finger.up();
+    await _pump(tester, 4);
+    await tester.pump(const Duration(milliseconds: 48));
+    final moving = boxesOf(tester, track).single;
+    expect(moving.box.left, greaterThan(ground.box.left));
+  });
+
+  testWidgets('cancelling a slide gives the tile back without a pick', (
+    tester,
+  ) async {
+    final heard = <int>[];
+    await _pump(tester, 0, onSelected: heard.add);
+    final first = _tile(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Newest')),
+    );
+    await finger.moveTo(tester.getCenter(find.text('Bin')));
+    await tester.pumpAndSettle();
+    expect(_tile(tester).left, greaterThan(first.right));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(heard, isEmpty);
+    expect(_tile(tester), first);
+  });
+
+  for (final from in ['Newest', 'Folders']) {
+    testWidgets('sliding from $from picks on release only when the row fits', (
+      tester,
+    ) async {
+      final heard = <int>[];
+      await _pump(tester, 0, onSelected: heard.add);
+      final first = _tile(tester);
+      final finger = await tester.startGesture(
+        tester.getCenter(find.text(from)),
+      );
+      final end = tester.getCenter(find.text('Bin'));
+      await finger.moveTo(end);
+      await tester.pumpAndSettle();
+      expect(heard, isEmpty);
+      expect(_tile(tester) == first, from != 'Newest');
+      await finger.up();
+      expect(heard, [4]);
+      await tester.pumpAndSettle();
+      expect(_tile(tester), first, reason: 'the app kept its pick');
+
+      heard.clear();
+      await _pump(tester, 0, width: 240, onSelected: heard.add);
+      await tester.pumpAndSettle();
+      final word = find.text(from);
+      final start = tester.getCenter(word);
+      await tester.dragFrom(start, const Offset(-90, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(word).dx, lessThan(start.dx));
+      expect(heard, isEmpty);
+    });
+  }
 
   testWidgets('another pick on the way sends the tile on from where it stands '
       'at the speed it has', (tester) async {

@@ -21,6 +21,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/control_paint.dart' show CloudyFollow;
 import 'package:cloudy_xui/src/foot.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
@@ -35,6 +36,7 @@ import 'package:cloudy_xui/src/tab_light.dart';
 import 'package:cloudy_xui/src/tab_pages.dart';
 import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thumb_row.dart' show CloudyPickFeedback;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart'
@@ -51,7 +53,7 @@ const double cloudyTabBarGap = CloudySpace.edge;
 const double cloudyNativeTabBarHeight = 49;
 
 const double _pad = CloudySpace.nested;
-// How far inside its tab the light lies, and the ground under a finger.
+// How far inside its tab the light lies.
 const double _apart = CloudySpace.loose / 2;
 const double _glyph = CloudyControls.glyph;
 // The number is a pill, and the drawing stands in the middle of its place.
@@ -288,8 +290,15 @@ class _CloudyTabBarState extends State<CloudyTabBar>
 
   // The open tab lies on the light, so the light answers for its press.
   void _press(int i, {required bool down}) {
-    if (down && i != widget.selectedIndex) return;
+    if (!mounted || (down && i != widget.selectedIndex)) return;
     _sink(down: down);
+  }
+
+  void _cancelSlide() {
+    if (!_slides) return;
+    _slides = false;
+    _sink(down: false);
+    if (!_away) _land(widget.selectedIndex, 0);
   }
 
   // A finger that slides over the bar. The light closes the gap to it on a
@@ -445,13 +454,17 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       child: Listener(
         onPointerDown: (_) => _press(i, down: true),
         onPointerUp: (_) => _press(i, down: false),
-        onPointerCancel: (_) => _press(i, down: false),
+        onPointerCancel: (_) {
+          if (!mounted) return;
+          if (_slides) return _cancelSlide();
+          _press(i, down: false);
+        },
         child: CloudyPressable(
           key: ValueKey('cloudyTabBarItem$i'),
           onPressed: () => _select(i),
           button: false,
           selected: open,
-          pressedFill: cloudyPressBesideLight(p),
+          pressedFill: const Color(0x00000000),
           groundInset: const EdgeInsets.symmetric(horizontal: _apart),
           semanticLabel: item.badge == null
               ? item.label
@@ -496,12 +509,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
                         items.length;
                     _slideEnd(ltr ? along : -along);
                   },
-                  onHorizontalDragCancel: () {
-                    if (!_slides) return;
-                    _slides = false;
-                    _sink(down: false);
-                    if (!_away) _land(widget.selectedIndex, 0);
-                  },
+                  onHorizontalDragCancel: _cancelSlide,
                   child: _TileRow(
                     key: const ValueKey('cloudyTabBarTiles'),
                     light: _light,
@@ -586,7 +594,16 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyPickFeedback(
+    builder: (context, touch) => CloudyFollow(
+      to: touch.down || touch.over ? 1 : 0,
+      moves: false,
+      spring: touch.down ? CloudyMotion.fingerDown : CloudyMotion.travel,
+      builder: _contents,
+    ),
+  );
+
+  Widget _contents(BuildContext context, CloudyGlide held) {
     final _Item(:item, :fit, :light, :index, :open) = widget;
     final p = CloudyTokens.of(context).palette;
     final (rest, lit) = (p.text4, CloudyMix.accentLabel(p));
@@ -595,6 +612,8 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
       light: light,
       index: index,
       rest: rest,
+      held: held,
+      bright: p.text,
       lit: lit,
       asLit: open,
       declared: p.declared,

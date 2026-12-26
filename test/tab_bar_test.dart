@@ -24,6 +24,7 @@ import 'helpers/bar_samples.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/glide_oracle.dart';
 import 'helpers/haptics.dart';
+import 'helpers/painted.dart';
 
 final Finder _bar = find.byType(CloudyTabBar);
 Finder _item(int i) => find.byKey(ValueKey('cloudyTabBarItem$i'));
@@ -63,6 +64,16 @@ void main() {
       );
       expect(probe.data!.padding.bottom, math.max(0, 94 - up));
     }
+  });
+
+  testWidgets('holding another tab paints no second tile', (tester) async {
+    sizeWindow(tester);
+    await tester.pumpWidget(barApp(livePage()));
+    final before = boxesOf(tester, _tiles);
+    final finger = await tester.startGesture(tester.getCenter(_item(2)));
+    await tester.pumpAndSettle();
+    expect(boxesOf(tester, _tiles), before);
+    await finger.cancel();
   });
 
   testWidgets('a tap reports its index; the app moves the selection', (
@@ -194,6 +205,24 @@ void main() {
     await slide(away: -20);
     expect(picked, [2]);
     expect(_tileAt(tester), 2);
+  });
+
+  testWidgets('cancelling a slide returns the light to the open tab', (
+    tester,
+  ) async {
+    sizeWindow(tester);
+    final picked = <int>[];
+    await tester.pumpWidget(barApp(livePage(picked: picked)));
+    final finger = await tester.startGesture(tester.getCenter(_item(0)));
+    await finger.moveTo(tester.getCenter(_item(2)));
+    await tester.pumpAndSettle();
+    final tile = debugCloudyTabTile(tester.renderObject(_tiles));
+    final target = tester.getCenter(_item(2)) - tester.getTopLeft(_tiles);
+    expect(tile.center, target);
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(picked, isEmpty);
+    expect(_tileAt(tester), 0);
   });
 
   testWidgets('under reduced motion the tile fades in where it belongs', (

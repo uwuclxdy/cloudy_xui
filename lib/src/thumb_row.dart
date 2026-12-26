@@ -14,10 +14,11 @@ import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -66,7 +67,7 @@ class CloudyThumb {
 
 /// One word of a [CloudyThumbRow], in the button that picks it. Under a finger
 /// or a mouse it takes the ink [lit]: a tile there would be a second thumb.
-class CloudyThumbWord extends StatefulWidget {
+class CloudyThumbWord extends StatelessWidget {
   /// Constructs the word.
   const CloudyThumbWord(
     this.word, {
@@ -89,60 +90,80 @@ class CloudyThumbWord extends StatefulWidget {
   final Color lit;
 
   @override
-  State<CloudyThumbWord> createState() => _CloudyThumbWordState();
+  Widget build(BuildContext context) => CloudyPickFeedback(
+    builder: (context, touch) {
+      final bright = live && (touch.down || touch.over);
+      final ink = bright ? lit : rest;
+      return CloudyToneFade(
+        state: (bright, live),
+        tone: (fill: const Color(0x00000000), ink: ink),
+        corners: BorderRadius.zero,
+        spring: touch.down ? CloudyMotion.fingerDown : CloudyMotion.travel,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              word,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: CloudyType.word.copyWith(color: ink),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
-class _CloudyThumbWordState extends State<CloudyThumbWord> {
-  Offset? _landed;
+/// The ink beside a moving tile answers a hold without a second ground.
+class CloudyPickFeedback extends StatefulWidget {
+  /// Leaves the tap, focus and semantics to the surrounding pressable.
+  const CloudyPickFeedback({required this.builder, super.key});
+
+  /// Builds the contents under a mouse or a finger.
+  final Widget Function(BuildContext context, ({bool over, bool down}) touch)
+  builder;
+
+  @override
+  State<CloudyPickFeedback> createState() => _CloudyPickFeedbackState();
+}
+
+class _CloudyPickFeedbackState extends State<CloudyPickFeedback> {
+  PointerDownEvent? _landed;
   bool _over = false;
 
-  // The least there is round a word; the row adds what it has room for.
-  static const EdgeInsets _round = EdgeInsets.all(6);
-
-  void _lift([PointerEvent? _]) {
-    if (_landed != null) setState(() => _landed = null);
+  void _lift(PointerEvent event) {
+    if (mounted && event.pointer == _landed?.pointer) {
+      setState(() => _landed = null);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final down = _landed != null;
-    final lit = widget.live && (down || _over);
-    final ink = lit ? widget.lit : widget.rest;
+    final slop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
     return MouseRegion(
       opaque: false,
       onEnter: (_) => setState(() => _over = true),
       onExit: (_) => setState(() => _over = false),
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) => setState(() => _landed = event.position),
+        onPointerDown: (event) {
+          if (_landed != null || event.pointer == cloudyTakenPointer) return;
+          if (event.buttons == kPrimaryButton) setState(() => _landed = event);
+        },
         onPointerMove: (event) {
           if (_landed case final from?
-              when (event.position - from).distance > kTouchSlop) {
-            _lift();
+              when (event.position - from.position).distance > slop) {
+            _lift(event);
           }
         },
         onPointerUp: _lift,
         onPointerCancel: _lift,
-        child: CloudyToneFade(
-          state: (lit, widget.live),
-          tone: (fill: const Color(0x00000000), ink: ink),
-          corners: BorderRadius.zero,
-          spring: down ? CloudyMotion.fingerDown : CloudyMotion.travel,
-          child: Padding(
-            padding: _round,
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                widget.word,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: CloudyType.word.copyWith(color: ink),
-              ),
-            ),
-          ),
-        ),
+        child: widget.builder(context, (over: _over, down: _landed != null)),
       ),
     );
   }
