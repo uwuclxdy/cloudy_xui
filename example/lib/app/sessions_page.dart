@@ -15,7 +15,7 @@ import 'package:cloudy_xui_example/app/studio.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The tab with the list.
-class SessionsPage extends StatelessWidget {
+class SessionsPage extends StatefulWidget {
   /// Constructs the page.
   const SessionsPage(this.studio, {super.key, this.onLeave});
 
@@ -24,6 +24,14 @@ class SessionsPage extends StatelessWidget {
 
   /// Leaves the app, where another one opened it.
   final VoidCallback? onLeave;
+
+  @override
+  State<SessionsPage> createState() => _SessionsPageState();
+}
+
+class _SessionsPageState extends State<SessionsPage> {
+  Studio get studio => widget.studio;
+  bool _ended = false;
 
   void _open(BuildContext context, Object id) {
     final session = studio.session(id);
@@ -50,7 +58,7 @@ class SessionsPage extends StatelessWidget {
           end: online && studio.speed > 0
               ? Text('${studio.speed} tok/s')
               : null,
-          onBack: onLeave,
+          onBack: widget.onLeave,
         ),
       ),
       notice: online
@@ -64,18 +72,49 @@ class SessionsPage extends StatelessWidget {
         onRefresh: studio.read,
         child: ListenableBuilder(
           listenable: studio,
-          builder: (context, _) => CloudyGlideList<SessionCard>(
-            padding: padding,
-            items: studio.list,
-            idOf: (card) => card.id,
-            toneOf: (card) => card.tone,
-            same: identical,
-            builder: (context, card) => SessionRow(
-              card,
-              studio: studio,
-              onOpen: () => _open(context, card.id),
-            ),
-          ),
+          builder: (context, _) {
+            final live = <SessionCard>[];
+            final ended = <SessionCard>[];
+            for (final card in studio.list) {
+              (card.state == CloudyMarkState.ended ? ended : live).add(card);
+            }
+            Widget rows(List<SessionCard> cards) => CloudyGlideList.sliver(
+              items: cards,
+              idOf: (card) => card.id,
+              toneOf: (card) => card.tone,
+              same: identical,
+              builder: (context, card) => SessionRow(
+                card,
+                studio: studio,
+                onOpen: () => _open(context, card.id),
+              ),
+            );
+
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: padding.copyWith(bottom: 0),
+                  sliver: rows(live),
+                ),
+                if (ended.isNotEmpty)
+                  SliverPadding(
+                    padding: padding.copyWith(top: 0, bottom: 0),
+                    sliver: SliverToBoxAdapter(
+                      child: CloudyFoldHeading(
+                        title: 'Ended sessions',
+                        value: '${ended.length}',
+                        open: _ended,
+                        onChanged: (open) => setState(() => _ended = open),
+                      ),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: padding.copyWith(top: 0),
+                  sliver: rows(_ended ? ended : const []),
+                ),
+              ],
+            );
+          },
         ),
       ),
     ),
@@ -113,12 +152,15 @@ class SessionRow extends StatelessWidget {
     final SessionCard(:id, :state, :ask, :says, :speed) = card;
     // One of many that rest says all it has in one line under its name.
     final rests = card.tone == null;
+    final note = rests || ask != null || id == 'images' && speed > 0
+        ? null
+        : says;
     final row = CloudyListRow(
       id: id,
       mark: CloudyStateMark(state, stale: !online),
       title: card.name,
       time: card.when,
-      note: rests || ask != null ? null : says,
+      note: note,
       noteLines: 2,
       ask: ask == null ? null : _asked(ask, online: online),
       figure: online && speed > 0 ? '$speed tok/s' : null,
@@ -135,7 +177,13 @@ class SessionRow extends StatelessWidget {
       semanticLabel: [
         card.name,
         card.stateName,
-        ask == null ? says : '${ask.command}. ${ask.risk?.reason ?? ''}',
+        if (ask != null)
+          '${ask.command}. ${ask.risk?.reason ?? ''}'
+        else if (rests)
+          ?says
+        else
+          ?note,
+        if (online && speed > 0) '$speed tok/s',
         card.account,
         card.folder,
         card.when,
@@ -161,6 +209,7 @@ class SessionRow extends StatelessWidget {
     id: ask.id,
     tool: 'Bash',
     what: ask.command,
+    others: card.id == 'docs' ? 2 : 0,
     risk: ask.risk,
     judging: ask.judging,
     state: ask.state,

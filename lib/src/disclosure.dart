@@ -8,14 +8,10 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/fold.dart';
-import 'package:cloudy_xui/src/group.dart' show CloudyMark;
-import 'package:cloudy_xui/src/icon.dart';
-import 'package:cloudy_xui/src/keeper.dart';
-import 'package:cloudy_xui/src/moving.dart';
+import 'package:cloudy_xui/src/fold_heading.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
-import 'package:cloudy_xui/src/words.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A heading over something that is not always needed: a tap opens it in its
@@ -92,8 +88,7 @@ class CloudyDisclosure extends StatefulWidget {
   State<CloudyDisclosure> createState() => _CloudyDisclosureState();
 }
 
-class _CloudyDisclosureState extends State<CloudyDisclosure>
-    with TickerProviderStateMixin {
+class _CloudyDisclosureState extends State<CloudyDisclosure> {
   late bool _open = widget.initiallyOpen;
   FocusNode? _own;
   final FocusNode _inside = FocusNode(
@@ -111,18 +106,16 @@ class _CloudyDisclosureState extends State<CloudyDisclosure>
     super.dispose();
   }
 
-  void _toggle() {
+  void _toggle(bool open) {
     // Focus never stays in a room that is gone.
-    if (_open && _inside.hasFocus) _heading.requestFocus();
-    CloudyOpenedByHand.tell(context);
-    setState(() => _open = !_open);
-    widget.onChanged?.call(_open);
+    if (!open && _inside.hasFocus) _heading.requestFocus();
+    setState(() => _open = open);
+    widget.onChanged?.call(open);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final leading = widget.leading;
     return CloudyBlockRow(
       minHeight: 0,
       padding: EdgeInsets.zero,
@@ -130,49 +123,15 @@ class _CloudyDisclosureState extends State<CloudyDisclosure>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CloudyBlockRow.pressable(
-            onPressed: _toggle,
+          CloudyFoldHeading(
+            title: widget.title,
+            open: _open,
+            onChanged: _toggle,
+            value: widget.value,
+            leading: widget.leading,
+            trailing: widget.trailing,
             focusNode: _heading,
             autofocus: widget.autofocus,
-            expanded: _open,
-            semanticLabel: [widget.title, ?widget.value].join(', '),
-            child: Row(
-              spacing: CloudySpace.beside,
-              children: [
-                if (leading != null) CloudyMark(child: leading),
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: CloudyType.row.copyWith(color: p.text),
-                  ),
-                ),
-                if (widget.value case final value?)
-                  CloudyWords(
-                    value,
-                    vsync: this,
-                    keeps: AlignmentDirectional.centerEnd,
-                    style: CloudyType.note.copyWith(
-                      color: p.text4,
-                      fontFeatures: CloudyType.tnum,
-                    ),
-                  ),
-                if (widget.trailing case final trailing?)
-                  DefaultTextStyle.merge(
-                    style: CloudyType.note.copyWith(color: p.text4),
-                    child: trailing,
-                  ),
-                CloudyTurning(
-                  turned: _open,
-                  child: IconTheme(
-                    data: IconThemeData(
-                      color: p.text4,
-                      size: CloudyControls.arrow,
-                    ),
-                    child: const CloudyIcon(CloudyIcons.chevronDown),
-                  ),
-                ),
-              ],
-            ),
           ),
           CloudyFold(
             open: _open,

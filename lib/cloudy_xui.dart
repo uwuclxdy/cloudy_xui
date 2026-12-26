@@ -95,6 +95,7 @@ export 'src/field.dart' show CloudyField, CloudyFieldNote;
 export 'src/field_box.dart' show CloudyInputPlace;
 export 'src/flight.dart' show CloudyFlight, CloudyFlightPlace;
 export 'src/fold.dart' show CloudyFold;
+export 'src/fold_heading.dart' show CloudyFoldHeading;
 export 'src/foot.dart' show CloudyFoot;
 export 'src/glass.dart' show CloudyGlassSupport;
 export 'src/glide.dart' show CloudyGlide, CloudyGlideBuilder;

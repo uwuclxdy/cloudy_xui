@@ -20,7 +20,7 @@ import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/last_seen.dart';
 import 'package:cloudy_xui/src/message.dart' show CloudyMessage;
 import 'package:cloudy_xui/src/opening.dart'
-    show CloudyOpening, cloudyOpeningOf;
+    show CloudyOpener, CloudyOpening, cloudyOpeningOf;
 import 'package:cloudy_xui/src/prose.dart' show CloudyProse;
 import 'package:cloudy_xui/src/question_card.dart' show CloudyQuestionCard;
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -172,8 +172,30 @@ class CloudyChatController extends ChangeNotifier {
   ValueListenable<bool> sightOf(Object id) =>
       _sights.putIfAbsent(id, () => ValueNotifier(inSight(id)));
 
+  final Map<Object, ValueNotifier<bool>> _ends = {};
+
+  /// Whether the lower edge of message [id] is visible now, not whether it
+  /// has ever been read. The app keeps that history.
+  ///
+  /// The chat's viewport ends at the top of a `CloudyScreen` foot. A typing
+  /// box the app lays over the chat itself cannot be detected.
+  ValueListenable<bool> endSightOf(Object id) =>
+      _ends.putIfAbsent(id, () => ValueNotifier(_endVisible(id)));
+
+  bool _endVisible(Object id) =>
+      (_view?._visible ?? false) && (_view?._chat?.showsEnd(id) ?? false);
+
+  void _updateEnds() {
+    if (_ends.isEmpty) return;
+    final chat = (_view?._visible ?? false) ? _view?._chat : null;
+    // A listener may ask for another message as soon as this one is read.
+    for (final MapEntry(key: id, value: sight) in _ends.entries.toList()) {
+      sight.value = chat?.showsEnd(id) ?? false;
+    }
+  }
+
   void _hear(RenderCloudyChat chat) {
-    for (final MapEntry(key: id, value: sight) in _sights.entries) {
+    for (final MapEntry(key: id, value: sight) in _sights.entries.toList()) {
       sight.value = chat.inSight(id);
     }
     if (_atEnd == chat.atEnd && _newBelow == chat.newBelow) return;
@@ -184,9 +206,11 @@ class CloudyChatController extends ChangeNotifier {
 
   @override
   void dispose() {
-    for (final sight in _sights.values) {
+    for (final sight in _sights.values.followedBy(_ends.values)) {
       sight.dispose();
     }
+    _sights.clear();
+    _ends.clear();
     _sent.dispose();
     super.dispose();
   }
@@ -543,6 +567,89 @@ class _CloudyChatViewState extends State<CloudyChatView>
     controller!
       .._view = null
       .._sent.removeListener(_ride);
+    // A controller can change during build, before listeners may rebuild.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (controller._view != null) return;
+      controller._updateEnds();
+      for (final sight in controller._sights.values.toList()) {
+        sight.value = false;
+      }
+    });
+  }
+
+  List<ModalRoute<Object?>> _routes = const [];
+  final _leaving = <Animation<double>>{};
+  bool _active = false;
+  bool get _visible =>
+      _active &&
+      _leaving.every((animation) => animation.isDismissed) &&
+      _routes.every(
+        (route) =>
+            route.isCurrent &&
+            !route.offstage &&
+            (route.animation?.isCompleted ?? true) &&
+            (route.secondaryAnimation?.isDismissed ?? true),
+      );
+
+  void _unwatch() {
+    for (final route in _routes) {
+      route.animation?.removeStatusListener(_turned);
+      route.secondaryAnimation?.removeStatusListener(_turned);
+    }
+    for (final animation in _leaving) {
+      animation.removeStatusListener(_turned);
+    }
+    _leaving.clear();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _unwatch();
+    _routes = CloudyOpener.routesAround(context);
+    for (final route in _routes) {
+      route.animation?.addStatusListener(_turned);
+      route.secondaryAnimation?.addStatusListener(_turned);
+    }
+    _active = TickerMode.valuesOf(context).enabled && Visibility.of(context);
+    _checkCover = _active;
+    _sight();
+  }
+
+  // A page that keeps the one below still gives it no secondary animation.
+  // Watch the exit itself through the route scope that lasts until dismissal.
+  bool _checkCover = true;
+  void _watchCover() {
+    _checkCover = false;
+    for (final route in _routes) {
+      final nav = route.navigator;
+      if (!route.isCurrent || nav == null) continue;
+      for (final node in nav.focusNode.children) {
+        final at = node.context;
+        if (at == null || !at.mounted) continue;
+        final other = ModalRoute.of(at);
+        if (other == null || other.navigator != nav || other.isActive) continue;
+        final exit = other.animation;
+        if (exit != null && !exit.isDismissed && _leaving.add(exit)) {
+          exit.addStatusListener(_turned);
+        }
+      }
+    }
+  }
+
+  void _turned(AnimationStatus status) => _sight();
+
+  bool _checking = false;
+  void _sight() {
+    if (!mounted || _checking || widget.controller == null) return;
+    if (!_checkCover && widget.controller!._ends.isEmpty) return;
+    _checking = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _checking = false;
+      if (!mounted) return;
+      if (_checkCover) _watchCover();
+      widget.controller?._updateEnds();
+    });
   }
 
   // The last rows that were heard, and which of them have come in this frame:
@@ -656,6 +763,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
 
   @override
   void dispose() {
+    _unwatch();
     _leave(widget.controller);
     _typed?.cancel();
     _seen.dispose();
@@ -780,6 +888,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
                 veil: _shown,
                 vsync: this,
                 onLaid: _laid,
+                onSight: _sight,
                 writtenIn: _writtenIn,
                 writes: () => _now.eye.writer != null,
                 older: older,

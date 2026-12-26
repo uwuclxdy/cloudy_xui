@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/row_ask.dart';
 import 'package:cloudy_xui/src/row_content.dart';
 import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/tap_guard.dart' show CloudyTapGuardWords;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -157,7 +158,7 @@ class _CloudyListRowState extends State<CloudyListRow>
   _On? _belowOn;
 
   static CloudyListRow? _sayingOf(CloudyListRow row) =>
-      row.note == null && row.ask == null ? null : row;
+      row.note == null && row.ask == null && row.figure == null ? null : row;
 
   // Where what it asks is drawn.
   final CloudyTapGuardWords _asked = CloudyTapGuardWords();
@@ -284,14 +285,18 @@ class _CloudyListRowState extends State<CloudyListRow>
             child: CloudyGround(tone: on.tone, nested: on.nested, child: child),
           );
 
+    final more = switch (widget.ask) {
+      final ask? when ask.others > 0 => ask.words.others(ask.others),
+      _ => null,
+    };
+    final scaler = MediaQuery.textScalerOf(context);
+    final noteHeight = scaler.scale(note.fontSize!) * note.height!;
     final content = CloudyRowContent(
       vsync: this,
       gone: _gone,
       still: cloudyReduceMotion(context),
       direction: Directionality.of(context),
-      nameLine:
-          MediaQuery.textScalerOf(context).scale(CloudyType.name.fontSize!) *
-          CloudyType.name.height!,
+      nameLine: scaler.scale(name.fontSize!) * name.height!,
       margin: story ? 11 : 8,
       onSettled: _onSettled,
       whole: widget.ask != null,
@@ -318,20 +323,48 @@ class _CloudyListRowState extends State<CloudyListRow>
                   inTurn: true,
                   focus: false,
                   alignment: AlignmentDirectional.topStart,
-                  child: ask == null
-                      ? line(
-                          _said!.noteStyle?.fontFamily == CloudyType.monoFamily
-                              ? cloudyDrawnCode(words!)
-                              : words!,
-                          noted(_said!.noteStyle),
-                          lines: _said!.noteLines,
-                        )
-                      : CloudyCutSeen(
-                          words: _asked,
-                          child: CloudyRowAsked(ask),
-                        ),
+                  child: switch (ask) {
+                    final request? => CloudyCutSeen(
+                      words: _asked,
+                      child: CloudyRowAsked(request),
+                    ),
+                    null when words != null => line(
+                      _said!.noteStyle?.fontFamily == CloudyType.monoFamily
+                          ? cloudyDrawnCode(words)
+                          : words,
+                      noted(_said!.noteStyle),
+                      lines: _said!.noteLines,
+                    ),
+                    null => null,
+                  },
                 ),
               ),
+              if (ask != null)
+                Padding(
+                  // Centre the taller pill on line one without sizing the row.
+                  padding: EdgeInsets.only(top: noteHeight.round() / 2),
+                  child: Align(
+                    heightFactor: 0,
+                    widthFactor: 1,
+                    child: CloudySwap(
+                      room: CloudySwapRoom.widens,
+                      alignment: AlignmentDirectional.centerEnd,
+                      focus: false,
+                      child: ask.others > 0
+                          ? Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: CloudySpace.between,
+                              ),
+                              child: Semantics(
+                                excludeSemantics: true,
+                                label: more,
+                                child: CloudyTag('+${ask.others}'),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
               Padding(
                 padding: EdgeInsetsDirectional.only(
                   start: figure == null ? 0 : CloudySpace.inset,
@@ -367,15 +400,19 @@ class _CloudyListRowState extends State<CloudyListRow>
         : CloudyBlockRow.pressable(
             id: id,
             onPressed: onPressed,
-            semanticLabel:
-                widget.semanticLabel ??
-                [
-                  widget.title,
-                  ?widget.note,
-                  ?widget.ask?.what,
-                  ?widget.ask?.risk?.reason,
-                  ?widget.time,
-                ].join(', '),
+            semanticLabel: [
+              if (widget.semanticLabel case final label?) ...[
+                label,
+                ?more,
+              ] else ...[
+                widget.title,
+                ?widget.note,
+                ?widget.ask?.what,
+                ?more,
+                ?widget.ask?.risk?.reason,
+                ?widget.time,
+              ],
+            ].join(', '),
             selected: widget.selected,
             focusNode: widget.focusNode,
             minHeight: height,

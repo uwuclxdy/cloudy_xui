@@ -305,6 +305,7 @@ class CloudyChatColumn extends RenderObjectWidget {
     required this.veil,
     required this.vsync,
     required this.onLaid,
+    required this.onSight,
     required this.writtenIn,
     required this.writes,
     super.key,
@@ -354,6 +355,9 @@ class CloudyChatColumn extends RenderObjectWidget {
 
   /// Runs in every layout, at its end.
   final VoidCallback onLaid;
+
+  /// Runs when the drawn ends or the visibility of the whole layer may change.
+  final VoidCallback onSight;
 
   /// The words in a row that are being written now; null for none.
   final RenderBox? Function(Element row) writtenIn;
@@ -2718,16 +2722,36 @@ class RenderCloudyChat extends RenderBox
   bool _drawn(_Row row) =>
       row.drawnAt < size.height && row.drawnAt + row.height > 0;
 
+  // Layout alone cannot tell whether this layer made it onto the screen.
+  // Even a retained layer can leave and return without another paint.
+  VoidCallback? _stopWatching;
+  bool _onScreen = false;
+  final Set<Object> _visibleEnds = {};
+
+  /// Whether the last paint showed the lower edge of [id].
+  bool showsEnd(Object id) =>
+      attached && _onScreen && _visibleEnds.contains(id);
+
+  void _composed(Layer layer) {
+    if (_onScreen == layer.attached) return;
+    _onScreen = layer.attached;
+    _column.onSight();
+  }
+
   final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
 
   @override
   void dispose() {
+    _stopWatching?.call();
     _clip.layer = null;
     super.dispose();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    _stopWatching ??= context.addCompositionCallback(_composed);
+    _visibleEnds.clear();
+    _column.onSight();
     _read = _reading();
     _painted = true;
     final veil = _column.veil.value.clamp(0.0, 1.0);
@@ -2761,13 +2785,29 @@ class RenderCloudyChat extends RenderBox
           if (row.types) row.bubble = _bubbleIn(row);
           final own = row.strength(leaving: leaving);
           final seen = shows(row) ? own : own * veil;
-          if (seen <= 0) continue;
-          void plain(PaintingContext context, Offset offset) => _paintBehind(
-            row,
-            foot ?? (row.came ? leads : null),
-            context,
-            offset,
-          );
+          if ((seen * 255).round() == 0) continue;
+          final cover = foot ?? (row.came ? leads : null);
+          final gap = leaving
+              ? _between(row.over, row.under)
+              : row.came
+              ? _between(
+                  _rows.take(i).where((row) => !row.came).lastOrNull,
+                  _rows.skip(i + 1).where((row) => !row.came).firstOrNull,
+                )
+              : null;
+          final end = row.drawnAt + row.height;
+          if (!leaving &&
+              row.height > 0 &&
+              end <= _view + 0.5 &&
+              (gap == null || end > gap.top && end <= gap.bottom + 0.5) &&
+              (cover == null ||
+                  row.index >= cover.index ||
+                  end <= cover.drawnAt) &&
+              (_seam == null || (_seamDown ? end > _seam! : end <= _seam!))) {
+            _visibleEnds.add(row.id);
+          }
+          void plain(PaintingContext context, Offset offset) =>
+              _paintBehind(row, cover, context, offset);
           void whole(PaintingContext context, Offset offset) =>
               leaving && row.types
               ? _shrink(row, context, offset, plain)
@@ -2775,18 +2815,10 @@ class RenderCloudyChat extends RenderBox
           void faint(PaintingContext context, Offset offset) => seen == 1
               ? whole(context, offset)
               : context.pushOpacity(offset, (seen * 255).round(), whole);
-          if (!leaving && !row.came) {
+          if (gap == null) {
             faint(context, offset);
             continue;
           }
-          // It has the room between its neighbours and no more, so a row that
-          // glides into its place is never read through it.
-          final gap = leaving
-              ? _between(row.over, row.under)
-              : _between(
-                  _rows.take(i).where((row) => !row.came).lastOrNull,
-                  _rows.skip(i + 1).where((row) => !row.came).firstOrNull,
-                );
           if (gap.height <= 0) continue;
           context.pushClipRect(needsCompositing, offset, gap, faint);
         }

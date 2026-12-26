@@ -204,6 +204,7 @@ class CloudyAskWords {
     this.nothingAtAll = 'Answer at least one question.',
     this.change = 'Change the answer',
     this.place = _place,
+    this.others = _others,
   });
 
   /// Lets it run.
@@ -290,5 +291,12 @@ class CloudyAskWords {
   /// Which question of how many.
   final String Function(int at, int of) place;
 
+  /// How many more requests wait, for a screen reader.
+  final String Function(int count) others;
+
   static String _place(int at, int of) => '$at of $of';
+
+  // PLACEHOLDER(copy)
+  static String _others(int count) =>
+      count == 1 ? '1 more request' : '$count more requests';
 }

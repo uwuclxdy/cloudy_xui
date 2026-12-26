@@ -48,6 +48,9 @@ class AgentSession {
     this.branch,
     this.says,
     this.command,
+    this.requestId,
+    this.others = 0,
+    this.figure,
   });
 
   /// What it is, wherever it stands.
@@ -76,6 +79,15 @@ class AgentSession {
 
   /// The command it wants to run; null when it asks for none.
   final String? command;
+
+  /// Which request asks for the command.
+  final Object? requestId;
+
+  /// Further requests in this session.
+  final int others;
+
+  /// How fast it works, even before its first line arrives.
+  final String? figure;
 
   /// The block it stands in: what needs the person first.
   CloudyTone? get tone => switch (state) {
@@ -214,6 +226,8 @@ const List<AgentSession> _first = [
     state: CloudyMarkState.waiting,
     says: 'npm run build && rsync -a dist/ docs:/srv',
     command: 'npm run build && rsync -a dist/ docs:/srv',
+    requestId: 'publish',
+    others: 2,
   ),
   AgentSession(
     id: 'login',
@@ -242,7 +256,7 @@ const List<AgentSession> _first = [
     folder: 'price-log',
     when: '4 min',
     state: CloudyMarkState.working,
-    says: 'Running 48 tests',
+    figure: '28 tok/s', // PLACEHOLDER(copy)
   ),
   AgentSession(
     id: 'upgrade',
@@ -370,6 +384,11 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
           'One asks something': _sessions.askOne,
           'A new one starts': _sessions.start,
           'The connection goes or comes back': _sessions.toggleOffline,
+          // PLACEHOLDER(copy)
+          'Ended sessions': () => Navigator.push(
+            context,
+            CloudyPageRoute<void>(builder: (_) => const _EndedSessions()),
+          ),
           'Show chats between people': () => Navigator.push(
             context,
             CloudyPageRoute<void>(builder: (_) => const PeoplePage()),
@@ -403,6 +422,65 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
   );
 }
 
+// PLACEHOLDER(copy): the example names and counts.
+class _EndedSessions extends StatefulWidget {
+  const _EndedSessions();
+
+  @override
+  State<_EndedSessions> createState() => _EndedSessionsState();
+}
+
+class _EndedSessionsState extends State<_EndedSessions> {
+  static final _rows = List.generate(5000, (i) => i + 1);
+  bool _open = false;
+  bool _many = true;
+
+  @override
+  Widget build(BuildContext context) => CloudyScreen(
+    head: CloudyTopBar(
+      title: 'Sessions',
+      onBack: wayBack(context),
+      actions: [
+        _happens(context, {
+          _many ? 'Show 20 sessions' : 'Show 5,000 sessions': () =>
+              setState(() => _many = !_many),
+        }),
+      ],
+    ),
+    body: (context, padding) => CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: padding.copyWith(bottom: 0),
+          sliver: SliverToBoxAdapter(
+            child: CloudyFoldHeading(
+              title: 'Ended sessions',
+              value: _many ? '5,000' : '20',
+              open: _open,
+              onChanged: (open) => setState(() => _open = open),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: padding.copyWith(top: 0),
+          sliver: CloudyGlideList<int>.sliver(
+            items: !_open
+                ? const []
+                : _many
+                ? _rows
+                : _rows.take(20).toList(),
+            idOf: (i) => i,
+            builder: (context, i) => CloudyListRow(
+              mark: const CloudyStateMark(CloudyMarkState.ended),
+              title: 'Session $i',
+              note: 'Ran the tests',
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _SessionRow extends StatelessWidget {
   const _SessionRow(
     this.session, {
@@ -432,10 +510,12 @@ class _SessionRow extends StatelessWidget {
       title: session.name,
       time: session.when,
       note: command == null ? session.says : null,
+      figure: session.figure,
       ask: command == null
           ? null
           : CloudyRowAsk(
-              id: session.id,
+              id: session.requestId!,
+              others: session.others,
               tool: 'Bash',
               what: command,
               onAnswer: ({required allowed}) => onAnswer(allow: allowed),

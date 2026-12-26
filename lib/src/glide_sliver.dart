@@ -561,6 +561,7 @@ class _RenderGlides extends RenderSliver
   double _total = 0;
   bool _placed = false;
   bool _spreading = false;
+  bool _opening = false;
 
   // The first row in sight that keeps its height, and where it stood.
   _Entry? _anchor;
@@ -728,6 +729,7 @@ class _RenderGlides extends RenderSliver
   List<_Entry> _reorder(List<(Object, Object?, CloudyTone?)> next) {
     _place();
     final old = _order;
+    _opening = !still && old.every((entry) => entry.leaving);
     final stood = {for (final entry in old) entry: entry.offset};
     final paced = {for (final entry in old) entry: entry.pace};
     final showed = {for (final entry in old) entry: (entry.shown, entry.words)};
@@ -1267,6 +1269,7 @@ class _RenderGlides extends RenderSliver
     }
     _total = math.max(0, at);
     _spreading = unrest > 0;
+    if (!_spreading) _opening = false;
   }
 
   // Takes the scroll along with the anchor; true when the viewport has to lay
@@ -1380,6 +1383,11 @@ class _RenderGlides extends RenderSliver
   // A row is built where it stands and where it is drawn on its way.
   bool _wants(_Entry entry, double from, double to) {
     if (entry.leaving && entry.box == null) return false;
+    // In a list opening from empty the first rows still take almost no
+    // height. Do not bring the next screenful through them as they unfold.
+    if (_opening && _spreading && !entry.folds && entry.unrest > 0) {
+      return false;
+    }
     if (entry.offset <= to && entry.offset + entry.extent >= from) return true;
     return entry.glides &&
         _seenAt(entry.offset + entry.shift.value, entry.height);

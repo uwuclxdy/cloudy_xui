@@ -56,16 +56,20 @@ class CloudyRowAsk {
     required this.what,
     required this.onAnswer,
     this.tool,
+    this.others = 0,
     this.risk,
     this.judging = false,
     this.state = CloudyAskState.open,
     this.allowed,
     this.words = const CloudyAskWords(),
-  });
+  }) : assert(others >= 0, 'The number of other requests cannot be negative');
 
-  /// Which request it is: another one in its place takes no tap that was meant
-  /// for this one.
+  /// The request's own id, never the session's: a new request must not take a
+  /// tap meant for the last one, even when both ask for the same command.
   final Object id;
+
+  /// How many other requests wait behind this one.
+  final int others;
 
   /// What does it: 'Bash'.
   final String? tool;
