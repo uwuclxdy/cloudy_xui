@@ -148,7 +148,7 @@ class CloudyTopBarMenu extends InheritedWidget {
 /// ```dart
 /// CloudyTopBar(
 ///   title: chat.name,
-///   mark: CloudyAvatar(initials: chat.initials),
+///   mark: CloudyAvatar(label: chat.initials),
 ///   meta: Text('3 people'),
 ///   onBack: () => Navigator.maybePop(context),
 ///   details: ChatFacts(chat),

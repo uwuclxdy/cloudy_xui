@@ -97,7 +97,7 @@ class CloudyToastAction {
 /// ```dart
 /// MaterialApp(
 ///   builder: (context, child) => CloudyToastStack(child: child!),
-///   ...
+///   home: const HomePage(),
 /// );
 /// CloudyToast.show(
 ///   context,

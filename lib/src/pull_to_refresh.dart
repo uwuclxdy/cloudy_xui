@@ -28,7 +28,11 @@ import 'package:flutter/widgets.dart';
 /// ```dart
 /// CloudyPullToRefresh(
 ///   onRefresh: sessions.read, // true when it worked
-///   child: CloudyGlideList<Session>(…),
+///   child: CloudyGlideList<Session>(
+///     items: sessions.all,
+///     idOf: (session) => session.id,
+///     builder: (context, session) => SessionRow(session),
+///   ),
 /// )
 /// ```
 ///

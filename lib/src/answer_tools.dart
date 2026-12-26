@@ -9,9 +9,11 @@ import 'dart:async';
 
 import 'package:cloudy_xui/src/ask_ground.dart' show CloudyAskInk;
 import 'package:cloudy_xui/src/copy_beat.dart';
+import 'package:cloudy_xui/src/fade.dart' show CloudyPresence;
 import 'package:cloudy_xui/src/haptics.dart' show cloudySelectionTick;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/steps_now.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -72,7 +74,10 @@ class CloudyAnswerWords {
 ///
 /// Put it there from the start and let [shown] tell when the answer is
 /// through: it holds its room all the while, so the buttons come in without
-/// moving a word of what is read. A button without a callback is not there.
+/// moving a word of what is read. In a `CloudyChatView` they come once a
+/// `CloudyArrivingText` over them has written its last letter, however early
+/// [shown] is true; a screen reader finds them at once. A button without a
+/// callback is not there.
 class CloudyAnswerTools extends StatefulWidget {
   /// Constructs the buttons.
   const CloudyAnswerTools({
@@ -109,8 +114,29 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
     logName: 'cloudy_xui.CloudyAnswerTools',
   );
 
+  // The app says that the answer is through, and its last letters may still be
+  // on their way in the chat round it.
+  CloudyStepsNow? _now;
+  bool _waits = false;
+
+  bool get _writes => _now?.writesOver(context) ?? false;
+
+  void _look() {
+    if (_writes != _waits) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = CloudyStepsNowScope.maybeOf(context);
+    if (identical(now, _now)) return;
+    _now?.removeListener(_look);
+    _now = now?..addListener(_look);
+  }
+
   @override
   void dispose() {
+    _now?.removeListener(_look);
     _beat.dispose();
     super.dispose();
   }
@@ -122,13 +148,21 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
     vertical: (CloudyControls.hit - CloudyControls.inRow) / 2,
   );
 
-  // Its place is held; the button in it grows out of its middle.
-  Widget _place(Widget? button) => SizedBox.fromSize(
+  // Its place is held; the button in it grows out of its middle. Whoever
+  // listens has it as soon as the app shows it, as they have the words.
+  Widget _place(Widget button) => SizedBox.fromSize(
     size: _box,
     child: CloudySwap(
       alignment: Alignment.center,
       grows: true,
-      child: widget.shown ? button : null,
+      child: widget.shown
+          ? CloudyPresence(
+              here: !_waits,
+              grows: true,
+              said: true,
+              child: button,
+            )
+          : null,
     ),
   );
 
@@ -145,6 +179,7 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
 
   @override
   Widget build(BuildContext context) {
+    _waits = _writes;
     final p = CloudyTokens.of(context).palette;
     final CloudyAnswerTools(:readAloud, :onReadAloud, :onCopy, :words) = widget;
     return IconTheme.merge(

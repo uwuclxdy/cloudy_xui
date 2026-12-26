@@ -11,6 +11,23 @@ import 'package:cloudy_xui/src/caret_eye.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+/// The row of the chat round [context]; null outside one.
+Element? cloudyChatRowOf(BuildContext context) {
+  Element? row;
+  context.visitAncestorElements((element) {
+    if (element.widget is PageStorage) return false;
+    if (element.widget.key is PageStorageKey<Object>) row = element;
+    return true;
+  });
+  return row;
+}
+
+/// The id of [row].
+Object? cloudyChatRowIdOf(Element? row) => switch (row?.widget.key) {
+  PageStorageKey<Object>(:final value) => value,
+  _ => null,
+};
+
 /// The step at work as the line says it.
 @immutable
 class CloudyStepNow {
@@ -96,6 +113,17 @@ class CloudyStepsNow extends ChangeNotifier {
   /// Whether the chat is still on its way to where a place in a box can be
   /// seen: the eye waits for it.
   bool Function(RenderBox box, Rect place)? hides;
+
+  /// Whether one row is another one or stands over it, both by their ids.
+  bool Function(Object over, Object row)? isOver;
+
+  /// Whether words are still being written in the row of [context] or over it.
+  bool writesOver(BuildContext context) {
+    final writer = eye.writer;
+    if (writer == null) return false;
+    final row = cloudyChatRowIdOf(cloudyChatRowOf(context));
+    return row == null || (isOver?.call(writer.answer, row) ?? true);
+  }
 
   /// The step at work that was told last; null while nothing works.
   CloudyStepNow? get step => _steps.values.lastOrNull;

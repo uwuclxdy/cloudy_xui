@@ -7,6 +7,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/composer_keyboard.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -285,6 +286,118 @@ void main() {
     await tester.pump();
     final late = (await _drawn(tester))!;
     expect(late.bottom, moreOrLessEquals(placed.bottom + 38, epsilon: 2));
+  });
+
+  testWidgets('on its way to the top of a chat a message is never under the '
+      'typing box, and a long one never goes down first', (tester) async {
+    addTearDown(CloudyKeyboardWatch.debugForget);
+    addTearDown(tester.view.reset);
+    tester.view
+      ..physicalSize = const Size(393, 852)
+      ..devicePixelRatio = 1;
+    final box = _box();
+    final chat = CloudyChatController();
+    addTearDown(chat.dispose);
+    late StateSetter change;
+    late List<String> said;
+    Future<void> show(int before) async {
+      said = [for (var i = 0; i < before; i++) 'before $i'];
+      await tester.pumpWidget(
+        CloudyThemeBuilder(
+          builder: (context, theme) => MaterialApp(
+            theme: theme,
+            builder: (context, child) => CloudyFlight(child: child!),
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                change = setState;
+                return CloudyScreen(
+                  body: (context, padding) => CloudyChatView(
+                    controller: chat,
+                    padding: padding,
+                    itemCount: said.length,
+                    idAt: (i) => i,
+                    itemBuilder: (context, i) => CloudyFlightPlace(
+                      id: i,
+                      child: ColoredBox(
+                        color: i < before ? const Color(0xFF443322) : _ground,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(said[i], style: CloudyType.reading),
+                        ),
+                      ),
+                    ),
+                  ),
+                  foot: CloudyComposer(
+                    controller: box,
+                    hint: 'Message',
+                    onSend: () {},
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void send() {
+      final id = said.length;
+      change(() => said.add(box.take(id: id)));
+      chat.sent(id);
+    }
+
+    // As a keyboard comes, in px and pictures: a full page, and one whose
+    // messages stand far over the box.
+    for (final many in [30, 2]) {
+      await show(many);
+      box.text.text = 'hello there';
+      send();
+      for (final high in <double>[15, 83, 177, 231, 268, 293, 324, 341]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: high);
+        await tester.pump(const Duration(milliseconds: 16));
+        final Rect(:top, bottom: foot) = boxOf(tester);
+        // What was said before goes up with the box too.
+        final before = tester.getRect(find.text(said[said.length - 2]));
+        expect(before.bottom, lessThan(top), reason: 'at $high');
+        final under = Rect.fromLTRB(0, foot + 2, 393, 852);
+        final seen = await _seen(tester, under);
+        expect(
+          {for (var i = 0; i < seen.length; i += 4) seen[i]},
+          hasLength(1),
+          reason: '$many before it, at $high',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(await _drawn(tester), isNotNull);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    // Its last lines stand in the box, and the first ones far over that.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 356);
+    await show(30);
+    box.focus.requestFocus();
+    await tester.pumpAndSettle();
+    final long = List.generate(34, (i) => 'line $i').join('\n');
+    box
+      ..text.value = TextEditingValue(
+        text: long,
+        selection: TextSelection.collapsed(offset: long.length),
+      )
+      ..expand();
+    await tester.pumpAndSettle();
+    var last = boxOf(tester).bottom;
+    send();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final now = await _drawn(tester);
+      if (now == null) continue;
+      expect(now.bottom, lessThan(last + 1), reason: 'picture $i');
+      last = now.bottom;
+    }
+    // Half of the 496 px over the keyboard are free for the answer.
+    expect(last, inInclusiveRange(150, 248));
   });
 
   testWidgets('under reduced motion a message just comes', (tester) async {

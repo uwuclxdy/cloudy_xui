@@ -72,29 +72,17 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
     with SingleTickerProviderStateMixin {
   static const CloudyKept<bool> _kept = CloudyKept('written');
 
-  late final Element? _row = _rowOf(context);
+  late final Element? _row = cloudyChatRowOf(context);
 
   // Whether its first words were there before anybody looked.
   late final bool _old = _wasThere();
-
-  static Element? _rowOf(BuildContext context) {
-    Element? row;
-    context.visitAncestorElements((element) {
-      if (element.widget is PageStorage) return false;
-      if (element.widget.key is PageStorageKey<Object>) row = element;
-      return true;
-    });
-    return row;
-  }
 
   bool _wasThere() {
     if (_kept.read(context) ?? false) return true;
     final now = CloudyStepsNowScope.maybeOf(context);
     final row = _row;
     if (now == null || row == null) return false;
-    if (now.fresh.contains((row.widget.key! as PageStorageKey<Object>).value)) {
-      return false;
-    }
+    if (now.fresh.contains(cloudyChatRowIdOf(row))) return false;
     // In a row that stood there already the words are what is new.
     final box = row.renderObject;
     return !(box is RenderBox && box.hasSize);
@@ -131,10 +119,7 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
       runs: TickerMode.valuesOf(context).enabled,
       ink: CloudyTokens.of(context).palette.accent,
       now: now,
-      answer: switch (_row?.widget.key) {
-        PageStorageKey<Object>(:final value) => value,
-        _ => this,
-      },
+      answer: cloudyChatRowIdOf(_row) ?? this,
       vsync: this,
       slept: () => _slept,
       onSeen: () {
@@ -305,6 +290,9 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   double _speed = 0;
   double _clear = 0;
   final List<(double, double)> _trail = [];
+
+  // The speed that would write everything in its time, whatever holds it up.
+  double _aims = 0;
 
   // Words that came together: the sign they end with, when they came, how long
   // they may take, and where on the way they end.
@@ -849,7 +837,10 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
       return;
     }
     // It never leaps to another speed, and it does not stop dead.
-    final pace = _front < _way ? _paceTo(end, now) : 0.0;
+    _aims = _front < _way ? _paceTo(end, now) : 0.0;
+    final pace = math.min(_aims, _paceOfBox());
+    // It does not hurry after it had to go slower either.
+    if (pace < _aims) _held += passes * (1 - pace / _aims);
     _speed += (pace - _speed) * (1 - math.exp(-passes / _eases));
     _speed = math.min(_speed, _slowest / 2 + (_way - _front) / _brakes);
     _front = math.min(far, _front + _speed * passes);
@@ -925,29 +916,65 @@ class _RenderArriving extends RenderProxyBox implements CloudyWriter {
   static const double _opens = 0.9;
   static const double _mostOfLine = 3 * CloudyCaretAct.line;
 
+  // How long it takes to that speed, and to stand again.
+  static const double _setsOut = 130;
+  static const double _softens = 60;
+
   // Down to where the box is needed: the line being written, and of the one
   // after it as much as that is full, so that the box grows evenly.
   double _reached(double passes) {
     if (_front >= _way) return _full;
-    var (low, there, room) = (0.0, 0.0, 0.0);
+    final fast = math.max(_speed, _aims) > 1;
+    final speed = fast ? math.max(_speed, _aims) : _speed;
+    final lead = fast ? _ahead + _softens : _ahead;
+    var (low, there, even, soon) = (0.0, 0.0, 0.0, 0.0);
     for (final (i, line) in _lines.indexed) {
       final step = (line.block?.bottom ?? line.box.bottom) - low;
       if (step <= 0) continue;
       low += step;
       if (i == 0 || line.from < _front || !line.words && line.from == _front) {
-        there = room = low;
+        there = even = soon = low;
         continue;
       }
       final before = _lines[i - 1];
-      final opens = step > _mostOfLine || !before.words;
-      final long = opens ? step / _opens * _speed : before.to - before.from;
-      final soon = _front + _speed * (opens ? _aheadOfBlock : _ahead);
-      final into = 1 + (soon - line.from) / math.max(1, long);
-      room += step * clampDouble(into, 0, 1);
+      final block = step > _mostOfLine || !before.words;
+      final yet = line.from - _front - speed * (block ? _aheadOfBlock : lead);
+      final long = block ? step / _opens * speed : before.to - before.from;
+      even += step * clampDouble(1 - yet / math.max(1, long), 0, 1);
+      // However many lines and blocks are to come, it begins early enough to be
+      // there in time without opening faster.
+      if (fast) soon = math.max(soon, low - _opens * math.max(0, yet) / speed);
     }
+    final room = math.max(even, soon);
     // Behind a slow cursor a chat takes a block in one softer.
-    if (_speed > 1) room = math.min(room, _room + _opens * passes);
-    return math.min(_full, math.max(there, room));
+    if (!fast) {
+      _opening = 0;
+      return math.min(_full, math.max(there, room));
+    }
+    _opening = clampDouble(
+      (room - _room) / _softens,
+      0,
+      math.min(_opens, _opening + _opens * passes / _setsOut),
+    );
+    return math.min(_full, math.max(there, _room + _opening * passes));
+  }
+
+  // How fast it opens now.
+  double _opening = 0;
+
+  // The pace at which the cursor finds every line in the box: before many short
+  // lines, or a block, a fast one goes slower instead of standing there.
+  double _paceOfBox() {
+    var pace = double.infinity;
+    var low = 0.0;
+    for (final line in _lines) {
+      low = math.max(low, line.block?.bottom ?? line.box.bottom);
+      // Words may go on under the end of the box.
+      final shut = math.min(low, _full) - _room;
+      if (line.from <= _front || shut <= 0) continue;
+      pace = math.min(pace, (line.from - _front) / (shut / _opens + _softens));
+    }
+    return math.max(_slowest, pace);
   }
 
   // Under reduced motion nothing runs: what is there comes up together, and

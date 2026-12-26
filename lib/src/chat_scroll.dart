@@ -143,6 +143,16 @@ class CloudyChatPosition extends ScrollPositionWithSingleContext
     );
   }
 
+  // Takes the message just sent to the top as fast as it flies there.
+  void _hurry(RenderCloudyChat chat) {
+    if (activity case final _Run run) {
+      final left = chat.leftTo(run.goal);
+      if (run.goal case CloudyChatRow(sent: true) when left != null) {
+        run._speed = math.min(run._speed, -CloudyMotion.followsSpeed * left);
+      }
+    }
+  }
+
   /// Whether anything moves the chat now: a finger, its fling, or a run.
   bool get moving => activity?.isScrolling ?? false;
 
@@ -219,7 +229,8 @@ class _Run extends ScrollActivity {
     final way = SpringSimulation(spring, left, 0, _speed);
     final still = way.x(seconds);
     _speed = way.dx(seconds);
-    _go(left - still, there: still.abs() < 0.3 && _speed.abs() < 12, left);
+    final there = still.abs() < 0.3 && _speed.abs() < 12;
+    _go(left - still, there: there && !chat._restMoves(goal), left);
   }
 
   void _go(double by, double left, {required bool there}) {
@@ -227,10 +238,16 @@ class _Run extends ScrollActivity {
     if (there) delegate._arrived(this);
   }
 
+  // From rest the chat takes to the speed of words that are written over this
+  // time, in seconds: those come to the edge of the window at full speed.
+  static const double _heeds = 0.12;
+  late double _knows = _speed == 0 && chat._column.writes() ? 0 : 1;
+
   // The spring lies between the chat and the end, whatever speed that goes
   // away with. The chat only ever goes up.
   void _goAlong(double left, double seconds) {
-    final pace = chat._pace;
+    _knows = math.min(1, _knows + seconds / _heeds);
+    final pace = chat._pace * _knows;
     final sees = math.min(left, math.max(_sees, left / 2));
     final way = SpringSimulation(spring, sees, 0, _speed + pace);
     final still = way.x(seconds);
@@ -288,6 +305,7 @@ class CloudyChatColumn extends RenderObjectWidget {
     required this.vsync,
     required this.onLaid,
     required this.writtenIn,
+    required this.writes,
     super.key,
     this.sentAtEnd = false,
     this.startAt,
@@ -334,6 +352,9 @@ class CloudyChatColumn extends RenderObjectWidget {
 
   /// The words in a row that are being written now; null for none.
   final RenderBox? Function(Element row) writtenIn;
+
+  /// Whether words are still being written, though no more may come.
+  final ValueGetter<bool> writes;
 
   /// The row the chat opens on; null opens at the end.
   final Object? startAt;
@@ -595,6 +616,9 @@ class RenderCloudyChat extends RenderBox
         : by;
   }
 
+  @override
+  void setsOutOver() => _position._hurry(this);
+
   final _ChatElement _element;
   late CloudyChatColumn _column;
   final Map<Object, RenderBox> _boxes = {};
@@ -769,6 +793,13 @@ class RenderCloudyChat extends RenderBox
     return row != null && row.drawnAt < _view && row.drawnAt + row.height > 0;
   }
 
+  /// Whether the row [over] is the row [row] or stands over it.
+  bool isOver(Object over, Object row) {
+    final at = _indexOf(row, _column.count - 1);
+    final its = at == null ? null : _indexOf(over, at);
+    return its != null && its <= at!;
+  }
+
   /// Whether a [place] in [box] lies behind what stands under the rows, and the
   /// chat is about to bring it out from there.
   bool hides(RenderBox box, Rect place) {
@@ -870,9 +901,20 @@ class RenderCloudyChat extends RenderBox
   // the message would rise too far and sink again.
   double _restOf(_Row row, {required bool sent}) {
     if (!sent) return _top;
-    final now = SchedulerBinding.instance.currentFrameTimeStamp;
-    final opens = now - _openedAt < _stillOpens;
-    return math.min(_top, (opens ? _tallest : _view) / 2 - row.height);
+    return _restIn(_opens ? _tallest : _view, row);
+  }
+
+  double _restIn(double view, _Row row) =>
+      math.min(_top, view / 2 - row.height);
+
+  bool get _opens =>
+      SchedulerBinding.instance.currentFrameTimeStamp - _openedAt < _stillOpens;
+
+  // Whether that rest is about to be another one: nobody has arrived there.
+  bool _restMoves(CloudyChatGoal goal) {
+    if (goal is! CloudyChatRow || !goal.sent || !_opens) return false;
+    final row = _rowOf(goal.id);
+    return row != null && _restIn(_tallest, row) != _restIn(_view, row);
   }
 
   double _tallest = 0;
@@ -1782,9 +1824,17 @@ class RenderCloudyChat extends RenderBox
   double _forWindow(double view) {
     final taller = view - _view;
     if (taller == 0 || !_lastIn) return 0;
-    if (_position.goal is CloudyChatRow) {
+    if (_position.goal case CloudyChatRow(:final id, :final sent)) {
       _lent = 0;
-      return 0;
+      if (!sent || taller > 0) return 0;
+      // A message just sent sets out from the box, and that rides on the
+      // keyboard: the page goes with both while it would lie under the box, and
+      // no farther than it was going anyway.
+      final row = _rowOf(id);
+      if (row == null) return 0;
+      final left = row.y - _restOf(row, sent: true);
+      final under = _end - view;
+      return math.min(0, math.max(taller, -math.min(left, under)));
     }
     if (taller < 0) {
       if (!_wasAtEnd || _fingers.isNotEmpty) return 0;

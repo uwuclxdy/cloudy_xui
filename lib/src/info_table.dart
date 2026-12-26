@@ -101,7 +101,7 @@ class CloudyInfoRow {
 ///       key: 'State',
 ///       text: online ? 'Online' : 'Not reached',
 ///       mark: CloudyStateMark(
-///         online ? CloudyMarkState.done : CloudyMarkState.failed,
+///         online ? CloudyMarkState.done : CloudyMarkState.unknown,
 ///       ),
 ///     ),
 ///     CloudyInfoRow(

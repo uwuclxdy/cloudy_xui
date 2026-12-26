@@ -28,6 +28,9 @@ import 'package:flutter/widgets.dart';
 ///
 /// ```dart
 /// CloudyChatView(
+///   itemCount: messages.length,
+///   idAt: (i) => messages[i].id,
+///   itemBuilder: (context, i) => messageRow(messages[i]),
 ///   below: CloudyNowLine(
 ///     mood: agent.works ? CloudyCaretMood.working : CloudyCaretMood.done,
 ///     words: agent.works ? 'Thinking' : null,

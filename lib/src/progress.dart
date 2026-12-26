@@ -12,7 +12,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 /// One widget for the determinate progress bar, as wide as it is given. Use it
-/// for a value that climbs to 100 and is then done, never as a busy indicator.
+/// for a value that climbs to 1 and is then done, never as a busy indicator.
 class CloudyProgress extends StatelessWidget {
   /// Constructs a [CloudyProgress] with a [value] in 0..1.
   // ignore: unnecessary_type_name_in_constructor

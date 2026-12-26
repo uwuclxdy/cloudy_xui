@@ -48,7 +48,10 @@ export 'package:cloudy_xui/src/table_values.dart';
 ///     CloudyTableColumn(label: 'Service', sortKey: 'name'),
 ///     CloudyTableColumn(label: 'P99', numeric: true, sortKey: 'p99'),
 ///   ],
-///   rows: [for (final s in visible) CloudyTableRow(key: s.name, cells: ...)],
+///   rows: [
+///     for (final s in visible)
+///       CloudyTableRow(key: s.name, cells: [Text(s.name), Text(s.p99)]),
+///   ],
 ///   sort: sort,
 ///   onSortChanged: (next) => setState(() => sort = next),
 ///   selected: selected,

@@ -7,6 +7,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +15,10 @@ import 'package:flutter/widgets.dart';
 /// 0 to 1, and the other at the rest: they hardly overlap, as two texts drawn
 /// over each other read as neither.
 double cloudyInTurn(double at) => ((at - 0.4) / 0.6).clamp(0.0, 1.0);
+
+/// How large something is that comes out of its middle, once it is [at] 0 to 1
+/// of its way.
+double cloudyGrown(double at) => 0.6 + 0.4 * at;
 
 /// Shows [child] as far as [shows] says, read anew whenever [on] tells of a
 /// change; only by painting. Half shown it is a layer of its own, which a clip
@@ -27,6 +32,7 @@ class CloudyFade extends SingleChildRenderObjectWidget {
     super.key,
     this.scale,
     this.there,
+    this.said = false,
   });
 
   /// Tells when to look again; null while nothing changes.
@@ -40,6 +46,9 @@ class CloudyFade extends SingleChildRenderObjectWidget {
 
   /// Whether a finger and a screen reader find it; null for always.
   final bool Function()? there;
+
+  /// Whether a screen reader finds it all the same.
+  final bool said;
 
   @override
   RenderCloudyFade createRenderObject(BuildContext context) =>
@@ -61,6 +70,7 @@ class RenderCloudyFade extends RenderProxyBox {
   double _seen = 1;
   double _size = 1;
   bool _told = true;
+  bool _said = false;
 
   static double _whole() => 1;
 
@@ -72,6 +82,7 @@ class RenderCloudyFade extends RenderProxyBox {
     _shows = fade.shows;
     _scale = fade.scale ?? _whole;
     _there = fade.there;
+    _said = fade.said;
     if (!identical(fade.on, _on)) {
       if (attached) {
         _on?.removeListener(_look);
@@ -173,7 +184,7 @@ class RenderCloudyFade extends RenderProxyBox {
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_told) super.visitChildrenForSemantics(visitor);
+    if (_told || _said) super.visitChildrenForSemantics(visitor);
   }
 }
 
@@ -181,10 +192,22 @@ class RenderCloudyFade extends RenderProxyBox {
 /// finger and says nothing to a screen reader.
 class CloudyPresence extends StatefulWidget {
   /// Shows [child] while [here].
-  const CloudyPresence({required this.here, required this.child, super.key});
+  const CloudyPresence({
+    required this.here,
+    required this.child,
+    super.key,
+    this.grows = false,
+    this.said = false,
+  });
 
   /// Whether it is there.
   final bool here;
+
+  /// Whether it also changes its size, as what a `CloudySwap` grows does.
+  final bool grows;
+
+  /// Whether a screen reader finds it all the while.
+  final bool said;
 
   /// What comes and goes.
   final Widget child;
@@ -218,7 +241,12 @@ class _CloudyPresenceState extends State<CloudyPresence>
   Widget build(BuildContext context) => CloudyFade(
     on: _shown,
     shows: () => _shown.value,
+    // Unseen it has its full size: a screen reader draws a frame round it.
+    scale: !widget.grows || cloudyReduceMotion(context)
+        ? null
+        : () => _shown.value == 0 ? 1 : cloudyGrown(_shown.value),
     there: () => _shown.goal == 1,
+    said: widget.said,
     child: widget.child,
   );
 }

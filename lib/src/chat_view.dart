@@ -354,6 +354,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
     _now
       ..onChanged = _look
       ..roomOver = _roomOver
+      ..isOver = ((over, row) => _chat?.isOver(over, row) ?? true)
       ..hides = (box, place) => _chat?.hides(box, place) ?? false;
     _sort();
     _date();
@@ -710,6 +711,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
                 vsync: this,
                 onLaid: _laid,
                 writtenIn: _writtenIn,
+                writes: () => _now.eye.writer != null,
                 older: older,
                 below: switch (_below) {
                   final below? when widget.controller != null =>

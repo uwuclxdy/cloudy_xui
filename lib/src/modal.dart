@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart' show MaterialLocalizations;
 /// and [actions], the last of which is what the dialog is for.
 ///
 /// ```dart
-/// final name = await showCloudyModal<String>(
+/// final renamed = await showCloudyModal<String>(
 ///   context: context,
 ///   from: 'name',
 ///   builder: (context) => CloudyModal(

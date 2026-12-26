@@ -28,7 +28,7 @@ typedef CloudyBigCaretBuilder = Widget Function(
 ///   builder: (context, theme) => CloudyMascot(
 ///     small: settings.mascot,
 ///     big: (context, size, mood) => MyCaret(size: size, mood: mood),
-///     child: MaterialApp(theme: theme, …),
+///     child: MaterialApp(theme: theme, home: const HomePage()),
 ///   ),
 /// )
 /// ```

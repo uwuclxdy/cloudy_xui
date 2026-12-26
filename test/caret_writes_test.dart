@@ -6,6 +6,7 @@
 // frame of it costs next to nothing.
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui show SemanticsAction, SemanticsActionEvent;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/caret_act.dart';
@@ -21,18 +22,40 @@ import 'helpers/drawn_frames.dart';
 const _frame = Duration(milliseconds: 16);
 const _said = 'The login loop is fixed, and all tests pass.';
 
+/// Paragraphs and tables (`| `) as an app draws them out of what an agent has
+/// said so far.
+Widget _prose(String said) => CloudyProse(
+  children: [
+    for (final block in said.split('\n\n'))
+      if (block.startsWith('| '))
+        CloudyProseTable(
+          head: const ['Cookie', 'Now'],
+          rows: [
+            for (final row in block.substring(2).split('\n'))
+              [for (final cell in row.split('|')) TextSpan(text: cell)],
+          ],
+        )
+      else
+        CloudyProseParagraph(TextSpan(text: block)),
+  ],
+);
+
 void main() {
   late StateSetter change;
 
-  // What stands in the chat: the words of its answer, and whether more come.
+  // What stands in the chat: the words of its answer, whether more come, and
+  // whether the app shows the buttons under it once none do.
   String? text;
   var arriving = true;
+  var shown = true;
   const key = ValueKey('chat');
 
   Widget app({
     Set<CloudyCaretWay> ways = const {CloudyCaretWay.ducks},
     bool still = false,
     bool chat = true,
+    bool prose = false,
+    Widget Function(String of, {required bool shown})? tools,
   }) => CloudyThemeBuilder(
     builder: (context, theme) => MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -52,12 +75,20 @@ void main() {
                 itemCount: text == null ? 1 : 2,
                 idAt: (i) => i,
                 itemBuilder: (_, i) => i == 0
-                    ? const Text('Is it fixed?')
+                    ? tools?.call('old', shown: true) ??
+                          const Text('Is it fixed?')
                     : CloudyArrivingText(
                         arriving: arriving,
-                        child: Text(text!),
+                        child: prose ? _prose(text!) : Text(text!),
                       ),
-                below: const CloudyNowLine(mood: CloudyCaretMood.idle),
+                below: Row(
+                  children: [
+                    const Expanded(
+                      child: CloudyNowLine(mood: CloudyCaretMood.idle),
+                    ),
+                    ?tools?.call('now', shown: shown && !arriving),
+                  ],
+                ),
               );
             },
           ),
@@ -69,6 +100,7 @@ void main() {
   setUp(() {
     text = null;
     arriving = true;
+    shown = true;
     CloudyCaretWays.ofApp = CloudyCaretWays(math.Random(1));
   });
 
@@ -276,6 +308,131 @@ void main() {
     }
     await frames(tester, 1600);
     expect(top(), lessThan(0));
+  });
+
+  // Every picture of nearly two seconds is looked at: no single one shows a
+  // stop.
+  testWidgets('a fast answer does not stop under a table, and the page sets '
+      'out softly', (tester) async {
+    tester.view
+      ..physicalSize = const Size(393, 600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final some = List.filled(5, _said).join(' ');
+    final rows = List.filled(4, 'Old|asks\nNew|fine').join('\n');
+    final whole =
+        '$some\n\n$some\n\n$some\n\n$_said\n\n| $rows\n\n$some\n\n$some';
+    await tester.pumpWidget(app(prose: true));
+    await frames(tester, 900);
+
+    // The cursor's place on the page.
+    Future<Offset?> cursor(double top) async {
+      final all = await pixels(tester);
+      for (var i = 0; i < all.length; i += 4) {
+        if (all[i + 2] - all[i] <= 80) continue;
+        return Offset(i / 4 % 393, i ~/ 4 ~/ 393 - top);
+      }
+      return null;
+    }
+
+    var stands = 0;
+    var longest = 0;
+    Offset? last;
+    final tops = <double>[];
+    for (var i = 1; i < 115; i++) {
+      change(() {
+        text = whole.substring(0, math.min(whole.length, i * 30));
+        arriving = text!.length < whole.length;
+      });
+      await tester.pump(_frame);
+      final page = tester.getRect(find.byType(CloudyProse));
+      tops.add(page.top);
+      final at = await cursor(page.top);
+      // He takes his leave before he writes, and it rests at the end.
+      final writes = i > 40 && at != null && at.dy < page.height - 40;
+      stands = writes && (at - (last ?? at)).distance < 1.5 ? stands + 1 : 0;
+      longest = math.max(longest, stands);
+      last = at;
+    }
+    expect(last!.dy, greaterThan(800));
+    expect(longest, lessThan(6));
+    final ups = [for (var i = 1; i < tops.length; i++) tops[i - 1] - tops[i]];
+    expect(ups.reduce(math.max), greaterThan(10));
+    for (var i = 1; i < ups.length; i++) {
+      expect((ups[i] - ups[i - 1]).abs(), lessThan(4), reason: 'picture $i');
+    }
+  });
+
+  testWidgets('the buttons under an answer come after its last letter; whoever '
+      'listens has them as soon as it is through', (tester) async {
+    final copied = <String>[];
+    Widget tools(String of, {required bool shown}) => CloudyAnswerTools(
+      key: ValueKey(of),
+      shown: shown,
+      onCopy: () => copied.add(of),
+      words: CloudyAnswerWords(copy: 'Copy $of'),
+    );
+    await tester.pumpWidget(app(tools: tools));
+    await frames(tester, 900);
+    int light(Uint8List all, Rect area) {
+      var light = 0;
+      for (var y = area.top.floor(); y < area.bottom; y++) {
+        for (var x = area.left.floor(); x < area.right; x++) {
+          if (all[(y * 800 + x) * 4] > 90) light++;
+        }
+      }
+      return light;
+    }
+
+    Future<int> drawn(Key key) async =>
+        light(await pixels(tester), tester.getRect(find.byKey(key)));
+    const old = ValueKey('old');
+    const now = ValueKey('now');
+    final there = await drawn(old);
+    expect(there, greaterThan(20));
+
+    change(() => text = '$_said $_said $_said');
+    await frames(tester, 640);
+    change(() => arriving = false);
+    final letters = <int>[];
+    final buttons = <int>[];
+    for (var i = 0; i < 150; i++) {
+      await tester.pump(_frame);
+      final all = await pixels(tester);
+      letters.add(light(all, tester.getRect(find.text(text!))));
+      buttons.add(light(all, tester.getRect(find.byKey(now))));
+      if (i != 2) continue;
+      expect(await drawn(old), there);
+      final heard = tester.getSemantics(find.bySemanticsLabel('Copy now'));
+      expect(heard, isSemantics(isButton: true, hasTapAction: true));
+      // A finger does not find what nobody sees.
+      await tester.tapAt(tester.getCenter(find.byKey(now)));
+      expect(copied, isEmpty);
+      tester.binding.platformDispatcher.onSemanticsActionEvent!(
+        ui.SemanticsActionEvent(
+          type: ui.SemanticsAction.tap,
+          viewId: tester.view.viewId,
+          nodeId: heard.id,
+        ),
+      );
+      expect(copied, ['now']);
+    }
+    final first = buttons.indexWhere((light) => light > 0);
+    expect(first, greaterThan(0));
+    expect(letters[0], lessThan(letters.last - 100));
+    expect(letters[first], closeTo(letters.last, 5));
+    expect(buttons.last, greaterThan(20));
+    await tester.tapAt(tester.getCenter(find.byKey(now)));
+    expect(copied, ['now', 'now']);
+
+    // With nothing being written over them they come as they always do.
+    change(() => shown = false);
+    await frames(tester, 900);
+    expect(await drawn(now), 0);
+    change(() => shown = true);
+    await frames(tester, 160);
+    expect(await drawn(now), greaterThan(0));
+    await frames(tester, 900);
   });
 
   testWidgets('a frame of it builds nothing and lays no words out, and nobody '

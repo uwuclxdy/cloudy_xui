@@ -77,7 +77,7 @@ class CloudyCaretEye {
   /// Draws him anew; null while no line has him.
   VoidCallback? onChanged;
 
-  /// Tells the line that the eye has gone or is back.
+  /// Tells the line that the eye has gone or is back, or writes elsewhere.
   VoidCallback? onMoved;
 
   /// Whether he is on his way out: it speaks up in each of its frames.
@@ -185,11 +185,15 @@ class CloudyCaretEye {
     required bool still,
   }) {
     final (stood, step) = (at(now), stepAt(now));
+    final other = !identical(writer, _writer);
     _writer = writer;
     _answer = writer.answer;
-    if (stood == CloudyEyeAt.away) return;
-    if (stood == CloudyEyeAt.leaves && !quietly) return;
-    if (stood == CloudyEyeAt.turnsBack && !quietly) return;
+    if (stood == CloudyEyeAt.away ||
+        !quietly &&
+            (stood == CloudyEyeAt.leaves || stood == CloudyEyeAt.turnsBack)) {
+      if (other) onMoved?.call();
+      return;
+    }
     if (quietly || onChanged == null) {
       way = null;
       return _go(CloudyEyeAt.away, now);

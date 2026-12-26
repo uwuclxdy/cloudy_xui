@@ -25,7 +25,13 @@ import 'package:flutter/widgets.dart';
 ///
 /// ```dart
 /// CloudyScreen(
-///   body: (context, padding) => CloudyChatView(controller: chat, ...),
+///   body: (context, padding) => CloudyChatView(
+///     controller: chat,
+///     padding: padding,
+///     itemCount: messages.length,
+///     idAt: (i) => messages[i].id,
+///     itemBuilder: (context, i) => messageRow(messages[i]),
+///   ),
 ///   foot: CloudyJumpRow(controller: chat, child: const MessageBox()),
 /// )
 /// ```

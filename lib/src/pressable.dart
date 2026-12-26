@@ -41,7 +41,7 @@ import 'package:flutter/widgets.dart';
 ///   semanticLabel: 'Back',
 ///   child: const SizedBox.square(
 ///     dimension: CloudyControls.hit,
-///     child: Center(child: CloudyIcon(CloudyIcons.back)),
+///     child: Center(child: CloudyIcon(CloudyIcons.arrowLeft)),
 ///   ),
 /// )
 /// ```

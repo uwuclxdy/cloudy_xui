@@ -38,7 +38,10 @@ enum CloudyMarkState {
 /// upload, a call.
 ///
 /// ```dart
-/// CloudyListRow(mark: const CloudyStateMark(CloudyMarkState.working), …)
+/// CloudyListRow(
+///   title: session.name,
+///   mark: const CloudyStateMark(CloudyMarkState.working),
+/// )
 /// ```
 ///
 /// Given another [state] it turns into that one's mark where it is. Every mark

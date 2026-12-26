@@ -254,7 +254,7 @@ class _CloudySwapState extends State<CloudySwap> with TickerProviderStateMixin {
   double Function()? _size(_Guest guest) =>
       !widget.grows || guest.shown == null || cloudyReduceMotion(context)
       ? null
-      : () => 0.6 + 0.4 * guest.shown!.value;
+      : () => cloudyGrown(guest.shown!.value);
 
   @override
   Widget build(BuildContext context) => _Room(

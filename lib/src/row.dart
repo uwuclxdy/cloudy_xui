@@ -56,7 +56,8 @@ class CloudyRow extends StatefulWidget {
   /// A line or two under [label].
   final String? note;
 
-  /// A mark or an icon before the text.
+  /// A mark or an icon before the text, centred in a place of 20 px and never
+  /// larger than that.
   final Widget? leading;
 
   /// A short value at the row's end; under the label where both do not fit.

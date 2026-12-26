@@ -143,20 +143,24 @@ class _Flyer {
   };
   RenderBox? _box;
 
-  // Where the lower edge of that stood on the screen; null once this has set
-  // out.
+  // Where the lower edge of that stood on the screen, and whether this has set
+  // out since.
   double? _boxFoot;
+  bool _isOut = false;
 
   static double _footOf(RenderBox box) => MatrixUtils.transformRect(
     box.getTransformTo(null),
     Offset.zero & box.size,
   ).bottom;
 
-  /// How far a keyboard has carried that box on before this sets out.
-  double get ridden => switch ((box, _boxFoot)) {
+  /// How far a keyboard has carried that box on since.
+  double get carried => switch ((box, _boxFoot)) {
     (final box?, final was?) => _footOf(box) - was,
     _ => 0,
   };
+
+  /// The same, before this sets out.
+  double get ridden => _isOut ? 0 : carried;
 
   /// Notes that [box].
   void leaves(RenderBox? box) {
@@ -166,9 +170,24 @@ class _Flyer {
 
   /// It sets out, from where it is [off] its place.
   Offset setsOut(Offset off) {
-    _boxFoot = null;
-    return this.off = off;
+    _isOut = true;
+    // The box showed a later part of a long text: that begins far over it.
+    if (bareWindow.top > (bare?.preferredLineHeight ?? 0) / 2) {
+      chat?.setsOutOver();
+      _byEnd = chat == null ? null : lines;
+    }
+    return this.off = off - Offset(0, evens / math.max(0.02, 1 - gone));
   }
+
+  // The lines of a long text, of which its last ones are what is seen.
+  CloudyLinesAnew? _byEnd;
+
+  /// How far up those last lines go for what the text loses in height as its
+  /// lines break anew, or down for what it gets: they have one even way.
+  double get evens => switch (_byEnd) {
+    final lines? => lines.more(0).dy * (1 - gone) - lines.more(share).dy,
+    null => 0,
+  };
 
   /// How far it was from its place when it set out for it; null before that.
   Offset? off;
@@ -185,14 +204,15 @@ class _Flyer {
   /// place up from below the typing box: until then it lies in that.
   double late = 0;
 
-  /// Whether it goes to such a chat, over the box it leaves. A page that opens
-  /// under it has a box of its own.
-  bool get landsOnBox {
+  /// The chat it goes to, over the box it leaves; null for any other place. A
+  /// page that opens under it has a box of its own.
+  CloudyFlightChat? get chat {
     final to = this.to;
-    return to != null &&
-        (to.chat?.landsOnBox ?? false) &&
-        !(to.page()?.flying ?? false);
+    return to == null || (to.page()?.flying ?? false) ? null : to.chat;
   }
+
+  /// Whether it goes to such a chat between people.
+  bool get landsOnBox => chat?.landsOnBox ?? false;
 
   /// Whether it waits for that.
   bool get waits => landsOnBox && !to!.stands;
@@ -732,14 +752,33 @@ class _RenderAir extends RenderProxyBox {
       scale: 1 - (1 - from) * up.clamp(0.0, 1.0),
       corner: corner,
       goal: goal,
-      way: near + Offset(off.dx * across, off.dy * up),
+      way: _overBox(
+        flyer,
+        goal,
+        near + Offset(off.dx * across, off.dy * up + flyer.evens),
+      ),
     );
   }
 
-  // How far [flyer] has gone with the typing box, before it sets out, where the
-  // chat it goes to rides on that box: on a keyboard that moves, all three stay
-  // one, and it is seen neither under the box nor over the message before it.
-  double _ridden(_Flyer flyer) => flyer.landsOnBox ? flyer.ridden : 0;
+  // On its way up to its place at the top of a chat it is not lower than it
+  // would lie in the typing box by now, however fast a keyboard takes that up.
+  Offset _overBox(_Flyer flyer, Offset goal, Offset at) {
+    if (flyer.chat == null || flyer.landsOnBox) return at;
+    final carried = flyer.carried;
+    if (carried > -0.5) return at;
+    final there = globalToLocal(_corner(flyer.start)).dy + carried;
+    return Offset(at.dx, math.min(at.dy, math.max(there, goal.dy)));
+  }
+
+  // How far [flyer] has gone with the typing box before it sets out for the
+  // chat on that box: on a keyboard that moves, all three stay one, and it is
+  // seen neither under the box nor over the message before it. To the top of a
+  // chat it does not go down with the box first.
+  double _ridden(_Flyer flyer) => switch (flyer) {
+    _Flyer(chat: null) => 0,
+    _Flyer(landsOnBox: true, :final ridden) => ridden,
+    _Flyer(:final ridden) => math.min(0, ridden),
+  };
 
   // How much lower its place will be once that box has got lower by the lines
   // and the files that left it: it heads for there, or it would go down first.
@@ -1227,6 +1266,10 @@ abstract interface class CloudyFlightChat {
   /// How much lower the last message will stand once the typing box is lower by
   /// [by].
   double lowers(double by);
+
+  /// What was just sent sets out from over its place, as a long text does: it
+  /// would go down first where the chat did not go up as fast as it flies.
+  void setsOutOver();
 }
 
 /// The typing box that things fly out of. Internal.
