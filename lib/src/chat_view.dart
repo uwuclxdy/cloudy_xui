@@ -197,7 +197,11 @@ class CloudyChatController extends ChangeNotifier {
 /// It opens at its end and builds only what is in sight, however long the chat
 /// and however different its rows. The line that is read stays where it is,
 /// whatever comes, grows or leaves above it, under it or around it, under a
-/// finger too.
+/// finger too. The chat goes to its end all the same where something gets so
+/// much lower that no whole line would be left in sight, and a reader at the
+/// end goes down to it when somebody types no more, or with
+/// [CloudySentPlace.end] when the last message leaves or gets lower without a
+/// press of theirs in it.
 ///
 /// A reader at the end goes along with an answer to its last word, whether they
 /// opened the chat there or sent a message. Any scroll of theirs lets go of it,

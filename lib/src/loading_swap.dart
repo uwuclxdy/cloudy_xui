@@ -210,7 +210,8 @@ class _Crossing extends SlottedMultiChildRenderObjectWidget<_Place, RenderBox> {
 }
 
 class _RenderCrossing extends RenderBox
-    with SlottedContainerRenderObjectMixin<_Place, RenderBox> {
+    with SlottedContainerRenderObjectMixin<_Place, RenderBox>
+    implements CloudyRests {
   _RenderCrossing(this._here, this._keeper);
 
   final CloudyGlide _here;
@@ -236,6 +237,13 @@ class _RenderCrossing extends RenderBox
     if (waiting == null) return height(content);
     return lerpDouble(height(waiting), height(content), _roomShare)!;
   }
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      switch (_here.goal > 0.5 ? _content ?? _waiting : _waiting ?? _content) {
+        final stays? => of(stays),
+        null => 0,
+      };
 
   @override
   void attach(PipelineOwner owner) {

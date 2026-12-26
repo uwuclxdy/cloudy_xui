@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -130,7 +131,7 @@ class _Was {
 }
 
 /// The render object of [CloudyWords]. Internal.
-class RenderCloudyWords extends RenderCloudyTinted {
+class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
   /// Says a text, on the clock of its owner.
   RenderCloudyWords(super.vsync, this._words, this._style);
 
@@ -352,6 +353,12 @@ class RenderCloudyWords extends RenderCloudyTinted {
     if (_still) return t < 0.5 ? from : to;
     return from + (to - from) * (to > from ? 1 - (1 - t) * (1 - t) : t * t);
   }
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => switch (child) {
+    final child? => of(child),
+    null => 0,
+  };
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {

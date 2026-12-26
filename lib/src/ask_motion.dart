@@ -276,6 +276,10 @@ class _RenderFold extends RenderProxyBox
   double shareOf(RenderObject child) => _share;
 
   @override
+  double restsAt(double Function(RenderBox child) of) =>
+      _open.goal == 0 ? 0 : of(child!);
+
+  @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _told = _there;
@@ -808,6 +812,15 @@ class _RenderPages extends RenderBox
   }
 
   @override
+  double restsAt(double Function(RenderBox child) of) {
+    final pages = _pages;
+    if (pages.isEmpty) return 0;
+    return _all.goal == 0
+        ? of(pages[_page.goal.round()])
+        : pages.fold(-_gap, (high, page) => high + _gap + of(page));
+  }
+
+  @override
   double computeMinIntrinsicWidth(double height) => _pages.fold(
     0,
     (w, child) => math.max(w, child.getMinIntrinsicWidth(double.infinity)),
@@ -1146,7 +1159,7 @@ class _Trim extends SingleChildRenderObjectWidget {
       renderObject.right = right;
 }
 
-class _RenderTrim extends RenderProxyBox {
+class _RenderTrim extends RenderProxyBox implements CloudyRests {
   _RenderTrim(this._way, this._keeper);
 
   final CloudyWay _way;
@@ -1175,6 +1188,10 @@ class _RenderTrim extends RenderProxyBox {
   }
 
   double get _less => (_above + _below) * _way.at.clamp(0.0, 1.0);
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      math.max(0, of(child!) - (_above + _below) * _way.goal);
 
   @override
   void attach(PipelineOwner owner) {

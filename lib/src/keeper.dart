@@ -76,11 +76,90 @@ abstract final class CloudyFingers {
 /// in it leaves the list alone: two would do it twice.
 abstract interface class CloudyKeepsPlace;
 
+/// A box that knows how high it will be once nothing in it moves any more.
+/// Every box of ours whose height is on its way somewhere is one, and every
+/// column of ours that such a box may stand in.
+abstract interface class CloudyRests {
+  /// That height, each child as high as [of] says.
+  double restsAt(double Function(RenderBox child) of);
+}
+
 /// A box that gives a child only a share of its height, so what changes in the
 /// child moves the rows under the box by that share.
-abstract interface class CloudyShares {
+abstract interface class CloudyShares implements CloudyRests {
   /// How much it grows by for each pixel [child] grows.
   double shareOf(RenderObject child);
+}
+
+/// How high [box] will be once nothing in it moves any more. One whose height
+/// follows a rule this does not know stays as high as it is. In a layout this
+/// is only to be asked in a callback, because it reads sizes far down.
+double cloudyRestsAt(RenderBox box) {
+  final constraints = box.constraints;
+  final now = box.size.height;
+  if (constraints.hasTightHeight) return now;
+  final fills = constraints.hasBoundedHeight;
+  return constraints.constrainHeight(switch (box) {
+    final CloudyRests rests => rests.restsAt(cloudyRestsAt),
+    RenderAnimatedSize(:final child?) => cloudyRestsAt(child),
+    RenderPositionedBox(:final child?, :final heightFactor)
+        when heightFactor != null || !fills =>
+      cloudyRestsAt(child) * (heightFactor ?? 1),
+    RenderPadding(:final child?) =>
+      now + cloudyRestsAt(child) - child.size.height,
+    // One that shows its child in another size, or not at all, goes by more
+    // than the child's height.
+    RenderProxyBox(:final child?) when child.size.height == now =>
+      cloudyRestsAt(child),
+    final RenderAbstractLayoutBuilderMixin<Object?, RenderBox> built
+        when built.child?.size.height == now =>
+      cloudyRestsAt(built.child!),
+    RenderFlex(direction: Axis.vertical, mainAxisSize: MainAxisSize.max)
+        when fills =>
+      now,
+    RenderFlex(direction: Axis.horizontal) ||
+    RenderStack() => _besideAtRest(box),
+    RenderFlex() ||
+    RenderTable() ||
+    RenderWrap() ||
+    RenderListBody() => cloudyStackedAtRest(box, cloudyRestsAt),
+    _ => now,
+  });
+}
+
+// Of things that stand beside or on each other the highest counts. What takes
+// its size from the box says nothing about that.
+double _besideAtRest(RenderBox box) {
+  var now = 0.0;
+  var rests = 0.0;
+  box.visitChildren((child) {
+    if (child.parentData case StackParentData(isPositioned: true)) return;
+    if (child is! RenderBox) return;
+    now = math.max(now, child.size.height);
+    rests = math.max(rests, cloudyRestsAt(child));
+  });
+  return box.size.height + rests - now;
+}
+
+/// [cloudyRestsAt] for a [box] whose children stand under each other, some of
+/// them side by side: what gets lower takes along what begins under it.
+double cloudyStackedAtRest(RenderBox box, double Function(RenderBox child) of) {
+  // The lowest edge so far, as it is and as it will be, and how far that moves
+  // what begins under it.
+  var now = 0.0;
+  var rests = 0.0;
+  var by = 0.0;
+  box.visitChildren((child) {
+    if (child is! RenderBox) return;
+    final top = switch (child.parentData) {
+      BoxParentData(:final offset) => offset.dy,
+      _ => 0.0,
+    };
+    if (top >= now - 0.5) by = rests - now;
+    rests = math.max(rests, top + by + of(child));
+    now = math.max(now, top + child.size.height);
+  });
+  return box.size.height + rests - now;
 }
 
 /// Told by a part that changes its size because a person asked it to: a chat

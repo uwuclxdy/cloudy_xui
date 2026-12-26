@@ -7,6 +7,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -82,7 +83,11 @@ class _RowsData extends ContainerBoxParentData<RenderBox>;
 class _RenderRows extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _RowsData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _RowsData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _RowsData>
+    implements CloudyRests {
+  @override
+  double restsAt(double Function(RenderBox child) of) => _stack(of);
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _RowsData) child.parentData = _RowsData();

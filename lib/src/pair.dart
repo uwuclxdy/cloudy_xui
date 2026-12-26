@@ -10,6 +10,8 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/keeper.dart'
+    show CloudyRests, cloudyStackedAtRest;
 import 'package:cloudy_xui/src/moving.dart'
     show CloudyTintRun, cloudyPaintFaded;
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -118,7 +120,8 @@ class _PairData extends ContainerBoxParentData<RenderBox>;
 class RenderCloudyPair extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _PairData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _PairData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _PairData>
+    implements CloudyRests {
   /// A pair with no children yet.
   RenderCloudyPair({
     required this._gap,
@@ -389,6 +392,10 @@ class RenderCloudyPair extends RenderBox
   double _tallOf(({bool beside, Size text, Size end}) lay) => lay.beside
       ? math.max(lay.text.height, lay.end.height)
       : lay.text.height + underGap + lay.end.height;
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      math.max(_atLeast, cloudyStackedAtRest(this, of));
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) =>

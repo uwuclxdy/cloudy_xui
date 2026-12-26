@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/whole.dart';
 import 'package:flutter/foundation.dart';
@@ -345,7 +346,7 @@ class _RenderRoom extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _RoomParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _RoomParentData>
-    implements CloudyRoomAhead {
+    implements CloudyRoomAhead, CloudyRests {
   _RenderRoom(
     this._growth,
     this._room,
@@ -529,6 +530,12 @@ class _RenderRoom extends RenderBox
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(
     _told(_here?.getDryLayout(_inner(constraints)) ?? Size.zero),
   );
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => switch (_here) {
+    final here? => of(here),
+    null => 0,
+  };
 
   @override
   double get widthAhead => _here?.getMaxIntrinsicWidth(double.infinity) ?? 0;

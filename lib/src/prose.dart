@@ -20,6 +20,8 @@ import 'package:cloudy_xui/src/balanced_text.dart';
 import 'package:cloudy_xui/src/code_block.dart';
 import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/glued_text.dart';
+import 'package:cloudy_xui/src/keeper.dart'
+    show CloudyRests, cloudyStackedAtRest;
 import 'package:cloudy_xui/src/laid_ground.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/prose_table.dart';
@@ -983,8 +985,13 @@ typedef _ItemPlacement = ({Size size, Offset marker, Offset content});
 class _RenderProseItem extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ItemParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _ItemParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _ItemParentData>
+    implements CloudyRests {
   _RenderProseItem(this._indent, this._gap, this._textDirection);
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      cloudyStackedAtRest(this, of);
 
   double? _gap;
 

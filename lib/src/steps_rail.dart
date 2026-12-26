@@ -1180,6 +1180,22 @@ class RenderCloudyRail extends RenderBox
     return _share(e.there) * lerpDouble(_share(_open), 1, stays)!;
   }
 
+  @override
+  double restsAt(double Function(RenderBox child) of) {
+    var high = _headed.goal * of(_part(_Part.head)!);
+    for (final e in _entries) {
+      final body = _body(e);
+      if (body == null || e.folds) continue;
+      final waits = e.waits.goal;
+      final there = e.there.goal;
+      high +=
+          math.min(CloudySpace.cut * waits * there, high) +
+          of(body) * there * math.max(waits, _open.goal);
+    }
+    if (_part(_Part.foot) case final foot?) high += _open.goal * of(foot);
+    return high;
+  }
+
   // A row on its way in or out is not there for a finger or a reader yet.
   bool _live(_Entry e) => !e.leaving && (_open.goal == 1 || e.waits.goal == 1);
 

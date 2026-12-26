@@ -23,6 +23,7 @@ import 'package:cloudy_xui/src/flight.dart'
         CloudyFlightWords;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/last_seen.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/plain_marks.dart';
@@ -916,7 +917,8 @@ class _Beside
 }
 
 class _RenderBeside extends RenderBox
-    with SlottedContainerRenderObjectMixin<_BesidePart, RenderBox> {
+    with SlottedContainerRenderObjectMixin<_BesidePart, RenderBox>
+    implements CloudyRests {
   _RenderBeside(this._room, {required this._free, required this._atRight});
 
   final CloudyGlide _room;
@@ -1021,6 +1023,15 @@ class _RenderBeside extends RenderBox
     _put(_body, Offset.zero);
     _put(_signs, laid.signs);
     _put(_reason, laid.reason);
+  }
+
+  @override
+  double restsAt(double Function(RenderBox child) of) {
+    final (body, signs, reason) = (_body, _signs, _reason);
+    final line = _lined && signs != null
+        ? (_over + of(signs)) * _room.goal
+        : 0.0;
+    return of(body) + math.max(line, reason == null ? 0 : of(reason));
   }
 
   @override

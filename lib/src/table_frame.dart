@@ -562,10 +562,14 @@ class CloudyTableSeat extends MultiChildRenderObjectWidget {
 class _TableSeatParentData extends ContainerBoxParentData<RenderBox>;
 
 class _RenderTableSeat extends RenderBox
-    with ContainerRenderObjectMixin<RenderBox, _TableSeatParentData> {
+    with ContainerRenderObjectMixin<RenderBox, _TableSeatParentData>
+    implements CloudyRests {
   _RenderTableSeat(this._stage, this._keeper, this._borderRadius) {
     _stage.frame = this;
   }
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => _height!.goal;
 
   final CloudyTableStage _stage;
   final CloudyKeeper _keeper;

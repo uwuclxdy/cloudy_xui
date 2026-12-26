@@ -15,7 +15,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
-import 'package:cloudy_xui/src/keeper.dart' show CloudyShares;
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests, CloudyShares;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:flutter/foundation.dart';
@@ -72,9 +72,13 @@ class CloudyWordsPlace extends SingleChildRenderObjectWidget {
 typedef CloudyRoomRound = ({double over, double under, double end});
 
 /// The render object of a [CloudyWordsPlace]. Internal.
-class RenderCloudyWordsPlace extends RenderShiftedBox {
+class RenderCloudyWordsPlace extends RenderShiftedBox implements CloudyRests {
   /// A place with no room round it.
   RenderCloudyWordsPlace(this._spot, this._textDirection) : super(null);
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      size.height + (child == null ? 0 : of(child!) - child!.size.height);
 
   RenderCloudyWithButtons? _host;
 
@@ -546,8 +550,12 @@ class _Plan {
 class RenderCloudyWithButtons extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ButtonData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _ButtonData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _ButtonData>
+    implements CloudyRests {
   RenderCloudyWithButtons._(this._owner, this._widget);
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => of(_words);
 
   final _CloudyWithButtonsState _owner;
   _WithButtons _widget;

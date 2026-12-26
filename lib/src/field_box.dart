@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
+import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -354,7 +355,8 @@ class _Box extends SlottedMultiChildRenderObjectWidget<_Seat, RenderBox> {
 
 /// The box behind [CloudyFieldBox]. Internal: tests read the ground it paints.
 class RenderCloudyFieldBox extends RenderBox
-    with SlottedContainerRenderObjectMixin<_Seat, RenderBox> {
+    with SlottedContainerRenderObjectMixin<_Seat, RenderBox>
+    implements CloudyRests {
   /// Paints its ground by [_wrong].
   RenderCloudyFieldBox(this._wrong);
 
@@ -420,6 +422,13 @@ class RenderCloudyFieldBox extends RenderBox
   RenderBox get _field => childForSlot(_Seat.field)!;
   RenderBox? get _lead => childForSlot(_Seat.lead);
   RenderBox get _end => childForSlot(_Seat.end)!;
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => [
+    _field,
+    ?childForSlot(_Seat.over),
+    ?childForSlot(_Seat.under),
+  ].fold(size.height, (high, child) => high + of(child) - child.size.height);
 
   @override
   Iterable<RenderBox> get children => [
@@ -1022,12 +1031,16 @@ class CloudyTextLines extends SingleChildRenderObjectWidget {
 /// holds it shows the part with the caret. When the line limit changes, as in a
 /// box that opens and closes, the words travel with the height: closed without
 /// the keyboard, they rest at their start.
-class RenderCloudyTextLines extends RenderProxyBox {
+class RenderCloudyTextLines extends RenderProxyBox implements CloudyRests {
   /// Constructs the lines.
   RenderCloudyTextLines(this._growth, this._controller, this._scroll)
     : _value = _controller.value;
 
   final CloudyGrowth _growth;
+
+  @override
+  double restsAt(double Function(RenderBox child) of) =>
+      _growth.goal + _pad.vertical;
   TextEditingController _controller;
   final CloudyFieldScroll _scroll;
   double _line = 0;

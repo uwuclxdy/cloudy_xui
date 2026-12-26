@@ -368,6 +368,7 @@ class _CloudyFoldState extends State<CloudyFold> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => _Room(
     key: _room,
+    open: widget.open,
     seen: widget.open || _lives,
     share: _still ? _glide.value : _share,
     vsync: this,
@@ -443,6 +444,7 @@ abstract final class _Spare {
 
 class _Room extends SingleChildRenderObjectWidget {
   const _Room({
+    required this.open,
     required this.seen,
     required this.share,
     required this.vsync,
@@ -453,6 +455,9 @@ class _Room extends SingleChildRenderObjectWidget {
     required super.child,
     super.key,
   });
+
+  /// See [CloudyFold.open].
+  final bool open;
 
   /// Whether anything of what is in it is to be seen.
   final bool seen;
@@ -468,6 +473,7 @@ class _Room extends SingleChildRenderObjectWidget {
   @override
   _RenderRoom createRenderObject(BuildContext context) =>
       _RenderRoom(share, vsync)
+        ..open = open
         ..ground = ground
         ..lie(context, solid)
         ..corners = corners
@@ -476,6 +482,7 @@ class _Room extends SingleChildRenderObjectWidget {
   @override
   void updateRenderObject(BuildContext context, _RenderRoom renderObject) =>
       renderObject
+        ..open = open
         ..ground = ground
         ..lie(context, solid)
         ..corners = corners
@@ -551,6 +558,15 @@ class _RenderRoom extends RenderProxyBox implements CloudyShares {
 
   @override
   double shareOf(RenderObject child) => _share;
+
+  /// Whether it opens, or shuts.
+  bool open = false;
+
+  @override
+  double restsAt(double Function(RenderBox child) of) => switch (child) {
+    final child? when open => of(child),
+    _ => 0,
+  };
 
   // How far what is in the room is drawn over its place.
   double get _lift {

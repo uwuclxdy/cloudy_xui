@@ -629,6 +629,8 @@ void main() {
     setUp(() => chat = CloudyChatController());
     tearDown(() => chat.dispose());
 
+    const page = ValueKey('page');
+
     Future<void> show(
       WidgetTester tester,
       Widget Function(int id) row, {
@@ -642,13 +644,16 @@ void main() {
         StatefulBuilder(
           builder: (context, setState) {
             change = setState;
-            return CloudyChatView(
-              controller: chat,
-              sentPlace: place,
-              itemCount: ids.length,
-              idAt: (i) => ids[i],
-              itemBuilder: (context, i) => row(ids[i]),
-              below: below?.call(),
+            return RepaintBoundary(
+              key: page,
+              child: CloudyChatView(
+                controller: chat,
+                sentPlace: place,
+                itemCount: ids.length,
+                idAt: (i) => ids[i],
+                itemBuilder: (context, i) => row(ids[i]),
+                below: below?.call(),
+              ),
             );
           },
         ),
@@ -1122,6 +1127,160 @@ void main() {
       await tester.pumpAndSettle();
       expect(chat.atEnd, isTrue);
       expect(tester.getRect(find.text('row 29')).top, _window.height - 60);
+    });
+
+    for (final (what, place) in [
+      ('a card that is answered', CloudySentPlace.top),
+      ('a card that is answered', CloudySentPlace.end),
+      ('a table that loses rows', CloudySentPlace.top),
+    ]) {
+      testWidgets('$what takes the chat down with it when it is higher than '
+          'the page, sent messages at the ${place.name}', (tester) async {
+        var low = false;
+        final key = GlobalKey();
+        await show(
+          tester,
+          (id) => id < 29
+              ? SizedBox(height: 60, child: Text('row $id'))
+              : KeyedSubtree(
+                  key: key,
+                  child: what == 'a table that loses rows'
+                      ? CloudyDataTable(
+                          columns: const [CloudyTableColumn(label: 'Name')],
+                          rows: [
+                            for (var i = 0; i < (low ? 2 : 60); i++)
+                              CloudyTableRow(key: i, cells: [Text('name $i')]),
+                          ],
+                        )
+                      : CloudyPermissionCard(
+                          id: 'ask',
+                          title: 'Run a command',
+                          body: const SizedBox(height: 2400),
+                          state: low
+                              ? CloudyAskState.answered
+                              : CloudyAskState.open,
+                          onAllow: ({required always}) {},
+                          onDeny: () => change(() => low = true),
+                        ),
+                ),
+          place: place,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.byKey(key)).top, lessThan(-1500));
+        final deny = find.text('Deny');
+        if (deny.evaluate().isEmpty) {
+          change(() => low = true);
+        } else {
+          await tester.tap(deny);
+        }
+        for (var frame = 0; frame < 40; frame++) {
+          // One of them comes late, as on a phone that has more to do.
+          await tester.pump(Duration(milliseconds: frame == 12 ? 150 : 16));
+          expect(
+            tester.getRect(find.byKey(key)).bottom,
+            moreOrLessEquals(_window.height, epsilon: 0.1),
+            reason: 'frame $frame',
+          );
+        }
+        expect(tester.getRect(find.text('row 28')).top, greaterThan(300));
+        expect(chat.atEnd, isTrue);
+      });
+    }
+
+    testWidgets('no picture is without a line when a message higher than the '
+        'page is taken away', (tester) async {
+      await show(
+        tester,
+        (id) => SizedBox(height: id == 29 ? 2400 : 60, child: Text('row $id')),
+      );
+      await tester.pumpAndSettle();
+      change(() => ids.remove(29));
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final pixels = await _pixels(tester, page);
+        final whole = [
+          for (var i = 3; i < pixels.length; i += 4)
+            if (pixels[i] == 255) i,
+        ];
+        expect(whole, isNotEmpty, reason: 'frame $frame');
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 28')).bottom, _window.height);
+    });
+
+    testWidgets('something of the app that closes on a clock of its own leaves '
+        'no empty page', (tester) async {
+      var low = false;
+      await show(
+        tester,
+        (id) => id < 29
+            ? SizedBox(height: 60, child: Text('row $id'))
+            : ClipRect(
+                child: AnimatedAlign(
+                  alignment: Alignment.topCenter,
+                  heightFactor: low ? 0 : 1,
+                  duration: const Duration(milliseconds: 300),
+                  child: const SizedBox(height: 2400),
+                ),
+              ),
+      );
+      await tester.pumpAndSettle();
+      change(() => low = true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('row 28')).bottom,
+        moreOrLessEquals(_window.height, epsilon: 0.1),
+      );
+    });
+
+    testWidgets('a line that is read stays where it is when something under it '
+        'gets lower, also in a message that scrolls by itself', (tester) async {
+      var open = true;
+      await show(
+        tester,
+        (id) => switch (id) {
+          28 => ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(height: 60, child: Text('row 28')),
+                  CloudyFold(open: open, child: const SizedBox(height: 900)),
+                ],
+              ),
+            ),
+          ),
+          29 => SizedBox(height: open ? 388 : 60, child: const Text('row 29')),
+          _ => SizedBox(height: 60, child: Text('row $id')),
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 28')).top, 0);
+      change(() => open = false);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 28')).top, 0);
+      expect(tester.getRect(find.text('row 29')).height, 60);
+    });
+
+    testWidgets('a finger on the page holds it while a card higher than that '
+        'gets low, and the chat comes down once it lifts', (tester) async {
+      var height = 2400.0;
+      await show(
+        tester,
+        (id) =>
+            SizedBox(height: id == 29 ? height : 60, child: Text('row $id')),
+      );
+      await tester.pumpAndSettle();
+      final last = find.text('row 29');
+      final top = tester.getRect(last).top;
+      final finger = await tester.startGesture(const Offset(200, 300));
+      await tester.pump(const Duration(milliseconds: 600));
+      change(() => height = 60);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(last).top, top);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(last).bottom, _window.height);
     });
 
     CloudySteps steps(int lines, {bool more = false}) => CloudySteps(
