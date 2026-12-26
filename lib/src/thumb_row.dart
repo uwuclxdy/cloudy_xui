@@ -126,11 +126,15 @@ class CloudyThumbWord extends StatelessWidget {
 /// The ink beside a moving tile answers a hold without a second ground.
 class CloudyPickFeedback extends StatefulWidget {
   /// Leaves the tap, focus and semantics to the surrounding pressable.
-  const CloudyPickFeedback({required this.builder, super.key});
+  const CloudyPickFeedback({required this.builder, super.key, this.onDown});
 
   /// Builds the contents under a mouse or a finger.
   final Widget Function(BuildContext context, ({bool over, bool down}) touch)
   builder;
+
+  /// Told as a finger comes to hold it and as it no longer does, which is
+  /// before a tap runs.
+  final ValueChanged<bool>? onDown;
 
   @override
   State<CloudyPickFeedback> createState() => _CloudyPickFeedbackState();
@@ -143,6 +147,7 @@ class _CloudyPickFeedbackState extends State<CloudyPickFeedback> {
   void _lift(PointerEvent event) {
     if (mounted && event.pointer == _landed?.pointer) {
       setState(() => _landed = null);
+      widget.onDown?.call(false);
     }
   }
 
@@ -158,7 +163,9 @@ class _CloudyPickFeedbackState extends State<CloudyPickFeedback> {
         behavior: HitTestBehavior.opaque,
         onPointerDown: (event) {
           if (_landed != null || event.pointer == cloudyTakenPointer) return;
-          if (event.buttons == kPrimaryButton) setState(() => _landed = event);
+          if (event.buttons != kPrimaryButton) return;
+          setState(() => _landed = event);
+          widget.onDown?.call(true);
         },
         onPointerMove: (event) {
           if (_landed case final from?

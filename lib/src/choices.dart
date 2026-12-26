@@ -9,6 +9,7 @@ import 'package:cloudy_xui/src/entry.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/select.dart';
+import 'package:cloudy_xui/src/slide_pick.dart' show CloudyPulledPanel;
 import 'package:flutter/widgets.dart';
 
 /// One of several, each with what it means, all of them in sight: up to about
@@ -145,7 +146,9 @@ class _CloudyChoicesState<T> extends State<CloudyChoices<T>>
       explicitChildNodes: true,
       label: widget.semanticLabel,
       child: CloudyEntries(
-        slides: ModalRoute.of(context) is CloudyPanelRoute,
+        slides:
+            CloudyPulledPanel.holds(context) ||
+            ModalRoute.of(context) is CloudyPanelRoute,
         picked: picked < 0 ? null : picked,
         ids: [for (final option in options) (option.value, option.enabled)],
         children: [

@@ -366,6 +366,8 @@ class _CloudyMenuState extends State<CloudyMenu>
     _syncRows();
     if (widget.open == oldWidget.open) {
       if (!widget.open) return;
+      // The app has built it open again: that is its answer.
+      _asked = false;
       if (_apple.reopens && cloudyNativeApple()) {
         _show(focus: false);
       } else {

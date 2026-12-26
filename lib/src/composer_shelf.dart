@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/composer_box.dart';
 import 'package:cloudy_xui/src/foot.dart' show CloudyFootBlock;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
+import 'package:cloudy_xui/src/slide_pick.dart' show CloudyPulledPanel;
 import 'package:cloudy_xui/src/tap_keeper.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer, kTouchSlop;
@@ -118,8 +119,8 @@ class CloudyShelf extends StatelessWidget {
         child: CloudySlot.none(
           child: CloudyGround(
             tone: CloudyTone.plain,
-            // A list that fits is pulled down by a finger; a longer one
-            // scrolls under it.
+            // A list that fits is pulled down by a quick finger; a longer one
+            // scrolls under it. One that rests on a row slides to another.
             child: GestureDetector(
               excludeFromSemantics: true,
               onVerticalDragUpdate: _drag,
@@ -135,7 +136,7 @@ class CloudyShelf extends StatelessWidget {
                     CloudySpace.nested,
                     0,
                   ),
-                  child: child,
+                  child: CloudyPulledPanel(child: child!),
                 ),
               ),
             ),

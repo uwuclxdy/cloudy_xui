@@ -18,6 +18,20 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Marks a panel that a quick drag pulls away: a finger that rests on a row of
+/// a list in it slides over the rows. Internal.
+class CloudyPulledPanel extends InheritedWidget {
+  /// Marks [child].
+  const CloudyPulledPanel({required super.child, super.key});
+
+  /// Whether [context] lies in one.
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudyPulledPanel>() != null;
+
+  @override
+  bool updateShouldNotify(CloudyPulledPanel oldWidget) => false;
+}
+
 /// A finger in an open list. Inside its scroll view, so the two recognizers
 /// compete for the same gesture. Internal.
 class CloudySlideList extends StatelessWidget {
@@ -61,6 +75,8 @@ class _Across extends OneSequenceGestureRecognizer {
   Timer? _wait;
   bool _won = false;
   late Offset _at;
+  // The row it went down on.
+  RenderCloudySlideRow? _down;
   Object? _started;
   late Object rows;
 
@@ -89,17 +105,22 @@ class _Across extends OneSequenceGestureRecognizer {
       return;
     }
     _started = rows;
-    if (_rowAt(event.position) == null) return;
+    _down = _rowAt(event.position);
+    if (_down == null) return;
     super.addAllowedPointer(event);
     _pointer = event.pointer;
     _at = event.position;
     final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
-    if (position != null &&
-        position.hasContentDimensions &&
-        position.maxScrollExtent > position.minScrollExtent) {
+    if (CloudyPulledPanel.holds(context) ||
+        position != null &&
+            position.hasContentDimensions &&
+            position.maxScrollExtent > position.minScrollExtent) {
       // A quick drag wins before the press settles. Once either wins the
       // other cannot turn the same stream into a pick or a scroll later.
-      _wait = Timer(kPressTimeout, _claim);
+      _wait = Timer(kPressTimeout, () {
+        _claim();
+        if (_won && _at != event.position) _slide.to(_at);
+      });
     } else {
       _claim();
     }
@@ -111,7 +132,8 @@ class _Across extends OneSequenceGestureRecognizer {
   void acceptGesture(int pointer) {
     if (pointer != _pointer) return;
     _won = true;
-    _slide.to(_at);
+    // A tap is for the row it went down on, wherever that has gone since.
+    if (_down case final down? when _started == rows) _slide.land(down);
   }
 
   @override
@@ -126,7 +148,6 @@ class _Across extends OneSequenceGestureRecognizer {
       _at = event.position;
       if (_won) _slide.to(_at);
     } else if (event is PointerUpEvent) {
-      _at = event.position;
       if (!_won) _claim();
       if (_pointer == null) return;
       _finish(taken: !_won);
@@ -139,11 +160,11 @@ class _Across extends OneSequenceGestureRecognizer {
   void _finish({required bool taken}) {
     final pointer = _pointer;
     if (pointer == null) return;
-    _pointer = null;
+    _pointer = _down = null;
     _wait?.cancel();
     _won = false;
     stopTrackingPointer(pointer);
-    _slide.end(taken: taken, at: _at);
+    _slide.end(taken: taken);
   }
 
   @override
@@ -169,6 +190,14 @@ class CloudySlide {
   Offset? _finger;
   RenderCloudySlideRow? _over;
 
+  // The last row it was on, past what lies between two, and whether it was
+  // felt to come there.
+  RenderCloudySlideRow? _last;
+  bool _felt = false;
+
+  /// The finger goes down on [row], which is not felt.
+  void land(RenderCloudySlideRow row) => _light(row, slid: false);
+
   /// Follows the finger to [global].
   void to(Offset global) {
     _finger = global;
@@ -180,26 +209,36 @@ class CloudySlide {
     final finger = _finger;
     if (finger == null) return;
     final over = _rowAt(finger);
-    if (identical(over, _over)) return;
-    _leave();
-    _over = over;
-    over?.onOver(true);
+    // Rows that were changed under the finger have put the light out.
+    if (identical(over, _over) && (over == null || over.lit())) return;
+    _light(over, slid: true);
   }
 
-  /// The finger is up, or [taken] away: a row under it is picked by the first.
-  void end({required bool taken, Offset? at}) {
-    if (at != null) _finger = at;
-    if (!taken) look();
+  /// The finger is up, or [taken] away: the row it has lit is picked by the
+  /// first, even if that has moved from under it since.
+  void end({required bool taken}) {
     final over = _over;
-    _finger = null;
+    final felt = _felt;
+    final picks = !taken && over != null && over.attached && over.lit();
+    _finger = _last = null;
     _leave();
-    if (!taken && over != null && over.attached) over.onPick?.call();
+    if (picks) over.onPick?.call(felt: felt);
+  }
+
+  void _light(RenderCloudySlideRow? row, {required bool slid}) {
+    _leave();
+    _over = row;
+    if (row == null) return;
+    final another = !identical(row, _last);
+    _last = row;
+    if (another) _felt = slid;
+    row.onOver(over: true, felt: slid && another);
   }
 
   void _leave() {
     final over = _over;
     _over = null;
-    if (over != null && over.attached) over.onOver(false);
+    if (over != null && over.attached) over.onOver(over: false, felt: false);
   }
 }
 
@@ -412,21 +451,25 @@ class CloudySlideRow extends SingleChildRenderObjectWidget {
   /// Marks [child].
   const CloudySlideRow({
     required this.onOver,
+    required this.lit,
     required this.onPick,
     required super.child,
     super.key,
   });
 
-  /// Told whether the finger is on it.
-  final ValueChanged<bool> onOver;
+  /// Told whether the finger is on it, and whether its coming is to be felt.
+  final void Function({required bool over, required bool felt}) onOver;
 
-  /// Runs as the finger lets go on it; null for a row that cannot be picked
-  /// now.
-  final VoidCallback? onPick;
+  /// Whether the light of its list lies on it for the finger.
+  final ValueGetter<bool> lit;
+
+  /// Runs as the finger lets go on it, told whether its coming was felt; null
+  /// for a row that cannot be picked now.
+  final void Function({required bool felt})? onPick;
 
   @override
   RenderCloudySlideRow createRenderObject(BuildContext context) =>
-      RenderCloudySlideRow(onOver: onOver, onPick: onPick);
+      RenderCloudySlideRow(onOver: onOver, lit: lit, onPick: onPick);
 
   @override
   void updateRenderObject(
@@ -434,17 +477,25 @@ class CloudySlideRow extends SingleChildRenderObjectWidget {
     RenderCloudySlideRow renderObject,
   ) => renderObject
     ..onOver = onOver
+    ..lit = lit
     ..onPick = onPick;
 }
 
 /// The box behind a [CloudySlideRow]. Internal.
 class RenderCloudySlideRow extends RenderProxyBox {
   /// Constructs the box.
-  RenderCloudySlideRow({required this.onOver, required this.onPick});
+  RenderCloudySlideRow({
+    required this.onOver,
+    required this.lit,
+    required this.onPick,
+  });
 
   /// See [CloudySlideRow.onOver].
-  ValueChanged<bool> onOver;
+  void Function({required bool over, required bool felt}) onOver;
+
+  /// See [CloudySlideRow.lit].
+  ValueGetter<bool> lit;
 
   /// See [CloudySlideRow.onPick].
-  VoidCallback? onPick;
+  void Function({required bool felt})? onPick;
 }

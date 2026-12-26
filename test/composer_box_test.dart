@@ -556,6 +556,58 @@ void main() {
       expect(find.text('Haiku'), findsNothing);
     });
 
+    testWidgets('a finger that rests on a row picks the one it slides to and '
+        'nothing beside them, and a quick swipe down only closes it', (
+      tester,
+    ) async {
+      final box = _box();
+      final page = await pumpComposer(tester, box);
+      final heard = <String>[];
+      page.change(
+        () => page.tools = [
+          CloudyComposerPick(
+            name: 'Model',
+            value: 'Opus',
+            atRest: true,
+            onChanged: heard.add,
+            options: [
+              for (final name in ['Opus', 'Sonnet', 'Haiku'])
+                CloudySelectOption(
+                  value: name,
+                  label: name,
+                  leading: const CloudyIcon(CloudyIcons.clock),
+                ),
+            ],
+          ),
+        ],
+      );
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Model, Opus'));
+      await tester.pumpAndSettle();
+      Offset at(String row) => tester.getCenter(find.text(row).last);
+      Future<void> slide(Offset to) async {
+        final finger = await tester.startGesture(at('Sonnet'));
+        await tester.pump(const Duration(milliseconds: 150));
+        await finger.moveTo(Offset.lerp(at('Sonnet'), to, 0.5)!);
+        await tester.pump(const Duration(milliseconds: 16));
+        await finger.moveTo(to);
+        await tester.pump(const Duration(milliseconds: 16));
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+
+      await slide(const Offset(100, 100));
+      expect(heard, isEmpty);
+      expect(box.shelf, isNotNull);
+      await slide(at('Haiku'));
+      expect(heard, ['Haiku']);
+      expect(box.shelf, isNotNull);
+      await tester.flingFrom(at('Opus'), const Offset(0, 80), 1500);
+      await tester.pumpAndSettle();
+      expect(heard, ['Haiku']);
+      expect(box.shelf, isNull);
+    });
+
     testWidgets('pulled half way goes on with the finger, and closes when it '
         'is let go fast', (tester) async {
       final box = _box();

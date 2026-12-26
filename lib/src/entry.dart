@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thumb_row.dart' show CloudyPickFeedback;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -114,7 +115,6 @@ class _CloudyEntriesState extends State<CloudyEntries>
   void _over(int index, {required bool over, required bool touch}) {
     final was = touch ? _finger : _mouse;
     if (!mounted || (over ? was == index : was != index)) return;
-    if (touch && over) cloudySelectionTick(context);
     final now = over ? index : null;
     setState(() {
       if (touch) {
@@ -361,9 +361,36 @@ class CloudyEntry extends StatelessWidget {
       horizontal: onPage ? 0 : CloudySpace.loose / 2,
       vertical: lines == 1 ? CloudySpace.loose : CloudySpace.loose / 2,
     );
+    final content = CloudyTileSpot(
+      index: spot,
+      inset: inset,
+      child: CloudySwap(
+        room: CloudySwapRoom.glides,
+        focus: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tall),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: CloudySpace.handle,
+              vertical: inset.top + CloudySpace.nested,
+            ),
+            child: Center(heightFactor: 1, child: line),
+          ),
+        ),
+      ),
+    );
+    void press() {
+      if (checked != null && !inGroup ||
+          !picked && (inGroup || selected != null)) {
+        cloudySelectionTick(context);
+      }
+      onPressed!();
+    }
+
     // A route pushed by the callback must grow out of the release row just
-    // as it does on a keyboard press. Stop before any nested checkbox.
-    void pick() {
+    // as it does on a keyboard press. Stop before any nested checkbox. A finger
+    // that was felt to come to the row is not felt again as it lets go.
+    void pick({required bool felt}) {
       CloudyOpener? opener;
       void find(Element element) {
         if (opener != null) return;
@@ -375,11 +402,17 @@ class CloudyEntry extends StatelessWidget {
       }
 
       context.visitChildElements(find);
-      if (opener case final row?) CloudyOpener.pressing(row, onPressed!);
+      if (opener case final row?) {
+        CloudyOpener.pressing(row, felt ? onPressed! : press);
+      }
     }
 
     return CloudySlideRow(
-      onOver: (over) => list._over(spot, over: over, touch: true),
+      onOver: ({required over, required felt}) {
+        if (felt) cloudySelectionTick(context);
+        list._over(spot, over: over, touch: true);
+      },
+      lit: () => list._finger == spot,
       onPick: enabled ? pick : null,
       child: MouseRegion(
         onEnter: enabled
@@ -395,15 +428,7 @@ class CloudyEntry extends StatelessWidget {
           inset: inset,
           child: CloudyPressable(
             key: rowKey,
-            onPressed: !enabled
-                ? null
-                : () {
-                    if (checked != null && !inGroup ||
-                        !picked && (inGroup || selected != null)) {
-                      cloudySelectionTick(context);
-                    }
-                    onPressed!();
-                  },
+            onPressed: enabled ? press : null,
             semanticLabel: spoken,
             pressedFill: const Color(0x00000000),
             corners: round,
@@ -415,24 +440,16 @@ class CloudyEntry extends StatelessWidget {
             inMutuallyExclusiveGroup: inGroup,
             focusNode: focusNode,
             autofocus: autofocus,
-            child: CloudyTileSpot(
-              index: spot,
-              inset: inset,
-              child: CloudySwap(
-                room: CloudySwapRoom.glides,
-                focus: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: tall),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: CloudySpace.handle,
-                      vertical: inset.top + CloudySpace.nested,
-                    ),
-                    child: Center(heightFactor: 1, child: line),
+            // Where no finger slides over the rows, the light comes to the one
+            // it holds all the same, and goes home when that moves on.
+            child: list.widget.slides
+                ? content
+                : CloudyPickFeedback(
+                    onDown: enabled
+                        ? (down) => list._over(spot, over: down, touch: true)
+                        : null,
+                    builder: (context, _) => content,
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       ),

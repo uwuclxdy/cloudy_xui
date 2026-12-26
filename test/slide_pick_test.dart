@@ -158,6 +158,66 @@ void main() {
     expect(log, ['delete']);
   });
 
+  for (final opens in [true, false]) {
+    final from = opens ? 'that opened the menu' : 'in an open menu';
+    testWidgets('rows move under a finger $from: it picks the row it has lit, '
+        'not the one that came under it', (tester) async {
+      final open = ValueNotifier(!opens);
+      final note = ValueNotifier<String?>(null);
+      addTearDown(open.dispose);
+      addTearDown(note.dispose);
+      final log = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Center(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([open, note]),
+              builder: (context, _) => CloudyMenu(
+                open: open.value,
+                onOpenChanged: (value) => open.value = value,
+                anchor: CloudyButton(
+                  label: 'Actions',
+                  onPressed: () => open.value = !open.value,
+                ),
+                items: [
+                  CloudyMenuItem(
+                    label: 'Delete',
+                    note: note.value,
+                    onPressed: () => log.add('delete'),
+                  ),
+                  CloudyMenuItem(
+                    label: 'Rename',
+                    onPressed: () => log.add('rename'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Offset edge() => tester.getRect(_row('Rename')).topCenter;
+      final TestGesture finger;
+      if (opens) {
+        finger = await tester.startGesture(tester.getCenter(_anchor));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        await finger.moveTo(edge() + const Offset(0, 2));
+      } else {
+        finger = await tester.startGesture(edge() + const Offset(0, 2));
+      }
+      final at = edge() + const Offset(0, 2);
+      await tester.pumpAndSettle();
+      note.value = 'It cannot be undone';
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_row('Delete')).contains(at), isTrue);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, ['rename']);
+    });
+  }
+
   testWidgets('a slide in an open select picks the last option touched', (
     tester,
   ) async {
