@@ -73,7 +73,6 @@ final List<(String, Widget, Set<double>)> _families = [
   ('image placeholder', const CloudyImagePlaceholder(label: 'Hero'), {20}),
   // Three tenths of its side.
   ('brand mark', const CloudySona(), {9.6}),
-  ('swatch', const CloudySwatch(color: Color(0xFF68BBEF)), {14}),
   ('log view', const CloudyLogView(text: 'line'), {20}),
   ('code head', const CloudyCodeHead(fileName: 'a.dart'), {20}),
 ];

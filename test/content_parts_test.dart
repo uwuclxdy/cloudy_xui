@@ -171,6 +171,24 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('the name picks the same colour as the disc, once', (
+    tester,
+  ) async {
+    var picked = 0;
+    await tester.pumpWidget(
+      _app(
+        CloudySwatch(
+          color: cloudyMocha.accent,
+          label: 'Blue',
+          semanticLabel: 'Pick blue',
+          onTap: () => picked++,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Blue'));
+    expect(picked, 1);
+  });
+
   testWidgets('a marked row stands where an unmarked one does', (tester) async {
     for (final direction in TextDirection.values) {
       await tester.pumpWidget(

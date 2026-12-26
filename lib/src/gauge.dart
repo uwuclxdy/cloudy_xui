@@ -14,10 +14,24 @@ import 'dart:ui' show ClipOp;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/widgets.dart';
 
 /// The free part of a gauge: quiet on every ground, a status one included.
 Color cloudyGaugeFree(CloudyPalette p) => p.text4.withValues(alpha: 0.22);
+
+/// A bar on a lifted block must still be distinct from the unfilled bed.
+Color cloudyBarAccent(CloudyPalette p, CloudyGround? ground) {
+  if (ground == null) return p.accent;
+  final fills = ground.fills(p);
+  final ink = p.accent.computeLuminance() + 0.05;
+  for (final surface in [fills.rest, fills.up]) {
+    final bed = Color.alphaBlend(cloudyGaugeFree(p), surface);
+    final light = bed.computeLuminance() + 0.05;
+    if (math.max(ink, light) < 3 * math.min(ink, light)) return p.accentText;
+  }
+  return p.accent;
+}
 
 /// A colour that crosses over when what it says changes, and turns round from
 /// where it stands when the change is taken back. Another colour for the same
@@ -255,10 +269,6 @@ class CloudyLinePainter extends CustomPainter {
   }
 
   void _line(Canvas canvas, Size size, double known) {
-    final line = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.height / 2),
-    );
     final marked = run.marked * known;
     // Kept inside the line, whose ends are round.
     final x = ((run.limit ?? 0).clamp(0.0, 1.0) * size.width).clamp(
@@ -273,48 +283,15 @@ class CloudyLinePainter extends CustomPainter {
           clipOp: ClipOp.difference,
         );
     }
-    final free = cloudyGaugeFree(palette);
-    canvas.drawRRect(
-      line,
-      Paint()..color = free.withValues(alpha: free.a * known),
+    paintBar(
+      canvas,
+      size,
+      palette: palette,
+      color: run.color(palette),
+      level: run.level.clamp(0.0, 1.0),
+      known: known,
+      old: run.old,
     );
-    final level = run.level.clamp(0.0, 1.0);
-    if (level > 0) {
-      // Never shorter than it is high, or its round ends would not close; the
-      // first hundredth pushes it in from the line's start.
-      final end = math.max(
-        level * size.width,
-        math.min(level / 0.01, 1) * size.height,
-      );
-      final full = RRect.fromLTRBR(
-        math.min(0, end - size.height),
-        0,
-        end,
-        size.height,
-        line.tlRadius,
-      );
-      final color = run.color(palette);
-      final old = run.old;
-      if (end < size.height) {
-        canvas
-          ..save()
-          ..clipRRect(line);
-      }
-      if (old < 1) {
-        canvas.drawRRect(
-          full,
-          Paint()..color = color.withValues(alpha: color.a * known * (1 - old)),
-        );
-      }
-      if (old > 0) {
-        _stripes(
-          canvas,
-          full,
-          Paint()..color = color.withValues(alpha: color.a * known),
-        );
-      }
-      if (end < size.height) canvas.restore();
-    }
     if (marked > 0) {
       final ink = palette.text;
       canvas
@@ -332,7 +309,65 @@ class CloudyLinePainter extends CustomPainter {
     }
   }
 
-  void _stripes(Canvas canvas, RRect full, Paint paint) {
+  /// The bed and its fill, shared by meters and progress. A job without a
+  /// total moves a stretch of [level] along the bed instead of growing it.
+  static void paintBar(
+    Canvas canvas,
+    Size size, {
+    required CloudyPalette palette,
+    required Color color,
+    required double level,
+    double start = 0,
+    double known = 1,
+    double old = 0,
+  }) {
+    if (size.isEmpty) return;
+    final line = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.height / 2),
+    );
+    final free = cloudyGaugeFree(palette);
+    canvas.drawRRect(
+      line,
+      Paint()..color = free.withValues(alpha: free.a * known),
+    );
+    if (level <= 0) return;
+    // Keep the ends round: the first hundredth pushes in from the start.
+    final width = math.max(
+      level * size.width,
+      math.min(level / 0.01, 1) * size.height,
+    );
+    final end = start * size.width + width;
+    final full = RRect.fromLTRBR(
+      math.min(start * size.width, end - size.height),
+      0,
+      end,
+      size.height,
+      line.tlRadius,
+    );
+    final clip = full.left < 0 || end > size.width;
+    if (clip) {
+      canvas
+        ..save()
+        ..clipRRect(line);
+    }
+    if (old < 1) {
+      canvas.drawRRect(
+        full,
+        Paint()..color = color.withValues(alpha: color.a * known * (1 - old)),
+      );
+    }
+    if (old > 0) {
+      _stripes(
+        canvas,
+        full,
+        Paint()..color = color.withValues(alpha: color.a * known),
+      );
+    }
+    if (clip) canvas.restore();
+  }
+
+  static void _stripes(Canvas canvas, RRect full, Paint paint) {
     const step = 4.5;
     final h = full.height;
     paint

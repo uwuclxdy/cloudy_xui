@@ -6,14 +6,14 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
-import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/words.dart';
 import 'package:flutter/widgets.dart';
 
-/// One colour, in a square a finger can press.
+/// One colour, in a disc a finger can press.
 ///
 /// ```dart
 /// CloudySwatch(
@@ -49,76 +49,95 @@ class CloudySwatch extends StatelessWidget {
   /// in for it.
   final String? semanticLabel;
 
-  /// Whether it is the picked one of several, which wears a check; null where
-  /// nothing is picked.
+  /// Whether the colour wears the selection ring. Null for a sample.
   final bool? selected;
 
-  /// The optional name under the chip, sentence case.
+  /// The optional name beside the chip, sentence case.
   final String? label;
 
-  static CloudyStand _check(double t) =>
-      (opacity: t, scale: 0.6 + 0.4 * t, turn: 0);
+  static const double _rim = (CloudyControls.hit - CloudyControls.inRow) / 2;
 
-  // How well [ink] is seen on the colour, as a contrast ratio.
-  double _reads(Color ink) {
-    final a = ink.computeLuminance() + 0.05;
-    final b = color.computeLuminance() + 0.05;
-    return a > b ? a / b : b / a;
-  }
+  static CloudyStand _ring(double t) =>
+      (opacity: t, scale: 0.85 + 0.15 * t, turn: 0);
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    // The rim keeps a colour that equals its ground in sight.
-    final chip = Container(
+    final chip = SizedBox.square(
       key: const ValueKey('cloudySwatchBody'),
-      width: CloudyControls.hit,
-      height: CloudyControls.hit,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: CloudyRadii.allNested,
-        border: Border.all(color: cloudyQuietInk(p)),
-      ),
-      child: selected == null
-          ? null
-          : Center(
-              child: CloudyPosed(
-                to: selected! ? 1 : 0,
-                at: _check,
-                child: IconTheme(
-                  data: IconThemeData(
-                    color: _reads(p.bg) >= _reads(p.text) ? p.bg : p.text,
-                    size: CloudyControls.glyph,
-                  ),
-                  child: const CloudyIcon(CloudyIcons.check),
+      dimension: CloudyControls.hit,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: CloudyPosed(
+              to: (selected ?? false) ? 1 : 0,
+              at: _ring,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: p.text, width: 3),
                 ),
               ),
             ),
+          ),
+          Container(
+            width: CloudyControls.inRow,
+            height: CloudyControls.inRow,
+            foregroundDecoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: cloudyQuietInk(p)),
+            ),
+            child: CloudyClock(
+              builder: (context, vsync) => CloudyTintedGround(
+                vsync: vsync,
+                colour: color,
+                corners: CloudyRadii.pillAll,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
-    final onTap = this.onTap;
-    final swatch = onTap == null
-        ? Semantics(
-            container: true,
-            label: semanticLabel,
-            selected: selected,
-            child: chip,
-          )
-        : CloudyPressable(
-            onPressed: onTap,
-            semanticLabel: semanticLabel,
-            selected: selected,
-            childCovers: true,
-            child: chip,
-          );
     final label = this.label;
-    if (label == null) return swatch;
-    return Column(
+    final face = Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: CloudySpace.point,
       children: [
-        swatch,
-        Text(label, style: CloudyType.note.copyWith(color: p.text3)),
+        chip,
+        if (label != null && label.isNotEmpty)
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: CloudySpace.beside - _rim,
+                end: CloudySpace.point,
+              ),
+              child: Semantics(
+                container: true,
+                child: Text(
+                  label,
+                  style: CloudyType.note.copyWith(color: p.text),
+                ),
+              ),
+            ),
+          ),
       ],
+    );
+    if (onTap == null) {
+      return Semantics(
+        container: true,
+        label: semanticLabel,
+        selected: selected,
+        child: face,
+      );
+    }
+    return CloudyPressable(
+      onPressed: onTap,
+      semanticLabel: null,
+      selected: selected,
+      corners: CloudyRadii.pillAll,
+      pressedFill: cloudyQuietInk(p),
+      child: Semantics(label: semanticLabel, child: face),
     );
   }
 }

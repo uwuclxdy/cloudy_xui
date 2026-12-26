@@ -258,6 +258,20 @@ void main() {
     expect(_fill(tester), cloudyMocha.warning);
   });
 
+  testWidgets('a bar stands out on nested blocks, even during a press', (
+    tester,
+  ) async {
+    for (final tone in CloudyTone.values) {
+      final ground = CloudyGround(tone: tone, nested: true, child: _meter());
+      await tester.pumpWidget(_app(ground));
+      final fills = ground.fills(cloudyMocha);
+      for (final surface in [fills.rest, fills.up]) {
+        final bed = Color.alphaBlend(cloudyGaugeFree(cloudyMocha), surface);
+        expect(contrastRatio(_fill(tester), bed), greaterThanOrEqualTo(3));
+      }
+    }
+  });
+
   test('every state reads on every block: 3:1 for the line, 4.5:1 for its '
       'words', () {
     for (final p in [cloudyMocha, cloudyLatte]) {

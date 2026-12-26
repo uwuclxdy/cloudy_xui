@@ -541,34 +541,36 @@ class _SharesPageState extends State<SharesPage> {
   @override
   Widget build(BuildContext context) => CloudyScreen(
     head: CloudyTopBar(title: 'Shares', onBack: wayBack(context)),
-    body: (context, padding) => Center(
-      child: SingleChildScrollView(
+    body: (context, padding) => LayoutBuilder(
+      builder: (context, room) => SingleChildScrollView(
         padding: padding,
-        child: _known
-            ? const CloudyEmptyState(
-                icon: CloudyIcons.folder,
-                title: 'No shares yet',
-                lede: 'A folder you share shows up here.',
-              )
-            : CloudyEmptyState(
-                drawing: const CloudyImagePlaceholder(
-                  label: 'drawing',
-                  aspectRatio: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: room.deflate(padding).maxHeight,
+          ),
+          child: _known
+              ? const CloudyEmptyState(
+                  icon: CloudyIcons.folder,
+                  title: 'No shares yet',
+                  lede: 'A folder you share shows up here.',
+                )
+              : CloudyEmptyState(
+                  icon: CloudyIcons.folder,
+                  title: 'Share a folder',
+                  lede:
+                      'Whoever has the link can read it. You can take it back '
+                      'at any time.',
+                  action: CloudyButton(
+                    label: 'Choose a folder',
+                    variant: CloudyButtonVariant.fill,
+                    onPressed: () => setState(() => _known = true),
+                  ),
+                  secondAction: CloudyButton(
+                    label: 'Not now',
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ),
-                title: 'Share a folder',
-                lede:
-                    'Whoever has the link can read it. You can take it back '
-                    'at any time.',
-                action: CloudyButton(
-                  label: 'Choose a folder',
-                  variant: CloudyButtonVariant.fill,
-                  onPressed: () => setState(() => _known = true),
-                ),
-                secondAction: CloudyButton(
-                  label: 'Not now',
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
+        ),
       ),
     ),
   );

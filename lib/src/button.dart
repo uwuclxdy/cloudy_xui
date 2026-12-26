@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/thin_ground.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/unavailable.dart' show CloudyUnavailableScope;
@@ -99,6 +100,7 @@ CloudyButtonTone cloudyButtonTone(
       up: ground == null ? p.surface1 : fills.up,
       ink: quiet,
     ),
+    CloudyButtonVariant.danger when off => lifted(p.text3),
     _ when off => lifted(quiet),
     CloudyButtonVariant.primary => lifted(quiet),
     CloudyButtonVariant.fill => (
@@ -106,16 +108,17 @@ CloudyButtonTone cloudyButtonTone(
       up: cloudyOneUp(p.eye, p.inkOnEye, p),
       ink: p.inkOnEye,
     ),
-    // On the stopped tone it would lie on itself.
-    CloudyButtonVariant.danger when tone == CloudyTone.stopped => lifted(
-      p.dangerText,
-    ),
-    CloudyButtonVariant.danger => (
-      fill: p.dangerQuiet,
-      up: CloudyMix.tint(p.danger, _step, p.dangerQuiet, p),
-      ink: p.dangerText,
-    ),
+    CloudyButtonVariant.danger => _danger(p),
   };
+}
+
+CloudyButtonTone _danger(CloudyPalette p) {
+  final fill = cloudyThinGround(p.danger, p);
+  return (
+    fill: fill,
+    up: CloudyMix.tint(p.danger, 0.05, fill, p),
+    ink: p.dangerText,
+  );
 }
 
 /// How wide a button has to be for [label] to stand on one line, beside an icon

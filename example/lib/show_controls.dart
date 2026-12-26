@@ -309,7 +309,10 @@ class _Status extends StatelessWidget {
                   ),
                 ],
               ),
-              CloudyProgress(value: done ?? 0, semanticLabel: 'Copied'),
+              if (backup.starting)
+                const CloudyProgress.indeterminate(semanticLabel: 'Copied')
+              else
+                CloudyProgress(value: done ?? 0, semanticLabel: 'Copied'),
               CloudyUnavailable(
                 why: !backup.online
                     ? 'desktop is offline.'

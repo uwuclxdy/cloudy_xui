@@ -141,13 +141,7 @@ class CloudyInfoTable extends StatelessWidget {
   final String copyLabel;
 
   // A row's label, stepped back behind the value.
-  static final TextStyle _name = CloudyType.row.copyWith(
-    fontWeight: CloudyType.w400,
-  );
-
-  // The names' column where they are short, so that several tables on a page
-  // share their edge.
-  static const double _column = 140;
+  static const TextStyle _name = CloudyType.note;
 
   double? _columnOf(BuildContext context) {
     if (layout == CloudyInfoLayout.trailing) return null;
@@ -166,7 +160,7 @@ class CloudyInfoTable extends StatelessWidget {
       widest = math.max(widest, name.width);
       name.dispose();
     }
-    return math.max(_column, widest.ceilToDouble() + _apart);
+    return widest.ceilToDouble() + _apart;
   }
 
   // A name to its value.
@@ -320,13 +314,18 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
     final said = machine
         ? Directionality(textDirection: TextDirection.ltr, child: words)
         : words;
-    if (mark == null) return said;
+    if (mark == null && widget.row.onCopy == null) return said;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: CloudySpace.point,
       children: [
-        mark,
+        ?mark,
         Flexible(child: said),
+        if (widget.row.onCopy != null)
+          IconTheme(
+            data: IconThemeData(color: p.accent, size: CloudyControls.glyph),
+            child: CloudyCopyGlyph(state: _beat!.state),
+          ),
       ],
     );
   }
@@ -335,10 +334,10 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyInfoRow(:key, :value, :text, :child, :onCopy) = widget.row;
-    final pair = CloudyFactLine(
+    Widget pair() => CloudyFactLine(
       key,
       vsync: this,
-      ink: p.text3,
+      ink: p.text4,
       column: widget.column,
       value: _value(p),
     );
@@ -346,12 +345,12 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
       return CloudyBlockRow(
         child: child != null
             // A button in it is found after the name.
-            ? CloudyReadingOrder(child: pair)
+            ? CloudyReadingOrder(child: pair())
             : Semantics(
                 container: true,
                 label: '$key, ${value ?? text}',
                 excludeSemantics: true,
-                child: pair,
+                child: pair(),
               ),
       );
     }
@@ -360,26 +359,13 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
     );
     return ListenableBuilder(
       listenable: beat,
-      child: pair,
-      builder: (context, pair) => CloudyBlockRow.pressable(
+      builder: (context, _) => CloudyBlockRow.pressable(
         onPressed: _copy,
         semanticLabel: beat.state == CloudyCopyBeatState.rest
             ? '${widget.copyLabel} $key'
             : beat.label(widget.copyLabel),
         semanticValue: value ?? text,
-        child: Row(
-          spacing: CloudySpace.beside,
-          children: [
-            Expanded(child: pair!),
-            IconTheme(
-              data: IconThemeData(
-                color: p.text3,
-                size: CloudyControls.glyphInText,
-              ),
-              child: CloudyCopyGlyph(state: beat.state),
-            ),
-          ],
-        ),
+        child: pair(),
       ),
     );
   }

@@ -333,7 +333,9 @@ class _RenderLine extends RenderBox
 
   ({double control, double value}) _parts(double width) {
     final room = math.max<double>(0, width - _gap);
-    final value = math.min(_reserve, room);
+    // A long value leaves half of the room to the line, or it could not be
+    // moved.
+    final value = math.min(_reserve, room / 2);
     return (control: room - value, value: value);
   }
 

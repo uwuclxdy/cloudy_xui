@@ -304,8 +304,7 @@ class CloudyCallout extends StatefulWidget {
   /// the app adds or relabels a frame or more later posts its own label.
   final Widget? icon;
 
-  /// The full-bleed form, for a notice that runs from one side of the page to
-  /// the other: square, its content held to the page's column.
+  /// A page-wide notice with its own side insets and a column of words.
   final bool bleed;
 
   /// Whether this is the page-level notice rather than an in-flow
@@ -457,13 +456,13 @@ class _CloudyCalloutState extends State<CloudyCallout> {
     // and ends a table cell's fill, so that one keeps its corners.
     final nested =
         CloudyCardGround.of(context) || CloudyGround.maybeOf(context) != null;
-    final corners = bleed || CloudyCardGround.fillsCell(context)
+    final corners = CloudyCardGround.fillsCell(context)
         ? BorderRadius.zero
         : nested
         ? CloudyRadii.allNested
         : CloudyRadii.allBlock;
     final tone = cloudyCalloutTone(widget.variant);
-    return CloudyFold(
+    final fold = CloudyFold(
       open: widget.shown && !_owed && !_spent,
       arrives: widget.strip,
       keeps: false,
@@ -497,6 +496,10 @@ class _CloudyCalloutState extends State<CloudyCallout> {
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: bleed ? CloudySpace.edge : 0),
+      child: fold,
     );
   }
 

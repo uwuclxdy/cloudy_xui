@@ -20,6 +20,17 @@ void main() {
     final data = tester.getSemantics(find.byType(CloudyProgress));
     expect(data.label, 'Uploading');
     expect(data.value, '64%');
+    await tester.pumpWidget(
+      _app(const CloudyProgress.indeterminate(semanticLabel: 'Uploading')),
+    );
+    final unknown = tester.getSemantics(find.byType(CloudyProgress));
+    expect(unknown.label, 'Uploading');
+    expect(unknown.value, isEmpty);
+    await tester.pumpWidget(
+      _app(const CloudyProgress(value: 1, semanticLabel: 'Uploading')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(find.byType(CloudyProgress)).value, '100%');
     handle.dispose();
   });
 }

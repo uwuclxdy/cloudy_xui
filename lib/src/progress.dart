@@ -1,111 +1,139 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyProgress: how much of a job is done. The line grows by a repaint: a
-// new value builds the widget once and lays nothing out. On iOS 26+ the bar is
-// Apple's UIProgressView (native_control.dart): Apple's 4pt track, the accent
-// fill and UIKit's own fill animation.
+// The line grows by a repaint: a new value lays nothing out.
+import 'dart:math' as math;
+
 import 'package:cloudy_xui/src/control_paint.dart';
+import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
+import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/native_control.dart';
+import 'package:cloudy_xui/src/spinner.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
-/// One widget for the determinate progress bar, as wide as it is given. Use it
-/// for a value that climbs to 1 and is then done, never as a busy indicator.
+/// How much of a job is done, as wide as the space given to it.
 class CloudyProgress extends StatelessWidget {
   /// Constructs a [CloudyProgress] with a [value] in 0..1.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyProgress({required this.value, super.key, this.semanticLabel});
+  const CloudyProgress({required this.value, super.key, this.semanticLabel})
+    : _unknown = false;
 
-  /// The fraction complete, 0..1.
+  /// Work whose extent is not known yet. No percentage is announced.
+  /// On iOS 26+ this is Apple's activity indicator instead of a progress bar.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyProgress.indeterminate({super.key, this.semanticLabel})
+    : _unknown = true,
+      value = 0;
+
+  /// The fraction complete, 0..1. Unused for [CloudyProgress.indeterminate].
   final double value;
 
-  /// The announced label; the value is announced as a percentage.
+  /// The announced label.
   final String? semanticLabel;
+
+  final bool _unknown;
 
   @override
   Widget build(BuildContext context) {
     final clamped = value.clamp(0.0, 1.0);
     return CloudyNativeSwitchover(
-      // Apple's bar's own Flutter node reads its label, and the percent
-      // UIKit reads as its value.
-      builder: (context, {required native}) => native
-          ? CloudyNativeControl<Never>(
-              kind: CloudyNativeProgress(value: clamped, label: semanticLabel),
-              onChanged: null,
-            )
-          : _drawn(context, clamped),
+      builder: (context, {required native}) {
+        if (!native) return _drawn(context, clamped);
+        if (_unknown) return CloudySpinner(semanticLabel: semanticLabel);
+        return CloudyNativeControl<Never>(
+          kind: CloudyNativeProgress(value: clamped, label: semanticLabel),
+          onChanged: null,
+        );
+      },
     );
   }
 
-  Widget _drawn(BuildContext context, double clamped) {
-    final p = CloudyTokens.of(context).palette;
-    return Semantics(
-      label: semanticLabel,
-      value: '${(clamped * 100).round()}%',
-      child: CloudyFollow(
-        to: clamped,
-        builder: (context, done) => SizedBox(
-          key: const ValueKey('cloudyProgressTrack'),
-          height: 4,
-          width: double.infinity,
-          child: CustomPaint(
-            painter: CloudyProgressPainter(
+  Widget _drawn(BuildContext context, double clamped) => Semantics(
+    label: semanticLabel,
+    value: _unknown ? null : '${(clamped * 100).round()}%',
+    child: CloudyFollow(
+      to: _unknown ? 0.30 : clamped,
+      builder: (context, done) => CloudyFollow(
+        to: _unknown ? 1 : 0,
+        builder: (context, unknown) => CloudyTurning(
+          turns: _unknown,
+          builder: (context, turn) => CustomPaint(
+            key: const ValueKey('cloudyProgressTrack'),
+            size: const Size(double.infinity, CloudyControls.level),
+            painter: _ProgressPainter(
               done: done,
-              free: cloudyFreeLine(p),
-              line: p.accent,
+              unknown: unknown,
+              turn: turn,
+              mirrored: Directionality.of(context) == TextDirection.rtl,
+              palette: CloudyTokens.of(context).palette,
+              ground: CloudyGround.maybeOf(context),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Draws the line, thick as far as it is [done] and thin after that, as a
-/// slider's. Internal: tests read it.
-class CloudyProgressPainter extends CustomPainter {
-  /// Constructs the painter.
+class _ProgressPainter extends CustomPainter {
+  // Keep the spelling of the other painters.
   // ignore: unnecessary_type_name_in_constructor
-  CloudyProgressPainter({
+  _ProgressPainter({
     required this.done,
-    required this.free,
-    required this.line,
-  }) : super(repaint: done);
+    required this.palette,
+    required this.mirrored,
+    required this.unknown,
+    required this.turn,
+    required CloudyGround? ground,
+  }) : color = cloudyBarAccent(palette, ground),
+       super(repaint: Listenable.merge([turn, done, unknown]));
 
-  /// How much is done, 0 to 1.
+  final Color color;
+
   final ValueListenable<double> done;
-
-  /// What is left.
-  final Color free;
-
-  /// What is done.
-  final Color line;
+  final ValueListenable<double> unknown;
+  final CloudyTurn turn;
+  final bool mirrored;
+  final CloudyPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas
-      ..save()
-      ..clipRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & size,
-          Radius.circular(size.height / 2),
-        ),
-      );
-    cloudyPaintLine(
+    if (size.isEmpty) return;
+    canvas.save();
+    if (mirrored) {
+      canvas
+        ..translate(size.width, 0)
+        ..scale(-1, 1);
+    }
+    final level = done.value.clamp(0.0, 1.0);
+    var start = 0.0;
+    if (unknown.value > 0) {
+      turn.painted();
+      // Stay clear of either end, even at rest under reduced motion.
+      final swing = 0.5 + 0.38 * math.sin(2 * math.pi * turn.value);
+      start = (1 - level) * swing * unknown.value.clamp(0.0, 1.0);
+    }
+    CloudyLinePainter.paintBar(
       canvas,
       size,
-      at: size.width * done.value.clamp(0.0, 1.0),
-      ink: line,
-      free: free,
+      palette: palette,
+      color: color,
+      level: level,
+      start: start,
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(CloudyProgressPainter oldDelegate) =>
+  bool shouldRepaint(_ProgressPainter oldDelegate) =>
       oldDelegate.done != done ||
-      oldDelegate.free != free ||
-      oldDelegate.line != line;
+      oldDelegate.unknown != unknown ||
+      oldDelegate.turn != turn ||
+      oldDelegate.mirrored != mirrored ||
+      oldDelegate.color != color ||
+      oldDelegate.palette != palette;
 }

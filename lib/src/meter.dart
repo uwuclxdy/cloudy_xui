@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words.dart';
 import 'package:flutter/widgets.dart';
 
@@ -245,7 +246,9 @@ class CloudyMeter extends StatelessWidget {
         _ when stale => CloudyReading.stale,
         _ => CloudyReading.fresh,
       },
-      fill: colors.fill,
+      fill: enabled && said == CloudyMeterVariant.normal
+          ? cloudyBarAccent(p, CloudyGround.maybeOf(context))
+          : colors.fill,
       palette: p,
       height: switch (_shape) {
         _MeterShape.stacked || _MeterShape.line => CloudyControls.level,

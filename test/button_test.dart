@@ -222,7 +222,9 @@ void main() {
             final off = cloudyButtonTone(p, variant, ground: ground, off: true);
             expect(
               contrastRatio(off.ink, Color.alphaBlend(off.fill, under)),
-              greaterThanOrEqualTo(3),
+              greaterThanOrEqualTo(
+                variant == CloudyButtonVariant.danger ? 4.5 : 3,
+              ),
               reason: '$variant off on $tone nested $nested',
             );
           }

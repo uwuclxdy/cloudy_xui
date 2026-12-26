@@ -1,12 +1,13 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyEmptyState: nothing there yet, the first start, or something to know
-// before going on: a drawing, one line, one sentence and at most two buttons.
+// CloudyEmptyState: an explanation where the first row will be, and what to
+// do next at the foot.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/icon_tile.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -23,12 +24,10 @@ import 'package:flutter/widgets.dart';
 /// )
 /// ```
 ///
-/// Another title, sentence, drawing or button is gone over into where it
-/// stands.
-///
-/// It is as high as what it says: put it in a `Center` for a whole page, or
-/// straight in a section. While something is still read show its placeholder
-/// instead, and a `CloudyCallout` where it could not be read.
+/// In a list it is as high as its contents. For a page give it the viewport's
+/// height as a minimum inside a scroll view: the buttons stand at the foot
+/// until larger text needs the room. While loading show a placeholder instead,
+/// and a `CloudyCallout` where the list could not be read.
 class CloudyEmptyState extends StatelessWidget {
   /// Constructs a [CloudyEmptyState].
   const CloudyEmptyState({
@@ -51,7 +50,7 @@ class CloudyEmptyState extends StatelessWidget {
   /// The title line.
   final String title;
 
-  /// A decorative icon over the title, where the app has no [drawing].
+  /// A decorative icon beside the title, where the app has no [drawing].
   final CloudyIcons? icon;
 
   /// The app's own drawing over the title, in a place [CloudyControls.drawing]
@@ -67,118 +66,127 @@ class CloudyEmptyState extends StatelessWidget {
   /// The way past it, under [action] and as wide.
   final Widget? secondAction;
 
-  // The icon's side, and the widest the words and the buttons get: lines of a
-  // centred text longer than that are hard to find the start of.
-  static const double _icon = 32;
-  static const double _words = 320;
-
-  static const EdgeInsets _under = EdgeInsets.only(bottom: CloudySpace.speaker);
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyEmptyState(:icon, :drawing, :lede, :action, :secondAction) =
         this;
-    return Center(
-      heightFactor: 1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: _words + 2 * CloudySpace.text,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(CloudySpace.text),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Slot(
-                state: icon ?? (drawing == null ? null : 'drawing'),
-                child: drawing != null
-                    ? Padding(
-                        padding: _under,
-                        child: ExcludeSemantics(
-                          child: SizedBox.square(
-                            dimension: CloudyControls.drawing,
-                            child: drawing,
+    return Padding(
+      padding: const EdgeInsets.all(CloudySpace.text),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: CloudyLayout.column),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Slot(
+                  state: drawing != null,
+                  child: drawing == null
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: CloudySpace.inset,
+                          ),
+                          child: ExcludeSemantics(
+                            child: SizedBox.square(
+                              dimension: CloudyControls.drawing,
+                              child: drawing,
+                            ),
                           ),
                         ),
-                      )
-                    : icon != null
-                    ? Padding(
-                        padding: _under,
-                        child: IconTheme(
-                          data: IconThemeData(color: p.text4, size: _icon),
-                          child: CloudyIcon(icon),
-                        ),
-                      )
-                    : null,
-              ),
-              _Slot(
-                state: title,
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: CloudyType.name.copyWith(color: p.text),
                 ),
-              ),
-              _Slot(
-                state: lede,
-                child: lede == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: CloudySpace.point),
-                        child: Text(
-                          lede,
-                          textAlign: TextAlign.center,
-                          style: CloudyType.reading.copyWith(color: p.text3),
-                        ),
-                      ),
-              ),
-              _Slot(
-                state: (action == null, secondAction == null),
-                child: action == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(
-                          top: CloudySpace.speaker,
-                        ),
-                        child: secondAction == null
-                            ? action
-                            : IntrinsicWidth(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  spacing: CloudySpace.between,
-                                  children: [action, secondAction],
-                                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Slot(
+                      state: icon,
+                      child: icon == null
+                          ? null
+                          : Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: CloudySpace.inset,
                               ),
+                              child: CloudyIconTile(icon),
+                            ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _Slot(
+                            state: title,
+                            child: Text(
+                              title,
+                              style: CloudyType.name.copyWith(color: p.text),
+                            ),
+                          ),
+                          _Slot(
+                            state: lede,
+                            child: lede == null
+                                ? null
+                                : Text(
+                                    lede,
+                                    style: CloudyType.reading.copyWith(
+                                      color: p.text3,
+                                    ),
+                                  ),
+                          ),
+                        ],
                       ),
-              ),
-            ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+          _Slot(
+            alignment: AlignmentDirectional.bottomStart,
+            state: (action == null, secondAction == null),
+            child: action == null
+                ? null
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: CloudyLayout.column,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: CloudySpace.speaker),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: CloudySpace.between,
+                        children: [action, ?secondAction],
+                      ),
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// One part of the state, which another one can take the place of: the old one
-/// goes, the new one comes, and its room follows.
 class _Slot extends StatelessWidget {
-  const _Slot({required this.state, required this.child});
+  const _Slot({
+    required this.state,
+    required this.child,
+    this.alignment = AlignmentDirectional.topStart,
+  });
 
-  /// What [child] stands for.
   final Object? state;
-
-  /// Null where there is nothing to show.
   final Widget? child;
+  final AlignmentDirectional alignment;
 
   @override
   Widget build(BuildContext context) => CloudySwap(
     state: state,
     room: CloudySwapRoom.glides,
     inTurn: true,
-    alignment: Alignment.topCenter,
+    alignment: alignment.resolve(Directionality.of(context)),
     child: child,
   );
 }
