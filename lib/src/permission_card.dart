@@ -295,7 +295,7 @@ class _CloudyAskingState extends State<CloudyAsking>
 
   @override
   void dispose() {
-    _once.told();
+    _once.dispose();
     super.dispose();
   }
 

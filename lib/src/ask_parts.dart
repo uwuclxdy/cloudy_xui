@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/widgets.dart';
 
 /// The drawn question, also used for the name of a press. Its source stays
@@ -380,17 +381,20 @@ class CloudyAskLine extends StatelessWidget {
 }
 
 /// Keeps a card from answering twice: one answer is out until the app says
-/// how it stands now, or has said nothing for a moment.
+/// how it stands now, or has said nothing for a moment. However soon the app
+/// says it, the second half of a double tap is none.
 class CloudyAskOnce {
   Timer? _out;
+  Timer? _twice;
 
   /// Whether an answer is out.
-  bool get out => _out != null;
+  bool get out => _out != null || _twice != null;
 
   /// Runs [answer] unless one is out.
   void run(VoidCallback answer) {
     if (out) return;
     _out = Timer(CloudyMotion.steady, () => _out = null);
+    _twice = Timer(kDoubleTapTimeout, () => _twice = null);
     answer();
   }
 
@@ -398,6 +402,13 @@ class CloudyAskOnce {
   void told() {
     _out?.cancel();
     _out = null;
+  }
+
+  /// The card goes.
+  void dispose() {
+    told();
+    _twice?.cancel();
+    _twice = null;
   }
 }
 

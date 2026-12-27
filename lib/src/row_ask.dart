@@ -7,7 +7,8 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/ask.dart';
-import 'package:cloudy_xui/src/ask_parts.dart' show CloudyAskSigns;
+import 'package:cloudy_xui/src/ask_parts.dart'
+    show CloudyAskOnce, CloudyAskSigns;
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/code_selection.dart' show cloudyCopiesDrawn;
 import 'package:cloudy_xui/src/exact_signs.dart';
@@ -149,6 +150,29 @@ class _CloudyRowAnswersState extends State<CloudyRowAnswers> {
   // Whether somebody has pressed Allow before it could be.
   bool _early = false;
 
+  // One for each button: whoever has pressed the wrong one can press the other.
+  final CloudyAskOnce _allows = CloudyAskOnce();
+  final CloudyAskOnce _denies = CloudyAskOnce();
+
+  @override
+  void didUpdateWidget(CloudyRowAnswers oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ask.state == widget.ask.state) return;
+    _allows.told();
+    _denies.told();
+  }
+
+  @override
+  void dispose() {
+    _allows.dispose();
+    _denies.dispose();
+    super.dispose();
+  }
+
+  void _answer({required bool allowed}) => (allowed ? _allows : _denies).run(
+    () => widget.ask.onAnswer?.call(allowed: allowed),
+  );
+
   @override
   Widget build(BuildContext context) {
     final ask = widget.ask;
@@ -164,9 +188,7 @@ class _CloudyRowAnswersState extends State<CloudyRowAnswers> {
             semanticLabel: words.deny,
             icon: CloudyIcons.x,
             loading: answered && ask.allowed == false,
-            onPressed: answered
-                ? null
-                : () => ask.onAnswer?.call(allowed: false),
+            onPressed: answered ? null : () => _answer(allowed: false),
           ),
         ),
         // A wait of its own: a judgement that comes holds back no refusal.
@@ -180,6 +202,7 @@ class _CloudyRowAnswersState extends State<CloudyRowAnswers> {
           child: _RowAllow(
             ask: ask,
             spoken: widget.spoken,
+            onAllow: () => _answer(allowed: true),
             builder: (context, press) => CloudyButton(
               semanticLabel: shut
                   ? '${words.allow}, ${words.judging}'
@@ -205,11 +228,13 @@ class _RowAllow extends StatefulWidget {
   const _RowAllow({
     required this.ask,
     required this.spoken,
+    required this.onAllow,
     required this.builder,
   });
 
   final CloudyRowAsk ask;
   final bool spoken;
+  final VoidCallback onAllow;
   final Widget Function(BuildContext context, VoidCallback press) builder;
 
   @override
@@ -242,7 +267,7 @@ class _RowAllowState extends State<_RowAllow> {
         : !CloudyTapGuard.takes(context)) {
       return;
     }
-    ask.onAnswer?.call(allowed: true);
+    widget.onAllow();
   }
 
   @override

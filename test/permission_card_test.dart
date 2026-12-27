@@ -88,4 +88,47 @@ void main() {
     await tester.tapAt(tester.getCenter(find.text('Allow')));
     expect(allowed, [false]);
   });
+
+  testWidgets('the second half of a double tap answers nothing, whether the '
+      'app refuses at once or asks the next thing', (tester) async {
+    for (final (button, next) in [
+      ('Allow', false),
+      ('Deny', false),
+      ('Deny', true),
+    ]) {
+      final heard = <(int, String)>[];
+      var id = 1;
+      var state = CloudyAskState.open;
+      late StateSetter change;
+      void hear(String answer) => change(() {
+        heard.add((id, answer));
+        next ? id++ : state = CloudyAskState.refused;
+      });
+      await _pump(
+        tester,
+        StatefulBuilder(
+          key: UniqueKey(),
+          builder: (context, setState) {
+            change = setState;
+            return CloudyPermissionCard(
+              id: id,
+              title: 'Run a command',
+              body: const CloudyExactText('npm test'),
+              state: state,
+              onAllow: ({required always}) => hear('Allow'),
+              onDeny: () => hear('Deny'),
+            );
+          },
+        ),
+      );
+      await _run(tester, 800);
+      await tester.tap(find.text(button));
+      await _run(tester, 100);
+      await tester.tap(find.text(button));
+      expect(heard, [(1, button)], reason: 'the double tap, next: $next');
+      await _run(tester, 800);
+      await tester.tap(find.text(button));
+      expect(heard, [(1, button), (next ? 2 : 1, button)]);
+    }
+  });
 }

@@ -106,4 +106,32 @@ void main() {
     await tester.tapAt(allow);
     expect(answers, [(1, true), (2, true)]);
   });
+
+  testWidgets('a double tap answers once, however soon the app refuses', (
+    tester,
+  ) async {
+    for (final allowed in [true, false]) {
+      final answers = <bool>[];
+      Widget request(CloudyAskState state) => _row(
+        ask: CloudyRowAsk(
+          id: allowed,
+          what: 'ls',
+          state: state,
+          onAnswer: ({required allowed}) => answers.add(allowed),
+        ),
+      );
+      await tester.pumpWidget(request(CloudyAskState.open));
+      await tester.pump(const Duration(seconds: 1));
+      final buttons = find.byType(CloudyButton);
+      final button = tester.getCenter(allowed ? buttons.last : buttons.first);
+      await tester.tapAt(button);
+      await tester.pumpWidget(request(CloudyAskState.refused));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(button);
+      expect(answers, [allowed]);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tapAt(button);
+      expect(answers, [allowed, allowed]);
+    }
+  });
 }

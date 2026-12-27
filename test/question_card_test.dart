@@ -182,6 +182,42 @@ void main() {
     ]);
   });
 
+  testWidgets('the second half of a double tap sends nothing, however soon the '
+      'app refuses, and another try goes out', (tester) async {
+    for (final many in [false, true]) {
+      final app = _App()..questions = [_cookie, if (many) _three.first];
+      await tester.pumpWidget(const SizedBox());
+      await _pump(
+        tester,
+        app,
+        around: (_) => SingleChildScrollView(
+          child: CloudyQuestionCard(
+            questions: app.questions,
+            state: app.state,
+            onAnswer: (given) => app.change(() {
+              app.sent.add(given);
+              app.state = CloudyAskState.refused;
+            }),
+          ),
+        ),
+      );
+      if (many) {
+        for (final option in ['Neither', 'Back']) {
+          await tester.tap(find.text(option));
+          await _rest(tester);
+        }
+      }
+      final button = find.text(many ? 'Send' : 'Neither');
+      await tester.tap(button);
+      await _run(tester, 100);
+      await tester.tap(button);
+      expect(app.sent, hasLength(1), reason: 'the double tap, many: $many');
+      await _run(tester, 300);
+      await tester.tap(button);
+      expect(app.sent, hasLength(2), reason: 'the other try, many: $many');
+    }
+  });
+
   testWidgets('a question that takes the place of another under the finger is '
       'not answered by that tap', (tester) async {
     final app = _App();

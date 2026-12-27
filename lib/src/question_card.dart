@@ -180,14 +180,18 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     _recall();
   }
 
-  void _recall() {
+  void _recall({bool now = false}) {
     if (widget.state != CloudyAskState.refused) return;
     final draft = _draft;
     // A scroll back to an edit is not another refusal.
-    if (draft.editing || draft.reviewing) return;
+    final edits = draft.editing;
+    if (draft.reviewing || edits && !now) return;
     draft.removeListener(_drafted);
     final answers = widget.answers ?? _given;
-    if (draft.isEmpty && answers != null && (_many || widget.draft == null)) {
+    if (!edits &&
+        draft.isEmpty &&
+        answers != null &&
+        (_many || widget.draft == null)) {
       draft.take(widget.questions, answers);
     }
     if (_many) draft.review(widget.questions.length - 1);
@@ -224,7 +228,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     if (changed || oldWidget.state != widget.state) {
       _once.told();
       _opened = _missing = false;
-      _recall();
+      _recall(now: oldWidget.state != widget.state);
     } else if (oldWidget.draft != widget.draft) {
       _recall();
     }
@@ -234,7 +238,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
 
   @override
   void dispose() {
-    _once.told();
+    _once.dispose();
     _draft.removeListener(_drafted);
     _own?.dispose();
     super.dispose();
@@ -270,7 +274,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   }
 
   void _reopen(CloudyQuestion question) {
-    if (widget.folded || !widget.reopen || _sends) return;
+    if (widget.folded || !widget.reopen || _sends || _once.out) return;
     CloudyOpenedByHand.tell(context);
     final given = widget.answers ?? _given;
     if (given != null && !listEquals(given, _draft.answers(widget.questions))) {
@@ -420,7 +424,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   int _turn = 0;
 
   void _edit(int page) {
-    if (!_reviewing || !_open || widget.folded) return;
+    if (!_reviewing || !_open || widget.folded || _once.out) return;
     CloudyOpenedByHand.tell(context);
     if (page != _page) _turn++;
     _draft.edit(page);
