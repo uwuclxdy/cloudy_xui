@@ -107,6 +107,7 @@ const double _iosBottomStandIn = 26;
 ///
 /// [from] is the id of the part it is opened from (`CloudyBlockRow.id`,
 /// `CloudyPressable.id`): the sheet grows out of it and closes back into it.
+/// Without [from] it slides up from the screen's foot and back down there.
 ///
 /// With [fits] the sheet is as high as its content and no higher than half the
 /// screen, for a few entries; content that needs more makes it a sheet of two
@@ -221,7 +222,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   @override
   bool goesOnFrom(CloudyOverlayRouteMixin<Object?> old) =>
-      old is CloudySheetRoute && old.from == from;
+      from != null && old is CloudySheetRoute && old.from == from;
 
   @override
   void takeOver(CloudyOverlayRouteMixin<Object?> old) {

@@ -9,8 +9,6 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui' show BoxHeightStyle;
 
 import 'package:cloudy_xui/src/ask.dart';
 import 'package:cloudy_xui/src/ask_parts.dart' show CloudyAskSign;
@@ -301,9 +299,7 @@ class _CloudyStepsState extends State<CloudySteps>
           if (others > 0) words.more(others),
         ].join(', '),
         from: (this, 'now'),
-        onPressed: step.details == null
-            ? null
-            : () => _openWhole((this, 'now'), step.id),
+        onPressed: step.details == null ? null : () => _openWhole(step.id),
       ),
       asks: asks,
     );
@@ -335,14 +331,12 @@ class _CloudyStepsState extends State<CloudySteps>
   // is one movement. Nothing of it is there once the group opens again.
   Set<Object> _folding = const {};
 
-  // The sheet grows out of what was pressed.
-  void _openWhole(Object from, [Object? step]) {
+  void _openWhole([Object? step]) {
     if (widget.onOpen case final open?) return open(step);
     final whole = _whole;
     unawaited(
       showCloudySheet<void>(
         context: context,
-        from: from,
         fits: true,
         builder: (context, scroll) => ValueListenableBuilder(
           valueListenable: whole,
@@ -434,18 +428,20 @@ class _CloudyStepsState extends State<CloudySteps>
       leadStays: steps.firstOrNull?.state != CloudyStepState.failed,
       endStays: steps.firstOrNull?.details != null,
       press: headed
-          ? CloudyPressable(
-              id: (this, 'line'),
-              onPressed: () =>
-                  inSheet ? _openWhole((this, 'line')) : _toggle(_line),
+          ? CloudyRowPress(
+              onPressed: () => inSheet ? _openWhole() : _toggle(_line),
               semanticLabel: [
                 title ?? steps.last.words,
                 if (failed > 0) words.failures(failed),
                 if (denied > 0) words.denied(denied),
               ].join(', '),
               expanded: inSheet ? null : open,
-              corners: cloudyLooseCorners(context),
-              groundInset: const EdgeInsets.all(CloudySpace.loose),
+              corners: BorderRadius.vertical(
+                top: ground.corners.topLeft,
+                bottom: open || _waiting.isNotEmpty
+                    ? Radius.zero
+                    : ground.corners.bottomLeft,
+              ),
               child: const SizedBox.expand(),
             )
           : null,
@@ -494,8 +490,7 @@ class _CloudyStepsState extends State<CloudySteps>
           ? null
           : _WholeRow(
               words.allSteps(steps.length),
-              id: (this, 'all'),
-              onPressed: () => _openWhole((this, 'all')),
+              onPressed: _openWhole,
               inset: CloudyStepsRail.wordsAt,
             ),
     );
@@ -584,47 +579,62 @@ class _CloudyStepsState extends State<CloudySteps>
     required bool last,
   }) {
     final sideways = alone && widget.opens == CloudyStepsOpen.inSheet;
-    final id = (this, 'line');
+    final open =
+        _open.contains(step.id) || !alone && _folding.contains(step.id);
+    final round = CloudyGround.maybeOf(context) == null
+        ? CloudyRadii.allBlock
+        : CloudyRadii.allNested;
     return CloudyStepRow(
       step: step,
       words: widget.words,
-      id: sideways ? id : null,
       wordless: wordless,
-      open: _open.contains(step.id) || !alone && _folding.contains(step.id),
+      open: open,
+      corners: BorderRadius.vertical(
+        top: alone ? round.topLeft : Radius.zero,
+        bottom: last && !open && _waiting.isEmpty
+            ? round.bottomLeft
+            : Radius.zero,
+      ),
       sideways: sideways,
       onPressed: step.details == null
           ? null
           : () => sideways
-                ? _openWhole(id, _running.isEmpty ? step.id : null)
+                ? _openWhole(_running.isEmpty ? step.id : null)
                 : _toggle(step.id),
       details: () => _details(step, last: last),
     );
   }
 
   Widget _details(CloudyStep step, {required bool last}) {
-    final details = Builder(key: ValueKey(step.id), builder: step.details!);
+    final preview = widget.opens == CloudyStepsOpen.both;
+    final all = Builder(key: ValueKey(step.id), builder: step.details!);
+    final details = Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: CloudyStepsRail.wordsAt,
+        end: CloudySpace.inset,
+      ),
+      child: preview
+          ? CloudyPreview.details(
+              fromEnd: step.state == CloudyStepState.failed,
+              child: all,
+            )
+          : all,
+    );
     // It stands as clear of its own line as of the next one: two grounds need
     // more air between them than two lines of words.
     return CloudyGlideBuilder(
       // The next row brings room of its own; the edge of the block does not.
       to: last ? CloudySpace.inset : CloudySpace.nested,
       builder: (context, under, details) => Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          CloudyStepsRail.wordsAt,
-          CloudySpace.nested,
-          CloudySpace.inset,
-          under,
-        ),
+        padding: EdgeInsets.only(top: CloudySpace.nested, bottom: under),
         child: details,
       ),
-      child: widget.opens == CloudyStepsOpen.inPlace
+      child: !preview
           ? details
           : _FirstLines(
-              fromEnd: step.state == CloudyStepState.failed,
               more: _WholeRow(
                 widget.words.whole,
-                id: (this, step.id),
-                onPressed: () => _openWhole((this, step.id), step.id),
+                onPressed: () => _openWhole(step.id),
               ),
               child: details,
             ),
@@ -915,14 +925,14 @@ class CloudyStepRow extends StatefulWidget {
     this.details,
     this.sideways = false,
     this.wordless = false,
-    this.id,
+    this.corners = BorderRadius.zero,
   });
+
+  /// The corners shared with the run.
+  final BorderRadius corners;
 
   /// The step.
   final CloudyStep step;
-
-  /// What a page finds its line by.
-  final Object? id;
 
   /// What it says to a screen reader.
   final CloudyStepsWords words;
@@ -1062,13 +1072,11 @@ class _CloudyStepRowState extends State<CloudyStepRow> {
             label: widget.words.describe(step),
             child: ExcludeSemantics(child: line),
           )
-        : CloudyPressable(
-            id: widget.id,
+        : CloudyRowPress(
             onPressed: onPressed,
             semanticLabel: widget.words.describe(step),
             expanded: widget.sideways ? null : widget.open,
-            corners: cloudyLooseCorners(context),
-            groundInset: const EdgeInsets.all(CloudySpace.loose),
+            corners: widget.corners,
             child: line,
           );
     if (widget.details == null) return row;
@@ -1109,60 +1117,49 @@ class _CloudyStepRowState extends State<CloudyStepRow> {
 
 /// The row that leads to all of something.
 class _WholeRow extends StatelessWidget {
-  const _WholeRow(
-    this.words, {
-    required this.id,
-    required this.onPressed,
-    this.inset,
-  });
+  const _WholeRow(this.words, {required this.onPressed, this.inset});
 
   final String words;
-  final Object id;
   final VoidCallback onPressed;
   final double? inset;
 
   @override
-  Widget build(BuildContext context) => CloudyBlockRow.pressable(
-    id: id,
+  Widget build(BuildContext context) => CloudyRowPress(
     onPressed: onPressed,
     semanticLabel: words,
-    padding: EdgeInsetsDirectional.fromSTEB(
-      inset ?? CloudySpace.inset,
-      CloudySpace.between,
-      inset == null ? CloudySpace.inset : CloudySpace.inset + 4,
-      CloudySpace.between,
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: CloudyClock(
-            builder: (context, vsync) => CloudyWords(
-              words,
-              vsync: vsync,
-              style: CloudyType.word.copyWith(
-                color: CloudyTokens.of(context).palette.text,
+    child: CloudyBlockRow(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        inset ?? CloudyStepsRail.wordsAt + CloudySpace.inset,
+        CloudySpace.between,
+        inset == null ? 2 * CloudySpace.inset : CloudySpace.inset + 4,
+        CloudySpace.between,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: CloudyClock(
+              builder: (context, vsync) => CloudyWords(
+                words,
+                vsync: vsync,
+                style: CloudyType.word.copyWith(
+                  color: CloudyTokens.of(context).palette.text,
+                ),
               ),
             ),
           ),
-        ),
-        const CloudyStepArrow(open: false, sideways: true),
-      ],
+          const CloudyStepArrow(open: false, sideways: true),
+        ],
+      ),
     ),
   );
 }
 
-/// [child] whole when it is short; else its first lines, or with [fromEnd] its
-/// last, cut between two of them, and [more] under it.
+/// Offers [more] under a preview only when something was left out.
 class _FirstLines extends SlottedMultiChildRenderObjectWidget<bool, RenderBox> {
-  const _FirstLines({
-    required this.child,
-    required this.more,
-    required this.fromEnd,
-  });
+  const _FirstLines({required this.child, required this.more});
 
   final Widget child;
   final Widget more;
-  final bool fromEnd;
 
   @override
   Iterable<bool> get slots => const [false, true];
@@ -1172,164 +1169,50 @@ class _FirstLines extends SlottedMultiChildRenderObjectWidget<bool, RenderBox> {
 
   @override
   _RenderFirstLines createRenderObject(BuildContext context) =>
-      _RenderFirstLines()..fromEnd = fromEnd;
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderFirstLines renderObject,
-  ) => renderObject.fromEnd = fromEnd;
+      _RenderFirstLines();
 }
 
 class _RenderFirstLines extends RenderBox
     with SlottedContainerRenderObjectMixin<bool, RenderBox> {
-  // About eight lines of code under a line of its own.
-  static const double _room = 208;
-
-  // Something hardly longer than that is shown whole.
-  static const double _spare = 44;
-
-  bool _fromEnd = false;
-  // Written by the widget alone, which never reads it back.
-  // ignore: avoid_setters_without_getters
-  set fromEnd(bool value) {
-    if (value == _fromEnd) return;
-    _fromEnd = value;
-    markNeedsLayout();
-  }
-
   RenderBox get _all => childForSlot(false)!;
   RenderBox get _more => childForSlot(true)!;
-
-  // Whether it is cut, and where it shows and from where.
   bool _cut = false;
-  double _shown = 0;
-  double _from = 0;
+  Offset get _at => (_more.parentData! as BoxParentData).offset;
 
   @override
   void performLayout() {
     final across = BoxConstraints.tightFor(width: constraints.maxWidth);
     _all.layout(across, parentUsesSize: true);
-    // Also while it is not shown: a part without a size trips whoever walks
-    // the tree.
+    _cut = CloudyPreview.shortened(_all);
     _more.layout(across, parentUsesSize: true);
     final height = _all.size.height;
-    _cut = height > _room + _spare;
-    if (!_cut) {
-      _from = 0;
-      _shown = height;
-      size = constraints.constrain(Size(constraints.maxWidth, height));
-      return;
-    }
-    if (_fromEnd) {
-      _from = _between(height - _room, up: false);
-      _shown = height - _from;
-    } else {
-      _from = 0;
-      _shown = _between(_room, up: true);
-    }
-    (_all.parentData! as BoxParentData).offset = Offset(0, -_from);
-    (_more.parentData! as BoxParentData).offset = Offset(0, _shown);
+    (_more.parentData! as BoxParentData).offset = Offset(0, height);
     size = constraints.constrain(
-      Size(constraints.maxWidth, _shown + _more.size.height),
+      Size(constraints.maxWidth, height + (_cut ? _more.size.height : 0)),
     );
   }
-
-  // The place next to [y] that runs through no line of text.
-  double _between(double y, {required bool up}) {
-    final lines = <(double, double)>[];
-    void look(RenderObject at, double top) {
-      var here = top;
-      if (at.parentData case BoxParentData(:final offset)) here += offset.dy;
-      if (at is RenderParagraph) {
-        final near = y - here;
-        final from = at.getPositionForOffset(Offset(0, near - 40)).offset;
-        final to = at.getPositionForOffset(Offset(0, near + 40)).offset;
-        for (final box in at.getBoxesForSelection(
-          TextSelection(baseOffset: from, extentOffset: math.max(from, to)),
-          boxHeightStyle: BoxHeightStyle.max,
-        )) {
-          lines.add((here + box.top, here + box.bottom));
-        }
-      }
-      at.visitChildren((child) => look(child, here));
-    }
-
-    // Its own offset is what this is about to set.
-    _all.visitChildren((child) => look(child, 0));
-    var cut = y;
-    for (var i = 0; i < 8; i++) {
-      final through = lines.where(
-        (line) => line.$1 < cut - 0.5 && line.$2 > cut + 0.5,
-      );
-      if (through.isEmpty) break;
-      cut = up
-          ? through.map((line) => line.$1).reduce(math.min)
-          : through.map((line) => line.$2).reduce(math.max);
-    }
-    return cut;
-  }
-
-  final LayerHandle<ClipRRectLayer> _clip = LayerHandle<ClipRRectLayer>();
-
-  @override
-  void dispose() {
-    _clip.layer = null;
-    super.dispose();
-  }
-
-  Rect get _window => Rect.fromLTWH(0, 0, size.width, _shown);
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_cut) {
-      _clip.layer = null;
-      context.paintChild(_all, offset);
-      return;
-    }
-    _clip.layer = context.pushClipRRect(
-      needsCompositing,
-      offset,
-      _window,
-      cloudyCutOutline(CloudyRadii.allNested, _window.size, (
-        left: 0,
-        top: _from,
-        right: 0,
-        bottom: _all.size.height - _from - _shown,
-      )),
-      (context, offset) => context.paintChild(_all, offset + Offset(0, -_from)),
-      oldLayer: _clip.layer,
-    );
-    context.paintChild(_more, offset + Offset(0, _shown));
+    context.paintChild(_all, offset);
+    if (_cut) context.paintChild(_more, offset + _at);
   }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    if (_cut &&
-        result.addWithPaintOffset(
-          offset: Offset(0, _shown),
-          position: position,
-          hitTest: (result, at) => _more.hitTest(result, position: at),
-        )) {
-      return true;
-    }
-    if (!_window.contains(position)) return false;
-    return result.addWithPaintOffset(
-      offset: Offset(0, -_from),
-      position: position,
-      hitTest: (result, at) => _all.hitTest(result, position: at),
-    );
-  }
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _all.hitTest(result, position: position) ||
+      _cut &&
+          result.addWithPaintOffset(
+            offset: _at,
+            position: position,
+            hitTest: (result, at) => _more.hitTest(result, position: at),
+          );
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     visitor(_all);
     if (_cut) visitor(_more);
   }
-
-  @override
-  Rect? describeApproximatePaintClip(RenderObject child) =>
-      _cut && identical(child, _all) ? _window : null;
 
   @override
   bool paintsChild(RenderBox child) => _cut || identical(child, _all);

@@ -167,9 +167,10 @@ class CloudyCodeGround extends StatelessWidget {
     final corners = CloudyGround.maybeOf(context) == null
         ? CloudyRadii.allBlock
         : CloudyRadii.allNested;
+    final preview = foot ? CloudyPreview.maybeOf(context) : null;
     final content = CloudyWordsGround(
       ground: p.well,
-      child: _OnCode(child: child),
+      child: _OnCode(child: preview?.lines(child) ?? child),
     );
     const key = ValueKey('cloudyCodeGround');
     if (goesOn case final axis?) {

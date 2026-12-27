@@ -932,12 +932,7 @@ class RenderCloudyRail extends RenderBox
   void paint(PaintingContext context, Offset offset) {
     final ground = _of.ground;
     if (ground != null) _paintGround(context.canvas, offset, ground);
-    if (_part(_Part.press) case final press?) {
-      _fade(context, offset, press, _headSeen);
-    }
-    // A row that waits has a ground of its own, which ends where the block
-    // does.
-    if (ground != null && _entries.any((e) => e.waits.value > 0)) {
+    if (ground != null) {
       _clip.layer = null;
       _roundClip.layer = context.pushClipRRect(
         needsCompositing,
@@ -1062,6 +1057,10 @@ class RenderCloudyRail extends RenderBox
   }
 
   void _paintInside(PaintingContext context, Offset offset) {
+    if (_part(_Part.press) case final press?) {
+      _fade(context, offset, press, _headSeen);
+    }
+
     void rows({required bool waiting}) {
       for (final (i, e) in _entries.indexed) {
         if (e.cards) continue;

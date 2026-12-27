@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/code_selection.dart';
 import 'package:cloudy_xui/src/code_words.dart';
 import 'package:cloudy_xui/src/control_paint.dart';
+import 'package:cloudy_xui/src/cut_side.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
@@ -583,6 +584,17 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
     final numbers = '$last'.length * grid.sign;
     final runs = {for (final (from, to) in _runs) from: to};
     final rows = <Widget>[];
+    final preview = CloudyPreview.maybeOf(context);
+    Widget column(List<Widget> rows) {
+      if (preview == null) return _inTurn(rows, grid.line);
+      // A folded run is two widgets, only one of which takes room.
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: preview.groups(rows, grid.line / 2),
+      );
+    }
+
     final columns = cloudyCodeColumns(
       context,
       grid.sign,
@@ -650,7 +662,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
         ..add(
           CloudySwap(
             room: CloudySwapRoom.glides,
-            child: !opened ? null : _inTurn([...lines(from, to)], grid.line),
+            child: !opened ? null : column([...lines(from, to)]),
           ),
         );
       at = to;
@@ -667,7 +679,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
       ),
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: _joined(_inTurn(rows, grid.line)),
+        child: _joined(column(rows)),
       ),
     );
     if (selects) body = SelectionArea(child: body);
@@ -993,13 +1005,11 @@ class _Folded extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return SelectionContainer.disabled(
-      child: CloudyPressable(
+      child: CloudyRowPress(
         onPressed: onPressed,
         semanticLabel: words,
         expanded: false,
         pressedFill: p.surface1,
-        corners: CloudyRadii.allCell,
-        groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
           child: Row(

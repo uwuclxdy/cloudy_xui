@@ -9,6 +9,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/cut_side.dart';
 import 'package:cloudy_xui/src/exact_signs.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -148,6 +149,19 @@ class _CloudyExactTextState extends State<CloudyExactText> {
         ],
       ),
     );
+    final preview = CloudyPreview.maybeOf(context);
+    final block = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: CloudySpace.inset,
+        vertical: 10,
+      ),
+      child: DefaultTextStyle(
+        style: style,
+        child: SelectionContainer.maybeOf(context) == null
+            ? SelectionArea(child: lines)
+            : lines,
+      ),
+    );
     return Directionality(
       textDirection: TextDirection.ltr,
       child: DecoratedBox(
@@ -155,18 +169,7 @@ class _CloudyExactTextState extends State<CloudyExactText> {
           color: p.well,
           borderRadius: CloudyRadii.allNested,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: CloudySpace.inset,
-            vertical: 10,
-          ),
-          child: DefaultTextStyle(
-            style: style,
-            child: SelectionContainer.maybeOf(context) == null
-                ? SelectionArea(child: lines)
-                : lines,
-          ),
-        ),
+        child: preview?.lines(block, inset: 10) ?? block,
       ),
     );
   }

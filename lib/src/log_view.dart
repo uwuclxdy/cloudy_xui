@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/code_lines.dart';
+import 'package:cloudy_xui/src/cut_side.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -72,7 +73,8 @@ class _CloudyLogViewState extends State<CloudyLogView> {
 
   @override
   Widget build(BuildContext context) {
-    final CloudyLogView(:head, :text, :whole) = widget;
+    final CloudyLogView(:head, :text) = widget;
+    final whole = CloudyPreview.maybeOf(context) != null || widget.whole;
     final shows = widget.scrollFade && !whole;
     final padding = EdgeInsets.fromLTRB(
       CloudySpace.inset,

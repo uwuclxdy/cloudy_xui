@@ -217,6 +217,21 @@ class CloudyPressable extends StatefulWidget {
   State<CloudyPressable> createState() => _CloudyPressableState();
 }
 
+/// A full-width press whose parent clips the block's corners. Its focus
+/// ring has to stay inside the row as well. Internal.
+class CloudyRowPress extends CloudyPressable {
+  /// Lights the whole row without giving it a ground at rest.
+  const CloudyRowPress({
+    required super.onPressed,
+    required super.semanticLabel,
+    required super.child,
+    super.expanded,
+    super.pressedFill,
+    super.corners = BorderRadius.zero,
+    super.key,
+  });
+}
+
 class _CloudyPressableState extends State<CloudyPressable>
     implements CloudyOpener {
   final GlobalKey _look = GlobalKey(debugLabel: 'CloudyPressable look');
@@ -324,7 +339,10 @@ class _CloudyPressableState extends State<CloudyPressable>
     final inset = widget.groundInset.resolve(Directionality.maybeOf(context));
     // Round a ground that lies inside its place the ring would run over the
     // edge of that place: it lies on the ground's own edge there.
-    final ringInside = widget._ringInside || inset != EdgeInsets.zero;
+    final ringInside =
+        widget._ringInside ||
+        widget is CloudyRowPress ||
+        inset != EdgeInsets.zero;
     final button =
         widget.button ??
         (!widget.link &&

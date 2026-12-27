@@ -555,10 +555,28 @@ void main() {
   });
 
   group('the sheet', () {
-    testWidgets('rises, turns round half way, and opened again while it goes '
-        'comes up from there', (tester) async {
+    testWidgets('a second sheet without an anchor starts at the foot while '
+        'the first leaves', (tester) async {
       final s = await _pump(tester)
         ..openSheet();
+      await tester.pumpAndSettle();
+      _navigator(tester).pop();
+      await tester.pump();
+      await tester.pump(_frame * 6);
+      final leaving = _top(tester);
+      expect(leaving, inExclusiveRange(_half, _screen.height));
+      s.openSheet();
+      await _begin(tester);
+      expect(tester.getTopLeft(_sheet.last).dy, _screen.height);
+      expect(tester.getTopLeft(_sheet.first).dy, leaving);
+      await tester.pumpAndSettle();
+      expect(_top(tester), closeTo(_half, 0.01));
+    });
+
+    testWidgets('a sheet with the same offscreen anchor resumes its spring '
+        'when reopened mid-exit', (tester) async {
+      final s = await _pump(tester)
+        ..openSheet(from: 29);
       await _begin(tester);
       expect(_top(tester), 800);
       await _expectOn(
@@ -581,7 +599,7 @@ void main() {
         frames: 6,
       );
       final down = glideFrom(pageSpring, up.at, 0, up.speed, _frame * 6);
-      s.openSheet();
+      s.openSheet(from: 29);
       await _begin(tester);
       expect(_sheet, findsOneWidget);
       await _expectOn(

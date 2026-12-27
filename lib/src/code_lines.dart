@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/code_selection.dart';
+import 'package:cloudy_xui/src/cut_side.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
@@ -609,6 +610,17 @@ class _StretchColumn extends StatelessWidget {
     final stretches = context.dependOnInheritedWidgetOfExactType<_Stretches>()!;
     final parts = stretches.parts;
     final (:sign, :line) = cloudyCodeGrid(MediaQuery.textScalerOf(context));
+    final children = align == CrossAxisAlignment.end
+        ? stretches.numbers
+        : stretches.texts;
+    final preview = CloudyPreview.maybeOf(context);
+    if (preview != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: align,
+        children: preview.groups(children, line * _stretch),
+      );
+    }
     // Only stretched lines wrap; the others scroll.
     final columns = align == CrossAxisAlignment.stretch
         ? cloudyCodeColumns(context, sign, 0)
@@ -620,9 +632,7 @@ class _StretchColumn extends StatelessWidget {
       rest: (i) =>
           line *
           parts.skip(i).fold(0, (rows, part) => rows + part.rows(columns)),
-      children: align == CrossAxisAlignment.end
-          ? stretches.numbers
-          : stretches.texts,
+      children: children,
     );
   }
 }

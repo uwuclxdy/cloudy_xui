@@ -191,6 +191,68 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a change ends on a whole wrapped row in both layouts', (
+    tester,
+  ) async {
+    final diff = CloudyDiff.between('before ' * 60, 'after ' * 90);
+    var beside = false;
+    await show(tester, [
+      CloudyStep(
+        id: 1,
+        kind: CloudyStepKind.change,
+        words: 'Change',
+        details: (_) => StatefulBuilder(
+          builder: (context, set) => CloudyDiffView(
+            diff,
+            fileName: 'file.ts',
+            sideBySide: beside,
+            onSideBySide: (value) => set(() => beside = value),
+          ),
+        ),
+      ),
+    ]);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    final view = find.byType(CloudyDiffView);
+    final strip = find.byKey(const ValueKey('cloudyCodeHead'));
+    for (final layout in [false, true, false]) {
+      if (beside != layout) {
+        await tester.tapAt(tester.getTopRight(strip) - const Offset(24, -24));
+        await tester.pumpAndSettle();
+      }
+      expect(beside, layout);
+      final start = tester.getBottomLeft(strip).dy;
+      final end = tester.getBottomLeft(view).dy - CloudySpace.inset;
+      // Eight 19 px rows fit under the switch, including a partial line of
+      // source. The next row would run past the preview.
+      expect(end - start, 8 * 19);
+      expect(find.text('Show all').hitTestable(), findsOneWidget);
+    }
+  });
+
+  testWidgets('a failed command shows the end of a long log immediately', (
+    tester,
+  ) async {
+    final log = List.generate(500, (i) => 'line $i').join('\n');
+    await show(tester, [
+      CloudyStep(
+        id: 1,
+        kind: CloudyStepKind.command,
+        words: 'Run',
+        state: CloudyStepState.failed,
+        details: (_) => CloudyLogView(text: log),
+      ),
+    ], reduce: true);
+    await tester.tap(find.text('Run'));
+    await tester.pump();
+    final last = find.textContaining('line 499', findRichText: true);
+    expect(last, findsWidgets);
+    final box = tester.getRect(find.byType(CloudyLogView));
+    expect(tester.getBottomLeft(last).dy, box.bottom - CloudySpace.inset);
+    expect(box.height, 10 * 19 + 2 * CloudySpace.inset);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a long log shows its first lines in place and opens whole in '
       'the sheet', (tester) async {
     await show(tester, [_step(0, lines: 200)]);

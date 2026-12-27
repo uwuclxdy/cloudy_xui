@@ -94,7 +94,6 @@ class _OverlaysShowState extends State<OverlaysShow> {
   void _openFiles() => unawaited(
     showCloudySheet<void>(
       context: context,
-      from: 'files',
       builder: (context, scroll) => FilesInSheet(files: changedFiles),
     ),
   );
@@ -102,7 +101,6 @@ class _OverlaysShowState extends State<OverlaysShow> {
   Future<void> _pickPlace() async {
     final picked = await showCloudySheet<int>(
       context: context,
-      from: 'place',
       fits: true,
       builder: (context, scroll) => _Places(
         places: _places,
