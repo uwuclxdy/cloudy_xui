@@ -20,6 +20,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
+import 'package:cloudy_xui/src/edge_strip.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -29,9 +30,95 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/whole.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show Ticker, TickerProvider;
 import 'package:flutter/widgets.dart';
+
+/// Lets the list keep a repeated push even if the viewport is ignoring taps
+/// during a fling, or a section heading has moved into the gap. Internal.
+class CloudySwipeRegion extends SingleChildRenderObjectWidget {
+  /// Stands below the page and menu recognizers, above the scrollable.
+  const CloudySwipeRegion({required super.child, super.key});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) => _SwipeRegion();
+}
+
+class _SwipeRegion extends RenderProxyBox {
+  final lists = <_RenderGlides>{};
+  late final _RepeatDrag _guard = _RepeatDrag()
+    ..onlyAcceptDragOnThreshold = true
+    ..onStart = ((_) => last?.$1._goOn(swiping: true))
+    ..onEnd = ((_) => last?.$1._letGo())
+    ..onCancel = () => last = null;
+  (_RenderGlides, Rect, int)? last;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    if (!super.hitTestChildren(result, position: position)) return false;
+    if (lists.isEmpty) return true;
+    bool hit(RenderObject? box) => result.path.any((e) => e.target == box);
+    for (final list in lists) {
+      final scroll = list.position;
+      if (!scroll.shouldIgnorePointer || hit(list)) continue;
+      if (!hit(scroll.context.notificationContext?.findRenderObject())) {
+        continue;
+      }
+      // During a fling Flutter only hits the scrollable. Give the row its
+      // swipe, never a tap, and only inside that same scrollable's hit path.
+      final local = MatrixUtils.transformPoint(getTransformTo(list), position);
+      if (list._hit(result, local, swipeOnly: true)) break;
+    }
+    if (last case (final list, final rect, final direction)) {
+      final scroll = list.position;
+      if (rect.contains(position) &&
+          hit(scroll.context.notificationContext?.findRenderObject())) {
+        result.add(_RepeatHit(this, position, direction));
+      }
+    }
+    return true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is! PointerDownEvent) return;
+    if (entry is _RepeatHit && last != null) {
+      _guard
+        ..direction = entry.direction
+        ..gestureSettings = last?.$1.settings
+        ..addPointer(event);
+    } else if (last != null && !last!.$2.contains(entry.localPosition)) {
+      last = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _guard.dispose();
+    super.dispose();
+  }
+}
+
+class _RepeatHit extends BoxHitTestEntry {
+  _RepeatHit(super.target, super.localPosition, this.direction);
+  final int direction;
+}
+
+// A real row is earlier in the arena. Without one, a repeated push is not
+// permission to change tabs or open the menu.
+class _RepeatDrag extends HorizontalDragGestureRecognizer with CloudySideways {
+  int direction = 0;
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind kind,
+    double? slop,
+  ) =>
+      sideways &&
+      globalDistanceMoved.sign == direction &&
+      super.hasSufficientGlobalDistanceToAccept(kind, slop);
+}
 
 /// The rows of a `CloudyGlideList` as a sliver. Internal.
 class CloudyGlideSliver<T> extends StatefulWidget {
@@ -111,6 +198,7 @@ class _Entry {
 
   /// Whether its item is gone and it only folds away.
   bool leaving = false;
+  int? pushed;
 
   /// Whether it passes over the others.
   bool over = false;
@@ -231,6 +319,8 @@ class _Glides<T> extends RenderObjectWidget {
   @override
   _RenderGlides createRenderObject(BuildContext context) =>
       _RenderGlides(vsync, context as _Rows)
+        ..position = Scrollable.of(context).position
+        ..settings = MediaQuery.maybeGestureSettingsOf(context)
         ..still = still
         ..nested = nested
         ..ground = ground
@@ -240,6 +330,8 @@ class _Glides<T> extends RenderObjectWidget {
   @override
   void updateRenderObject(BuildContext context, _RenderGlides renderObject) {
     renderObject
+      ..position = Scrollable.of(context).position
+      ..settings = MediaQuery.maybeGestureSettingsOf(context)
       ..still = still
       ..nested = nested
       ..ground = ground
@@ -476,8 +568,13 @@ class _RowBoxElement extends SingleChildRenderObjectElement
 }
 
 class _MovingHit extends BoxHitTestEntry {
-  _MovingHit(super.target, super.localPosition);
+  _MovingHit(super.target, super.localPosition, {this.direction});
+
+  // A push in a closing gap can only continue the action that opened it.
+  final int? direction;
 }
+
+typedef _Swipe = void Function(PointerDownEvent, Offset, int?);
 
 /// Draws a row once, however often it is drawn elsewhere, and says which one of
 /// the list it is.
@@ -485,13 +582,14 @@ class _RenderRowBox extends RenderProxyBox {
   _RenderRowBox(this.entry);
 
   final _Entry entry;
-  final swipes = <PointerDownEventListener>{};
+  final swipes = <_Swipe>{};
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     if (event is PointerDownEvent && entry is _MovingHit) {
+      final at = localToGlobal(entry.localPosition);
       for (final down in swipes) {
-        down(event);
+        down(event, at, entry.direction);
       }
     }
   }
@@ -516,7 +614,7 @@ abstract final class CloudyGlideRow {
   /// the list's scroll and the page's drag.
   static VoidCallback? listen(
     BuildContext context,
-    PointerDownEventListener down,
+    void Function(PointerDownEvent, Offset, int?) down,
   ) {
     final box = _of(context);
     if (box == null) return null;
@@ -539,8 +637,31 @@ abstract final class CloudyGlideRow {
 
   /// The finger that has just let go did something with the row of [context]:
   /// what comes of it does not wait for the list's rest.
-  static void acts(BuildContext context) {
-    if (_of(context)?.parent case final _RenderGlides list) list._letGo();
+  static void acts(
+    BuildContext context, {
+    required Offset down,
+    int? direction,
+  }) {
+    final row = _of(context);
+    if (row == null || row.parent is! _RenderGlides) return;
+    final list = row.parent! as _RenderGlides;
+    final entry = row.entry..pushed = direction;
+    list._letGo();
+    if (direction == null) return;
+    final region = list.region;
+    final at = region?.globalToLocal(down);
+    final height = row.size.height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!entry.leaving) {
+        entry.pushed = null;
+      } else if (region != null && region == list.region && at != null) {
+        region.last = (
+          list,
+          Rect.fromCenter(center: at, width: height * 2, height: height),
+          direction,
+        );
+      }
+    });
   }
 }
 
@@ -628,9 +749,17 @@ class _RenderGlides extends RenderSliver
     if (child.parentData is! _RowData) child.parentData = _RowData();
   }
 
+  _SwipeRegion? region;
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    for (var ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+      if (ancestor is _SwipeRegion) {
+        region = ancestor..lists.add(this);
+        break;
+      }
+    }
     for (final box in _boxes) {
       box.attach(owner);
     }
@@ -639,6 +768,9 @@ class _RenderGlides extends RenderSliver
 
   @override
   void detach() {
+    region?.lists.remove(this);
+    if (region?.last?.$1 == this) region?.last = null;
+    region = null;
     _release?.cancel();
     _fingers = 0;
     _held = false;
@@ -805,7 +937,12 @@ class _RenderGlides extends RenderSliver
     for (final MapEntry(key: entry, value: (item, tone)) in now.entries) {
       // Undo can bring back the very same item during its exit. Its swipe
       // must hear that it is in the list again even when `same` says yes.
-      if (entry.leaving) entry.builtPlace = null;
+      if (entry.leaving) {
+        entry
+          ..builtPlace = null
+          ..pushed = null;
+        if (region?.last?.$1 == this) region?.last = null;
+      }
       entry
         ..item = item
         ..tone = tone
@@ -1082,7 +1219,13 @@ class _RenderGlides extends RenderSliver
       if (!entry.unsettled) continue;
       runs = true;
       entry
-        ..fold.go(entry.foldGoal, _now)
+        ..fold.go(
+          entry.foldGoal,
+          _now,
+          spring: entry.leaving && entry.pushed != null
+              ? CloudyMotion.fingerDown
+              : null,
+        )
         ..gap.go(entry.gapGoal, _now, grain: 0.1)
         ..room.go(0, _now, grain: 0.1)
         ..shift.go(entry.away, _now, grain: 0.1)
@@ -1233,24 +1376,64 @@ class _RenderGlides extends RenderSliver
     SliverHitTestResult result, {
     required double mainAxisPosition,
     required double crossAxisPosition,
-  }) {
+  }) => _hit(
+    BoxHitTestResult.wrap(result),
+    Offset(crossAxisPosition, mainAxisPosition),
+    swipeOnly: false,
+  );
+
+  bool _hit(BoxHitTestResult result, Offset point, {required bool swipeOnly}) {
+    if (!paintBounds.contains(point)) return false;
     for (final entry in _drawn.toList().reversed) {
-      if (entry.leaving) continue;
-      final at = mainAxisPosition - _at(entry);
+      final at = point.dy - _at(entry);
       if (at < 0 || at >= entry.shown) continue;
-      if (_sways(entry)) {
-        result.add(_MovingHit(entry.box!, Offset(crossAxisPosition, at)));
+      if (entry.leaving) {
+        final direction = entry.pushed;
+        if (direction == null) continue;
+        final hit = _arriving(point.dy, point.dx, direction);
+        if (hit != null) result.add(hit);
+        return true;
+      }
+      if (swipeOnly || _sways(entry)) {
+        result.add(_MovingHit(entry.box!, Offset(point.dx, at)));
         return true;
       }
       return hitTestBoxChild(
-        BoxHitTestResult.wrap(result),
+        result,
         entry.box!,
-        mainAxisPosition: mainAxisPosition,
-        crossAxisPosition: crossAxisPosition,
+        mainAxisPosition: point.dy,
+        crossAxisPosition: point.dx,
       );
     }
     return false;
   }
+
+  // A push into an exit belongs to the row coming to that spot. At the
+  // bottom the viewport moves back as the list shortens: the row can arrive
+  // from above instead. Never look through an unbuilt row or past a section.
+  _MovingHit? _arriving(double y, double x, int direction) {
+    final ends = _ends();
+    final last = _order.last;
+    final height = ends[last]! + (last.leaving ? 0 : last.height);
+    final scroll = position;
+    final room = scroll.maxScrollExtent - scroll.pixels;
+    final correction = math
+        .min(_by(ends), room + height - _total)
+        .clamp(scroll.minScrollExtent - scroll.pixels, double.infinity);
+    final target = y + _scroll + correction;
+    for (final row in _order) {
+      if (row.leaving) continue;
+      final local = target - ends[row]!;
+      if (local < 0) break;
+      if (local >= row.height) continue;
+      if (!_paints(row) || row.glides || row.folds) return null;
+      return _MovingHit(row.box!, Offset(x, local), direction: direction);
+    }
+    return null;
+  }
+
+  late ScrollPosition position;
+  DeviceGestureSettings? settings;
 
   // --- layout
 
@@ -1382,6 +1565,23 @@ class _RenderGlides extends RenderSliver
     final box = BoxConstraints.tightFor(width: _width);
 
     _place();
+    // At the bottom an exit takes room from the scroll itself. Follow the
+    // shrinking edge during layout, before another finger can stop a bounce
+    // back from beyond it.
+    final previous = geometry?.scrollExtent ?? 0;
+    if (previous > _total &&
+        position.hasContentDimensions &&
+        _order.any((row) => row.leaving && row.pushed != null)) {
+      final by = math.max(
+        position.minScrollExtent - position.pixels,
+        position.maxScrollExtent - position.pixels + _total - previous,
+      );
+      if (by < -0.001) {
+        _anchor = null;
+        geometry = SliverGeometry(scrollOffsetCorrection: by);
+        return;
+      }
+    }
     if (_follow()) return;
     _sweep();
     _pickAnchor();

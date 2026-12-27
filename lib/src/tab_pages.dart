@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/edge_strip.dart';
 import 'package:cloudy_xui/src/finger.dart'
     show cloudyEasedInto, cloudyOnceAnswered;
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tap_keeper.dart';
@@ -446,7 +447,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
               data: page.media!,
               child: PrimaryScrollController(
                 controller: page.scroll,
-                child: child,
+                child: CloudySwipeRegion(child: child),
               ),
             ),
           ),

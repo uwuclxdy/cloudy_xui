@@ -17,6 +17,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/edge_strip.dart';
+import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
@@ -785,7 +786,10 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
           page: RepaintBoundary(
             child: widget.atEnd
                 ? page
-                : CloudyMenuEdge(claim: _tabs, child: page),
+                : CloudyMenuEdge(
+                    claim: _tabs,
+                    child: CloudySwipeRegion(child: page),
+                  ),
           ),
           // Over the page, so it hears a finger at the edge before whatever
           // lies there does.

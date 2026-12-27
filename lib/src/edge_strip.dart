@@ -63,6 +63,9 @@ mixin CloudySideways on HorizontalDragGestureRecognizer {
   Offset _down = Offset.zero;
   double _vertical = 0;
 
+  /// Where the finger landed, before the drag met the threshold.
+  Offset get down => _down;
+
   /// Whether the system took this finger away.
   bool cancelled = false;
 

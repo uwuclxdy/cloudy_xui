@@ -160,18 +160,22 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
   VoidCallback? _unlisten;
 
-  void _swipe(PointerDownEvent event) {
+  void _swipe(PointerDownEvent event, Offset at, int? direction) {
     final box = _render;
     if (box == null || !box.attached || !box.hasSize) return;
-    if ((Offset.zero & box.size).contains(box.globalToLocal(event.position))) {
-      _drag.addPointer(event);
-    }
+    if (!(Offset.zero & box.size).contains(box.globalToLocal(at))) return;
+    if (direction != null && _far(direction.toDouble()) == null) return;
+    _drag
+      ..repeat = direction
+      ..addPointer(event);
   }
 
   @override
   void deactivate() {
     _unlisten?.call();
     _unlisten = null;
+    _scroll?.isScrollingNotifier.removeListener(_onScroll);
+    _scroll = null;
     super.deactivate();
   }
 
@@ -198,7 +202,6 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
   @override
   void dispose() {
-    _scroll?.isScrollingNotifier.removeListener(_onScroll);
     _drag.dispose();
     _aside.dispose();
     _first.dispose();
@@ -213,7 +216,9 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   }
 
   void _onScroll() {
-    if (_scroll!.isScrollingNotifier.value) _close();
+    // Shrinking the list can start a scroll correction during layout. It
+    // must not pull a row out from under a finger that won the drag.
+    if (!_dragging && _scroll!.isScrollingNotifier.value) _close();
   }
 
   void _close() {
@@ -248,7 +253,9 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     var to = at + (over && further && _far(at) == null ? by * _give : by);
     // One side at a time: the row stops at its place unless something lies on
     // the other side too.
-    if (to != 0 && _on(right: to > 0).isEmpty) to = 0;
+    if (to != 0 && (_on(right: to > 0).isEmpty || !_drag.allows(to))) {
+      to = 0;
+    }
     final ready = _far(to) != null && to.abs() > _render!.size.width / 2;
     if (ready && (!_ready || at.sign != to.sign)) cloudySelectionTick(context);
     if (ready != _ready) setState(() => _ready = ready);
@@ -333,7 +340,11 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
       if (_spent) return;
       _spent = true;
     }
-    CloudyGlideRow.acts(context);
+    CloudyGlideRow.acts(
+      context,
+      direction: speed == null ? null : _side,
+      down: _drag.down,
+    );
     if (speed != null) {
       _aside.go(
         context,
@@ -434,6 +445,15 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
 
   final bool Function({required bool toRight}) takes;
   final bool Function(PointerDownEvent event) leaves;
+  int? repeat;
+
+  bool allows(double dx) => repeat == null || repeat == dx.sign;
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    super.didStopTrackingLastPointer(pointer);
+    repeat = null;
+  }
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
@@ -450,6 +470,7 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
         deviceTouchSlop,
       ) &&
       sideways &&
+      allows(globalDistanceMoved) &&
       takes(toRight: globalDistanceMoved > 0);
 }
 

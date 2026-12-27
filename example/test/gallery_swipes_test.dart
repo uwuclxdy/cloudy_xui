@@ -1,6 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
+import 'dart:ui' as ui;
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/home.dart';
 import 'package:cloudy_xui_example/app/sessions_page.dart';
@@ -24,7 +26,113 @@ Future<void> _start(WidgetTester tester, Widget app) async {
   await _wait(tester);
 }
 
+Future<void> _push(WidgetTester tester, double y, int interval) async {
+  final finger = await tester.createGesture();
+  final down = Offset(393 * 980 / 1080, y);
+  await finger.down(down);
+  for (var ms = 16; ms < 90; ms += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveTo(
+      down + const Offset(-780, 4) * (393 / 1080 * ms / 90),
+      timeStamp: Duration(milliseconds: ms),
+    );
+    expect(tester.getTopLeft(find.byType(SessionsPage)).dx, 0);
+  }
+  await tester.pump(const Duration(milliseconds: 10));
+  await finger.up(timeStamp: const Duration(milliseconds: 90));
+  for (var left = interval - 90; left > 0; left -= 16) {
+    await tester.pump(Duration(milliseconds: left.clamp(1, 16)));
+  }
+  expect(
+    tester.widget<CloudyTabBar>(find.byType(CloudyTabBar)).selectedIndex,
+    0,
+  );
+  expect(
+    tester
+        .widget<CloudySideMenu>(find.byType(CloudySideMenu))
+        .controller!
+        .isOpen,
+    isFalse,
+  );
+}
+
 void main() {
+  for (final interval in [100, 200, 350]) {
+    testWidgets('ten pushes at one height, $interval ms apart', (tester) async {
+      tester.view.gestureSettings = const ui.GestureSettings(
+        physicalTouchSlop: 8,
+      );
+      await _start(tester, const StudioApp());
+      final studio = tester.widget<HomePage>(find.byType(HomePage)).studio;
+      final scroll = Scrollable.of(
+        tester.element(find.byType(SessionRow).first),
+      ).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await _wait(tester);
+      await tester.tap(find.text('Ended sessions').hitTestable());
+      await _wait(tester);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await _wait(tester);
+      final ended = studio.list
+          .where((c) => c.state == CloudyMarkState.ended)
+          .map((c) => c.id)
+          .toList();
+      expect(ended, hasLength(10));
+      final before = studio.list.map((c) => c.id).toList();
+      final last = find.byWidgetPredicate(
+        (w) => w is SessionRow && w.card.id == ended.last,
+      );
+      final y = tester.getCenter(last).dy;
+      for (final id in ended.reversed) {
+        await _push(tester, y, interval);
+        before.remove(id);
+        expect(studio.list.map((c) => c.id), before);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
+  }
+
+  for (final fling in [false, true]) {
+    testWidgets('repeated pushes at the fold, scrolling: $fling', (
+      tester,
+    ) async {
+      await _start(tester, const StudioApp());
+      final studio = tester.widget<HomePage>(find.byType(HomePage)).studio;
+      final scroll = Scrollable.of(
+        tester.element(find.byType(SessionRow).first),
+      ).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await _wait(tester);
+      await tester.tap(find.text('Ended sessions').hitTestable());
+      await _wait(tester);
+      final before = studio.list.map((card) => card.id).toList();
+      final above = studio.list
+          .lastWhere((c) => c.state != CloudyMarkState.ended)
+          .id;
+      if (fling) {
+        await tester.flingFrom(
+          const Offset(180, 400),
+          const Offset(0, -55),
+          1100,
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(scroll.isScrollingNotifier.value, isTrue);
+      }
+      final row = find.byWidgetPredicate(
+        (w) => w is SessionRow && w.card.id == above,
+      );
+      final y = tester.getCenter(row).dy;
+      before.remove(above);
+      for (final drift in [0, 3, -2, 4, 0]) {
+        await _push(tester, y + drift, 200);
+        expect(studio.list.map((c) => c.id), before);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
+  }
+
   for (final title in ['One app of all the parts', 'The frame of an app']) {
     testWidgets('$title opens its menu from the page and exits both ways', (
       tester,
