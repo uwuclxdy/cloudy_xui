@@ -52,7 +52,27 @@ class _SwipeRegion extends RenderProxyBox {
     ..onStart = ((_) => last?.$1._goOn(swiping: true))
     ..onEnd = ((_) => last?.$1._letGo())
     ..onCancel = () => last = null;
-  (_RenderGlides, Rect, int)? last;
+  (_RenderGlides, Rect, int)? _last;
+  final _fingers = <int>{};
+  Timer? _wait;
+
+  /// How long a push stays a repeated one after the list came to rest.
+  static const Duration _repeats = Duration(milliseconds: 700);
+
+  /// The push another one here and in its direction would repeat.
+  (_RenderGlides, Rect, int)? get last => _last;
+  set last((_RenderGlides, Rect, int)? value) {
+    _last = value;
+    stirs();
+  }
+
+  /// A finger or the list of [last] has begun or ended a move.
+  void stirs() {
+    _wait?.cancel();
+    _wait = last != null && _fingers.isEmpty && last!.$1._rests
+        ? Timer(_repeats, () => last = null)
+        : null;
+  }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
@@ -82,7 +102,11 @@ class _SwipeRegion extends RenderProxyBox {
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      if (_fingers.remove(event.pointer)) stirs();
+    }
     if (event is! PointerDownEvent) return;
+    if (_fingers.add(event.pointer)) stirs();
     if (entry is _RepeatHit && last != null) {
       _guard
         ..direction = entry.direction
@@ -760,6 +784,7 @@ class _RenderGlides extends RenderSliver
         break;
       }
     }
+    position.isScrollingNotifier.addListener(_stirs);
     for (final box in _boxes) {
       box.attach(owner);
     }
@@ -771,6 +796,7 @@ class _RenderGlides extends RenderSliver
     region?.lists.remove(this);
     if (region?.last?.$1 == this) region?.last = null;
     region = null;
+    position.isScrollingNotifier.removeListener(_stirs);
     _release?.cancel();
     _fingers = 0;
     _held = false;
@@ -1237,7 +1263,10 @@ class _RenderGlides extends RenderSliver
         ..turn.go(1, _now);
       _raise(entry);
     }
-    if (runs && !running) _ticker.start();
+    if (runs && !running) {
+      _ticker.start();
+      _stirs();
+    }
   }
 
   void _raise(_Entry entry) {
@@ -1302,6 +1331,7 @@ class _RenderGlides extends RenderSliver
     }
     if (!runs) {
       _ticker.stop();
+      _stirs();
       markNeedsSemanticsUpdate();
     }
     if (spreads) _changed();
@@ -1432,8 +1462,25 @@ class _RenderGlides extends RenderSliver
     return null;
   }
 
-  late ScrollPosition position;
+  ScrollPosition get position => _position!;
+  ScrollPosition? _position;
+  set position(ScrollPosition value) {
+    if (identical(value, _position)) return;
+    if (attached) _position?.isScrollingNotifier.removeListener(_stirs);
+    _position = value;
+    if (!attached) return;
+    value.isScrollingNotifier.addListener(_stirs);
+    _stirs();
+  }
+
   DeviceGestureSettings? settings;
+
+  /// Whether no row is on its way and the list does not scroll.
+  bool get _rests => !_ticker.isActive && !position.isScrollingNotifier.value;
+
+  void _stirs() {
+    if (region?.last?.$1 == this) region?.stirs();
+  }
 
   // --- layout
 

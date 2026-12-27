@@ -94,9 +94,8 @@ void main() {
   }
 
   for (final fling in [false, true]) {
-    testWidgets('repeated pushes at the fold, scrolling: $fling', (
-      tester,
-    ) async {
+    testWidgets('pushes at the fold, then a drag after a rest, '
+        'scrolling: $fling', (tester) async {
       await _start(tester, const StudioApp());
       final studio = tester.widget<HomePage>(find.byType(HomePage)).studio;
       final scroll = Scrollable.of(
@@ -124,10 +123,24 @@ void main() {
       );
       final y = tester.getCenter(row).dy;
       before.remove(above);
-      for (final drift in [0, 3, -2, 4, 0]) {
-        await _push(tester, y + drift, 200);
+      // The spot is held until rows and fingers have rested for 700 ms: 710 ms
+      // after the first push the rows have not, for they closed up after it.
+      for (final (drift, interval) in [
+        (0, 90 + 710),
+        (3, 200),
+        (-2, 200),
+        (4, 90 + 690),
+        (0, 90 + 710),
+      ]) {
+        await _push(tester, y + drift, interval);
         expect(studio.list.map((c) => c.id), before);
       }
+      await tester.dragFrom(Offset(357, y), const Offset(-280, 0));
+      await _wait(tester);
+      expect(
+        tester.widget<CloudyTabBar>(find.byType(CloudyTabBar)).selectedIndex,
+        1,
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 30));
     });

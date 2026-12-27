@@ -356,6 +356,55 @@ void main() {
           await tester.pumpAndSettle();
         },
       );
+
+      testWidgets('where a push took the last row the menu opens after a rest, '
+          'and a list taken away leaves no timer', (tester) async {
+        final tabs = _Tabs(tester, rtl: rtl);
+        final rows = [0];
+        var there = true;
+        late StateSetter change;
+        await tabs.show(
+          child: StatefulBuilder(
+            builder: (context, set) {
+              change = set;
+              if (!there) return const SizedBox.expand();
+              return CloudyGlideList<int>(
+                items: rows,
+                idOf: (row) => row,
+                builder: (context, row) => CloudySwipeActions(
+                  start: [
+                    CloudySwipeAction(
+                      icon: CloudyIcons.folder,
+                      label: 'Archive',
+                      farPush: true,
+                      onPressed: () => set(() => rows.remove(row)),
+                    ),
+                  ],
+                  child: SizedBox(height: 60, child: Text('Row $row')),
+                ),
+              );
+            },
+          ),
+        );
+        Future<void> push() async {
+          await (await tabs.push(230, x: 100, y: 30)).up();
+          await tester.pumpAndSettle();
+        }
+
+        await push();
+        expect(rows, isEmpty);
+        await tester.pump(const Duration(milliseconds: 700));
+        await push();
+        expect(tabs.menu.isOpen, isTrue);
+        tabs.menu.close();
+        change(() => rows.add(1));
+        await tester.pumpAndSettle();
+        await push();
+        expect(rows, isEmpty);
+        change(() => there = false);
+        await tester.pump();
+        // The test itself fails on a timer that is still pending at its end.
+      });
     });
   }
 }
