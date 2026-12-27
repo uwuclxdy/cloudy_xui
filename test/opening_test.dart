@@ -218,10 +218,6 @@ Rect _cardOnScreen(WidgetTester tester) {
 
 Finder _row(int id) => find.byKey(ValueKey(id));
 
-/// The ground [row] shows under a finger, which a page grows out of.
-Rect _ground(WidgetTester tester, Finder row) =>
-    tester.getRect(row).deflate(CloudySpace.loose);
-
 /// How open a page is that grows from [row], by its upper edge.
 double _grown(WidgetTester tester, Rect row) =>
     1 - _card(tester)!.top / row.top;
@@ -324,7 +320,7 @@ void main() {
           last = _card(tester) ?? last;
           await tester.pump(_frame);
         }
-        final row = _ground(tester, _row(2));
+        final row = tester.getRect(_row(2));
         expect(last.top, closeTo(row.top, 2));
         expect(last.bottom, closeTo(row.bottom, 2));
         expect(_card(tester), isNull);
@@ -348,7 +344,7 @@ void main() {
         await tester.pump(_frame);
       }
       expect(last.top, closeTo(52, 1));
-      expect(last.bottom, closeTo(100 - CloudySpace.loose, 2));
+      expect(last.bottom, closeTo(100, 2));
     });
 
     for (final (name, change) in <(String, void Function(_AppState))>[
@@ -384,7 +380,7 @@ void main() {
         last = _card(tester) ?? last;
         await tester.pump(_frame);
       }
-      expect(last.top, closeTo(_ground(tester, _row(2)).top, 2));
+      expect(last.top, closeTo(tester.getRect(_row(2)).top, 2));
     });
 
     testWidgets('that goes while the page is closing: no jump, no error', (
@@ -437,7 +433,7 @@ void main() {
           await tester.pump(_frame);
         }
         await finger.up();
-        expect(last.top, closeTo(_ground(tester, _row(4)).top, 2));
+        expect(last.top, closeTo(tester.getRect(_row(4)).top, 2));
         expect(s.pushed, 1);
       });
     }
@@ -595,7 +591,7 @@ void main() {
   group('turned round half way it goes on from its place at its speed:', () {
     testWidgets('a grown page, by back', (tester) async {
       final s = await _pump(tester);
-      final row = _ground(tester, _row(2));
+      final row = tester.getRect(_row(2));
       await tester.tap(_row(2));
       await _part(tester);
       final half = _opened(80);
@@ -613,7 +609,7 @@ void main() {
 
     testWidgets('a grown page, by a tap beside it', (tester) async {
       await _pump(tester);
-      final row = _ground(tester, _row(2));
+      final row = tester.getRect(_row(2));
       await tester.tap(_row(2));
       await _part(tester, 304);
       final half = _opened(304);
@@ -1028,7 +1024,7 @@ void main() {
         ),
       ),
     );
-    final row = _ground(tester, find.byType(CloudyBlockRow));
+    final row = tester.getRect(find.byType(CloudyBlockRow));
     await tester.tap(find.text('Row'));
     await tester.pump();
     await tester.pump();

@@ -69,7 +69,7 @@ class _CloudyAskBarState extends State<CloudyAskBar> {
 
   @override
   Widget build(BuildContext context) {
-    final slot = CloudySlot.maybeOf(context);
+    final slot = context.dependOnInheritedWidgetOfExactType<CloudySlot>();
     final title = widget.title;
     if (title != null) {
       _last = _Request(
@@ -84,7 +84,8 @@ class _CloudyAskBarState extends State<CloudyAskBar> {
     final shown = title != null;
     final request = _last;
     return ClipRRect(
-      borderRadius: slot != null || CloudyFootPlace.blockAt(context) != null
+      borderRadius:
+          slot?.tone != null || CloudyFootPlace.blockAt(context) != null
           ? BorderRadius.zero
           : CloudyRadii.allBlock,
       child: Column(
@@ -116,7 +117,10 @@ class _CloudyAskBarState extends State<CloudyAskBar> {
                       excluding: !shown,
                       child: IgnorePointer(
                         ignoring: !shown,
-                        child: request.row(widget.onOpen),
+                        child: request.row(
+                          widget.onOpen,
+                          first: slot?.first ?? true,
+                        ),
                       ),
                     ),
                   ),
@@ -153,13 +157,14 @@ class _Request {
 
   late final _text = CloudyAskText(title, marks: marks);
 
-  Widget row(VoidCallback onOpen) => CloudySlot(
+  Widget row(VoidCallback onOpen, {required bool first}) => CloudySlot(
     tone: tone,
     nested: false,
-    first: false,
+    first: first,
     last: false,
     child: CloudyBlockRow.pressable(
       onPressed: onOpen,
+      drawsIn: false,
       semanticLabel: others == 0
           ? _text.spoken
           : '${_text.spoken}, ${words.others(others)}',

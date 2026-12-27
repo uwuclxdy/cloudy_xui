@@ -95,6 +95,7 @@ class _CloudyFoldHeadingState extends State<CloudyFoldHeading>
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       expanded: widget.open,
+      drawsIn: false,
       semanticLabel: [widget.title, ?widget.value].join(', '),
       child: Row(
         spacing: CloudySpace.beside,

@@ -182,13 +182,15 @@ class CloudySlot extends InheritedTheme {
     this.inTray = false,
   });
 
-  /// No place: what lies inside a row stands in none.
-  const CloudySlot.none({required super.child, super.key})
-    : tone = null,
-      nested = false,
-      first = false,
-      last = false,
-      inTray = false;
+  /// No tone of its own. A run on the page still has a first and last row.
+  const CloudySlot.none({
+    required super.child,
+    super.key,
+    this.first = true,
+    this.last = true,
+  }) : tone = null,
+       nested = false,
+       inTray = false;
 
   /// The block's tone; null for no place.
   final CloudyTone? tone;
@@ -214,7 +216,7 @@ class CloudySlot extends InheritedTheme {
 
   @override
   Widget wrap(BuildContext context, Widget child) => switch (tone) {
-    null => CloudySlot.none(child: child),
+    null => CloudySlot.none(first: first, last: last, child: child),
     final tone => CloudySlot(
       tone: tone,
       nested: nested,

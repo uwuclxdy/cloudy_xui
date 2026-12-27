@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// CloudySlider: how much of something, by a knob on a line, both in ink. A
+// CloudySlider: how much of something, by a knob on a meter's line. A
 // finger starts anywhere on the line. The knob stands at it in the frame it
 // moves and rests on a step when it lets go, further on where the hand was
 // fast; the value beside it counts along (slider_value.dart). On iOS 26+ the
@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/finger.dart';
+import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/native_control.dart';
@@ -518,7 +519,8 @@ class _CloudySliderState extends State<CloudySlider>
                 look: (
                   ink: p.ink,
                   off: p.textDisabled,
-                  free: cloudyFreeLine(p),
+                  fill: cloudyBarAccent(p, CloudyGround.maybeOf(context)),
+                  free: cloudyGaugeFree(p),
                   hole: CloudyGround.under(context, p),
                   ring: focused ? p.focusRing : null,
                 ),
@@ -533,19 +535,16 @@ class _CloudySliderState extends State<CloudySlider>
   }
 }
 
-/// The ink of the line and the knob, that of one that is off, the line that is
-/// left to go, the knob's inside, and the focus ring where there is one.
 typedef _SliderLook = ({
   Color ink,
   Color off,
+  Color fill,
   Color free,
   Color hole,
   Color? ring,
 });
 
-/// Draws the line, thick as far as the knob and thin after it, and the knob, a
-/// ring of ink round the tone it all lies on. Under a finger it grows and fills
-/// with ink.
+/// The gap around the knob grows with it, even as the ring fills with ink.
 class _SliderPainter extends CustomPainter {
   /// Constructs the painter.
   // ignore: unnecessary_type_name_in_constructor
@@ -580,21 +579,32 @@ class _SliderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ink = Color.lerp(look.off, look.ink, live.value.clamp(0.0, 1.0))!;
+    final enabled = live.value.clamp(0.0, 1.0);
+    final ink = Color.lerp(look.off, look.ink, enabled)!;
+    final fill = Color.lerp(look.off, look.fill, enabled)!;
     final way = math.max(0, size.width - 2 * radius);
     final along = radius + knob.value.clamp(0.0, 1.0) * way;
-    canvas.save();
-    if (mirrored) {
-      canvas
-        ..translate(size.width, 0)
-        ..scale(-1, 1);
-    }
-    cloudyPaintLine(canvas, size, at: along, ink: ink, free: look.free);
-    canvas.restore();
     final at = Offset(mirrored ? size.width - along : along, size.height / 2);
-    // A finger covers it, so it answers by growing out from under it.
     final wide = still ? radius : radius + _grows * down.value;
+    const half = CloudyControls.levelInRow / 2;
+    void line(double left, double right, Color color) {
+      if (right <= left) return;
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          left,
+          at.dy - half,
+          right,
+          at.dy + half,
+          const Radius.circular(half),
+        ),
+        Paint()..color = color,
+      );
+    }
+
+    line(0, at.dx, mirrored ? look.free : fill);
+    line(at.dx, size.width, mirrored ? fill : look.free);
     canvas
+      ..drawCircle(at, wide + CloudySpace.cut, Paint()..color = look.hole)
       ..drawCircle(at, wide, Paint()..color = ink)
       ..drawCircle(
         at,

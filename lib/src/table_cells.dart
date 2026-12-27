@@ -319,6 +319,7 @@ class _CloudyCellSorterState extends State<CloudyCellSorter>
         CloudySortDirection.descending => '$label, sorted descending',
       },
       minHeight: CloudyControls.button,
+      groundInset: const EdgeInsets.all(CloudySpace.loose),
       child: Align(
         alignment: numeric
             ? Alignment.centerRight

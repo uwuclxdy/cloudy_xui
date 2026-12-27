@@ -146,9 +146,7 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
       corners: BorderRadius.zero,
       child: Text(label, style: CloudyType.row.copyWith(color: ink)),
     );
-    final line = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: CloudySpace.inset,
+    final line = CloudyPickLine(
       children: [
         box,
         if (trailing == null)
@@ -161,19 +159,10 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
     );
     // Beside a trailing widget the node reads the label and then it.
     final says = semanticLabel ?? (trailing == null ? label : null);
-    if (CloudySlot.maybeOf(context) != null) {
-      return CloudyBlockRow.pressable(
-        onPressed: onPressed,
-        focusNode: focusNode,
-        autofocus: autofocus,
-        semanticLabel: says,
-        checked: value,
-        mixed: mixed,
-        inMutuallyExclusiveGroup: _radio,
-        child: line,
-      );
-    }
-    return CloudyPressable(
+    final row = CloudyOwnRow.of(context);
+    final inBlock = CloudySlot.maybeOf(context) != null;
+    final wrapped = row?.child is SizedBox;
+    return CloudyBlockRow.pressable(
       onPressed: onPressed,
       focusNode: focusNode,
       autofocus: autofocus,
@@ -181,16 +170,16 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
       checked: value,
       mixed: mixed,
       inMutuallyExclusiveGroup: _radio,
-      // It starts at the edge of the text round it, and its ground a little
-      // before that.
-      groundInset: const EdgeInsets.symmetric(
-        horizontal: -CloudySpace.between,
-        vertical: CloudySpace.loose,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: CloudyControls.row),
-        child: line,
-      ),
+      drawsIn: false,
+      minHeight: row?.minHeight ?? CloudyControls.row,
+      padding:
+          row?.padding ?? (inBlock ? CloudyOwnRow.padding : EdgeInsets.zero),
+      child: wrapped
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: CloudyControls.row),
+              child: SizedBox(width: double.infinity, child: line),
+            )
+          : line,
     );
   }
 }

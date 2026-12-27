@@ -124,6 +124,7 @@ class _CloudyJumpRowState extends State<CloudyJumpRow> {
     final tone = CloudyGround.maybeOf(context)?.tone ?? CloudyTone.plain;
     final row = CloudyBlockRow.pressable(
       onPressed: widget.onPressed ?? widget.controller.toEnd,
+      drawsIn: false,
       semanticLabel: widget.label ?? (_new ? widget.newBelow : words),
       minHeight: CloudyControls.button,
       child: Row(
@@ -213,7 +214,7 @@ class _CloudyJumpRowState extends State<CloudyJumpRow> {
                       child: CloudySlot(
                         tone: tone,
                         nested: false,
-                        first: false,
+                        first: true,
                         last: false,
                         child: row,
                       ),
@@ -223,7 +224,7 @@ class _CloudyJumpRowState extends State<CloudyJumpRow> {
             CloudySlot(
               tone: tone,
               nested: false,
-              first: false,
+              first: !_away,
               last: false,
               child: child,
             ),

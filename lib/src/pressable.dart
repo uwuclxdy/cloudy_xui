@@ -6,9 +6,9 @@
 // - What has a ground at rest keeps it: under a finger it goes one tone up,
 //   draws in by the same 2px on every side and rounds off where it is cut from
 //   its neighbours. So a row comes loose from its block.
-// - What has none shows one: 4px inside the place a row has, all round, with
-//   corners as much smaller than its block's; or the 40px a sign stands in,
-//   36px in a row.
+// - A row without its own ground lights its whole place. Only the outside
+//   corners of a run are round. A pick, copy row or heading on a shared
+//   ground lights that way too. A sign keeps its 40px, 36px in a row.
 // - One tone up is as far as one surface from the next, on any ground.
 // - What is written on it never moves.
 // - A mouse shows the same ground in the same place, a little fainter, and the
@@ -88,7 +88,8 @@ class CloudyPressable extends StatefulWidget {
     this.childCovers = false,
     this.focusNode,
     this.autofocus = false,
-  }) : _ringInside = false;
+  }) : _ringInside = false,
+       _drawsIn = true;
 
   // A row's: its outside belongs to its neighbours, so the ring lies inside.
   const CloudyPressable._row({
@@ -100,6 +101,7 @@ class CloudyPressable extends StatefulWidget {
     required this.pressedFill,
     required this.corners,
     required this.pressedCorners,
+    required this._drawsIn,
     required this.semanticValue,
     required this.busy,
     required this.link,
@@ -195,9 +197,7 @@ class CloudyPressable extends StatefulWidget {
   /// stay inside this.
   final EdgeInsets touchBand;
 
-  /// How far inside its box its ground lies, so [child] stands where it would
-  /// without one: `CloudySpace.loose` all round for what is as large as the
-  /// place it is in and has no [fill].
+  /// How far inside its box its ground lies, without moving [child].
   final EdgeInsetsGeometry groundInset;
 
   /// Whether [child] hides its ground, as a picture does: a press then shows as
@@ -211,6 +211,7 @@ class CloudyPressable extends StatefulWidget {
   final bool autofocus;
 
   final bool _ringInside;
+  final bool _drawsIn;
 
   @override
   State<CloudyPressable> createState() => _CloudyPressableState();
@@ -360,6 +361,9 @@ class _CloudyPressableState extends State<CloudyPressable>
                     color: p.focusRing,
                     radius: CloudyRadii.nested,
                     corners: widget.corners,
+                    cornersAtPaint: focused && widget._ringInside && fill.a == 0
+                        ? () => corners
+                        : null,
                     offset: ringInside ? -2 : 3,
                     keyline: ringInside ? null : p.bg,
                     inset: inset,
@@ -369,6 +373,7 @@ class _CloudyPressableState extends State<CloudyPressable>
                       pressed: pressed,
                       hovered: hovered,
                       crosses: widget._ringInside,
+                      drawsIn: widget._drawsIn,
                       veil: widget.childCovers
                           ? p.ink.withValues(alpha: _veil)
                           : null,
@@ -424,6 +429,7 @@ class CloudyBlockRow extends StatelessWidget {
        role = null,
        cursor = MouseCursor.defer,
        groundInset = null,
+       drawsIn = false,
        focusNode = null,
        autofocus = false;
 
@@ -450,6 +456,7 @@ class CloudyBlockRow extends StatelessWidget {
     this.role,
     this.cursor = SystemMouseCursors.click,
     this.groundInset,
+    this.drawsIn = true,
     this.focusNode,
     this.autofocus = false,
   }) : _pressable = true;
@@ -521,8 +528,11 @@ class CloudyBlockRow extends StatelessWidget {
   /// See [CloudyPressable.cursor].
   final MouseCursor cursor;
 
-  /// See [CloudyPressable.groundInset]. Null fills the place of a row that has
-  /// a tone, and keeps [CloudySpace.loose] all round for one that has none.
+  /// Whether a row with a tone comes loose under a finger. Without a tone
+  /// the row always lights in place.
+  final bool drawsIn;
+
+  /// See [CloudyPressable.groundInset]. Null fills the row's whole place.
   final EdgeInsetsGeometry? groundInset;
 
   /// See [CloudyPressable.focusNode].
@@ -534,15 +544,16 @@ class CloudyBlockRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final slot = CloudySlot.maybeOf(context);
-    if (child case final CloudyOwnRow own
-        when slot != null &&
-            own.isRow &&
-            !_pressable &&
-            this.tone == null &&
-            minHeight == CloudyControls.row &&
-            padding == _padding) {
-      return child;
+    final place = context.dependOnInheritedWidgetOfExactType<CloudySlot>();
+    final slot = place?.tone == null ? null : place;
+    if (!_pressable && slot != null && this.tone == null) {
+      final control = switch (child) {
+        SizedBox(width: double.infinity, height: null, child: final box) => box,
+        _ => child,
+      };
+      if (control is CloudyOwnRow && control.isRow) {
+        return _RowContent(row: this, child: child);
+      }
     }
     final ground = CloudyGround.maybeOf(context);
     final tone = this.tone ?? slot?.tone;
@@ -550,18 +561,18 @@ class CloudyBlockRow extends StatelessWidget {
     final fills = tone == null
         ? null
         : CloudyToneFills.of(tone, p, nested: nested);
-    final inside = slot == null ? ground != null : slot.nested || slot.inTray;
-    final round = groundInset != null
+    final inside = slot == null
+        ? (tone == null ? nested : ground != null)
+        : slot.nested || slot.inTray;
+    final round = groundInset != null && fills == null
+        ? cloudyLooseCorners(context)
+        : inside || groundInset != null
         ? CloudyRadii.allNested
-        : fills == null
-        ? (nested ? CloudyRadii.allCell : CloudyRadii.allLoose)
-        : (inside ? CloudyRadii.allNested : CloudyRadii.allBlock);
-    final corners = slot == null
-        ? round
-        : BorderRadius.vertical(
-            top: slot.first ? round.topLeft : Radius.zero,
-            bottom: slot.last ? round.bottomLeft : Radius.zero,
-          );
+        : CloudyRadii.allBlock;
+    final corners = BorderRadius.vertical(
+      top: place?.first ?? true ? round.topLeft : Radius.zero,
+      bottom: place?.last ?? true ? round.bottomLeft : Radius.zero,
+    );
     final content = CloudySlot.none(
       child: CloudyGround(
         tone: tone ?? ground?.tone,
@@ -571,6 +582,8 @@ class CloudyBlockRow extends StatelessWidget {
           constraints: BoxConstraints(minHeight: minHeight),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
+            // A pick beside other controls hugs its label unless stretched.
+            widthFactor: child is CloudyPickLine && slot == null ? 1 : null,
             heightFactor: 1,
             child: Padding(padding: padding, child: child),
           ),
@@ -598,7 +611,8 @@ class CloudyBlockRow extends StatelessWidget {
       fill: fills?.rest,
       pressedFill: fills?.up,
       corners: corners,
-      pressedCorners: round,
+      pressedCorners: fills == null ? corners : round,
+      drawsIn: drawsIn,
       semanticValue: semanticValue,
       busy: busy,
       link: link,
@@ -611,11 +625,7 @@ class CloudyBlockRow extends StatelessWidget {
       button: button,
       role: role,
       cursor: cursor,
-      groundInset:
-          groundInset ??
-          (fills == null
-              ? const EdgeInsets.all(CloudySpace.loose)
-              : EdgeInsets.zero),
+      groundInset: groundInset ?? EdgeInsets.zero,
       focusNode: focusNode,
       autofocus: autofocus,
       child: content,
@@ -630,11 +640,40 @@ BorderRadius cloudyLooseCorners(BuildContext context) =>
     ? CloudyRadii.allCell
     : CloudyRadii.allLoose;
 
+/// A labelled pick may also stand beside other controls. Internal.
+class CloudyPickLine extends Row {
+  /// Hugs the label unless given the whole row.
+  const CloudyPickLine({required super.children, super.key})
+    : super(mainAxisSize: MainAxisSize.min, spacing: CloudySpace.inset);
+}
+
+/// A row with other children beside the part that lights up. Internal.
+abstract interface class CloudyRowHost {
+  /// The full-width part of the row.
+  RenderBox get row;
+}
+
 /// A control that is a whole row of a block by itself: all a [CloudyBlockRow]
 /// holds, it takes the row's place and is pressed all over. Internal.
 abstract interface class CloudyOwnRow implements Widget {
   /// Whether it is one as it is built now.
   bool get isRow;
+
+  /// The padding of a row without an explicit wrapper.
+  static const EdgeInsets padding = CloudyBlockRow._padding;
+
+  /// The row whose place this control takes, if any.
+  static CloudyBlockRow? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RowContent>()?.row;
+}
+
+class _RowContent extends InheritedWidget {
+  const _RowContent({required this.row, required super.child});
+
+  final CloudyBlockRow row;
+
+  @override
+  bool updateShouldNotify(_RowContent oldWidget) => row != oldWidget.row;
 }
 
 /// The ground of a part: its fill at rest and under a finger, its corners, and
@@ -722,6 +761,7 @@ class _Sinking extends StatefulWidget {
     this.opener,
     this.pressed = false,
     this.hovered = false,
+    this.drawsIn = true,
     this.veil,
   });
 
@@ -729,6 +769,7 @@ class _Sinking extends StatefulWidget {
   final CloudyOpener? opener;
   final bool pressed;
   final bool hovered;
+  final bool drawsIn;
 
   /// Whether another ground is gone over into. Off for a fill the app hands
   /// in, which may be on its way already.
@@ -809,7 +850,7 @@ class _SinkingState extends State<_Sinking> with TickerProviderStateMixin {
     key: widget.lookKey,
     opener: widget.opener,
     moves: _moves,
-    still: cloudyReduceMotion(context),
+    still: !widget.drawsIn || cloudyReduceMotion(context),
     ground: widget.ground,
     loose: widget.loose,
     veil: widget.veil,
@@ -921,13 +962,80 @@ class _RenderLook extends RenderProxyBox {
   }
 
   /// The corners as drawn now.
-  BorderRadius get cornersNow => _still
-      ? _ground.corners
-      : BorderRadius.lerp(
-          _moves.on(_ground, _declared).corners,
-          _loose,
-          _given.clamp(0.0, 1.0),
-        )!;
+  BorderRadius get cornersNow {
+    final round = _still
+        ? _ground.corners
+        : BorderRadius.lerp(
+            _moves.on(_ground, _declared).corners,
+            _loose,
+            _given.clamp(0.0, 1.0),
+          )!;
+    if (!_bareRow) return round;
+    // An app's Column or ListView has no slots. Only rows sharing a whole
+    // edge join. Walk through wrappers that leave the row its full size.
+    RenderBox row = this;
+    while (row.parent is RenderBox) {
+      final box = row.parent! as RenderBox;
+      if (box is RenderFlex) break;
+      if (!box.hasSize || box.size != size || _insideRow(box) != row) {
+        return round;
+      }
+      row = box;
+    }
+    final (before, after, reverse) = switch (row.parent) {
+      final RenderFlex column when column.direction == Axis.vertical => (
+        column.childBefore(row),
+        column.childAfter(row),
+        column.verticalDirection == VerticalDirection.up,
+      ),
+      final RenderSliverList list when list.constraints.axis == Axis.vertical =>
+        (
+          list.childBefore(row),
+          list.childAfter(row),
+          list.constraints.axisDirection == AxisDirection.up,
+        ),
+      _ => (null, null, false),
+    };
+    if (before == null && after == null) return round;
+    return BorderRadius.vertical(
+      top: _joins(row, reverse ? after : before) ? Radius.zero : round.topLeft,
+      bottom: _joins(row, reverse ? before : after)
+          ? Radius.zero
+          : round.bottomLeft,
+    );
+  }
+
+  static bool _joins(RenderBox row, RenderBox? other) {
+    if (other == null || !other.hasSize || other.size.width != row.size.width) {
+      return false;
+    }
+    if (row.parentData case FlexParentData(:final offset)) {
+      final there = (other.parentData! as FlexParentData).offset;
+      if (offset.dx != there.dx ||
+          (offset.dy + row.size.height != there.dy &&
+              there.dy + other.size.height != offset.dy)) {
+        return false;
+      }
+    }
+    RenderBox? part = other;
+    while (part != null && part.hasSize && part.size == other.size) {
+      if (part is _RenderLook) return part._bareRow;
+      part = _insideRow(part);
+    }
+    return false;
+  }
+
+  bool get _bareRow =>
+      _ground.fill.a == 0 &&
+      _ground.inset == EdgeInsets.zero &&
+      _opener is _CloudyPressableState &&
+      _opener.widget._ringInside;
+
+  static RenderBox? _insideRow(RenderBox box) => switch (box) {
+    CloudyRowHost(:final row) => row,
+    RenderObjectWithChildMixin<RenderBox>(:final child) => child,
+    _ => null,
+  };
 
   // What draws its content now, and how much of it is left here.
   CloudyCover? get _cover => switch (_opener) {

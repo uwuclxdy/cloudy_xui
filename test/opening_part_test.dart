@@ -235,7 +235,7 @@ void main() {
         ),
       ),
     );
-    final top = tester.getRect(_rowOf(2)).top + CloudySpace.loose;
+    final top = tester.getRect(_rowOf(2)).top;
     final rest = _Living.painted.last.dy;
     final inRow = tester.getTopLeft(find.byType(_Spy)).dy - top;
     await tester.tapAt(tester.getRect(_rowOf(2)).topLeft + const Offset(9, 9));
@@ -321,7 +321,7 @@ void main() {
         );
         await tester.pump();
         await tester.pump();
-        expect(_card(tester)!.top, closeTo(104, 6));
+        expect(_card(tester)!.top, closeTo(100, 6));
         await _run(tester);
         tester
             .state<_TabsState>(find.byType(_Tabs, skipOffstage: false))
@@ -337,8 +337,8 @@ void main() {
         if (end == null) {
           expect(last.left, greaterThan(390));
         } else {
-          expect(last.top, closeTo(end + 4, 6));
-          expect(last.height, closeTo(80 - 2 * CloudySpace.loose, 3));
+          expect(last.top, closeTo(end, 6));
+          expect(last.height, closeTo(80, 3));
         }
       });
     }

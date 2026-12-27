@@ -109,12 +109,19 @@ void main() {
       onChanged: calls.add,
       label: 'Auto-deploy',
     );
-    for (final row in [box, CloudyBlockRow(child: box)]) {
+    for (final row in [
+      box,
+      CloudyBlockRow(child: box),
+      CloudyBlockRow(
+        padding: const EdgeInsets.symmetric(horizontal: CloudySpace.inset),
+        child: SizedBox(width: double.infinity, child: box),
+      ),
+    ]) {
       calls.clear();
       await tester.pumpWidget(_app(CloudyBlock(children: [row])));
       final place = tester.getRect(find.byType(CloudyBlock));
       expect(place.height, CloudyControls.row);
-      await tester.tapAt(place.centerRight - const Offset(20, 0));
+      await tester.tapAt(place.centerRight - const Offset(1, 0));
       expect(calls, [true]);
     }
   });

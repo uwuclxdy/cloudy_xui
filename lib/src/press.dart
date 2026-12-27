@@ -571,6 +571,7 @@ Widget cloudyFocusRing({
   required Color color,
   required double radius,
   BorderRadius? corners,
+  BorderRadius Function()? cornersAtPaint,
   double offset = 3,
   Color? keyline,
   EdgeInsets inset = EdgeInsets.zero,
@@ -578,6 +579,7 @@ Widget cloudyFocusRing({
   final painter = _FocusRingPainter(
     color: focused ? color : null,
     corners: corners ?? BorderRadius.circular(radius),
+    cornersAtPaint: cornersAtPaint,
     offset: offset,
     keyline: focused ? keyline : null,
     inset: inset,
@@ -601,7 +603,10 @@ class _FocusRingPainter extends CustomPainter {
     required this.offset,
     required this.keyline,
     required this.inset,
+    required this.cornersAtPaint,
   });
+
+  final BorderRadius Function()? cornersAtPaint;
 
   /// How far inside the box lies what the ring goes round.
   final EdgeInsets inset;
@@ -623,6 +628,7 @@ class _FocusRingPainter extends CustomPainter {
   /// a 1px spread shadow's (measured on Chrome 155, the outline at -2, 3 and
   /// 4px offsets).
   RRect _grown(Size size, double by) {
+    final corners = cornersAtPaint?.call() ?? this.corners;
     Radius grow(Radius r) => r.x == 0 ? Radius.zero : Radius.circular(r.x + by);
     return RRect.fromRectAndCorners(
       inset.deflateRect(Offset.zero & size).inflate(by),
@@ -657,6 +663,7 @@ class _FocusRingPainter extends CustomPainter {
   bool shouldRepaint(_FocusRingPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.corners != corners ||
+      oldDelegate.cornersAtPaint != cornersAtPaint ||
       oldDelegate.offset != offset ||
       oldDelegate.keyline != keyline ||
       oldDelegate.inset != inset;

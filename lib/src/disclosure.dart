@@ -7,6 +7,7 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/fold.dart';
 import 'package:cloudy_xui/src/fold_heading.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -116,6 +117,7 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
+    final slot = context.dependOnInheritedWidgetOfExactType<CloudySlot>();
     return CloudyBlockRow(
       minHeight: 0,
       padding: EdgeInsets.zero,
@@ -123,15 +125,19 @@ class _CloudyDisclosureState extends State<CloudyDisclosure> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CloudyFoldHeading(
-            title: widget.title,
-            open: _open,
-            onChanged: _toggle,
-            value: widget.value,
-            leading: widget.leading,
-            trailing: widget.trailing,
-            focusNode: _heading,
-            autofocus: widget.autofocus,
+          CloudySlot.none(
+            first: slot?.first ?? true,
+            last: !_open && (slot?.last ?? true),
+            child: CloudyFoldHeading(
+              title: widget.title,
+              open: _open,
+              onChanged: _toggle,
+              value: widget.value,
+              leading: widget.leading,
+              trailing: widget.trailing,
+              focusNode: _heading,
+              autofocus: widget.autofocus,
+            ),
           ),
           CloudyFold(
             open: _open,

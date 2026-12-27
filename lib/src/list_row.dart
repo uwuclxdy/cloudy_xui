@@ -517,7 +517,11 @@ class _RenderInOrder extends RenderProxyBox {
 }
 
 class _RenderHosting extends RenderBox
-    with SlottedContainerRenderObjectMixin<_Slot, RenderBox> {
+    with SlottedContainerRenderObjectMixin<_Slot, RenderBox>
+    implements CloudyRowHost {
+  @override
+  RenderBox get row => _part;
+
   Set<_Slot> _gone = const {};
   void lose(Set<_Slot> value) {
     if (setEquals(value, _gone)) return;

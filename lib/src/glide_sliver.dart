@@ -320,21 +320,19 @@ class _GlideElement<T> extends RenderObjectElement implements _Rows {
     final same = _list.same;
     final old = entry.widget;
     entry.builtBy = _list;
-    if (old != null &&
-        same != null &&
-        entry.builtPlace == place &&
-        same(entry.builtItem as T, entry.item as T)) {
-      return old;
+    final item = entry.item as T;
+    final builder = _list.builder;
+    final Widget child;
+    if (old is _GlideRow && same != null && same(entry.builtItem as T, item)) {
+      if (entry.builtPlace == place) return old;
+      // A row may gain a corner without its contents changing.
+      child = old.child;
+    } else {
+      child = Builder(builder: (context) => builder(context, item));
+      entry.builtItem = item;
     }
-    entry
-      ..builtItem = entry.item
-      ..builtPlace = place;
-    return entry.widget = _GlideRow<T>(
-      entry: entry,
-      item: entry.item as T,
-      place: place,
-      builder: _list.builder,
-    );
+    entry.builtPlace = place;
+    return entry.widget = _GlideRow(entry: entry, place: place, child: child);
   }
 
   void _remove(_Entry entry) {
@@ -395,27 +393,24 @@ class _GlideElement<T> extends RenderObjectElement implements _Rows {
 }
 
 /// A row in the tree: its place in a block, and the app's widget in it.
-class _GlideRow<T> extends StatelessWidget {
+class _GlideRow extends StatelessWidget {
   const _GlideRow({
     required this.entry,
-    required this.item,
     required this.place,
-    required this.builder,
+    required this.child,
   });
 
   final _Entry entry;
-  final T item;
   final (CloudyTone?, bool, bool) place;
-  final Widget Function(BuildContext context, T item) builder;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final (tone, first, last) = place;
-    final child = builder(context, item);
     return _RowBox(
       entry: entry,
       child: tone == null
-          ? CloudySlot.none(child: child)
+          ? CloudySlot.none(first: first, last: last, child: child)
           : CloudySlot(
               tone: tone,
               nested: CloudyGround.maybeOf(context) != null,
@@ -714,8 +709,8 @@ class _RenderGlides extends RenderSliver
       if (entry.index != i) entry.box?.markNeedsSemanticsUpdate();
       entry
         ..index = i
-        ..first = !joins
-        ..last = tone == null || after?.tone != tone
+        ..first = before == null || before.tone != tone
+        ..last = after == null || after.tone != tone
         ..gapGoal = before == null
             ? 0
             : joins

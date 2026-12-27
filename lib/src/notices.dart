@@ -9,6 +9,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/fold.dart';
 import 'package:cloudy_xui/src/icon.dart';
@@ -200,6 +201,7 @@ class _CloudyNoticesState extends State<CloudyNotices> {
     final palette = CloudyTokens.of(context).palette;
     final several = _count > 1;
     final there = _standing.isNotEmpty;
+    final last = _all ? _standing.lastOrNull : _lead;
     var above = false;
     final rows = <Widget>[];
     // The reason of the one that leads opens first, and then the others.
@@ -241,6 +243,8 @@ class _CloudyNoticesState extends State<CloudyNotices> {
             child: _Notice(
               notice: entry.notice,
               nested: nested,
+              first: leads,
+              last: entry == last,
               open:
                   leads && (!widget.shut || several && _all) ||
                   entry.open ||
@@ -302,6 +306,8 @@ class _Notice extends StatefulWidget {
   const _Notice({
     required this.notice,
     required this.nested,
+    required this.first,
+    required this.last,
     required this.open,
     required this.more,
     required this.all,
@@ -311,6 +317,8 @@ class _Notice extends StatefulWidget {
 
   final CloudyCallout notice;
   final bool nested;
+  final bool first;
+  final bool last;
 
   /// Whether the reason shows.
   final bool open;
@@ -519,14 +527,20 @@ class _NoticeState extends State<_Notice> {
                       child: CloudyReadAt(
                         0,
                         apart: ordered,
-                        child: CloudyPressable(
-                          onPressed: onPressed,
-                          semanticLabel: words,
-                          semanticValue: more > 0 ? _others(more) : null,
-                          expanded: widget.all ?? widget.open,
-                          corners: cloudyLooseCorners(context),
-                          groundInset: const EdgeInsets.all(CloudySpace.loose),
-                          child: const SizedBox.expand(),
+                        child: CloudySlot.none(
+                          first: widget.first,
+                          last:
+                              widget.last &&
+                              !(widget.open && notice.actions.isNotEmpty),
+                          child: CloudyBlockRow.pressable(
+                            onPressed: onPressed,
+                            semanticLabel: words,
+                            semanticValue: more > 0 ? _others(more) : null,
+                            expanded: widget.all ?? widget.open,
+                            minHeight: 0,
+                            padding: EdgeInsets.zero,
+                            child: const SizedBox.expand(),
+                          ),
                         ),
                       ),
                     ),

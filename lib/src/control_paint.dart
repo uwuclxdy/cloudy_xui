@@ -2,10 +2,9 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // What the drawn controls share: a number a painter follows without a build,
-// the line a value stands on, a ground and an ink that fade from one state to
-// the next, and contents that take turns. None builds while it moves, and only
-// a word that changes its width lays out. What a finger does to them stands in
-// finger.dart. Internal.
+// a ground and an ink that fade between states, and contents that take turns.
+// None builds while it moves, and only a word that changes width lays out.
+// What a finger does to them stands in finger.dart. Internal.
 //
 // The fades paint into the canvas they are given, so what they hold must need
 // no layer of its own: words, icons, a painter.
@@ -71,36 +70,6 @@ class _CloudyFollowState extends State<CloudyFollow>
   @override
   Widget build(BuildContext context) => widget.builder(context, _glide);
 }
-
-/// The line a value stands on, along the middle of [size]: thick in [ink] from
-/// the start as far as [at], thin in [free] from there to the end.
-void cloudyPaintLine(
-  Canvas canvas,
-  Size size, {
-  required double at,
-  required Color ink,
-  required Color free,
-}) {
-  final y = size.height / 2;
-  canvas.drawRRect(
-    RRect.fromLTRBR(
-      at,
-      y - 0.75,
-      size.width,
-      y + 0.75,
-      const Radius.circular(0.75),
-    ),
-    Paint()..color = free,
-  );
-  if (at <= 0) return;
-  canvas.drawRRect(
-    RRect.fromLTRBR(0, y - 2, at, y + 2, const Radius.circular(2)),
-    Paint()..color = ink,
-  );
-}
-
-/// What of a line is left to go: thin, and told from the ground by 3:1.
-Color cloudyFreeLine(CloudyPalette p) => p.text4.withValues(alpha: 0.65);
 
 /// The ink of words whose ground fades with them, [t] of the way [from] one
 /// state [to] the next. Dark words that turn light would meet their ground's

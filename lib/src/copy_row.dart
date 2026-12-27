@@ -98,6 +98,7 @@ class _CloudyCopyRowState extends State<CloudyCopyRow>
       child: line,
       builder: (context, line) => CloudyBlockRow.pressable(
         onPressed: on ? _copy : null,
+        drawsIn: false,
         semanticLabel: _beat.state == CloudyCopyBeatState.rest
             ? '${widget.copyLabel} ${widget.label}'
             : _beat.label(widget.copyLabel),

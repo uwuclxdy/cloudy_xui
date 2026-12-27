@@ -148,7 +148,7 @@ void main() {
       final finger = await tester.startGesture(at);
       await tester.pumpAndSettle();
       expect(_ground(tester), under);
-      expect(under, const Rect.fromLTWH(0, 0, 400, 80).deflate(block ? 2 : 4));
+      expect(under, const Rect.fromLTWH(0, 0, 400, 80).deflate(block ? 2 : 0));
       await finger.cancel();
       await tester.pumpAndSettle();
     }

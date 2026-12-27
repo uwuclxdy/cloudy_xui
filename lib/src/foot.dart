@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/composer_way.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/keyboards.dart';
@@ -275,6 +276,9 @@ class _CloudyFootState extends State<CloudyFoot> with TickerProviderStateMixin {
     // Apple's tabs bring their own glass: they stand under the block, not on
     // it.
     final native = cloudyNativeApple();
+    final block = _cells.where((cell) => !native || !cell.tabs);
+    final first = block.firstOrNull;
+    final last = block.lastOrNull;
     return _FootRoom(
       cells: [..._cells],
       bareTabs: native,
@@ -293,7 +297,11 @@ class _CloudyFootState extends State<CloudyFoot> with TickerProviderStateMixin {
                   child: RepaintBoundary(
                     child: CloudyGround(
                       tone: cell.tabs && native ? null : CloudyTone.plain,
-                      child: CloudyFootPlace._(cell, child: cell.child),
+                      child: CloudySlot.none(
+                        first: cell == first,
+                        last: cell == last,
+                        child: CloudyFootPlace._(cell, child: cell.child),
+                      ),
                     ),
                   ),
                 ),
