@@ -323,7 +323,11 @@ class _GlideElement<T> extends RenderObjectElement implements _Rows {
     final item = entry.item as T;
     final builder = _list.builder;
     final Widget child;
-    if (old is _GlideRow && same != null && same(entry.builtItem as T, item)) {
+    // One that came back in the middle of its exit has no place built yet.
+    if (old is _GlideRow &&
+        entry.builtPlace != null &&
+        same != null &&
+        same(entry.builtItem as T, item)) {
       if (entry.builtPlace == place) return old;
       // A row may gain a corner without its contents changing.
       child = old.child;
