@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 /// The free part of a gauge: quiet on every ground, a status one included.
@@ -221,6 +222,17 @@ class CloudyGaugeRun {
   }
 }
 
+/// A limit that a finger can move: where it stands, how far a finger has it,
+/// and how it is drawn. `ring` is null without the focus; `still` fades
+/// between its two sizes instead of growing.
+typedef CloudyLimitBar = ({
+  ValueListenable<double> at,
+  ValueListenable<double> down,
+  Color ink,
+  Color? ring,
+  bool still,
+});
+
 /// A meter's line at the numbers of a [CloudyGaugeRun].
 class CloudyLinePainter extends CustomPainter {
   /// Paints [run].
@@ -230,7 +242,8 @@ class CloudyLinePainter extends CustomPainter {
     required this.reading,
     required this.rtl,
     required this.to,
-  }) : super(repaint: run.repaint);
+    this.bar,
+  }) : super(repaint: Listenable.merge([run.repaint, bar?.at, bar?.down]));
 
   /// The numbers.
   final CloudyGaugeRun run;
@@ -248,9 +261,24 @@ class CloudyLinePainter extends CustomPainter {
   /// runs.
   final (double, double?, Color) to;
 
+  /// The limit a finger can move, which parts the line; null for a mark that
+  /// stands still.
+  final CloudyLimitBar? bar;
+
   /// How far the limit's mark stands out of the line on both sides, and half
   /// the gap it keeps in it.
   static const double _out = 3;
+
+  /// How near the middle of a [bar] comes to either end of the line.
+  static const double inset = 11;
+
+  /// The line behind a [bar].
+  static const double _thin = 4;
+
+  static Size _barSize(double down) => Size(4 + 2 * down, 22 + 8 * down);
+
+  static double _barAt(double width, double share) =>
+      inset + (width - 2 * inset) * share;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -264,8 +292,105 @@ class CloudyLinePainter extends CustomPainter {
         ..scale(-1, 1);
     }
     if (known < 1) _dots(canvas, size, 1 - known);
-    if (known > 0) _line(canvas, size, known);
+    if (bar case final bar?) {
+      final x = _barAt(size.width, bar.at.value.clamp(0.0, 1.0));
+      if (known > 0) _parted(canvas, size, known, bar, x);
+      _upright(canvas, Offset(x, size.height / 2), bar);
+    } else if (known > 0) {
+      _line(canvas, size, known);
+    }
     canvas.restore();
+  }
+
+  /// The line up to [bar] and the thinner one behind it, both cut straight at
+  /// its gap.
+  void _parted(
+    Canvas canvas,
+    Size size,
+    double known,
+    CloudyLimitBar bar,
+    double x,
+  ) {
+    final color = run.color(palette);
+    final level = _onScale(size.width, run.level.clamp(0.0, 1.0)) / size.width;
+    void part(double left, double right, double height, double known) {
+      if (right <= left) return;
+      canvas
+        ..save()
+        ..clipRect(Rect.fromLTRB(left, -1, right, size.height + 1))
+        ..translate(0, (size.height - height) / 2);
+      paintBar(
+        canvas,
+        Size(size.width, height),
+        palette: palette,
+        color: color,
+        level: level,
+        known: known,
+        old: run.old,
+      );
+      canvas.restore();
+    }
+
+    double gap(double down) => _barSize(down).width / 2 + CloudySpace.cut;
+    final down = bar.down.value;
+    final open = gap(bar.still ? 1 : down);
+    part(-1, x - open, size.height, known);
+    part(x + open, size.width + 1, _thin, known);
+    if (bar.still && down < 1) {
+      final shown = known * (1 - down.clamp(0.0, 1.0));
+      part(x - open, x - gap(0), size.height, shown);
+      part(x + gap(0), x + open, _thin, shown);
+    }
+  }
+
+  /// Where a reading ends on a line with a [bar]: on the bar's own scale, or a
+  /// reading just under the limit would show behind the bar. The first and the
+  /// last hundredth make up for the bar's [inset].
+  static double _onScale(double width, double level) {
+    const edge = 0.01;
+    final first = _barAt(width, edge);
+    if (level < edge) return level / edge * first;
+    if (level > 1 - edge) return width - (1 - level) / edge * first;
+    return _barAt(width, level);
+  }
+
+  static void _upright(Canvas canvas, Offset center, CloudyLimitBar bar) {
+    RRect grown(double down, double by) {
+      final size = _barSize(down);
+      return RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center,
+          width: size.width,
+          height: size.height,
+        ).inflate(by),
+        Radius.circular(size.width / 2 + by),
+      );
+    }
+
+    void ink(double down, [double shown = 1]) => canvas.drawRRect(
+      grown(down, 0),
+      Paint()..color = bar.ink.withValues(alpha: bar.ink.a * shown),
+    );
+    void ring(double down, [double shown = 1]) {
+      final color = bar.ring;
+      if (color == null) return;
+      canvas.drawDRRect(
+        grown(down, 4),
+        grown(down, 2),
+        Paint()..color = color.withValues(alpha: color.a * shown),
+      );
+    }
+
+    if (bar.still) {
+      final down = bar.down.value.clamp(0.0, 1.0);
+      ink(1, down);
+      ink(0);
+      ring(1, down);
+      ring(0, 1 - down);
+    } else {
+      ink(bar.down.value);
+      ring(bar.down.value);
+    }
   }
 
   void _line(Canvas canvas, Size size, double known) {
@@ -400,5 +525,6 @@ class CloudyLinePainter extends CustomPainter {
       oldDelegate.to != to ||
       oldDelegate.palette != palette ||
       oldDelegate.reading != reading ||
-      oldDelegate.rtl != rtl;
+      oldDelegate.rtl != rtl ||
+      oldDelegate.bar != bar;
 }

@@ -54,6 +54,7 @@ class CloudyFinger extends StatefulWidget {
     super.key,
     this.onTap,
     this.onTaken,
+    this.onDown,
     this.answersBeside = false,
     this.early = true,
   });
@@ -70,6 +71,10 @@ class CloudyFinger extends StatefulWidget {
 
   /// Told once the drag is the control's.
   final VoidCallback? onTaken;
+
+  /// Told true when what it drags gives way to a finger, false when it comes
+  /// back up.
+  final ValueChanged<bool>? onDown;
 
   /// Whether what it drags gives way to a finger beside it too, as nothing else
   /// there would.
@@ -137,7 +142,7 @@ class CloudyFingerState extends State<CloudyFinger>
     _inHand = dragged.covers(_x);
     _off.hold(_x - dragged.middle);
     if (!_inHand && !widget.answersBeside) return;
-    _down.go(context, 1, spring: CloudyMotion.fingerDown, moves: false);
+    _press();
   }
 
   void _move(PointerMoveEvent event) {
@@ -171,7 +176,7 @@ class CloudyFingerState extends State<CloudyFinger>
         ..hold(_x - dragged.middle)
         ..go(context, 0, spring: CloudyMotion.fingerDown);
     }
-    _down.go(context, 1, spring: CloudyMotion.fingerDown, moves: false);
+    _press();
     widget.onTaken?.call();
     dragged
       ..stand(_x - _off.value)
@@ -207,9 +212,15 @@ class CloudyFingerState extends State<CloudyFinger>
     _lift();
   }
 
+  void _press() {
+    _down.go(context, 1, spring: CloudyMotion.fingerDown, moves: false);
+    widget.onDown?.call(true);
+  }
+
   void _lift() {
     if (_down.goal == 0) return;
     _down.go(context, 0, spring: CloudyMotion.fingerUp, moves: false);
+    widget.onDown?.call(false);
   }
 
   @override

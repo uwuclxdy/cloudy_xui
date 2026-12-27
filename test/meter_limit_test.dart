@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/haptics.dart';
+import 'helpers/painted.dart';
 
 class _Plan {
   final changes = <double>[];
@@ -143,5 +144,47 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     expect(plan.changes, [0.81, 0.79, 0.05]);
     expect(plan.ends, plan.changes);
+  });
+
+  // The bar keeps 11 px from both ends of a line 322 px long: a hundredth is
+  // 3 px, and a reading ends as far along as a limit of the same share stands.
+  testWidgets('a reading close to the limit ends on its own side of the bar', (
+    tester,
+  ) async {
+    for (final (limit, value, bar, end) in [
+      (0.95, 0.93, 296.0, 290.0),
+      (0.05, 0.07, 26.0, 32.0),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Center(
+            child: SizedBox(
+              width: 322,
+              child: CloudyMeter(
+                key: ValueKey(limit),
+                label: 'Plan',
+                value: value,
+                valueText: '',
+                limit: limit,
+                limitLabel: 'Switch',
+                onLimitChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final boxes = boxesOf(tester, _line);
+      final fill = buildCloudyTheme().colorScheme.primary;
+      expect(boxes.last.box.center.dx, closeTo(bar, 1e-6));
+      expect(
+        [
+          for (final box in boxes)
+            if (box.color == fill) box.box.right,
+        ],
+        [closeTo(end, 1e-6), closeTo(end, 1e-6)],
+        reason: 'before the bar and behind it',
+      );
+    }
   });
 }

@@ -22,7 +22,6 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -151,7 +150,7 @@ class CloudyMeter extends StatelessWidget {
                  limit != null &&
                  limit >= limitMin &&
                  limit <= 1),
-         'CloudyMeter: give the knob a limitLabel and '
+         'CloudyMeter: give a movable limit a limitLabel and '
          '0 <= limitMin <= limit <= 1',
        ),
        _shape = _MeterShape.stacked,
@@ -239,19 +238,20 @@ class CloudyMeter extends StatelessWidget {
   /// Where a limit lies, 0 to 1; null draws no mark.
   final double? limit;
 
-  /// Makes [limit] a knob. Pass each new value back as [limit]. A drag reports
-  /// each hundredth it crosses, in order; the knob follows the finger until
-  /// release, then takes the app's value. Requires [limit] and [limitLabel].
+  /// Makes [limit] an upright bar to drag, with a thinner line behind it. Pass
+  /// each new value back as [limit]. A drag reports each hundredth it crosses,
+  /// in order; the bar follows the finger until release, then takes the app's
+  /// value. Requires [limit] and [limitLabel].
   final ValueChanged<double>? onLimitChanged;
 
   /// The last change once per drag (including cancellation), key or reader
   /// action. A gesture that changed nothing sends nothing.
   final ValueChanged<double>? onLimitChangeEnd;
 
-  /// The knob's name for a screen reader, distinct from [label].
+  /// The movable limit's name for a screen reader, distinct from [label].
   final String? limitLabel;
 
-  /// The least limit the knob can set, between zero and [limit].
+  /// The least limit a drag or a key can set, between zero and [limit].
   final double limitMin;
 
   /// A sentence under the line: what the limit means, when it starts again.
@@ -288,9 +288,10 @@ class CloudyMeter extends StatelessWidget {
     final empty = loading || variant == CloudyMeterVariant.unknown;
     final level = empty ? 0.0 : value.clamp(0.0, 1.0);
     final adjusts = enabled && !empty && onLimitChanged != null;
-    final line = _MeterLine(
+    Widget line([CloudyLimitBar? bar]) => _MeterLine(
       level: level,
-      limit: adjusts ? null : limit?.clamp(0.0, 1.0),
+      limit: bar == null ? limit?.clamp(0.0, 1.0) : null,
+      bar: bar,
       state: (said, enabled),
       reading: switch (variant) {
         CloudyMeterVariant.unknown => CloudyReading.none,
@@ -327,13 +328,13 @@ class CloudyMeter extends StatelessWidget {
             _Limit(this, line, active: adjusts),
           ] else ...[
             _head(p, colors, said),
-            line,
+            line(),
           ],
         ],
       ),
-      _MeterShape.line => _line(context, colors, said, line),
-      _MeterShape.small => _small(context, p, line),
-      _MeterShape.bar => line,
+      _MeterShape.line => _line(context, colors, said, line()),
+      _MeterShape.small => _small(context, p, line()),
+      _MeterShape.bar => line(),
     };
     final meter = onLimitChanged == null ? reading(content) : content;
     if (hint == null) return meter;
@@ -481,7 +482,7 @@ class _Limit extends StatefulWidget {
   const _Limit(this.meter, this.line, {required this.active});
 
   final CloudyMeter meter;
-  final Widget line;
+  final Widget Function([CloudyLimitBar? bar]) line;
   final bool active;
 
   @override
@@ -492,7 +493,7 @@ class _LimitState extends State<_Limit>
     with SingleTickerProviderStateMixin
     implements CloudyDragged {
   final _focus = FocusNode();
-  late final _knob = CloudyGlide(vsync: this, value: _home);
+  late final _bar = CloudyGlide(vsync: this, value: _home);
   bool _focused = false;
   double? _start;
   double? _last;
@@ -502,7 +503,7 @@ class _LimitState extends State<_Limit>
   double get _min => widget.meter.limitMin;
   double get _value => _last ?? _start ?? _home;
   bool get _rtl => Directionality.of(context) == TextDirection.rtl;
-  double get _way => context.size!.width - 2 * _Knob.radius;
+  double get _way => context.size!.width - 2 * CloudyLinePainter.inset;
 
   @override
   void didUpdateWidget(_Limit oldWidget) {
@@ -512,7 +513,7 @@ class _LimitState extends State<_Limit>
       _start = null;
       _last = null;
       _focused = false;
-      _knob.hold(_home);
+      _bar.hold(_home);
       // A change of state ends the drag during a build. The app may rebuild
       // in its end callback, but must not hear it after the meter is gone.
       final end = oldWidget.meter.onLimitChangeEnd;
@@ -520,34 +521,34 @@ class _LimitState extends State<_Limit>
         cloudyOnceAnswered(this, () => end(last));
       }
     } else if (!_held && _home != oldWidget.meter.limit) {
-      _knob.go(context, _home);
+      _bar.go(context, _home);
     }
   }
 
   @override
   void dispose() {
-    _knob.dispose();
+    _bar.dispose();
     _focus.dispose();
     super.dispose();
   }
 
   @override
   double get middle =>
-      _Knob.radius + _way * (_rtl ? 1 - _knob.value : _knob.value);
+      CloudyLinePainter.inset + _way * (_rtl ? 1 - _bar.value : _bar.value);
 
   @override
   bool covers(double x) => (x - middle).abs() <= CloudyControls.hit / 2;
 
   double _at(double x) {
     if (_way <= 0) return _home;
-    final share = (x - _Knob.radius) / _way;
+    final share = (x - CloudyLinePainter.inset) / _way;
     return (_rtl ? 1 - share : share).clamp(_min, 1.0);
   }
 
   @override
   void stand(double middle) {
     _start ??= _home;
-    _knob.hold(_at(middle));
+    _bar.hold(_at(middle));
   }
 
   // Before the horizontal drag wins, the list can still take the finger.
@@ -591,7 +592,7 @@ class _LimitState extends State<_Limit>
       widget.meter.onLimitChangeEnd?.call(last);
     }
     cloudyOnceAnswered(this, () {
-      if (!_held) _knob.go(context, _home);
+      if (!_held) _bar.go(context, _home);
     });
   }
 
@@ -618,7 +619,7 @@ class _LimitState extends State<_Limit>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active) return widget.line;
+    if (!widget.active) return widget.line();
     final up = _step(1);
     final down = _step(-1);
     final p = CloudyTokens.of(context).palette;
@@ -647,19 +648,16 @@ class _LimitState extends State<_Limit>
               dragged: () => this,
               onTaken: _focus.requestFocus,
               answersBeside: true,
-              builder: (context, pressed) => CustomPaint(
-                foregroundPainter: _Knob(
-                  _knob,
-                  pressed,
-                  ink: p.ink,
-                  hole: CloudyGround.under(context, p),
-                  ring: _focused ? p.focusRing : null,
-                  rtl: _rtl,
-                  still: cloudyReduceMotion(context),
-                ),
-                child: SizedBox(
-                  height: CloudyControls.hit,
-                  child: Center(child: widget.line),
+              builder: (context, pressed) => SizedBox(
+                height: CloudyControls.hit,
+                child: Center(
+                  child: widget.line((
+                    at: _bar,
+                    down: pressed,
+                    ink: p.ink,
+                    ring: _focused ? p.focusRing : null,
+                    still: cloudyReduceMotion(context),
+                  )),
                 ),
               ),
             ),
@@ -668,63 +666,6 @@ class _LimitState extends State<_Limit>
       ),
     );
   }
-}
-
-class _Knob extends CustomPainter {
-  _Knob(
-    this.at,
-    this.down, {
-    required this.ink,
-    required this.hole,
-    required this.ring,
-    required this.rtl,
-    required this.still,
-  }) : super(repaint: Listenable.merge([at, down]));
-
-  final ValueListenable<double> at;
-  final ValueListenable<double> down;
-  final Color ink;
-  final Color hole;
-  final Color? ring;
-  final bool rtl;
-  final bool still;
-  static const double radius = 11;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final share = at.value.clamp(0.0, 1.0);
-    final x = radius + (size.width - 2 * radius) * (rtl ? 1 - share : share);
-    final center = Offset(x, size.height / 2);
-    final r = radius + (still ? 0 : 2 * down.value);
-    canvas
-      ..drawCircle(center, r + 2, Paint()..color = hole)
-      ..drawCircle(center, r, Paint()..color = ink)
-      ..drawCircle(
-        center,
-        r - 1.5,
-        Paint()..color = Color.lerp(hole, ink, down.value.clamp(0.0, 1.0))!,
-      );
-    if (ring case final color?) {
-      canvas.drawCircle(
-        center,
-        radius + 4,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Knob old) =>
-      old.at != at ||
-      old.down != down ||
-      old.ink != ink ||
-      old.hole != hole ||
-      old.ring != ring ||
-      old.rtl != rtl ||
-      old.still != still;
 }
 
 /// The reading, or a placeholder in exactly its room.
@@ -784,10 +725,12 @@ class _MeterLine extends StatefulWidget {
     required this.fill,
     required this.palette,
     required this.height,
+    required this.bar,
   });
 
   final double level;
   final double? limit;
+  final CloudyLimitBar? bar;
   final Object state;
   final CloudyReading reading;
   final Color fill;
@@ -838,6 +781,7 @@ class _MeterLineState extends State<_MeterLine> with TickerProviderStateMixin {
       reading: widget.reading,
       rtl: Directionality.maybeOf(context) == TextDirection.rtl,
       to: (widget.level, widget.limit, widget.fill),
+      bar: widget.bar,
     ),
   );
 }

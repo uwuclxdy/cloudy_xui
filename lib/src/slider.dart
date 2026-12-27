@@ -36,7 +36,8 @@ import 'package:material_ui/material_ui.dart';
 /// [step]. A finger that lets go fast carries the knob a little further. The
 /// app holds the value: one it does not take leans the knob a little and brings
 /// it back. Under right-to-left text the line runs from the right, and so do
-/// the arrow keys.
+/// the arrow keys. The line swells while a finger holds the slider, and until
+/// the knob is where the finger or a key sent it.
 ///
 /// Inside a `CloudySettingRow`'s slider slot the row draws the value on its
 /// label line, so the value draws once.
@@ -128,6 +129,55 @@ class _CloudySliderState extends State<CloudySlider>
   late final CloudyGlide _knob = CloudyGlide(vsync: this, value: _home)
     ..addListener(_knobMoved);
 
+  // How far the line has swollen: up while a finger has the slider, and while
+  // the knob is on its way to where the user sent it.
+  late final CloudyGlide _swell;
+  bool _pressed = false;
+  bool _sent = false;
+
+  void _press(bool down) {
+    _pressed = down;
+    _swells();
+  }
+
+  // The user sends the knob somewhere. It sets out once the app has taken the
+  // value, and one the app does not take goes nowhere.
+  void _send() {
+    _sent = true;
+    _swells();
+    cloudyOnceAnswered(this, () {
+      _sent = _knob.moving && !_landed;
+      _swells();
+    });
+  }
+
+  // As near to its place as the eye still sees the knob move, in px.
+  static const double _near = 2;
+
+  // A step by a key is short: the line swells whole before it goes back.
+  bool get _landed {
+    if (_swell.value < 0.99) return false;
+    final left = (_knob.goal - _knob.value).abs();
+    return left == 0 || left * _way < _near;
+  }
+
+  void _land() {
+    if (!_sent || !_landed) return;
+    _sent = false;
+    _swells();
+  }
+
+  void _swells() {
+    final to = _pressed || _sent ? 1.0 : 0.0;
+    if (to == _swell.goal) return;
+    _swell.go(
+      context,
+      to,
+      spring: to == 1 ? CloudyMotion.fingerDown : CloudyMotion.fingerUp,
+      moves: false,
+    );
+  }
+
   FocusNode get _focus => widget.focusNode ?? (_own ??= FocusNode());
 
   bool get _held => _finger.currentState?.holds ?? false;
@@ -168,6 +218,7 @@ class _CloudySliderState extends State<CloudySlider>
   }
 
   void _knobMoved() {
+    _land();
     final now = _reads(widget);
     if (now == _read) return;
     _read = now;
@@ -178,6 +229,7 @@ class _CloudySliderState extends State<CloudySlider>
   @override
   void initState() {
     super.initState();
+    _swell = CloudyGlide(vsync: this)..addListener(_land);
     _focus.addListener(_rebuild);
     FocusManager.instance.addHighlightModeListener(_highlightChanged);
   }
@@ -210,6 +262,7 @@ class _CloudySliderState extends State<CloudySlider>
     _place.leave(_reads);
     _ownPlace.dispose();
     _knob.dispose();
+    _swell.dispose();
     _focus.removeListener(_rebuild);
     FocusManager.instance.removeHighlightModeListener(_highlightChanged);
     _own?.dispose();
@@ -260,6 +313,7 @@ class _CloudySliderState extends State<CloudySlider>
     final to = _shareOf(value);
     final share = speed / (_mirrored ? -_way : _way);
     _knob.go(context, to, speed: cloudyEasedInto(to - _knob.value, share));
+    _send();
     _commit(value);
     cloudyOnceAnswered(this, () {
       if (!_held) goHome();
@@ -278,6 +332,7 @@ class _CloudySliderState extends State<CloudySlider>
     _focus.requestFocus();
     final value = _valueAt(_shareAt(x));
     if (value == _value) return;
+    _send();
     widget.onChanged(value);
     cloudyOnceAnswered(this, () {
       if (_held || widget.busy || _value == value || _knob.moving) return;
@@ -302,7 +357,9 @@ class _CloudySliderState extends State<CloudySlider>
   // grid, and only when it moves.
   void _commit(double next) {
     final snapped = cloudySliderSnap(widget, next);
-    if (snapped != _value) widget.onChanged(snapped);
+    if (snapped == _value) return;
+    if (!_pressed) _send();
+    widget.onChanged(snapped);
   }
 
   // Native's reports reach the app even when it holds the value they snap to:
@@ -479,6 +536,7 @@ class _CloudySliderState extends State<CloudySlider>
                 answersBeside: true,
                 onTap: _tap,
                 onTaken: _focus.requestFocus,
+                onDown: _press,
                 builder: (context, down) =>
                     _look(down, enabled: enabled, focused: focused),
               ),
@@ -513,6 +571,7 @@ class _CloudySliderState extends State<CloudySlider>
               painter: _SliderPainter(
                 knob: _knob,
                 down: down,
+                swell: _swell,
                 live: live,
                 opens: opens,
                 turn: turn,
@@ -551,23 +610,26 @@ class _SliderPainter extends CustomPainter {
   _SliderPainter({
     required this.knob,
     required this.down,
+    required this.swell,
     required this.live,
     required this.opens,
     required this.turn,
     required this.look,
     required this.mirrored,
     required this.still,
-  }) : super(repaint: Listenable.merge([knob, down, live, opens, turn]));
+  }) : super(repaint: Listenable.merge([knob, down, swell, live, opens, turn]));
 
   final ValueListenable<double> knob;
   final ValueListenable<double> down;
+  final ValueListenable<double> swell;
   final ValueListenable<double> live;
   final ValueListenable<double> opens;
   final CloudyTurn turn;
   final _SliderLook look;
   final bool mirrored;
 
-  /// Whether the knob takes the tone alone under a finger.
+  /// Whether the knob takes the tone alone under a finger, and the line fades
+  /// between its two heights.
   final bool still;
 
   /// The knob's. Its centre keeps this far from both ends, so it never hangs
@@ -576,6 +638,10 @@ class _SliderPainter extends CustomPainter {
 
   static const double _rim = 1.5;
   static const double _grows = 2;
+
+  /// The line's height, and how much higher it swells.
+  static const double _line = CloudyControls.levelInRow;
+  static const double _swells = 8;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -586,23 +652,42 @@ class _SliderPainter extends CustomPainter {
     final along = radius + knob.value.clamp(0.0, 1.0) * way;
     final at = Offset(mirrored ? size.width - along : along, size.height / 2);
     final wide = still ? radius : radius + _grows * down.value;
-    const half = CloudyControls.levelInRow / 2;
-    void line(double left, double right, Color color) {
-      if (right <= left) return;
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          left,
-          at.dy - half,
-          right,
-          at.dy + half,
-          const Radius.circular(half),
-        ),
-        Paint()..color = color,
-      );
+    void line(
+      double swell, {
+      double shown = 1,
+      BlendMode blend = BlendMode.srcOver,
+    }) {
+      final half = (_line + _swells * swell) / 2;
+      void part(double left, double right, Color color) {
+        if (right <= left) return;
+        canvas.drawRRect(
+          RRect.fromLTRBR(
+            left,
+            at.dy - half,
+            right,
+            at.dy + half,
+            Radius.circular(half),
+          ),
+          Paint()
+            ..color = color.withValues(alpha: color.a * shown)
+            ..blendMode = blend,
+        );
+      }
+
+      part(0, at.dx, mirrored ? look.free : fill);
+      part(at.dx, size.width, mirrored ? fill : look.free);
     }
 
-    line(0, at.dx, mirrored ? look.free : fill);
-    line(at.dx, size.width, mirrored ? fill : look.free);
+    final swollen = swell.value;
+    if (!still || swollen <= 0 || swollen >= 1) {
+      line(still ? swollen.clamp(0.0, 1.0) : swollen);
+    } else {
+      // What both heights cover keeps its colour while the rest fades.
+      canvas.saveLayer(Offset.zero & size, Paint());
+      line(1, shown: swollen);
+      line(0, blend: BlendMode.src);
+      canvas.restore();
+    }
     canvas
       ..drawCircle(at, wide + CloudySpace.cut, Paint()..color = look.hole)
       ..drawCircle(at, wide, Paint()..color = ink)
@@ -645,6 +730,7 @@ class _SliderPainter extends CustomPainter {
   bool shouldRepaint(_SliderPainter oldDelegate) =>
       oldDelegate.knob != knob ||
       oldDelegate.down != down ||
+      oldDelegate.swell != swell ||
       oldDelegate.live != live ||
       oldDelegate.opens != opens ||
       oldDelegate.turn != turn ||
