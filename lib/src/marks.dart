@@ -90,7 +90,10 @@ class CloudyMarkable extends StatefulWidget {
 
 class _CloudyMarkableState extends State<CloudyMarkable>
     with AutomaticKeepAliveClientMixin {
-  late final CloudyWordsJoiner _words = CloudyWordsJoiner(() => _box);
+  late final CloudyWordsJoiner _words = CloudyWordsJoiner(
+    () => _box,
+    marks: true,
+  );
   CloudyMarks? _marks;
   _Mark? _mark;
 
@@ -100,7 +103,38 @@ class _CloudyMarkableState extends State<CloudyMarkable>
 
   RenderBox get _box => context.findRenderObject()! as RenderBox;
 
-  List<Selectable> get _texts => _words.texts;
+  /// The texts that can be marked: nobody means one that is not to be seen.
+  List<Selectable> get _texts => _seenOf(_words.texts);
+
+  List<Selectable> _seenOf(List<Selectable> all) {
+    final hidden = <RenderParagraph>[];
+    void look(RenderObject at, {bool hides = false}) {
+      if (hides && at is RenderParagraph) hidden.add(at);
+      _within(at, (part) => look(part, hides: hides || !_shows(at, part)));
+    }
+
+    look(_box);
+    if (hidden.isEmpty) return all;
+    return [
+      for (final text in all)
+        if (!hidden.any((one) => one.selectableBelongsToParagraph(text))) text,
+    ];
+  }
+
+  /// Visits what is in [at], but for what has words of its own.
+  static void _within(RenderObject at, RenderObjectVisitor visit) =>
+      at.visitChildren((part) {
+        if (!CloudyApart.isAt(part)) visit(part);
+      });
+
+  // Whether [part] is drawn in [at], or would be if that were scrolled to it.
+  static bool _shows(RenderObject at, RenderObject part) {
+    if (at is RenderSliver) return true;
+    if (at is! RenderIndexedStack) return at.paintsChild(part);
+    var shows = false;
+    at.visitChildrenForSemantics((one) => shows |= identical(one, part));
+    return shows;
+  }
 
   void _take(_Mark? mark) {
     _mark = mark;
@@ -154,7 +188,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
     final found = <RenderParagraph>[];
     void look(RenderObject at) {
       if (at is RenderParagraph && at.registrar != null) found.add(at);
-      at.visitChildren(look);
+      _within(at, look);
     }
 
     look(_box);
@@ -179,7 +213,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
           when turn == null) {
         found.add((texts: within = [], more: more));
       }
-      at.visitChildren((child) => look(child, within));
+      _within(at, (child) => look(child, within));
     }
 
     look(_box, null);
@@ -200,7 +234,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
     final blocks = _blocks;
     if (blocks.any((block) => block.more)) return true;
     final all = blocks.expand((block) => block.texts);
-    return _texts.length <
+    return _words.texts.length <
         all.fold<int>(0, (count, text) => count + _partsOf(text));
   }
 
@@ -224,6 +258,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
   RenderParagraph? _paragraphAt(Offset place) {
     final hit = BoxHitTestResult();
     _box.hitTest(hit, position: _box.globalToLocal(place));
+    if (hit.path.any((entry) => CloudyApart.isAt(entry.target))) return null;
     for (final entry in hit.path) {
       if (entry.target case final RenderParagraph text
           when text.registrar != null) {
@@ -343,7 +378,7 @@ class _RenderRegion extends RenderProxyBox {
         _muffles |= muffled;
       }
       final some = at is RenderViewportBase || at is RenderIndexedStack;
-      at.visitChildren((child) {
+      _CloudyMarkableState._within(at, (child) {
         final own = apart || child.isRepaintBoundary;
         look(
           child,
@@ -429,8 +464,9 @@ class _Mark {
   _Mark(this.region, TickerProvider vsync)
     : seen = CloudyGlide(vsync: vsync, spring: CloudyMotion.fingerDown),
       bar = CloudyGlide(vsync: vsync, spring: CloudyMotion.fingerDown),
-      _texts = region._texts,
+      _known = region._words.texts,
       _all = region._all {
+    _texts = region._seenOf(_known);
     seen.addListener(() => region._tint(seen.value));
   }
 
@@ -501,9 +537,11 @@ class _Mark {
   final LayerLink first = LayerLink();
   final LayerLink last = LayerLink();
 
-  // The texts of the region as far as they are known, and all that stood in it
-  // when it was made, with what was still to come then.
-  List<Selectable> _texts;
+  // The texts of the region as far as they are known, those of them that are
+  // seen, and all that stood in it when it was made, with what was still to
+  // come then.
+  List<Selectable> _known;
+  late List<Selectable> _texts;
   List<_Said> _all;
 
   /// Whether more texts of the same words may still come.
@@ -655,7 +693,7 @@ class _Mark {
   /// Lets go of what is marked.
   void clear() {
     // The others went with the words they held.
-    for (final text in region._texts) {
+    for (final text in region._words.texts) {
       text.pushHandleLayers(null, null);
       if (text.getSelection() != null) _unmark(text);
     }
@@ -877,18 +915,20 @@ class _Mark {
   bool holds() {
     final box = region._box as _RenderRegion;
     if (!box.isStill) {
-      final now = region._texts;
-      if (!listEquals(now, _texts) && !_goesOnIn(now)) return false;
-      box.looked(now.length);
+      final known = region._words.texts;
+      final now = region._seenOf(known);
+      final same = listEquals(known, _known) && listEquals(now, _texts);
+      if (!same && !_goesOnIn(known, now)) return false;
+      box.looked(known.length);
     }
     final isThere = _firstAt >= 0 && _lastAt >= 0;
     if (laid && _still < 0 && isThere) _markAgain();
     return isThere || waits;
   }
 
-  // Takes the texts as they are [now]. More or fewer of them are no other
-  // words: those are told by what the page says alone.
-  bool _goesOnIn(List<Selectable> now) {
+  // Takes the texts as they are [now], of all that are [known]. More or fewer
+  // of them are no other words: those are told by what the page says alone.
+  bool _goesOnIn(List<Selectable> known, List<Selectable> now) {
     // A row that is kept far from sight lies nowhere and is not laid out:
     // Flutter can take no text in there.
     if (region._box.getTransformTo(null).determinant() == 0) return false;
@@ -900,7 +940,13 @@ class _Mark {
     ];
     final still = _in(_texts, _still);
     final (first, last) = (_in(_texts, _firstAt), _in(_texts, _lastAt));
+    _known = known;
     _texts = now;
+    // One that is not to be seen any more is in no copy.
+    final seen = now.toSet();
+    for (final text in known) {
+      if (!seen.contains(text) && text.getSelection() != null) _unmark(text);
+    }
     waits = region._isLate;
     laid = true;
     final all = region._blocks;

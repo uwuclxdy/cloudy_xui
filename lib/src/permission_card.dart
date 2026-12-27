@@ -26,6 +26,7 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toggle.dart' show CloudyToggleTrack;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:cloudy_xui/src/words_light.dart' show CloudyLightSweep;
 import 'package:flutter/widgets.dart';
 
@@ -157,28 +158,30 @@ class CloudyPermissionCard extends StatelessWidget {
   final CloudyAskWords words;
 
   @override
-  Widget build(BuildContext context) => CloudyAsking(
-    id: id,
-    ask: CloudyStepAsk(
-      title: title,
-      purpose: purpose,
-      meta: meta,
-      body: body,
-      risk: risk,
-      always: always,
-      state: state,
-      allowed: allowed,
-      reason: reason,
-      readOnly: readOnly,
-      onAllow: onAllow,
-      onDeny: onDeny,
+  Widget build(BuildContext context) => CloudyApart(
+    child: CloudyAsking(
+      id: id,
+      ask: CloudyStepAsk(
+        title: title,
+        purpose: purpose,
+        meta: meta,
+        body: body,
+        risk: risk,
+        always: always,
+        state: state,
+        allowed: allowed,
+        reason: reason,
+        readOnly: readOnly,
+        onAllow: onAllow,
+        onDeny: onDeny,
+      ),
+      judging: judging,
+      folded: folded,
+      onFold: onFold,
+      words: words,
+      icon: icon,
+      line: line,
     ),
-    judging: judging,
-    folded: folded,
-    onFold: onFold,
-    words: words,
-    icon: icon,
-    line: line,
   );
 }
 

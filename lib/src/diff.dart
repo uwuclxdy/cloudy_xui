@@ -369,21 +369,23 @@ class _DiffHead extends StatelessWidget {
                 container: true,
                 excludeSemantics: true,
                 label: words.counts(diff.added, diff.removed),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: CloudySpace.nested,
-                  children: [
-                    if (diff.added > 0)
-                      Text(
-                        '+${diff.added}',
-                        style: style.copyWith(color: p.success),
-                      ),
-                    if (diff.removed > 0)
-                      Text(
-                        '-${diff.removed}',
-                        style: style.copyWith(color: p.dangerText),
-                      ),
-                  ],
+                child: SelectionContainer.disabled(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: CloudySpace.nested,
+                    children: [
+                      if (diff.added > 0)
+                        Text(
+                          '+${diff.added}',
+                          style: style.copyWith(color: p.success),
+                        ),
+                      if (diff.removed > 0)
+                        Text(
+                          '-${diff.removed}',
+                          style: style.copyWith(color: p.dangerText),
+                        ),
+                    ],
+                  ),
                 ),
               ),
         action: onSideBySide == null

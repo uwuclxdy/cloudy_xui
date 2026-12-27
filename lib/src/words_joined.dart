@@ -10,7 +10,8 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/exact_signs.dart';
-import 'package:cloudy_xui/src/glued_text.dart' show cloudyPlainWords;
+import 'package:cloudy_xui/src/glued_text.dart'
+    show CloudyPlainWords, cloudyPlainWords;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -88,12 +89,49 @@ class _CloudyJoinedWordsState extends State<CloudyJoinedWords> {
   }
 }
 
+/// What says something of its own among the words round it: a card, a notice, a
+/// button. A mark in a message or an answer passes over [child], and code in it
+/// is marked by itself; an app's own selection takes its words along.
+class CloudyApart extends StatelessWidget {
+  /// Keeps [child] out of the words it stands in.
+  const CloudyApart({required this.child, super.key});
+
+  /// What says it.
+  final Widget child;
+
+  /// Whether [box] stands for such a thing.
+  static bool isAt(Object box) =>
+      box is RenderMetaData && box.metaData is CloudyApart;
+
+  @override
+  Widget build(BuildContext context) {
+    if (SelectionContainer.maybeOf(context) == null) return child;
+    var marks = false;
+    context.visitAncestorElements((above) {
+      final widget = above.widget;
+      if (widget case SelectionContainer(:final CloudyWordsJoiner delegate)) {
+        marks = delegate.marks;
+      }
+      return !marks && widget is! SelectableRegion;
+    });
+    if (!marks) return child;
+    return MetaData(
+      metaData: this,
+      child: SelectionContainer.disabled(child: child),
+    );
+  }
+}
+
 /// The texts that stand under one another in a box.
 class CloudyWordsJoiner extends StaticSelectionContainerDelegate {
   /// Joins the texts in the box that [_box] finds.
-  CloudyWordsJoiner(this._box);
+  CloudyWordsJoiner(this._box, {this.marks = false});
 
   final RenderBox Function() _box;
+
+  /// Whether they are all the words of a message or an answer, which a chat
+  /// marks.
+  final bool marks;
 
   /// The parts in the order they are read in.
   List<Selectable> get inOrder => selectables;
@@ -128,11 +166,16 @@ class CloudyWordsJoiner extends StaticSelectionContainerDelegate {
     if (text == null) return null;
     // Whatever holds texts has led back to what those stand for. Each `Text`
     // of an app is a holder as well, of itself alone.
-    if (_heldBy(part) case final MultiSelectableSelectionContainerDelegate all
-        when all.selectables.any((part) => _heldBy(part) != null)) {
+    final holder = _heldBy(part);
+    if (holder is CloudyPlainWords ||
+        holder is MultiSelectableSelectionContainerDelegate &&
+            holder.selectables.any((part) => _heldBy(part) != null)) {
       return text;
     }
-    return cloudyPlainWords(cloudyIsDrawn(text) ? cloudyUndrawn(text) : text);
+    // The signs of a code word in it are known by where they stand, so they go
+    // first.
+    final words = cloudyPlainWords(text);
+    return cloudyIsDrawn(words) ? cloudyUndrawn(words) : words;
   }
 
   // A line of the one may hang into the line of the other by so much.

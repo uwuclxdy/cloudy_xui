@@ -19,6 +19,7 @@ import 'package:cloudy_xui/src/springs.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -207,7 +208,7 @@ class CloudyStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyStatCard(:value, :delta, :sparkline) = this;
-    return CloudyBlock(
+    final card = CloudyBlock(
       children: [
         CloudyBlockRow(
           padding: const EdgeInsets.all(CloudySpace.inset),
@@ -274,6 +275,7 @@ class CloudyStatCard extends StatelessWidget {
         ),
       ],
     );
+    return CloudyApart(child: card);
   }
 }
 

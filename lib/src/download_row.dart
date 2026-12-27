@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/widgets.dart';
 
 /// How far a download is.
@@ -242,7 +243,7 @@ class CloudyDownloadRow extends StatelessWidget {
     // What stopped it is red as a whole: the reason, the rim as far as it came
     // and the arrow that tries again.
     final wrong = _failed && share != null;
-    return CloudyBlockRow(
+    final row = CloudyBlockRow(
       minHeight: CloudyControls.rowNoted,
       padding: EdgeInsetsDirectional.fromSTEB(
         CloudySpace.inset,
@@ -304,6 +305,7 @@ class CloudyDownloadRow extends StatelessWidget {
         ],
       ),
     );
+    return CloudyApart(child: row);
   }
 
   Widget _button(

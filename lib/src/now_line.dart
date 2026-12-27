@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -88,13 +89,15 @@ class CloudyNowLine extends StatelessWidget {
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context) => CloudyNowRow(
-    now: CloudyStepsNowScope.maybeOf(context),
-    mood: CloudyMascotChoice.maybeOf(context)?.small ?? true ? mood : null,
-    words: words,
-    works: mood == CloudyCaretMood.working || mood == CloudyCaretMood.tool,
-    since: since,
-    semanticLabel: semanticLabel,
+  Widget build(BuildContext context) => CloudyApart(
+    child: CloudyNowRow(
+      now: CloudyStepsNowScope.maybeOf(context),
+      mood: CloudyMascotChoice.maybeOf(context)?.small ?? true ? mood : null,
+      words: words,
+      works: mood == CloudyCaretMood.working || mood == CloudyCaretMood.tool,
+      since: since,
+      semanticLabel: semanticLabel,
+    ),
   );
 }
 

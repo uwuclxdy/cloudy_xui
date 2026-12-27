@@ -35,6 +35,7 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:cloudy_xui/src/words_light.dart';
 import 'package:cloudy_xui/src/words_turn.dart' show CloudyTurning;
 import 'package:flutter/rendering.dart';
@@ -359,7 +360,7 @@ class _CloudyStepsState extends State<CloudySteps>
     final nested = ground != null;
     final tone = ground?.tone ?? CloudyTone.plain;
     final p = CloudyTokens.of(context).palette;
-    return Column(
+    final steps = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -390,6 +391,7 @@ class _CloudyStepsState extends State<CloudySteps>
           ),
       ],
     );
+    return CloudyApart(child: steps);
   }
 
   // The step that stood for the whole run, shut: its row leaves its words to

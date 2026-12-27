@@ -21,6 +21,7 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/with_buttons.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart' show internal, setEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -499,7 +500,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
     );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: bleed ? CloudySpace.edge : 0),
-      child: fold,
+      child: CloudyApart(child: fold),
     );
   }
 

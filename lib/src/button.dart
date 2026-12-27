@@ -27,6 +27,7 @@ import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/unavailable.dart' show CloudyUnavailableScope;
 import 'package:cloudy_xui/src/whole.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -393,7 +394,7 @@ class _CloudyButtonState extends State<CloudyButton>
                 grown: label == null
                     ? 1
                     : MediaQuery.textScalerOf(context).scale(_icon) / _icon,
-                child: _face(context, tone.ink),
+                child: CloudyApart(child: _face(context, tone.ink)),
               ),
             ),
           ),

@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words_ground.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -67,7 +68,10 @@ class CloudyCodeHead extends StatelessWidget {
     final strip = CloudyCodeStrip(
       path: fileName,
       note: language,
-      trailing: trailing,
+      trailing: switch (trailing) {
+        null => null,
+        final trailing => CloudyApart(child: trailing),
+      },
     );
     if (CloudyCodeGround._holds(context)) return strip;
     return CloudyCodeGround._(foot: false, child: strip);

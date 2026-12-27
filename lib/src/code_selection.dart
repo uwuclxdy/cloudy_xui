@@ -31,13 +31,27 @@ Widget cloudyCopiesDrawn(String drawn, Widget child) => !cloudyIsDrawn(drawn)
 
 /// How much of the text in [part] is selected. Flutter puts a holder round each
 /// `Text`, which knows it only of an event that went through it, and a mark in
-/// a chat goes to the text itself. Internal.
+/// a chat goes to the text itself. The sign that stands for a drawing parts a
+/// text in several, and each counts from the beginning of all of it. Internal.
 SelectedContentRange? cloudySelectedIn(Selectable part) {
   if (part case final State<SelectionContainer> holder) {
     if (holder.widget.delegate
         case final MultiSelectableSelectionContainerDelegate all
-        when all.selectables.length == 1) {
-      return cloudySelectedIn(all.selectables.single);
+        when all.selectables.isNotEmpty) {
+      final ends = [
+        for (final text in all.selectables)
+          if (cloudySelectedIn(text)
+              case SelectedContentRange(:final startOffset, :final endOffset)
+              when startOffset != endOffset) ...[
+            startOffset,
+            endOffset,
+          ],
+      ];
+      if (ends.isEmpty) return null;
+      return SelectedContentRange(
+        startOffset: ends.reduce(math.min),
+        endOffset: ends.reduce(math.max),
+      );
     }
   }
   return part.getSelection();

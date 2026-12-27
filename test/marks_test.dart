@@ -913,6 +913,86 @@ void main() {
     }
   });
 
+  testWidgets('a copy loses no line and no blank of code, and holds nothing '
+      'that has words of its own or is not to be seen', (tester) async {
+    const push = '\u{00A0}git\u{00A0}push\u{2009}\u{00A0}';
+    const file = '\u{2009}a.\u{2009}b.\u{00A0}c';
+    final change = CloudyDiff.between('old\nsame', 'new\nsame');
+    // The sign that stands for a drawing comes with text taken from a page.
+    const log = 'cd \u{FFFC}/x\nls\nrm a\u{FFFC}b';
+    const command = 'rm -r a\u{FFFC}b';
+    for (final (part, words) in [
+      (const CloudyLogView(text: log), log),
+      (const CloudyCodeBlock(code: command, wraps: true), command),
+      (CloudyProseParagraph(CloudyProse.code(push)), push),
+      (CloudyProseParagraph(CloudyProse.address(file)), file),
+      (CloudyDiffView(change, fileName: 'a.dart'), 'old\nnew\nsame'),
+      (const CloudyCard(child: Text('card')), ''),
+      (const CloudyCallout(body: 'notice'), ''),
+      (CloudyButton(label: 'Press', onPressed: () {}), ''),
+      (const Offstage(child: Text('away')), ''),
+      (const Opacity(opacity: 0, child: Text('clear')), ''),
+      (const IndexedStack(children: [Text('top'), Text('under')]), 'top'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await showMarks(
+        tester,
+        MarksPage(
+          rows: {
+            'answer': CloudyProse(
+              children: [_says('first'), part, _says('last')],
+            ),
+          },
+        ),
+      );
+      final copied = hearClipboard(tester);
+      await longPress(tester, placeOf(tester, 'first'));
+      await pressEntry(tester, 'Select all');
+      await pressEntry(tester, 'Copy');
+      expect(copied, [
+        ['first', if (words.isNotEmpty) words, 'last'].join('\n'),
+      ], reason: '$part');
+    }
+  });
+
+  testWidgets('what goes out of sight while all is marked is in no copy, and '
+      'what comes into sight is', (tester) async {
+    for (final (before, after, read) in [
+      (1.0, 0.0, 'first\nlast'),
+      (0.0, 1.0, 'first\npart\nlast'),
+    ]) {
+      final opacity = ValueNotifier(before);
+      addTearDown(opacity.dispose);
+      await tester.pumpWidget(const SizedBox());
+      await showMarks(
+        tester,
+        MarksPage(
+          rows: {
+            'answer': CloudyProse(
+              children: [
+                _says('first'),
+                ValueListenableBuilder(
+                  valueListenable: opacity,
+                  builder: (context, opacity, child) =>
+                      Opacity(opacity: opacity, child: child),
+                  child: const Text('part'),
+                ),
+                _says('last'),
+              ],
+            ),
+          },
+        ),
+      );
+      final copied = hearClipboard(tester);
+      await longPress(tester, placeOf(tester, 'first'));
+      await pressEntry(tester, 'Select all');
+      opacity.value = after;
+      await tester.pumpAndSettle();
+      await pressEntry(tester, 'Copy');
+      expect(copied, [read]);
+    }
+  });
+
   testWidgets('a press beside the words, on a space, in the room round a code '
       'word or on what is no message and no answer marks nothing', (
     tester,

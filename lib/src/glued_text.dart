@@ -30,24 +30,28 @@ const String _joiner = '\u{FEFF}';
 const String _room = '\u{00A0}';
 const String _hinge = '\u{2009}';
 
-// A sign that is written out, with the joiners [_drawnSeams] leaves round it,
-// and whatever nobody sees.
+// A blank of the code's own that looks like one put into it here.
+final RegExp _ownBlank = RegExp('^[$_room$_hinge]');
+
+// A sign that is written out and a blank of the code's own, with the joiners
+// [_drawnSeams] leaves round them, and whatever nobody sees.
 final RegExp _hidden = RegExp(
   '$_joiner{2}<${_joiner}U$_joiner\\+$_joiner([0-9A-F]{4})$_joiner>$_joiner{2}'
+  '|$_joiner{2,}([$_room$_hinge])'
   '|$_joiner[\\u2066\\u2067\\u2069]'
   '|$_room$_joiner|$_joiner$_room|$_joiner$_hinge|$_joiner',
 );
 
 /// The words that [drawn] was made of. Internal.
 String cloudyPlainWords(String drawn) => drawn
+    .replaceFirst(_cutHinge, '')
     .replaceAllMapped(
       _hidden,
       (part) => switch (part[1]) {
         final sign? => String.fromCharCode(int.parse(sign, radix: 16)),
-        null => '',
+        null => part[2] ?? '',
       },
-    )
-    .replaceFirst(_cutHinge, '');
+    );
 
 // A part of the text may begin between a joiner and its hinge.
 final RegExp _cutHinge = RegExp('^$_hinge');
@@ -89,11 +93,11 @@ bool _turns(String code) => !CloudyCodeText(code).plain;
 /// what stands there for something else, by which a copy knows it.
 List<String> _drawnSeams(String code) {
   final drawn = CloudyCodeText(code);
-  if (drawn.plain) return _seams(code);
   final pieces = <String>[];
   void add(int from, int to) {
     for (final piece in _seams(drawn.shown.substring(from, to))) {
       if (_isolates.hasMatch(piece)) pieces.add('');
+      if (_ownBlank.hasMatch(piece)) pieces.addAll(const ['', '']);
       pieces.add(piece);
     }
   }
@@ -287,7 +291,7 @@ class CloudyGluedText extends StatefulWidget {
 }
 
 class _CloudyGluedTextState extends State<CloudyGluedText> {
-  final _PlainWords _words = _PlainWords();
+  final CloudyPlainWords _words = CloudyPlainWords();
 
   /// The press of each link, in their order, and which of them is under a
   /// finger.
@@ -414,17 +418,19 @@ class CloudyMachineValue extends StatelessWidget {
   );
 }
 
-class _PlainWords extends StaticSelectionContainerDelegate {
+/// The words of one [CloudyGluedText]. What it hands out is what was read.
+/// Internal.
+class CloudyPlainWords extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
     final content = super.getSelectedContent();
     if (content == null) return null;
-    final words = cloudyPlainWords(content.plainText);
-    return SelectedContent(plainText: words.replaceAll(_cutRoom, ''));
+    final drawn = content.plainText.replaceAll(_cutRoom, '');
+    return SelectedContent(plainText: cloudyPlainWords(drawn));
   }
 
   // A part of the text may begin or end in the room of a code word.
-  static final RegExp _cutRoom = RegExp('^$_room|$_room\$');
+  static final RegExp _cutRoom = RegExp('^$_room|(?<!$_joiner)$_room\$');
 }
 
 // `Text` resolves the style, the text scale, bold text and the spacing

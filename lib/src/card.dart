@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/with_buttons.dart';
 import 'package:cloudy_xui/src/words.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
@@ -164,13 +165,13 @@ class CloudyCard extends StatelessWidget {
               child: child,
             ),
     );
-    if (!cloud) return card;
+    if (!cloud) return CloudyApart(child: card);
     return CustomPaint(
       painter: _Cloud(
         CloudyTokens.of(context).palette.cel,
         ground == null ? CloudyRadii.allBlock : CloudyRadii.allNested,
       ),
-      child: card,
+      child: CloudyApart(child: card),
     );
   }
 }
@@ -486,7 +487,7 @@ class _CloudyShortcutCardState extends State<CloudyShortcutCard>
       vsync: this,
       style: CloudyType.title.copyWith(color: says),
     );
-    return CloudyBlock(
+    final card = CloudyBlock(
       tone: tone,
       children: [
         CloudyBlockRow.pressable(
@@ -548,5 +549,6 @@ class _CloudyShortcutCardState extends State<CloudyShortcutCard>
         ),
       ],
     );
+    return CloudyApart(child: card);
   }
 }

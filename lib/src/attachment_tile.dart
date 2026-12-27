@@ -24,6 +24,7 @@ import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 
@@ -211,7 +212,11 @@ class CloudyAttachmentTile extends StatelessWidget {
       tone: (fill: fill.rest, ink: p.text),
       corners: corners,
       inks: false,
-      child: picture == null ? _card(context, p) : _shown(context, p, corners),
+      child: CloudyApart(
+        child: picture == null
+            ? _card(context, p)
+            : _shown(context, p, corners),
+      ),
     );
     final said = value.isEmpty ? null : value;
     final tile = press == null
