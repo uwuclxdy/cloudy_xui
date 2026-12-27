@@ -465,7 +465,7 @@ void main() {
       () => [_read('a'), _read('b', state: CloudyStepState.running)],
     );
     await run(tester, 600);
-    await tester.tap(find.text('Reading b…'));
+    await tester.tap(find.text('Reading b'));
     await run(tester, 900);
     expect(find.text('what stands in b'), findsOneWidget);
   });

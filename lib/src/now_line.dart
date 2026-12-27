@@ -15,7 +15,7 @@ import 'package:cloudy_xui/src/mascot.dart'
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/steps_now.dart';
 import 'package:cloudy_xui/src/steps_turn.dart';
-import 'package:cloudy_xui/src/steps_values.dart' show cloudyGoesOn;
+import 'package:cloudy_xui/src/steps_values.dart' show cloudyWithoutDots;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -51,9 +51,8 @@ import 'package:flutter/widgets.dart';
 /// the words. Where no cursor shows he fades in place instead. A screen reader
 /// hears from the line that an answer comes.
 ///
-/// What goes on ends in three dots, which the line sets, and has a light
-/// running through it; from three seconds on its time stands behind it. What
-/// waits for the person has none of these.
+/// What goes on has a light running through it, and from three seconds on its
+/// time stands behind it. What waits for the person has neither.
 ///
 /// Keep it there for as long as the chat has messages: he turns from one mood
 /// into the next where he sits, and rests without words once nothing is left to
@@ -311,7 +310,7 @@ class _CloudyNowRowState extends State<CloudyNowRow> {
                   said == null
                       ? null
                       : said.goesOn
-                      ? cloudyGoesOn(said.words)
+                      ? cloudyWithoutDots(said.words)
                       : said.words,
                   state: said?.state,
                   light: said?.goesOn ?? false,

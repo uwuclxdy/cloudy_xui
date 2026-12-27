@@ -64,10 +64,9 @@ enum CloudyStepsOpen {
 /// line, which stays as it is. Folding the group folds every step in it, so it
 /// always unfolds to its rows alone.
 ///
-/// The step at work stands under the group, plain, with three dots at its end
-/// and a light running through its words. In a `CloudyChatView` with a
-/// `CloudyNowLine` below, that line says it. Once it is through, the step is in
-/// the group.
+/// The step at work stands under the group, plain, with a light running through
+/// its words. In a `CloudyChatView` with a `CloudyNowLine` below, that line
+/// says it. Once it is through, the step is in the group.
 ///
 /// ```dart
 /// CloudySteps(

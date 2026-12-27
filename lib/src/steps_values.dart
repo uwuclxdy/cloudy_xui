@@ -383,8 +383,11 @@ class CloudyStepsWords {
 
 /// [words] of something at work as they are drawn: with three dots at their
 /// end, which nobody speaks. Internal.
-String cloudyGoesOn(String words) =>
-    '${words.replaceFirst(RegExp(r'[\s.…]+$'), '')}…';
+String cloudyGoesOn(String words) => '${cloudyWithoutDots(words)}…';
+
+/// [words] without the dots an app may have set at their end. Internal.
+String cloudyWithoutDots(String words) =>
+    words.replaceFirst(RegExp(r'[\s.…]+$'), '');
 
 /// Whether an ask at [state] still stands as a card in its run: until the one
 /// who asked has the answer. Internal.
