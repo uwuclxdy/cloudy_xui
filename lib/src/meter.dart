@@ -570,7 +570,9 @@ class _LimitState extends State<_Limit>
   }
 
   void _send(double next) {
-    if (next * 100 % 5 == 0) cloudySelectionTick(context);
+    // Not every hundredth is exact: 0.55 * 100 is 55.00000000000001.
+    final at = next * 20;
+    if ((at - at.round()).abs() < 1e-9) cloudySelectionTick(context);
     widget.meter.onLimitChanged!(next);
   }
 
