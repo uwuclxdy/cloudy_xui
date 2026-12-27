@@ -16,7 +16,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show BoxHeightStyle, lerpDouble;
+import 'dart:ui' show BoxHeightStyle, SceneBuilder, lerpDouble;
 
 import 'package:cloudy_xui/src/callout.dart' show CloudyCallout;
 import 'package:cloudy_xui/src/card.dart' show CloudyCard;
@@ -26,6 +26,7 @@ import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyPlainWords;
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/in_turn.dart' show CloudyComes;
 import 'package:cloudy_xui/src/permission_card.dart' show CloudyPermissionCard;
 import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
 import 'package:cloudy_xui/src/pressable.dart' show CloudyBlockRow;
@@ -104,6 +105,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
   void _take(_Mark? mark) {
     _mark = mark;
     _tint(mark?.seen.value ?? 1);
+    if (_box case final _RenderRegion box) box.isMarked = mark != null;
     _box.markNeedsPaint();
     updateKeepAlive();
   }
@@ -159,11 +161,60 @@ class _CloudyMarkableState extends State<CloudyMarkable>
     return found;
   }
 
-  /// All that stands in the texts, whatever of it is marked.
-  String get _all => [
-    for (final text in _paragraphs)
-      text.text.toPlainText(includeSemanticsLabels: false),
-  ].join('\n');
+  static String _saidIn(RenderParagraph text) =>
+      text.text.toPlainText(includeSemanticsLabels: false);
+
+  /// The paragraphs that say something, each by itself, or all that came in
+  /// turn together.
+  List<_Block> get _blocks {
+    final found = <_Block>[];
+    void look(RenderObject at, List<RenderParagraph>? turn) {
+      if (at is RenderParagraph &&
+          at.registrar != null &&
+          _saidIn(at).isNotEmpty) {
+        turn == null ? found.add((texts: [at], more: false)) : turn.add(at);
+      }
+      var within = turn;
+      if (at case RenderMetaData(metaData: CloudyComes(:final more))
+          when turn == null) {
+        found.add((texts: within = [], more: more));
+      }
+      at.visitChildren((child) => look(child, within));
+    }
+
+    look(_box, null);
+    return found;
+  }
+
+  /// All that stands in the texts, whatever of it is marked. It is read off the
+  /// page itself, so it is there before [_texts] are.
+  List<_Said> get _all => [
+    for (final (:texts, :more) in _blocks)
+      (words: [for (final text in texts) _saidIn(text)], more: more),
+  ];
+
+  /// Whether some of the words are in none of [_texts] yet: Flutter hears of a
+  /// text that has several holders round it some pictures after it is there,
+  /// and long code comes in turn.
+  bool get _isLate {
+    final blocks = _blocks;
+    if (blocks.any((block) => block.more)) return true;
+    final all = blocks.expand((block) => block.texts);
+    return _texts.length <
+        all.fold<int>(0, (count, text) => count + _partsOf(text));
+  }
+
+  /// Whether [text] can be marked by now.
+  bool _knows(RenderParagraph text) =>
+      _texts.any(text.selectableBelongsToParagraph);
+
+  /// How many [_texts] there are in [text]: what stands in it for a drawing
+  /// parts it.
+  static int _partsOf(RenderParagraph text) =>
+      _saidIn(text)
+          .split(String.fromCharCode(PlaceholderSpan.placeholderCodeUnit))
+          .where((part) => part.isNotEmpty)
+          .length;
 
   RenderParagraph? _paragraphOf(Selectable text) => _paragraphs
       .where((paragraph) => paragraph.selectableBelongsToParagraph(text))
@@ -233,14 +284,101 @@ class _Region extends SingleChildRenderObjectWidget {
 
 /// Hears the fingers on the words without a gesture of its own, and says where
 /// they are to the bar over them.
+///
+/// Marked, it is a picture of its own: no text in it changes without one of its
+/// layers, so a scene that keeps them all says that nothing has.
 class _RenderRegion extends RenderProxyBox {
   _RenderRegion(this._region);
 
   final _CloudyMarkableState _region;
 
+  /// Whether a mark stands in it, or is on its way out.
+  bool get isMarked => _isMarked;
+  bool _isMarked = false;
+  set isMarked(bool value) {
+    if (value == _isMarked) return;
+    _isMarked = value;
+    _stirs = true;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get isRepaintBoundary => _isMarked;
+
+  @override
+  OffsetLayer updateCompositedLayer({required OffsetLayer? oldLayer}) =>
+      oldLayer ?? _RegionLayer(() => _stirs = true);
+
+  // Whether a text may be another one since [looked]. A row out of sight draws
+  // nothing, and tells of a change by asking to be laid out or drawn. It asks
+  // once, so until it is, any other change goes unheard.
+  bool _stirs = true;
+  bool _unlaid = true;
+  bool _undrawn = true;
+
+  // Whether a text in it is laid out and not drawn, or could change unheard
+  // while the row is out of sight.
+  bool _hides = false;
+  bool _muffles = false;
+
+  /// Whether its texts are surely those that were [looked] at last.
+  bool get isStill =>
+      !_stirs && !_hides && (!_muffles || (layer?.attached ?? false));
+
+  /// Its texts have been looked through: there are [count].
+  void looked(int count) {
+    if (!_stirs) return;
+    _hides = _muffles = false;
+    var stand = 0;
+    void look(
+      RenderObject at, {
+      bool hidden = false,
+      bool apart = false,
+      bool muffled = false,
+    }) {
+      if (at is RenderParagraph && at.registrar != null) {
+        stand += _CloudyMarkableState._partsOf(at);
+        _hides |= hidden;
+        _muffles |= muffled;
+      }
+      final some = at is RenderViewportBase || at is RenderIndexedStack;
+      at.visitChildren((child) {
+        final own = apart || child.isRepaintBoundary;
+        look(
+          child,
+          hidden: hidden || some || !at.paintsChild(child),
+          apart: own,
+          muffled: muffled || own && _keepsSize(child),
+        );
+      });
+    }
+
+    look(this);
+    _stirs = _unlaid || _undrawn || stand != count;
+  }
+
+  // Whether [part] keeps its size whatever is in it, so that nothing round it
+  // is laid out anew with it.
+  static bool _keepsSize(RenderObject part) =>
+      part is! RenderBox || part.constraints.isTight || part.sizedByParent;
+
+  @override
+  void markNeedsLayout() {
+    _stirs = _unlaid = true;
+    super.markNeedsLayout();
+  }
+
+  @override
+  void markNeedsPaint() {
+    _stirs = _undrawn = true;
+    super.markNeedsPaint();
+  }
+
   @override
   void performLayout() {
     super.performLayout();
+    _unlaid = false;
     _region._mark?.laid = true;
   }
 
@@ -250,6 +388,7 @@ class _RenderRegion extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    _undrawn = false;
     super.paint(context, offset);
     final mark = _region._mark;
     if (mark == null || !mark.isWhole) return;
@@ -260,6 +399,30 @@ class _RenderRegion extends RenderProxyBox {
     );
   }
 }
+
+/// Tells when something in it is drawn anew. A scene takes one in which nothing
+/// is as it was.
+class _RegionLayer extends OffsetLayer {
+  _RegionLayer(this._drawn);
+
+  final VoidCallback _drawn;
+
+  @override
+  void addToScene(SceneBuilder builder) {
+    _drawn();
+    super.addToScene(builder);
+  }
+}
+
+/// Paragraphs that came together, and whether more are to follow the last.
+typedef _Block = ({List<RenderParagraph> texts, bool more});
+
+/// What such a block says.
+typedef _Said = ({List<String> words, bool more});
+
+/// A text on the page: the block and the paragraph it is in, and which part of
+/// that it is.
+typedef _Place = ({int block, int paragraph, int part});
 
 /// The marked words of one message or answer, and how much of them is seen.
 class _Mark {
@@ -338,9 +501,37 @@ class _Mark {
   final LayerLink first = LayerLink();
   final LayerLink last = LayerLink();
 
-  // The texts of the region, and all that stood in them when it was made.
+  // The texts of the region as far as they are known, and all that stood in it
+  // when it was made, with what was still to come then.
   List<Selectable> _texts;
-  final String _all;
+  List<_Said> _all;
+
+  /// Whether more texts of the same words may still come.
+  late bool waits = region._isLate;
+
+  /// Whether the region says what it said when it was made.
+  bool get saysSame => _isSame(region._all, _all);
+
+  // Of a block that comes in turn, the one that is short of its end has to say
+  // what the other one begins with.
+  static bool _isSame(List<_Said> one, List<_Said> other) {
+    if (one.length != other.length) return false;
+    for (final (i, a) in one.indexed) {
+      final b = other[i];
+      final (short, long) = a.words.length < b.words.length ? (a, b) : (b, a);
+      final all = short.words.length;
+      if (all < long.words.length && !short.more) return false;
+      if (!listEquals(short.words, long.words.sublist(0, all))) return false;
+    }
+    return true;
+  }
+
+  // Whether all there is is marked, what is still to come with it.
+  bool _isAll = false;
+
+  /// Whether something may still come that belongs in the mark.
+  bool get isShort =>
+      (_isAll || _firstAt != _lastAt || _firstAt < 0) && region._isLate;
 
   // The texts the ends are in with the places there, the first one's sign
   // behind it and the last one's before it.
@@ -350,6 +541,42 @@ class _Mark {
   int _to = 0;
   RenderParagraph? _firstIn;
   RenderParagraph? _lastIn;
+
+  // Where these two texts are on the page, whatever is known of the others.
+  _Place _firstPlace = _nowhere;
+  _Place _lastPlace = _nowhere;
+  static const _Place _nowhere = (block: -1, paragraph: -1, part: 0);
+
+  static T? _in<T>(List<T> all, int at) =>
+      at >= 0 && at < all.length ? all[at] : null;
+
+  static RenderParagraph? _paragraphAt(List<_Block> all, _Place place) =>
+      switch (_in(all, place.block)) {
+        null => null,
+        final block => _in(block.texts, place.paragraph),
+      };
+
+  _Place _placeIn(List<_Block> all, Selectable text) {
+    for (final (i, block) in all.indexed) {
+      for (final (j, paragraph) in block.texts.indexed) {
+        if (!paragraph.selectableBelongsToParagraph(text)) continue;
+        final parts = _texts.where(paragraph.selectableBelongsToParagraph);
+        return (block: i, paragraph: j, part: parts.toList().indexOf(text));
+      }
+    }
+    return _nowhere;
+  }
+
+  // Which of the texts is at [place]; -1 for one that is not known yet.
+  int _textAt(List<_Block> all, _Place place) {
+    final paragraph = _paragraphAt(all, place);
+    if (paragraph == null) return -1;
+    final parts = [
+      for (final (i, text) in _texts.indexed)
+        if (paragraph.selectableBelongsToParagraph(text)) i,
+    ];
+    return place.part < parts.length ? parts[place.part] : -1;
+  }
 
   // The end that stands still while the other one is dragged: the text it is
   // in, and which of the two places there it is. No text while nobody drags.
@@ -395,6 +622,7 @@ class _Mark {
 
   /// Marks the word at [place] in [text].
   void word(RenderParagraph text, Offset place) {
+    _isAll = false;
     _texts
         .where(text.selectableBelongsToParagraph)
         .forEach(
@@ -405,8 +633,10 @@ class _Mark {
     _settle();
   }
 
-  /// Marks all there is.
+  /// Marks all there is, and what is still to come.
   void all() {
+    _isAll = true;
+    waits = region._isLate;
     _texts.forEach(_mark);
     _settle();
   }
@@ -433,6 +663,7 @@ class _Mark {
 
   /// Takes the first end or the last one in hand: the other one stands still.
   void grab({required bool first}) {
+    _isAll = false;
     _still = first ? _lastAt : _firstAt;
     final range = _texts[_still].getSelection()!;
     _stillIsEnd = first == (range.endOffset >= range.startOffset);
@@ -482,6 +713,8 @@ class _Mark {
   bool stretch(RenderParagraph text, Offset from, Offset place) {
     final (:at, to: _, :end) = _nearest(place);
     final own = _texts.indexWhere(text.selectableBelongsToParagraph);
+    // The text under the finger is another one by now.
+    if (own < 0) return true;
     _unmark(_texts[own]);
     word(text, from);
     _still = own;
@@ -558,8 +791,11 @@ class _Mark {
     int high(SelectedContentRange r) => math.max(r.startOffset, r.endOffset);
     _from = low(one.getSelection()!);
     _to = high(other.getSelection()!);
-    _firstIn = region._paragraphOf(one);
-    _lastIn = region._paragraphOf(other);
+    final all = region._blocks;
+    _firstPlace = _placeIn(all, one);
+    _lastPlace = _placeIn(all, other);
+    _firstIn = _paragraphAt(all, _firstPlace);
+    _lastIn = _paragraphAt(all, _lastPlace);
     final (oneTo, otherFrom) = (
       high(one.getSelection()!),
       low(other.getSelection()!),
@@ -616,7 +852,7 @@ class _Mark {
   }
 
   /// Whether that end is in sight in its row: long lines and wide tables
-  /// scroll sideways.
+  /// scroll sideways, a long log up and down.
   bool inSight({required bool first}) {
     final point = pointOf(first: first);
     RenderObject? child = first ? _firstIn : _lastIn;
@@ -630,9 +866,7 @@ class _Mark {
       up.applyPaintTransform(child, way);
       at = MatrixUtils.transformPoint(way, at);
       final clip = up.describeApproximatePaintClip(child);
-      if (clip != null && !(at.dx > clip.left - 2 && at.dx < clip.right + 2)) {
-        return false;
-      }
+      if (clip != null && !clip.inflate(2).contains(at)) return false;
       child = up;
     }
     return true;
@@ -641,22 +875,54 @@ class _Mark {
   /// Whether the words are still those that were marked. The texts of the same
   /// words may be others by now, or lie elsewhere, and are marked again then.
   bool holds() {
-    final now = region._texts;
-    if (!listEquals(now, _texts)) {
-      if (_still >= 0 || region._all != _all || now.length != _texts.length) {
-        return false;
-      }
-      _texts = now;
-      laid = true;
+    final box = region._box as _RenderRegion;
+    if (!box.isStill) {
+      final now = region._texts;
+      if (!listEquals(now, _texts) && !_goesOnIn(now)) return false;
+      box.looked(now.length);
     }
-    if (laid && _still < 0) _markAgain();
-    return true;
+    final isThere = _firstAt >= 0 && _lastAt >= 0;
+    if (laid && _still < 0 && isThere) _markAgain();
+    return isThere || waits;
+  }
+
+  // Takes the texts as they are [now]. More or fewer of them are no other
+  // words: those are told by what the page says alone.
+  bool _goesOnIn(List<Selectable> now) {
+    // A row that is kept far from sight lies nowhere and is not laid out:
+    // Flutter can take no text in there.
+    if (region._box.getTransformTo(null).determinant() == 0) return false;
+    final says = region._all;
+    if (!_isSame(says, _all)) return false;
+    _all = [
+      for (final (i, said) in says.indexed)
+        if (said.words.length < _all[i].words.length) _all[i] else said,
+    ];
+    final still = _in(_texts, _still);
+    final (first, last) = (_in(_texts, _firstAt), _in(_texts, _lastAt));
+    _texts = now;
+    waits = region._isLate;
+    laid = true;
+    final all = region._blocks;
+    _firstAt = _textAt(all, _firstPlace);
+    _lastAt = _textAt(all, _lastPlace);
+    // Nothing is marked in another text yet.
+    if (!identical(first, _in(now, _firstAt)) ||
+        !identical(last, _in(now, _lastAt))) {
+      _firstIn = _lastIn = null;
+    }
+    if (still == null) return true;
+    _still = now.indexOf(still);
+    return _still >= 0;
   }
 
   // A text tells where its ends are only once one of them has moved, and takes
   // places alone: the ends go well inside the signs they stood at.
   void _markAgain() {
     laid = false;
+    // It leads the bar only while both ends are known.
+    if (!isWhole) region._box.markNeedsPaint();
+    if (_isAll) return all();
     final (from, to) = (_from, _to);
     for (final text in _texts.getRange(_firstAt, _lastAt + 1)) {
       _unmark(text);
@@ -739,6 +1005,9 @@ class _Press {
 
   /// Whether the mark goes along with it.
   bool goes = false;
+
+  /// Whether it means no word: it has moved on, or was taken away.
+  bool gone = false;
 }
 
 /// The mark in a chat: there is one, whatever is marked. Internal.
@@ -801,6 +1070,7 @@ class CloudyMarks extends ChangeNotifier {
     }
     if (press == null || event.pointer != press.event.pointer) return;
     if (event is PointerUpEvent || event is PointerCancelEvent) {
+      press.gone = event is PointerCancelEvent;
       _lift();
     } else if (event is PointerMoveEvent) {
       press.event = event;
@@ -832,11 +1102,16 @@ class CloudyMarks extends ChangeNotifier {
       return _follow();
     }
     if (press.event.kind != PointerDeviceKind.mouse) {
-      if (far > _slopOf(press.region)) _lift();
-      return;
+      if (far <= _slopOf(press.region)) return;
+      press.gone = true;
+      return _lift();
     }
     if (far <= kPrecisePointerPanSlop) return;
     if (!_takes(press)) return _lift();
+    // Its next move finds a text that is not known yet.
+    if (!press.region._knows(press.text)) {
+      return unawaited(_arrive(press.region, press.text));
+    }
     _takeFrom(press.event);
     press.goes = true;
     _make(press.region, (mark) => mark.begin(press.landed));
@@ -861,15 +1136,50 @@ class CloudyMarks extends ChangeNotifier {
   void _rests() {
     final press = _press;
     if (press == null) return;
+    if (!_hasWord(press)) return _lift();
+    _takeFrom(press.event);
+    final _Press(:region, :text) = press;
+    if (region._knows(text)) return _markWord(press);
+    // The finger has rested its time, and may lift before the text comes.
+    unawaited(
+      _arrive(region, text).then((_) {
+        final other = _press != null && !identical(press, _press);
+        if (_over || press.gone || other) return;
+        if (_hasWord(press) && region._knows(text)) return _markWord(press);
+        if (_press != null) _lift();
+      }),
+    );
+  }
+
+  static bool _hasWord(_Press press) =>
+      _takes(press) &&
+      _CloudyMarkableState._hasWord(press.text, press.event.position);
+
+  void _markWord(_Press press) {
     final _Press(:region, :text, :event) = press;
-    if (!_takes(press) ||
-        !_CloudyMarkableState._hasWord(text, event.position)) {
-      return _lift();
-    }
     press.from = region._box.globalToLocal(event.position);
-    _takeFrom(event);
     _make(region, (mark) => mark.word(text, event.position));
     cloudySelectionTick(region.context);
+  }
+
+  // Waits for [text], or for all of [region]. Texts come in with the pictures
+  // alone, and nobody else may draw one now. A text that nothing hears of never
+  // comes: it stops where no other one does.
+  static const int _patience = 4;
+  Future<void> _arrive(
+    _CloudyMarkableState region, [
+    RenderParagraph? text,
+  ]) async {
+    var had = -1;
+    var idle = 0;
+    bool waits() => text == null ? region._isLate : !region._knows(text);
+    while (!_over && region.mounted && idle < _patience && waits()) {
+      await SchedulerBinding.instance.endOfFrame;
+      if (!region.mounted) return;
+      final now = region._texts.length;
+      idle = now == had ? idle + 1 : 0;
+      had = now;
+    }
   }
 
   // Whoever else follows the finger of [event] hears that it has left: the link
@@ -1016,13 +1326,23 @@ class CloudyMarks extends ChangeNotifier {
   // What is marked, as it is read; null where the words are others by now.
   String? get _marked {
     final mark = _now;
-    if (mark == null || !mark.holds()) return null;
+    if (mark == null || !mark.holds() || !mark.saysSame) return null;
     final words = mark.region._words.getSelectedContent()?.plainText ?? '';
     return words.isEmpty ? null : words;
   }
 
+  bool get _isShort => _now?.isShort ?? false;
+
+  // Waits for what is still to come; whether it is still that mark then.
+  Future<bool> _isFull() async {
+    final mark = _now;
+    if (mark != null) await _arrive(mark.region);
+    return !_over && mark != null && identical(mark, _now);
+  }
+
   // Gives the marked words away, and the mark goes.
-  void _give(Future<void> Function(String words) to) {
+  Future<void> _give(Future<void> Function(String words) to) async {
+    if (_isShort && !await _isFull()) return;
     if (_marked case final words?) unawaited(to(words));
     clear();
   }
@@ -1030,6 +1350,7 @@ class CloudyMarks extends ChangeNotifier {
   // The other app is in front until it is done. By then there may be no mark,
   // or another one.
   Future<void> _handTo(ProcessTextAction app) async {
+    if (_isShort && !await _isFull()) return;
     final mark = _now;
     final words = _marked;
     if (mark == null || words == null) return clear();
@@ -1042,9 +1363,10 @@ class CloudyMarks extends ChangeNotifier {
 
   void _markAll() {
     final mark = _now;
-    if (mark == null || !mark.holds()) return clear();
+    if (mark == null || !mark.holds() || !mark.saysSame) return clear();
     mark.all();
     notifyListeners();
+    _look();
   }
 
   // -- a tap in the chat ------------------------------------------------------
@@ -1303,10 +1625,21 @@ class CloudyMarks extends ChangeNotifier {
     });
   }
 
+  bool _arrives = false;
   void _look() {
     final mark = _now;
     if (_over || mark == null) return;
     if (!mark.region.mounted || !mark.holds()) return _drop(mark);
+    if (mark.waits && !_arrives) {
+      _arrives = true;
+      unawaited(
+        _arrive(mark.region).then((_) {
+          _arrives = false;
+          mark.waits = false;
+          _look();
+        }),
+      );
+    }
     if (_moved) {
       _moved = false;
       if (!_has(mark.region)) return clear();
@@ -1718,26 +2051,30 @@ class _End extends StatelessWidget {
           shows: () => mark.inSight(first: first) ? mark.endsSeen : 0,
           there: () =>
               mark.stands && !mark.handed && mark.inSight(first: first),
-          child: RawGestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            gestures: {
-              _EndDrag: GestureRecognizerFactoryWithHandlers<_EndDrag>(
-                () => _EndDrag(debugOwner: this),
-                (drag) => drag
-                  ..onDown = ((event) => marks._grab(event, first: first))
-                  ..onMove = marks._drag
-                  ..onEnd = marks._putDown,
-              ),
-            },
-            child: SizedBox(
-              width: _reach,
-              height: high,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fromRect(rect: at & size, child: drawing),
-                ],
+          child: _EndRoom(
+            chat: marks._chat,
+            drawing: at & size,
+            child: RawGestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              gestures: {
+                _EndDrag: GestureRecognizerFactoryWithHandlers<_EndDrag>(
+                  () => _EndDrag(debugOwner: this),
+                  (drag) => drag
+                    ..onDown = ((event) => marks._grab(event, first: first))
+                    ..onMove = marks._drag
+                    ..onEnd = marks._putDown,
+                ),
+              },
+              child: SizedBox(
+                width: _reach,
+                height: high,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fromRect(rect: at & size, child: drawing),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1745,6 +2082,48 @@ class _End extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lets a finger find the end in [child] while some of its [drawing] is in the
+/// chat: its room reaches further than that, and is the rows' once it is gone.
+class _EndRoom extends SingleChildRenderObjectWidget {
+  const _EndRoom({
+    required this.chat,
+    required this.drawing,
+    required super.child,
+  });
+
+  final RenderBox? Function() chat;
+  final Rect drawing;
+
+  @override
+  _RenderEndRoom createRenderObject(BuildContext context) =>
+      _RenderEndRoom(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderEndRoom renderObject) =>
+      renderObject._room = this;
+}
+
+class _RenderEndRoom extends RenderProxyBox {
+  _RenderEndRoom(this._room);
+
+  _EndRoom _room;
+
+  bool get _isSeen {
+    final chat = _room.chat();
+    if (chat == null) return false;
+    Rect placed(RenderBox box, Rect part) =>
+        MatrixUtils.transformRect(box.getTransformTo(null), part);
+    return placed(
+      this,
+      _room.drawing,
+    ).overlaps(placed(chat, Offset.zero & chat.size));
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      _isSeen && super.hitTest(result, position: position);
 }
 
 /// Has the finger from the moment it lands: nothing under an end scrolls or is

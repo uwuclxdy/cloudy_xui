@@ -106,15 +106,29 @@ class _CloudyInTurnState extends State<CloudyInTurn> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: widget.align,
-    children: [
-      ..._blocks.take(_there),
-      if (_there < _blocks.length)
-        SizedBox(
-          height: widget.rest(widget.atOnce + (_there - 1) * widget.each),
-        ),
-    ],
+  Widget build(BuildContext context) => MetaData(
+    metaData: CloudyComes(more: _there < _blocks.length),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: widget.align,
+      children: [
+        ..._blocks.take(_there),
+        if (_there < _blocks.length)
+          SizedBox(
+            height: widget.rest(widget.atOnce + (_there - 1) * widget.each),
+          ),
+      ],
+    ),
   );
+}
+
+/// Told by the box of a [CloudyInTurn] to whoever reads the page: what is in it
+/// is there from its beginning on, and maybe not to its end. Internal.
+@immutable
+class CloudyComes {
+  /// Says whether [more] of it is still to come.
+  const CloudyComes({required this.more});
+
+  /// Whether the last of it is not there yet.
+  final bool more;
 }

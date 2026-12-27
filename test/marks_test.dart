@@ -787,6 +787,132 @@ void main() {
     }
   });
 
+  // What somebody would copy is no longer what the answer says, and a tap in
+  // the chat goes nowhere while a mark stands.
+  testWidgets(
+    'other words anywhere in the marked answer take the mark away with '
+    'the next picture, in sight or far away',
+    (tester) async {
+      Widget plain(Widget child) => child;
+      Widget sized(Widget child) =>
+          SizedBox(width: 200, height: 40, child: child);
+      Widget apart(Widget child) => RepaintBoundary(child: sized(child));
+      Widget hidden(Widget child) => Offstage(child: child);
+      const other = Text('gamma');
+      for (final (name, away, around, then, pictures) in [
+        ('in a picture of its own', false, apart, other, 1),
+        ('in one far away', true, apart, other, 1),
+        ('in one size far away', true, sized, other, 1),
+        ('far away', true, plain, other, 1),
+        ('not drawn', false, hidden, other, 1),
+        // Flutter hears of the words of a log two pictures after they came.
+        ('late', false, plain, const CloudyLogView(text: 'gamma'), 3),
+      ]) {
+        final part = ValueNotifier<Widget>(Text(name == 'late' ? '' : 'beta'));
+        addTearDown(part.dispose);
+        await tester.pumpWidget(const SizedBox());
+        final page = await showMarks(
+          tester,
+          MarksPage(
+            rows: {
+              for (var i = 0; i < 40; i++) i: CloudyMessage(text: 'message $i'),
+              'answer': CloudyProse(
+                children: [
+                  _says('alpha'),
+                  around(
+                    ValueListenableBuilder(
+                      valueListenable: part,
+                      builder: (context, part, _) => part,
+                    ),
+                  ),
+                ],
+              ),
+            },
+          ),
+        );
+        await longPress(tester, placeOf(tester, 'alpha'));
+        if (away) {
+          page.chat.show(0);
+          await tester.pumpAndSettle();
+        }
+        if (around != plain) {
+          // Far away it asks to be drawn once, and not again for other words.
+          part.value = const Text('beta', style: TextStyle(color: Colors.red));
+          await tester.pump();
+        }
+        expect(markedWords(tester), ['alpha'], reason: name);
+        part.value = then;
+        for (var i = 0; i < pictures; i++) {
+          tester.binding.scheduleFrame();
+          await tester.pump();
+        }
+        expect(markedWords(tester), isEmpty, reason: name);
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets('a copy of all misses nothing that is still on its way to the '
+      'page, and holds none of it once that says something else', (
+    tester,
+  ) async {
+    String lines(int count) =>
+        [for (var i = 0; i < count; i++) 'line $i'].join('\n');
+    // The log is there and Flutter does not know all of it yet; of the code
+    // each picture brings some more.
+    for (final (name, text, part) in [
+      ('log', lines(80), CloudyLogView(text: lines(80))),
+      ('code', lines(3000), CloudyCodeBlock(code: lines(3000))),
+    ]) {
+      for (final other in [false, true]) {
+        Widget answer(String last) =>
+            CloudyProse(children: [_says('first'), part, _says(last)]);
+        await tester.pumpWidget(const SizedBox());
+        final page = await showMarks(
+          tester,
+          const MarksPage(rows: {'old': CloudyMessage(text: 'old')}),
+        );
+        final copied = hearClipboard(tester);
+        page.change(() {
+          page.rows
+            ..clear()
+            ..['new'] = answer('last');
+        });
+        await tester.pump();
+        final word = [
+          'first',
+          'line 1',
+          'last',
+        ].firstWhere((word) => _chat(tester).contains(placeOf(tester, word)));
+        final finger = await tester.startGesture(placeOf(tester, word));
+        await tester.pump(const Duration(milliseconds: 520));
+        await finger.up();
+        final bar = find.byType(AdaptiveTextSelectionToolbar);
+        for (var i = 0; i < 40 && bar.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        for (final entry in ['Select all', 'Copy']) {
+          tester
+              .widget<AdaptiveTextSelectionToolbar>(bar)
+              .buttonItems![barEntries(tester).indexOf(entry)]
+              .onPressed!();
+        }
+        if (other) page.change(() => page.rows['new'] = answer('other'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        // What was whole as it was pressed is copied, whatever comes then.
+        final whole =
+            copied.length == 1 && copied.single == 'first\n$text\nlast';
+        final sizes = [for (final copy in copied) copy.length];
+        expect(
+          whole || other && copied.isEmpty,
+          isTrue,
+          reason: '$name, other words: $other, copies as long as $sizes',
+        );
+        expect(markedWords(tester), isEmpty);
+      }
+    }
+  });
+
   testWidgets('a press beside the words, on a space, in the room round a code '
       'word or on what is no message and no answer marks nothing', (
     tester,
