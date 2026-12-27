@@ -6,6 +6,8 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/ask.dart';
+import 'package:cloudy_xui/src/glide.dart' show cloudyOutOfBuild;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 /// What somebody has picked and typed into a `CloudyQuestionCard` and not sent
@@ -17,8 +19,13 @@ class CloudyQuestionDraft extends ChangeNotifier {
   int _page = 0;
   int? _review;
   bool _editing = false;
+  bool _gone = false;
 
-  /// The question that shows, from 0, or the last one during review.
+  // The ids of the questions that a card shows with it.
+  List<Object>? _ask;
+
+  /// The question that shows, from 0, or the last one during review. Once a
+  /// card shows other questions with it, that is the first of them.
   int get page => _review ?? _page;
   set page(int value) => _show(value);
 
@@ -79,8 +86,15 @@ class CloudyQuestionDraft extends ChangeNotifier {
     notifyListeners();
   }
 
+  // A card changes it as it is built, when nobody who listens may build.
+  @override
+  void notifyListeners() => cloudyOutOfBuild(() {
+    if (!_gone) super.notifyListeners();
+  });
+
   @override
   void dispose() {
+    _gone = true;
     for (final part in _parts.values) {
       part._dispose();
     }
@@ -92,6 +106,13 @@ class CloudyQuestionDraft extends ChangeNotifier {
 /// The card keeps the last question behind the review while it slides away.
 /// Internal.
 extension CloudyQuestionPages on CloudyQuestionDraft {
+  /// Belongs to [questions] from now on. Another ask starts at its first one.
+  void open(List<CloudyQuestion> questions) {
+    final had = _ask;
+    final ask = _ask = [for (final question in questions) question.id];
+    if (had != null && !listEquals(had, ask)) _show(0);
+  }
+
   /// Which question to draw, including on the way to the review.
   int get questionPage => _page;
 

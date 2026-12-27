@@ -28,6 +28,7 @@ import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
@@ -176,7 +177,9 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   @override
   void initState() {
     super.initState();
-    _draft.addListener(_drafted);
+    _draft
+      ..addListener(_drafted)
+      ..open(widget.questions);
     _recall();
   }
 
@@ -186,7 +189,6 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     // A scroll back to an edit is not another refusal.
     final edits = draft.editing;
     if (draft.reviewing || edits && !now) return;
-    draft.removeListener(_drafted);
     final answers = widget.answers ?? _given;
     if (!edits &&
         draft.isEmpty &&
@@ -195,7 +197,6 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       draft.take(widget.questions, answers);
     }
     if (_many) draft.review(widget.questions.length - 1);
-    draft.addListener(_drafted);
   }
 
   void _drafted() {
@@ -218,13 +219,9 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       _given = null;
       _preview.clear();
       _review = null;
-      if (_own case final own?) {
-        own
-          ..removeListener(_drafted)
-          ..clear();
-        if (widget.draft == null) own.addListener(_drafted);
-      }
+      _own?.clear();
     }
+    _draft.open(widget.questions);
     if (changed || oldWidget.state != widget.state) {
       _once.told();
       _opened = _missing = false;
@@ -416,7 +413,9 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
         ),
       ),
     );
-    return CloudyAskFold(open: !widget.folded, child: card);
+    return CloudyApart(
+      child: CloudyAskFold(open: !widget.folded, child: card),
+    );
   }
 
   // Start the pages behind the review on the chosen question, without
