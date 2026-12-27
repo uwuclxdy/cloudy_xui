@@ -110,6 +110,7 @@ class _Words extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (span.toPlainText().isEmpty) return const Text.rich(cloudyNoWords);
     if (!cloudyHoldsGlue(span)) return Text.rich(span);
     final style = DefaultTextStyle.of(context).style;
     return CloudyGluedText(

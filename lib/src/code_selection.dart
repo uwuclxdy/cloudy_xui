@@ -29,6 +29,20 @@ Widget cloudyCopiesDrawn(String drawn, Widget child) => !cloudyIsDrawn(drawn)
             : CloudyCodeSelection.joined(drawn: true, child: child),
       );
 
+/// How much of the text in [part] is selected. Flutter puts a holder round each
+/// `Text`, which knows it only of an event that went through it, and a mark in
+/// a chat goes to the text itself. Internal.
+SelectedContentRange? cloudySelectedIn(Selectable part) {
+  if (part case final State<SelectionContainer> holder) {
+    if (holder.widget.delegate
+        case final MultiSelectableSelectionContainerDelegate all
+        when all.selectables.length == 1) {
+      return cloudySelectedIn(all.selectables.single);
+    }
+  }
+  return part.getSelection();
+}
+
 /// Texts under one another that each hold whole lines of [code] as they are
 /// drawn: a copy of any of them is taken from the code itself. Internal.
 class CloudyCodeSelection extends StatefulWidget {
@@ -99,7 +113,7 @@ class _Selection extends StaticSelectionContainerDelegate {
     int? from;
     var to = 0;
     for (final (i, row) in selectables.indexed) {
-      final range = row.getSelection();
+      final range = cloudySelectedIn(row);
       if (range == null || i >= of.places.length) continue;
       final (:start, :blanks, :holds) = of.places[i];
       int real(int shown) => shown - holds.where((at) => at < shown).length;

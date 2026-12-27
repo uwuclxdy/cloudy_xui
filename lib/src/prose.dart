@@ -23,11 +23,13 @@ import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/keeper.dart'
     show CloudyRests, cloudyStackedAtRest;
 import 'package:cloudy_xui/src/laid_ground.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudyMarkable;
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/prose_table.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words_ground.dart';
+import 'package:cloudy_xui/src/words_joined.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -71,6 +73,10 @@ const Key _markerKey = ValueKey('cloudyProseMarker');
 /// point of a list says stands closer together than the point and the next one,
 /// so whatever belongs together also stands together. A `CloudyProse` as a list
 /// item or a quote's child lays its blocks out as that item's or quote's own.
+///
+/// A copy, in a `CloudyChatView` or an app's own `SelectionArea`, has each
+/// block, each point of a list and each row of a table on a line of its own,
+/// with a tab between two cells.
 class CloudyProse extends StatefulWidget {
   /// Constructs a [CloudyProse].
   const CloudyProse({
@@ -149,7 +155,11 @@ class _CloudyProseState extends State<CloudyProse> {
           lists: 0,
           orderedLists: 0,
           quoted: false,
-          child: _Blocks(flow: _Flow.page, blocks: _blocks),
+          child: CloudyMarkable(
+            child: CloudyJoinedWords(
+              child: _Blocks(flow: _Flow.page, blocks: _blocks),
+            ),
+          ),
         ),
       ),
     );

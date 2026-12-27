@@ -25,6 +25,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/last_seen.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudyMarkable;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/plain_marks.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -591,7 +592,10 @@ class _CloudyMessageState extends State<CloudyMessage>
               horizontal: CloudySpace.inset + 1,
               vertical: CloudySpace.between,
             ),
-            child: DefaultTextStyle.merge(style: style, child: content),
+            child: DefaultTextStyle.merge(
+              style: style,
+              child: CloudyMarkable(child: content),
+            ),
           ),
         ),
       ),

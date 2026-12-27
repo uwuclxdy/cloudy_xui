@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/caret_act.dart';
 import 'package:cloudy_xui/src/caret_eye.dart';
 import 'package:cloudy_xui/src/endless.dart';
 import 'package:cloudy_xui/src/kept.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudyMarkable;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/steps_now.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -43,12 +44,12 @@ import 'package:flutter/widgets.dart';
 /// ```
 ///
 /// It works over any text under it, several paragraphs and prose included.
-/// Whoever reads, marks or copies the words has all of them at once; only the
-/// picture follows. In a `CloudyChatView` with a `CloudyNowLine` the cursor is
-/// Caret's own eye, and what was there before somebody looked is just there,
-/// with the cursor at its end. Elsewhere it is a plain cursor, and a
-/// [PageStorageKey] over the text keeps it from being written again when it
-/// comes back.
+/// Whoever reads or copies the words has all of them at once; only the picture
+/// follows. A long press in a `CloudyChatView` marks one once the last letter
+/// is written. With a `CloudyNowLine` in that chat the cursor is Caret's own
+/// eye, and what was there before somebody looked is just there, with the
+/// cursor at its end. Elsewhere it is a plain cursor, and a [PageStorageKey]
+/// over the text keeps it from being written again when it comes back.
 class CloudyArrivingText extends StatefulWidget {
   /// Lets new words in [child] be written while [arriving].
   const CloudyArrivingText({
@@ -147,9 +148,15 @@ class _CloudyArrivingTextState extends State<CloudyArrivingText>
         if (mounted) _kept.write(context, true);
       },
       // Its picture is kept while the cursor runs over it.
-      child: RepaintBoundary(child: widget.child),
+      child: RepaintBoundary(
+        child: CloudyMarkable(writes: _writes, child: widget.child),
+      ),
     );
   }
+
+  bool _writes() =>
+      widget.arriving ||
+      (CloudyStepsNowScope.maybeOf(context)?.writesOver(context) ?? false);
 }
 
 class _Arriving extends SingleChildRenderObjectWidget {

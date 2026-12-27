@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/last_seen.dart';
+import 'package:cloudy_xui/src/marks.dart';
 import 'package:cloudy_xui/src/message.dart' show CloudyMessage;
 import 'package:cloudy_xui/src/opening.dart'
     show CloudyOpener, CloudyOpening, cloudyOpeningOf;
@@ -272,6 +273,12 @@ class CloudyChatController extends ChangeNotifier {
 /// join and leave anywhere. A row keeps no state while it is out of reach,
 /// unless it holds the focus or asks to stay as in any lazy list; what it
 /// writes to its [PageStorage] is there again when it comes back.
+///
+/// A long press on the words of a `CloudyMessage` or of an answer marks the one
+/// under the finger. Its two ends can be dragged through that message or
+/// answer, and a bar over it copies what is marked. An answer takes one once
+/// its last letter is written. An app that has a long press of its own for its
+/// messages turns [marksWords] off.
 class CloudyChatView extends StatefulWidget {
   /// A chat of [itemCount] rows, oldest first.
   const CloudyChatView({
@@ -290,6 +297,7 @@ class CloudyChatView extends StatefulWidget {
     this.below,
     this.waits,
     this.heardAfter,
+    this.marksWords = true,
     this.words = const CloudyChatWords(),
   });
 
@@ -350,6 +358,10 @@ class CloudyChatView extends StatefulWidget {
   /// row. The view remembers it by itself for as long as it lives; an app that
   /// opens the chat again keeps this one value with the message.
   final Object? Function(int index)? heardAfter;
+
+  /// Whether a long press marks words of a message or an answer, to be copied.
+  /// False leaves the long press on them to the app.
+  final bool marksWords;
 
   /// The words the view says by itself.
   final CloudyChatWords words;
@@ -682,6 +694,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
     final order = _order;
     _sort();
     _date();
+    _marks.rowsChanged();
     final worn = _seen.last;
     final depth = _seen.depth;
     final stands =
@@ -765,6 +778,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
   void dispose() {
     _unwatch();
     _leave(widget.controller);
+    _marks.dispose();
     _typed?.cancel();
     _seen.dispose();
     _now.dispose();
@@ -812,6 +826,14 @@ class _CloudyChatViewState extends State<CloudyChatView>
   }
 
   void _hearPointer(PointerEvent event) => _chat?.hearPointer(event);
+
+  // The words that are marked in one of the rows.
+  late final CloudyMarks _marks = CloudyMarks(
+    vsync: this,
+    rows: () => Iterable.generate(widget.itemCount, widget.idAt),
+    chat: () => _chat,
+    position: () => _scroll.position as CloudyChatPosition,
+  );
 
   // The message read last, which alone wears the check.
   late final CloudyLastSeen _seen = CloudyLastSeen(
@@ -864,42 +886,48 @@ class _CloudyChatViewState extends State<CloudyChatView>
           onPointerMove: _hearPointer,
           onPointerUp: _hearPointer,
           onPointerCancel: _hearPointer,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
-            child: Scrollable(
-              axisDirection: AxisDirection.up,
-              controller: _scroll,
-              viewportBuilder: (context, offset) => CloudyChatColumn(
-                key: _column,
-                position: offset as CloudyChatPosition,
-                count: widget.itemCount,
-                heard: _heard,
-                idAt: (row) => widget.idAt(_at(row)),
-                builder: (context, row) =>
-                    widget.itemBuilder(context, _at(row)),
-                gapBefore: gap == null
-                    ? (_) => CloudySpace.part
-                    : (row) => gap(_at(row), _at(row - 1)),
-                padding: widget.padding,
-                sentAtEnd: widget.sentPlace == CloudySentPlace.end,
-                startAt: widget.startAt,
-                still: still,
-                veil: _shown,
-                vsync: this,
-                onLaid: _laid,
-                onSight: _sight,
-                writtenIn: _writtenIn,
-                writes: () => _now.eye.writer != null,
-                older: older,
-                typing: _typing,
-                below: switch (_below) {
-                  // A bubble stays where it is, and the message flies over it.
-                  final below?
-                      when widget.controller != null && _typing == null =>
-                    CloudyFlightTail(behind: _behind, child: below),
-                  final below => below,
-                },
+          child: CloudyMarksLayer(
+            marks: widget.marksWords ? _marks : null,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
+              child: Scrollable(
+                axisDirection: AxisDirection.up,
+                controller: _scroll,
+                viewportBuilder: (context, offset) => CloudyChatColumn(
+                  key: _column,
+                  position: offset as CloudyChatPosition,
+                  count: widget.itemCount,
+                  heard: _heard,
+                  idAt: (row) => widget.idAt(_at(row)),
+                  builder: (context, row) => CloudyMarksScope(
+                    marks: widget.marksWords ? _marks : null,
+                    child: widget.itemBuilder(context, _at(row)),
+                  ),
+                  gapBefore: gap == null
+                      ? (_) => CloudySpace.part
+                      : (row) => gap(_at(row), _at(row - 1)),
+                  padding: widget.padding,
+                  sentAtEnd: widget.sentPlace == CloudySentPlace.end,
+                  startAt: widget.startAt,
+                  still: still,
+                  veil: _shown,
+                  vsync: this,
+                  onLaid: _laid,
+                  onSight: _sight,
+                  writtenIn: _writtenIn,
+                  writes: () => _now.eye.writer != null,
+                  older: older,
+                  typing: _typing,
+                  below: switch (_below) {
+                    // A bubble stays where it is, and the message flies over
+                    // it.
+                    final below?
+                        when widget.controller != null && _typing == null =>
+                      CloudyFlightTail(behind: _behind, child: below),
+                    final below => below,
+                  },
+                ),
               ),
             ),
           ),

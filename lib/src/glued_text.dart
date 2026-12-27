@@ -38,13 +38,26 @@ final RegExp _hidden = RegExp(
   '|$_room$_joiner|$_joiner$_room|$_joiner$_hinge|$_joiner',
 );
 
-/// The words that [drawn] was made of.
-String _plainWords(String drawn) => drawn.replaceAllMapped(
-  _hidden,
-  (part) => switch (part[1]) {
-    final sign? => String.fromCharCode(int.parse(sign, radix: 16)),
-    null => '',
-  },
+/// The words that [drawn] was made of. Internal.
+String cloudyPlainWords(String drawn) => drawn
+    .replaceAllMapped(
+      _hidden,
+      (part) => switch (part[1]) {
+        final sign? => String.fromCharCode(int.parse(sign, radix: 16)),
+        null => '',
+      },
+    )
+    .replaceFirst(_cutHinge, '');
+
+// A part of the text may begin between a joiner and its hinge.
+final RegExp _cutHinge = RegExp('^$_hinge');
+
+/// Stands where a text says nothing, as high as a line of it: something with
+/// no sign at all is passed over by a selection. Internal.
+const TextSpan cloudyNoWords = TextSpan(
+  text: _joiner,
+  style: TextStyle(fontFamily: CloudyType.monoFamily),
+  semanticsLabel: '',
 );
 
 final RegExp _letter = RegExp(r'^[A-Za-z0-9_]$');
@@ -406,8 +419,12 @@ class _PlainWords extends StaticSelectionContainerDelegate {
   SelectedContent? getSelectedContent() {
     final content = super.getSelectedContent();
     if (content == null) return null;
-    return SelectedContent(plainText: _plainWords(content.plainText));
+    final words = cloudyPlainWords(content.plainText);
+    return SelectedContent(plainText: words.replaceAll(_cutRoom, ''));
   }
+
+  // A part of the text may begin or end in the room of a code word.
+  static final RegExp _cutRoom = RegExp('^$_room|$_room\$');
 }
 
 // `Text` resolves the style, the text scale, bold text and the spacing

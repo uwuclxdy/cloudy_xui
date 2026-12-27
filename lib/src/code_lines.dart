@@ -16,13 +16,13 @@ import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/in_turn.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudySelectsAlone;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show SelectionArea;
 
 /// What a stretch of code is, for its colour.
 enum CloudyCodeKind {
@@ -509,7 +509,7 @@ class _CloudyCodeLinesState extends State<CloudyCodeLines> {
     // Inside an app's own selection the code is a part of it; alone it is
     // selectable by itself.
     if (SelectionContainer.maybeOf(context) == null) {
-      lines = SelectionArea(child: lines);
+      lines = CloudySelectsAlone(child: lines);
     }
     if (widget.wraps) return lines;
     // Half of the room between the numbers and the code stays with the numbers,

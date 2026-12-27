@@ -9,8 +9,10 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/code_selection.dart' show cloudySelectedIn;
 import 'package:cloudy_xui/src/cut_side.dart';
 import 'package:cloudy_xui/src/exact_signs.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudySelectsAlone;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
@@ -158,7 +160,7 @@ class _CloudyExactTextState extends State<CloudyExactText> {
       child: DefaultTextStyle(
         style: style,
         child: SelectionContainer.maybeOf(context) == null
-            ? SelectionArea(child: lines)
+            ? CloudySelectsAlone(child: lines)
             : lines,
       ),
     );
@@ -194,7 +196,7 @@ class _ExactSelection extends StaticSelectionContainerDelegate {
     var to = 0;
     var last = 0;
     for (final (i, line) in selectables.indexed) {
-      final range = line.getSelection();
+      final range = cloudySelectedIn(line);
       if (range == null || i >= _lines.length) continue;
       final low = math.min(range.startOffset, range.endOffset);
       final high = math.max(range.startOffset, range.endOffset);

@@ -122,6 +122,12 @@ void main() {
                 ),
               ),
               CloudyProseList(ordered: true, items: [_p('look again')]),
+              const CloudyProseTable(
+                head: ['Disk', 'Free'],
+                rows: [
+                  [TextSpan(text: 'old'), TextSpan(text: '4%')],
+                ],
+              ),
               CloudyCodeBlock(code: code, firstLine: 1),
             ],
           ),
@@ -132,7 +138,12 @@ void main() {
       final copied = await _copyAll(tester, find.text('Why it spins'));
       expect(
         copied,
-        'Why it spinsRun git push -- a/b, then ask $_host.look again$code',
+        'Why it spins\n'
+        'Run git push -- a/b, then ask $_host.\n'
+        'look again\n'
+        'Disk\tFree\n'
+        'old\t4%\n'
+        '$code',
       );
     });
   }

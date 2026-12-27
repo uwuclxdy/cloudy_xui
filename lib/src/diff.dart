@@ -23,13 +23,13 @@ import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/in_turn.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/marks.dart' show CloudySelectsAlone;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show SelectionArea;
 
 /// What happened to a line.
 enum CloudyDiffKind {
@@ -682,7 +682,7 @@ class _CloudyDiffViewState extends State<CloudyDiffView> {
         child: _joined(column(rows)),
       ),
     );
-    if (selects) body = SelectionArea(child: body);
+    if (selects) body = CloudySelectsAlone(child: body);
     return CloudyCodeGround(
       clips: true,
       goesOn: widget.wraps ? null : Axis.horizontal,

@@ -33,6 +33,7 @@ import 'package:cloudy_xui/src/table_values.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:cloudy_xui/src/words_joined.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -470,7 +471,13 @@ class _CloudyDataTableState extends State<CloudyDataTable>
                   tone: CloudyTone.plain,
                   nested: nested,
                   child: CloudyReadingOrder(
-                    child: _buildRows(p, nested: nested, seated: seat != null),
+                    child: CloudyJoinedWords.table(
+                      child: _buildRows(
+                        p,
+                        nested: nested,
+                        seated: seat != null,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -590,14 +597,26 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   static Widget _cell(
     Object row,
     int column, {
+    required int at,
     required Widget child,
     bool leaves = false,
     bool speaks = true,
-  }) => CloudyTableCell(
-    key: ValueKey((row, column)),
-    leaving: leaves,
-    child: speaks ? Semantics(role: SemanticsRole.cell, child: child) : child,
-  );
+  }) {
+    final words = CloudyJoinedWords.cell(
+      row: at,
+      column: column,
+      leaves: leaves,
+      child: child,
+    );
+    return CloudyTableCell(
+      key: ValueKey((row, column)),
+      leaving: leaves,
+      child: speaks ? Semantics(role: SemanticsRole.cell, child: words) : words,
+    );
+  }
+
+  // The header stands over the first of the rows.
+  static const int _headAt = -1;
 
   static CloudyCellSide _side(CloudyTableColumn column) =>
       column.numeric ? CloudyCellSide.right : CloudyCellSide.start;
@@ -607,6 +626,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     Widget cell(int column, Widget child) => _cell(
       _headKey,
       column,
+      at: _headAt,
       leaves: column == _boxes && _boxesLeave,
       child: child,
     );
@@ -677,13 +697,21 @@ class _CloudyDataTableState extends State<CloudyDataTable>
               cut: !last,
               leaves: leaves,
             )
-          : _cells(row, tone!, cut: !last, leaves: leaves, nested: nested),
+          : _cells(
+              row,
+              tone!,
+              at: standing.index,
+              cut: !last,
+              leaves: leaves,
+              nested: nested,
+            ),
     );
   }
 
   List<Widget> _cells(
     CloudyTableRow row,
     CloudyRowTone tone, {
+    required int at,
     required bool cut,
     required bool leaves,
     required bool nested,
@@ -708,6 +736,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         _cell(
           key,
           _boxes,
+          at: at,
           leaves: leaves || _boxesLeave,
           child: CloudyCellPick(
             value: tone.picked,
@@ -730,6 +759,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         _cell(
           key,
           c,
+          at: at,
           leaves: leaves,
           child: body(c, _side(column), row.cells[c]),
         ),
@@ -750,6 +780,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       _cell(
         key,
         c,
+        at: row,
         leaves: leaves || (c == _boxes && _boxesLeave),
         speaks: false,
         child: CloudyCellBox(

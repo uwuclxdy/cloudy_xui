@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/checkbox.dart';
+import 'package:cloudy_xui/src/glued_text.dart' show cloudyNoWords;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/pose.dart';
@@ -234,8 +235,8 @@ class CloudyCellHead extends StatelessWidget {
   final bool numeric;
 
   static Widget _text(String label, Color color, {required bool numeric}) =>
-      Text(
-        label,
+      Text.rich(
+        label.isEmpty ? cloudyNoWords : TextSpan(text: label),
         textAlign: numeric ? TextAlign.right : null,
         style: CloudyType.word.copyWith(color: color),
       );

@@ -93,6 +93,7 @@ const Map<String, (int, String)> _ends = {
   'endless.dart': (1, 'the clock itself'),
   'flight.dart': (1, 'one frame'),
   'glide_sliver.dart': (1, 'every row has arrived'),
+  'marks.dart': (1, 'the finger lifts, or the words or the chat end'),
   'menu.dart': (1, 'one frame'),
   'native_menu.dart': (1, 'one frame'),
   'one_line.dart': (1, 'the line has arrived'),
