@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/exact_signs.dart';
 import 'package:cloudy_xui/src/marks.dart' show CloudySelectsAlone;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyHoldsWords;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -181,7 +182,8 @@ class _CloudyExactTextState extends State<CloudyExactText> {
 }
 
 /// Selects over the lines as one text and copies what they stand for.
-class _ExactSelection extends StaticSelectionContainerDelegate {
+class _ExactSelection extends StaticSelectionContainerDelegate
+    with CloudyHoldsWords {
   String _text = '';
   List<CloudyExactLine> _lines = const [];
 

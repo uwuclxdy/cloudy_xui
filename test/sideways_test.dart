@@ -128,8 +128,9 @@ void main() {
         ], reason: '$what, pushed at $slant');
         expect(list.offset, 600);
       }
-      // A long scroll, and one that is over before the list has moved.
-      for (final (count, up) in [(30, 6.0), (1, 8.0)]) {
+      // A scroll that goes as far sideways, and as fast, as a push would have
+      // to, and one that is over before the list has moved.
+      for (final (count, up) in [(18, 30.0), (1, 8.0)]) {
         final moves = List.filled(count, Offset(side * 0.4 * up, -up));
         expect(
           await goes(row, [Offset(side * 10, 0), ...moves]),

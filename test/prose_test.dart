@@ -148,6 +148,44 @@ void main() {
     });
   }
 
+  testWidgets('the first "Select all" in the area of an app, before anything '
+      'is touched, leaves nothing out', (tester) async {
+    for (final (part, words) in [
+      (
+        const CloudyProseTable(
+          head: ['Disk', 'Free'],
+          rows: [
+            [TextSpan(text: 'old'), TextSpan(text: '4%')],
+          ],
+        ),
+        'Disk\tFree\nold\t4%',
+      ),
+      (CloudyDiffView(CloudyDiff.between('a\nb', 'c\nb')), 'a\nc\nb'),
+      (const CloudyLogView(text: 'one\ntwo'), 'one\ntwo'),
+    ]) {
+      String? marked;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: buildCloudyTheme(),
+          home: Material(
+            child: SelectionArea(
+              onSelectionChanged: (content) => marked = content?.plainText,
+              child: CloudyProse(children: [_p('above'), part, _p('below')]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .state<SelectionAreaState>(find.byType(SelectionArea))
+          .selectableRegion
+          .selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+      expect(marked, 'above\n$words\nbelow');
+    }
+  });
+
   testWidgets('a code word keeps to one line with the comma behind it, and one '
       'wider than the line loses nothing', (tester) async {
     CloudyProse prose() => CloudyProse(

@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/exact_signs.dart';
+import 'package:cloudy_xui/src/words_joined.dart' show CloudyHoldsWords;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -110,7 +111,8 @@ class _CloudyCodeSelectionState extends State<CloudyCodeSelection> {
   );
 }
 
-class _Selection extends StaticSelectionContainerDelegate {
+class _Selection extends StaticSelectionContainerDelegate
+    with CloudyHoldsWords {
   late CloudyCodeSelection of;
 
   @override

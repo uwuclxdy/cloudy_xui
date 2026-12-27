@@ -122,8 +122,22 @@ class CloudyApart extends StatelessWidget {
   }
 }
 
+/// Holds texts in a selection, and may be held by another holder. The one round
+/// it takes it in after a picture, and at every second step out Flutter asks
+/// for none: a press or a "Select all" would find nothing in the outer ones
+/// until something else is drawn. Internal.
+mixin CloudyHoldsWords on StaticSelectionContainerDelegate {
+  @override
+  void didChangeSelectables() {
+    final had = value.hasContent;
+    super.didChangeSelectables();
+    if (value.hasContent != had) WidgetsBinding.instance.ensureVisualUpdate();
+  }
+}
+
 /// The texts that stand under one another in a box.
-class CloudyWordsJoiner extends StaticSelectionContainerDelegate {
+class CloudyWordsJoiner extends StaticSelectionContainerDelegate
+    with CloudyHoldsWords {
   /// Joins the texts in the box that [_box] finds.
   CloudyWordsJoiner(this._box, {this.marks = false});
 

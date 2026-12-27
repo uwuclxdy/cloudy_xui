@@ -25,6 +25,10 @@ mixin CloudySideways on HorizontalDragGestureRecognizer {
   // once it is sure.
   Offset? _begun;
 
+  // Where the finger was and when, until it is known whose it is: a list that
+  // is given a quick one late reads its speed off all of its way.
+  final List<(Duration, Offset)> _path = [];
+
   // So far it goes on before the second look, and so far up or down counts as
   // a scroll where it lifts sooner.
   static const double _look = 12;
@@ -71,6 +75,9 @@ mixin CloudySideways on HorizontalDragGestureRecognizer {
     _pointer = event.pointer;
     _down = event.position;
     _way = _was = Offset.zero;
+    _path
+      ..clear()
+      ..add((event.timeStamp, event.position));
     _begun = null;
     cancelled = false;
     super.addAllowedPointer(event);
@@ -81,6 +88,7 @@ mixin CloudySideways on HorizontalDragGestureRecognizer {
     if (event is PointerMoveEvent) {
       _was = _way;
       _way = event.position - _down;
+      if (_path.isNotEmpty) _path.add((event.timeStamp, event.position));
     }
     if (event is PointerCancelEvent ||
         event is PointerUpEvent && _scrolled(event, after: _short) != null) {
@@ -114,11 +122,13 @@ mixin CloudySideways on HorizontalDragGestureRecognizer {
   void _lookAgain(PointerMoveEvent event) {
     if (_begun == null || _since.distance < _look) return;
     final list = _scrolled(event, after: _look);
+    final path = [..._path];
+    _path.clear();
     _begun = null;
     if (list == null) return onSure?.call();
     cancelled = true;
     rejectGesture(event.pointer);
-    _Handover(list).begin(event);
+    _Handover(list).begin(event, path);
   }
 }
 
@@ -130,12 +140,15 @@ class _Handover {
   late final VelocityTracker _speed;
   Drag? _drag;
 
-  void begin(PointerMoveEvent event) {
+  void begin(PointerMoveEvent event, List<(Duration, Offset)> path) {
     // One with nothing to scroll does not move, as under any finger.
     if (!list.physics.shouldAcceptUserOffset(list)) return;
     final context = list.context.storageContext;
     _speed = ScrollConfiguration.of(context)
         .velocityTrackerBuilder(context)(event);
+    for (final (at, place) in path) {
+      _speed.addPosition(at, place);
+    }
     _drag = list.drag(
       DragStartDetails(
         sourceTimeStamp: event.timeStamp,

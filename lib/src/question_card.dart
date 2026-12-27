@@ -177,13 +177,14 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   @override
   void initState() {
     super.initState();
-    _draft
-      ..addListener(_drafted)
-      ..open(widget.questions);
+    _draft.addListener(_drafted);
     _recall();
   }
 
   void _recall({bool now = false}) {
+    // An app may keep one draft for a whole chat: it stays with the ask that is
+    // open, whatever becomes of the cards above.
+    if (!widget.state.settled) _draft.open(widget.questions);
     if (widget.state != CloudyAskState.refused) return;
     final draft = _draft;
     // A scroll back to an edit is not another refusal.
@@ -221,7 +222,6 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
       _review = null;
       _own?.clear();
     }
-    _draft.open(widget.questions);
     if (changed || oldWidget.state != widget.state) {
       _once.told();
       _opened = _missing = false;
@@ -273,6 +273,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
   void _reopen(CloudyQuestion question) {
     if (widget.folded || !widget.reopen || _sends || _once.out) return;
     CloudyOpenedByHand.tell(context);
+    _draft.open(widget.questions);
     final given = widget.answers ?? _given;
     if (given != null && !listEquals(given, _draft.answers(widget.questions))) {
       _draft.take(widget.questions, given);

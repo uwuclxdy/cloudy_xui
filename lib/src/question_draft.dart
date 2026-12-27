@@ -21,11 +21,11 @@ class CloudyQuestionDraft extends ChangeNotifier {
   bool _editing = false;
   bool _gone = false;
 
-  // The ids of the questions that a card shows with it.
+  // The ids of the questions that a card asks with it.
   List<Object>? _ask;
 
   /// The question that shows, from 0, or the last one during review. Once a
-  /// card shows other questions with it, that is the first of them.
+  /// card asks other questions with it, that is the first of them.
   int get page => _review ?? _page;
   set page(int value) => _show(value);
 
