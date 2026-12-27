@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/text_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -458,12 +459,14 @@ class _CloudyCodeFieldState extends State<CloudyCodeField>
 
   Widget _toolbar(BuildContext context, EditableTextState editable) {
     final box = _cells.cellRect(math.min(_selected.$1, widget.length - 1));
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: TextSelectionToolbarAnchors(
-        primaryAnchor: _cells.localToGlobal(box.topCenter),
-        secondaryAnchor: _cells.localToGlobal(box.bottomCenter),
+    return CloudyTextBar(
+      child: AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: TextSelectionToolbarAnchors(
+          primaryAnchor: _cells.localToGlobal(box.topCenter),
+          secondaryAnchor: _cells.localToGlobal(box.bottomCenter),
+        ),
+        buttonItems: editable.contextMenuButtonItems,
       ),
-      buttonItems: editable.contextMenuButtonItems,
     );
   }
 

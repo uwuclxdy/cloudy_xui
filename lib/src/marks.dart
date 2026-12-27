@@ -33,12 +33,20 @@ import 'package:cloudy_xui/src/question_card.dart' show CloudyQuestionCard;
 import 'package:cloudy_xui/src/steps.dart' show CloudySteps;
 import 'package:cloudy_xui/src/steps_now.dart'
     show cloudyChatRowIdOf, cloudyChatRowOf;
+import 'package:cloudy_xui/src/text_bar.dart';
 import 'package:cloudy_xui/src/words_joined.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show
+        Clipboard,
+        ClipboardData,
+        DefaultProcessTextService,
+        ProcessTextAction,
+        ProcessTextService,
+        SystemChannels;
 import 'package:material_ui/material_ui.dart';
 
 /// Hands the marks of a chat to its rows. Internal.
@@ -269,8 +277,58 @@ class _Mark {
   final CloudyGlide seen;
   final CloudyGlide bar;
 
+  /// Tells when either of them changes.
+  late final Listenable drawn = Listenable.merge([seen, bar]);
+
   /// Whether it is on its way in or there, and not on its way out.
   bool stands = true;
+
+  /// Whether another app has had the words: the ground stays, the ends and the
+  /// bar are gone for good.
+  bool handed = false;
+
+  /// How much of the ends is seen, as far as they are in sight.
+  double get endsSeen => handed ? math.min(seen.value, bar.value) : seen.value;
+
+  /// Finds the bar.
+  final GlobalKey barKey = GlobalKey();
+
+  /// How high the bar gets with the list behind its dots open; null while there
+  /// is no bar and while that list is open.
+  double? get tallest {
+    ContainerRenderObjectMixin<RenderBox, ToolbarItemsParentData>? row;
+    void look(RenderObject at) {
+      if (at is ContainerRenderObjectMixin<RenderBox, ToolbarItemsParentData>) {
+        row = at;
+      } else {
+        at.visitChildren(look);
+      }
+    }
+
+    final bar = barKey.currentContext?.findRenderObject();
+    if (bar == null) return null;
+    look(bar);
+    // The dots come first, whether they are needed or not.
+    final dots = row?.firstChild;
+    if (row == null || dots == null || !dots.hasSize) return null;
+    bool shows(RenderBox part) =>
+        (part.parentData! as ToolbarItemsParentData).shouldPaint;
+    if (!shows(dots)) return _BarPlace.alone;
+    final entries = [
+      for (var at = row!.childAfter(dots); at != null; at = row!.childAfter(at))
+        at,
+    ];
+    if (!shows(entries.first)) return null;
+    final wide = BoxConstraints(
+      maxWidth: (row! as RenderBox).constraints.maxWidth,
+    );
+    return entries
+        .where((entry) => !shows(entry))
+        .fold<double>(
+          kMinInteractiveDimension,
+          (high, entry) => high + entry.getDryLayout(wide).height,
+        );
+  }
 
   /// Whether its texts have been laid out anew since it was last looked at.
   bool laid = false;
@@ -734,6 +792,8 @@ class CloudyMarks extends ChangeNotifier {
       }
       final text = region._paragraphAt(event.position);
       if (text == null) return;
+      // Half a second before there can be a bar.
+      if (_apps == null) unawaited(_askForApps());
       final landed = _press = _Press(region, text, event);
       if (event.kind == PointerDeviceKind.mouse) return;
       landed.rests = Timer(kLongPressTimeout, _rests);
@@ -917,16 +977,67 @@ class CloudyMarks extends ChangeNotifier {
   bool _has(_CloudyMarkableState region) =>
       _rows().contains(cloudyChatRowIdOf(cloudyChatRowOf(region.context)));
 
-  void _copy() {
+  // -- what the bar does ------------------------------------------------------
+
+  static final ProcessTextService _others = DefaultProcessTextService();
+
+  // What the phone's other apps offer for a text; null before it was asked.
+  List<ProcessTextAction>? _apps;
+
+  Future<void> _askForApps() async {
+    _apps = const [];
+    final apps = await _others.queryTextActions();
+    if (_over || apps.isEmpty) return;
+    _apps = apps;
+    notifyListeners();
+  }
+
+  // As a region of Flutter's makes them.
+  List<ContextMenuButtonItem> get _entries => [
+    ...SelectableRegion.getSelectableButtonItems(
+      selectionGeometry: const SelectionGeometry(
+        status: SelectionStatus.uncollapsed,
+        hasContent: true,
+      ),
+      onCopy: () =>
+          _give((words) => Clipboard.setData(ClipboardData(text: words))),
+      onSelectAll: _markAll,
+      onShare: () => _give(
+        (words) => SystemChannels.platform.invokeMethod('Share.invoke', words),
+      ),
+    ),
+    for (final app in _apps ?? const <ProcessTextAction>[])
+      ContextMenuButtonItem(
+        label: app.label,
+        onPressed: () => unawaited(_handTo(app)),
+      ),
+  ];
+
+  // What is marked, as it is read; null where the words are others by now.
+  String? get _marked {
     final mark = _now;
-    if (mark == null) return;
-    final words = mark.holds()
-        ? mark.region._words.getSelectedContent()?.plainText
-        : null;
-    if (words != null && words.isNotEmpty) {
-      unawaited(Clipboard.setData(ClipboardData(text: words)));
-    }
+    if (mark == null || !mark.holds()) return null;
+    final words = mark.region._words.getSelectedContent()?.plainText ?? '';
+    return words.isEmpty ? null : words;
+  }
+
+  // Gives the marked words away, and the mark goes.
+  void _give(Future<void> Function(String words) to) {
+    if (_marked case final words?) unawaited(to(words));
     clear();
+  }
+
+  // The other app is in front until it is done. By then there may be no mark,
+  // or another one.
+  Future<void> _handTo(ProcessTextAction app) async {
+    final mark = _now;
+    final words = _marked;
+    if (mark == null || words == null) return clear();
+    await _others.processTextAction(app.id, words, true);
+    if (_over || !identical(mark, _now)) return;
+    mark.handed = true;
+    _look();
+    notifyListeners();
   }
 
   void _markAll() {
@@ -1150,6 +1261,9 @@ class CloudyMarks extends ChangeNotifier {
 
   _BarPlace? _bar;
 
+  // How high the bar gets, as far as is known.
+  double _tall = _BarPlace.alone;
+
   // After a scroll the bar waits so long: the chat may go on.
   static const Duration _calm = Duration(milliseconds: 160);
   Timer? _soon;
@@ -1212,8 +1326,12 @@ class CloudyMarks extends ChangeNotifier {
     );
     var changed = ends != _ends;
     _ends = ends;
+    if (Theme.of(mark.region.context).platform == TargetPlatform.android) {
+      _tall = mark.tallest ?? _tall;
+    }
     final place =
-        scrolling.value ||
+        mark.handed ||
+            scrolling.value ||
             _soon != null ||
             _hold != null ||
             _press?.from != null
@@ -1248,12 +1366,38 @@ class CloudyMarks extends ChangeNotifier {
     final middle = oneLine
         ? (from.dx + to.dx) / 2
         : corner.dx + box.size.width / 2;
-    return _BarPlace.over(
+    _BarPlace? placeIn(Rect room, {bool floats = false}) => _BarPlace.over(
       Rect.fromLTRB(middle, from.dy - high, middle, to.dy),
+      line: high,
+      tall: _tall,
       chat: chat.size,
+      room: room,
       words: corner,
       platform: Theme.of(mark.region.context).platform,
+      floats: floats,
     );
+    final inChat = placeIn(Offset.zero & chat.size);
+    if (inChat == null || inChat.whole) return inChat;
+    final floating = placeIn(_free(mark.region.context, chat), floats: true)!;
+    final cut = _tall + 2 * _BarPlace._edge > chat.size.height;
+    return floating.whole || cut ? floating : inChat;
+  }
+
+  // What is free of the screen over and under the chat and in it, measured from
+  // the corner of the chat: over an open keyboard that can be lower than the
+  // list of the bar.
+  static Rect _free(BuildContext context, RenderBox chat) {
+    final over = Overlay.of(context).context;
+    final screen = over.findRenderObject()! as RenderBox;
+    // The keyboard, or what lies at the edges while there is none.
+    final data =
+        over.getInheritedWidgetOfExactType<MediaQuery>()?.data ??
+        const MediaQueryData();
+    final free = (data.viewInsets + data.padding)
+        .deflateRect(Offset.zero & screen.size)
+        .shift(-chat.localToGlobal(Offset.zero, ancestor: screen));
+    // As wide as the chat: it leaves with that when a page is slid aside.
+    return Rect.fromLTRB(0, free.top, chat.size.width, free.bottom);
   }
 }
 
@@ -1287,9 +1431,19 @@ class _Hold {
 /// Where the bar stands, in the chat, and where the words were then.
 @immutable
 class _BarPlace {
-  const _BarPlace(this.above, this.below, {required this.words});
+  const _BarPlace(
+    this.above,
+    this.below, {
+    required this.words,
+    required this.room,
+    required this.floats,
+    required this.whole,
+  });
 
-  // What the bar needs over the words, or under them and their ends.
+  /// How high the bar is while no list is open.
+  static const double alone = 44;
+
+  // What such a bar needs over the words, or under them and their ends.
   static const double _over = 72;
   static const double _under = 100;
 
@@ -1297,40 +1451,91 @@ class _BarPlace {
   // on the ends: Apple's first one stands over its line, and all others hang
   // under theirs.
   static const double _ball = 12;
-  static const double _hangs = 16;
+  static const double _appleHangs = 20;
+  static const double _androidHangs = 28;
 
-  // Where the anchor under a mark that leaves no room lies.
-  static const Offset _inside = Offset(0, -8);
+  // A desktop's menu under the words.
+  static const double _menuHangs = 32;
+
+  // From an anchor to the bar under it, and to the one over it.
+  static const double _toUnder =
+      TextSelectionToolbar.kToolbarContentDistanceBelow;
+  static const double _toOver = 8;
+
+  // Where the bar lies in a mark that leaves no room.
+  static const double _inside = 12;
+
+  // It keeps so far from the edges of its room.
+  static const double _edge = 8;
 
   /// Over [mark], under it, or at the top of the chat where that fills it; null
-  /// where none of it is in sight.
+  /// where none of it is in sight. Its first line is [line] high. The bar
+  /// stands in the chat and gets as high as [tall] in the [room] once its list
+  /// is open: it stands where that is so, if there is such a place.
   static _BarPlace? over(
     Rect mark, {
+    required double line,
+    required double tall,
     required Size chat,
+    required Rect room,
     required Offset words,
     required TargetPlatform platform,
+    required bool floats,
   }) {
     if (mark.bottom <= 0 || mark.top >= chat.height) return null;
     final x = mark.center.dx;
     final fits = mark.bottom <= chat.height - _under;
-    final under = Offset(x, mark.bottom + _hangs);
+    // A list that is higher than its room still has to be laid out.
+    final high = math.max(room.height, tall + 2 * _edge);
+    final all = room.topLeft & Size(room.width, high);
+    _BarPlace at(double above, double below, {bool whole = true}) => _BarPlace(
+      Offset(x, above),
+      Offset(x, below),
+      words: words,
+      room: all,
+      floats: floats,
+      whole: whole,
+    );
     switch (platform) {
       case TargetPlatform.linux ||
           TargetPlatform.macOS ||
           TargetPlatform.windows:
         // A menu there hangs from its corner.
-        final at = fits
-            ? under + const Offset(0, _hangs)
-            : Offset(x, math.max(0, mark.top - _under));
-        return _BarPlace(at, at, words: words);
+        final hangs = fits
+            ? mark.bottom + _menuHangs
+            : math.max<double>(0, mark.top - _under);
+        return at(hangs, hangs);
       case TargetPlatform.android ||
           TargetPlatform.fuchsia ||
           TargetPlatform.iOS:
-        final ball = platform == TargetPlatform.iOS ? _ball : 0;
-        final above = Offset(x, mark.top - ball);
-        if (above.dy >= _over) return _BarPlace(above, above, words: words);
-        final below = fits ? under : Offset(x, 0) + _inside;
-        return _BarPlace(Offset(x, 0), below, words: words);
+        final apple = platform == TargetPlatform.iOS;
+        final top = mark.top - (apple ? _ball : 0);
+        final under = mark.bottom + (apple ? _appleHangs : _androidHangs);
+        // An anchor at the very top sends the bar to the one under the words.
+        final below = at(room.top, under);
+        final ends = room.bottom - _edge;
+        if (top >= _over && top - _toOver - tall >= room.top + _edge) {
+          return at(top, top);
+        }
+        if (fits && under + _toUnder + tall <= ends) return below;
+        // Among the words, clear of both ends: at the top of the chat, or under
+        // the first end.
+        final first = apple ? top : mark.top + line;
+        final free = first + CloudyControls.hit;
+        final last = math.min(ends, mark.bottom - line);
+        for (final from in [if (top < _over) _inside, free]) {
+          final meets = from < free && from + tall > first;
+          if (from >= _inside && !meets && from + tall <= last) {
+            return at(room.top, from - _toUnder);
+          }
+        }
+        // The list has to lie on an end then. It opens upwards, whole.
+        if (top >= _over) return at(top, top, whole: false);
+        if (fits) {
+          final foot = under + _toUnder + alone + _toOver;
+          return at(foot, foot, whole: false);
+        }
+        return at(room.top, _inside - _toUnder, whole: false);
     }
   }
 
@@ -1338,13 +1543,28 @@ class _BarPlace {
   final Offset below;
   final Offset words;
 
+  /// What it may lie on.
+  final Rect room;
+
+  /// Whether that is more than the chat, so that it lies over the page.
+  final bool floats;
+
+  /// Whether all of its list is seen there and leaves both ends free.
+  final bool whole;
+
   // The bar goes along with the words, so it is the same place wherever they
   // are.
   @override
-  bool operator ==(Object other) =>
-      other is _BarPlace &&
-      (other.above - other.words - above + words).distance < 0.5 &&
-      (other.below - other.words - below + words).distance < 0.5;
+  bool operator ==(Object other) {
+    if (other is! _BarPlace) return false;
+    bool same(Offset one, Offset two) =>
+        (two - other.words - one + words).distance < 0.5;
+    return floats == other.floats &&
+        same(above, other.above) &&
+        same(below, other.below) &&
+        same(room.topLeft, other.room.topLeft) &&
+        same(room.bottomRight, other.room.bottomRight);
+  }
 
   @override
   int get hashCode => 0;
@@ -1494,9 +1714,10 @@ class _End extends StatelessWidget {
       offset: corner,
       child: ExcludeSemantics(
         child: CloudyFade(
-          on: mark.seen,
-          shows: () => mark.inSight(first: first) ? mark.seen.value : 0,
-          there: () => mark.stands && mark.inSight(first: first),
+          on: mark.drawn,
+          shows: () => mark.inSight(first: first) ? mark.endsSeen : 0,
+          there: () =>
+              mark.stands && !mark.handed && mark.inSight(first: first),
           child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
@@ -1598,8 +1819,8 @@ class _ApplePin extends CustomPainter {
       color != oldDelegate.color || up != oldDelegate.up;
 }
 
-/// "Copy" and "Select all", as the platform draws them.
-class _Bar extends StatelessWidget {
+/// What can be done with the marked words, as the platform draws it.
+class _Bar extends StatefulWidget {
   const _Bar(this.marks, this.mark, this.place);
 
   final CloudyMarks marks;
@@ -1607,41 +1828,57 @@ class _Bar extends StatelessWidget {
   final _BarPlace place;
 
   @override
+  State<_Bar> createState() => _BarState();
+}
+
+class _BarState extends State<_Bar> {
+  // The same one for as long as nothing in it changes: one that is built anew
+  // shuts the list behind its dots, and a chat builds with every word that is
+  // written in it.
+  late Widget _bar;
+  (_BarPlace, List<ProcessTextAction>?)? _of;
+
+  final OverlayPortalController _portal = OverlayPortalController()..show();
+
+  @override
   Widget build(BuildContext context) {
-    final size = marks._chat()?.size;
-    if (size == null) return const SizedBox.shrink();
-    return CompositedTransformFollower(
+    final _Bar(:marks, :mark, :place) = widget;
+    final _BarPlace(:above, :below, :words, :room) = place;
+    if (_of != (place, marks._apps)) {
+      _of = (place, marks._apps);
+      _bar = CloudyTextBar(
+        key: mark.barKey,
+        child: AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: TextSelectionToolbarAnchors(
+            primaryAnchor: above - room.topLeft,
+            secondaryAnchor: below - room.topLeft,
+          ),
+          buttonItems: marks._entries,
+        ),
+      );
+    }
+    final placed = CompositedTransformFollower(
       link: mark.words,
       showWhenUnlinked: false,
-      offset: -place.words,
-      child: CloudyFade(
-        on: mark.bar,
-        shows: () => mark.bar.value,
-        there: () => mark.stands && mark.bar.goal == 1,
-        child: MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(size: size, padding: EdgeInsets.zero),
-          child: SizedBox.fromSize(
-            size: size,
-            child: AdaptiveTextSelectionToolbar.buttonItems(
-              anchors: TextSelectionToolbarAnchors(
-                primaryAnchor: place.above,
-                secondaryAnchor: place.below,
-              ),
-              buttonItems: [
-                ContextMenuButtonItem(
-                  type: ContextMenuButtonType.copy,
-                  onPressed: marks._copy,
-                ),
-                ContextMenuButtonItem(
-                  type: ContextMenuButtonType.selectAll,
-                  onPressed: marks._markAll,
-                ),
-              ],
-            ),
+      offset: room.topLeft - words,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: CloudyFade(
+          on: mark.bar,
+          shows: () => mark.bar.value,
+          there: () => mark.stands && mark.bar.goal == 1,
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(size: room.size, padding: EdgeInsets.zero),
+            child: SizedBox.fromSize(size: room.size, child: _bar),
           ),
         ),
       ),
+    );
+    if (!place.floats) return placed;
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (_) => placed,
     );
   }
 }
@@ -1696,6 +1933,7 @@ class _CloudySelectsAloneState extends State<CloudySelectsAlone> {
     return SelectionArea(
       key: _area,
       onSelectionChanged: _marks == null ? null : _changed,
+      contextMenuBuilder: CloudyTextBar.ofArea,
       child: widget.child,
     );
   }

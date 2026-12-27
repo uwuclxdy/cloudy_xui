@@ -4,7 +4,10 @@
 // Marking words in a chat: what somebody copies is what they read, nothing they
 // touch does something else because words can be marked, and a mark never takes
 // an answer or a place from them.
+import 'dart:async';
+
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -227,14 +230,6 @@ void main() {
         page.chat.show(id);
         await tester.pumpAndSettle();
         await longPress(tester, placeOf(tester, word));
-        final entries = find.descendant(
-          of: find.byType(AdaptiveTextSelectionToolbar),
-          matching: find.byType(Text),
-        );
-        expect(
-          [for (final entry in tester.widgetList<Text>(entries)) entry.data],
-          ['Copy', all],
-        );
         await tester.tap(barEntry(all));
         await tester.pumpAndSettle();
         await tester.tap(barEntry('Copy'));
@@ -243,6 +238,245 @@ void main() {
         copied.clear();
       }
     }, variant: TargetPlatformVariant.only(look.platform));
+  }
+
+  testWidgets(
+    'the bar has what it has over code that stands by itself, and each entry '
+    'gets what is read, of an answer over its blocks',
+    (tester) async {
+      final platform = defaultTargetPlatform;
+      final android = platform == TargetPlatform.android;
+      var back = Completer<void>();
+      final heard = hearPhone(tester, back: () => back.future);
+      await showMarks(
+        tester,
+        MarksPage(
+          look: (
+            size: plainLook.size,
+            scale: 1,
+            brightness: Brightness.dark,
+            direction: TextDirection.ltr,
+            platform: platform,
+          ),
+          rows: {
+            'code': const CloudyCodeBlock(code: 'alone();'),
+            for (var i = 0; i < 3; i++) i: const CloudyMessage(text: 'between'),
+            'message': const CloudyMessage(text: 'some words'),
+            'answer': CloudyProse(
+              children: [
+                const CloudyProseHeading(level: 2, text: 'Why it is slow'),
+                CloudyProseList(
+                  items: [_says('the photo copy'), _says('the backup')],
+                ),
+                CloudyProseTable(
+                  head: const ['Job', 'Speed'],
+                  rows: [
+                    [_text('Photos'), _text('141 MB/s')],
+                  ],
+                ),
+              ],
+            ),
+          },
+        ),
+      );
+      const words = 'slow\nthe photo copy\nthe backup\nJob\tSpeed\nPhotos';
+      final all = android ? 'Select all' : 'Select All';
+
+      await longPress(tester, placeOf(tester, 'alone'));
+      final entries = barEntries(tester);
+      expect(entries, [
+        'Copy',
+        if (android) 'Share',
+        all,
+        'Launch',
+        'Translate with the other app',
+      ]);
+      await longPress(tester, placeOf(tester, 'words'));
+      expect(barEntries(tester), entries, reason: 'over a message');
+
+      final ends = find.byType(CompositedTransformFollower);
+      final bar = find.byType(AdaptiveTextSelectionToolbar);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      for (final entry in entries) {
+        await mouse.down(placeOf(tester, 'slow', at: 0) - const Offset(1.5, 0));
+        await mouse.moveTo(
+          placeOf(tester, 'Photos', at: 5) + const Offset(1.5, 0),
+        );
+        await tester.pump();
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(barEntries(tester), entries, reason: 'over an answer');
+        final marked = markedWords(tester);
+        await pressEntry(tester, entry);
+        final went = switch (entry) {
+          'Copy' => 'copy',
+          'Share' => 'share',
+          'Launch' => 'launch',
+          _ => 'long',
+        };
+        expect(heard, [if (entry != all) (went, words)]);
+        heard.clear();
+        if (entry == all) {
+          expect(markedWords(tester).last, '141 MB/s');
+          expect(bar, findsOne);
+          await pressEntry(tester, 'Copy');
+          expect(heard.single, (
+            'copy',
+            'Why it is slow\nthe photo copy\nthe backup\n'
+                'Job\tSpeed\nPhotos\t141 MB/s',
+          ));
+          heard.clear();
+        } else if (went == 'launch' || went == 'long') {
+          expect(markedWords(tester), marked);
+          expect(bar, findsOne);
+          back.complete();
+          back = Completer();
+          await tester.pumpAndSettle();
+          expect(markedWords(tester), marked);
+          expect(bar, findsNothing);
+          await tester.tapAt(_chat(tester).bottomLeft + const Offset(4, -4));
+          await tester.pumpAndSettle();
+        }
+        expect(markedWords(tester), isEmpty, reason: 'after $entry');
+        expect(ends, findsNothing, reason: 'after $entry');
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets(
+    'another app that comes back late touches no other mark, and none '
+    'in a chat that has gone',
+    (tester) async {
+      final back = Completer<void>();
+      final heard = hearPhone(tester, back: () => back.future);
+      await showMarks(
+        tester,
+        MarksPage(
+          rows: {
+            'one': const CloudyMessage(text: 'the first of them'),
+            // The bar lies over what stands beside the mark.
+            for (var i = 0; i < 9; i++) i: const CloudyMessage(text: 'between'),
+            'two': const CloudyMessage(text: 'and a second'),
+          },
+        ),
+      );
+      await longPress(tester, placeOf(tester, 'first'));
+      await pressEntry(tester, 'Launch');
+      await longPress(tester, placeOf(tester, 'second'));
+      await pressEntry(tester, 'Launch');
+      await longPress(tester, placeOf(tester, 'first'));
+      back.complete();
+      await tester.pumpAndSettle();
+      expect(heard, [('launch', 'first'), ('launch', 'second')]);
+      expect(markedWords(tester), ['first']);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOne);
+
+      final late = Completer<void>();
+      hearPhone(tester, back: () => late.future);
+      await pressEntry(tester, 'Launch');
+      await tester.pumpWidget(const SizedBox());
+      late.complete();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  for (final (name, look, keyboard) in [
+    ('plain', plainLook, 0.0),
+    ('over a keyboard', plainLook, 460.0),
+    (
+      'other',
+      (
+        size: _otherLook.size,
+        scale: _otherLook.scale,
+        brightness: _otherLook.brightness,
+        direction: _otherLook.direction,
+        platform: TargetPlatform.android,
+      ),
+      0.0,
+    ),
+  ]) {
+    testWidgets('all behind the dots of the bar is seen and leaves the ends '
+        'free, wherever the mark stands, and the dots keep the mark ($name)', (
+      tester,
+    ) async {
+      final heard = hearPhone(tester);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      final page = await showMarks(
+        tester,
+        MarksPage(
+          look: look,
+          around: (chat) => Padding(
+            padding: EdgeInsets.only(bottom: keyboard),
+            child: chat,
+          ),
+          rows: {
+            for (var i = 0; i < 40; i++) i: CloudyMessage(text: 'some word$i'),
+          },
+        ),
+      );
+      page.chat.toEnd();
+      await tester.pumpAndSettle();
+      final chat = _chat(tester);
+      final screen = Rect.fromLTRB(
+        0,
+        0,
+        look.size.width,
+        look.size.height - keyboard,
+      );
+      final seen = [
+        for (var i = 0; i < 40; i++)
+          if (find.text('some word$i').evaluate().isNotEmpty)
+            if (chat.contains(placeOf(tester, 'word$i'))) i,
+      ];
+      expect(seen.length, greaterThan(4));
+      final bar = find.byType(TextSelectionToolbar);
+      void whole(int i, {required String when}) {
+        final box = tester.getRect(
+          find.descendant(of: bar, matching: find.byType(Material)).first,
+        );
+        expect(
+          screen.expandToInclude(box),
+          screen,
+          reason: 'the bar of word$i $when',
+        );
+        for (final first in [true, false]) {
+          final end = Rect.fromCenter(
+            center: _end(tester, first: first),
+            width: CloudyControls.hit,
+            height: CloudyControls.hit,
+          );
+          expect(
+            box.overlaps(end.deflate(0.5)),
+            isFalse,
+            reason: 'the bar of word$i $when, $box over the end at $end',
+          );
+        }
+      }
+
+      for (final i in seen) {
+        await longPress(tester, placeOf(tester, 'word$i'));
+        whole(i, when: 'shut');
+        await tester.tap(find.byIcon(Icons.more_vert));
+        await tester.pumpAndSettle();
+        whole(i, when: 'open');
+        // A chat builds with every word that is written in it.
+        page.change(() {});
+        await tester.pumpAndSettle();
+        expect(barEntry('Launch'), findsOne);
+        expect(barEntry('Copy'), findsNothing);
+        await tester.tap(find.byIcon(Icons.arrow_back));
+        await tester.pumpAndSettle();
+        expect(markedWords(tester), ['word$i']);
+        expect(barEntry('Copy'), findsOne);
+      }
+      await pressEntry(tester, 'Translate with the other app');
+      expect(heard, [('long', 'word${seen.last}')]);
+    });
   }
 
   testWidgets('an end stops at the last word of its message, and held at the '
@@ -379,11 +613,7 @@ void main() {
           },
         ),
       );
-      List<String> marked() => [
-        for (final text in tester.renderObjectList<RenderParagraph>(anyText))
-          for (final range in text.selections)
-            if (!range.isCollapsed) range.textInside(text.text.toPlainText()),
-      ];
+      List<String> marked() => markedWords(tester);
       await longPress(tester, placeOf(tester, 'first'));
       expect(marked(), ['first']);
       await longPress(tester, placeOf(tester, 'second'));

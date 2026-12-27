@@ -148,6 +148,59 @@ List<String> hearClipboard(WidgetTester tester) {
   return heard;
 }
 
+/// Hears what is shared and what other apps get from here on, each as
+/// `(where it went, words)`, and gives the phone two such apps. They come back
+/// when [back] says.
+List<(String, String)> hearPhone(
+  WidgetTester tester, {
+  Future<void> Function()? back,
+}) {
+  final heard = <(String, String)>[];
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      switch (call.method) {
+        case 'Clipboard.setData':
+          final data = call.arguments as Map<Object?, Object?>;
+          heard.add(('copy', data['text']! as String));
+        case 'Share.invoke':
+          heard.add(('share', call.arguments as String));
+      }
+      return null;
+    })
+    ..setMockMethodCallHandler(SystemChannels.processText, (call) async {
+      if (call.method == 'ProcessText.queryTextActions') {
+        return {'launch': 'Launch', 'long': 'Translate with the other app'};
+      }
+      final [app, words, _] = call.arguments as List<Object?>;
+      heard.add((app! as String, words! as String));
+      await back?.call();
+      return null;
+    });
+  addTearDown(() {
+    messenger
+      ..setMockMethodCallHandler(SystemChannels.platform, null)
+      ..setMockMethodCallHandler(SystemChannels.processText, null);
+  });
+  return heard;
+}
+
+/// The entries of the bar that is there, those behind its dots counted.
+List<String> barEntries(WidgetTester tester) {
+  final bar = find.byType(AdaptiveTextSelectionToolbar);
+  return [
+    for (final entry
+        in tester.widget<AdaptiveTextSelectionToolbar>(bar).buttonItems!)
+      AdaptiveTextSelectionToolbar.getButtonLabel(tester.element(bar), entry),
+  ];
+}
+
+/// What is marked, text by text.
+List<String> markedWords(WidgetTester tester) => [
+  for (final text in tester.renderObjectList<RenderParagraph>(anyText))
+    for (final range in text.selections)
+      if (!range.isCollapsed) range.textInside(text.text.toPlainText()),
+];
+
 /// Every text there is.
 final Finder anyText = find.byWidgetPredicate(
   (widget) => widget is RichText,
@@ -183,3 +236,23 @@ Future<void> longPress(WidgetTester tester, Offset place) async {
 
 /// The bar's entry [name], once it can be pressed.
 Finder barEntry(String name) => find.text(name).hitTestable();
+
+/// Presses the bar's entry [name], behind its dots or its arrow if need be.
+Future<void> pressEntry(WidgetTester tester, String name) async {
+  final dots = find.byIcon(Icons.more_vert).hitTestable();
+  if (barEntry(name).evaluate().isEmpty && dots.evaluate().isNotEmpty) {
+    await tester.tap(dots);
+    await tester.pumpAndSettle();
+  }
+  if (barEntry(name).evaluate().isEmpty) {
+    // Apple's arrow has no name to find it by.
+    final bar = find.byType(AdaptiveTextSelectionToolbar);
+    tester
+        .widget<AdaptiveTextSelectionToolbar>(bar)
+        .buttonItems![barEntries(tester).indexOf(name)]
+        .onPressed!();
+  } else {
+    await tester.tap(barEntry(name));
+  }
+  await tester.pumpAndSettle();
+}

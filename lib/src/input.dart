@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/press.dart' show CloudyKeyVerdict;
 import 'package:cloudy_xui/src/setting_row.dart';
+import 'package:cloudy_xui/src/text_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
@@ -569,6 +570,7 @@ class _CloudyInputState extends State<CloudyInput>
             TargetPlatform.android || TargetPlatform.fuchsia => _handles,
             _ => null,
           },
+          contextMenuBuilder: CloudyTextBar.ofField,
           enabled: widget.enabled,
           readOnly: widget.readOnly,
           showCursor: widget.showCursor,

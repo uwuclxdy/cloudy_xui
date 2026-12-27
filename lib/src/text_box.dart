@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/laid_ground.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyFocusRing;
+import 'package:cloudy_xui/src/text_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -148,6 +149,7 @@ class _CloudyTextBoxState extends State<CloudyTextBox>
                 focusNode: _focusNode,
                 readOnly: true,
                 showCursor: false,
+                contextMenuBuilder: CloudyTextBar.ofField,
                 maxLines: null,
                 scrollController: _scroll,
                 style: style,
