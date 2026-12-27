@@ -20,10 +20,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
-import 'package:cloudy_xui/src/edge_strip.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/spring_run.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -47,7 +47,7 @@ class CloudySwipeRegion extends SingleChildRenderObjectWidget {
 
 class _SwipeRegion extends RenderProxyBox {
   final lists = <_RenderGlides>{};
-  late final _RepeatDrag _guard = _RepeatDrag()
+  late final _RepeatDrag _guard = _RepeatDrag(() => last?.$1.position)
     ..onlyAcceptDragOnThreshold = true
     ..onStart = ((_) => last?.$1._goOn(swiping: true))
     ..onEnd = ((_) => last?.$1._letGo())
@@ -132,16 +132,25 @@ class _RepeatHit extends BoxHitTestEntry {
 // A real row is earlier in the arena. Without one, a repeated push is not
 // permission to change tabs or open the menu.
 class _RepeatDrag extends HorizontalDragGestureRecognizer with CloudySideways {
+  _RepeatDrag(this.list);
+
+  final ScrollPosition? Function() list;
   int direction = 0;
 
   @override
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind kind,
     double? slop,
-  ) =>
-      sideways &&
-      globalDistanceMoved.sign == direction &&
-      super.hasSufficientGlobalDistanceToAccept(kind, slop);
+  ) => begins(
+    kind,
+    takes:
+        sideways &&
+        globalDistanceMoved.sign == direction &&
+        super.hasSufficientGlobalDistanceToAccept(kind, slop),
+  );
+
+  @override
+  ScrollPosition? listAt(Offset place) => list();
 }
 
 /// The rows of a `CloudyGlideList` as a sliver. Internal.

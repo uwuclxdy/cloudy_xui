@@ -24,20 +24,36 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The start menu yields its edge to the open tab's way back. Internal.
+/// The start menu yields its edge to the open tab's way back, and a page hears
+/// what menu lies over it. Internal.
 class CloudyMenuEdge extends InheritedWidget {
   /// Shares the claim with the menu's strip and the pages inside it.
-  const new({required this.claim, required super.child, super.key});
+  const new({
+    required this.claim,
+    required this.menus,
+    required super.child,
+    super.key,
+  });
 
-  /// True while a tab has a previous page.
-  final ValueNotifier<bool> claim;
+  /// True while a tab has a previous page. Null where only a menu at the end
+  /// has the page.
+  final ValueNotifier<bool>? claim;
+
+  /// Of each menu round the page, whether any of it is on the screen.
+  final List<ValueListenable<bool>> menus;
 
   /// The nearest menu's claim.
   static ValueNotifier<bool>? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CloudyMenuEdge>()?.claim;
 
+  /// The [menus] round [context].
+  static List<ValueListenable<bool>> menusOver(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyMenuEdge>()?.menus ??
+      const [];
+
   @override
-  bool updateShouldNotify(CloudyMenuEdge oldWidget) => claim != oldWidget.claim;
+  bool updateShouldNotify(CloudyMenuEdge oldWidget) =>
+      claim != oldWidget.claim || !listEquals(menus, oldWidget.menus);
 }
 
 /// The phone's own back zones, including the iOS route gesture. Internal.
@@ -55,49 +71,6 @@ bool cloudyBackEdge(BuildContext context, PointerDownEvent event) {
   return Directionality.of(context) == TextDirection.rtl
       ? x >= media.size.width - cloudyEdgeStripWidth(media.padding.right)
       : x < cloudyEdgeStripWidth(media.padding.left);
-}
-
-/// Reject a mostly vertical move before a list below the finger has to compete
-/// with a horizontal drag. A cancellation must not commit a swipe. Internal.
-mixin CloudySideways on HorizontalDragGestureRecognizer {
-  Offset _down = Offset.zero;
-  double _vertical = 0;
-
-  /// Where the finger landed, before the drag met the threshold.
-  Offset get down => _down;
-
-  /// Whether the system took this finger away.
-  bool cancelled = false;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (_pointer != null) return;
-    _pointer = event.pointer;
-    _down = event.position;
-    _vertical = 0;
-    cancelled = false;
-    super.addAllowedPointer(event);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event is PointerMoveEvent) {
-      _vertical = (event.position.dy - _down.dy).abs();
-    }
-    if (event is PointerCancelEvent) cancelled = true;
-    super.handleEvent(event);
-  }
-
-  int? _pointer;
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {
-    _pointer = null;
-    super.didStopTrackingLastPointer(pointer);
-  }
-
-  /// Whether the motion is mostly sideways.
-  bool get sideways => globalDistanceMoved.abs() > _vertical;
 }
 
 /// The strip's height: the vertical extent Android honours of a view's

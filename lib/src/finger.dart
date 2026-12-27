@@ -14,6 +14,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyTakenPointer;
+import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
@@ -107,6 +108,10 @@ class CloudyFingerState extends State<CloudyFinger>
   bool _inHand = false;
   bool _taken = false;
 
+  // Whether what it drags has been told where the finger goes. The app hears of
+  // it, and a finger that only slipped may still be the list's.
+  bool _told = false;
+
   /// Whether a finger has moved it and not let go.
   bool get holds => _holds;
   bool _holds = false;
@@ -156,7 +161,7 @@ class CloudyFingerState extends State<CloudyFinger>
     _x = event.localPosition.dx;
     _holds = true;
     final dragged = widget.dragged()..stand(_x - _off.value);
-    if (_taken) dragged.reach(_heading);
+    if (_told) dragged.reach(_heading);
   }
 
   double get _heading => _x - _off.goal;
@@ -165,7 +170,7 @@ class CloudyFingerState extends State<CloudyFinger>
     if (_taken) widget.dragged().stand(_x - _off.value);
   }
 
-  void _take(DragStartDetails details) {
+  void _take(DragStartDetails details, {required bool sure}) {
     if (_pointer == null) return;
     _x = details.localPosition.dx;
     _taken = _holds = true;
@@ -177,14 +182,21 @@ class CloudyFingerState extends State<CloudyFinger>
         ..go(context, 0, spring: CloudyMotion.fingerDown);
     }
     _press();
-    widget.onTaken?.call();
-    dragged
-      ..stand(_x - _off.value)
-      ..reach(_heading);
+    dragged.stand(_x - _off.value);
+    if (sure) _tell();
   }
 
-  void _letGo(DragEndDetails details) {
+  void _tell() {
+    if (!_taken || _told) return;
+    _told = true;
+    widget.onTaken?.call();
+    widget.dragged().reach(_heading);
+  }
+
+  void _letGo(DragEndDetails details, {required bool cancelled}) {
     if (!_taken) return;
+    if (cancelled) return _giveUp();
+    _tell();
     final at = _heading;
     _leave();
     widget.dragged().letGo(at, details.primaryVelocity ?? 0);
@@ -207,7 +219,7 @@ class CloudyFingerState extends State<CloudyFinger>
 
   void _leave() {
     _pointer = null;
-    _taken = _holds = _inHand = false;
+    _taken = _told = _holds = _inHand = false;
     _off.hold(_off.value);
     _lift();
   }
@@ -238,12 +250,13 @@ class CloudyFingerState extends State<CloudyFinger>
         gestures: {
           if (live)
             _AlongTheLine: GestureRecognizerFactoryWithHandlers<_AlongTheLine>(
-              () => _AlongTheLine(debugOwner: this),
+              () => _AlongTheLine(this),
               (drag) => drag
                 ..early = widget.early
                 ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
-                ..onStart = _take
-                ..onEnd = _letGo
+                ..onStart = ((at) => _take(at, sure: drag.isSure))
+                ..onSure = _tell
+                ..onEnd = ((at) => _letGo(at, cancelled: drag.cancelled))
                 ..onCancel = _giveUp,
             ),
           if (live && onTap != null)
@@ -265,40 +278,33 @@ class CloudyFingerState extends State<CloudyFinger>
 
 /// A drag sideways that, where it may be [early], is one well before a list
 /// would begin to scroll, if the finger clearly goes that way.
-class _AlongTheLine extends HorizontalDragGestureRecognizer {
-  _AlongTheLine({super.debugOwner});
+class _AlongTheLine extends HorizontalDragGestureRecognizer
+    with CloudySideways {
+  _AlongTheLine(this.finger) : super(debugOwner: finger);
 
+  final CloudyFingerState finger;
   bool early = false;
-  Offset _landed = Offset.zero;
-  Offset _way = Offset.zero;
 
-  // A thumb that sets out to scroll slips less than this to the side.
+  // So far it goes to be one, whatever the phone asks of a list.
   static const double _sure = 8;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    _landed = event.position;
-    _way = Offset.zero;
-    super.addAllowedPointer(event);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event is PointerMoveEvent) _way = event.position - _landed;
-    super.handleEvent(event);
-  }
 
   @override
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) =>
-      early && _way.dx.abs() > _sure && _way.dx.abs() > 2 * _way.dy.abs() ||
-      _way.dx.abs() > _way.dy.abs() &&
-          super.hasSufficientGlobalDistanceToAccept(
-            pointerDeviceKind,
-            deviceTouchSlop,
-          );
+  ) => begins(
+    pointerDeviceKind,
+    takes:
+        early && way.dx.abs() > _sure && way.dx.abs() > 2 * way.dy.abs() ||
+        sideways &&
+            super.hasSufficientGlobalDistanceToAccept(
+              pointerDeviceKind,
+              deviceTouchSlop,
+            ),
+  );
+
+  @override
+  ScrollPosition? listAt(Offset place) => cloudyListAt(finger.context, place);
 }
 
 // How soon the package's spring stops something, per second.

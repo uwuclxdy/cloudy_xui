@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -114,6 +115,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     takes: ({required toRight}) =>
         _aside.value != 0 || _on(right: toRight).isNotEmpty,
     leaves: _atScreenEdge,
+    list: (place) => cloudyListAt(context, place),
   );
   final FocusNode _first = FocusNode(debugLabel: 'CloudySwipeActions first');
   FocusNode? _from;
@@ -441,10 +443,16 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 /// A sideways drag that is taken only where it uncovers something, and never
 /// from the edge of the screen.
 class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
-  _SideDrag({required this.takes, required this.leaves, super.debugOwner});
+  _SideDrag({
+    required this.takes,
+    required this.leaves,
+    required this.list,
+    super.debugOwner,
+  });
 
   final bool Function({required bool toRight}) takes;
   final bool Function(PointerDownEvent event) leaves;
+  final ScrollPosition? Function(Offset place) list;
   int? repeat;
 
   bool allows(double dx) => repeat == null || repeat == dx.sign;
@@ -464,14 +472,20 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) =>
-      super.hasSufficientGlobalDistanceToAccept(
-        pointerDeviceKind,
-        deviceTouchSlop,
-      ) &&
-      sideways &&
-      allows(globalDistanceMoved) &&
-      takes(toRight: globalDistanceMoved > 0);
+  ) => begins(
+    pointerDeviceKind,
+    takes:
+        super.hasSufficientGlobalDistanceToAccept(
+          pointerDeviceKind,
+          deviceTouchSlop,
+        ) &&
+        sideways &&
+        allows(globalDistanceMoved) &&
+        takes(toRight: globalDistanceMoved > 0),
+  );
+
+  @override
+  ScrollPosition? listAt(Offset place) => list(place);
 }
 
 /// One uncovered action: a drawing over its name, on its tone.

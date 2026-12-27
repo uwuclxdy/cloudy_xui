@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/tap_keeper.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/gestures.dart';
@@ -472,10 +473,16 @@ class _PageDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind kind,
     double? slop,
-  ) =>
-      sideways &&
-      super.hasSufficientGlobalDistanceToAccept(kind, slop) &&
-      pages._canMove(globalDistanceMoved);
+  ) => begins(
+    kind,
+    takes:
+        sideways &&
+        super.hasSufficientGlobalDistanceToAccept(kind, slop) &&
+        pages._canMove(globalDistanceMoved),
+  );
+
+  @override
+  ScrollPosition? listAt(Offset place) => cloudyListAt(pages.context, place);
 }
 
 class _PageData extends ContainerBoxParentData<RenderBox>;

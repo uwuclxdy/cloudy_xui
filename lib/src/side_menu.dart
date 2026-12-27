@@ -22,6 +22,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/tap_keeper.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -649,7 +650,7 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     required bool Function(PointerDownEvent event) takes,
     required bool Function(double moved, double slop) enough,
   }) => GestureRecognizerFactoryWithHandlers<_MenuDrag>(
-    () => _MenuDrag(supportedDevices: _hands, debugOwner: this),
+    () => _MenuDrag(host: this, supportedDevices: _hands),
     (drag) => drag
       ..gestureSettings = settings
       ..onlyAcceptDragOnThreshold = true
@@ -784,12 +785,14 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
           cel: p.cel,
           dim: p.backdrop,
           page: RepaintBoundary(
-            child: widget.atEnd
-                ? page
-                : CloudyMenuEdge(
-                    claim: _tabs,
-                    child: CloudySwipeRegion(child: page),
-                  ),
+            child: CloudyMenuEdge(
+              claim: widget.atEnd ? CloudyMenuEdge.of(context) : _tabs,
+              menus: [
+                ...CloudyMenuEdge.menusOver(context),
+                widget.controller.shown,
+              ],
+              child: widget.atEnd ? page : CloudySwipeRegion(child: page),
+            ),
           ),
           // Over the page, so it hears a finger at the edge before whatever
           // lies there does.
@@ -894,7 +897,10 @@ final class _Poke extends PopEntry<Object?> {
 /// The menu's drag: it asks the host whether it takes a finger, and how far
 /// that finger has to go.
 class _MenuDrag extends HorizontalDragGestureRecognizer with CloudySideways {
-  _MenuDrag({super.supportedDevices, super.debugOwner});
+  _MenuDrag({required this.host, super.supportedDevices})
+    : super(debugOwner: host);
+
+  final CloudySideMenuHostState host;
 
   late bool Function(PointerDownEvent event) takes;
   late bool Function(double moved, double slop) enough;
@@ -909,12 +915,18 @@ class _MenuDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) =>
-      sideways &&
-      enough(
-        globalDistanceMoved,
-        computeHitSlop(pointerDeviceKind, gestureSettings),
-      );
+  ) => begins(
+    pointerDeviceKind,
+    takes:
+        sideways &&
+        enough(
+          globalDistanceMoved,
+          computeHitSlop(pointerDeviceKind, gestureSettings),
+        ),
+  );
+
+  @override
+  ScrollPosition? listAt(Offset place) => cloudyListAt(host.context, place);
 }
 
 // MARK: the edge

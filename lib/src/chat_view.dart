@@ -13,6 +13,7 @@ import 'package:cloudy_xui/src/arriving_text.dart' show CloudyArrivingText;
 import 'package:cloudy_xui/src/ask.dart' show CloudyAskState;
 import 'package:cloudy_xui/src/button.dart';
 import 'package:cloudy_xui/src/chat_scroll.dart';
+import 'package:cloudy_xui/src/edge_strip.dart' show CloudyMenuEdge;
 import 'package:cloudy_xui/src/flight.dart';
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
@@ -176,7 +177,8 @@ class CloudyChatController extends ChangeNotifier {
   final Map<Object, ValueNotifier<bool>> _ends = {};
 
   /// Whether the lower edge of message [id] is visible now, not whether it
-  /// has ever been read. The app keeps that history.
+  /// has ever been read. The app keeps that history. Behind another page, a
+  /// sheet or a side menu it is not, until all of that has gone.
   ///
   /// The chat's viewport ends at the top of a `CloudyScreen` foot. A typing
   /// box the app lays over the chat itself cannot be detected.
@@ -590,10 +592,12 @@ class _CloudyChatViewState extends State<CloudyChatView>
   }
 
   List<ModalRoute<Object?>> _routes = const [];
+  List<ValueListenable<bool>> _menus = const [];
   final _leaving = <Animation<double>>{};
   bool _active = false;
   bool get _visible =>
       _active &&
+      !_menus.any((shown) => shown.value) &&
       _leaving.every((animation) => animation.isDismissed) &&
       _routes.every(
         (route) =>
@@ -607,6 +611,9 @@ class _CloudyChatViewState extends State<CloudyChatView>
     for (final route in _routes) {
       route.animation?.removeStatusListener(_turned);
       route.secondaryAnimation?.removeStatusListener(_turned);
+    }
+    for (final menu in _menus) {
+      menu.removeListener(_menued);
     }
     for (final animation in _leaving) {
       animation.removeStatusListener(_turned);
@@ -622,6 +629,10 @@ class _CloudyChatViewState extends State<CloudyChatView>
     for (final route in _routes) {
       route.animation?.addStatusListener(_turned);
       route.secondaryAnimation?.addStatusListener(_turned);
+    }
+    _menus = CloudyMenuEdge.menusOver(context);
+    for (final menu in _menus) {
+      menu.addListener(_menued);
     }
     _active = TickerMode.valuesOf(context).enabled && Visibility.of(context);
     _checkCover = _active;
@@ -650,6 +661,12 @@ class _CloudyChatViewState extends State<CloudyChatView>
   }
 
   void _turned(AnimationStatus status) => _sight();
+
+  // A menu may say that it has gone once the last picture is out.
+  void _menued() {
+    _sight();
+    if (_checking) SchedulerBinding.instance.ensureVisualUpdate();
+  }
 
   bool _checking = false;
   void _sight() {
