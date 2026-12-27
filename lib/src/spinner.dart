@@ -1,14 +1,14 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// CloudySpinner: the mark of something under way, a drop that runs round once
-// in CloudyMotion.turn and draws a trail that gets thinner. Every drop stands
-// where the clock says, so two of them run together, and only painting moves
-// it. Under reduced motion it rests: the trail still says which way it goes.
-// The controls open a knob of theirs into the same drop while the app is at
-// what they asked for. On iOS 26+ a spinner by itself is Apple's
-// UIActivityIndicatorView (native_control.dart), turning as Apple's does under
-// Reduce Motion too; the drop in a control stays drawn.
+// CloudySpinner: the mark of something under way, three dots of which one after
+// the other lifts off the line and comes down again, all three once in
+// CloudyMotion.turn. They stand where the clock says, so two marks go together,
+// and only painting moves them. Under reduced motion they stay in line and one
+// after the other pales instead. The knob of a busy control parts into the same
+// dots. On iOS 26+ a spinner by itself is Apple's UIActivityIndicatorView
+// (native_control.dart), turning as Apple's does under Reduce Motion too; the
+// dots in a control stay drawn.
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
@@ -30,9 +30,9 @@ enum CloudySpinnerVariant {
 }
 
 /// One widget for the mark of something under way, 16px whatever room it is
-/// given: in a larger one it stands at the start. By itself it grows with the
-/// text beside it; a control grows its own. Reach for a
-/// `CloudyProgress` once it is known how much is done, and for a
+/// given: in a larger one it stands at the start. By itself it comes with a
+/// fade and grows with the text beside it; a control does both for its own.
+/// Reach for a `CloudyProgress` once it is known how much is done, and for a
 /// `CloudySkeleton` where content is coming.
 ///
 /// ```dart
@@ -51,7 +51,7 @@ class CloudySpinner extends StatefulWidget {
   /// Where it stands.
   final CloudySpinnerVariant variant;
 
-  /// The drop's colour where the host has one (a filled button's ink, a step
+  /// The dots' colour where the host has one (a filled button's ink, a step
   /// mark's glyph colour). Null takes the variant's own. On iOS 26+ with
   /// Liquid Glass it tints Apple's spinner; null there takes the accent in
   /// dark and the light palette's `accentHover` in light.
@@ -146,17 +146,22 @@ class _CloudySpinnerState extends State<CloudySpinner> {
     final grown = inControl
         ? 1.0
         : MediaQuery.textScalerOf(context).scale(beside) / beside;
-    Widget ring = CloudyTurning(
-      turns: true,
-      builder: (context, turn) => CustomPaint(
-        size: Size.square(2 * cloudyTurningRadius * grown),
-        painter: CloudyRingPainter(color, turn: turn),
+    Widget mark = CloudyTurning(
+      turn: CloudyDots.new,
+      builder: (context, dots) => CustomPaint(
+        size: Size.square(cloudyDotsWide * grown),
+        painter: CloudyDotsPainter(
+          color,
+          dots: dots,
+          mirrored: Directionality.of(context) == TextDirection.rtl,
+          fadeIn: !inControl,
+        ),
       ),
     );
-    // A busy control paints its ring into its own canvas.
-    if (!inControl) ring = RepaintBoundary(child: ring);
-    ring = _placed(ring);
-    if (label == null) return ring;
+    // A busy control paints its dots into its own canvas.
+    if (!inControl) mark = RepaintBoundary(child: mark);
+    mark = _placed(mark);
+    if (label == null) return mark;
     // A boundary, so the live flag stays off a host's node that holds other
     // text (a tappable card). An anchor that merges its whole subtree into
     // one node (a menu's) still takes the flag into that node.
@@ -164,35 +169,43 @@ class _CloudySpinnerState extends State<CloudySpinner> {
       container: true,
       liveRegion: live,
       label: label,
-      child: ring,
+      child: mark,
     );
   }
 }
 
-/// Keeps a turn for what is drawn on it. It goes round while [turns], and rests
-/// under reduced motion. Internal.
-class CloudyTurning extends StatefulWidget {
-  /// Hands [builder] a turn.
+/// Keeps a round for what is drawn on it. Internal.
+class CloudyTurning<T extends CloudyTurn> extends StatefulWidget {
+  /// Hands [builder] the round that [turn] makes.
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyTurning({required this.turns, required this.builder, super.key});
+  const CloudyTurning({
+    required this.turn,
+    required this.builder,
+    super.key,
+    this.turns = true,
+  });
 
-  /// Whether something is under way.
+  /// Makes the round.
+  final T Function() turn;
+
+  /// Whether something is under way. What is painted only then need not say so.
   final bool turns;
 
-  /// Builds what is painted on the turn.
-  final Widget Function(BuildContext context, CloudyTurn turn) builder;
+  /// Builds what is painted on the round.
+  final Widget Function(BuildContext context, T turn) builder;
 
   @override
-  State<CloudyTurning> createState() => _CloudyTurningState();
+  State<CloudyTurning<T>> createState() => _CloudyTurningState<T>();
 }
 
-class _CloudyTurningState extends State<CloudyTurning> {
-  final CloudyTurn _turn = CloudyTurn();
+class _CloudyTurningState<T extends CloudyTurn>
+    extends State<CloudyTurning<T>> {
+  late final T _turn = widget.turn();
 
-  void _look() {
-    if (cloudyReduceMotion(context)) return _turn.rest();
-    _turn.runs = widget.turns && TickerMode.valuesOf(context).enabled;
-  }
+  void _look() => _turn.go(
+    on: widget.turns && TickerMode.valuesOf(context).enabled,
+    still: cloudyReduceMotion(context),
+  );
 
   @override
   void didChangeDependencies() {
@@ -201,7 +214,7 @@ class _CloudyTurningState extends State<CloudyTurning> {
   }
 
   @override
-  void didUpdateWidget(CloudyTurning oldWidget) {
+  void didUpdateWidget(CloudyTurning<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.turns != widget.turns) _look();
   }
@@ -216,117 +229,152 @@ class _CloudyTurningState extends State<CloudyTurning> {
   Widget build(BuildContext context) => widget.builder(context, _turn);
 }
 
-/// How far the drop runs from the middle, and how thick it is where it is
-/// thickest. Internal.
-const double cloudyTurningRadius = 8;
+/// How wide the three dots are together. Internal.
+const double cloudyDotsWide = 16;
 
-/// See [cloudyTurningRadius].
-const double cloudyTurningLine = 3.4;
+/// The round of three dots: each has a third of it to lift in, and the next one
+/// begins when it is down. Under reduced motion each pales instead, and takes
+/// three times as long. Internal.
+class CloudyDots extends CloudyTurn {
+  static const double _dot = 4;
+  static const double _apart = (cloudyDotsWide - _dot) / 2;
+  static const double _lift = 3;
 
-/// Paints a disc of [radius] round [middle] that has [opened] into the drop of
-/// something under way, all of it at 1. Internal.
-void cloudyPaintOpening(
-  Canvas canvas,
-  Offset middle, {
-  required double radius,
-  required Color color,
-  required double opened,
-  required CloudyTurn turn,
-}) {
-  if (opened <= 0) {
-    canvas.drawCircle(middle, radius, Paint()..color = color);
-    return;
+  // How much of its strength a dot gives up, and in how many steps of colour a
+  // person sees it go.
+  static const double _pales = 0.5;
+  static const double _shades = 18;
+
+  bool _still = false;
+
+  // When it was painted for the first time.
+  double? _from;
+
+  @override
+  void go({required bool on, required bool still}) {
+    if (_still != still) {
+      _still = still;
+      notifyListeners();
+    }
+    runs = on;
   }
-  double toward(double from, double to, double share) =>
-      from + (to - from) * share;
-  final outer = toward(radius, cloudyTurningRadius, opened);
-  // First it becomes a ring, and only a ring that is thin enough opens: a disc
-  // with a crack in it would look broken. A hole of a pixel is no hole either:
-  // it shuts before the disc stands.
-  final hole = ((opened - 0.1) / 0.55).clamp(0.0, 1.0);
-  cloudyPaintTurning(
-    canvas,
-    Rect.fromCircle(center: middle, radius: outer),
-    color: color,
-    line: toward(outer, cloudyTurningLine, hole),
-    opened: ((opened - 0.45) / 0.55).clamp(0.0, 1.0),
-    turn: turn,
-  );
+
+  @override
+  double painted() {
+    // Dots that stand from the start are all there.
+    _from ??= runs ? CloudyEndlessClock.now : double.negativeInfinity;
+    return super.painted();
+  }
+
+  /// How much of the dots is there since they were painted first, 0 to 1.
+  double get here {
+    final since = shown - (_from ?? shown);
+    return (since / CloudyMotion.tint.inMilliseconds).clamp(0.0, 1.0);
+  }
+
+  // How far dot [i] is off its rest at [ms], 0 to 1, soft at both ends.
+  double _upAt(double ms, int i) {
+    final at = 3 * CloudyTurn.at(_still ? ms / 3 : ms) - i;
+    if (at <= 0 || at >= 1) return 0;
+    final wave = math.sin(math.pi * at);
+    return wave * wave;
+  }
+
+  @override
+  bool get isQuick => here < 1;
+
+  @override
+  double wayTo(double at) {
+    var way = 0.0;
+    for (var i = 0; i < 3; i++) {
+      way = math.max(way, (_upAt(at, i) - _upAt(shown, i)).abs());
+    }
+    return way * (_still ? _shades : _lift / cloudyUnseenWay);
+  }
+
+  /// Paints them [grown] times as large as they are beside usual text, their
+  /// line on [middle], from the right when [mirrored]. Those that come by
+  /// themselves [fadeIn].
+  ///
+  /// A [disc] of a control has [parted] into them, all of it at 1. Under
+  /// reduced motion it fades into them where it stands.
+  void paint(
+    Canvas canvas,
+    Offset middle, {
+    required Color color,
+    required bool mirrored,
+    double grown = 1,
+    bool fadeIn = false,
+    double disc = _dot / 2,
+    double parted = 1,
+  }) {
+    Color pale(double strength) => color.withValues(alpha: color.a * strength);
+    final fades = _still && parted < 1;
+    if (fades || parted <= 0) {
+      canvas.drawCircle(
+        middle,
+        disc * grown,
+        Paint()..color = pale(1 - parted),
+      );
+    }
+    if (parted <= 0) return;
+    painted();
+    final open = fades ? 1.0 : parted;
+    final radius = disc + (_dot / 2 - disc) * open;
+    // While they still hang together none leaves the line: the disc would tilt.
+    final lift = _still ? 0.0 : _lift * ((open - 0.6) / 0.4).clamp(0.0, 1.0);
+    // Later than the disc goes: those outside it would look like ears on it.
+    final strength = (fadeIn ? here : 1.0) * (fades ? parted * parted : 1);
+    for (var i = 0; i < 3; i++) {
+      final up = _upAt(shown, i);
+      canvas.drawCircle(
+        middle +
+            Offset((mirrored ? 1 - i : i - 1) * _apart * open, -lift * up) *
+                grown,
+        radius * grown,
+        Paint()..color = pale(strength * (_still ? 1 - _pales * up : 1)),
+      );
+    }
+  }
 }
 
-/// Paints the drop that runs round in [box]: [line] thick at its head, and
-/// thinner all the way along the trail it draws. Before it has [opened] it is
-/// a whole ring, equally thick. Its head stands just before the top when a
-/// round begins; it is slowest there and fastest at the bottom. Internal.
-void cloudyPaintTurning(
-  Canvas canvas,
-  Rect box, {
-  required Color color,
-  required CloudyTurn turn,
-  double line = cloudyTurningLine,
-  double opened = 1,
-}) {
-  turn.painted();
-  final round = 2 * math.pi * turn.value;
-  final head = round - _swing * math.sin(round) - math.pi / 2 - _gap / 2;
-  final trail = 2 * math.pi - _gap * opened;
-  final radius = (box.shortestSide - line) / 2;
-  // Its outer and its inner edge, from the trail's end to the head.
-  final outer = <Offset>[];
-  final inner = <Offset>[];
-  for (var i = 0; i <= _steps; i++) {
-    final along = i / _steps;
-    final half = line / 2 * (1 - (1 - _thin) * (1 - along) * opened);
-    final to = Offset.fromDirection(head - trail * (1 - along));
-    outer.add(box.center + to * (radius + half));
-    inner.add(box.center + to * (radius - half));
-  }
-  canvas.drawPath(
-    Path()
-      ..addPolygon([...outer, ...inner.reversed], true)
-      ..addOval(
-        Rect.fromCircle(
-          center: box.center + Offset.fromDirection(head, radius),
-          radius: line / 2,
-        ),
-      ),
-    Paint()..color = color,
-  );
-}
-
-// How much of the round lies between the head and the end of its trail, how
-// thin that end is beside the head, and how far the head runs ahead of an even
-// turn.
-const double _gap = math.pi * 0.6;
-const double _thin = 0.12;
-const double _swing = 0.35;
-
-// So many straight lines nobody tells from a round one.
-const int _steps = 40;
-
-/// Draws a spinner's drop. Internal: tests read it.
-class CloudyRingPainter extends CustomPainter {
-  /// Constructs the painter of a drop of [color], turned by [turn].
+/// Draws a spinner's dots. Internal: tests read it.
+class CloudyDotsPainter extends CustomPainter {
+  /// Constructs the painter of [dots] in [color].
   // ignore: unnecessary_type_name_in_constructor
-  const CloudyRingPainter(this.color, {required this.turn})
-    : super(repaint: turn);
+  const CloudyDotsPainter(
+    this.color, {
+    required this.dots,
+    required this.mirrored,
+    required this.fadeIn,
+  }) : super(repaint: dots);
 
-  /// The drop's colour.
+  /// The dots' colour.
   final Color color;
 
-  /// How much of a round it stands turned.
-  final CloudyTurn turn;
+  /// The round they are in.
+  final CloudyDots dots;
+
+  /// Whether the first one stands at the right.
+  final bool mirrored;
+
+  /// Whether they fade in by themselves.
+  final bool fadeIn;
 
   @override
-  void paint(Canvas canvas, Size size) => cloudyPaintTurning(
+  void paint(Canvas canvas, Size size) => dots.paint(
     canvas,
-    Offset.zero & size,
+    size.center(Offset.zero),
     color: color,
-    turn: turn,
-    line: cloudyTurningLine * size.width / (2 * cloudyTurningRadius),
+    mirrored: mirrored,
+    grown: size.width / cloudyDotsWide,
+    fadeIn: fadeIn,
   );
 
   @override
-  bool shouldRepaint(CloudyRingPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.turn != turn;
+  bool shouldRepaint(CloudyDotsPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.dots != dots ||
+      oldDelegate.mirrored != mirrored ||
+      oldDelegate.fadeIn != fadeIn;
 }

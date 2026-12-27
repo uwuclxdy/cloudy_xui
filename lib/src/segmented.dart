@@ -76,9 +76,9 @@ class CloudySegmented extends StatefulWidget {
   final bool autofocus;
 
   /// Whether the app is still at the last pick, as a busy
-  /// `CloudyButton(loading:)`: the same turning ring stands in the thumb, and
+  /// `CloudyButton(loading:)`: the same three dots stand in the thumb, and
   /// a tap, a drag and a key pick nothing, while the control keeps its focus
-  /// and its enabled look. Apple's control on iOS 26+ shows no ring.
+  /// and its enabled look. Apple's control on iOS 26+ shows no dots.
   final bool busy;
 
   @override
@@ -305,8 +305,8 @@ class _CloudySegmentedState extends State<CloudySegmented>
           to: widget.busy ? 1 : 0,
           moves: false,
           builder: (context, opens) => CloudyTurning(
-            turns: widget.busy,
-            builder: (context, turn) => CloudyThumbRow(
+            turn: CloudyDots.new,
+            builder: (context, dots) => CloudyThumbRow(
               key: _row,
               thumb: _thumb,
               look: (
@@ -318,7 +318,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
               down: down,
               live: live,
               opens: opens,
-              turn: turn,
+              dots: dots,
               inset: _inset,
               least: CloudyControls.inRow - 2 * _inset,
               children: [

@@ -60,6 +60,7 @@ class CloudyProgress extends StatelessWidget {
       builder: (context, done) => CloudyFollow(
         to: _unknown ? 1 : 0,
         builder: (context, unknown) => CloudyTurning(
+          turn: CloudyTurn.new,
           turns: _unknown,
           builder: (context, turn) => CustomPaint(
             key: const ValueKey('cloudyProgressTrack'),

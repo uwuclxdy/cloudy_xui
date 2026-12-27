@@ -54,7 +54,11 @@ final Map<String, (_Pace, Widget Function())> _parts = {
     _Pace.slow,
     () => const CloudyTypingBubble(label: 'Maya is typing'),
   ),
-  'the spinner': (_Pace.quick, () => const CloudySpinner()),
+  'the spinner': (_Pace.slow, () => const CloudySpinner()),
+  'the line of work without an end in sight': (
+    _Pace.quick,
+    () => const CloudyProgress.indeterminate(),
+  ),
   'a ring that waits': (
     _Pace.quick,
     () => const CloudyRing(
@@ -125,7 +129,8 @@ Map<String, int> _asking(Map<String, String> sources) {
 /// The classes that hang on the clock, those between them and it left out.
 Set<String> _endless(Map<String, String> sources) {
   final declared = RegExp(
-    r'^((?:abstract |interface |final |base )*)class (\w+)([^{]*)\{',
+    // What a class is made for, `<T extends ...>`, is not what it is.
+    r'^((?:abstract |interface |final |base )*)class (\w+)(?:<[^{]*?>)?([^{]*)\{',
     multiLine: true,
   );
   final all = [
@@ -271,9 +276,9 @@ void main() {
 
         await _show(tester, page(100), still: true);
         final still = await _settled(tester);
-        // The arc of a ring fades where it stands: at rest it would tell a
-        // level that is not there.
-        if (name == 'a ring that waits') {
+        // These fade where they stand. At rest the arc of a ring would tell a
+        // level that is not there, and three dots would be no sign of work.
+        if (name == 'a ring that waits' || name == 'the spinner') {
           expect(still, inInclusiveRange(1, 8 * cloudySlowPictures));
         } else {
           expect(still, 0, reason: 'under reduced motion');
@@ -297,6 +302,43 @@ void main() {
         reason: 'Every class that hangs on the clock is mounted by _parts.',
       );
     });
+  });
+
+  testWidgets('a control asks for frames while it is busy and for none before '
+      'or after', (tester) async {
+    Future<int> frames({required bool busy}) async {
+      await _show(
+        tester,
+        Column(
+          children: [
+            CloudyButton(label: 'Save', loading: busy, onPressed: () {}),
+            CloudyToggle(
+              value: true,
+              semanticLabel: 'Sync',
+              busy: busy,
+              onChanged: (_) {},
+            ),
+            CloudySlider(value: 40, busy: busy, onChanged: (_) {}),
+            CloudySegmented(
+              segments: const ['Off', 'On'],
+              selectedIndex: 0,
+              busy: busy,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+      );
+      await drawnIn(tester, 2000);
+      return (await drawnIn(tester, 2000)).length;
+    }
+
+    expect(await frames(busy: false), 0);
+    // All four together no more than one of them.
+    expect(
+      await frames(busy: true),
+      inInclusiveRange(1, 2 * cloudySlowPictures),
+    );
+    expect(await frames(busy: false), 0);
   });
 
   // While a plain mark at work turns, no picture of it is like the one before,

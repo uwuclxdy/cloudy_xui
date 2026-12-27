@@ -11,7 +11,6 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/control_paint.dart';
-import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/letters.dart';
@@ -197,7 +196,7 @@ class CloudyThumbRow extends MultiChildRenderObjectWidget {
     required this.down,
     required this.live,
     required this.opens,
-    required this.turn,
+    required this.dots,
     required this.inset,
     required this.least,
     required super.children,
@@ -216,12 +215,12 @@ class CloudyThumbRow extends MultiChildRenderObjectWidget {
   /// 1 while a word can be picked, 0 while none can.
   final ValueListenable<double> live;
 
-  /// How far the word on the thumb has made way for the ring of something
+  /// How far the word on the thumb has made way for the dots of something
   /// under way.
   final ValueListenable<double> opens;
 
-  /// How far that ring has turned.
-  final CloudyTurn turn;
+  /// Those dots.
+  final CloudyDots dots;
 
   /// The groove's edge to a word.
   final double inset;
@@ -273,7 +272,7 @@ class RenderCloudyThumbRow extends RenderBox
     _row.down,
     _row.live,
     _row.opens,
-    _row.turn,
+    _row.dots,
   ]);
 
   late Listenable _heard = _moves;
@@ -301,7 +300,7 @@ class RenderCloudyThumbRow extends RenderBox
         old.down == row.down &&
         old.live == row.live &&
         old.opens == row.opens &&
-        old.turn == row.turn) {
+        old.dots == row.dots) {
       return;
     }
     if (attached) _heard.removeListener(markNeedsPaint);
@@ -552,19 +551,15 @@ class RenderCloudyThumbRow extends RenderBox
           () => _paintWords(context, offset, place),
         );
       }
-      final ring = cloudyApart(opened);
-      if (ring > 0) {
-        // As much larger as the text is.
-        final grown = 2 * _corner / _row.least;
-        cloudyPaintTurning(
+      final dots = cloudyApart(opened);
+      if (dots > 0) {
+        _row.dots.paint(
           canvas,
-          Rect.fromCircle(
-            center: box.center,
-            radius: cloudyTurningRadius * grown,
-          ),
-          color: lies(ring),
-          line: cloudyTurningLine * grown,
-          turn: _row.turn,
+          box.center,
+          color: lies(dots),
+          mirrored: _direction == TextDirection.rtl,
+          // As much larger as the text is.
+          grown: 2 * _corner / _row.least,
         );
       }
       canvas.restore();

@@ -32,7 +32,7 @@ double _on(WidgetTester tester) =>
         .on
         .value;
 
-/// Past every spring; the ring of a busy control never settles.
+/// Past every spring; the dots of a busy control never rest.
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));

@@ -288,8 +288,8 @@ void cloudyPaintInked(
   context.canvas.restore();
 }
 
-/// How far the ring of something under way, or the word it stands for, shows
-/// when it is [at], 0 to 1, and the other at the rest: never both.
+/// How far the dots of something under way, or the word they stand for, show
+/// when they are [at], 0 to 1, and the other at the rest: never both.
 double cloudyApart(double at) => (2 * at - 1).clamp(0.0, 1.0);
 
 /// Lays the busy mark over [child]; while [busy] changes, one makes room before

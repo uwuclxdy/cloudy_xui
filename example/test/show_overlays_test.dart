@@ -61,6 +61,9 @@ void main() {
 
       await tap(find.text('Delete this backup'));
       await tap(find.text('Delete'));
+      // The alert works on it for as long.
+      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.pumpAndSettle();
       expect(find.text('Delete this backup'), findsNothing);
       await tap(find.text('Undo'));
       expect(find.text('Delete this backup'), findsOneWidget);

@@ -1,15 +1,16 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudySpinner pins: a ring that can be made out on its ground, standing
-// still under reduced motion, and what a screen reader hears of it.
+// CloudySpinner pins: dots that can be made out on their ground, staying in
+// line under reduced motion, and what a screen reader hears of them.
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/spinner.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/painted.dart';
 
 Widget _app(
   Widget child, {
@@ -25,13 +26,10 @@ Widget _app(
   ),
 );
 
-CustomPaint _ring(WidgetTester tester, [Finder? of]) =>
-    tester.widget<CustomPaint>(
-      find.descendant(
-        of: of ?? find.byType(CloudySpinner),
-        matching: find.byType(CustomPaint),
-      ),
-    );
+final Finder _mark = find.descendant(
+  of: find.byType(CloudySpinner),
+  matching: find.byType(CustomPaint),
+);
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
@@ -41,29 +39,19 @@ double _contrast(Color a, Color b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/// How much of a round the ring stands turned.
-double _turn(WidgetTester tester) =>
-    (_ring(tester).painter! as CloudyRingPainter).turn.value;
-
-/// Whether the ring turns: its phase is the clock's, so only a change shows it.
-Future<bool> _turns(WidgetTester tester) async {
-  final before = _turn(tester);
-  await tester.pump(const Duration(milliseconds: 100));
-  return _turn(tester) != before;
-}
-
 void main() {
   for (final (brightness, p) in [
     (Brightness.dark, cloudyMocha),
     (Brightness.light, cloudyLatte),
   ]) {
     testWidgets(
-      '${brightness.name} standalone ring clears the 3:1 graphics floor',
+      '${brightness.name} standalone dots clear the 3:1 graphics floor',
       (tester) async {
         await tester.pumpWidget(
-          _app(const CloudySpinner(), brightness: brightness, reduce: true),
+          _app(const CloudySpinner(), brightness: brightness),
         );
-        final painted = (_ring(tester).painter! as CloudyRingPainter).color;
+        await tester.pump(const Duration(milliseconds: 200));
+        final painted = circlesOf(tester, _mark).first.color;
         for (final (groundName, ground) in [
           ('page', p.bg),
           ('card', p.surface1),
@@ -71,14 +59,14 @@ void main() {
           expect(
             _contrast(Color.alphaBlend(painted, ground), ground),
             greaterThanOrEqualTo(3),
-            reason: 'ring on $groundName',
+            reason: 'dots on $groundName',
           );
         }
       },
     );
   }
 
-  testWidgets('a room wider than the ring leaves it its size, where the words '
+  testWidgets('a room wider than the mark leaves it its size, where the words '
       'of the room begin', (tester) async {
     for (final (direction, left) in [
       (TextDirection.ltr, 0.0),
@@ -94,33 +82,32 @@ void main() {
         ),
       );
       final room = tester.getTopLeft(find.byType(CloudySpinner));
-      final ring = tester.getRect(
-        find.descendant(
-          of: find.byType(CloudySpinner),
-          matching: find.byType(CustomPaint),
-        ),
+      expect(
+        tester.getRect(_mark).shift(-room),
+        Rect.fromLTWH(left, 0, 16, 16),
       );
-      expect(ring.shift(-room), Rect.fromLTWH(left, 0, 16, 16));
     }
   });
 
-  testWidgets('under reduced motion the ring stands still and stays', (
-    tester,
-  ) async {
+  testWidgets('under reduced motion no dot moves, and one after the other '
+      'pales to half', (tester) async {
     await tester.pumpWidget(_app(const CloudySpinner(), reduce: true));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(_turn(tester), 0);
-    expect(tester.binding.hasScheduledFrame, isFalse);
-  });
-
-  testWidgets('switching to reduced motion mid-turn drops the turn', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app(const CloudySpinner()));
-    expect(await _turns(tester), isTrue);
-    await tester.pumpWidget(_app(const CloudySpinner(), reduce: true));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(_turn(tester), 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    final least = [1.0, 1.0, 1.0];
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      final dots = circlesOf(tester, _mark);
+      expect(
+        [for (final dot in dots) dot.centre],
+        const [Offset(2, 8), Offset(8, 8), Offset(14, 8)],
+      );
+      final strengths = [for (final dot in dots) dot.color.a];
+      expect(strengths.where((one) => one < 1).length, lessThanOrEqualTo(1));
+      for (var dot = 0; dot < 3; dot++) {
+        least[dot] = math.min(least[dot], strengths[dot]);
+      }
+    }
+    expect(least, everyElement(moreOrLessEquals(0.5, epsilon: 0.02)));
   });
 
   testWidgets('a labelled spinner announces politely, as role=status', (

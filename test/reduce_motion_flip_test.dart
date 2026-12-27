@@ -5,29 +5,23 @@
 // reads reduced motion in `didChangeDependencies`, so it stops and restarts
 // only if the flip runs that, as a `MediaQuery` change would.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui/src/spinner.dart' show CloudyRingPainter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// How much of a round the spinner's ring stands turned.
-double _turn(WidgetTester tester) =>
-    (tester
-                .widget<CustomPaint>(
-                  find.descendant(
-                    of: find.byType(CloudySpinner),
-                    matching: find.byType(CustomPaint),
-                  ),
-                )
-                .painter!
-            as CloudyRingPainter)
-        .turn
-        .value;
+import 'helpers/painted.dart';
 
-/// Whether the ring turns: its phase is the clock's, so only a change shows it.
-Future<bool> _turns(WidgetTester tester) async {
-  final before = _turn(tester);
-  await tester.pump(const Duration(milliseconds: 100));
-  return _turn(tester) != before;
+/// Whether a dot of the spinner leaves the line within a round.
+Future<bool> _moves(WidgetTester tester) async {
+  final mark = find.descendant(
+    of: find.byType(CloudySpinner),
+    matching: find.byType(CustomPaint),
+  );
+  var moves = false;
+  for (var i = 0; i < 11; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    moves |= circlesOf(tester, mark).any((dot) => dot.centre.dy != 8);
+  }
+  return moves;
 }
 
 void main() {
@@ -44,19 +38,17 @@ void main() {
         home: const Scaffold(body: Center(child: CloudySpinner())),
       ),
     );
-    expect(await _turns(tester), isTrue, reason: 'spins before the flip');
+    expect(await _moves(tester), isTrue, reason: 'before the flip');
 
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(reduceMotion: true);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(_turn(tester), 0, reason: 'rests unturned once Reduce Motion is on');
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(await _moves(tester), isFalse, reason: 'with Reduce Motion on');
 
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures();
     await tester.pump();
-    expect(await _turns(tester), isTrue, reason: 'spins once it is off again');
+    expect(await _moves(tester), isTrue, reason: 'once it is off again');
     await tester.pumpWidget(const SizedBox());
   });
 }

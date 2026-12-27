@@ -123,7 +123,7 @@ Widget _host(Widget child, List<KeyEvent> heard) => MaterialApp(
 );
 
 /// Holds [key]: one down, two repeats, one up. [settle] off pumps a fixed
-/// half second instead, for a tree that never settles (a busy spinner).
+/// half second instead, for a tree that never rests (a busy spinner).
 Future<void> _hold(
   WidgetTester tester,
   LogicalKeyboardKey key, {

@@ -186,7 +186,7 @@ void main() {
                   platform: platform,
                 ),
               );
-              // Past the theme's lerp; a busy spinner never settles.
+              // Past the theme's lerp; a busy spinner never rests.
               await tester.pump(const Duration(seconds: 1));
               final shape =
                   '${platform.name} ${size.name} ${variant.name} '

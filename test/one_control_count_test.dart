@@ -444,7 +444,7 @@ void main() {
     }, variant: _both);
   }
 
-  // A busy button's ring never settles, so these mount on fixed frames.
+  // A busy button's dots never rest, so these mount on fixed frames.
   Future<Object?> thrownBusy(WidgetTester tester, Widget child) async {
     GlassNative(tester)
       ..support = Map.of(_measured)

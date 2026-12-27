@@ -10,7 +10,6 @@
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/control_paint.dart';
-import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/finger.dart';
 import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/glide.dart';
@@ -108,9 +107,10 @@ class CloudySlider extends StatefulWidget {
   final bool autofocus;
 
   /// Whether the app is still at the last change, as a busy
-  /// `CloudyButton(loading:)`: the knob is the same turning ring, and a drag,
-  /// a tap, a key and a screen reader change nothing, while the slider keeps
-  /// its focus and its enabled look. Apple's slider on iOS 26+ shows no ring.
+  /// `CloudyButton(loading:)`: the same three dots stand in the knob, and a
+  /// drag, a tap, a key and a screen reader change nothing, while the slider
+  /// keeps its focus and its enabled look. Apple's slider on iOS 26+ shows no
+  /// dots.
   final bool busy;
 
   @override
@@ -565,8 +565,8 @@ class _CloudySliderState extends State<CloudySlider>
           to: widget.busy ? 1 : 0,
           moves: false,
           builder: (context, opens) => CloudyTurning(
-            turns: widget.busy,
-            builder: (context, turn) => CustomPaint(
+            turn: CloudyDots.new,
+            builder: (context, dots) => CustomPaint(
               key: const ValueKey('cloudySliderTrack'),
               painter: _SliderPainter(
                 knob: _knob,
@@ -574,7 +574,7 @@ class _CloudySliderState extends State<CloudySlider>
                 swell: _swell,
                 live: live,
                 opens: opens,
-                turn: turn,
+                dots: dots,
                 look: (
                   ink: p.ink,
                   off: p.textDisabled,
@@ -613,18 +613,18 @@ class _SliderPainter extends CustomPainter {
     required this.swell,
     required this.live,
     required this.opens,
-    required this.turn,
+    required this.dots,
     required this.look,
     required this.mirrored,
     required this.still,
-  }) : super(repaint: Listenable.merge([knob, down, swell, live, opens, turn]));
+  }) : super(repaint: Listenable.merge([knob, down, swell, live, opens, dots]));
 
   final ValueListenable<double> knob;
   final ValueListenable<double> down;
   final ValueListenable<double> swell;
   final ValueListenable<double> live;
   final ValueListenable<double> opens;
-  final CloudyTurn turn;
+  final CloudyDots dots;
   final _SliderLook look;
   final bool mirrored;
 
@@ -688,30 +688,24 @@ class _SliderPainter extends CustomPainter {
       line(0, blend: BlendMode.src);
       canvas.restore();
     }
+    final opened = opens.value.clamp(0.0, 1.0);
+    // The rim would be too tight round the dots: it pales into the ground.
+    final rim = Color.lerp(ink, look.hole, opened)!;
     canvas
       ..drawCircle(at, wide + CloudySpace.cut, Paint()..color = look.hole)
-      ..drawCircle(at, wide, Paint()..color = ink)
+      ..drawCircle(at, wide, Paint()..color = rim)
       ..drawCircle(
         at,
         wide - _rim,
         Paint()
-          ..color = Color.lerp(look.hole, ink, down.value.clamp(0.0, 1.0))!,
+          ..color = Color.lerp(look.hole, rim, down.value.clamp(0.0, 1.0))!,
       );
-    final opened = opens.value.clamp(0.0, 1.0);
     if (opened > 0) {
-      // The rim pales into the ground of a ring that turns.
-      canvas.drawCircle(
-        at,
-        wide,
-        Paint()..color = look.hole.withValues(alpha: opened),
-      );
-      cloudyPaintTurning(
+      dots.paint(
         canvas,
-        Rect.fromCircle(center: at, radius: wide),
-        color: ink,
-        line: _rim + (cloudyTurningLine - _rim) * opened,
-        opened: opened,
-        turn: turn,
+        at,
+        color: ink.withValues(alpha: ink.a * opened),
+        mirrored: mirrored,
       );
     }
     if (look.ring case final ring?) {
@@ -733,7 +727,7 @@ class _SliderPainter extends CustomPainter {
       oldDelegate.swell != swell ||
       oldDelegate.live != live ||
       oldDelegate.opens != opens ||
-      oldDelegate.turn != turn ||
+      oldDelegate.dots != dots ||
       oldDelegate.look != look ||
       oldDelegate.mirrored != mirrored ||
       oldDelegate.still != still;

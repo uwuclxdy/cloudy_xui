@@ -178,8 +178,8 @@ class CloudyToast extends StatelessWidget {
   /// What it offers to do; null for nothing.
   final CloudyToastAction? action;
 
-  /// Whether it speaks of something that still runs: a turning mark stands in
-  /// the place of the sign.
+  /// Whether it speaks of something that still runs: the three dots of a
+  /// `CloudySpinner` stand in the place of the sign.
   final bool running;
 
   /// Runs when a screen reader's dismiss asks for it. Null offers none.

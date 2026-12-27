@@ -231,9 +231,9 @@ abstract class CloudyEndlessPicture extends ChangeNotifier
   }
 }
 
-/// The turn of a ring at work, once in [CloudyMotion.turn]. Its place is the
-/// clock's, so all of them turn together. It is quick: its ends go too far for
-/// fewer pictures. Internal.
+/// The round of something at work, once in [CloudyMotion.turn]. Its place is
+/// the clock's, so all of them go together. It is quick: what goes round goes
+/// too far for fewer pictures. Internal.
 class CloudyTurn extends CloudyEndlessPicture {
   /// How much of a round it is turned at [ms].
   static double at(double ms) =>
@@ -242,10 +242,11 @@ class CloudyTurn extends CloudyEndlessPicture {
   /// How much of a round it stands turned.
   double get value => at(shown);
 
-  /// It stands where a round begins.
-  void rest() {
-    runs = false;
-    if (_shown == 0) return;
+  /// It goes round while something is [on]. When nothing may move, [still], it
+  /// stands where a round begins.
+  void go({required bool on, required bool still}) {
+    runs = on && !still;
+    if (!still || _shown == 0) return;
     _shown = 0;
     notifyListeners();
   }

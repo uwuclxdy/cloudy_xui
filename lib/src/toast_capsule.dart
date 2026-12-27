@@ -50,7 +50,7 @@ class CloudyToastWords {
   /// The drawing before the words.
   final Widget? sign;
 
-  /// Whether a turning mark stands in the place of [sign].
+  /// Whether the dots of something under way stand in the place of [sign].
   final bool running;
 
   /// What the button says; null for none.

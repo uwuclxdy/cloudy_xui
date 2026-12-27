@@ -6,7 +6,7 @@
 // Apple's own track, and the standalone CloudySpinner is Apple's medium
 // UIActivityIndicatorView tinted the accent; both ride a `cloudy_xui/control`
 // platform view, sized as UIKit measured them at launch. Everywhere else, and
-// for the busy button's ring, they stay the package's own.
+// for the busy button's dots, they stay the package's own.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/spinner.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,8 +31,8 @@ const Map<String, Object?> _measured = {
 
 final Finder _track = find.byKey(const ValueKey('cloudyProgressTrack'));
 
-final Finder _ring = find.byWidgetPredicate(
-  (w) => w is CustomPaint && w.painter is CloudyRingPainter,
+final Finder _dots = find.byWidgetPredicate(
+  (w) => w is CustomPaint && w.painter is CloudyDotsPainter,
 );
 
 final Finder _views = find.byWidgetPredicate(
@@ -182,8 +182,8 @@ void main() {
       brightness: brightness,
     );
 
-    // Apple turns a native spinner and the drawn ring repeats its own clock,
-    // so neither settles: pump a fixed span instead.
+    // Apple turns a native spinner and the drawn dots never rest: pump a fixed
+    // span.
     Future<void> mount(WidgetTester tester, Widget app) async {
       await tester.pumpWidget(app);
       await tester.pump(const Duration(milliseconds: 600));
@@ -201,7 +201,7 @@ void main() {
         expect(params, containsPair('kind', 'spinner'));
         expect(find.semantics.byLabel('Loading results'), findsOne);
         expect(params, containsPair('tint', cloudyMocha.accent.toARGB32()));
-        expect(_ring, findsNothing);
+        expect(_dots, findsNothing);
         semantics.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -253,21 +253,21 @@ void main() {
         final native = _native(tester);
         await mount(tester, spinner(reduceMotion: true));
         expect(_created(native), 1);
-        expect(_ring, findsNothing);
+        expect(_dots, findsNothing);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
-    testWidgets("the busy button's ring stays drawn on iOS with Liquid Glass", (
+    testWidgets("the busy button's dots stay drawn on iOS with Liquid Glass", (
       tester,
     ) async {
       final native = _native(tester);
       await mount(tester, spinner(variant: CloudySpinnerVariant.button));
       expect(_created(native), 0);
-      expect(_ring, findsOneWidget);
+      expect(_dots, findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('iOS without Liquid Glass keeps the drawn ring', (
+    testWidgets('iOS without Liquid Glass keeps the drawn dots', (
       tester,
     ) async {
       final native = GlassNative(tester)
@@ -275,15 +275,15 @@ void main() {
         ..install();
       await mount(tester, spinner());
       expect(_created(native), 0);
-      expect(_ring, findsOneWidget);
+      expect(_dots, findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('every other platform keeps the drawn ring', (tester) async {
+    testWidgets('every other platform keeps the drawn dots', (tester) async {
       final native = _native(tester);
       await mount(tester, spinner());
       expect(_created(native), 0);
       expect(_views, findsNothing);
-      expect(_ring, findsOneWidget);
+      expect(_dots, findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
 }

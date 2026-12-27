@@ -5,12 +5,11 @@
 // line with a small knob of ink; on, the same shape is inked in, and the knob,
 // a little larger, is the tone it lies on. On its way the ink comes up in the
 // line as far as the knob has gone. A tap flips it, a finger drags or throws
-// the knob, and while the app is at it the knob is an open ring that turns. A
+// the knob, and while the app is at it the knob is parted into three dots. A
 // switch with words is a CloudySettingRow, which holds the same track. On iOS
 // 26+ it is Apple's (apple_toggle.dart).
 import 'package:cloudy_xui/src/apple_toggle.dart';
 import 'package:cloudy_xui/src/control_paint.dart';
-import 'package:cloudy_xui/src/endless.dart' show CloudyTurn;
 import 'package:cloudy_xui/src/finger.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
@@ -54,7 +53,7 @@ class CloudyToggle extends StatefulWidget {
   final ValueChanged<bool>? onChanged;
 
   /// Whether a request the switch started is still running, as a busy
-  /// `CloudyButton(loading:)`: the knob is the same turning ring, and a tap, a
+  /// `CloudyButton(loading:)`: the knob is the same three dots, and a tap, a
   /// drag, Enter, Space and a screen reader's tap flip nothing and call no
   /// [onChanged], while the switch keeps its Tab stop, the focus it holds, its
   /// enabled colours, the click cursor and an enabled node reading its current
@@ -262,15 +261,15 @@ class CloudyToggleTrackState extends State<CloudyToggleTrack>
               to: busy ? 1 : 0,
               moves: false,
               builder: (context, opens) => CloudyTurning(
-                turns: busy,
-                builder: (context, turn) => CustomPaint(
+                turn: CloudyDots.new,
+                builder: (context, dots) => CustomPaint(
                   key: const ValueKey('cloudyToggleTrack'),
                   size: CloudyControls.toggle,
                   painter: CloudyTogglePainter(
                     on: _knob,
                     live: live,
                     opens: opens,
-                    turn: turn,
+                    dots: dots,
                     ink: p.ink,
                     onInk: p.onInk,
                     off: p.textDisabled,
@@ -325,13 +324,13 @@ class CloudyTogglePainter extends CustomPainter {
     required this.on,
     required this.live,
     required this.opens,
-    required this.turn,
+    required this.dots,
     required this.ink,
     required this.onInk,
     required this.off,
     required this.mirrored,
     required this.still,
-  }) : super(repaint: Listenable.merge([on, live, opens, turn]));
+  }) : super(repaint: Listenable.merge([on, live, opens, dots]));
 
   /// How far the knob has gone from off to on.
   final ValueListenable<double> on;
@@ -339,13 +338,13 @@ class CloudyTogglePainter extends CustomPainter {
   /// 1 while the switch can act, 0 while it cannot.
   final ValueListenable<double> live;
 
-  /// How far the knob has opened into the ring of something under way.
+  /// How far the knob has parted into the dots of something under way.
   final ValueListenable<double> opens;
 
-  /// How far that ring has turned.
-  final CloudyTurn turn;
+  /// Those dots.
+  final CloudyDots dots;
 
-  /// The ring, the filled track, and the knob while off.
+  /// The outline, the filled track, and the knob while off.
   final Color ink;
 
   /// The knob on the filled track.
@@ -386,17 +385,17 @@ class CloudyTogglePainter extends CustomPainter {
           ..strokeWidth = _line
           ..color = ink,
       );
-    // The knob, open by as much as something is under way.
-    void knob(double share, double radius, Color color) => cloudyPaintOpening(
+    // The knob, parted by as much as something is under way.
+    void knob(double share, double radius, Color color) => dots.paint(
       canvas,
       Offset(
         half + (size.width - size.height) * (mirrored ? 1 - share : share),
         half,
       ),
-      radius: radius,
       color: color,
-      opened: opened,
-      turn: turn,
+      mirrored: mirrored,
+      disc: radius,
+      parted: opened,
     );
     if (still) {
       knob(0, _small, faded(ink, 1 - share));
@@ -415,7 +414,7 @@ class CloudyTogglePainter extends CustomPainter {
       oldDelegate.on != on ||
       oldDelegate.live != live ||
       oldDelegate.opens != opens ||
-      oldDelegate.turn != turn ||
+      oldDelegate.dots != dots ||
       oldDelegate.ink != ink ||
       oldDelegate.onInk != onInk ||
       oldDelegate.off != off ||
