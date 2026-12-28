@@ -15,7 +15,9 @@ import 'package:cloudy_xui/src/glide_sliver.dart' show CloudyGlideRow;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -38,8 +40,12 @@ class CloudySwipeAction {
     this.farPush = false,
   });
 
-  /// Letting go past half the row runs this action. Only the first action at
-  /// the start or the last at the end can take a far push.
+  /// Only the first start or last end action can take a far push. Its tile
+  /// turns to its full colour when letting go would run it: 16 past the
+  /// uncovered actions, or at a quarter of the row (up to 160) if that is
+  /// further and this is the only action on its side. From a row that stands
+  /// open it takes at least 48 more. Pull on to cover the row. A
+  /// `CloudyGlideList` folds it away if the app removes it at once.
   final bool farPush;
 
   /// Its drawing.
@@ -106,9 +112,61 @@ class CloudySwipeActions extends StatefulWidget {
 }
 
 class _CloudySwipeActionsState extends State<CloudySwipeActions>
-    with SingleTickerProviderStateMixin {
-  // How far the row stands off its place, to the right.
+    with TickerProviderStateMixin {
   late final CloudyGlide _aside = CloudyGlide(vsync: this);
+  late final _tint = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  )..addListener(_paintTint);
+  double _pull = 0;
+  // How far aside the row stood as the finger took it.
+  double _stood = 0;
+  double _ahead = 0;
+  double _fadePerPixel = 0;
+  double _mix = 0;
+  double _height = 1;
+  bool _still = false;
+  bool _ready = false;
+  bool _judging = false;
+  double? _released;
+  bool Function()? _valid;
+
+  // A touch on an open row may slip that far and still runs nothing.
+  static const double _slip = 48;
+
+  // How far the finger pushes the row until letting go runs the action.
+  double get _mark => math.max(_render!.mark, _stood + _slip);
+
+  void _paintTint() {
+    if (_side == 0 || _out) return;
+    final box = _render;
+    if (box == null || !box.uncovers(_side)) return;
+    final e = _aside.value.abs();
+    final d = _mark;
+    setState(() {
+      _mix = _still
+          ? _tint.value
+          : math.max(
+              _ramp(_tint.value, 0.05, 0.88) * _ramp(e / d, 0.72, 1),
+              _ramp(e, d, box.size.width),
+            );
+    });
+  }
+
+  void _arm(bool ready) {
+    if (ready == _ready) return;
+    _ready = ready;
+    if (ready) cloudySelectionTick(context);
+    final goal = ready ? 1.0 : 0.0;
+    if (_still) {
+      _tint.animateTo(goal, duration: CloudyMotion.tint);
+    } else {
+      _tint.animateWith(
+        CloudySpringRun(CloudyMotion.fingerDown, _tint.value, goal, 0),
+      );
+    }
+  }
+
   final GlobalKey _box = GlobalKey(debugLabel: 'CloudySwipeActions');
   late final _SideDrag _drag = _SideDrag(
     debugOwner: this,
@@ -147,13 +205,16 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
       ..onlyAcceptDragOnThreshold = true
       ..onStart = ((_) {
         _dragging = true;
+        _valid = _drag.valid;
+        _pull = _aside.value;
+        _stood = _pull.abs();
         _spent = false;
         CloudyGlideRow.swiping(context);
         _aside.hold(_aside.value);
       })
       ..onUpdate = _move
       ..onEnd = ((details) {
-        if (_drag.cancelled) return _cancel();
+        if (!_dragging || _drag.cancelled) return _cancel();
         _dragging = false;
         _letGo(details.primaryVelocity ?? 0);
       })
@@ -162,13 +223,20 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
 
   VoidCallback? _unlisten;
 
-  void _swipe(PointerDownEvent event, Offset at, int? direction) {
+  void _swipe(
+    PointerDownEvent event,
+    Offset at,
+    int? direction,
+    bool Function()? valid,
+  ) {
+    if (_dragging || _out) return;
     final box = _render;
     if (box == null || !box.attached || !box.hasSize) return;
     if (!(Offset.zero & box.size).contains(box.globalToLocal(at))) return;
     if (direction != null && _far(direction.toDouble()) == null) return;
     _drag
       ..repeat = direction
+      ..valid = valid
       ..addPointer(event);
   }
 
@@ -176,6 +244,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   void deactivate() {
     _unlisten?.call();
     _unlisten = null;
+    _height = 1;
     _scroll?.isScrollingNotifier.removeListener(_onScroll);
     _scroll = null;
     super.deactivate();
@@ -185,6 +254,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _unlisten ??= CloudyGlideRow.listen(context, _swipe);
+    _still = cloudyReduceMotion(context);
     _drag.gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
     final scroll = Scrollable.maybeOf(context)?.position;
     if (identical(scroll, _scroll)) return;
@@ -195,17 +265,28 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   @override
   void didUpdateWidget(CloudySwipeActions oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Under a new parent this comes before didChangeDependencies.
+    _unlisten ??= CloudyGlideRow.listen(context, _swipe);
     // Nothing is left to uncover, or the list has the row again while it went:
     // it goes back to its place.
-    final back = _out && !_goesOut;
-    if (back) _out = false;
-    if (back || _side != 0 && _on(right: _side > 0).isEmpty) _close();
+    if (_side == 0) return;
+    final old = (_side > 0) == _ltr
+        ? oldWidget.start.firstOrNull
+        : oldWidget.end.lastOrNull;
+    final lost = (old?.farPush ?? false) && _far(_aside.value) == null;
+    final back = _out && _unlisten != null && !_goesOut;
+    if (back || lost || _on(right: _side > 0).isEmpty) {
+      _dragging = false;
+      _released = null;
+      _return();
+    }
   }
 
   @override
   void dispose() {
     _drag.dispose();
     _aside.dispose();
+    _tint.dispose();
     _first.dispose();
     super.dispose();
   }
@@ -214,7 +295,16 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     final side = _aside.value.sign.toInt();
     // On its way out of its place nothing of it has moved yet.
     if (side == 0 && _aside.goal != 0) return;
-    if (side != _side) setState(() => _side = side);
+    if (side != _side) {
+      setState(() {
+        _side = side;
+        _mix = 0;
+        _ahead = 0;
+      });
+    } else if (!_out && (_ready || _mix > 0 || _ahead > 0)) {
+      if (_aside.goal == 0) _ahead = _fadePerPixel * _aside.value.abs();
+      _paintTint();
+    }
   }
 
   void _onScroll() {
@@ -224,8 +314,9 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   }
 
   void _close() {
-    if (_goesOut) return;
-    if (_ready) setState(() => _ready = false);
+    if (_dragging || _out || _released != null || _goesOut) return;
+    _arm(false);
+    if (_aside.value != 0) _fadePerPixel = _ahead / _aside.value.abs();
     if (_aside.goal != 0 || _aside.value != 0) _aside.go(context, 0);
   }
 
@@ -240,14 +331,17 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     return action != null && action.farPush ? action : null;
   }
 
-  bool _ready = false;
-
   // Past its actions a row gives less and less.
   static const double _give = 0.25;
 
   void _move(DragUpdateDetails details) {
+    if (!_dragging) return;
     final by = details.primaryDelta!;
-    final at = _aside.value;
+    final travel = details.globalPosition - _drag.down;
+    if (travel.dy.abs() > travel.dx.abs() && _far(_pull) != null) {
+      return _cancel();
+    }
+    final at = _pull;
     final room = _render?.roomFor(at == 0 ? by.sign.toInt() : at.sign.toInt());
     if (room == null) return;
     final over = at.abs() > room;
@@ -258,22 +352,67 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
     if (to != 0 && (_on(right: to > 0).isEmpty || !_drag.allows(to))) {
       to = 0;
     }
-    final ready = _far(to) != null && to.abs() > _render!.size.width / 2;
-    if (ready && (!_ready || at.sign != to.sign)) cloudySelectionTick(context);
-    if (ready != _ready) setState(() => _ready = ready);
-    _aside.hold(to);
+    _pull = to;
+    _follow();
+  }
+
+  void _follow() {
+    final box = _render!;
+    final side = _pull.sign.toInt();
+    final far = _far(_pull) != null;
+    if (far && !box.uncovers(side)) {
+      // Intrinsic widths are known only after the first layout on this side.
+      if (!_judging) {
+        _judging = true;
+        cloudyOnceAnswered(this, () {
+          _judging = false;
+          final speed = _released;
+          _released = null;
+          if (!_dragging && speed == null) return;
+          _follow();
+          if (speed != null) _letGo(speed);
+        });
+      }
+    }
+    final x = _pull.abs();
+    final w = box.size.width;
+    // Once a tap has run an action under this finger, letting go runs none.
+    final d = far && !_spent && box.uncovers(side) ? _mark : double.infinity;
+    _arm(x >= d);
+    final t = !_ready || _still ? 0.0 : _ramp(x, d, math.min(w, d + 0.24 * w));
+    _ahead = (1 - math.cos(math.pi * t)) / 2;
+    _aside.hold(side * (x + (w - x) * _ahead));
+  }
+
+  // The mark moves with what lies on the side and with the width of the row,
+  // under a finger that stands still too. A row that is ready and still past it
+  // stays as it is.
+  void _onMark() {
+    if (!_dragging) return;
+    cloudyOnceAnswered(this, () {
+      if (!_dragging || _ready && _pull.abs() >= _mark) return;
+      _follow();
+    });
   }
 
   void _letGo(double speed) {
     final at = _aside.value;
     if (at == 0) return;
-    if (_ready && at.abs() > _render!.size.width / 2) {
-      final action = _far(at);
-      if (action != null) {
-        _run(action, speed: speed);
-        return;
-      }
+    if (_spent) {
+      CloudyGlideRow.acts(context, down: _drag.down);
+      return cloudyOnceAnswered(this, _settle);
     }
+    final action = _far(at);
+    if (action != null && !_render!.uncovers(_side)) {
+      _released = speed;
+      return;
+    }
+    if (_valid?.call() == false) return _close();
+    if (action != null && _ready && _pull.abs() >= _mark) {
+      _run(action, speed: speed);
+      return;
+    }
+    _arm(false);
     final side = at.sign.toInt();
     // A flick decides by its direction, a rest by the half.
     final opens = speed.abs() > 300
@@ -334,7 +473,7 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
   }
 
   void _run(CloudySwipeAction action, {double? speed}) {
-    if (_goesOut) return;
+    if (_goesOut || _out) return;
     // An uncovered action runs once: it is spent until the row opens again.
     final open =
         _side != 0 && _on(right: _side > 0).any((a) => identical(a, action));
@@ -342,32 +481,84 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
       if (_spent) return;
       _spent = true;
     }
+    // Another finger's tap on the action that shows ready lets go of the row.
+    final taken = _dragging && _ready && identical(action, _far(_aside.value));
+    if (taken) _dragging = false;
+    final far = taken || speed != null;
+    final start = _aside.value.abs();
+    final mix = _mix;
+    final ahead = _ahead;
+    final box = _render!;
+    final duration =
+        CloudyMotion.outNear.inMilliseconds.toDouble() *
+        math.max(1 - _ramp(start, _mark, box.size.width), (1 - mix) / 2);
+    void cover(double? time, double height) {
+      if (!mounted) return;
+      if (time == null || !_out) {
+        setState(() => _height = height);
+        return;
+      }
+      final t = math.sin(time * math.pi / 2);
+      setState(() {
+        _aside.hold(_side * (start + (box.size.width - start) * t));
+        _mix = mix + (1 - mix) * t;
+        _ahead = ahead + (1 - ahead) * t;
+        _height = height;
+      });
+    }
+
+    if (far) {
+      _tint.stop();
+      setState(() => _out = true);
+    }
     CloudyGlideRow.acts(
       context,
-      direction: speed == null ? null : _side,
+      direction: far ? _side : null,
       down: _drag.down,
+      cover: duration,
+      paint: cover,
     );
-    if (speed != null) {
-      _aside.go(
-        context,
-        _side * _render!.size.width,
-        speed: _side * speed.abs(),
-      );
-    }
     action.onPressed();
     if (!open) return;
-    // An action that takes the row out of its list sends it off from where the
-    // finger left it; after any other one it goes back to its place.
     cloudyOnceAnswered(this, () {
-      if (_goesOut) {
-        _out = true;
-        if (speed == null) {
-          _aside.go(context, _side * (_render?.size.width ?? 0));
-        }
-      } else if (!_dragging) {
-        _close();
+      if (far && !_goesOut && _unlisten == null && !_still && _out) {
+        // Outside a glide list there is no list clock to finish the cover.
+        void finish() => cover(_tint.value, 1);
+        final span = Duration(microseconds: (duration * 1000).round());
+        _tint
+          ..value = 0
+          ..addListener(finish)
+          ..animateTo(1, duration: span).whenCompleteOrCancel(() {
+            if (!mounted) return;
+            _tint.removeListener(finish);
+            if (_out) _return();
+          });
+      } else {
+        _settle();
       }
     });
+  }
+
+  // Where the row goes once its action has run: out with its place in the
+  // list, or home. A finger keeps it until it lets go, but not a row that
+  // still shows ready: nothing more would come of that.
+  void _settle() {
+    if (_goesOut) {
+      if (_out) return;
+      setState(() => _out = true);
+      _aside.go(context, _side * (_render?.size.width ?? 0));
+    } else if (!_dragging || _ready) {
+      _dragging = false;
+      _return();
+    }
+  }
+
+  void _return() {
+    setState(() {
+      if (_ready && !_still) _tint.value = 0.05 + _mix * 0.83;
+      _out = false;
+    });
+    _close();
   }
 
   // Whether the row leaves its list: it stays aside then, whatever else would
@@ -398,10 +589,22 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
       top: slot?.first ?? true ? round.topLeft : Radius.zero,
       bottom: slot?.last ?? true ? round.bottomLeft : Radius.zero,
     );
+    final tiles = [
+      for (final action in drawn)
+        _Tile(
+          action: action,
+          mix: action.farPush ? _mix : 0,
+          palette: p,
+          focusNode: identical(action, actions.first) ? _first : null,
+          open: () => _render?.each ?? 0,
+          onPressed: () => _run(action),
+        ),
+    ];
     return TapRegion(
       onTapOutside: (_) => _close(),
       child: Focus(
         canRequestFocus: false,
+        descendantsAreFocusable: !_out,
         skipTraversal: true,
         onKeyEvent: _onKey,
         child: Listener(
@@ -410,29 +613,17 @@ class _CloudySwipeActionsState extends State<CloudySwipeActions>
             key: _box,
             aside: _aside,
             side: _side,
-            ready: _ready,
+            pose: (mix: _mix, ahead: _ahead, height: _height),
             onTapRow: _close,
+            onMark: _onMark,
             tile: CloudyControls.swipeAction,
             corners: corners,
-            fills: [
-              for (final action in drawn)
-                CloudyToneFills.of(action.tone, p, nested: false).rest,
-            ],
+            fills: [for (final tile in tiles) tile.fill],
             actions: {
               for (final action in [...widget.start, ...widget.end])
                 CustomSemanticsAction(label: action.label): () => _run(action),
             },
-            children: [
-              widget.child,
-              for (final action in drawn)
-                _Tile(
-                  action: action,
-                  ready: _ready && action.farPush,
-                  focusNode: identical(action, actions.first) ? _first : null,
-                  open: () => _render?.each ?? 0,
-                  onPressed: () => _run(action),
-                ),
-            ],
+            children: [widget.child, ...tiles],
           ),
         ),
       ),
@@ -454,6 +645,7 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   final bool Function(PointerDownEvent event) leaves;
   final ScrollPosition? Function(Offset place) list;
   int? repeat;
+  bool Function()? valid;
 
   bool allows(double dx) => repeat == null || repeat == dx.sign;
 
@@ -461,6 +653,7 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   void didStopTrackingLastPointer(int pointer) {
     super.didStopTrackingLastPointer(pointer);
     repeat = null;
+    valid = null;
   }
 
   @override
@@ -492,62 +685,92 @@ class _SideDrag extends HorizontalDragGestureRecognizer with CloudySideways {
 class _Tile extends StatelessWidget {
   const _Tile({
     required this.action,
-    required this.ready,
+    required this.mix,
+    required this.palette,
     required this.focusNode,
     required this.open,
     required this.onPressed,
   });
 
   final CloudySwipeAction action;
-  final bool ready;
+  final double mix;
+  final CloudyPalette palette;
   final FocusNode? focusNode;
-
-  /// How wide it stands open now.
   final double Function() open;
   final VoidCallback onPressed;
 
+  Color get fill => cloudyOklabLerp(
+    CloudyToneFills.of(action.tone, palette, nested: false).rest,
+    switch (action.tone) {
+      CloudyTone.needsYou => palette.warning,
+      CloudyTone.stopped => palette.danger,
+      _ => palette.accent,
+    },
+    mix,
+    palette.declared,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final icon = IconTheme(
-      data: IconThemeData(
-        size: ready ? 18 * 1.2 : 18,
-        color: switch (action.tone) {
-          CloudyTone.needsYou => p.warning,
-          CloudyTone.stopped => p.danger,
-          _ => p.text3,
-        },
+    final p = palette;
+    final full = action.tone == CloudyTone.stopped ? p.onDanger : p.onAccent;
+    Color ink(Color rest) {
+      if (mix == 0) return rest;
+      final ground = fill.computeLuminance() + 0.05;
+      double contrast(Color color) {
+        final ratio = (color.computeLuminance() + 0.05) / ground;
+        return math.max(ratio, 1 / ratio);
+      }
+
+      return contrast(full) > contrast(rest) ? full : rest;
+    }
+
+    final tile = CloudyBlockRow.pressable(
+      onPressed: onPressed,
+      semanticLabel: action.label,
+      focusNode: focusNode,
+      minHeight: 0,
+      padding: const EdgeInsets.symmetric(horizontal: CloudySpace.nested),
+      child: Center(
+        child: _Face(
+          open: open,
+          mix: mix,
+          children: [
+            IconTheme(
+              data: IconThemeData(
+                size: 18 + 6 * mix,
+                color: ink(switch (action.tone) {
+                  CloudyTone.needsYou => p.warning,
+                  CloudyTone.stopped => p.danger,
+                  _ => p.text3,
+                }),
+              ),
+              child: CloudyIcon(action.icon),
+            ),
+            Text(
+              action.label,
+              maxLines: 1,
+              softWrap: false,
+              style: CloudyType.word.copyWith(color: ink(p.text)),
+            ),
+          ],
+        ),
       ),
-      child: CloudyIcon(action.icon),
     );
+    if (action.farPush) {
+      // The moving ground belongs to the entire share, not this fixed button.
+      return CloudySlot.none(
+        first: false,
+        last: false,
+        child: CloudyGround(tone: action.tone, child: tile),
+      );
+    }
     return CloudySlot(
       tone: action.tone,
       nested: false,
       first: false,
       last: false,
-      child: CloudyBlockRow.pressable(
-        onPressed: onPressed,
-        semanticLabel: action.label,
-        focusNode: focusNode,
-        minHeight: 0,
-        padding: const EdgeInsets.symmetric(horizontal: CloudySpace.nested),
-        child: Center(
-          child: ready
-              ? icon
-              : _Face(
-                  open: open,
-                  children: [
-                    icon,
-                    Text(
-                      action.label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: CloudyType.word.copyWith(color: p.text),
-                    ),
-                  ],
-                ),
-        ),
-      ),
+      child: tile,
     );
   }
 }
@@ -557,26 +780,28 @@ class _FaceData extends ContainerBoxParentData<RenderBox>;
 /// A drawing over its name. While its action is too narrow for the name the
 /// drawing stands alone in the middle; it goes up as the name comes in.
 class _Face extends MultiChildRenderObjectWidget {
-  const _Face({required this.open, required super.children});
+  const _Face({required this.open, required this.mix, required super.children});
 
   final double Function() open;
+  final double mix;
 
   @override
-  _RenderFace createRenderObject(BuildContext context) => _RenderFace(open);
+  _RenderFace createRenderObject(BuildContext context) => _RenderFace(this);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFace renderObject) =>
-      renderObject._open = open;
+      renderObject
+        ..face = this
+        ..markNeedsPaint();
 }
 
 class _RenderFace extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FaceData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FaceData> {
-  _RenderFace(this._open);
+  _RenderFace(this.face);
 
-  // Read while painting: the row that is pushed paints its actions each time.
-  double Function() _open;
+  _Face face;
 
   static const double _air = 3;
 
@@ -647,18 +872,18 @@ class _RenderFace extends RenderBox
   // How far the two go down to stand in the middle by what is seen of them.
   double _low = 0;
 
-  static double _ramp(double at, double from, double to) =>
-      ((at - from) / (to - from)).clamp(0.0, 1.0);
-
   @override
   void paint(PaintingContext context, Offset offset) {
-    final open = _open();
-    final named = _ramp(open, _name.size.width, _name.size.width + 12);
+    final open = face.open();
+    final named =
+        _ramp(open, _name.size.width, _name.size.width + 12) *
+        (1 - _ramp(face.mix, 0, 0.64));
     final drawn = _ramp(open, _icon.size.width, _icon.size.width + 12);
+    final middle = (size.height - _icon.size.height) / 2;
     _paintFaded(
       context,
       _icon,
-      offset + Offset(0, ((_air + _name.size.height) / 2 - _low) * (1 - named)),
+      offset + Offset(0, (middle - _low) * (1 - named)),
       drawn,
     );
     _paintFaded(context, _name, offset, named);
@@ -686,13 +911,21 @@ class _AsideData extends ContainerBoxParentData<RenderBox> {
   final LayerHandle<ClipRRectLayer> clip = LayerHandle<ClipRRectLayer>();
 }
 
+double _ramp(double at, double from, double to) {
+  if (at <= from) return 0;
+  return at >= to ? 1 : (at - from) / (to - from);
+}
+
+typedef _Pose = ({double mix, double ahead, double height});
+
 /// The row, and beside it what it has uncovered.
 class _Aside extends MultiChildRenderObjectWidget {
   const _Aside({
     required this.aside,
     required this.side,
-    required this.ready,
+    required this.pose,
     required this.onTapRow,
+    required this.onMark,
     required this.tile,
     required this.corners,
     required this.fills,
@@ -703,8 +936,11 @@ class _Aside extends MultiChildRenderObjectWidget {
 
   final CloudyGlide aside;
   final int side;
-  final bool ready;
+  final _Pose pose;
   final VoidCallback onTapRow;
+
+  /// Told in a layout that has moved the mark.
+  final VoidCallback onMark;
 
   /// The least width of an action.
   final double tile;
@@ -716,7 +952,7 @@ class _Aside extends MultiChildRenderObjectWidget {
 
   @override
   _RenderAside createRenderObject(BuildContext context) =>
-      _RenderAside(aside, onTapRow)..take(this);
+      _RenderAside(aside, onTapRow, onMark)..take(this);
 
   @override
   void updateRenderObject(BuildContext context, _RenderAside renderObject) =>
@@ -727,11 +963,12 @@ class _RenderAside extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _AsideData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _AsideData> {
-  _RenderAside(this._aside, VoidCallback onTapRow) {
+  _RenderAside(this._aside, VoidCallback onTapRow, this._onMark) {
     _tap = TapGestureRecognizer(debugOwner: this)..onTap = onTapRow;
   }
 
   final CloudyGlide _aside;
+  final VoidCallback _onMark;
   late final TapGestureRecognizer _tap;
   int _side = 0;
   double _least = 0;
@@ -739,13 +976,20 @@ class _RenderAside extends RenderBox
   List<Color> _fills = const [];
   Map<CustomSemanticsAction, VoidCallback> _actions = const {};
 
-  bool _ready = false;
+  _Pose _pose = (mix: 0, ahead: 0, height: 1);
+
+  double get mark => math.max(
+    roomFor(_side) + 16,
+    childCount == 2 ? math.min(160, size.width / 4) : 0.0,
+  );
+  double _marked = 0;
 
   void take(_Aside aside) {
-    if (_ready != aside.ready) {
-      _ready = aside.ready;
-      markNeedsPaint();
+    if (_side != 0 || _pose != aside.pose) markNeedsPaint();
+    if ((_pose.height < 1) != (aside.pose.height < 1)) {
+      markNeedsCompositingBitsUpdate();
     }
+    _pose = aside.pose;
     if (_corners != aside.corners || !listEquals(_fills, aside.fills)) {
       _corners = aside.corners;
       _fills = aside.fills;
@@ -842,6 +1086,9 @@ class _RenderAside extends RenderBox
     for (final tile in tiles) {
       tile.layout(BoxConstraints.tight(Size(_tile, size.height)));
     }
+    if (mark == _marked) return;
+    _marked = mark;
+    _onMark();
   }
 
   /// How wide each action stands open now: together they always fill what the
@@ -856,32 +1103,33 @@ class _RenderAside extends RenderBox
   }
 
   List<Rect> _shares(int count) {
-    if (_ready) {
-      final width = _aside.value.abs().clamp(0.0, size.width);
-      final left = _side > 0 ? 0.0 : size.width - width;
-      return [
-        for (var i = 0; i < count; i++)
-          if (i == (_side > 0 ? 0 : count - 1))
-            Rect.fromLTWH(left, 0, width, size.height)
-          else
-            Rect.zero,
-      ];
-    }
     final each = this.each;
     final width = count * each + (count - 1) * _cut;
     final left = _side > 0 ? 0.0 : size.width - width;
-    return [
+    final height = size.height * _pose.height;
+    final shares = [
       for (var i = 0; i < count; i++)
-        Rect.fromLTWH(left + i * (each + _cut), 0, each, size.height),
+        Rect.fromLTWH(left + i * (each + _cut), 0, each, height),
     ];
+    if (_pose.mix == 0 || count == 0) return shares;
+    final outer = _side > 0 ? 0 : count - 1;
+    final edge = math.min(_aside.value.abs(), size.width);
+    final span = each + (edge - each) * _pose.mix;
+    shares[outer] = Rect.fromLTWH(
+      _side > 0 ? 0 : size.width - span,
+      0,
+      span,
+      height,
+    );
+    return shares;
   }
 
-  Offset _placeIn(Rect share) {
-    final center = _ready
-        ? (_side > 0 ? share.right - 36 : share.left + 36)
-        : share.center.dx;
-    return Offset(center - _tile / 2, share.top);
-  }
+  // The outer action grows over its neighbours, on either side: it lies on
+  // top, at [depth] 0.
+  int _tileAt(int depth, int count) => _side > 0 ? depth : count - 1 - depth;
+
+  Offset _placeIn(Rect share) =>
+      share.center - Offset(_tile / 2, size.height / 2);
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
@@ -909,12 +1157,18 @@ class _RenderAside extends RenderBox
     if ((Offset(_aside.value, 0) & size).contains(position)) return false;
     final tiles = _tiles;
     final shares = _shares(tiles.length);
-    for (final (i, tile) in tiles.indexed) {
+    for (var depth = 0; depth < tiles.length; depth++) {
+      final i = _tileAt(depth, tiles.length);
       if (!shares[i].contains(position)) continue;
+      // All that is seen of an action takes its tap, also beside the button in
+      // its middle.
       return result.addWithPaintOffset(
         offset: _placeIn(shares[i]),
         position: position,
-        hitTest: (result, at) => tile.hitTest(result, position: at),
+        hitTest: (result, at) => tiles[i].hitTest(
+          result,
+          position: Offset(at.dx.clamp(0.5, _tile - 0.5), at.dy),
+        ),
       );
     }
     return false;
@@ -934,20 +1188,26 @@ class _RenderAside extends RenderBox
   void paint(PaintingContext context, Offset offset) {
     final tiles = _tiles;
     final shares = _shares(tiles.length);
-    for (final (i, tile) in tiles.indexed) {
+    for (var depth = tiles.length - 1; depth >= 0; depth--) {
+      final i = _tileAt(depth, tiles.length);
+      final tile = tiles[i];
       final data = tile.parentData! as _AsideData;
       final share = shares[i];
-      if (share.width <= 0) {
+      final outer = depth == 0;
+      if (share.width <= 0 || !outer && _pose.mix == 1) {
         data.clip.layer = null;
         continue;
       }
-      final left = _ready || i == 0;
-      final right = _ready || i == tiles.length - 1;
+      final curve = outer ? _pose.mix : 0.0;
+      final left = i == 0 ? 1.0 : curve;
+      final right = i == tiles.length - 1 ? 1.0 : curve;
+      Radius corner(Radius radius, double shareOf) =>
+          Radius.circular(math.min(radius.x * shareOf, share.height / 2));
       final corners = BorderRadius.only(
-        topLeft: left ? _corners.topLeft : Radius.zero,
-        bottomLeft: left ? _corners.bottomLeft : Radius.zero,
-        topRight: right ? _corners.topRight : Radius.zero,
-        bottomRight: right ? _corners.bottomRight : Radius.zero,
+        topLeft: corner(_corners.topLeft, left),
+        bottomLeft: corner(_corners.bottomLeft, left),
+        topRight: corner(_corners.topRight, right),
+        bottomRight: corner(_corners.bottomRight, right),
       );
       data.clip.layer = context.pushClipRRect(
         needsCompositing,
@@ -960,12 +1220,63 @@ class _RenderAside extends RenderBox
             share.shift(offset),
             Paint()..color = _fills[i],
           );
-          context.paintChild(tile, offset + _placeIn(share));
+          final at = offset + _placeIn(share);
+          final seen = _ramp(
+            share.height,
+            math.max(26, size.height * 0.4),
+            size.height * 0.85,
+          );
+          _paintAt(context, tile, at, _pose.height == 1 ? 1 : seen);
         },
         oldLayer: data.clip.layer,
       );
     }
-    context.paintChild(firstChild!, offset + Offset(_aside.value, 0));
+    void words(PaintingContext context, Offset offset) => _paintAt(
+      context,
+      firstChild!,
+      offset + Offset(_aside.value, 0),
+      (1 - _pose.ahead) * _ramp(_pose.height, 0.8, 1),
+    );
+    final clip = (firstChild!.parentData! as _AsideData).clip;
+    if (_pose.height == 1) {
+      clip.layer = null;
+      return words(context, offset);
+    }
+    final room = Rect.fromLTWH(
+      _aside.value,
+      0,
+      size.width,
+      size.height * _pose.height,
+    );
+    clip.layer = context.pushClipRRect(
+      needsCompositing,
+      offset,
+      room,
+      _corners.toRRect(room).scaleRadii(),
+      words,
+      oldLayer: clip.layer,
+    );
+  }
+
+  void _paintAt(
+    PaintingContext context,
+    RenderBox box,
+    Offset at,
+    double alpha,
+  ) {
+    if (alpha == 0) return;
+    if (alpha == 1) return context.paintChild(box, at);
+    context.pushOpacity(at, (255 * alpha).round(), (context, at) {
+      context.paintChild(box, at);
+    });
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _side != 0 || _pose.height < 1;
+
+  @override
+  bool paintsChild(RenderBox child) {
+    return !identical(child, firstChild) || _pose.ahead < 1;
   }
 
   // A row with one control and nothing uncovered is one thing to a screen

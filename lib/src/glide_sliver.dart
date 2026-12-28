@@ -231,7 +231,11 @@ class _Entry {
 
   /// Whether its item is gone and it only folds away.
   bool leaving = false;
-  int? pushed;
+  _Push? push;
+
+  /// Draws a row that a far push has folded as high as it stands, until it is
+  /// whole again: also once the push is over and it unfolds.
+  _Pose? pose;
 
   /// Whether it passes over the others.
   bool over = false;
@@ -300,6 +304,10 @@ class _Entry {
       spreads ||
       glides ||
       over ||
+      pose != null ||
+      // It can stand at its goal and still be sent elsewhere.
+      fold.moving ||
+      gap.moving ||
       gap.value != gapGoal ||
       shows.value != showsGoal ||
       turn.value != 1;
@@ -601,13 +609,19 @@ class _RowBoxElement extends SingleChildRenderObjectElement
 }
 
 class _MovingHit extends BoxHitTestEntry {
-  _MovingHit(super.target, super.localPosition, {this.direction});
+  _MovingHit(super.target, super.localPosition, {this.direction, this.valid});
 
   // A push in a closing gap can only continue the action that opened it.
   final int? direction;
+  final bool Function()? valid;
 }
 
-typedef _Swipe = void Function(PointerDownEvent, Offset, int?);
+typedef _Swipe = void Function(
+  PointerDownEvent,
+  Offset,
+  int?,
+  bool Function()?,
+);
 
 /// Draws a row once, however often it is drawn elsewhere, and says which one of
 /// the list it is.
@@ -622,7 +636,7 @@ class _RenderRowBox extends RenderProxyBox {
     if (event is PointerDownEvent && entry is _MovingHit) {
       final at = localToGlobal(entry.localPosition);
       for (final down in swipes) {
-        down(event, at, entry.direction);
+        down(event, at, entry.direction, entry.valid);
       }
     }
   }
@@ -637,6 +651,51 @@ class _RenderRowBox extends RenderProxyBox {
   }
 }
 
+// How much of the cover is done, or null once the row does not go out any more,
+// and how much of its height is left.
+typedef _Pose = void Function(double? cover, double height);
+
+// The list owns the clock: a row can leave the tree before its room closes.
+class _Push {
+  _Push(this.direction, this.cover, this.paint);
+
+  final int direction;
+  final double cover;
+  final _Pose paint;
+  Duration? since;
+  double gap = 0;
+
+  // By how much the gap under the row is still wider than it will be, or
+  // narrower, for each share of the row that is left.
+  double after = 0;
+  double height = 1;
+
+  void start(_Entry row) {
+    if (since != null) return;
+    row.pose = paint;
+    since = WidgetsBinding.instance.currentFrameTimeStamp;
+    gap = row.gap.value;
+    height = row.fold.value;
+  }
+
+  bool tick(_Entry row) {
+    final time = WidgetsBinding.instance.currentFrameTimeStamp - since!;
+    final ms = time.inMicroseconds / 1000;
+    final t = ((ms - cover) / 120).clamp(0.0, 1.0);
+    final left = 1 - const Cubic(0.30, 0.18, 0.40, 1).transform(t);
+    row
+      ..fold.stand(height * left)
+      ..gap.stand(gap * left)
+      ..shows.stand((left * 5).clamp(0.0, 1.0));
+    paint(
+      cover == 0 ? 1 : math.min(ms / cover, 1),
+      // Without a pose the list cuts the row itself.
+      row.pose == null ? 1 : row.fold.value,
+    );
+    return t < 1;
+  }
+}
+
 /// What a part in a row has to do with the list. Outside of a list it says no
 /// and does nothing. Internal.
 abstract final class CloudyGlideRow {
@@ -647,12 +706,16 @@ abstract final class CloudyGlideRow {
   /// the list's scroll and the page's drag.
   static VoidCallback? listen(
     BuildContext context,
-    void Function(PointerDownEvent, Offset, int?) down,
+    void Function(PointerDownEvent, Offset, int?, bool Function()?) down,
   ) {
     final box = _of(context);
     if (box == null) return null;
     box.swipes.add(down);
-    return () => box.swipes.remove(down);
+    return () {
+      box.swipes.remove(down);
+      // Without it the list cuts the row to its height itself.
+      box.entry.pose = null;
+    };
   }
 
   /// Whether the row of [context] is gone from the list's items and on its way
@@ -674,19 +737,22 @@ abstract final class CloudyGlideRow {
     BuildContext context, {
     required Offset down,
     int? direction,
+    double cover = 0,
+    void Function(double? cover, double height)? paint,
   }) {
     final row = _of(context);
     if (row == null || row.parent is! _RenderGlides) return;
-    final list = row.parent! as _RenderGlides;
-    final entry = row.entry..pushed = direction;
-    list._letGo();
+    final list = row.parent! as _RenderGlides.._letGo();
     if (direction == null) return;
+    final entry = row.entry..push = _Push(direction, cover, paint!);
+    list._pending.add(entry);
     final region = list.region;
     final at = region?.globalToLocal(down);
     final height = row.size.height;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      list._pending.remove(entry);
       if (!entry.leaving) {
-        entry.pushed = null;
+        entry.push = null;
       } else if (region != null && region == list.region && at != null) {
         region.last = (
           list,
@@ -739,6 +805,7 @@ class _RenderGlides extends RenderSliver
   // Every row there is, those that fold away included, by their places.
   List<_Entry> _order = [];
   final Map<Object, _Entry> _byId = {};
+  final _pending = <_Entry>{};
   bool _started = false;
 
   double _now = 0;
@@ -859,11 +926,19 @@ class _RenderGlides extends RenderSliver
       return true;
     }(), 'every id stands once');
     if (_held) {
+      final removed = {..._pending};
       for (final (id, item, _) in next) {
         final entry = _byId[id];
+        removed.remove(entry);
         if (entry != null && !entry.leaving) entry.item = item;
       }
-      return const [];
+      if (removed.isEmpty) return const [];
+      // A second finger still holds insertions and reorders, not this exit.
+      return _reorder([
+        for (final row in _order)
+          if (!row.leaving && !removed.contains(row))
+            (row.id, row.item, row.tone),
+      ]);
     }
     if (!_started) {
       _started = true;
@@ -969,13 +1044,19 @@ class _RenderGlides extends RenderSliver
               _seenAt(stood[entry]!, entry.extent))
             entry: _Entry.left(entry),
     };
+    // The row that will stand under [entry], past all that go out.
+    _Entry? under(_Entry entry) =>
+        old.skip(wasAt[entry]! + 1).where(now.containsKey).firstOrNull;
     for (final MapEntry(key: entry, value: (item, tone)) in now.entries) {
       // Undo can bring back the very same item during its exit. Its swipe
       // must hear that it is in the list again even when `same` says yes.
       if (entry.leaving) {
-        entry
-          ..builtPlace = null
-          ..pushed = null;
+        entry.builtPlace = null;
+        if (entry.push case final push?) {
+          under(entry)?.gap.value += push.after * entry.fold.value;
+          entry.push = null;
+        }
+        if (entry.fold.value == 1) entry.pose = null;
         if (region?.last?.$1 == this) region?.last = null;
       }
       entry
@@ -1017,6 +1098,19 @@ class _RenderGlides extends RenderSliver
         if (keep.contains(entry)) ...?behind[entry],
       ],
     ];
+
+    // The gap to the next row can become another one as the row goes. Let the
+    // same fold take it there, without moving the departing row.
+    for (final entry in _pending) {
+      final push = entry.push;
+      if (!entry.leaving || push == null || push.since != null) continue;
+      if (!wasAt.containsKey(entry) || entry.fold.value == 0) continue;
+      final row = under(entry);
+      if (row != null && keep.contains(row)) {
+        push.after = (row.gap.value - row.gapGoal) / entry.fold.value;
+        row.gap.stand(row.gapGoal);
+      }
+    }
 
     // The first row in sight that keeps its place holds the scroll.
     _anchor = null;
@@ -1154,13 +1248,14 @@ class _RenderGlides extends RenderSliver
   }
 
   // The places once everything has come and gone.
-  Map<_Entry, double> _ends() {
+  Map<_Entry, double> _ends({bool arriving = false}) {
     final ends = <_Entry, double>{};
     var at = 0.0;
     for (final entry in _order) {
-      at += entry.gapGoal;
+      final pending = arriving && _pending.contains(entry);
+      if (!pending) at += entry.gapGoal;
       ends[entry] = at;
-      if (entry.leaving) continue;
+      if (entry.leaving || pending) continue;
       at += entry.measured ? entry.height : _guess(entry.tone);
     }
     return ends;
@@ -1246,21 +1341,21 @@ class _RenderGlides extends RenderSliver
 
   // Sends everything that is not where it belongs there.
   void _goOn({bool swiping = false}) {
-    if ((_held && !swiping) || !attached) return;
+    if (!attached) return;
     final running = _ticker.isActive;
     if (!running) _now = 0;
     var runs = false;
     for (final entry in _order) {
       if (!entry.unsettled) continue;
+      if (entry.leaving && entry.push != null) {
+        entry.push!.start(entry);
+        runs = true;
+        continue;
+      }
+      if (_held && !swiping) continue;
       runs = true;
       entry
-        ..fold.go(
-          entry.foldGoal,
-          _now,
-          spring: entry.leaving && entry.pushed != null
-              ? CloudyMotion.fingerDown
-              : null,
-        )
+        ..fold.go(entry.foldGoal, _now)
         ..gap.go(entry.gapGoal, _now, grain: 0.1)
         ..room.go(0, _now, grain: 0.1)
         ..shift.go(entry.away, _now, grain: 0.1)
@@ -1308,11 +1403,20 @@ class _RenderGlides extends RenderSliver
     var spreads = false;
     var enters = false;
     for (final entry in _order) {
+      if (entry.leaving && entry.push != null) {
+        spreads = true;
+        runs = entry.push!.tick(entry) || runs;
+        continue;
+      }
       if (entry.fold.moving || entry.gap.moving || entry.room.moving) {
         spreads = true;
         runs = entry.fold.tick(_now) || runs;
         runs = entry.gap.tick(_now) || runs;
         runs = entry.room.tick(_now) || runs;
+      }
+      if (entry.pose case final pose?) {
+        pose(null, _cut(entry) ? entry.shown / entry.height : 1);
+        if (!entry.spreads && !entry.over) entry.pose = null;
       }
       if (entry.shift.moving) {
         if (entry.shift.tick(_now)) {
@@ -1373,6 +1477,7 @@ class _RenderGlides extends RenderSliver
       if (_held) return;
       _held = true;
       _halt();
+      _goOn();
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
       if (_fingers > 0) _fingers--;
       if (_fingers > 0 || !_held) return;
@@ -1426,8 +1531,8 @@ class _RenderGlides extends RenderSliver
     for (final entry in _drawn.toList().reversed) {
       final at = point.dy - _at(entry);
       if (at < 0 || at >= entry.shown) continue;
-      if (entry.leaving) {
-        final direction = entry.pushed;
+      if (entry.leaving || _pending.contains(entry)) {
+        final direction = entry.push?.direction;
         if (direction == null) continue;
         final hit = _arriving(point.dy, point.dx, direction);
         if (hit != null) result.add(hit);
@@ -1451,9 +1556,10 @@ class _RenderGlides extends RenderSliver
   // bottom the viewport moves back as the list shortens: the row can arrive
   // from above instead. Never look through an unbuilt row or past a section.
   _MovingHit? _arriving(double y, double x, int direction) {
-    final ends = _ends();
+    final ends = _ends(arriving: true);
     final last = _order.last;
-    final height = ends[last]! + (last.leaving ? 0 : last.height);
+    final height =
+        ends[last]! + (last.push != null || last.leaving ? 0 : last.height);
     final scroll = position;
     final room = scroll.maxScrollExtent - scroll.pixels;
     final correction = math
@@ -1461,12 +1567,18 @@ class _RenderGlides extends RenderSliver
         .clamp(scroll.minScrollExtent - scroll.pixels, double.infinity);
     final target = y + _scroll + correction;
     for (final row in _order) {
-      if (row.leaving) continue;
+      if (row.leaving || _pending.contains(row)) continue;
       final local = target - ends[row]!;
       if (local < 0) break;
       if (local >= row.height) continue;
       if (!_paints(row) || row.glides || row.folds) return null;
-      return _MovingHit(row.box!, Offset(x, local), direction: direction);
+      final pending = _pending.toList();
+      return _MovingHit(
+        row.box!,
+        Offset(x, local),
+        direction: direction,
+        valid: () => pending.every((prior) => prior.leaving),
+      );
     }
     return null;
   }
@@ -1540,7 +1652,7 @@ class _RenderGlides extends RenderSliver
         ..pace = pace
         ..unrest = unrest;
       if (entry.spreads) unrest++;
-      at += entry.extent;
+      at += entry.extent + (entry.push?.after ?? 0) * entry.fold.value;
       pace +=
           entry.fold.speed * (entry.height + entry.room.value) +
           entry.fold.value * entry.room.speed;
@@ -1627,7 +1739,7 @@ class _RenderGlides extends RenderSliver
     final previous = geometry?.scrollExtent ?? 0;
     if (previous > _total &&
         position.hasContentDimensions &&
-        _order.any((row) => row.leaving && row.pushed != null)) {
+        _order.any((row) => row.leaving && row.push != null)) {
       final by = math.max(
         position.minScrollExtent - position.pixels,
         position.maxScrollExtent - position.pixels + _total - previous,
@@ -1871,6 +1983,10 @@ class _RenderGlides extends RenderSliver
     _Entry entry,
     List<_Entry> cards,
   ) {
+    if (entry.pose != null) {
+      entry.clip.layer = null;
+      return context.paintChild(entry.box!, at);
+    }
     final room = Offset.zero & Size(_width, entry.shown);
     final under = _groundNow(entry);
     final lift = entry.lift.value.clamp(0.0, 1.0);

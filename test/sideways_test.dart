@@ -140,5 +140,12 @@ void main() {
         expect(list.offset, count == 1 ? 600 : greaterThan(740));
       }
     }
+    // One that leans so far that it is a push at first: the climb undoes that
+    // before the row has gone far enough to archive.
+    const climb = Offset(-1.6, -2);
+    expect(
+      await goes(swiped, [const Offset(-10, 0), ...List.filled(110, climb)]),
+      isEmpty,
+    );
   });
 }

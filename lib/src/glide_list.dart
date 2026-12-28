@@ -33,8 +33,10 @@ import 'package:flutter/widgets.dart';
 ///
 /// **A finger comes first.** While one is on the list every row stands where
 /// it is and no row changes its place; a third of a second after it has gone
-/// they go on. A tap on a row that is on its way only stops it. A control of
-/// its own inside a row, such as "Allow", stands in a `CloudyTapGuard`.
+/// they go on. A far push is the exception: the row it removes finishes
+/// covering and folding even under another finger, and the next push can
+/// start in its place. A control of its own inside a row, such as "Allow",
+/// stands in a `CloudyTapGuard`.
 ///
 /// Give [items] a new list, or the same one changed, whenever something
 /// changes; each id once. Under reduced motion nothing travels and what is new
