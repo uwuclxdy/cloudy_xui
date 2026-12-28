@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/letters.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyMenuEntry, CloudyPartMenu;
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
@@ -183,8 +184,9 @@ class CloudyButton extends StatefulWidget {
   /// Constructs a [CloudyButton].
   // ignore: unnecessary_type_name_in_constructor
   const CloudyButton({
-    required this.onPressed,
     super.key,
+    this.onPressed,
+    this.menu,
     this.label,
     this.variant = CloudyButtonVariant.primary,
     this.size = CloudyButtonSize.md,
@@ -198,6 +200,10 @@ class CloudyButton extends StatefulWidget {
   }) : assert(
          label != null || (icon != null && semanticLabel != null),
          'CloudyButton: an icon-only button needs both icon and semanticLabel',
+       ),
+       assert(
+         menu == null || onPressed == null,
+         'CloudyButton: a press opens the menu; drop onPressed',
        ),
        _wraps = false,
        _drawn = true;
@@ -219,6 +225,7 @@ class CloudyButton extends StatefulWidget {
     this._drawn = true,
   }) : round = false,
        semanticLabel = null,
+       menu = null,
        id = null,
        focusNode = null,
        autofocus = false,
@@ -236,9 +243,34 @@ class CloudyButton extends StatefulWidget {
   /// lines they need.
   final String? label;
 
-  /// Invoked on a tap release, Enter, or Space. Null switches it off. For one
-  /// that is only off for now, and should say why, see `CloudyUnavailable`.
+  /// Invoked on a tap release, Enter, or Space. With neither this nor a [menu]
+  /// it is off. For one that is only off for now, and should say why, see
+  /// `CloudyUnavailable`.
   final VoidCallback? onPressed;
+
+  /// The rows of the menu a press opens, in the place of [onPressed]: see
+  /// `CloudyMenuEntry`. One without a row switches it off.
+  ///
+  /// ```dart
+  /// CloudyButton(
+  ///   icon: CloudyIcons.more,
+  ///   semanticLabel: 'More',
+  ///   variant: CloudyButtonVariant.secondary,
+  ///   menu: [
+  ///     CloudyMenuItem(
+  ///       label: 'Rename',
+  ///       icon: CloudyIcons.edit,
+  ///       onPressed: rename,
+  ///     ),
+  ///     CloudyMenuItem(
+  ///       label: 'Muted',
+  ///       checked: muted,
+  ///       onToggled: (on) => setState(() => muted = on),
+  ///     ),
+  ///   ],
+  /// )
+  /// ```
+  final List<CloudyMenuEntry>? menu;
 
   /// How loud it is.
   final CloudyButtonVariant variant;
@@ -258,8 +290,9 @@ class CloudyButton extends StatefulWidget {
   /// it.
   final String? semanticLabel;
 
-  /// What a menu or a page that grows out of it finds it by: see
-  /// [CloudyPressable.id]. Apple's button on iOS 26+ takes no part in that.
+  /// What a page or a panel that grows out of it finds it by: see
+  /// [CloudyPressable.id]. Its own [menu] needs none. Apple's button on iOS 26+
+  /// takes no part in that.
   final Object? id;
 
   /// Whether the last press is still at work: the busy mark takes the place of
@@ -306,10 +339,20 @@ class _CloudyButtonState extends State<CloudyButton>
   }
 
   @override
-  Widget build(BuildContext context) => CloudyNativeSwitchover(
-    builder: (context, {required native}) => native
-        ? CloudyAppleButton(button: widget, focusNode: _focus)
-        : _drawn(context),
+  Widget build(BuildContext context) => CloudyPartMenu(
+    menu: widget.menu,
+    onPressed: widget.onPressed,
+    enabled: !widget.loading,
+    semanticLabel: widget.semanticLabel ?? widget.label,
+    builder: (context, onPressed) => CloudyNativeSwitchover(
+      builder: (context, {required native}) => native
+          ? CloudyAppleButton(
+              button: widget,
+              onPressed: onPressed,
+              focusNode: _focus,
+            )
+          : _drawn(context, onPressed),
+    ),
   );
 
   // Its least height and width, the space at both ends of its words, the space
@@ -350,10 +393,10 @@ class _CloudyButtonState extends State<CloudyButton>
   // An icon beside words.
   static const double _icon = 16;
 
-  Widget _drawn(BuildContext context) {
+  Widget _drawn(BuildContext context, VoidCallback? onPressed) {
     final p = CloudyTokens.of(context).palette;
     final CloudyButton(:variant, :label, :loading) = widget;
-    final off = widget.onPressed == null && !loading;
+    final off = onPressed == null && !loading;
     // Off for now, a coloured button gives up its colour and keeps its ink:
     // what wraps it pales the whole.
     final unavailable = CloudyUnavailableScope.holds(context);
@@ -368,7 +411,7 @@ class _CloudyButtonState extends State<CloudyButton>
     final corners = widget.round ? CloudyRadii.pillAll : CloudyRadii.allNested;
     final least = _measures(widget.size).least;
     return CloudyPressable(
-      onPressed: widget.onPressed,
+      onPressed: onPressed,
       id: widget.id,
       focusNode: _focus,
       autofocus: widget.autofocus,

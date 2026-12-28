@@ -4,8 +4,9 @@
 // How a menu and a select grow out of their control and close back into it:
 // turned round half way, over a list that moves, with a text field's keyboard
 // up, and when the control is gone.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/grown.dart';
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,6 @@ class _PageState extends State<_Page> {
   final FocusNode typing = FocusNode();
   final List<String> log = [];
   List<int> rows = [for (var i = 0; i < 40; i++) i];
-  int? open;
   bool starred = false;
 
   @override
@@ -55,13 +55,7 @@ class _PageState extends State<_Page> {
         padding: padding,
         children: [
           for (final row in rows)
-            _Row(
-              key: ValueKey(row),
-              row: row,
-              page: this,
-              open: open == row,
-              onOpen: (value) => setState(() => open = value ? row : null),
-            ),
+            _Row(key: ValueKey(row), row: row, page: this),
         ],
       ),
       foot: SizedBox(
@@ -73,18 +67,10 @@ class _PageState extends State<_Page> {
 }
 
 class _Row extends StatelessWidget {
-  const new({
-    required this.row,
-    required this.page,
-    required this.open,
-    required this.onOpen,
-    super.key,
-  });
+  const new({required this.row, required this.page, super.key});
 
   final int row;
   final _PageState page;
-  final bool open;
-  final ValueChanged<bool> onOpen;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -98,16 +84,10 @@ class _Row extends StatelessWidget {
             child: Text('Row $row'),
           ),
         ),
-        CloudyMenu(
-          open: open,
-          onOpenChanged: onOpen,
-          anchor: CloudyPressable(
-            key: ValueKey('more $row'),
-            semanticLabel: 'More',
-            onPressed: () => onOpen(!open),
-            child: const SizedBox.square(dimension: 48),
-          ),
-          items: [
+        CloudyPressable(
+          key: ValueKey('more $row'),
+          semanticLabel: 'More',
+          menu: [
             CloudyMenuItem(
               label: 'Star',
               checked: page.starred,
@@ -134,6 +114,7 @@ class _Row extends StatelessWidget {
               ),
             ),
           ],
+          child: const SizedBox.square(dimension: 48),
         ),
       ],
     ),
@@ -287,9 +268,8 @@ void main() {
     expect(at.dx, lessThan(tester.getTopLeft(_more(4)).dx));
     await tester.tapAt(at);
     await tester.pumpAndSettle();
-    expect(find.byKey(_panel), findsOneWidget);
-    expect(page.open, 3);
-    expect(page.log, isEmpty);
+    await tester.tap(find.text('Copy'));
+    expect(page.log, ['copy 3']);
   });
 
   testWidgets('a text field keeps focus, words and selection while a finger '
@@ -401,8 +381,8 @@ void main() {
     expect(low.top, greaterThanOrEqualTo(40 + 8));
   });
 
-  testWidgets('showCloudyMenu runs its row after the menu has let go of back, '
-      'and takes focus only from the keys', (tester) async {
+  testWidgets('a row runs after its menu has let go of back, and takes focus '
+      'only from the keys', (tester) async {
     final popped = <Object?>[];
     tester.view
       ..devicePixelRatio = 1
@@ -438,7 +418,7 @@ void main() {
     expect(find.byType(_Second), findsNothing);
   });
 
-  testWidgets('the keys open showCloudyMenu on its first row, and Escape gives '
+  testWidgets('the keys open it on its first row that is on, and Escape gives '
       'focus back', (tester) async {
     await tester.pumpWidget(
       MaterialApp(theme: buildCloudyTheme(), home: const _Second()),
@@ -483,20 +463,14 @@ class _SecondState extends State<_Second> {
       alignment: Alignment.bottomLeft,
       heightFactor: 1,
       child: CloudyPressable(
-        id: 'add',
         semanticLabel: 'Add',
-        onPressed: () => showCloudyMenu(
-          context: context,
-          from: 'add',
-          semanticLabel: 'Add',
-          items: [
-            const CloudyMenuItem(label: 'Off'),
-            CloudyMenuItem(
-              label: 'Leave',
-              onPressed: () => Navigator.pop(context, 'left'),
-            ),
-          ],
-        ),
+        menu: [
+          const CloudyMenuItem(label: 'Off'),
+          CloudyMenuItem(
+            label: 'Leave',
+            onPressed: () => Navigator.pop(context, 'left'),
+          ),
+        ],
         child: const SizedBox.square(dimension: 48),
       ),
     ),

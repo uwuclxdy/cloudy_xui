@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -230,7 +231,7 @@ void main() {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CloudyButton(label: 'Off', onPressed: null),
+              const CloudyButton(label: 'Off'),
               CloudyButton(label: 'Saving', loading: true, onPressed: () {}),
             ],
           ),
@@ -344,7 +345,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       final native = _native(tester)..menuReply = Completer<Object?>();
       Widget page({required bool open}) => _app(
-        CloudyMenu(
+        CloudyAnchoredMenu(
           open: open,
           onOpenChanged: (_) {},
           anchor: CloudyButton(label: 'More', onPressed: () {}),

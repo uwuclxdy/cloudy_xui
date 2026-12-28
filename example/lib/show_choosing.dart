@@ -88,7 +88,6 @@ class ChoosingPage extends StatefulWidget {
 class _ChoosingPageState extends State<ChoosingPage> {
   List<Recording> _kept = _all;
   final Set<String> _ticked = {};
-  bool _tagging = false;
   String _words = '';
   Order _order = Order.newest;
   Quality _quality = Quality.balanced;
@@ -150,20 +149,13 @@ class _ChoosingPageState extends State<ChoosingPage> {
                           onChanged: (words) => setState(() => _words = words),
                         ),
                       ),
-                      CloudyMenu(
-                        open: _tagging,
-                        onOpenChanged: (open) =>
-                            setState(() => _tagging = open),
-                        semanticLabel: 'Tags',
-                        anchor: CloudyButton(
-                          label: _ticked.isEmpty
-                              ? 'Tags'
-                              : 'Tags ${_ticked.length}',
-                          icon: CloudyIcons.filter,
-                          variant: CloudyButtonVariant.secondary,
-                          onPressed: () => setState(() => _tagging = !_tagging),
-                        ),
-                        items: [
+                      CloudyButton(
+                        label: _ticked.isEmpty
+                            ? 'Tags'
+                            : 'Tags ${_ticked.length}',
+                        icon: CloudyIcons.filter,
+                        variant: CloudyButtonVariant.secondary,
+                        menu: [
                           for (final MapEntry(key: id, value: name)
                               in _tags.entries)
                             CloudyMenuItem(
@@ -335,10 +327,7 @@ class _RecordingRow extends StatefulWidget {
 }
 
 class _RecordingRowState extends State<_RecordingRow> {
-  bool _open = false;
   bool _starred = false;
-
-  void _set(bool open) => setState(() => _open = open);
 
   @override
   Widget build(BuildContext context) {
@@ -371,16 +360,10 @@ class _RecordingRowState extends State<_RecordingRow> {
               ),
             ),
           ),
-          CloudyMenu(
-            open: _open,
-            onOpenChanged: _set,
-            semanticLabel: recording.name,
-            anchor: _IconButton(
-              icon: CloudyIcons.more,
-              label: 'More for ${recording.name}',
-              onPressed: () => _set(!_open),
-            ),
-            items: [
+          _IconButton(
+            icon: CloudyIcons.more,
+            label: 'More for ${recording.name}',
+            menu: [
               CloudyMenuItem(
                 label: 'Keep at the top',
                 checked: _starred,
@@ -469,29 +452,21 @@ class _Foot extends StatelessWidget {
           child: Row(
             children: [
               _IconButton(
-                id: 'add',
                 size: CloudyControls.button,
                 icon: CloudyIcons.plus,
                 label: 'Add',
-                onPressed: () => unawaited(
-                  showCloudyMenu(
-                    context: context,
-                    from: 'add',
-                    semanticLabel: 'Add',
-                    items: [
-                      CloudyMenuItem(
-                        label: 'A sound file',
-                        icon: CloudyIcons.file,
-                        onPressed: () {},
-                      ),
-                      CloudyMenuItem(
-                        label: 'A folder',
-                        icon: CloudyIcons.folder,
-                        onPressed: () {},
-                      ),
-                    ],
+                menu: [
+                  CloudyMenuItem(
+                    label: 'A sound file',
+                    icon: CloudyIcons.file,
+                    onPressed: () {},
                   ),
-                ),
+                  CloudyMenuItem(
+                    label: 'A folder',
+                    icon: CloudyIcons.folder,
+                    onPressed: () {},
+                  ),
+                ],
               ),
               const SizedBox(width: CloudySpace.nested),
               Expanded(
@@ -530,7 +505,8 @@ class _IconButton extends StatelessWidget {
   const _IconButton({
     required this.icon,
     required this.label,
-    required this.onPressed,
+    this.onPressed,
+    this.menu,
     this.id,
     this.size = CloudyControls.hit,
   });
@@ -539,12 +515,14 @@ class _IconButton extends StatelessWidget {
   final double size;
   final CloudyIcons icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final List<CloudyMenuEntry>? menu;
 
   @override
   Widget build(BuildContext context) => CloudyPressable(
     id: id,
     onPressed: onPressed,
+    menu: menu,
     semanticLabel: label,
     child: SizedBox.square(
       dimension: size,

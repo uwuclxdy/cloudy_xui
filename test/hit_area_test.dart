@@ -564,13 +564,7 @@ void main() {
     await tester.pumpWidget(
       routedApp(
         TargetPlatform.iOS,
-        chipUnder(
-          const CloudyButton(
-            key: ValueKey('N'),
-            label: 'Save',
-            onPressed: null,
-          ),
-        ),
+        chipUnder(const CloudyButton(key: ValueKey('N'), label: 'Save')),
       ),
     );
     await tester.pumpAndSettle();

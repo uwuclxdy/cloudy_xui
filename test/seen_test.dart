@@ -5,7 +5,8 @@
 // Allow works once everything has been in sight, without a gap, and has then
 // stood still for half a second. Every test here protects somebody who would
 // otherwise let something run she has not seen.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';

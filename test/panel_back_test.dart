@@ -4,13 +4,14 @@
 // The claim an open drawn panel holds on Android back (lib/src/panel_back.dart)
 // beyond the back itself: the exit back plays, the pops that still leave the
 // page (a row's, a checkbox row's, a pick's, a screen reader's action on
-// another control, a route pushed over the page), the device gate, the engine's
-// back handoff on a first route, and the two pops that still close the panel
-// instead (any other pop of the route, a back-guarded page).
+// another control under a select, a route pushed over the page), the device
+// gate, the engine's back handoff on a first route, and the two pops that still
+// close the panel instead (any other pop of the route, a back-guarded page).
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/grown.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,7 +102,7 @@ class _MenuState extends State<_Menu> {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      CloudyMenu(
+      CloudyAnchoredMenu(
         open: _open,
         onOpenChanged: (value) {
           widget.log?.add(value);
@@ -359,17 +360,6 @@ void main() {
       },
     );
 
-    testWidgets('with the menu open, its pop leaves the page', (tester) async {
-      final semantics = tester.ensureSemantics();
-      await _mount(tester, _app((context) => _Menu(extra: done(context))));
-      await _openMenu(tester);
-      _readerTap(tester, 'Done');
-      await tester.pumpAndSettle();
-      expect(_second, findsNothing);
-      expect(_home, findsOneWidget);
-      semantics.dispose();
-    });
-
     testWidgets('with the select open, its pop leaves the page', (
       tester,
     ) async {
@@ -387,22 +377,6 @@ void main() {
       _readerTap(tester, 'Done');
       await tester.pumpAndSettle();
       expect(_second, findsNothing);
-      semantics.dispose();
-    });
-
-    testWidgets('with the menu open, a pop after an await leaves the page', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      await _mount(
-        tester,
-        _app((context) => _Menu(extra: saveAndClose(context))),
-      );
-      await _openMenu(tester);
-      _readerTap(tester, 'Done');
-      await tester.pumpAndSettle();
-      expect(_second, findsNothing);
-      expect(_home, findsOneWidget);
       semantics.dispose();
     });
 
@@ -426,7 +400,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('one that pops nothing closes the menu with its exit', (
+    testWidgets('it runs nothing and closes the menu with its exit', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -445,7 +419,7 @@ void main() {
       _readerTap(tester, 'Count');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
-      expect(taps, 1);
+      expect(taps, 0);
       expect(log, [false]);
       expect(_menuPanel, findsOneWidget, reason: 'mid-exit');
       expect(_shareOf(tester, _menuPanel), inExclusiveRange(0, 1));
@@ -480,7 +454,7 @@ void main() {
       );
       _readerTap(tester, 'Under');
       await tester.pumpAndSettle();
-      expect(taps, 1);
+      expect(taps, 0);
       expect(log, [false]);
       expect(_menuPanel, findsNothing);
       semantics.dispose();
@@ -630,7 +604,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(_menuPanel, findsNothing);
           expect(log, isNot(contains(true)), reason: 'never reopened');
-          expect(taps, anchorFirst ? 0 : 1);
+          expect(taps, 0);
           semantics.dispose();
         });
       }

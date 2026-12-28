@@ -10,6 +10,8 @@
 import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/foundations.dart';
+import 'package:cloudy_xui/src/menu.dart'
+    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
 import 'package:cloudy_xui/src/one_line.dart';
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -73,12 +75,17 @@ class CloudyListRow extends StatefulWidget {
     this.end,
     this.below,
     this.onPressed,
+    this.menu,
     this.semanticLabel,
     this.selected,
     this.focusNode,
   }) : assert(
          ask == null || (note == null && end == null),
          'CloudyListRow: a request takes the places of the note and the end',
+       ),
+       assert(
+         menu == null || onPressed == null,
+         'CloudyListRow: a press opens the menu; drop onPressed',
        );
 
   /// The id of the thing, never its place in the list. See
@@ -123,8 +130,15 @@ class CloudyListRow extends StatefulWidget {
   /// refused, what else waits.
   final Widget? below;
 
-  /// Runs on a tap on the row. Null leaves the row to be read only.
+  /// Runs on a tap on the row. With neither this nor a [menu] the row is there
+  /// to be read only.
   final VoidCallback? onPressed;
+
+  /// The rows of the menu a tap on the row opens, in the place of [onPressed]:
+  /// see `CloudyMenuEntry`. With one that has no row this one is there to be
+  /// read only. For a row that opens a page and has a menu beside it, give a
+  /// `CloudyButton` in [end] the menu.
+  final List<CloudyMenuEntry>? menu;
 
   /// What a screen reader says for the row. Null says the name, the note and
   /// the time; give one when the mark or [meta] says something too.
@@ -177,7 +191,9 @@ class _CloudyListRowState extends State<CloudyListRow>
   // app's own may leave it out, or hold its letters only within other words.
   static bool _speaks(CloudyListRow row, String command) {
     final label = row.semanticLabel;
-    if (label == null || row.onPressed == null) return true;
+    if (label == null || row.onPressed == null && !cloudyMenuOpens(row.menu)) {
+      return true;
+    }
     return RegExp('(?<![A-Za-z0-9_])${RegExp.escape(command)}(?![A-Za-z0-9_])')
         .hasMatch(label);
   }
@@ -239,7 +255,7 @@ class _CloudyListRowState extends State<CloudyListRow>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final CloudyListRow(:id, :mark, :onPressed) = widget;
+    final CloudyListRow(:id, :mark) = widget;
     final note = CloudyType.note.copyWith(color: p.text4);
     Widget travels(String tag, Widget child) =>
         id == null ? child : CloudyHero(tag: tag, child: child);
@@ -395,30 +411,36 @@ class _CloudyListRowState extends State<CloudyListRow>
     );
     final height = story ? CloudyControls.rowStory : CloudyControls.rowNamed;
     const padding = EdgeInsets.symmetric(horizontal: CloudySpace.inset);
-    final part = onPressed == null
-        ? CloudyBlockRow(minHeight: height, padding: padding, child: content)
-        : CloudyBlockRow.pressable(
-            id: id,
-            onPressed: onPressed,
-            semanticLabel: [
-              if (widget.semanticLabel case final label?) ...[
-                label,
-                ?more,
-              ] else ...[
-                widget.title,
-                ?widget.note,
-                ?widget.ask?.what,
-                ?more,
-                ?widget.ask?.risk?.reason,
-                ?widget.time,
-              ],
-            ].join(', '),
-            selected: widget.selected,
-            focusNode: widget.focusNode,
-            minHeight: height,
-            padding: padding,
-            child: content,
-          );
+    final spoken = [
+      if (widget.semanticLabel case final label?) ...[
+        label,
+        ?more,
+      ] else ...[
+        widget.title,
+        ?widget.note,
+        ?widget.ask?.what,
+        ?more,
+        ?widget.ask?.risk?.reason,
+        ?widget.time,
+      ],
+    ].join(', ');
+    final part = CloudyPartMenu(
+      menu: widget.menu,
+      onPressed: widget.onPressed,
+      semanticLabel: spoken,
+      builder: (context, onPressed) => onPressed == null
+          ? CloudyBlockRow(minHeight: height, padding: padding, child: content)
+          : CloudyBlockRow.pressable(
+              id: id,
+              onPressed: onPressed,
+              semanticLabel: spoken,
+              selected: widget.selected,
+              focusNode: widget.focusNode,
+              minHeight: height,
+              padding: padding,
+              child: content,
+            ),
+    );
     return _Hosting(
       part: part,
       end: guest(_end, _endOn),

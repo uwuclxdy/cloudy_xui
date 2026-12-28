@@ -8,8 +8,9 @@
 // app forcing `MediaQuery(disableAnimations: false)` cannot turn it off.
 import 'dart:io';
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/moving.dart' show RenderCloudyTileTrack;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

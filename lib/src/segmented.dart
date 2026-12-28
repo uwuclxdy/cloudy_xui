@@ -12,7 +12,6 @@ import 'package:cloudy_xui/src/control_paint.dart';
 import 'package:cloudy_xui/src/finger.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
-import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/spinner.dart';
@@ -41,10 +40,7 @@ import 'package:material_ui/material_ui.dart';
 /// left, under right-to-left text too, ArrowDown the next index and ArrowUp
 /// the previous one. Home and End pick the first and the last segment. A
 /// held key's repeats keep stepping. With Alt, Control or Meta held, these
-/// keys pass up. As a [CloudyMenu] anchor, ArrowDown and ArrowUp are the
-/// menu's, which opens on them, and so are Home and End while it is open
-/// (on the drawn menu they reach its rows); ArrowRight and ArrowLeft, and
-/// Home and End while it is closed, stay the control's.
+/// keys pass up.
 class CloudySegmented extends StatefulWidget {
   /// Constructs a [CloudySegmented].
   // ignore: unnecessary_type_name_in_constructor
@@ -256,10 +252,6 @@ class _CloudySegmentedState extends State<CloudySegmented>
       _ => null,
     };
     if (to == null) return KeyEventResult.ignored;
-    // Under a menu anchor, the keys that open and enter the menu are its own.
-    if (CloudyMenuAnchorKeys.menuTakes(context, event.logicalKey)) {
-      return KeyEventResult.ignored;
-    }
     if (_live) _select(to % _focusNodes.length);
     return KeyEventResult.handled;
   }

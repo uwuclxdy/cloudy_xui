@@ -1,22 +1,23 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu: what was touched turns into a short list of things to do, and
-// back (grown.dart). A tap opens it, or one finger does all of it: down on the
-// anchor, along to a row, up (slide_pick.dart). The open state is the app's.
-// On iOS 26+ it is Apple's own menu instead (native_menu.dart).
+// The menu: what was touched turns into a short list of things to do, and back
+// (grown.dart). A tap opens it, or one finger does all of it: down on the
+// anchor, along to a row, up (slide_pick.dart). An app gives the rows to the
+// part that opens them, and CloudyPartMenu holds the open state for each of
+// those. On iOS 26+ it is Apple's own menu instead (native_menu.dart).
 //
 // A finger leaves focus where it is, so a text field keeps its keyboard. With
 // keys the anchor is the one Tab stop and the rows take focus by script only:
 // Enter, Space or ArrowDown on the anchor open the menu on the first row,
 // ArrowUp on the last, and in a menu a finger has opened the first ArrowDown,
-// ArrowUp, Home or End moves focus in (an anchor with keys of its own, the
-// segmented control, keeps every other key). In the rows the arrows walk and
-// wrap past the cuts and the rows that are off, Home and End land on the ends,
-// Enter and Space fire the row and close (a checkbox row toggles and keeps the
-// menu open, focus on itself), Escape closes and gives focus back to the
-// anchor, Tab closes and moves on from it. A press outside closes it, and so
-// does Android's back, ahead of the page under it (panel_back.dart).
+// ArrowUp, Home or End moves focus in. In the rows the arrows walk and wrap
+// past the cuts and the rows that are off, Home and End land on the ends, Enter
+// and Space fire the row and close (a checkbox row toggles and keeps the menu
+// open, focus on itself), Escape closes and gives focus back to the anchor, Tab
+// closes and moves on from it. A press outside closes it, by a key on another
+// part too, and so do Escape wherever focus is and Android's back, ahead of the
+// page under it (panel_back.dart).
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -30,30 +31,232 @@ import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/native_menu.dart';
-import 'package:cloudy_xui/src/opening.dart';
+import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
 import 'package:cloudy_xui/src/panel_back.dart';
-import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
+import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
+import 'package:cloudy_xui/src/press.dart'
+    show CloudyKeyVerdict, cloudyTakeReaderTap;
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/unavailable.dart' show CloudyUnavailableScope;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Whether [menu] has a row to show: the part it is given to can open it.
+/// Internal.
+bool cloudyMenuOpens(List<CloudyMenuEntry>? menu) =>
+    menu?.any((entry) => entry is CloudyMenuItem) ?? false;
+
+/// A part that is pressed, and the menu it may have: keeps that open or shut
+/// for the part, wherever the part has it from. Internal.
+///
+/// The part is built by [builder], and stays the same one as its menu comes and
+/// goes: its focus, its press and whatever else it holds go along.
+class CloudyPartMenu extends StatefulWidget {
+  /// Gives the part of [builder] its [menu].
+  const CloudyPartMenu({
+    required this.menu,
+    required this.onPressed,
+    required this.semanticLabel,
+    required this.builder,
+    super.key,
+    this.enabled = true,
+    this.opener,
+  });
+
+  /// The rows; null for a part without a menu.
+  final List<CloudyMenuEntry>? menu;
+
+  /// What a press on a part without a menu does.
+  final VoidCallback? onPressed;
+
+  /// What a screen reader calls the part, and so its menu; null takes the
+  /// words in the part.
+  final String? semanticLabel;
+
+  /// Whether the part can be pressed now. One in a `CloudyUnavailable` that
+  /// cannot be used is off by itself.
+  final bool enabled;
+
+  /// The part itself, where it stands round this and not in it.
+  final CloudyOpener? opener;
+
+  /// Builds the part, given what a press on it does: null for a part that has
+  /// nothing to do.
+  final Widget Function(BuildContext context, VoidCallback? onPressed) builder;
+
+  @override
+  State<CloudyPartMenu> createState() => _CloudyPartMenuState();
+}
+
+class _CloudyPartMenuState extends State<CloudyPartMenu> {
+  final GlobalKey _part = GlobalKey(debugLabel: 'CloudyPartMenu part');
+  late final GlobalKey<_CloudyAnchoredMenuState> _menu = GlobalKey(
+    debugLabel: 'CloudyPartMenu menu',
+  );
+  bool _open = false;
+
+  // The rows it had last: a menu that closes because they are gone shows them
+  // until it is shut. Null before its first menu.
+  List<CloudyMenuEntry>? _rows;
+  String? _name;
+
+  void _press() => _menu.currentState?._press();
+
+  void _set(bool open) => setState(() {
+    _open = open;
+    if (open) _name = widget.semanticLabel ?? _words();
+  });
+
+  // What the part says by itself.
+  String _words() {
+    final said = <String>[];
+    void look(Element element) {
+      switch (element.widget) {
+        case ExcludeSemantics(excluding: true):
+          return;
+        case Semantics(properties: SemanticsProperties(:final label?)):
+          said.add(label);
+          return;
+        case RichText(:final text):
+          said.add(text.toPlainText());
+          return;
+        case _:
+          element.visitChildren(look);
+      }
+    }
+
+    _part.currentContext?.visitChildElements(look);
+    return said.join(' ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = widget.menu;
+    final has = cloudyMenuOpens(menu);
+    if (has) _rows = menu;
+    final live =
+        has && widget.enabled && !CloudyUnavailableScope.holds(context);
+    if (!live) _open = false;
+    final part = KeyedSubtree(
+      key: _part,
+      child: widget.builder(context, switch (menu) {
+        null => widget.onPressed,
+        _ => has ? _press : null,
+      }),
+    );
+    final rows = _rows;
+    if (rows == null) return part;
+    return CloudyAnchoredMenu(
+      key: _menu,
+      open: _open,
+      opens: live,
+      expands: has,
+      onOpenChanged: _set,
+      semanticLabel: widget.semanticLabel ?? _name,
+      opener: widget.opener,
+      items: rows,
+      anchor: part,
+    );
+  }
+}
+
 /// A menu that grows out of its anchor and closes back into it; on iOS 26+,
-/// Apple's own menu, with the same rows.
+/// Apple's own menu, with the same rows. What opens it holds its open state:
+/// [CloudyPartMenu] for every part an app builds. Internal.
+///
+/// It covers the [anchor] and reaches to where there is room, the page dimmed
+/// under it; a tap beside it only closes it. A menu opened by a finger leaves
+/// focus where it is, so a text field keeps its keyboard.
+///
+/// It asks to be opened from ArrowDown or ArrowUp, and from a finger that rests
+/// on the anchor or sets out from it toward the menu: the same finger then
+/// picks the row it lets go on, and leaves the menu open when it lets go beside
+/// them. It asks to be closed from a row, Escape, Tab or a press outside. On
+/// Android, back (the button, or a committed back gesture) closes it as a press
+/// outside does, and leaves the page under it. Enter, Space or an arrow on a
+/// focused part outside the menu and its anchor, and a screen reader's tap on
+/// one, is a press outside too: a part of the package runs nothing on it.
+/// Another part's handler that a screen reader's tap does run comes before the
+/// close. Escape closes it wherever focus is. A pop sent from a row, a checkbox
+/// row's toggle, or a route pushed over the page leaves the page; any other pop
+/// of the menu's route while it is open (a timer's, a stream's, a checkbox
+/// row's toggle's after an await) closes the menu the same way instead. A
+/// [PopScope] or `WillPopScope` vetoing that route's pop hears back first, and
+/// the menu stays open. While it is open, `Navigator.canPop` reads true on a
+/// first route. A menu mounted above the app's [Navigator] leaves back to the
+/// navigator.
+class CloudyAnchoredMenu extends StatefulWidget {
+  /// A menu of [items] on [anchor].
+  const CloudyAnchoredMenu({
+    required this.open,
+    required this.onOpenChanged,
+    required this.anchor,
+    required this.items,
+    super.key,
+    this.opens = true,
+    this.expands = true,
+    this.byFinger = false,
+    this.semanticLabel,
+    this.opener,
+  });
+
+  /// Whether the menu is open.
+  final bool open;
+
+  /// Asks for the menu to be opened or closed.
+  final ValueChanged<bool> onOpenChanged;
+
+  /// The control that opens the menu: exactly one, and the menu's one Tab
+  /// stop. Its semantics node reads expanded while [open] holds. An anchor
+  /// holding two controls that each build a semantics node of their own (every
+  /// package control does) fails in debug while semantics is built (every
+  /// widget test, and any run with a screen reader on). The check counts
+  /// semantics nodes that are controls, a custom action alone making one, so it
+  /// does not see a control that builds no node of its own, a `ListTile`'s tap
+  /// around its `Switch` being the common case, or a node that only scrolls or
+  /// dismisses.
+  final Widget anchor;
+
+  /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
+  final List<CloudyMenuEntry> items;
+
+  /// Whether the [anchor] opens it now.
+  final bool opens;
+
+  /// Whether a screen reader hears of the [anchor] that it is open or shut.
+  final bool expands;
+
+  /// Whether a finger has it opened from elsewhere than the [anchor]: focus
+  /// then stays where it is, as under one on the anchor.
+  final bool byFinger;
+
+  /// What a screen reader calls the open menu; null names none. The drawn
+  /// menu's only: Apple's menu on iOS 26+ is sent none.
+  final String? semanticLabel;
+
+  /// See [CloudyPartMenu.opener].
+  final CloudyOpener? opener;
+
+  @override
+  State<CloudyAnchoredMenu> createState() => _CloudyAnchoredMenuState();
+}
+
+/// One entry of a menu: a [CloudyMenuItem] or a [CloudyMenuDivider], and
+/// nothing else, so every menu can go to Apple's own as data.
+///
+/// A menu is a list of these, given to whatever opens it as its `menu`: a
+/// `CloudyButton`, a `CloudyPressable`, a `CloudyBlockRow.pressable`, a
+/// `CloudyRow`, a `CloudyListRow` or a `CloudyBarItem`. Nothing else opens one.
 ///
 /// ```dart
-/// CloudyMenu(
-///   open: open,
-///   onOpenChanged: (value) => setState(() => open = value),
-///   anchor: CloudyButton(
-///     label: 'Actions',
-///     onPressed: () => setState(() => open = !open),
-///   ),
-///   items: [
+/// CloudyButton(
+///   label: 'Actions',
+///   menu: [
 ///     CloudyMenuItem(label: 'Rename', onPressed: rename),
 ///     const CloudyMenuDivider(),
 ///     CloudyMenuItem(label: 'Delete', danger: true, onPressed: delete),
@@ -61,34 +264,32 @@ import 'package:material_ui/material_ui.dart';
 /// )
 /// ```
 ///
-/// It covers the [anchor] and reaches to where there is room, the page dimmed
-/// under it; a tap beside it only closes it. A menu opened by a finger leaves
-/// focus where it is, so a text field keeps its keyboard. For a menu whose
-/// open state the app has no use for, `showCloudyMenu` is one call.
+/// The part does the rest. A tap, a click, Enter, Space, ArrowDown (focus on
+/// the first row) and ArrowUp (on the last) open the menu; a finger that rests
+/// on the part, or sets out from it toward the menu, opens it and picks the row
+/// it lets go on. It grows out of the part and covers it, the page dimmed
+/// under it. A row, a tap beside it, Escape, Tab, a second press and Android's
+/// back close it; a row's action runs once the menu has let go of back, so a
+/// pop it sends leaves the page. A menu that a finger opened leaves the
+/// keyboard of a text field where it is.
 ///
-/// The [anchor] toggles [open] through the app; the menu asks the app to open
-/// it from ArrowDown or ArrowUp, on a `CloudySegmented` anchor too, and from a
-/// finger that rests on the anchor or sets out from it toward the menu: the
-/// same finger then picks the row it lets go on, and leaves the menu open when
-/// it lets go beside them. An anchor that is off opens nothing. It asks the app
-/// to close it from a row, Escape, Tab or a press outside. On Android, back
-/// (the button, or a committed back gesture) with the menu open asks the app to
-/// close it as a press outside does, and leaves the page under it. A screen
-/// reader's action on a control outside the menu and its anchor is a press
-/// outside too, and its close runs after the control's own handler, so a merged
-/// anchor's toggle stays shut: a control outside the menu whose handler opens
-/// it leaves it closed. A pop sent from a row, a checkbox row's toggle, a
-/// screen reader's action on another control (after an await too), or a route
-/// pushed over the page leaves the page; any other pop of the menu's route
-/// while it is open (a timer's, a stream's, a checkbox row's toggle's after an
-/// await) closes the menu the same way instead. A [PopScope] or `WillPopScope`
-/// vetoing that route's pop hears back first, and the menu stays open. While it
-/// is open, `Navigator.canPop` reads true on a first route. A menu mounted
-/// above the app's [Navigator], or kept open by the app after asking to close,
-/// leaves back to the navigator.
+/// The rows are the ones the part was built with last, while the menu is open
+/// too: a checkbox row ([CloudyMenuItem.checked]) shows the app's state, and
+/// rows come and go. A part whose list has no [CloudyMenuItem] is off.
 ///
-/// A checkbox row ([CloudyMenuItem.checked]) toggles and keeps the menu
-/// open:
+/// On iOS 26+ it is Apple's own menu with the same rows, opened by a tap.
+///
+/// One of several, with what each means, is a `CloudySelect` or a
+/// `CloudyChoices`. Something a row cannot hold, a slider or a field, goes into
+/// a `CloudyPanelRoute`, whose rows may have menus of their own.
+sealed class CloudyMenuEntry extends StatelessWidget {
+  /// Constructs an entry.
+  const CloudyMenuEntry({super.key});
+}
+
+/// One row of a menu.
+///
+/// A checkbox row ([checked]) toggles and keeps the menu open:
 ///
 /// ```dart
 /// CloudyMenuItem(
@@ -99,59 +300,6 @@ import 'package:material_ui/material_ui.dart';
 ///   ),
 /// )
 /// ```
-class CloudyMenu extends StatefulWidget {
-  /// A menu of [items] on [anchor].
-  const CloudyMenu({
-    required this.open,
-    required this.onOpenChanged,
-    required this.anchor,
-    required this.items,
-    super.key,
-    this.semanticLabel,
-  });
-
-  /// Whether the menu is open.
-  final bool open;
-
-  /// Asks the app to open or close the menu.
-  final ValueChanged<bool> onOpenChanged;
-
-  /// The control that opens the menu: exactly one, and the menu's one Tab
-  /// stop. Its semantics node reads expanded while [open] holds, except a
-  /// `CloudySegmented`, `CloudyTabs` or `CloudyTabBar` anchor's: it keeps a
-  /// node per segment or tab and a Tab stop per tab (a segmented control's
-  /// one stop is its selected segment; Apple's tab bar on iOS 26+ only its
-  /// platform view's node, and no Tab stop), so its open state is visual
-  /// only for screen readers. An
-  /// anchor holding two controls that each build a semantics node of their
-  /// own (every package control does) fails in debug while semantics is built
-  /// (every widget test, and any run with a screen reader on). The check counts
-  /// semantics nodes that are controls, a custom action alone making one, so it
-  /// does not see a control that builds no node of its own, a `ListTile`'s tap
-  /// around its `Switch` being the common case, or a node that only scrolls or
-  /// dismisses.
-  final Widget anchor;
-
-  /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
-  final List<CloudyMenuEntry> items;
-
-  /// What a screen reader calls the open menu; null names none. The drawn
-  /// menu's only: Apple's menu on iOS 26+ is sent none.
-  final String? semanticLabel;
-
-  @override
-  State<CloudyMenu> createState() => _CloudyMenuState();
-}
-
-/// One entry of a [CloudyMenu]'s items: a [CloudyMenuItem] or a
-/// [CloudyMenuDivider], and nothing else, so every menu can go to Apple's
-/// own as data.
-sealed class CloudyMenuEntry extends StatelessWidget {
-  /// Constructs an entry.
-  const CloudyMenuEntry({super.key});
-}
-
-/// One row of a [CloudyMenu].
 class CloudyMenuItem extends CloudyMenuEntry {
   /// A row named [label].
   const CloudyMenuItem({
@@ -222,9 +370,9 @@ class CloudyMenuItem extends CloudyMenuEntry {
     final scope = context.dependOnInheritedWidgetOfExactType<_RowScope>();
     if (scope == null) {
       throw FlutterError(
-        'CloudyMenuItem outside a CloudyMenu.\n'
-        'A menu row takes its focus and its close from the menu: pass it in '
-        "a CloudyMenu's items.",
+        'CloudyMenuItem outside a menu.\n'
+        'Pass it in the `menu` of what opens it, a CloudyButton or a '
+        'CloudyRow.',
       );
     }
     return _Row(item: this, scope: scope);
@@ -268,11 +416,10 @@ class _RowScope extends InheritedWidget {
   const _RowScope({
     required this.before,
     required this.spot,
+    required this.node,
     required this.pick,
+    required this.toggle,
     required super.child,
-    this.toggle,
-    this.node,
-    this.autofocus = false,
   });
 
   final bool before;
@@ -282,27 +429,25 @@ class _RowScope extends InheritedWidget {
   final void Function(CloudyMenuItem item) pick;
 
   /// Toggles a checkbox row.
-  final ValueChanged<CloudyMenuItem>? toggle;
+  final ValueChanged<CloudyMenuItem> toggle;
 
-  final FocusNode? node;
-  final bool autofocus;
+  final FocusNode node;
 
   // The two closures read the menu's state live.
   @override
   bool updateShouldNotify(_RowScope oldWidget) =>
       oldWidget.spot != spot ||
       oldWidget.node != node ||
-      oldWidget.autofocus != autofocus ||
       oldWidget.before != before;
 }
 
 /// How many entries of earlier rows the open Apple's menu of [state] keeps
 /// for reading a late pick. Internal.
 @visibleForTesting
-int debugCloudyMenuHistory(State<CloudyMenu> state) =>
-    (state as _CloudyMenuState)._apple.history;
+int debugCloudyMenuHistory(State<CloudyAnchoredMenu> state) =>
+    (state as _CloudyAnchoredMenuState)._apple.history;
 
-class _CloudyMenuState extends State<CloudyMenu>
+class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     with TickerProviderStateMixin
     implements CloudyAppleMenuHost {
   late final CloudyAppleMenu _apple = CloudyAppleMenu(this);
@@ -316,16 +461,16 @@ class _CloudyMenuState extends State<CloudyMenu>
   final FocusNode _wrapper = FocusNode(
     canRequestFocus: false,
     skipTraversal: true,
-    debugLabel: 'CloudyMenu',
+    debugLabel: 'CloudyAnchoredMenu',
   );
   // One for each row, in the order of the rows.
   final List<FocusNode> _rows = [];
   // A native anchor (iOS 26+) takes the open state as its own.
   final CloudyNativeChildren _natives = CloudyNativeChildren();
 
-  // On its way out: the app has let go of it and the panel is still seen.
+  // On its way out: it is shut and the panel is still seen.
   bool _closing = false;
-  // The app has been asked to close it and has not answered.
+  // It has asked to be closed and is not yet.
   bool _asked = false;
   bool _begun = false;
   bool _pointerOnAnchor = false;
@@ -342,6 +487,103 @@ class _CloudyMenuState extends State<CloudyMenu>
       widget.items.whereType<CloudyMenuItem>().toList();
 
   bool get _openNow => widget.open && !_closing;
+
+  // The menus that are open, or were asked for in this frame. Two fingers on
+  // two parts would open two.
+  static final Set<_CloudyAnchoredMenuState> _up = {};
+
+  // One left open under a page or a panel pushed over it holds up nothing
+  // there, and counts again once that is gone; and none opens under one, by a
+  // key on a part that kept focus.
+  bool get _free =>
+      !_covered && _up.every((menu) => identical(menu, this) || menu._covered);
+
+  // Whether its page is on its way out, or a page, a dialog or a panel lies
+  // over it. A route of no such kind, a strip an app lays over a part of the
+  // screen, covers nothing.
+  bool get _covered => CloudyOpener.routesAround(context).any((route) {
+    if (route.isCurrent) return false;
+    if (!route.isActive) return true;
+    Route<Object?>? top;
+    route.navigator!.popUntil((at) {
+      top = at;
+      return true;
+    });
+    return top is ModalRoute<Object?> || _barred(route);
+  });
+
+  // Whether a page, a dialog or a panel lies over [route] with only strips on
+  // top. Flutter names the topmost route alone, so it is told by the barrier it
+  // lays under itself, which lets fingers through once it is on its way out.
+  static bool _barred(ModalRoute<Object?> route) {
+    final own = route.subtreeContext;
+    final round = <Element>{};
+    own?.visitAncestorElements((element) {
+      round.add(element);
+      return element.widget is! Overlay;
+    });
+    var over = false;
+    var barred = false;
+    void look(Element element) {
+      if (element == own) {
+        over = true;
+      } else if (over || round.contains(element)) {
+        final widget = element.widget;
+        barred |= over && widget is ModalBarrier;
+        final shut =
+            widget is Overlay || widget is IgnorePointer && widget.ignoring;
+        if (!barred && !(over && shut)) element.visitChildren(look);
+      }
+    }
+
+    if (round.isNotEmpty) look(round.last);
+    return barred;
+  }
+
+  void _down() {
+    if (!_up.remove(this)) return;
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKeyBeside);
+    SemanticsBinding.instance.removeSemanticsActionListener(_onReaderBeside);
+  }
+
+  // While it is open a press on another part is one beside it, by a key or a
+  // screen reader as by a finger: it shuts the menu and does nothing else.
+  bool get _hearsBeside => _portal.isShowing && _openNow && !_covered;
+
+  KeyEventResult _onKeyBeside(KeyEvent event) {
+    if (event is! KeyDownEvent || !_hearsBeside || _wrapper.hasFocus) {
+      return KeyEventResult.ignored;
+    }
+    final focus = FocusManager.instance.primaryFocus;
+    final presses = switch (event.logicalKey) {
+      LogicalKeyboardKey.escape => true,
+      LogicalKeyboardKey.enter ||
+      LogicalKeyboardKey.numpadEnter ||
+      LogicalKeyboardKey.space ||
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.arrowUp ||
+      LogicalKeyboardKey.arrowLeft ||
+      LogicalKeyboardKey.arrowRight =>
+        // What is typed is the field's.
+        focus != null && focus is! FocusScopeNode && !cloudyTyping,
+      _ => false,
+    };
+    if (!presses) return KeyEventResult.ignored;
+    _closeOutside();
+    return CloudyKeyVerdict.swallow.apply(event, null);
+  }
+
+  void _onReaderBeside(SemanticsActionEvent event) {
+    if (event.type != SemanticsAction.tap ||
+        !_hearsBeside ||
+        !_back.outside(event)) {
+      return;
+    }
+    cloudyTakeReaderTap();
+    scheduleMicrotask(() {
+      if (mounted) _closeOutside();
+    });
+  }
 
   @override
   void initState() {
@@ -361,18 +603,12 @@ class _CloudyMenuState extends State<CloudyMenu>
   }
 
   @override
-  void didUpdateWidget(CloudyMenu oldWidget) {
+  void didUpdateWidget(CloudyAnchoredMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncRows();
+    if (!widget.open) _down();
     if (widget.open == oldWidget.open) {
-      if (!widget.open) return;
-      // The app has built it open again: that is its answer.
-      _asked = false;
-      if (_apple.reopens && cloudyNativeApple()) {
-        _show(focus: false);
-      } else {
-        _apple.update();
-      }
+      if (widget.open) _apple.update();
     } else if (widget.open) {
       _show(focus: true);
     } else {
@@ -395,6 +631,7 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   @override
   void dispose() {
+    _down();
     _back.release();
     _unlisten();
     _apple.dispose();
@@ -443,6 +680,10 @@ class _CloudyMenuState extends State<CloudyMenu>
   }
 
   void _show({required bool focus}) {
+    _down();
+    _up.add(this);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKeyBeside);
+    SemanticsBinding.instance.addSemanticsActionListener(_onReaderBeside);
     _asked = false;
     final aim = _aim;
     _aim = null;
@@ -455,7 +696,8 @@ class _CloudyMenuState extends State<CloudyMenu>
     _growth.open(context);
     // A pointer leaves focus where it is; every other open moves it into the
     // rows, on the one an arrow asked for or the first.
-    final row = aim ?? (focus && !_pointerOnAnchor && !cloudyTyping ? 0 : null);
+    final byFinger = _pointerOnAnchor || widget.byFinger;
+    final row = aim ?? (focus && !byFinger && !cloudyTyping ? 0 : null);
     if (row == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.open) _focusRow(row);
@@ -478,8 +720,25 @@ class _CloudyMenuState extends State<CloudyMenu>
     setState(() => _closing = false);
   }
 
-  void _askOpen() {
-    if (!_openNow) widget.onOpenChanged(true);
+  void _askOpen({int? aim}) {
+    if (_openNow || !widget.opens || !_free) return;
+    _aim = aim;
+    _up.add(this);
+    widget.onOpenChanged(true);
+  }
+
+  // A press on the anchor.
+  void _press() {
+    if (_openNow) return askClose();
+    CloudyPanelRows.picking ? _openByFinger() : _askOpen();
+  }
+
+  // The finger may have come down on another row of the panel the anchor is a
+  // row of.
+  void _openByFinger() {
+    _pointerOnAnchor = true;
+    _pointerEnded();
+    _askOpen();
   }
 
   @override
@@ -521,7 +780,8 @@ class _CloudyMenuState extends State<CloudyMenu>
 
   @override
   void pick(CloudyMenuItem item) {
-    if (!_openNow || _asked) return;
+    // The finger that opened it is the one that picks: no second one does.
+    if (!_openNow || _asked || _growth.slide.held) return;
     final action = item.onPressed;
     if (action == null) return;
     _closeToAnchor();
@@ -531,7 +791,7 @@ class _CloudyMenuState extends State<CloudyMenu>
   // A checkbox row toggles in place: the menu stays open, and focus lands on
   // the row a pointer toggled, unless a text field would lose its keyboard.
   void _toggle(CloudyMenuItem item, FocusNode node) {
-    if (!_openNow || _asked) return;
+    if (!_openNow || _asked || _growth.slide.held) return;
     final (checked, run) = (item.checked, item.onToggled);
     if (checked == null || run == null) return;
     if (!cloudyTyping) node.requestFocus();
@@ -571,12 +831,12 @@ class _CloudyMenuState extends State<CloudyMenu>
     _focusRow(from < 0 ? (step > 0 ? 0 : -1) : from + step);
   }
 
-  // The keys the anchor takes while focus is on it, before an anchor control
-  // that has keys of its own (CloudyMenuAnchorKeys) acts on them.
+  // The keys the anchor takes while focus is on it.
   bool _anchorTakes(LogicalKeyboardKey key) {
     if (_focusInRows) return false;
     return switch (key) {
-      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp => true,
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.arrowUp => _openNow || widget.opens,
       LogicalKeyboardKey.home ||
       LogicalKeyboardKey.end ||
       LogicalKeyboardKey.escape => _openNow,
@@ -607,8 +867,7 @@ class _CloudyMenuState extends State<CloudyMenu>
     if (_openNow) {
       _focusRow(row);
     } else {
-      _aim = row;
-      _askOpen();
+      _askOpen(aim: row);
     }
     return KeyEventResult.handled;
   }
@@ -703,38 +962,42 @@ class _CloudyMenuState extends State<CloudyMenu>
   );
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _wrapper,
-    onKeyEvent: _onAnchorKey,
-    child: TapRegion(
-      groupId: this,
-      onTapOutside: _onOutside,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _pointerOnAnchor = true,
-        onPointerUp: (_) => _pointerEnded(),
-        onPointerCancel: (_) => _pointerEnded(),
-        child: OverlayPortal(
-          controller: _portal,
-          overlayChildBuilder: _overlay,
-          // A screen reader's tap on the open menu's anchor is no press
-          // outside: the anchor toggles the menu itself.
-          child: _back.inside(
-            active: widget.open,
-            CloudySlideOpener(
-              slide: _growth.slide,
-              // Apple's menu opens by its own touches.
-              onOpen: _openNow || cloudyNativeApple() ? null : _askOpen,
-              child: CloudyPanelAnchor(
-                growth: _growth,
-                child: _AnchorSemantics(
-                  expanded: widget.open,
-                  natives: _natives,
-                  child: CloudyMergedAdditions(
+  Widget build(BuildContext context) {
+    final expanded = widget.expands ? widget.open : null;
+    return Focus(
+      focusNode: _wrapper,
+      onKeyEvent: _onAnchorKey,
+      child: TapRegion(
+        groupId: this,
+        onTapOutside: _onOutside,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _pointerOnAnchor = true,
+          onPointerUp: (_) => _pointerEnded(),
+          onPointerCancel: (_) => _pointerEnded(),
+          child: OverlayPortal(
+            controller: _portal,
+            overlayChildBuilder: _overlay,
+            // A screen reader's tap on the open menu's anchor is no press
+            // outside: the anchor toggles the menu itself.
+            child: _back.inside(
+              active: widget.open,
+              CloudySlideOpener(
+                slide: _growth.slide,
+                // Apple's menu opens by a tap alone.
+                mayOpen: () => _free && !cloudyNativeApple(),
+                onOpen: _openNow || !widget.opens || cloudyNativeApple()
+                    ? null
+                    : _openByFinger,
+                child: CloudyPanelAnchor(
+                  growth: _growth,
+                  opener: widget.opener,
+                  child: _AnchorSemantics(
+                    expanded: expanded,
                     natives: _natives,
-                    expanded: widget.open,
-                    child: CloudyMenuAnchorKeys._(
-                      takes: _anchorTakes,
+                    child: CloudyMergedAdditions(
+                      natives: _natives,
+                      expanded: expanded,
                       child: widget.anchor,
                     ),
                   ),
@@ -744,40 +1007,13 @@ class _CloudyMenuState extends State<CloudyMenu>
           ),
         ),
       ),
-    ),
-  );
-}
-
-/// The keys a menu's anchor takes, for an anchor control with key handling
-/// of its own: the menu's handler sits above the control's, so the control
-/// asks [takes] and leaves those keys to bubble up. Internal.
-class CloudyMenuAnchorKeys extends InheritedWidget {
-  const CloudyMenuAnchorKeys._({required this.takes, required super.child});
-
-  /// Whether this marker's menu takes [key] from its anchor now.
-  final bool Function(LogicalKeyboardKey key) takes;
-
-  /// Whether any menu around [context] takes [key] from its anchor now. Every
-  /// enclosing menu is asked: an inner menu that leaves a key lets it bubble
-  /// to an outer one (an open outer menu's Home under a closed inner one).
-  /// Read at the key press, so it registers no dependency.
-  static bool menuTakes(BuildContext context, LogicalKeyboardKey key) {
-    var taken = false;
-    context.visitAncestorElements((element) {
-      final widget = element.widget;
-      if (widget is CloudyMenuAnchorKeys && widget.takes(key)) taken = true;
-      return !taken;
-    });
-    return taken;
+    );
   }
-
-  @override
-  bool updateShouldNotify(CloudyMenuAnchorKeys oldWidget) => false;
 }
 
 /// One semantics node for the anchor: its own label, role and actions, with
 /// the menu's state as its expanded flag. A native anchor is its own node, the
-/// state its expanded status.
+/// state its expanded status. With no state to tell it is no node at all.
 class _AnchorSemantics extends SingleChildRenderObjectWidget {
   const _AnchorSemantics({
     required this.expanded,
@@ -785,7 +1021,7 @@ class _AnchorSemantics extends SingleChildRenderObjectWidget {
     required Widget super.child,
   });
 
-  final bool expanded;
+  final bool? expanded;
   final CloudyNativeChildren natives;
 
   @override
@@ -804,30 +1040,32 @@ class _AnchorSemantics extends SingleChildRenderObjectWidget {
 class _RenderAnchorSemantics extends RenderCloudyMergedControl {
   _RenderAnchorSemantics({required this._expanded});
 
-  bool _expanded;
-  bool get expanded => _expanded;
-  set expanded(bool value) {
+  bool? _expanded;
+  bool? get expanded => _expanded;
+  set expanded(bool? value) {
     if (value == _expanded) return;
     _expanded = value;
     markNeedsSemanticsUpdate();
   }
 
   @override
+  bool get mergesControl => _expanded != null && super.mergesControl;
+
+  @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
+    if (_expanded == null) config.isSemanticBoundary = false;
     if (mergesControl) config.isExpanded = _expanded;
   }
 
   @override
   List<DiagnosticsNode> describeExtraControls(int controls) => [
-    ErrorSummary('CloudyMenu takes exactly one anchor control.'),
+    ErrorSummary('A part with a menu holds no other control.'),
     ErrorDescription(
-      'Its anchor holds $controls controls, which would merge into one node '
-      'under one expanded state.',
+      'The part given this menu holds $controls controls, which a screen '
+      'reader would hear as one.',
     ),
-    ErrorHint(
-      'Pass one control as the anchor; put any others beside the menu.',
-    ),
+    ErrorHint('Put the others beside the part, each with its own menu.'),
   ];
 }
 
@@ -874,7 +1112,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final checked = item.checked;
-    void press() => checked == null ? scope.pick(item) : scope.toggle!(item);
+    void press() => checked == null ? scope.pick(item) : scope.toggle(item);
     return CloudyEntry(
       rowKey: ValueKey('cloudyMenuRow:${item.label}'),
       spot: scope.spot,
@@ -883,7 +1121,6 @@ class _Row extends StatelessWidget {
       danger: item.danger,
       onPressed: item.acts ? press : null,
       focusNode: scope.node,
-      autofocus: scope.autofocus,
       button: false,
       role: checked == null
           ? SemanticsRole.menuItem
@@ -919,152 +1156,4 @@ class _Box extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// Opens a menu of [items] out of the button carrying the id [from]
-/// (`CloudyPressable.id`), for a button that needs no open state of its own.
-///
-/// ```dart
-/// CloudyPressable(
-///   id: 'attach',
-///   semanticLabel: 'Attach',
-///   onPressed: () => showCloudyMenu(
-///     context: context,
-///     from: 'attach',
-///     semanticLabel: 'Attach',
-///     items: [
-///       CloudyMenuItem(label: 'Files', onPressed: pickFiles),
-///       CloudyMenuItem(label: 'Photos', onPressed: pickPhotos),
-///     ],
-///   ),
-///   groundInset: const EdgeInsets.all(CloudySpace.loose),
-///   child: const SizedBox.square(
-///     dimension: CloudyControls.hit,
-///     child: Center(child: CloudyIcon(CloudyIcons.plus)),
-///   ),
-/// )
-/// ```
-///
-/// It closes on a row, a tap beside it, Escape and back, and the future ends
-/// once it is asked to; a row's action runs after the close, so a pop it sends
-/// leaves the page. A text field keeps its keyboard under a menu a finger
-/// opened. On iOS 26+ it is Apple's own menu.
-///
-/// The items are the ones given here for as long as it is open; a menu whose
-/// rows change while it is up, or with checkbox rows, is a [CloudyMenu]. One
-/// of several with what each means is a `CloudyChoices` in a
-/// `CloudyPanelRoute`.
-Future<void> showCloudyMenu({
-  required BuildContext context,
-  required Object from,
-  required String semanticLabel,
-  required List<CloudyMenuEntry> items,
-}) {
-  assert(
-    items.every((e) => e is! CloudyMenuItem || e.checked == null),
-    'showCloudyMenu: a checkbox row changes while the menu is up; use '
-    'CloudyMenu',
-  );
-  if (cloudyNativeApple()) return _showApple(context, from, items);
-  // Under a finger focus stays where it is: a text field keeps its keyboard.
-  final keys =
-      cloudyKeyFiring ||
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-  final first = keys
-      ? items.indexWhere((e) => e is CloudyMenuItem && e.acts)
-      : -1;
-  final before = _beforeOf(items);
-  var spot = 0;
-  final spots = [
-    for (final item in items)
-      if (item is CloudyMenuItem) spot++ else -1,
-  ];
-  return Navigator.push(
-    context,
-    CloudyPanelRoute<void>(
-      from: from,
-      semanticLabel: semanticLabel,
-      builder: (context) => Semantics(
-        role: SemanticsRole.menu,
-        explicitChildNodes: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: _CloudyMenuState._least - 2 * CloudySpace.nested,
-          ),
-          child: CloudyEntries(
-            children: [
-              for (final (i, item) in items.indexed)
-                if (item is CloudyMenuItem)
-                  _RowScope(
-                    before: before[i],
-                    spot: spots[i],
-                    autofocus: i == first,
-                    pick: (item) {
-                      if (ModalRoute.isCurrentOf(context) != true) return;
-                      Navigator.pop(context);
-                      item.onPressed?.call();
-                    },
-                    child: item,
-                  )
-                else
-                  item,
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-// Apple's menu needs only a place to hang from, so one of ours stands open at
-// the button's for as long as Apple's is up.
-Future<void> _showApple(
-  BuildContext context,
-  Object from,
-  List<CloudyMenuEntry> items,
-) {
-  Rect? at;
-  void look(Element element) {
-    if (at != null) return;
-    if (element case StatefulElement(:final CloudyOpener state)
-        when state.id == from) {
-      final box = state.box;
-      if (box != null && box.hasSize) {
-        at = MatrixUtils.transformRect(
-          box.getTransformTo(null),
-          Offset.zero & box.size,
-        );
-      }
-      return;
-    }
-    element.visitChildren(look);
-  }
-
-  final overlay = Overlay.of(context);
-  overlay.context.visitChildElements(look);
-  final origin = (overlay.context.findRenderObject()! as RenderBox)
-      .localToGlobal(Offset.zero);
-  final done = Completer<void>();
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (context) => Positioned.fromRect(
-      rect: (at ?? Rect.zero).shift(-origin),
-      child: IgnorePointer(
-        child: CloudyMenu(
-          open: true,
-          onOpenChanged: (_) {
-            if (done.isCompleted) return;
-            done.complete();
-            entry
-              ..remove()
-              ..dispose();
-          },
-          anchor: const SizedBox.expand(),
-          items: items,
-        ),
-      ),
-    ),
-  );
-  overlay.insert(entry);
-  return done.future;
 }

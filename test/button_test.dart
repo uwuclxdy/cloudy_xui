@@ -46,9 +46,7 @@ void main() {
     expect(data.label, 'Deploy');
     expect(data.flagsCollection.isEnabled, Tristate.isTrue);
 
-    await tester.pumpWidget(
-      _app(const CloudyButton(label: 'Deploy', onPressed: null)),
-    );
+    await tester.pumpWidget(_app(const CloudyButton(label: 'Deploy')));
     data = tester.getSemantics(find.byType(CloudyButton));
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.label, 'Deploy');
@@ -119,9 +117,7 @@ void main() {
   });
 
   testWidgets('a disabled button never calls back', (tester) async {
-    await tester.pumpWidget(
-      _app(const CloudyButton(label: 'Deploy', onPressed: null)),
-    );
+    await tester.pumpWidget(_app(const CloudyButton(label: 'Deploy')));
     await tester.tap(find.byType(CloudyButton));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

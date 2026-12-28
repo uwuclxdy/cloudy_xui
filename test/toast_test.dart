@@ -8,7 +8,8 @@
 // that hold them in toast_hold_test.dart, onLeave in toast_leave_test.dart.
 import 'dart:async';
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:cloudy_xui/src/toast.dart' show cloudyToastTone;
 import 'package:cloudy_xui/src/toast_capsule.dart' show RenderCloudyToastSaid;
 import 'package:cloudy_xui/src/toast_places.dart' show RenderCloudyToastPlaces;

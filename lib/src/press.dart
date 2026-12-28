@@ -22,6 +22,8 @@
 // web's `cursor: pointer` over an enabled or busy control and its `:hover`
 // follows the mouse; a disabled one (`cursor: not-allowed; pointer-events:
 // none` on the web) takes whatever cursor sits beneath it and hears nothing.
+import 'dart:async';
+
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -345,7 +347,9 @@ class _CloudyPressState extends State<CloudyPress> {
           value: widget.semanticValue,
           // The tap action: screen readers activate the control through it, and
           // the tap-target guideline only measures nodes that expose one.
-          onTap: _enabled ? () => widget.onPressed?.call() : null,
+          onTap: cloudyReaderTap(
+            _enabled ? () => widget.onPressed?.call() : null,
+          ),
           child: ExcludeSemantics(
             excluding: widget.semanticLabel != null,
             child: MouseRegion(
@@ -408,6 +412,23 @@ class _CloudyPressState extends State<CloudyPress> {
 /// closing into its row. What lies under it can be scrolled by that finger and
 /// shows no press. Internal: the openings set it.
 int? cloudyTakenPointer;
+
+bool _readerTaken = false;
+
+/// Takes the screen reader's tap that is about to run, which a listener of its
+/// actions hears first: an open menu does, for one beside it. Internal.
+void cloudyTakeReaderTap() {
+  _readerTaken = true;
+  scheduleMicrotask(() => _readerTaken = false);
+}
+
+/// [run] as a part gives it to a screen reader: nothing on a tap that was
+/// taken. Internal.
+VoidCallback? cloudyReaderTap(VoidCallback? run) => run == null
+    ? null
+    : () {
+        if (!_readerTaken) run();
+      };
 
 /// Keeps a disabled [CloudyPress] under it a keyboard stop, the web's
 /// `aria-disabled` control: it takes and holds focus and shows its ring, and

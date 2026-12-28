@@ -9,9 +9,11 @@
 // the pixel.
 import 'dart:math' as math;
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/alert.dart' show CloudyAlertPanel;
 import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredButtonMetrics;
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:cloudy_xui/src/toggle.dart' show CloudyToggleTrack;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
@@ -678,7 +680,7 @@ class _MenuState extends State<_Menu> {
   bool _open = false;
 
   @override
-  Widget build(BuildContext context) => CloudyMenu(
+  Widget build(BuildContext context) => CloudyAnchoredMenu(
     open: _open,
     onOpenChanged: (open) => setState(() => _open = open),
     anchor: CloudyButton(

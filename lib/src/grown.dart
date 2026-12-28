@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/panel_rows.dart' show RenderCloudyPanelRow;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -173,10 +174,15 @@ class CloudyPanelAnchor extends SingleChildRenderObjectWidget {
     required Widget super.child,
     super.key,
     this.hosted = false,
+    this.opener,
   });
 
   /// The panel's growth.
   final CloudyPanelGrowth growth;
+
+  /// The control itself, where it stands round this; null looks for it in
+  /// [child].
+  final CloudyOpener? opener;
 
   /// Whether the row the control stands in opens into the panel, where there is
   /// a [CloudyPanelHost]: it stays as it is, and the panel comes out of its
@@ -185,7 +191,7 @@ class CloudyPanelAnchor extends SingleChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderAnchor(growth, context, hosted: hosted);
+      _RenderAnchor(growth, context, hosted: hosted, opener: opener);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
@@ -266,10 +272,12 @@ class _RenderHost extends RenderProxyBox {
   }
 }
 
-/// Where the control stands now, sunk under a finger, and what of the screen
-/// the list it lies in shows: past that edge it is out of sight.
+/// Where the control stands now, sunk under a finger, what the open panel hangs
+/// from, and what of the screen the list it lies in shows: past that edge it is
+/// out of sight.
 typedef _Stand = ({
   Rect box,
+  Rect hook,
   Offset corner,
   Rect shown,
   BorderRadius corners,
@@ -277,10 +285,16 @@ typedef _Stand = ({
 });
 
 class _RenderAnchor extends RenderProxyBox {
-  _RenderAnchor(this._growth, this._context, {required this.hosted});
+  _RenderAnchor(
+    this._growth,
+    this._context, {
+    required this.hosted,
+    required this.opener,
+  });
 
   final BuildContext _context;
   final bool hosted;
+  final CloudyOpener? opener;
 
   /// The row that opens in its stead; null when the control itself does.
   _RenderHost? host;
@@ -329,12 +343,26 @@ class _RenderAnchor extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
-    width = size.width;
+    width = size.width + (_row == null ? 0 : 2 * _past);
   }
+
+  // The row of a panel it is. The menu of one lies on that panel as its rows
+  // do: edge on edge, the first or last of its rows on this one.
+  RenderCloudyPanelRow? get _row {
+    RenderObject? at = child;
+    while (at is RenderObjectWithChildMixin<RenderObject>) {
+      if (at is RenderCloudyPanelRow) return at.spans ? at : null;
+      at = at.child;
+    }
+    return null;
+  }
+
+  static const double _past = CloudySpace.nested - CloudySpace.lap;
 
   // The package's own press in it, whose fill and corners the card starts
   // from. A control of several (tabs) starts as a whole, on what it lies on.
   CloudyOpener? get _press {
+    if (opener case final opener?) return opener.box == null ? null : opener;
     final found = <CloudyOpener>[];
     void look(Element element) {
       if (element case StatefulElement(:final CloudyOpener state)) {
@@ -370,8 +398,15 @@ class _RenderAnchor extends RenderProxyBox {
         MatrixUtils.transformRect(up.getTransformTo(space), clip),
       );
     }
+    final row = _row;
     return (
       box: whole,
+      hook: row == null
+          ? whole
+          : MatrixUtils.transformRect(
+              row.getTransformTo(space),
+              (Offset.zero & row.size).inflate(_past),
+            ),
       corner: MatrixUtils.transformPoint(toSpace, Offset.zero),
       shown: shown,
       corners: host?.corners ?? press?.corners ?? CloudyRadii.allNested,
@@ -694,7 +729,7 @@ class _RenderGrown extends RenderBox
     if (end != null) return end;
     final panel = child!.size;
     final button =
-        _growth._anchor?.stand(this)?.box ??
+        _growth._anchor?.stand(this)?.hook ??
         Rect.fromCenter(center: size.center(Offset.zero), width: 0, height: 0);
     // Asked in any case: a long list scrolls to its picked one with it.
     final lies = _lies?.call();

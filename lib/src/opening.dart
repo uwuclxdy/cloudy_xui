@@ -34,6 +34,7 @@ import 'package:cloudy_xui/src/grown.dart'
         cloudyUnfolded;
 import 'package:cloudy_xui/src/held_page.dart';
 import 'package:cloudy_xui/src/oklab.dart';
+import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
 import 'package:cloudy_xui/src/press.dart'
     show cloudyKeyFiring, cloudyTakenPointer;
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -161,22 +162,63 @@ class CloudyPageRoute<T> extends PageRoute<T> with _OpeningRoute<T> {
       : super.buildTransitions(context, animation, secondaryAnimation, child);
 }
 
-/// A menu, or any small panel, that grows out of the button carrying [from]
-/// and closes back into it: over its button, toward where there is room.
+/// A small panel for something a menu cannot hold: a slider, a few switches, a
+/// field. It grows out of the button carrying [from] and closes back into it:
+/// over its button, toward where there is room. A list of things to do is no
+/// panel but the `menu` of the button that opens it.
 ///
 /// ```dart
 /// Navigator.push(
 ///   context,
 ///   CloudyPanelRoute<void>(
-///     from: 'attach',
-///     semanticLabel: 'Attach',
-///     builder: (context) => Column(children: [ /* CloudyBlockRow.pressable */ ]),
+///     from: 'sound',
+///     semanticLabel: 'Sound',
+///     builder: (context) => ListenableBuilder(
+///       listenable: player,
+///       builder: (context, _) => SizedBox(
+///         width: 280,
+///         child: Column(
+///           children: [
+///             CloudySettingRow(
+///               label: 'Volume',
+///               slider: CloudySlider(
+///                 value: player.volume,
+///                 max: 100,
+///                 onChanged: player.setVolume,
+///               ),
+///             ),
+///             CloudySettingRow(
+///               label: 'Skip silence',
+///               value: player.skips,
+///               onChanged: player.setSkips,
+///             ),
+///           ],
+///         ),
+///       ),
+///     ),
 ///   ),
 /// );
 /// ```
 ///
-/// A tap beside it, Escape and back close it. A text field keeps its keyboard
-/// under a panel a finger opened; one opened from the keyboard takes focus.
+/// A tap beside it, Escape and back close it. A press in it does not: a row
+/// that is to close it calls `Navigator.pop` first and does its work then. A
+/// text field keeps its keyboard under a panel a finger opened; one opened from
+/// the keyboard takes focus.
+///
+/// Its rows look and act as a menu's with nothing for the app to do. A row is
+/// whatever stands straight in it and is pressed all over: a `CloudyRow`, a
+/// `CloudyBlockRow.pressable`, a `CloudySettingRow` with its own switch, a
+/// `CloudyPressable` without a fill that is as wide as the panel. One light
+/// goes from row to row, and a finger picks the one it lets go on. A row with a
+/// `menu` opens that over the panel, which stays; a finger that rests on the
+/// row opens it too, and goes on into it. A long press an app puts round a row
+/// never runs, as in a menu: give the row a `menu` for it. The words of a row
+/// that only shows, or holds a slider or a control, stand in the column of the
+/// others'.
+///
+/// A finger lets go of a row that becomes another one under it. It tells them
+/// apart by key, `id` or else name: a row whose name changes while the panel is
+/// up carries one of the first two.
 class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
   /// A route to the panel [builder] builds.
   CloudyPanelRoute({
@@ -241,8 +283,10 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
             child: SingleChildScrollView(
               primary: false,
               padding: const EdgeInsets.all(CloudySpace.nested),
-              child: Builder(
-                builder: (context) => _opening.hold(builder(context)),
+              child: CloudyPanelRows(
+                child: Builder(
+                  builder: (context) => _opening.hold(builder(context)),
+                ),
               ),
             ),
           ),

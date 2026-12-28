@@ -12,6 +12,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,7 +112,7 @@ void main() {
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CloudyMenu(
+            CloudyAnchoredMenu(
               open: open,
               onOpenChanged: (_) {},
               anchor: CloudyButton(label: 'Actions', onPressed: () {}),

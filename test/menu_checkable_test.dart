@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu's checkable rows: `CloudyMenuItem.checked` non-null makes
+// A menu's checkable rows: `CloudyMenuItem.checked` non-null makes
 // a checkbox row (`.menu-item.checkbox-label`, `role="menuitemcheckbox"`
 // with `aria-checked`, components.md §Filter bar's picker), and a toggle
 // keeps the menu open: "Enter/Space toggle the checkbox without closing;
@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,7 +62,7 @@ class _HarnessState extends State<_Harness> {
     alignment: Alignment.topLeft,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
-      child: CloudyMenu(
+      child: CloudyAnchoredMenu(
         open: open,
         onOpenChanged: _open,
         anchor: CloudyButton(label: 'Status', onPressed: () => _open(!open)),
@@ -154,7 +155,7 @@ void main() {
     ) async {
       final log = await _mountDrawn(tester);
       final clear = tester.getRect(_row('Clear all'));
-      final finger = await tester.startGesture(clear.topCenter.translate(0, 2));
+      final finger = await tester.startGesture(clear.center);
       await finger.moveTo(tester.getCenter(find.byType(CloudyMenuDivider)));
       await finger.up();
       await tester.pumpAndSettle();
@@ -253,7 +254,7 @@ void main() {
         MaterialApp(
           theme: buildCloudyTheme().copyWith(platform: TargetPlatform.macOS),
           home: Scaffold(
-            body: CloudyMenu(
+            body: CloudyAnchoredMenu(
               open: true,
               onOpenChanged: (_) {},
               anchor: CloudyButton(label: 'Status', onPressed: () {}),

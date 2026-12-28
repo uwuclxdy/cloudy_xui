@@ -59,7 +59,7 @@ void main() {
 
   final refused = <String, Widget Function()>{
     'a disabled button and a disabled toggle': () => _row(const [
-      CloudyButton(label: 'Go', onPressed: null),
+      CloudyButton(label: 'Go'),
       CloudyToggle(value: false, onChanged: null, semanticLabel: 'Wi-Fi'),
     ]),
     'a segmented control and a disabled button': () => _row([
@@ -68,7 +68,7 @@ void main() {
         selectedIndex: 0,
         onSelected: (_) {},
       ),
-      const CloudyButton(label: 'Go', onPressed: null),
+      const CloudyButton(label: 'Go'),
     ]),
     'two tabs controls': () => Column(
       mainAxisSize: MainAxisSize.min,
@@ -210,7 +210,7 @@ void main() {
         expect(thrown, refusesAnchor);
         expect(
           (thrown! as FlutterError).message,
-          contains('Its anchor holds $expected controls,'),
+          contains('holds $expected controls,'),
         );
         semantics.dispose();
       }, variant: _both);
@@ -218,8 +218,7 @@ void main() {
   }
 
   final kept = <String, Widget Function()>{
-    'a disabled button alone': () =>
-        const CloudyButton(label: 'Go', onPressed: null),
+    'a disabled button alone': () => const CloudyButton(label: 'Go'),
     'a disabled select alone': () => const CloudySelect<String>(
       value: 'a',
       options: [CloudySelectOption(value: 'a', label: 'Alpha')],
@@ -242,11 +241,11 @@ void main() {
     ),
     'a field merging a disabled button': () => const CloudyField(
       label: 'Run',
-      child: CloudyButton(label: 'Go', onPressed: null),
+      child: CloudyButton(label: 'Go'),
     ),
     'a labelled container beside a disabled button': () => _row([
       Semantics(container: true, label: 'beta', child: const Text('β')),
-      const CloudyButton(label: 'Go', onPressed: null),
+      const CloudyButton(label: 'Go'),
     ]),
     'a disabled meter beside a button': () => _row([
       const SizedBox(
@@ -476,14 +475,11 @@ void main() {
       tester,
       _row([
         CloudyButton(label: 'Go', loading: true, onPressed: () {}),
-        const CloudyButton(label: 'Stop', onPressed: null),
+        const CloudyButton(label: 'Stop'),
       ]),
     );
     expect(thrown, refusesAnchor);
-    expect(
-      (thrown! as FlutterError).message,
-      contains('Its anchor holds 2 controls,'),
-    );
+    expect((thrown! as FlutterError).message, contains('holds 2 controls,'));
     semantics.dispose();
   }, variant: _both);
 }

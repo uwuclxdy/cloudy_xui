@@ -321,35 +321,14 @@ const List<AgentSession> _first = [
   ),
 ];
 
-/// The menu in the head of the page [context] that lets something happen.
-CloudyBarItem _happens(
-  BuildContext context,
-  Map<String, VoidCallback> entries,
-) => CloudyBarItem(
-  id: 'happens',
+/// The menu in the head of a page that lets something happen.
+CloudyBarItem _happens(Map<String, VoidCallback> entries) => CloudyBarItem(
   label: 'Let something happen',
   icon: CloudyIcons.more,
-  onPressed: () => Navigator.push(
-    context,
-    CloudyPanelRoute<void>(
-      from: 'happens',
-      semanticLabel: 'Let something happen',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final MapEntry(key: label, value: run) in entries.entries)
-            CloudyBlockRow.pressable(
-              semanticLabel: label,
-              onPressed: () {
-                Navigator.pop(context);
-                run();
-              },
-              child: Text(label, style: CloudyType.row),
-            ),
-        ],
-      ),
-    ),
-  ),
+  menu: [
+    for (final MapEntry(key: label, value: run) in entries.entries)
+      CloudyMenuItem(label: label, onPressed: run),
+  ],
 );
 
 /// The sessions of a coding assistant.
@@ -389,7 +368,7 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
       title: 'Sessions',
       onBack: wayBack(context),
       actions: [
-        _happens(context, {
+        _happens({
           'One finishes': _sessions.finishOne,
           'One asks something': _sessions.askOne,
           'A new one starts': _sessions.start,
@@ -465,7 +444,7 @@ class _EndedSessionsState extends State<_EndedSessions> {
         title: 'Sessions',
         onBack: wayBack(context),
         actions: [
-          _happens(context, {
+          _happens({
             _many ? 'Show 20 sessions' : 'Show 5,000 sessions': () =>
                 setState(() => _many = !_many),
           }),
@@ -726,7 +705,7 @@ class _PeoplePageState extends State<PeoplePage> {
       title: 'Chats',
       onBack: wayBack(context),
       actions: [
-        _happens(context, {'Somebody writes': _message}),
+        _happens({'Somebody writes': _message}),
       ],
     ),
     body: (context, padding) => CloudyPullToRefresh(

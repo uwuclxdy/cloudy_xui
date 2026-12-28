@@ -200,9 +200,7 @@ void main() {
 
   testWidgets('onPressed null disables the native button', (tester) async {
     final native = GlassNative(tester)..install();
-    await tester.pumpWidget(
-      _app(const CloudyButton(label: 'Save', onPressed: null)),
-    );
+    await tester.pumpWidget(_app(const CloudyButton(label: 'Save')));
     await tester.pumpAndSettle();
     expect(_created(native), 1);
     expect(native.bar(_control), containsPair('enabled', false));

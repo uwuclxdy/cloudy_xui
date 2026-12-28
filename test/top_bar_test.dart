@@ -11,9 +11,12 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart'
+    hide CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/pressable.dart'
+    show CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'

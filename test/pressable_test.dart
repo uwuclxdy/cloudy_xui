@@ -4,8 +4,11 @@
 // The phone press: it shows in the frame the finger lands, a slide-off takes
 // it back, it reaches a finger's floor, and it speaks and takes keys as every
 // control of the package does.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart'
+    hide CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/pressable.dart'
+    show CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RendererBinding, SemanticsRole;
@@ -201,7 +204,6 @@ void main() {
                 child: const SizedBox(),
               ),
               const CloudyBlockRow.pressable(
-                onPressed: null,
                 semanticLabel: 'Off',
                 child: SizedBox(),
               ),

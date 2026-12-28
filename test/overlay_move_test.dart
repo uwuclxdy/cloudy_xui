@@ -390,7 +390,6 @@ void main() {
         ..devicePixelRatio = 1
         ..physicalSize = _screen;
       addTearDown(tester.view.reset);
-      var open = false;
       Future<void> ask(BuildContext context) => showCloudyAlert<bool>(
         context: context,
         title: 'Delete it?',
@@ -399,20 +398,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildCloudyTheme(),
-          home: StatefulBuilder(
-            builder: (context, setState) => Column(
+          home: Builder(
+            builder: (context) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 300),
                 CloudyButton(label: 'Remove', onPressed: () => ask(context)),
-                CloudyMenu(
-                  open: open,
-                  onOpenChanged: (value) => setState(() => open = value),
-                  anchor: CloudyButton(
-                    label: 'More',
-                    onPressed: () => setState(() => open = !open),
-                  ),
-                  items: [
+                CloudyButton(
+                  label: 'More',
+                  menu: [
                     for (var i = 0; i < 4; i++)
                       CloudyMenuItem(
                         label: 'Entry $i',

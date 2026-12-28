@@ -6,11 +6,15 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/entry.dart' show CloudyEntryMark;
 import 'package:cloudy_xui/src/group.dart' show CloudyMark;
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/menu.dart'
+    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
 import 'package:cloudy_xui/src/moving.dart' show CloudyTinted;
 import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pair.dart';
+import 'package:cloudy_xui/src/panel_rows.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -45,11 +49,15 @@ class CloudyRow extends StatefulWidget {
     this.danger = false,
     this.enabled = true,
     this.onPressed,
+    this.menu,
     this.id,
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
-  });
+  }) : assert(
+         menu == null || onPressed == null,
+         'CloudyRow: a press opens the menu; drop onPressed',
+       );
 
   /// What it is, sentence case.
   final String label;
@@ -58,7 +66,8 @@ class CloudyRow extends StatefulWidget {
   final String? note;
 
   /// A mark or an icon before the text, centred in a place of 20 px and never
-  /// larger than that.
+  /// larger than that. In a row of a `CloudyPanelRoute` the place is 18 px, as
+  /// in a menu, and what is larger is drawn smaller.
   final Widget? leading;
 
   /// A short value at the row's end; under the label where both do not fit.
@@ -76,8 +85,12 @@ class CloudyRow extends StatefulWidget {
   /// Whether it can be pressed now. Off, it keeps its place and goes pale.
   final bool enabled;
 
-  /// Runs on a press; null makes the row one that only shows.
+  /// Runs on a press. With neither this nor a [menu] the row only shows.
   final VoidCallback? onPressed;
+
+  /// The rows of the menu a press opens, in the place of [onPressed]: see
+  /// `CloudyMenuEntry`. With one that has no row this one only shows.
+  final List<CloudyMenuEntry>? menu;
 
   /// What a page grows out of it by: see `CloudyBlockRow.id`.
   final Object? id;
@@ -101,6 +114,9 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyRow(:label, :note, :leading, :trailing, :enabled) = widget;
+    final inPanel =
+        (widget.onPressed != null || cloudyMenuOpens(widget.menu)) &&
+        CloudyPanelRows.around(context) != null;
     final quiet = enabled ? p.text4 : p.textDisabled;
     final colour = !enabled
         ? p.textDisabled
@@ -120,16 +136,25 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
             ),
           );
     final content = Row(
-      spacing: CloudySpace.beside,
+      spacing: inPanel ? CloudySpace.inset : CloudySpace.beside,
       children: [
-        if (leading != null) CloudyMark(child: leading),
+        if (leading != null)
+          if (inPanel)
+            CloudyEntryMark(
+              colour: enabled && !widget.danger ? p.text3 : colour,
+              child: leading,
+            )
+          else
+            CloudyMark(child: leading),
         Expanded(
           child: CloudyPair(
             row: (
               vsync: this,
               of: label,
               colour: colour,
-              least: cloudyRowLeast(noted: note != null),
+              least: inPanel
+                  ? CloudyPanelRoom.least(noted: note != null)
+                  : cloudyRowLeast(noted: note != null),
             ),
             text: CloudyOwnWay(
               label,
@@ -163,24 +188,40 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
       ],
     );
     final semanticLabel = widget.semanticLabel;
-    if (widget.onPressed == null) {
-      return CloudyBlockRow(
-        child: semanticLabel == null
-            ? content
-            : Semantics(
-                label: semanticLabel,
-                excludeSemantics: true,
-                child: content,
-              ),
-      );
-    }
-    return CloudyBlockRow.pressable(
-      onPressed: enabled ? widget.onPressed : null,
-      id: widget.id,
-      semanticLabel: semanticLabel ?? [label, ?note, ?widget.value].join(', '),
-      focusNode: widget.focusNode,
-      autofocus: widget.autofocus,
-      child: content,
+    final spoken = semanticLabel ?? [label, ?note, ?widget.value].join(', ');
+    return CloudyPartMenu(
+      menu: widget.menu,
+      onPressed: widget.onPressed,
+      enabled: enabled,
+      semanticLabel: spoken,
+      builder: (context, onPressed) {
+        final listed = (
+          what: widget.key ?? widget.id ?? label,
+          noted: note != null,
+          leads: leading != null,
+        );
+        if (onPressed == null) {
+          return CloudyBlockRow(
+            listed: listed,
+            child: semanticLabel == null
+                ? content
+                : Semantics(
+                    label: semanticLabel,
+                    excludeSemantics: true,
+                    child: content,
+                  ),
+          );
+        }
+        return CloudyBlockRow.pressable(
+          onPressed: enabled ? onPressed : null,
+          id: widget.id,
+          semanticLabel: spoken,
+          focusNode: widget.focusNode,
+          autofocus: widget.autofocus,
+          listed: listed,
+          child: content,
+        );
+      },
     );
   }
 }

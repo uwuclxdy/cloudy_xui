@@ -6,8 +6,9 @@
 // through an `OverlayPortal`, no route, so without a hook the navigator pops
 // the page and the panel dies with it. Covers the back button
 // (`handlePopRoute`) and a committed back gesture; a cancelled gesture leaves
-// the panel open. Families: `CloudyMenu` and `CloudySelect`'s panel.
+// the panel open. Families: the menu and `CloudySelect`'s panel.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,7 +95,7 @@ class _Menu extends StatefulWidget {
 class _MenuState extends State<_Menu> {
   bool _open = false;
   @override
-  Widget build(BuildContext context) => CloudyMenu(
+  Widget build(BuildContext context) => CloudyAnchoredMenu(
     open: _open,
     onOpenChanged: (value) {
       widget.log.add(value);

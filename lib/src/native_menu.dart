@@ -1,22 +1,20 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// Apple's side of CloudyMenu. On iOS 26+ (Liquid Glass, Reduce Transparency or
-// not) the menu is Apple's own UIMenu (`ios/.../NativeMenu.swift`), and no panel
-// of ours shows there. Each open sends the rows as data with the anchor's
-// painted rect (`presentMenu` on the plugin's channel); Apple groups the rows
-// between dividers, draws the destructive and disabled ones, and the reply is
-// the pick as `{index, version}`, or null as it starts to close with no pick
-// (its close animation still running natively). Rows the app changes while it
-// is up go to it as the next version (`updateMenu`); a pick runs only from the
-// version last sent, while the app's row still reads as the one sent, and a
-// pick from earlier rows closes it quietly. The app closing it sends
-// `dismissMenu`; the app opening it again (or keeping it open) inside its own
-// `onOpenChanged(false)` presents it again, once. A present UIKit declines
-// replies `declined`: the app hears a close with no pick and nothing is
-// reported or presented again. A pick returns focus to the anchor; a close with
-// no pick leaves it where it is. A menu with no row never presents. The rows
-// keep Apple's font: UIKit takes none for a menu row.
+// Apple's side of the menu (menu.dart). On iOS 26+ (Liquid Glass, Reduce
+// Transparency or not) it is Apple's own UIMenu (`ios/.../NativeMenu.swift`),
+// and no panel of ours shows there. Each open sends the rows as data with the
+// anchor's painted rect (`presentMenu` on the plugin's channel); Apple groups
+// the rows between dividers, draws the destructive and disabled ones, and the
+// reply is the pick as `{index, version}`, or null as it starts to close with
+// no pick (its close animation still running natively). Rows the app changes
+// while it is up go to it as the next version (`updateMenu`); a pick runs only
+// from the version last sent, while the app's row still reads as the one sent,
+// and a pick from earlier rows closes it quietly. The part closing it sends
+// `dismissMenu`. A present UIKit declines replies `declined`: the menu closes
+// with no pick and nothing is reported or presented again. A pick returns focus
+// to the anchor; a close with no pick leaves it where it is. A menu with no row
+// never presents. The rows keep Apple's font: UIKit takes none for a menu row.
 //
 // A checkbox row goes with its `checked` state, and Apple draws its checkmark
 // and keeps the menu up when it is touched. Native flips and redraws the row
@@ -82,13 +80,6 @@ class CloudyAppleMenu {
   // Native shows one present at a time, so its toggle reports go to the menu
   // that sent the last one; the present id decides whether they run.
   static CloudyAppleMenu? _shown;
-  // Set from native's clean close the app rebuilt in answer to, until the
-  // end of that frame.
-  bool _reopen = false;
-
-  /// Whether Apple's menu closed in this very frame and the app, answering,
-  /// kept its menu open: the open is the app's, so it presents again.
-  bool get reopens => _reopen && _live == null;
 
   /// How many entries of earlier rows it keeps for reading a late pick.
   int get history => _sent?.earlier.length ?? 0;
@@ -126,7 +117,6 @@ class CloudyAppleMenu {
     _shown = this;
     cloudyMenuToggled = _routeToggle;
     Object? reply;
-    var answered = true;
     try {
       reply = await _channel.invokeMethod<Object?>('presentMenu', {
         'id': present,
@@ -140,7 +130,6 @@ class CloudyAppleMenu {
         'dark': _dark,
       });
     } on Exception catch (error, stack) {
-      answered = false;
       // A present UIKit declined showed no menu: the app hears a close with
       // no pick, as for any failed present, but nothing is reported.
       if (error is! PlatformException || error.code != 'declined') {
@@ -153,7 +142,6 @@ class CloudyAppleMenu {
     }
     if (!_host.mounted || _live != present) return;
     _onReply(reply);
-    if (answered && _host.mounted && _rebuiltInAnswer) _armReopen();
   }
 
   // The anchor's painted rect in the window.
@@ -166,32 +154,6 @@ class CloudyAppleMenu {
   }
 
   bool get _dark => Theme.of(_host.context).brightness == Brightness.dark;
-
-  // Whether the app asked to rebuild while it heard the close: a widget
-  // above the menu is dirty, as the app's own `setState` in
-  // `onOpenChanged` leaves it. An app answering later (after an await)
-  // leaves none.
-  bool get _rebuiltInAnswer {
-    var dirty = false;
-    _host.context.visitAncestorElements((element) {
-      dirty = element.dirty;
-      return !dirty;
-    });
-    return dirty;
-  }
-
-  // Native's close of a menu that presented lets the app open it again in
-  // answer: when the app rebuilt while it heard the close, its rebuild in
-  // that frame keeping `open` true with no menu up presents again. The
-  // chance ends with that frame, so a close the app ignores or answers
-  // after an await, a menu with no row, a declined present and a failed one
-  // never present again on a later rebuild.
-  void _armReopen() {
-    _reopen = true;
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) => _reopen = false)
-      ..scheduleFrame();
-  }
 
   // Native's reply names a row of one version of the rows it was sent. The
   // row runs only from the version last sent, while the app's row still

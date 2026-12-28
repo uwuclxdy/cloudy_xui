@@ -101,6 +101,10 @@ sealed class CloudyNativeKind<T> {
   /// Whether native reports a `pressed` when the user activates the control.
   bool get presses => false;
 
+  /// Whether a finger on it is its own; one that only shows leaves it to
+  /// whatever holds it.
+  bool get touched => true;
+
   /// The control's own screen-reader node: what UIKit's hidden element
   /// read, and the actions a touch on the control takes, each running the
   /// Dart path the control's own event runs ([onChanged], [onPressed], or
@@ -751,6 +755,9 @@ final class CloudyNativeProgress extends CloudyNativeKind<Never> {
   // A drag starting on the bar scrolls whatever it sits in, and a tap goes
   // to whatever holds it.
   @override
+  bool get touched => false;
+
+  @override
   Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
 }
 
@@ -795,6 +802,9 @@ final class CloudyNativeSpinner extends CloudyNativeKind<Never> {
 
   // A drag starting on the spinner scrolls whatever it sits in, and a tap
   // goes to whatever holds it.
+  @override
+  bool get touched => false;
+
   @override
   Set<Factory<OneSequenceGestureRecognizer>> get gestures => const {};
 }
@@ -1203,6 +1213,9 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
       child: ExcludeFocus(
         child: UiKitView(
           viewType: _viewType,
+          hitTestBehavior: widget.kind.touched
+              ? PlatformViewHitTestBehavior.opaque
+              : PlatformViewHitTestBehavior.transparent,
           creationParams: _createdWith,
           creationParamsCodec: const StandardMessageCodec(),
           gestureRecognizers: widget.kind.gestures,

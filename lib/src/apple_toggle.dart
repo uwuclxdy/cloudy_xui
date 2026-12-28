@@ -98,12 +98,13 @@ class _CloudyAppleToggleState extends State<CloudyAppleToggle> {
 }
 
 /// A switch the user flips through its own press: the selection tick, then
-/// the next value.
+/// the next value. One [felt] already ticks no more.
 void cloudyToggleFlip(
   BuildContext context,
   ValueChanged<bool> onChanged, {
   required bool value,
+  bool felt = false,
 }) {
-  cloudySelectionTick(context);
+  if (!felt) cloudySelectionTick(context);
   onChanged(!value);
 }

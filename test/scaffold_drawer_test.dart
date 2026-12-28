@@ -11,9 +11,10 @@
 // 26+ the menu is Apple's leading bar item, its press reported back.
 import 'dart:async';
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';

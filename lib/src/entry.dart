@@ -170,7 +170,9 @@ class _CloudyEntriesState extends State<CloudyEntries>
         ],
       ),
     );
-    return widget.slides ? CloudySlideList(rows: _rows, child: list) : list;
+    return widget.slides
+        ? CloudySlideList(rows: () => _rows, child: list)
+        : list;
   }
 }
 
@@ -185,6 +187,27 @@ class _ListPicture extends SingleChildRenderObjectWidget {
 class _RenderListPicture extends RenderRepaintBoundary {
   ui.Image? take(Rect visible, double ratio) =>
       (layer as OffsetLayer?)?.toImageSync(visible, pixelRatio: ratio);
+}
+
+/// The drawing before the words of an entry. Internal.
+class CloudyEntryMark extends StatelessWidget {
+  /// Draws [child] in [colour].
+  const CloudyEntryMark({required this.colour, required this.child, super.key});
+
+  /// The colour of an icon in it.
+  final Color colour;
+
+  /// The drawing; one that is larger is drawn smaller.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IconTheme(
+    data: IconThemeData(color: colour, size: CloudyEntry.drawing),
+    child: SizedBox.square(
+      dimension: CloudyEntry.drawing,
+      child: FittedBox(fit: BoxFit.scaleDown, child: child),
+    ),
+  );
 }
 
 /// An entry: a drawing, a name and what it means. Internal.
@@ -209,7 +232,6 @@ class CloudyEntry extends StatelessWidget {
     this.selected,
     this.inGroup = false,
     this.focusNode,
-    this.autofocus = false,
   });
 
   /// The key of what is pressed, inside the tile.
@@ -267,9 +289,6 @@ class CloudyEntry extends StatelessWidget {
   /// See [CloudyPressable.focusNode].
   final FocusNode? focusNode;
 
-  /// See [CloudyPressable.autofocus].
-  final bool autofocus;
-
   @override
   Widget build(BuildContext context) {
     final list = context.findAncestorStateOfType<_CloudyEntriesState>()!;
@@ -322,19 +341,9 @@ class CloudyEntry extends StatelessWidget {
       spacing: CloudySpace.inset,
       children: [
         if (leading case final leading?)
-          IconTheme(
-            data: IconThemeData(
-              color: !enabled
-                  ? p.textDisabled
-                  : danger
-                  ? p.dangerText
-                  : p.text3,
-              size: drawing,
-            ),
-            child: SizedBox.square(
-              dimension: drawing,
-              child: FittedBox(fit: BoxFit.scaleDown, child: leading),
-            ),
+          CloudyEntryMark(
+            colour: enabled && !danger ? p.text3 : colour,
+            child: leading,
           ),
         Expanded(
           child: noteAtEnd
@@ -439,7 +448,6 @@ class CloudyEntry extends StatelessWidget {
             selected: selected,
             inMutuallyExclusiveGroup: inGroup,
             focusNode: focusNode,
-            autofocus: autofocus,
             // Where no finger slides over the rows, the light comes to the one
             // it holds all the same, and goes home when that moves on.
             child: list.widget.slides

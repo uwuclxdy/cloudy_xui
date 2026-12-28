@@ -16,10 +16,10 @@ import 'package:flutter/widgets.dart';
 /// seven. The picked one lies on a light, and a tap picks another: the light
 /// glides there.
 ///
-/// It is only the list, so it goes wherever one can lie: a menu
+/// It is only the list, so it goes wherever one can lie: a panel
 /// (`CloudyPanelRoute`), a sheet, a part of a `CloudyBlock` with
-/// `CloudySpace.nested` round it, the page itself. A pick closes nothing; in a
-/// menu the app pops it in [onSeen]. A typing box brings the whole of it by
+/// `CloudySpace.nested` round it, the page itself. A pick closes nothing; the
+/// app pops a panel in [onSeen]. A typing box brings the whole of it by
 /// itself, with a `CloudyComposerPick`.
 ///
 /// ```dart
@@ -76,7 +76,7 @@ class CloudyChoices<T> extends StatefulWidget {
   final bool notesAtEnd;
 
   /// Runs once the light lies on what a person has picked: the moment to close
-  /// a menu that holds the list. The picked one tapped again runs it at once,
+  /// a panel that holds the list. The picked one tapped again runs it at once,
   /// and a pick the app does not take never does.
   final VoidCallback? onSeen;
 

@@ -1241,7 +1241,6 @@ class _Option extends StatelessWidget {
     final ground = draws ? tone : CloudyTone.needsYou;
     final part = press == null && !again
         ? CloudyBlockRow.pressable(
-            onPressed: null,
             semanticLabel: says,
             minHeight: CloudyControls.rowAnswer,
             padding: padding,

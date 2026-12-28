@@ -6,6 +6,7 @@ export 'src/alert.dart'
 export 'src/annot.dart' show CloudyAnnot, CloudyAnnotVariant;
 export 'src/answer_tools.dart'
     show CloudyAnswerTools, CloudyAnswerWords, CloudyReadAloudState;
+export 'src/app_rows.dart' show CloudyBlockRow, CloudyPressable;
 export 'src/arriving_text.dart' show CloudyArrivingText;
 export 'src/ask.dart'
     show
@@ -115,13 +116,7 @@ export 'src/list_row.dart' show CloudyListRow;
 export 'src/loading_swap.dart' show CloudyLoadingSwap;
 export 'src/log_view.dart' show CloudyLogView;
 export 'src/mascot.dart' show CloudyBigCaretBuilder, CloudyMascot;
-export 'src/menu.dart'
-    show
-        CloudyMenu,
-        CloudyMenuDivider,
-        CloudyMenuEntry,
-        CloudyMenuItem,
-        showCloudyMenu;
+export 'src/menu.dart' show CloudyMenuDivider, CloudyMenuEntry, CloudyMenuItem;
 export 'src/message.dart'
     show
         CloudyChatDivider,
@@ -140,7 +135,6 @@ export 'src/permission_card.dart' show CloudyPermissionCard;
 export 'src/plugin.dart' show CloudyXuiPlugin;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;
 export 'src/popover.dart' show CloudyPopover, CloudyPopoverController;
-export 'src/pressable.dart' show CloudyBlockRow, CloudyPressable;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/prose.dart'
     show

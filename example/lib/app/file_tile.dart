@@ -4,8 +4,6 @@
 // A file, in the box and on a message, and the button that adds one.
 //
 // PLACEHOLDER(copy): every word in this file.
-import 'dart:async';
-
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/shot.dart';
 import 'package:cloudy_xui_example/app/studio.dart';
@@ -62,10 +60,7 @@ class AddFileButton extends StatelessWidget {
   /// Runs with [why] on a press.
   final ValueChanged<String>? onWhy;
 
-  static const String _id = 'add a file';
-
-  void _pick(BuildContext context, {required bool photo}) {
-    Navigator.pop(context);
+  void _pick({required bool photo}) {
     final uploads = this.uploads!;
     uploads.add(pickedFile(photo: photo, at: uploads.files.length));
   }
@@ -75,36 +70,21 @@ class AddFileButton extends StatelessWidget {
     why: why,
     onWhy: (why) => onWhy?.call(why),
     child: CloudyButton(
-      // The same one in every build: the menu goes back into it, and a file
-      // that joins the box builds the box anew.
-      id: _id,
       icon: CloudyIcons.plus,
       semanticLabel: 'Add',
       variant: CloudyButtonVariant.secondary,
-      onPressed: () => unawaited(
-        Navigator.push(
-          context,
-          CloudyPanelRoute<void>(
-            from: _id,
-            semanticLabel: 'Add',
-            builder: (context) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CloudyRow(
-                  'Photos',
-                  leading: const CloudyIcon(CloudyIcons.photo),
-                  onPressed: () => _pick(context, photo: true),
-                ),
-                CloudyRow(
-                  'Files',
-                  leading: const CloudyIcon(CloudyIcons.file),
-                  onPressed: () => _pick(context, photo: false),
-                ),
-              ],
-            ),
-          ),
+      menu: [
+        CloudyMenuItem(
+          label: 'Photos',
+          icon: CloudyIcons.photo,
+          onPressed: () => _pick(photo: true),
         ),
-      ),
+        CloudyMenuItem(
+          label: 'Files',
+          icon: CloudyIcons.file,
+          onPressed: () => _pick(photo: false),
+        ),
+      ],
     ),
   );
 }

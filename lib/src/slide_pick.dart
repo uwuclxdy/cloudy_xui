@@ -11,9 +11,11 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 
+import 'package:cloudy_xui/src/code_head.dart' show RenderCloudyHeadWords;
 import 'package:cloudy_xui/src/haptics.dart';
-import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/hit_area.dart' show RenderCloudyHitArea;
 import 'package:cloudy_xui/src/sheet.dart' show CloudySheetScope;
+import 'package:cloudy_xui/src/swipe_actions.dart' show CloudySwipeActions;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -36,13 +38,60 @@ class CloudyPulledPanel extends InheritedWidget {
 /// compete for the same gesture. Internal.
 class CloudySlideList extends StatelessWidget {
   /// Only rows in [child] take part.
-  const CloudySlideList({required this.rows, required this.child, super.key});
+  const CloudySlideList({
+    required this.rows,
+    required this.child,
+    super.key,
+    this.list,
+  });
 
-  /// Changes when another action could take the place of the one touched.
-  final Object rows;
+  /// Answers something else once another action could have taken the place of
+  /// the one touched.
+  final ValueGetter<Object> rows;
+
+  /// Whose rows take part, where another list may lie in [child]: those with
+  /// the same [RenderCloudySlideRow.list].
+  final Object? list;
 
   /// The rows, including any dividers.
   final Widget child;
+
+  /// Whether something an app has put round the row at [row], inside its list,
+  /// is dragged sideways too.
+  static bool swiped(BuildContext row) {
+    var swiped = false;
+    // A listener that only hears a finger come down hands it to a recognizer
+    // nobody can name. It counts as one that drags, unless what built it, met
+    // before the next listener, is known to do something else.
+    var hands = false;
+    row.visitAncestorElements((element) {
+      switch (element.widget) {
+        case RawGestureDetector(:final gestures):
+          hands = false;
+          if (gestures.containsKey(_Across)) return false;
+          swiped = !gestures.keys.every(_notSideways.contains);
+        case Listener(onPointerDown: _?, onPointerUp: null):
+          swiped = hands;
+          hands = true;
+        case LongPressDraggable() || RawTooltip():
+          hands = false;
+        // A list hands its detector the recognizer later, past its widget.
+        case Scrollable(axis: Axis.horizontal) || CloudySwipeActions():
+          swiped = true;
+      }
+      return !swiped;
+    });
+    return swiped;
+  }
+
+  static const Set<Type> _notSideways = {
+    _SlideGesture,
+    TapGestureRecognizer,
+    DoubleTapGestureRecognizer,
+    LongPressGestureRecognizer,
+    DelayedMultiDragGestureRecognizer,
+    VerticalDragGestureRecognizer,
+  };
 
   @override
   Widget build(BuildContext context) => RawGestureDetector(
@@ -52,6 +101,7 @@ class CloudySlideList extends StatelessWidget {
         () => _Across(context),
         (gesture) => gesture
           ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+          ..list = list
           ..rows = rows,
       ),
     },
@@ -75,21 +125,86 @@ class _Across extends OneSequenceGestureRecognizer {
   Timer? _wait;
   bool _won = false;
   late Offset _at;
+  late Offset _from;
   // The row it went down on.
   RenderCloudySlideRow? _down;
+  // The row it rests on, and where.
+  RenderCloudySlideRow? _restsOn;
+  Offset _restsAt = Offset.zero;
+  Timer? _resting;
+  // The menu that has opened under it.
+  CloudySlide? _menu;
+  // Whether it has set out from where it went down, or from where the menu
+  // opened under it. One that has only slipped stays with its row.
+  bool _gone = false;
   Object? _started;
-  late Object rows;
+  Object? list;
+  late ValueGetter<Object> rows;
 
-  RenderCloudySlideRow? _rowAt(Offset at) {
-    if (!context.mounted || _started != rows) return null;
+  // Whether a list inside this one, or round it, may scroll under the row.
+  bool _scrolls(RenderObject row) {
+    if (CloudyPulledPanel.holds(context)) return true;
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (position != null &&
+        position.hasContentDimensions &&
+        position.maxScrollExtent > position.minScrollExtent) {
+      return true;
+    }
+    final box = context.findRenderObject();
+    RenderObject? above = row;
+    while (above != null && above != box) {
+      if (above is RenderAbstractViewport) return true;
+      above = above.parent;
+    }
+    return false;
+  }
+
+  // Whether it may take the finger. A box can listen by itself, as a slider and
+  // a platform's own view do, and nothing in Flutter says so. So one that is
+  // hit with nothing in it counts, unless it is known only to draw, and so does
+  // one that a screen reader can press: a wrong yes costs a slide its start, a
+  // wrong no costs a control its press.
+  static bool _hears(HitTestTarget box) {
+    if (box is RenderPointerListener || box is RenderCloudyHitArea) return true;
+    if (box is RenderSemanticsAnnotations) return box.properties.onTap != null;
+    if (box is! RenderBox ||
+        box is RenderParagraph ||
+        box is RenderImage ||
+        box is TextureBox ||
+        box is RenderCustomPaint ||
+        box is RenderDecoratedBox ||
+        box is RenderProxyBoxWithHitTestBehavior ||
+        box is RenderCloudyHeadWords) {
+      return false;
+    }
+    var bare = true;
+    box.visitChildren((_) => bare = false);
+    return bare;
+  }
+
+  // With [lands] a finger goes down there: a button or a link that lies in the
+  // row is pressed by itself.
+  RenderCloudySlideRow? _rowAt(Offset at, {bool lands = false}) {
+    if (!context.mounted || _started != rows()) return null;
     final result = HitTestResult();
     GestureBinding.instance.hitTestInView(result, at, View.of(context).viewId);
     final box = context.findRenderObject();
+    final hearing = <RenderObject>[];
+    var link = false;
     RenderCloudySlideRow? row;
     for (final entry in result.path) {
       final target = entry.target;
-      if (target is RenderCloudySlideRow && target.onPick != null) row = target;
-      if (target == box) return row;
+      if (_hears(target)) hearing.add(target as RenderObject);
+      link |= target is TextSpan && target.recognizer != null;
+      if (target is RenderCloudySlideRow &&
+          target.list == list &&
+          target.onPick != null) {
+        row = target;
+      }
+      if (target == box) {
+        final own = row != null && (link || hearing.any(row.holds));
+        return lands && own ? null : row;
+      }
     }
     return null;
   }
@@ -104,36 +219,80 @@ class _Across extends OneSequenceGestureRecognizer {
           .resolve(GestureDisposition.accepted);
       return;
     }
-    _started = rows;
-    _down = _rowAt(event.position);
-    if (_down == null) return;
+    _started = rows();
+    final down = _down = _rowAt(event.position, lands: true);
+    if (down == null) return;
     super.addAllowedPointer(event);
     _pointer = event.pointer;
     _at = event.position;
-    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
-    if (CloudyPulledPanel.holds(context) ||
-        position != null &&
-            position.hasContentDimensions &&
-            position.maxScrollExtent > position.minScrollExtent) {
+    _from = event.position;
+    _gone = false;
+    if (_scrolls(down) || down.swiped) {
       // A quick drag wins before the press settles. Once either wins the
       // other cannot turn the same stream into a pick or a scroll later.
-      _wait = Timer(kPressTimeout, () {
-        _claim();
-        if (_won && _at != event.position) _slide.to(_at);
-      });
+      _wait = Timer(kPressTimeout, _settle);
     } else {
       _claim();
     }
   }
 
-  void _claim() => resolve(GestureDisposition.accepted);
+  // One that goes sideways may be a slow swipe still; one that rests trembles
+  // by less than this.
+  static const double _trembles = 4;
+
+  void _settle() {
+    final way = _at - _from;
+    if ((_down?.swiped ?? false) &&
+        way.dx.abs() > _trembles &&
+        way.dx.abs() > way.dy.abs()) {
+      _wait = Timer(kPressTimeout, _settle);
+      return;
+    }
+    _claim();
+    _rest(already: kPressTimeout);
+  }
+
+  void _claim() {
+    resolve(GestureDisposition.accepted);
+    if (_won && _gone) _slide.to(_at);
+  }
 
   @override
   void acceptGesture(int pointer) {
     if (pointer != _pointer) return;
     _won = true;
     // A tap is for the row it went down on, wherever that has gone since.
-    if (_down case final down? when _started == rows) _slide.land(down);
+    if (_down case final down? when _started == rows()) _slide.land(down);
+    if (_wait == null) _rest();
+  }
+
+  // A row with a menu opens it under a finger that rests on it, wherever that
+  // finger came down, and the finger goes on into the menu.
+  void _rest({Duration already = Duration.zero}) {
+    if (!_won) return;
+    final over = _slide.over;
+    if (identical(over, _restsOn) && !_far(_restsAt)) return;
+    _restsOn = over;
+    _restsAt = _at;
+    _resting?.cancel();
+    _resting = over?.onRest == null
+        ? null
+        : Timer(_SlideGesture._rests - already, _open);
+  }
+
+  bool _far(Offset from) =>
+      (_at - from).distance >
+      computeHitSlop(PointerDeviceKind.touch, gestureSettings);
+
+  void _open() {
+    final over = _slide.over;
+    if (over == null || !over.attached || !over.lit()) return;
+    final open = over.onRest;
+    if (open == null) return;
+    _slide.end(taken: true);
+    _gone = false;
+    _from = _at;
+    _menu = open();
   }
 
   @override
@@ -146,7 +305,13 @@ class _Across extends OneSequenceGestureRecognizer {
     if (event.pointer != _pointer) return;
     if (event is PointerMoveEvent) {
       _at = event.position;
-      if (_won) _slide.to(_at);
+      _gone |= _far(_from);
+      if (_menu case final menu?) {
+        if (_gone) menu.to(_at);
+      } else if (_won) {
+        if (_gone) _slide.to(_at);
+        _rest();
+      }
     } else if (event is PointerUpEvent) {
       if (!_won) _claim();
       if (_pointer == null) return;
@@ -160,11 +325,18 @@ class _Across extends OneSequenceGestureRecognizer {
   void _finish({required bool taken}) {
     final pointer = _pointer;
     if (pointer == null) return;
-    _pointer = _down = null;
-    _wait?.cancel();
+    final slide = _menu ?? _slide;
+    _pointer = _down = _restsOn = _menu = null;
+    _stop();
     _won = false;
     stopTrackingPointer(pointer);
-    _slide.end(taken: taken);
+    slide.end(taken: taken);
+  }
+
+  void _stop() {
+    _wait?.cancel();
+    _resting?.cancel();
+    _wait = _resting = null;
   }
 
   @override
@@ -172,7 +344,7 @@ class _Across extends OneSequenceGestureRecognizer {
 
   @override
   void dispose() {
-    _wait?.cancel();
+    _stop();
     _pointer = null;
     super.dispose();
   }
@@ -194,6 +366,12 @@ class CloudySlide {
   // felt to come there.
   RenderCloudySlideRow? _last;
   bool _felt = false;
+
+  /// Whether the finger that opened the panel is still down.
+  bool held = false;
+
+  /// The row it is on.
+  RenderCloudySlideRow? get over => _over;
 
   /// The finger goes down on [row], which is not felt.
   void land(RenderCloudySlideRow row) => _light(row, slid: false);
@@ -221,6 +399,7 @@ class CloudySlide {
     final felt = _felt;
     final picks = !taken && over != null && over.attached && over.lit();
     _finger = _last = null;
+    held = false;
     _leave();
     if (picks) over.onPick?.call(felt: felt);
   }
@@ -251,6 +430,7 @@ class CloudySlideOpener extends StatefulWidget {
     required this.onOpen,
     required this.child,
     super.key,
+    this.mayOpen,
   });
 
   /// Told where the finger goes.
@@ -259,32 +439,29 @@ class CloudySlideOpener extends StatefulWidget {
   /// Opens the panel; null while it is open or cannot be.
   final VoidCallback? onOpen;
 
+  /// Whether it may, asked as the finger comes down and again before it opens:
+  /// another panel may be open by then.
+  final ValueGetter<bool>? mayOpen;
+
   /// The control.
   final Widget child;
+
+  /// Opens the panel of the control [part] lies in under a finger that another
+  /// list leads, and answers what leads it from there on; null while a finger
+  /// does not open one.
+  static ValueGetter<CloudySlide>? of(BuildContext part) {
+    final opener = part.findAncestorStateOfType<_CloudySlideOpenerState>();
+    return opener == null || opener.widget.onOpen == null || !opener._may
+        ? null
+        : opener._open;
+  }
 
   @override
   State<CloudySlideOpener> createState() => _CloudySlideOpenerState();
 }
 
 class _CloudySlideOpenerState extends State<CloudySlideOpener> {
-  // A control that is off or busy opens nothing, and one of several targets
-  // (tabs) keeps its finger.
-  bool get _live {
-    if (widget.onOpen == null) return false;
-    final found = <CloudyPressable>[];
-    void look(Element element) {
-      if (element.widget case final CloudyPressable press) {
-        found.add(press);
-      } else {
-        element.visitChildren(look);
-      }
-    }
-
-    context.visitChildElements(look);
-    return found.length == 1 &&
-        found.single.onPressed != null &&
-        !found.single.busy;
-  }
+  bool get _may => widget.mayOpen?.call() ?? true;
 
   // Whether something round it goes up and down with a finger.
   bool get _carried {
@@ -314,9 +491,13 @@ class _CloudySlideOpenerState extends State<CloudySlideOpener> {
     return low == way.dy < 0;
   }
 
-  void _open() {
+  CloudySlide _open() {
+    final slide = widget.slide;
+    if (!_may) return slide;
     cloudySelectionTick(context);
+    slide.held = true;
     widget.onOpen?.call();
+    return slide;
   }
 
   @override
@@ -333,7 +514,7 @@ class _CloudySlideOpenerState extends State<CloudySlideOpener> {
         () => _SlideGesture(debugOwner: this),
         (gesture) => gesture
           ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
-          ..live = (() => _live)
+          ..live = (() => widget.onOpen != null && _may)
           ..carried = (() => _carried)
           ..toward = _towardPanel
           ..onOpen = _open
@@ -379,7 +560,12 @@ class _SlideGesture extends OneSequenceGestureRecognizer {
     super.addAllowedPointer(event);
     _down = _at = event.position;
     _gone = false;
-    _rest = Timer(_rests, () => resolve(GestureDisposition.accepted));
+    _rest = Timer(
+      _rests,
+      () => resolve(
+        live() ? GestureDisposition.accepted : GestureDisposition.rejected,
+      ),
+    );
   }
 
   // Longer than a tap, shorter than a long press.
@@ -469,33 +655,52 @@ class CloudySlideRow extends SingleChildRenderObjectWidget {
 
   @override
   RenderCloudySlideRow createRenderObject(BuildContext context) =>
-      RenderCloudySlideRow(onOver: onOver, lit: lit, onPick: onPick);
+      _RenderSlideRow(this);
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderCloudySlideRow renderObject,
-  ) => renderObject
-    ..onOver = onOver
-    ..lit = lit
-    ..onPick = onPick;
+  ) => (renderObject as _RenderSlideRow)._row = this;
 }
 
-/// The box behind a [CloudySlideRow]. Internal.
-class RenderCloudySlideRow extends RenderProxyBox {
-  /// Constructs the box.
-  RenderCloudySlideRow({
-    required this.onOver,
-    required this.lit,
-    required this.onPick,
-  });
+/// The box of a row a finger slides over. Internal.
+abstract class RenderCloudySlideRow extends RenderProxyBox {
+  /// The [CloudySlideList.list] it is one of.
+  Object? get list => null;
 
   /// See [CloudySlideRow.onOver].
-  void Function({required bool over, required bool felt}) onOver;
+  void onOver({required bool over, required bool felt});
 
   /// See [CloudySlideRow.lit].
-  ValueGetter<bool> lit;
+  bool lit();
 
   /// See [CloudySlideRow.onPick].
-  void Function({required bool felt})? onPick;
+  void Function({required bool felt})? get onPick;
+
+  /// Opens the row's menu under a finger that rests on it, and answers what
+  /// leads that finger from there on; null for a row that opens none.
+  ValueGetter<CloudySlide>? get onRest => null;
+
+  /// Whether something an app has put round it is dragged sideways too.
+  bool get swiped => false;
+
+  /// Whether [part] lies in what an app has written in it.
+  bool holds(RenderObject part) => false;
+}
+
+class _RenderSlideRow extends RenderCloudySlideRow {
+  _RenderSlideRow(this._row);
+
+  CloudySlideRow _row;
+
+  @override
+  void onOver({required bool over, required bool felt}) =>
+      _row.onOver(over: over, felt: felt);
+
+  @override
+  bool lit() => _row.lit();
+
+  @override
+  void Function({required bool felt})? get onPick => _row.onPick;
 }

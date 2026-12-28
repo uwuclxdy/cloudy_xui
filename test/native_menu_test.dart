@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu as Apple's UIMenu on iOS 26+: opening it asks the plugin's
+// The menu as Apple's UIMenu on iOS 26+: opening it asks the plugin's
 // channel to present Apple's menu from the anchor's rect with the rows as
 // data, and the call's reply is the pick (`{index, version}`: the row's index
 // in the rows native showed, version 0 at the present and one more per
@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,7 +43,7 @@ class _HarnessState extends State<_Harness> {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
-        child: CloudyMenu(
+        child: CloudyAnchoredMenu(
           open: open,
           onOpenChanged: (value) {
             widget.log.add('open:$value');

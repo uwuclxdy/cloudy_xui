@@ -10,6 +10,7 @@
 // body between the bars and kept inside it, and is held only while it can
 // open the drawer.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -1017,7 +1018,7 @@ class _Menu extends StatefulWidget {
 class _MenuState extends State<_Menu> {
   bool _open = false;
   @override
-  Widget build(BuildContext context) => CloudyMenu(
+  Widget build(BuildContext context) => CloudyAnchoredMenu(
     open: _open,
     onOpenChanged: (value) => setState(() => _open = value),
     anchor: CloudyButton(

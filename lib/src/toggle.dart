@@ -178,11 +178,11 @@ class CloudyToggleTrackState extends State<CloudyToggleTrack>
   // On lies at the end of the line.
   bool get _mirrored => Directionality.of(context) == TextDirection.rtl;
 
-  /// Asks the app for the other state.
-  void flip() => _ask(!widget.value);
+  /// Asks the app for the other state; one [felt] already is not felt again.
+  void flip({bool felt = false}) => _ask(!widget.value, felt: felt);
 
-  void _ask(bool on) {
-    cloudySelectionTick(context);
+  void _ask(bool on, {bool felt = false}) {
+    if (!felt) cloudySelectionTick(context);
     widget.onChanged!(on);
     cloudyOnceAnswered(this, () {
       if (widget.value == on || (_finger.currentState?.holds ?? false)) return;
@@ -294,10 +294,12 @@ class _Reach extends SingleChildRenderObjectWidget {
   const _Reach({required super.child});
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderReach();
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderCloudyToggleTrack();
 }
 
-class _RenderReach extends RenderProxyBox {
+/// The box of a [CloudyToggleTrack]. Internal.
+class RenderCloudyToggleTrack extends RenderProxyBox {
   static final double _beside =
       (CloudyControls.hit - CloudyControls.toggle.height) / 2;
 

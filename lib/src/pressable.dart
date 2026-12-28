@@ -26,46 +26,31 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/menu.dart'
+    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart';
+import 'package:cloudy_xui/src/panel_rows.dart';
 import 'package:cloudy_xui/src/press.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
+import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// Anything a finger can press that stands by itself: a button, an icon in a
-/// page's head, an entry of a menu. A row of a block is a `CloudyBlockRow`.
-///
-/// Its ground answers in the frame the finger lands: it goes over into
-/// [pressedFill], and one that is there at rest draws in by up to
-/// [CloudyMotion.sink] a side and rounds to [pressedCorners]. [child] stands
-/// still. A finger that slides off lets it go and fires nothing. A mouse gets
-/// the same ground, fainter. Enter and Space fire it once per press, focus
-/// wears the package's ring, and a finger reaches 48 by 48 on Android and 44
-/// by 44 on iOS however small [child] is.
-///
-/// ```dart
-/// CloudyPressable(
-///   onPressed: () => Navigator.pop(context),
-///   semanticLabel: 'Back',
-///   groundInset: const EdgeInsets.all(CloudySpace.loose),
-///   child: const SizedBox.square(
-///     dimension: CloudyControls.hit,
-///     child: Center(child: CloudyIcon(CloudyIcons.arrowLeft)),
-///   ),
-/// )
-/// ```
+/// The press the package's own parts build on. An app's `CloudyPressable` is
+/// the one in app_rows.dart, which says what it is for. Internal.
 class CloudyPressable extends StatefulWidget {
   /// Makes [child] pressable.
   const CloudyPressable({
-    required this.onPressed,
     required this.semanticLabel,
     required this.child,
     super.key,
+    this.onPressed,
+    this.menu,
     this.id,
     this.fill,
     this.pressedFill,
@@ -88,12 +73,19 @@ class CloudyPressable extends StatefulWidget {
     this.childCovers = false,
     this.focusNode,
     this.autofocus = false,
-  }) : _ringInside = false,
-       _drawsIn = true;
+    this.listed,
+  }) : assert(
+         menu == null || onPressed == null,
+         'CloudyPressable: a press opens the menu; drop onPressed',
+       ),
+       _ringInside = false,
+       _drawsIn = true,
+       _picked = false;
 
   // A row's: its outside belongs to its neighbours, so the ring lies inside.
   const CloudyPressable._row({
     required this.onPressed,
+    required this.menu,
     required this.semanticLabel,
     required this.child,
     required this.id,
@@ -117,13 +109,19 @@ class CloudyPressable extends StatefulWidget {
     required this.groundInset,
     required this.focusNode,
     required this.autofocus,
+    required this.listed,
+    required this._picked,
   }) : touchBand = EdgeInsets.zero,
        childCovers = false,
        _ringInside = true;
 
-  /// Runs on a tap, on Enter and on Space. Null switches it off: no press, no
-  /// focus, and a screen reader hears that it is off.
+  /// Runs on a tap, on Enter and on Space. With neither this nor a [menu] it is
+  /// off: no press, no focus, and a screen reader hears that it is off.
   final VoidCallback? onPressed;
+
+  /// The rows of the menu a press opens, in the place of [onPressed]: see
+  /// `CloudyMenuEntry`. One without a row switches it off.
+  final List<CloudyMenuEntry>? menu;
 
   /// What a screen reader calls it; null reads out what [child] says.
   final String? semanticLabel;
@@ -131,12 +129,12 @@ class CloudyPressable extends StatefulWidget {
   /// Its look inside its edge.
   final Widget child;
 
-  /// What a page or a menu finds it by: a `CloudyPageRoute` or a
-  /// `CloudyPanelRoute` whose `from` equals it grows out of this and closes
-  /// back into whatever carries the same [id] by then. The id of the thing
-  /// shown, never a position in a list. A page opened again while it still
-  /// closes keeps its state by it, so a button that opens a new thing each time
-  /// gives the page a key with that thing's own id.
+  /// What a page or a panel finds it by, its own [menu] needing none: a
+  /// `CloudyPageRoute` or a `CloudyPanelRoute` whose `from` equals it grows out
+  /// of this and closes back into whatever carries the same [id] by then. The
+  /// id of the thing shown, never a position in a list. A page opened again
+  /// while it still closes keeps its state by it, so a button that opens a new
+  /// thing each time gives the page a key with that thing's own id.
   final Object? id;
 
   /// Its fill at rest; null shows what it lies on.
@@ -210,8 +208,15 @@ class CloudyPressable extends StatefulWidget {
   /// Whether it takes focus when it appears.
   final bool autofocus;
 
+  /// Of the package's own; an app has no use for it.
+  // What it is to a panel that lists it as one of its rows; null for a part of
+  // ours, which is none.
+  @internal
+  final CloudyListed? listed;
+
   final bool _ringInside;
   final bool _drawsIn;
+  final bool _picked;
 
   @override
   State<CloudyPressable> createState() => _CloudyPressableState();
@@ -235,6 +240,7 @@ class CloudyRowPress extends CloudyPressable {
 class _CloudyPressableState extends State<CloudyPressable>
     implements CloudyOpener {
   final GlobalKey _look = GlobalKey(debugLabel: 'CloudyPressable look');
+  late final GlobalKey _row = GlobalKey(debugLabel: 'CloudyPressable row');
   FocusNode? _ownFocus;
   List<ModalRoute<Object?>>? _routes;
 
@@ -275,6 +281,14 @@ class _CloudyPressableState extends State<CloudyPressable>
   _RenderLook? get _render =>
       _look.currentContext?.findRenderObject() as _RenderLook?;
 
+  // The row of a panel it is, where the light of the panel is its ground; null
+  // where it has its own.
+  RenderCloudyPanelRow? get _lent {
+    final row = _row.currentContext?.findRenderObject();
+    final bare = (widget.fill?.a ?? 0) == 0;
+    return row is RenderCloudyPanelRow && row.lent(bare: bare) ? row : null;
+  }
+
   @override
   Object? get id => widget.id;
 
@@ -297,7 +311,7 @@ class _CloudyPressableState extends State<CloudyPressable>
   // grows out of it is never see-through.
   @override
   Color get fill => Color.alphaBlend(
-    _render!.fillNow,
+    _lent?.fillNow ?? _render!.fillNow,
     CloudyGround.under(context, CloudyTokens.of(context).palette),
   );
 
@@ -316,10 +330,12 @@ class _CloudyPressableState extends State<CloudyPressable>
     }
   }
 
+  // What a press does, as it was built last.
+  VoidCallback? _press;
+
   @override
   void press() {
-    if (widget.busy) return;
-    widget.onPressed?.call();
+    if (!widget.busy) _press?.call();
   }
 
   void _fire() => CloudyOpener.pressing(this, press);
@@ -328,7 +344,17 @@ class _CloudyPressableState extends State<CloudyPressable>
   static const double _veil = 0.16;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CloudyPartMenu(
+    menu: widget.menu,
+    onPressed: widget.onPressed,
+    enabled: !widget.busy,
+    semanticLabel: widget.semanticLabel,
+    opener: this,
+    builder: _part,
+  );
+
+  Widget _part(BuildContext context, VoidCallback? onPressed) {
+    _press = onPressed;
     final p = CloudyTokens.of(context).palette;
     final fill = widget.fill ?? const Color(0x00000000);
     final up =
@@ -350,9 +376,16 @@ class _CloudyPressableState extends State<CloudyPressable>
             widget.checked == null &&
             widget.mixed == null &&
             widget.role == null);
-    return CloudySmallTargets(
+    final listed = widget.listed;
+    final list =
+        listed == null ||
+            widget.childCovers ||
+            fill.a > 0 && !widget._ringInside
+        ? null
+        : CloudyPanelRows.around(context);
+    final press = CloudySmallTargets(
       child: CloudyPress(
-        onPressed: widget.onPressed == null ? null : _fire,
+        onPressed: onPressed == null ? null : _fire,
         focusNode: _focus,
         semanticLabel: widget.semanticLabel,
         semanticValue: widget.semanticValue,
@@ -371,57 +404,64 @@ class _CloudyPressableState extends State<CloudyPressable>
         cursor: widget.cursor,
         touchBand: widget.touchBand,
         builder:
-            (context, {required hovered, required pressed, required focused}) =>
-                Padding(
-                  padding: widget.touchBand,
-                  child: cloudyFocusRing(
-                    focused: focused,
-                    color: p.focusRing,
-                    radius: CloudyRadii.nested,
-                    corners: widget.corners,
-                    cornersAtPaint: focused && widget._ringInside && fill.a == 0
-                        ? () => corners
+            (context, {required hovered, required pressed, required focused}) {
+              final lent = focused ? _lent : null;
+              final inside = ringInside || lent != null;
+              return Padding(
+                padding: widget.touchBand,
+                child: cloudyFocusRing(
+                  focused: focused,
+                  color: p.focusRing,
+                  radius: CloudyRadii.nested,
+                  corners: widget.corners,
+                  cornersAtPaint:
+                      lent != null ||
+                          focused && widget._ringInside && fill.a == 0
+                      ? () => corners
+                      : null,
+                  offset: inside ? -2 : 3,
+                  keyline: inside ? null : p.bg,
+                  inset: lent?.inset ?? inset,
+                  child: _Sinking(
+                    lookKey: _look,
+                    opener: this,
+                    pressed: pressed,
+                    hovered: hovered,
+                    crosses: widget._ringInside,
+                    drawsIn: widget._drawsIn,
+                    veil: widget.childCovers
+                        ? p.ink.withValues(alpha: _veil)
                         : null,
-                    offset: ringInside ? -2 : 3,
-                    keyline: ringInside ? null : p.bg,
-                    inset: inset,
-                    child: _Sinking(
-                      lookKey: _look,
-                      opener: this,
-                      pressed: pressed,
-                      hovered: hovered,
-                      crosses: widget._ringInside,
-                      drawsIn: widget._drawsIn,
-                      veil: widget.childCovers
-                          ? p.ink.withValues(alpha: _veil)
-                          : null,
-                      ground: _Ground(fill, up, widget.corners, inset),
-                      loose: widget.pressedCorners ?? widget.corners,
-                      palette: p,
-                      child: CloudyOpenerScope(
-                        opener: this,
-                        child: widget.child,
-                      ),
-                    ),
+                    ground: _Ground(fill, up, widget.corners, inset),
+                    loose: widget.pressedCorners ?? widget.corners,
+                    palette: p,
+                    child: CloudyOpenerScope(opener: this, child: widget.child),
                   ),
                 ),
+              );
+            },
       ),
+    );
+    if (listed == null || list == null) return press;
+    return CloudyPanelRow(
+      key: _row,
+      list: list,
+      opener: this,
+      listed: (
+        what: listed.what ?? widget.key ?? widget.id ?? widget.semanticLabel,
+        noted: listed.noted,
+        leads: listed.leads,
+      ),
+      live: onPressed != null && !widget.busy,
+      wide: !widget._ringInside,
+      picked: widget._picked,
+      child: press,
     );
   }
 }
 
-/// One row: of a `CloudyBlock`, or straight on the page.
-///
-/// In a block it takes the block's tone and its place's corners; on the page
-/// it has no ground of its own until a finger is on it. Either way its text
-/// starts [CloudySpace.text] from the screen's edge when the list is inset by
-/// [CloudySpace.edge], so rows in and outside a block share one edge. When its
-/// tone or its place in the block changes, its ground goes over into the new
-/// one.
-///
-/// A row that does something is a [CloudyBlockRow.pressable]; this one only
-/// shows, or holds a control of its own. Never nest a pressable row in one:
-/// a row does one thing, or its control does.
+/// The row the package's own parts build on. An app's `CloudyBlockRow` is the
+/// one in app_rows.dart, which says what it is for. Internal.
 class CloudyBlockRow extends StatelessWidget {
   /// A row that is not pressed.
   const CloudyBlockRow({
@@ -430,8 +470,10 @@ class CloudyBlockRow extends StatelessWidget {
     this.tone,
     this.minHeight = CloudyControls.row,
     this.padding = _padding,
+    this.listed,
   }) : _pressable = false,
        onPressed = null,
+       menu = null,
        semanticLabel = null,
        id = null,
        semanticValue = null,
@@ -453,10 +495,11 @@ class CloudyBlockRow extends StatelessWidget {
 
   /// A row a finger presses: [CloudyPressable]'s press, in the row's shape.
   const CloudyBlockRow.pressable({
-    required this.onPressed,
     required this.semanticLabel,
     required this.child,
     super.key,
+    this.onPressed,
+    this.menu,
     this.tone,
     this.minHeight = CloudyControls.row,
     this.padding = _padding,
@@ -477,7 +520,12 @@ class CloudyBlockRow extends StatelessWidget {
     this.drawsIn = true,
     this.focusNode,
     this.autofocus = false,
-  }) : _pressable = true;
+    this.listed,
+  }) : assert(
+         menu == null || onPressed == null,
+         'CloudyBlockRow: a press opens the menu; drop onPressed',
+       ),
+       _pressable = true;
 
   static const EdgeInsets _padding = EdgeInsets.symmetric(
     horizontal: CloudySpace.inset,
@@ -488,7 +536,7 @@ class CloudyBlockRow extends StatelessWidget {
   final Widget child;
 
   /// What it says by itself, apart from the rest of its block: the picked
-  /// entry of a menu. Null is its block's tone, and no ground of its own
+  /// one of several. Null is its block's tone, and no ground of its own
   /// outside one.
   final CloudyTone? tone;
 
@@ -502,6 +550,9 @@ class CloudyBlockRow extends StatelessWidget {
 
   /// See [CloudyPressable.onPressed].
   final VoidCallback? onPressed;
+
+  /// See [CloudyPressable.menu].
+  final List<CloudyMenuEntry>? menu;
 
   /// See [CloudyPressable.semanticLabel]: everything the row says, since a
   /// screen reader hears this in place of its texts. Null reads those out.
@@ -559,10 +610,29 @@ class CloudyBlockRow extends StatelessWidget {
   /// See [CloudyPressable.autofocus].
   final bool autofocus;
 
+  /// Of the package's own; an app has no use for it.
+  @internal
+  final CloudyListed? listed;
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final place = context.dependOnInheritedWidgetOfExactType<CloudySlot>();
+    // The list of a panel it is a row of: its ground is that list's light, its
+    // room a menu row's.
+    final list = listed == null || !_pressable
+        ? null
+        : CloudyPanelRows.around(context);
+    final row = list == null
+        ? null
+        : (
+            what: listed!.what ?? key ?? id ?? semanticLabel,
+            // However many lines one text takes, it is no name with a note.
+            noted: listed!.noted ?? (child is Text ? false : null),
+            leads: listed!.leads,
+          );
+    final place = list == null
+        ? context.dependOnInheritedWidgetOfExactType<CloudySlot>()
+        : null;
     final slot = place?.tone == null ? null : place;
     if (!_pressable && slot != null && this.tone == null) {
       final control = switch (child) {
@@ -596,16 +666,43 @@ class CloudyBlockRow extends StatelessWidget {
         tone: tone ?? ground?.tone,
         nested: nested,
         inGroove: tone == null && (ground?.inGroove ?? false),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            // A pick beside other controls hugs its label unless stretched.
-            widthFactor: child is CloudyPickLine && slot == null ? 1 : null,
-            heightFactor: 1,
-            child: Padding(padding: padding, child: child),
-          ),
-        ),
+        child: list != null
+            ? DefaultTextStyle.merge(
+                style: CloudyType.row.copyWith(
+                  color: onPressed == null && !cloudyMenuOpens(menu) && !busy
+                      ? p.textDisabled
+                      : p.text,
+                ),
+                child: CloudyPanelRoom(
+                  list: list,
+                  listed: row!,
+                  minHeight: minHeight,
+                  padding: padding == _padding ? null : padding,
+                  child: child,
+                ),
+              )
+            : ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  // A pick beside other controls hugs its label unless
+                  // stretched.
+                  widthFactor: child is CloudyPickLine && slot == null
+                      ? 1
+                      : null,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: padding,
+                    child: listed == null || padding != _padding
+                        ? child
+                        : CloudyPanelRows.beside(
+                            context,
+                            leads: listed!.leads,
+                            child: child,
+                          ),
+                  ),
+                ),
+              ),
       ),
     );
     if (!_pressable) {
@@ -624,13 +721,14 @@ class CloudyBlockRow extends StatelessWidget {
     }
     return CloudyPressable._row(
       onPressed: onPressed,
+      menu: menu,
       semanticLabel: semanticLabel,
       id: id,
       fill: fills?.rest,
       pressedFill: fills?.up,
       corners: corners,
       pressedCorners: fills == null ? corners : round,
-      drawsIn: drawsIn,
+      drawsIn: drawsIn && row == null,
       semanticValue: semanticValue,
       busy: busy,
       link: link,
@@ -643,9 +741,13 @@ class CloudyBlockRow extends StatelessWidget {
       button: button,
       role: role,
       cursor: cursor,
-      groundInset: groundInset ?? EdgeInsets.zero,
+      groundInset: row != null
+          ? CloudyPanelRow.insetOf(noted: row.noted ?? false)
+          : groundInset ?? EdgeInsets.zero,
       focusNode: focusNode,
       autofocus: autofocus,
+      listed: row,
+      picked: this.tone == CloudyTone.chosen,
       child: content,
     );
   }
@@ -963,6 +1065,7 @@ class _RenderLook extends RenderProxyBox {
   /// The ground's box as drawn now: one that is there at rest draws in under a
   /// finger; one that only shows then has its place from the start.
   Rect get look {
+    if (_lent case final row?) return row.inset.deflateRect(Offset.zero & size);
     final ground = _moves.on(_ground, _declared);
     final box = ground.inset.deflateRect(Offset.zero & size);
     if (_still || ground.fill.a == 0 || _veil != null) return box;
@@ -973,14 +1076,22 @@ class _RenderLook extends RenderProxyBox {
   double get _toned =>
       math.max(_moves.down, _moves.hover * _faint).clamp(0.0, 1.0);
 
+  RenderCloudyPanelRow? get _lent => switch (_opener) {
+    final _CloudyPressableState part when part.widget.listed != null =>
+      part._lent,
+    _ => null,
+  };
+
   /// The fill as drawn now.
   Color get fillNow {
+    if (_lent != null) return const Color(0x00000000);
     final ground = _moves.on(_ground, _declared);
     return cloudyOklabLerp(ground.fill, ground.up, _toned, _declared);
   }
 
   /// The corners as drawn now.
   BorderRadius get cornersNow {
+    if (_lent != null) return CloudyRadii.allNested;
     final round = _still
         ? _ground.corners
         : BorderRadius.lerp(

@@ -387,6 +387,6 @@ class _RenderPaling extends RenderProxyBox {
       ..isMergingSemanticsOfDescendants = true
       ..hint = why
       ..textDirection = _direction
-      ..onTap = () => _onTap?.call();
+      ..onTap = cloudyReaderTap(() => _onTap?.call());
   }
 }

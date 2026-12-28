@@ -147,6 +147,7 @@ void main() {
       '(() => void)? onPressed',
       'CloudyIcons? icon',
       'FocusNode? focusNode',
+      'List<CloudyMenuEntry>? menu',
       'Object? id',
       'required String label',
     ]);
@@ -154,18 +155,19 @@ void main() {
 
   test('CloudyButton keeps its parameters', () {
     expect(_parameters(CloudyButton.new), [
+      '(() => void)? onPressed',
       'CloudyButtonSize size',
       'CloudyButtonVariant variant',
       'CloudyIcons? icon',
       'FocusNode? focusNode',
       'Key? key',
+      'List<CloudyMenuEntry>? menu',
       'Object? id',
       'String? label',
       'String? semanticLabel',
       'bool autofocus',
       'bool loading',
       'bool round',
-      'required (() => void)? onPressed',
     ]);
   });
 

@@ -2,11 +2,12 @@
 // See the LICENSE file in the repository root for the terms.
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A shut menu anchored on [child]: what counts the controls under it.
-Widget menuAround(Widget child) => CloudyMenu(
+Widget menuAround(Widget child) => CloudyAnchoredMenu(
   open: false,
   onOpenChanged: (_) {},
   anchor: child,
@@ -17,5 +18,5 @@ Widget menuAround(Widget child) => CloudyMenu(
 final Matcher refusesAnchor = isA<FlutterError>().having(
   (e) => e.message,
   'message',
-  startsWith('CloudyMenu takes exactly one anchor control.\n'),
+  startsWith('A part with a menu holds no other control.\n'),
 );

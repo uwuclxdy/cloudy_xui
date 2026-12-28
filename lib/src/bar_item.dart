@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyMenuEntry, cloudyMenuOpens;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,9 +22,13 @@ class CloudyBarItem {
     required this.label,
     this.icon,
     this.onPressed,
+    this.menu,
     this.focusNode,
     this.id,
-  });
+  }) : assert(
+         menu == null || onPressed == null,
+         'CloudyBarItem: a press opens the menu; drop onPressed',
+       );
 
   /// The item's name: shown when the item has no [icon], its accessible name
   /// when it has one.
@@ -32,16 +37,31 @@ class CloudyBarItem {
   /// The glyph the item shows in place of its [label].
   final CloudyIcons? icon;
 
-  /// Invoked on a tap, Enter, or Space. Null disables the item.
+  /// Invoked on a tap, Enter, or Space. With neither this nor a [menu] the item
+  /// is disabled.
   final VoidCallback? onPressed;
+
+  /// The rows of the menu a press opens, in the place of [onPressed]: see
+  /// `CloudyMenuEntry`. One without a row disables the item.
+  ///
+  /// It opens out of the item, and stays open while the item's [label] or
+  /// [icon] changes; out of the bar's own "more" button for an item there was
+  /// no room for. Apple's menu hangs from the end of Apple's bar (iOS 26+),
+  /// and a screen reader is not told there whether it is open.
+  final List<CloudyMenuEntry>? menu;
+
+  /// Whether a press does anything now. Internal.
+  @internal
+  bool get acts => menu == null ? onPressed != null : cloudyMenuOpens(menu);
 
   /// The focus node of the item's button, for an app that moves the focus to
   /// it; the bar makes its own when null. Apple's bar (iOS 26+) takes no
   /// focus, and an item folded into the overflow menu has no button.
   final FocusNode? focusNode;
 
-  /// What a `CloudyPanelRoute` or a page opened by it grows out of. Apple's bar
-  /// (iOS 26+) has no such place, and there they come by themselves.
+  /// What a `CloudyPanelRoute` or a page opened by it grows out of; the item's
+  /// own [menu] needs none. Apple's bar (iOS 26+) has no such place, and there
+  /// they come by themselves.
   final Object? id;
 }
 

@@ -4,8 +4,9 @@
 // The list row and what stands in it: a button at its end is no tap on the row
 // and is found by a screen reader, the meta line never breaks and gives way in
 // its order, and an app's own drawing gets what the generic one gets.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/mark_drawing.dart';
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

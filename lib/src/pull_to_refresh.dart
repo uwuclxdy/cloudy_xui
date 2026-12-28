@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/mark_drawing.dart';
 import 'package:cloudy_xui/src/plain_marks.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyReaderTap;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -336,7 +337,7 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
           button: !_busy,
           liveRegion: _busy,
           label: _busy ? widget.busyLabel : widget.label,
-          onTap: _busy ? null : _start,
+          onTap: cloudyReaderTap(_busy ? null : _start),
           child: ExcludeSemantics(
             child: Center(
               child: !_shown

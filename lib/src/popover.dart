@@ -24,8 +24,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The floating-panel surface: a detail panel, anything an app hangs
-/// off a trigger. A menu that comes out of its button is a `CloudyMenu`, and a
-/// small panel that does is a `CloudyPanelRoute`.
+/// off a trigger. A menu is the `menu` of the button it comes out of, and a
+/// small panel that comes out of one is a `CloudyPanelRoute`.
 ///
 /// It grows out of its trigger whenever it mounts, and glides to its new size
 /// when its content changes. Its trigger is the one package control in the

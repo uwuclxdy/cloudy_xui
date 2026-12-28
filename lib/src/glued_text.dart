@@ -18,6 +18,7 @@
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:cloudy_xui/src/exact_signs.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyReaderTap;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -334,7 +335,8 @@ class _CloudyGluedTextState extends State<CloudyGluedText> {
         }
         return TextSpan(
           text: span.words,
-          recognizer: _links[i]..onTap = () => span.onOpen(span.address),
+          recognizer: _links[i]
+            ..onTap = cloudyReaderTap(() => span.onOpen(span.address)),
           mouseCursor: SystemMouseCursors.click,
           style: TextStyle(
             color: p.accentText,

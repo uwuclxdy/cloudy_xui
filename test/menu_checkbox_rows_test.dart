@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu's checkbox rows beyond menu_checkable_test.dart's pins: the row's
+// A menu's checkbox rows beyond menu_checkable_test.dart's pins: the row's
 // two-callback asserts, the drawn row's box, focus, padding and haptic, and
 // Apple's menu's toggle rule at its edges (a flip of a state Dart never sent, a
 // second toggle before the app's rebuild, an app rebuilding with the old state,
@@ -13,6 +13,7 @@ import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,7 +65,7 @@ class _AppState extends State<_App> {
     alignment: Alignment.topLeft,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
-      child: CloudyMenu(
+      child: CloudyAnchoredMenu(
         open: open,
         onOpenChanged: (value) {
           widget.log.add('open:$value');
@@ -455,7 +456,7 @@ class _OrderedState extends State<_Ordered> {
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topLeft,
-    child: CloudyMenu(
+    child: CloudyAnchoredMenu(
       open: open,
       onOpenChanged: (value) => setState(() => open = value),
       anchor: CloudyButton(label: 'Status', onPressed: () {}),

@@ -39,6 +39,7 @@ import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyHero, CloudyOpenerScope;
 import 'package:cloudy_xui/src/panel_back.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/settling.dart';
@@ -164,7 +165,8 @@ class CloudyTopBarMenu extends InheritedWidget {
 /// Where its own width cannot hold everything, it gives way in this order, each
 /// step only while the rest still does not fit: the actions fold into one
 /// overflow menu button, the last ones first, the CTA after every action, each
-/// a row of the menu with its label, icon and callback; only then does the
+/// a row of the menu with its label, icon and callback, one with a menu of its
+/// own opening that out of the same button; only then does the
 /// title cut to `…` on one line, read whole by a screen reader. A lone icon
 /// action never folds: the button that would hold it is as wide. At large text
 /// the bar grows taller. Apple's bar handles its own.
@@ -282,6 +284,82 @@ Widget _fade(Color bg, {required double inset, required double extent}) =>
       bottom: false,
     );
 
+const Key _ctaKey = ValueKey('cta');
+
+/// Tells the actions of one bar from each other, from one build to the next.
+///
+/// An action is told from the list's others by its name and whether it is a
+/// word, and by its turn among equal ones, so it keeps its button when the list
+/// moves it. One with a menu keeps it under another name too, its id, its rows
+/// or its drawing telling it from the others that came or have a new one: a
+/// count in its label would shut the menu it counts in.
+class _ActionKeys {
+  List<({Object name, Key key, CloudyBarItem item})> _was = const [];
+
+  List<Key> of(List<CloudyBarItem> actions) {
+    final seen = <(String, bool), int>{};
+    final names = [
+      for (final item in actions)
+        (
+          (item.label, item.icon == null),
+          seen.update(
+            (item.label, item.icon == null),
+            (n) => n + 1,
+            ifAbsent: () => 0,
+          ),
+        ),
+    ];
+    final known = {for (final was in _was) was.name: was.key};
+    final left = [
+      for (final was in _was)
+        if (was.item.menu != null && !names.contains(was.name)) was,
+    ];
+    final fresh = [
+      for (final (i, item) in actions.indexed)
+        if (item.menu != null && !known.containsKey(names[i])) i,
+    ];
+    // The most alike first; those with nothing in common only where as many
+    // have come as have gone.
+    for (var least = 6; least >= 0 && fresh.isNotEmpty; least--) {
+      if (least == 0 && left.length != fresh.length) break;
+      for (final i in [...fresh]) {
+        final was = left
+            .where((was) => _alike(was.item, actions[i]) >= least)
+            .firstOrNull;
+        if (was == null) continue;
+        known[names[i]] = was.key;
+        left.remove(was);
+        fresh.remove(i);
+      }
+    }
+    final keys = <Key>[];
+    for (final name in names) {
+      final key = known[name] ?? ValueKey(name);
+      keys.add(keys.contains(key) ? UniqueKey() : key);
+    }
+    _was = [
+      for (final (i, item) in actions.indexed)
+        (name: names[i], key: keys[i], item: item),
+    ];
+    return keys;
+  }
+
+  // How much [now] looks like [was] under another name: its id or its label
+  // settles it, then come the rows of its menu and its drawing. Under zero for
+  // another id.
+  static int _alike(CloudyBarItem was, CloudyBarItem now) {
+    if (was.id != now.id) return -1;
+    if (now.id != null || was.label == now.label) return 6;
+    List<String> rows(CloudyBarItem item) => [
+      for (final row in item.menu!.whereType<CloudyMenuItem>()) row.label,
+    ];
+    final (before, after) = (rows(was), rows(now));
+    final drawn = now.icon != null && was.icon == now.icon ? 1 : 0;
+    if (listEquals(before, after)) return 4 + drawn;
+    return (after.any(before.contains) ? 2 : 0) + drawn;
+  }
+}
+
 // MARK: Apple's bar
 
 class _NativeTopBar extends StatefulWidget {
@@ -315,6 +393,13 @@ class _NativeTopBarState extends State<_NativeTopBar> {
 
   // The glyph load in flight; its end syncs again.
   Future<void>? _loading;
+
+  // The item whose menu Apple shows, by its key.
+  final _ActionKeys _keys = _ActionKeys();
+  List<Key> _shownKeys = const [];
+  Key? _opened;
+  // Its rows as they were last.
+  List<CloudyMenuEntry> _rows = const [];
 
   // Apple's bar has one leading place: the menu's, else the way back's.
   _BarItems get _items {
@@ -388,13 +473,12 @@ class _NativeTopBarState extends State<_NativeTopBar> {
 
   Map<String, Object?> _item(CloudyBarItem item) => {
     'label': item.label,
-    'enabled': item.onPressed != null,
+    'enabled': item.acts,
     'icon': item.icon == null ? null : cloudyBarGlyph(item.icon!),
   };
 
-  String _signature(CloudyBarItem? item) => item == null
-      ? '-'
-      : '${item.label}|${item.icon?.name}|${item.onPressed != null}';
+  String _signature(CloudyBarItem? item) =>
+      item == null ? '-' : '${item.label}|${item.icon?.name}|${item.acts}';
 
   // A press runs the item the bar showed under it.
   VoidCallback? _onEvent(String method, Object? arguments) {
@@ -402,12 +486,47 @@ class _NativeTopBarState extends State<_NativeTopBar> {
     final menu = shown.menu;
     return switch ((method, arguments)) {
       ('menu', _) when menu != null => () => menu.onPressed?.call(),
-      ('cta', _) => () => shown.cta?.onPressed?.call(),
+      ('cta', _) => () => _press(shown.cta, _ctaKey),
       ('action', {'index': final int index})
           when index >= 0 && index < shown.actions.length =>
-        () => shown.actions[index].onPressed?.call(),
+        () => _press(shown.actions[index], _shownKeys[index]),
       _ => null,
     };
+  }
+
+  void _press(CloudyBarItem? item, Key key) {
+    if (item?.menu == null) return item?.onPressed?.call();
+    if (item!.acts) setState(() => _opened = key);
+  }
+
+  // Apple's menu hangs from the bar's end: where Apple has drawn the item is
+  // not told.
+  Widget _menuPlace(_BarItems shown) {
+    _shownKeys = _keys.of(shown.actions);
+    final menu = switch (_shownKeys.indexWhere((key) => key == _opened)) {
+      -1 => _opened == _ctaKey ? shown.cta?.menu : null,
+      final at => shown.actions[at].menu,
+    };
+    if (cloudyMenuOpens(menu)) {
+      _rows = menu!;
+    } else {
+      _opened = null;
+    }
+    return Positioned.directional(
+      textDirection: Directionality.of(context),
+      end: CloudySpace.edge,
+      bottom: 0,
+      child: IgnorePointer(
+        child: CloudyAnchoredMenu(
+          open: _opened != null,
+          opens: false,
+          expands: false,
+          onOpenChanged: (_) => setState(() => _opened = null),
+          items: _rows,
+          anchor: const SizedBox.square(dimension: CloudyControls.hit),
+        ),
+      ),
+    );
   }
 
   void _onExtent(double extent) {
@@ -467,6 +586,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               onEvent: _onEvent,
               onExtent: _onExtent,
             ),
+          if (shown != null) _menuPlace(shown),
         ],
       ),
     );
@@ -549,10 +669,13 @@ class _MetaText extends StatelessWidget {
 /// the middle of it. One that [leads] has its ground at the box's start, over
 /// the edge of the blocks under the bar.
 class _IconPress extends StatelessWidget {
-  const _IconPress(this.item, {this.leads = false});
+  const _IconPress(this.item, {this.leads = false, this.press});
 
   final CloudyBarItem item;
   final bool leads;
+
+  /// The press's own key: the same one as an icon and as a word.
+  final Key? press;
 
   static const EdgeInsetsGeometry _round = EdgeInsets.all(CloudySpace.loose);
   static const EdgeInsetsGeometry _before = EdgeInsetsDirectional.fromSTEB(
@@ -565,10 +688,12 @@ class _IconPress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final ink = item.onPressed == null ? p.textDisabled : p.text3;
+    final ink = item.acts ? p.text3 : p.textDisabled;
     final inset = leads ? _before : _round;
     return CloudyPressable(
+      key: press,
       onPressed: item.onPressed,
+      menu: item.menu,
       semanticLabel: item.label,
       focusNode: item.focusNode,
       id: item.id,
@@ -603,10 +728,13 @@ class _IconPress extends StatelessWidget {
 
 /// An action as its word, and the one filled press of the bar.
 class _WordPress extends StatelessWidget {
-  const _WordPress(this.item, {this.filled = false});
+  const _WordPress(this.item, {this.filled = false, this.press});
 
   final CloudyBarItem item;
   final bool filled;
+
+  /// See [_IconPress.press].
+  final Key? press;
 
   static const EdgeInsets _pad = EdgeInsets.symmetric(
     horizontal: CloudySpace.inset,
@@ -634,7 +762,7 @@ class _WordPress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final off = item.onPressed == null;
+    final off = !item.acts;
     final live = filled && !off;
     final ink = off
         ? p.textDisabled
@@ -644,7 +772,9 @@ class _WordPress extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _gap),
       child: CloudyPressable(
+        key: press,
         onPressed: item.onPressed,
+        menu: item.menu,
         semanticLabel: item.label,
         focusNode: item.focusNode,
         id: item.id,
@@ -741,17 +871,20 @@ class _PackageTopBar extends StatefulWidget {
 }
 
 class _PackageTopBarState extends State<_PackageTopBar> {
-  bool _menuOpen = false;
+  final _ActionKeys _keys = _ActionKeys();
 
-  // An action is told from the list's others by its name and whether it is a
-  // word, and by its turn among equal ones, so it keeps its button when the
-  // list moves it.
-  static List<Key> _keysOf(List<CloudyBarItem> actions) {
-    final seen = <(String, bool), int>{};
-    Key keyOf((String, bool) name) =>
-        ValueKey((name, seen.update(name, (n) => n + 1, ifAbsent: () => 0)));
-    return [for (final item in actions) keyOf((item.label, item.icon == null))];
-  }
+  // The folded item whose menu came out of "more", by its key, and that menu
+  // as it was last.
+  Key? _opened;
+  ({String label, List<CloudyMenuEntry> rows}) _menu = (label: '', rows: []);
+  bool _byFinger = false;
+
+  void _open(Key key) => setState(() {
+    _opened = key;
+    _byFinger = !cloudyKeyFiring && !MediaQuery.accessibleNavigationOf(context);
+  });
+
+  void _shut() => setState(() => _opened = null);
 
   @override
   Widget build(BuildContext context) {
@@ -874,48 +1007,69 @@ class _PackageTopBarState extends State<_PackageTopBar> {
 
   Widget _end(_Fit fit, MaterialLocalizations words, double width) {
     final bar = widget.bar;
-    final keys = _keysOf(bar.actions);
+    final keys = _keys.of(bar.actions);
     final cta = bar.cta;
     final folded = [
-      ...bar.actions.skip(fit.shown),
-      if (cta != null && !fit.cta) cta,
+      for (var i = fit.shown; i < bar.actions.length; i++)
+        (keys[i], bar.actions[i]),
+      if (cta != null && !fit.cta) (_ctaKey, cta),
     ];
-    if (folded.isEmpty) _menuOpen = false;
+    final opened = folded.where((f) => f.$1 == _opened).firstOrNull?.$2;
+    if (opened != null && cloudyMenuOpens(opened.menu)) {
+      _menu = (label: opened.label, rows: opened.menu!);
+    } else {
+      _opened = null;
+    }
+    Widget action(int i) {
+      final item = bar.actions[i];
+      final press = GlobalObjectKey(keys[i]);
+      return KeyedSubtree(
+        key: keys[i],
+        child: item.icon == null
+            ? _WordPress(item, press: press)
+            : _IconPress(item, press: press),
+      );
+    }
+
     return CloudyGlideRow(
       children: [
-        for (var i = 0; i < fit.shown; i++)
-          KeyedSubtree(
-            key: keys[i],
-            child: bar.actions[i].icon == null
-                ? _WordPress(bar.actions[i])
-                : _IconPress(bar.actions[i]),
-          ),
+        for (var i = 0; i < fit.shown; i++) action(i),
         if (cta != null && fit.cta)
-          KeyedSubtree(
-            key: const ValueKey('cta'),
-            child: _WordPress(cta, filled: true),
-          ),
+          KeyedSubtree(key: _ctaKey, child: _WordPress(cta, filled: true)),
         if (folded.isNotEmpty)
           KeyedSubtree(
             key: const ValueKey('more'),
-            child: CloudyMenu(
-              open: _menuOpen,
-              onOpenChanged: (open) => setState(() => _menuOpen = open),
+            // A folded item's own menu, round the one it was picked in: that
+            // closes as this one opens.
+            child: CloudyAnchoredMenu(
+              open: _opened != null,
+              opens: false,
+              expands: _opened != null,
+              byFinger: _byFinger,
+              onOpenChanged: (_) => _shut(),
+              semanticLabel: _menu.label,
+              items: _menu.rows,
               anchor: _IconPress(
                 CloudyBarItem(
                   icon: CloudyIcons.more,
                   label: words.moreButtonTooltip,
-                  onPressed: () => setState(() => _menuOpen = !_menuOpen),
+                  onPressed: _opened == null ? null : _shut,
+                  menu: _opened != null
+                      ? null
+                      : [
+                          for (final (key, item) in folded)
+                            CloudyMenuItem(
+                              label: item.label,
+                              icon: item.icon,
+                              onPressed: item.menu == null
+                                  ? item.onPressed
+                                  : item.acts
+                                  ? () => _open(key)
+                                  : null,
+                            ),
+                        ],
                 ),
               ),
-              items: [
-                for (final item in folded)
-                  CloudyMenuItem(
-                    label: item.label,
-                    icon: item.icon,
-                    onPressed: item.onPressed,
-                  ),
-              ],
             ),
           ),
       ],

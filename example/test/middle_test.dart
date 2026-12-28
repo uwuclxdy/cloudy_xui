@@ -15,9 +15,12 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/glass.dart';
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/grown.dart' show CloudyGrownPanel;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -272,7 +275,8 @@ class _Sweep {
     _visit((element) {
       final widget = element.widget as CloudyPressable;
       final box = element.renderObject;
-      if (widget.onPressed == null || box is! RenderBox || !box.hasSize) return;
+      if (widget.onPressed == null && widget.menu == null) return;
+      if (box is! RenderBox || !box.hasSize) return;
       final at = box.localToGlobal(box.size.center(Offset.zero));
       if (box.size.width >= least || !(Offset.zero & size).contains(at)) return;
       // Its name; what follows says how it stands.
@@ -464,6 +468,8 @@ class _Sweep {
       if (widget is CloudySegmented) kind = 'pick';
       if (widget is CloudyButton) kind = 'button';
       if (widget is CloudyTag) kind = 'pill';
+      // The menu of a button hangs on it in the tree and stands by itself.
+      if (widget is CloudyGrownPanel) around = kind = null;
       if (element case StatefulElement(:final ScrollableState state)) {
         through = [...windows, ?_window(element, state.position)];
       }

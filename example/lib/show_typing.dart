@@ -832,46 +832,28 @@ class AttachButton extends StatelessWidget {
     ('Holiday.jpg', '3.4 MB'),
   ];
 
-  void _pick(BuildContext context, {required bool photo}) {
-    Navigator.pop(context);
+  void _pick({required bool photo}) {
     final from = photo ? _photos : _files;
     final (name, size) = from[_count % from.length];
     onFile?.call(Upload('file ${_count++}', name, size, picture: photo));
   }
-
-  void _open(BuildContext context) => unawaited(
-    Navigator.push(
-      context,
-      CloudyPanelRoute<void>(
-        from: 'attach',
-        semanticLabel: 'Attach',
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (name, photo) in [('Files', false), ('Photos', true)])
-              CloudyRow(
-                name,
-                leading: CloudyIcon(
-                  photo ? CloudyIcons.photo : CloudyIcons.file,
-                ),
-                onPressed: () => _pick(context, photo: photo),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => CloudyUnavailable(
     why: why,
     onWhy: (why) => onWhy?.call(why),
     child: CloudyButton(
-      id: 'attach',
       semanticLabel: 'Attach',
       icon: CloudyIcons.plus,
       variant: CloudyButtonVariant.secondary,
-      onPressed: () => _open(context),
+      menu: [
+        for (final (name, photo) in [('Files', false), ('Photos', true)])
+          CloudyMenuItem(
+            label: name,
+            icon: photo ? CloudyIcons.photo : CloudyIcons.file,
+            onPressed: () => _pick(photo: photo),
+          ),
+      ],
     ),
   );
 }

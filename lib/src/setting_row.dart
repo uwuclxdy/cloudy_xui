@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart' show CloudyPanelHost;
 import 'package:cloudy_xui/src/native_control.dart';
 import 'package:cloudy_xui/src/pair.dart';
+import 'package:cloudy_xui/src/panel_rows.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/row.dart' show cloudyRowLeast;
 import 'package:cloudy_xui/src/slider.dart';
@@ -172,6 +173,7 @@ class _CloudySettingRowState extends State<CloudySettingRow>
     ValueGetter<CloudyUnder>? under,
     double underGap = CloudySpace.nested,
     double? around = 16,
+    bool inPanel = false,
     bool spoken = true,
     bool moves = false,
   }) {
@@ -184,7 +186,9 @@ class _CloudySettingRowState extends State<CloudySettingRow>
         vsync: this,
         of: widget.label,
         colour: colour,
-        least: around == null
+        least: inPanel
+            ? CloudyPanelRoom.least(noted: widget.description != null)
+            : around == null
             ? 0
             : cloudyRowLeast(noted: widget.description != null, around: around),
       ),
@@ -227,20 +231,32 @@ class _CloudySettingRowState extends State<CloudySettingRow>
 
   Widget _switch(CloudyPalette p, {required bool value}) {
     final onChanged = widget.onChanged;
+    final inPanel = CloudyPanelRows.around(context) != null;
     return CloudyNativeSwitchover(
       builder: (context, {required native}) => CloudyBlockRow.pressable(
         onPressed: onChanged == null
             ? null
             : native
-            ? () => cloudyToggleFlip(context, onChanged, value: value)
-            : () => _track.currentState!.flip(),
+            ? () => cloudyToggleFlip(
+                context,
+                onChanged,
+                value: value,
+                felt: CloudyPanelRows.felt,
+              )
+            : () => _track.currentState!.flip(felt: CloudyPanelRows.felt),
         busy: widget.busy,
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
         semanticLabel: _spoken,
         toggled: value,
+        listed: (
+          what: widget.key ?? widget.label,
+          noted: widget.description != null,
+          leads: false,
+        ),
         child: _line(
           p,
+          inPanel: inPanel,
           under: () => CloudyUnder.end,
           // Apple's switch shows the row's state; the row stays the one
           // target and the one thing a screen reader meets, so the switch
@@ -278,48 +294,52 @@ class _CloudySettingRowState extends State<CloudySettingRow>
         CloudySpace.inset,
         0,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The slider's own node says both lines and the value.
-          _line(
-            p,
-            around: null,
-            spoken: false,
-            underGap: 2,
-            under: () => CloudyUnder.end,
-            end: !slider.showValue
-                ? null
-                : CloudySliderValue(
-                    slider: slider,
-                    place: _knob,
-                    textKey: const ValueKey('cloudySettingValue'),
-                    style: CloudyType.note.copyWith(
-                      color: _enabled ? p.text4 : p.textDisabled,
-                      fontFeatures: CloudyType.tnum,
+      child: CloudyPanelRows.beside(
+        context,
+        leads: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The slider's own node says both lines and the value.
+            _line(
+              p,
+              around: null,
+              spoken: false,
+              underGap: 2,
+              under: () => CloudyUnder.end,
+              end: !slider.showValue
+                  ? null
+                  : CloudySliderValue(
+                      slider: slider,
+                      place: _knob,
+                      textKey: const ValueKey('cloudySettingValue'),
+                      style: CloudyType.note.copyWith(
+                        color: _enabled ? p.text4 : p.textDisabled,
+                        fontFeatures: CloudyType.tnum,
+                      ),
                     ),
+            ),
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: CloudyControls.hit),
+              child: Center(
+                heightFactor: 1,
+                child: CloudySettingControlScope(
+                  beside: false,
+                  content: _content,
+                  child: CloudySliderRowScope(
+                    name: _spoken,
+                    drawsValue: true,
+                    enabled: widget.enabled,
+                    place: _knob,
+                    child: slider,
                   ),
-          ),
-          const SizedBox(height: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: CloudyControls.hit),
-            child: Center(
-              heightFactor: 1,
-              child: CloudySettingControlScope(
-                beside: false,
-                content: _content,
-                child: CloudySliderRowScope(
-                  name: _spoken,
-                  drawsValue: true,
-                  enabled: widget.enabled,
-                  place: _knob,
-                  child: slider,
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -331,18 +351,22 @@ class _CloudySettingRowState extends State<CloudySettingRow>
       CloudySpace.nested,
       CloudySpace.nested,
     ),
-    child: CloudySwap(
-      room: CloudySwapRoom.glides,
-      late: false,
-      child: _line(
-        p,
-        around: 2 * CloudySpace.nested,
-        under: () => _content.stacks ? CloudyUnder.full : CloudyUnder.end,
-        moves: true,
-        end: CloudySettingControlScope(
-          beside: true,
-          content: _content,
-          child: widget.control!,
+    child: CloudyPanelRows.beside(
+      context,
+      leads: false,
+      child: CloudySwap(
+        room: CloudySwapRoom.glides,
+        late: false,
+        child: _line(
+          p,
+          around: 2 * CloudySpace.nested,
+          under: () => _content.stacks ? CloudyUnder.full : CloudyUnder.end,
+          moves: true,
+          end: CloudySettingControlScope(
+            beside: true,
+            content: _content,
+            child: widget.control!,
+          ),
         ),
       ),
     ),

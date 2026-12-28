@@ -24,7 +24,6 @@ class _Page extends StatefulWidget {
 class _PageState extends State<_Page> {
   final List<String> log = [];
   final ScrollController list = ScrollController();
-  bool open = false;
   String? tone;
 
   @override
@@ -37,14 +36,10 @@ class _PageState extends State<_Page> {
   Widget build(BuildContext context) {
     final controls = [
       if (widget.scrolls) const SizedBox(height: 280),
-      CloudyMenu(
-        open: open,
-        onOpenChanged: (value) => setState(() => open = value),
-        anchor: CloudyButton(
-          label: 'Actions',
-          onPressed: widget.live ? () => setState(() => open = !open) : null,
-        ),
-        items: [
+      CloudyButton(
+        label: 'Actions',
+        loading: !widget.live,
+        menu: [
           CloudyMenuItem(label: 'Rename', onPressed: () => log.add('rename')),
           const CloudyMenuItem(label: 'Share'),
           CloudyMenuItem(label: 'Delete', onPressed: () => log.add('delete')),
@@ -104,7 +99,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(page.log, isEmpty);
-      expect(page.open, isTrue);
+      expect(find.byKey(_menu), findsOneWidget);
     }
     final finger = await tester.startGesture(start);
     await tester.pump(const Duration(milliseconds: 300));
@@ -113,7 +108,48 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
     expect(page.log, ['delete']);
-    expect(page.open, isFalse);
+    expect(find.byKey(_menu), findsNothing);
+  });
+
+  testWidgets('a tap that slips over the edge of its row runs that row, once', (
+    tester,
+  ) async {
+    final log = <int>[];
+    for (final (rows, slip) in [
+      (3, -17.0),
+      (3, 17.0),
+      (40, -17.0),
+      (40, 17.0),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: buildCloudyTheme(),
+          home: Center(
+            child: CloudyButton(
+              label: 'Actions',
+              menu: [
+                for (var i = 0; i < rows; i++)
+                  CloudyMenuItem(label: 'Row $i', onPressed: () => log.add(i)),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(_anchor);
+      await tester.pumpAndSettle();
+      final row = tester.getRect(_row('Row 1'));
+      final finger = await tester.startGesture(
+        slip < 0
+            ? row.topCenter + const Offset(0, 1)
+            : row.bottomCenter - const Offset(0, 1),
+      );
+      await finger.moveBy(Offset(0, slip));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(log, [1], reason: '$rows rows, $slip px');
+      log.clear();
+    }
   });
 
   testWidgets('a new action sliding under a resting finger cannot fire', (
@@ -128,11 +164,9 @@ void main() {
         home: Center(
           child: ValueListenableBuilder(
             valueListenable: changed,
-            builder: (context, remove, _) => CloudyMenu(
-              open: true,
-              anchor: CloudyButton(label: 'Actions', onPressed: () {}),
-              onOpenChanged: (_) {},
-              items: [
+            builder: (context, remove, _) => CloudyButton(
+              label: 'Actions',
+              menu: [
                 if (!remove)
                   CloudyMenuItem(
                     label: 'Rename',
@@ -148,6 +182,7 @@ void main() {
         ),
       ),
     );
+    await tester.tap(_anchor);
     await tester.pumpAndSettle();
     final finger = await tester.startGesture(tester.getCenter(_row('Rename')));
     changed.value = true;
@@ -162,9 +197,7 @@ void main() {
     final from = opens ? 'that opened the menu' : 'in an open menu';
     testWidgets('rows move under a finger $from: it picks the row it has lit, '
         'not the one that came under it', (tester) async {
-      final open = ValueNotifier(!opens);
       final note = ValueNotifier<String?>(null);
-      addTearDown(open.dispose);
       addTearDown(note.dispose);
       final log = <String>[];
       await tester.pumpWidget(
@@ -172,15 +205,10 @@ void main() {
           theme: buildCloudyTheme(),
           home: Center(
             child: ListenableBuilder(
-              listenable: Listenable.merge([open, note]),
-              builder: (context, _) => CloudyMenu(
-                open: open.value,
-                onOpenChanged: (value) => open.value = value,
-                anchor: CloudyButton(
-                  label: 'Actions',
-                  onPressed: () => open.value = !open.value,
-                ),
-                items: [
+              listenable: note,
+              builder: (context, _) => CloudyButton(
+                label: 'Actions',
+                menu: [
                   CloudyMenuItem(
                     label: 'Delete',
                     note: note.value,
@@ -205,6 +233,8 @@ void main() {
         await tester.pumpAndSettle();
         await finger.moveTo(edge() + const Offset(0, 2));
       } else {
+        await tester.tap(_anchor);
+        await tester.pumpAndSettle();
         finger = await tester.startGesture(edge() + const Offset(0, 2));
       }
       final at = edge() + const Offset(0, 2);
@@ -246,8 +276,18 @@ void main() {
               child: CloudyPressable(
                 id: 'show',
                 semanticLabel: 'Show',
-                onPressed: () => choices
-                    ? Navigator.push(
+                menu: choices
+                    ? null
+                    : [
+                        for (var i = 0; i < 30; i++)
+                          CloudyMenuItem(
+                            label: 'Row $i',
+                            onPressed: () => log.add(i),
+                          ),
+                      ],
+                onPressed: !choices
+                    ? null
+                    : () => Navigator.push(
                         context,
                         CloudyPanelRoute<void>(
                           from: 'show',
@@ -262,18 +302,6 @@ void main() {
                             ],
                           ),
                         ),
-                      )
-                    : showCloudyMenu(
-                        context: context,
-                        from: 'show',
-                        semanticLabel: 'Actions',
-                        items: [
-                          for (var i = 0; i < 30; i++)
-                            CloudyMenuItem(
-                              label: 'Row $i',
-                              onPressed: () => log.add(i),
-                            ),
-                        ],
                       ),
                 child: const Text('Show'),
               ),

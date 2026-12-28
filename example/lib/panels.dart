@@ -5,9 +5,9 @@
 // under the openers of the two floating panels: the menu and a popover. Shown
 // when the launch config (see bars.dart: the environment plus `bars.env` in the
 // app's temp directory) sets PANELS=1. It picks the theme (PANEL_THEME dark |
-// light), the plate (PANEL_PLATE stripes | white | black) and what opens on
-// launch (PANEL_OPEN menu | popover), so a device run can screenshot an open
-// panel.
+// light), the plate (PANEL_PLATE stripes | white | black) and whether the
+// popover opens on launch (PANEL_OPEN popover), so a device run can screenshot
+// it open.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/overlays.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +31,7 @@ class PanelsApp extends StatelessWidget {
   /// The plate under the page: stripes, white or black.
   final String plate;
 
-  /// What opens on launch: menu or popover, or null for nothing.
+  /// What opens on launch: popover, or null for nothing.
   final String? open;
 
   @override
@@ -63,7 +63,6 @@ class PanelsPage extends StatefulWidget {
 }
 
 class _PanelsPageState extends State<PanelsPage> {
-  late bool _menu = widget.open == 'menu';
   final CloudyPopoverController _popover = CloudyPopoverController();
   final LayerLink _popoverLink = LayerLink();
   final Object _popoverGroup = Object();
@@ -99,14 +98,9 @@ class _PanelsPageState extends State<PanelsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: CloudySpace.s2,
                 children: [
-                  CloudyMenu(
-                    open: _menu,
-                    onOpenChanged: (open) => setState(() => _menu = open),
-                    anchor: CloudyButton(
-                      label: 'Open menu',
-                      onPressed: () => setState(() => _menu = !_menu),
-                    ),
-                    items: [
+                  CloudyButton(
+                    label: 'Open menu',
+                    menu: [
                       CloudyMenuItem(
                         label: 'Rename',
                         icon: CloudyIcons.edit,

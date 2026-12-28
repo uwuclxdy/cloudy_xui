@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu off glass, open over its anchor: rows, a cut, a row that cannot
+// The menu off glass, open over its anchor: rows, a cut, a row that cannot
 // be undone, one that cannot be used. The open menu paints in an Overlay, so
 // each sample carries its own.
 //
@@ -9,6 +9,7 @@
 // goldenTest registers tests; awaiting each would deadlock the runner.
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
@@ -37,7 +38,7 @@ class _SampleState extends State<_Sample> {
               alignment: Alignment.topLeft,
               child: Padding(
                 padding: const EdgeInsets.all(CloudySpace.s3),
-                child: CloudyMenu(
+                child: CloudyAnchoredMenu(
                   open: _open,
                   onOpenChanged: (open) => setState(() => _open = open),
                   anchor: CloudyButton(

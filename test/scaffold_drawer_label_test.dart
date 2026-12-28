@@ -5,9 +5,10 @@
 // top bar's start: the drawn button's screen-reader name, and the
 // accessibility label of Apple's leading bar item on iOS 26+, a live rename
 // reaching either on the next frame.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/bar_item.dart' show cloudyBarGlyphs;
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

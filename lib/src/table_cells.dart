@@ -448,7 +448,7 @@ class _CloudyCellPickState extends State<CloudyCellPick> {
         // Anything but null makes the node one that takes the focus.
         focused: focusable ? _focus.hasFocus : null,
         label: widget.label,
-        onTap: onToggle,
+        onTap: cloudyReaderTap(onToggle),
         onFocus: onToggle == null ? null : _focus.requestFocus,
         child: widget.around(
           ExcludeSemantics(

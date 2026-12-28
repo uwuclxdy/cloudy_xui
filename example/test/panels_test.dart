@@ -4,7 +4,6 @@
 // The panels' screen off glass (the test platform): the menu and the popover
 // open over the plate and report what they ran.
 import 'package:cloudy_xui_example/panels.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -41,21 +40,9 @@ void main() {
     expect(find.text('Build 482'), findsNothing, reason: 'its trigger');
   });
 
-  testWidgets('PANEL_OPEN opens each panel on launch', (tester) async {
-    final panels = {
-      'menu': find.text('Rename'),
-      'popover': find.text('Build 482'),
-    };
-    for (final open in panels.keys) {
-      await tester.pumpWidget(PanelsApp(key: ValueKey(open), open: open));
-      await tester.pumpAndSettle();
-      for (final MapEntry(key: panel, value: finder) in panels.entries) {
-        expect(
-          finder,
-          panel == open ? findsOneWidget : findsNothing,
-          reason: 'PANEL_OPEN=$open, $panel',
-        );
-      }
-    }
+  testWidgets('PANEL_OPEN=popover opens the popover on launch', (tester) async {
+    await tester.pumpWidget(const PanelsApp(open: 'popover'));
+    await tester.pumpAndSettle();
+    expect(find.text('Build 482'), findsOneWidget);
   });
 }

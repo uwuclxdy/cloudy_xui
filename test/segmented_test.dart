@@ -6,8 +6,9 @@
 // over, and never stays where the app has no pick.
 import 'dart:ui' show Tristate;
 
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -11,7 +11,8 @@
 // web's physical right: `.num-col { text-align: right }` on every line of a
 // body cell, and `th.num-col .th-sort { flex-direction: row-reverse }`, which
 // under `dir="rtl"` puts the glyph on the right edge, at any header width.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
+import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

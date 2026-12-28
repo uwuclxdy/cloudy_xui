@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyMenu: the WAI-ARIA menu-button keys with real focus in the rows,
+// The menu: the WAI-ARIA menu-button keys with real focus in the rows,
 // semantics, the touch floor and every text tier on the panel; how it grows out
 // of its anchor is growing_test.dart's. On iOS 26+ it is Apple's menu
 // (native_menu_test.dart), so the panel never wears glass.
@@ -10,7 +10,8 @@ import 'dart:async';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/grown.dart' show CloudyGrownPanel;
-import 'package:cloudy_xui/src/menu.dart' show debugCloudyMenuHistory;
+import 'package:cloudy_xui/src/menu.dart'
+    show CloudyAnchoredMenu, debugCloudyMenuHistory;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +50,7 @@ class _HarnessState extends State<_Harness> {
 
   @override
   Widget build(BuildContext context) {
-    final menu = CloudyMenu(
+    final menu = CloudyAnchoredMenu(
       open: _open,
       onOpenChanged: _set,
       anchor: CloudyButton(label: 'Actions', onPressed: () => _set(!_open)),
@@ -197,7 +198,7 @@ class _LiveHarness extends StatelessWidget {
         child: Transform.scale(
           scale: scale,
           alignment: Alignment.topLeft,
-          child: CloudyMenu(
+          child: CloudyAnchoredMenu(
             open: open.value,
             onOpenChanged: (value) {
               log.add('open:$value');
@@ -549,7 +550,7 @@ void main() {
         await tester.pumpWidget(
           routedApp(
             platform,
-            CloudyMenu(
+            CloudyAnchoredMenu(
               key: UniqueKey(),
               open: false,
               onOpenChanged: (_) {},
@@ -580,7 +581,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
-          CloudyMenu(
+          CloudyAnchoredMenu(
             open: false,
             onOpenChanged: (_) {},
             anchor: Row(
@@ -598,10 +599,10 @@ void main() {
       expect(error, isA<FlutterError>());
       expect(
         (error as FlutterError).message,
-        'CloudyMenu takes exactly one anchor control.\n'
-        'Its anchor holds 2 controls, which would merge into one node under '
-        'one expanded state.\n'
-        'Pass one control as the anchor; put any others beside the menu.',
+        'A part with a menu holds no other control.\n'
+        'The part given this menu holds 2 controls, which a screen reader '
+        'would hear as one.\n'
+        'Put the others beside the part, each with its own menu.',
       );
       handle.dispose();
     });
@@ -611,7 +612,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
-          CloudyMenu(
+          CloudyAnchoredMenu(
             open: false,
             onOpenChanged: (_) {},
             anchor: Row(
@@ -882,7 +883,7 @@ void main() {
       (tester) async {
         final (:native, :log) = await tickWhileUp(tester, 100);
         expect(
-          debugCloudyMenuHistory(tester.state(find.byType(CloudyMenu))),
+          debugCloudyMenuHistory(tester.state(find.byType(CloudyAnchoredMenu))),
           1,
         );
         native.menuReply!.complete({'index': 2, 'version': 3});
@@ -1021,7 +1022,7 @@ void main() {
         final log = <String>[];
         await tester.pumpWidget(
           _app(
-            CloudyMenu(
+            CloudyAnchoredMenu(
               open: true,
               onOpenChanged: (value) => log.add('open:$value'),
               anchor: CloudyButton(label: 'Actions', onPressed: () {}),
@@ -1076,7 +1077,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         _app(
-          CloudyMenu(
+          CloudyAnchoredMenu(
             open: false,
             onOpenChanged: (_) {},
             anchor: const Text('Actions'),
@@ -1104,6 +1105,20 @@ void main() {
       },
       variant: iOS,
     );
+
+    testWidgets('a present UIKit declines closes with no report', (
+      tester,
+    ) async {
+      final (:native, :open, deleteEnabled: _, :log) = await _mountLive(tester);
+      final reply = native.menuReply = Completer<Object?>();
+      open.value = true;
+      await tester.pump();
+      reply.completeError(PlatformException(code: 'declined'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_calls(native, 'presentMenu'), hasLength(1));
+      expect(log, ['open:false']);
+    }, variant: iOS);
 
     testWidgets('a dismissMenu failing reports one error and runs nothing', (
       tester,
@@ -1204,7 +1219,7 @@ void main() {
           _app(
             ListenableBuilder(
               listenable: label,
-              builder: (context, _) => CloudyMenu(
+              builder: (context, _) => CloudyAnchoredMenu(
                 open: true,
                 onOpenChanged: (_) => throw error,
                 anchor: CloudyButton(label: 'Actions', onPressed: () {}),

@@ -350,7 +350,6 @@ void main() {
             const CloudyButton(
               key: ValueKey('cloudy button disabled'),
               label: 'Deploy',
-              onPressed: null,
             ),
             // Resolved for no state, as the OS session resolves it: the hand.
             const MouseRegion(

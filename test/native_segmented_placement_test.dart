@@ -4,15 +4,13 @@
 // The iOS 26+ native segmented control where an app places it, edits it and
 // races it: each segment's focus node and ring sit over Apple's segment at any
 // width and in either text direction, titles edited in place reach native, a
-// pick racing a shorter list is dropped quietly, one kind's malformed metrics
-// leave the other kind's, and a menu anchored on it opens without a refusal.
+// pick racing a shorter list is dropped quietly, and one kind's malformed
+// metrics leave the other kind's.
 import 'dart:async';
-import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart'
     show cloudyMeasuredButtonMetrics, cloudyMeasuredSelectMetrics;
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,24 +59,6 @@ void _keysOverView(WidgetTester tester, {bool rtl = false}) {
       reason: 'segment $i over $view',
     );
   }
-}
-
-bool _anyExpanded(WidgetTester tester) {
-  var found = false;
-  void walk(SemanticsNode node) {
-    if (node.getSemanticsData().flagsCollection.isExpanded == Tristate.isTrue) {
-      found = true;
-    }
-    node.visitChildren((child) {
-      walk(child);
-      return true;
-    });
-  }
-
-  walk(
-    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
-  );
-  return found;
 }
 
 void main() {
@@ -238,35 +218,6 @@ void main() {
       expect(box.width, greaterThan(24.168));
     },
     variant: _iOS,
-  );
-
-  testWidgets(
-    'a menu anchored on a segmented control opens without a refusal, its '
-    'open state visual only',
-    (tester) async {
-      GlassNative(tester).install();
-      final semantics = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _app(
-          Center(
-            child: CloudyMenu(
-              open: true,
-              onOpenChanged: (_) {},
-              anchor: _segmented(_three),
-              items: [CloudyMenuItem(label: 'Rename', onPressed: () {})],
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(_anyExpanded(tester), isFalse);
-      semantics.dispose();
-    },
-    variant: const TargetPlatformVariant({
-      TargetPlatform.android,
-      TargetPlatform.iOS,
-    }),
   );
 
   /// Native's pick of segment [picked] of [from], sent while the update to

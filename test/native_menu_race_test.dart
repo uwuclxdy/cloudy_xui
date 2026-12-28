@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,7 @@ class _Harness extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: const EdgeInsets.all(40),
-        child: CloudyMenu(
+        child: CloudyAnchoredMenu(
           open: open.value,
           onOpenChanged: (value) {
             log.add('open:$value');

@@ -906,48 +906,22 @@ class _Head extends StatelessWidget {
   final Map<String, VoidCallback> actions;
 
   @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    return CloudyTopBar(
-      title: name,
-      titleTag: 'name',
-      subtitle: note,
-      onBack: wayBack(context),
-      actions: [
-        CloudyBarItem(
-          icon: CloudyIcons.more,
-          label: 'More',
-          id: 'more',
-          onPressed: () => Navigator.push(
-            context,
-            CloudyPanelRoute<void>(
-              from: 'more',
-              semanticLabel: 'More',
-              builder: (context) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final MapEntry(key: label, value: run)
-                      in actions.entries)
-                    CloudyBlockRow.pressable(
-                      semanticLabel: label,
-                      onPressed: () {
-                        Navigator.pop(context);
-                        run();
-                      },
-                      child: Text(
-                        label,
-                        style: CloudyType.row.copyWith(color: p.text),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => CloudyTopBar(
+    title: name,
+    titleTag: 'name',
+    subtitle: note,
+    onBack: wayBack(context),
+    actions: [
+      CloudyBarItem(
+        icon: CloudyIcons.more,
+        label: 'More',
+        menu: [
+          for (final MapEntry(key: label, value: run) in actions.entries)
+            CloudyMenuItem(label: label, onPressed: run),
+        ],
+      ),
+    ],
+  );
 }
 
 class _FindHead extends StatelessWidget {

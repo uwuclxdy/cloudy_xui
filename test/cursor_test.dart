@@ -79,7 +79,7 @@ void main() {
     ),
     (
       'button disabled',
-      const CloudyButton(label: 'Save', onPressed: null),
+      const CloudyButton(label: 'Save'),
       find.byType(CloudyButton),
       _beneath,
     ),

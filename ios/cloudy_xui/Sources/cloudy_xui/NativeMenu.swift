@@ -4,7 +4,7 @@
 import Flutter
 import UIKit
 
-// CloudyMenu on iOS 26+: Apple's own UIMenu, presented from the anchor's rect
+// The menu on iOS 26+: Apple's own UIMenu, presented from the anchor's rect
 // over the Flutter view. Dart sends the rows as data under a present id
 // (`presentMenu`); the call's reply is the pick as `{index, version}` (the
 // row's index in the rows of the version the user saw: 0 at the present, Dart's

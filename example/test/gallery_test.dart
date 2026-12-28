@@ -40,7 +40,7 @@ const _families = <Type>[
   CloudyInput,
   CloudyLabel,
   CloudyLogView,
-  CloudyMenu,
+  CloudyMenuItem,
   CloudyMeter,
   CloudyPopover,
   CloudyProgress,

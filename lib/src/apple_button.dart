@@ -25,12 +25,16 @@ class CloudyAppleButton extends StatefulWidget {
   // ignore: unnecessary_type_name_in_constructor
   const CloudyAppleButton({
     required this.button,
+    required this.onPressed,
     required this.focusNode,
     super.key,
   });
 
   /// What it shows.
   final CloudyButton button;
+
+  /// What a press does: the button's own, or its menu's.
+  final VoidCallback? onPressed;
 
   /// The button's own.
   final FocusNode focusNode;
@@ -53,8 +57,7 @@ class _CloudyAppleButtonState extends State<CloudyAppleButton> {
   bool _failed = false;
   bool _live = false;
 
-  bool get _enabled =>
-      widget.button.onPressed != null && !widget.button.loading;
+  bool get _enabled => widget.onPressed != null && !widget.button.loading;
 
   // The press container tracks its own ring on the drawn path.
   bool get _focused =>
@@ -121,7 +124,7 @@ class _CloudyAppleButtonState extends State<CloudyAppleButton> {
       cloudyActivationKey(
         event,
         takes: _enabled,
-      ).apply(event, widget.button.onPressed);
+      ).apply(event, widget.onPressed);
 
   CloudyNativeButton _kind(BuildContext context) {
     final button = widget.button;
@@ -136,7 +139,7 @@ class _CloudyAppleButtonState extends State<CloudyAppleButton> {
       label: button.semanticLabel ?? button.label ?? '',
       icon: _icon,
       glyph: _glyph,
-      enabled: button.onPressed != null,
+      enabled: widget.onPressed != null,
       loading: button.loading,
       // The fill takes the light theme's deeper sapphire in both themes:
       // Apple's white title on the dark theme's accent measured 2.06:1 on the
@@ -161,7 +164,7 @@ class _CloudyAppleButtonState extends State<CloudyAppleButton> {
       child = CloudyNativeControl<Never>(
         kind: kind,
         onChanged: null,
-        onPressed: _enabled ? button.onPressed : null,
+        onPressed: _enabled ? widget.onPressed : null,
         focused: _focused,
       );
     }

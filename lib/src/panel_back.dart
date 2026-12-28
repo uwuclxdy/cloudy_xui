@@ -139,8 +139,7 @@ final class CloudyPanelBack {
         type == ui.SemanticsAction.focus) {
       return;
     }
-    final node = _nodeOf(event);
-    if (node == null || _isInside(node)) return;
+    if (!outside(event)) return;
     release();
     scheduleMicrotask(() {
       if (!context.mounted) return;
@@ -149,6 +148,13 @@ final class CloudyPanelBack {
         _close,
       );
     });
+  }
+
+  /// Whether [event] is a screen reader's action on a node outside what
+  /// [inside] wraps.
+  bool outside(ui.SemanticsActionEvent event) {
+    final node = _nodeOf(event);
+    return node != null && !_isInside(node);
   }
 
   // The node the action names, in the view it names; null for one gone.
