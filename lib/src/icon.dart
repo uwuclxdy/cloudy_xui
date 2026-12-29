@@ -4,10 +4,10 @@
 // CloudyIcon: the icon family (components.css "---- Icons ----",
 // references/icons.md). One widget draws any glyph of the set, which
 // tool/generate_icons.dart ports into icons.dart from the web icons.svg and,
-// for what the web lacks, the package's own tool/own_icons.svg, on the web's
-// size ladder. The colour is the ambient IconTheme's, the Flutter
-// form of the web's `currentColor`: every holder in this package (the button,
-// the input, the callout) already states its glyph colour and box
+// for what the web lacks, the package's own tool/own_icons.svg; its box is
+// one of the package's two sizes. The colour is the ambient IconTheme's, the
+// Flutter form of the web's `currentColor`: every holder in this package (the
+// button, the input, the callout) already states its glyph colour and box
 // through an IconTheme, the way the web holder sets `color`, and Material's
 // own holders do the same. The stroke scales with the box, as the web's does.
 //
@@ -18,21 +18,15 @@ import 'package:flutter/widgets.dart';
 
 part 'icons.dart';
 
-/// The web's icon size ladder (`.icon` and its three rungs). A holder that
-/// sizes its glyph box (a button label, a tile) keeps its own size, the way
-/// the web's descendant rules outrank the rung.
+/// An icon's box: beside words, or leading a row. A holder that sizes its
+/// glyph box (a button label, a tile) keeps its own size.
 enum CloudyIconSize {
-  /// `.icon-sm`, 14px: beside 14px text, in a button label.
-  sm(14),
+  /// 16px: beside words, in a button label or beside a line of text, and
+  /// alone in a small square button.
+  text(16),
 
-  /// `.icon-ctl`, 15px: the glyph that is the control.
-  ctl(15),
-
-  /// `.icon`, 16px: standalone, and the tile glyph.
-  base(16),
-
-  /// `.icon-lg`, 20px: a feature mark, standing alone.
-  lg(20);
+  /// 18px: leading a row or a notice.
+  row(18);
 
   CloudyIconSize(this.px);
 
@@ -43,7 +37,7 @@ enum CloudyIconSize {
 /// One widget for the icon family: a sprite glyph in a square box.
 ///
 /// ```dart
-/// CloudyIcon(CloudyIcons.plus, size: CloudyIconSize.lg)
+/// CloudyIcon(CloudyIcons.plus, size: CloudyIconSize.row)
 /// ```
 ///
 /// The glyph paints in the ambient [IconTheme] colour (its opacity applied),
@@ -58,13 +52,13 @@ class CloudyIcon extends StatelessWidget {
   /// Which sprite glyph this draws.
   final CloudyIcons icon;
 
-  /// The ladder rung. Null takes the ambient [IconTheme] size.
+  /// The icon's box. Null takes the ambient [IconTheme] size.
   final CloudyIconSize? size;
 
   @override
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
-    final px = size?.px ?? theme.size ?? CloudyIconSize.base.px;
+    final px = size?.px ?? theme.size ?? CloudyIconSize.text.px;
     var color = theme.color!;
     final opacity = theme.opacity ?? 1;
     if (opacity != 1) color = color.withValues(alpha: color.a * opacity);

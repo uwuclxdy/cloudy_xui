@@ -14,6 +14,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
 
+// The page's room, and the room between two cards, in px.
+const double _pagePad = 16;
+const double _cardGap = 16;
+
 /// A page that owns its scroll controller, opened at [offset].
 class _SkyPage extends StatefulWidget {
   /// Constructs the page at [offset].
@@ -49,25 +53,25 @@ class _SkyPageState extends State<_SkyPage> {
           controller: _controller,
           child: ListView(
             controller: _controller,
-            padding: const EdgeInsets.all(CloudySpace.s4),
+            padding: const EdgeInsets.all(_pagePad),
             children: [
-              const SizedBox(height: CloudySpace.s8),
+              const SizedBox(height: CloudySpace.open),
               Text(
                 'Deployments',
                 style: CloudyType.scaled(
-                  CloudyType.x2l.copyWith(color: p.text),
+                  CloudyType.title.copyWith(color: p.text),
                   MediaQuery.textScalerOf(context),
                 ),
               ),
-              const SizedBox(height: CloudySpace.s8),
+              const SizedBox(height: CloudySpace.open),
               for (var i = 0; i < 24; i++) ...[
                 CloudyCard(
                   child: Text(
                     'api-gateway, build ${41 - i}',
-                    style: CloudyType.base.copyWith(color: p.text2),
+                    style: CloudyType.reading.copyWith(color: p.text2),
                   ),
                 ),
-                const SizedBox(height: CloudySpace.s4),
+                const SizedBox(height: _cardGap),
               ],
             ],
           ),

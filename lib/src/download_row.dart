@@ -70,6 +70,10 @@ class CloudyDownloadWords {
   final String delete;
 }
 
+// The rim's corner, in px: the button's nested corner less the cut it stands
+// in.
+const double _rimCorner = 12;
+
 /// The rim that fills round a button of [CloudyControls.button] while something
 /// loads. It stands inside the button's edge, clear of what is beside it.
 /// Internal.
@@ -110,7 +114,7 @@ class CloudyLoadRim extends StatelessWidget {
                 whole: whole,
                 line: wrong ? p.dangerText : p.accent,
                 track: p.surface3,
-                corners: CloudyRadii.all,
+                corners: const BorderRadius.all(Radius.circular(_rimCorner)),
                 child: const SizedBox.expand(),
               ),
             ),

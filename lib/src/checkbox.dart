@@ -131,7 +131,7 @@ class CloudyCheckbox extends StatelessWidget implements CloudyOwnRow {
         mixed: mixed,
         inMutuallyExclusiveGroup: _radio,
         corners: _radio
-            ? CloudyRadii.pillAll
+            ? CloudyRadii.allPill
             : const BorderRadius.all(
                 Radius.circular(_BoxPainter.corner + CloudySpace.loose),
               ),

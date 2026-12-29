@@ -1082,7 +1082,7 @@ class _OlderLoading extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: p.surface1,
-          borderRadius: CloudyRadii.pillAll,
+          borderRadius: CloudyRadii.allPill,
         ),
         child: const SizedBox(height: CloudySpace.part),
       ),

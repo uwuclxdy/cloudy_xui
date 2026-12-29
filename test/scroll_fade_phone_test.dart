@@ -246,7 +246,7 @@ void main() {
               length: 200,
               cross: 120,
               platform: platform,
-              borderRadius: BorderRadius.circular(CloudyRadii.r1),
+              borderRadius: BorderRadius.circular(CloudyRadii.nested),
             ),
           );
           await tester.pump();
@@ -330,7 +330,7 @@ void main() {
                 length: length,
                 cross: 120,
                 platform: platform,
-                borderRadius: BorderRadius.circular(CloudyRadii.r1),
+                borderRadius: BorderRadius.circular(CloudyRadii.nested),
               ),
             );
             await tester.pump();

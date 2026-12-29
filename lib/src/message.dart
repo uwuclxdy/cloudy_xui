@@ -837,9 +837,9 @@ class _NotTakenState extends State<_NotTaken> with TickerProviderStateMixin {
             semanticLabel: widget.label,
             fill: p.surface2,
             pressedFill: p.surface3,
-            corners: CloudyRadii.pillAll,
+            corners: CloudyRadii.allPill,
             child: SizedBox.square(
-              dimension: CloudyControls.md,
+              dimension: CloudyControls.inRow,
               child: Center(
                 child: IconTheme(
                   data: IconThemeData(color: p.text, size: 18),
@@ -859,7 +859,7 @@ class _NotTakenState extends State<_NotTaken> with TickerProviderStateMixin {
       child: ExcludeFocus(
         excluding: !widget.failed,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: CloudyControls.md),
+          constraints: const BoxConstraints(minHeight: CloudyControls.inRow),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: CloudySpace.between,
@@ -1169,7 +1169,7 @@ class CloudyChatDivider extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: cloudyOklabLerp(p.surface1, p.accentQuiet, fresh, const {}),
-          borderRadius: CloudyRadii.pillAll,
+          borderRadius: CloudyRadii.allPill,
         ),
         child: const SizedBox(height: CloudySpace.cut),
       ),

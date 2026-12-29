@@ -18,6 +18,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
 
+// The room from the scrimmed page's edge to its text, in px.
+const double _pagePad = 16;
+
 const List<CloudyAlertAction<String>> _four = [
   CloudyAlertAction(
     label: 'Cancel',
@@ -97,7 +100,7 @@ class _Page extends StatelessWidget {
     return ColoredBox(
       color: p.bg,
       child: Padding(
-        padding: const EdgeInsets.all(CloudySpace.s4),
+        padding: const EdgeInsets.all(_pagePad),
         child: Text('Projects', style: TextStyle(color: p.text)),
       ),
     );

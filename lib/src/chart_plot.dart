@@ -231,10 +231,24 @@ class RenderCloudyChartPlot extends RenderBox {
   TextPainter? _along;
   _Lay _laid = (top: 0, high: 0, names: 0, size: Size.zero);
 
-  static final TextStyle _style = CloudyType.sm.copyWith(
+  // The labels beside the lines and along the axis: sans 12 in a line of 16,
+  // digits of one width.
+  static const TextStyle _tickStyle = TextStyle(
+    fontFamily: CloudyType.sansFamily,
+    fontSize: 12,
     height: 16 / 12,
+    fontWeight: CloudyType.w400,
     fontFeatures: CloudyType.tnum,
   );
+
+  // The gap between the numbers and the marks, in px.
+  static const double _numberGap = 8;
+
+  // The gap under the title, in px.
+  static const double _titleGap = 4;
+
+  // The least spacing at which a finger feels every sample, in px.
+  static const double _tickApart = 8;
 
   // The least from one line to the next when there are more than three.
   static const double _level = 72;
@@ -340,7 +354,7 @@ class RenderCloudyChartPlot extends RenderBox {
   TextPainter _set(String text) => TextPainter(
     text: TextSpan(
       text: text,
-      style: _style.copyWith(color: _plot.inks.words),
+      style: _tickStyle.copyWith(color: _plot.inks.words),
     ),
     textDirection: _direction,
     textScaler: _scaler,
@@ -354,16 +368,15 @@ class RenderCloudyChartPlot extends RenderBox {
   // The column of the numbers, its space to the marks included.
   double get _column => _numbers.isEmpty
       ? 0
-      : _numbers.map((number) => number.width).reduce(math.max) +
-            CloudySpace.s2;
+      : _numbers.map((number) => number.width).reduce(math.max) + _numberGap;
 
   _Lay _layAt(double width) {
     assert(
       width.isFinite,
       'CloudyChart is as wide as its place: put it where the width is bounded',
     );
-    final line = _scaler.scale(_style.fontSize!) * _style.height!;
-    final title = _plot.title == null ? 0.0 : line + CloudySpace.s1;
+    final line = _scaler.scale(_tickStyle.fontSize!) * _tickStyle.height!;
+    final title = _plot.title == null ? 0.0 : line + _titleGap;
     final high = width / _plot.aspect;
     final names = title + line / 2 + high + CloudySpace.line;
     return (
@@ -488,7 +501,7 @@ class RenderCloudyChartPlot extends RenderBox {
   /// each one where they stand apart, else the ones that carry a name.
   bool ticks(int? before, int now) {
     final marks = _plot.marks!;
-    if (before == null || step >= CloudySpace.s2) return true;
+    if (before == null || step >= _tickApart) return true;
     final names = _names[marks]!;
     int part(int sample) =>
         ((sample + marks.first - names.anchor) / names.stride).floor();

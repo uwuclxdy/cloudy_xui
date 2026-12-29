@@ -435,12 +435,16 @@ class _CloudyChartState extends State<CloudyChart>
     return _home ? marks.to - (_samples - 1 - _last) : _at.value;
   }
 
+  // How far a finger moves in a frame, in px: samples closer than this stand
+  // under the finger.
+  static const double _fingerWay = 16;
+
   void _goTo(int number, [SpringDescription spring = CloudyMotion.travel]) {
     final way = (number - _at.value).abs() * (_plot?.step ?? 0);
     // Where the samples stand closer than a finger moves in a frame, the mark
     // stands under the finger.
     if (cloudyReduceMotion(context) ||
-        (spring == CloudyMotion.fingerDown && way < CloudySpace.s4)) {
+        (spring == CloudyMotion.fingerDown && way < _fingerWay)) {
       _at.hold(number.toDouble());
       _plot?.markNeedsPaint();
     } else {

@@ -37,7 +37,7 @@ class _SampleState extends State<_Sample> {
             builder: (context) => Align(
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: const EdgeInsets.all(CloudySpace.s3),
+                padding: const EdgeInsets.all(CloudySpace.inset),
                 child: CloudyAnchoredMenu(
                   open: _open,
                   onOpenChanged: (open) => setState(() => _open = open),

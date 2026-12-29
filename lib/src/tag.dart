@@ -219,7 +219,7 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
         key: const ValueKey('cloudyTagBody'),
         vsync: this,
         colour: fill,
-        corners: CloudyRadii.pillAll,
+        corners: CloudyRadii.allPill,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           child: inked,
@@ -232,11 +232,11 @@ class _CloudyTagState extends State<CloudyTag> with TickerProviderStateMixin {
       semanticLabel: widget.removeLabel ?? widget.semanticLabel ?? widget.label,
       fill: fill,
       pressedFill: cloudyOneUp(fill, ink, p),
-      corners: CloudyRadii.pillAll,
+      corners: CloudyRadii.allPill,
       child: CloudyToneFade(
         state: widget.variant,
         tone: (fill: fill, ink: ink),
-        corners: CloudyRadii.pillAll,
+        corners: CloudyRadii.allPill,
         inks: false,
         child: ConstrainedBox(
           constraints: const BoxConstraints(

@@ -16,6 +16,9 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+// The room round the check screen's content, in px.
+const double _pagePad = 16;
+
 /// Whether this launch shows the overlays' screen.
 bool overlaysWanted(Map<String, String> config) => config['OVERLAYS'] == '1';
 
@@ -166,10 +169,10 @@ class _OverlaysPageState extends State<OverlaysPage> {
           Plate(widget.plate),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(CloudySpace.s4),
+              padding: const EdgeInsets.all(_pagePad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: CloudySpace.s2,
+                spacing: CloudySpace.between,
                 children: [
                   CloudyButton(label: 'Open modal', onPressed: _openModal),
                   CloudyButton(label: 'Open sheet', onPressed: _openSheet),
@@ -184,7 +187,7 @@ class _OverlaysPageState extends State<OverlaysPage> {
                     color: p.bg,
                     child: Text(
                       'Result: $_result',
-                      style: CloudyType.sm.copyWith(color: p.text),
+                      style: CloudyType.note.copyWith(color: p.text),
                     ),
                   ),
                 ],
@@ -209,21 +212,18 @@ class _SheetRows extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     return ListView(
       controller: controller,
-      padding: const EdgeInsets.symmetric(horizontal: CloudySpace.s5),
+      padding: const EdgeInsets.symmetric(horizontal: CloudySpace.text),
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: CloudySpace.s3),
+          padding: const EdgeInsets.only(bottom: CloudySpace.part),
           child: Text(
             'Share deployment',
-            style: CloudyType.md.copyWith(
-              fontWeight: CloudyType.w600,
-              color: p.text,
-            ),
+            style: CloudyType.name.copyWith(color: p.text),
           ),
         ),
         for (var i = 1; i <= 30; i++)
           SizedBox(
-            height: CloudyControls.minTarget,
+            height: CloudyControls.row,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.pop(context, 'target $i'),
@@ -231,7 +231,7 @@ class _SheetRows extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Target $i',
-                  style: CloudyType.base.copyWith(color: p.text2),
+                  style: CloudyType.row.copyWith(color: p.text2),
                 ),
               ),
             ),
@@ -282,7 +282,10 @@ class _Page extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.surface1,
       body: Center(
-        child: Text('A page', style: CloudyType.base.copyWith(color: p.text)),
+        child: Text(
+          'A page',
+          style: CloudyType.reading.copyWith(color: p.text),
+        ),
       ),
     );
   }

@@ -56,7 +56,7 @@ Widget _app(
               material: CloudyGlassMaterial.bar,
               shape: const CloudyGlassShape.capsule(),
               tonal: cloudyMocha.surface1,
-              tonalRadius: CloudyRadii.pillAll,
+              tonalRadius: CloudyRadii.allPill,
               interactive: true,
               child: CloudyPress(
                 onPressed: () => probe.presses++,
@@ -91,7 +91,7 @@ Widget _app(
               material: CloudyGlassMaterial.panel,
               shape: const CloudyGlassShape.radius(14),
               tonal: cloudyMocha.surface1,
-              tonalRadius: CloudyRadii.allR2,
+              tonalRadius: CloudyRadii.allBlock,
               child: const SizedBox.expand(),
             ),
           ),
@@ -870,7 +870,7 @@ void main() {
           paints..rrect(
             rrect: RRect.fromRectAndRadius(
               Offset.zero & _actionRect.size,
-              const Radius.circular(CloudyRadii.r2),
+              const Radius.circular(CloudyRadii.block),
             ),
             color: cloudyMocha.surface1,
           ),
@@ -897,7 +897,7 @@ void main() {
             material: CloudyGlassMaterial.bar,
             shape: const CloudyGlassShape.radius(14),
             tonal: cloudyMocha.surface1,
-            tonalRadius: CloudyRadii.allR2,
+            tonalRadius: CloudyRadii.allBlock,
             child: Padding(padding: const EdgeInsets.all(8), child: child),
           ),
         ),
@@ -1092,7 +1092,7 @@ void main() {
             material: CloudyGlassMaterial.bar,
             shape: const CloudyGlassShape.radius(14),
             tonal: cloudyMocha.surface1,
-            tonalRadius: CloudyRadii.allR2,
+            tonalRadius: CloudyRadii.allBlock,
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Row(
@@ -1155,7 +1155,7 @@ void main() {
           material: CloudyGlassMaterial.panel,
           shape: const CloudyGlassShape.radius(14),
           tonal: cloudyMocha.surface1,
-          tonalRadius: CloudyRadii.allR2,
+          tonalRadius: CloudyRadii.allBlock,
           child: const SizedBox(),
         ),
       ),
@@ -1429,7 +1429,7 @@ void main() {
         material: CloudyGlassMaterial.panel,
         shape: const CloudyGlassShape.radius(14),
         tonal: cloudyMocha.surface1,
-        tonalRadius: CloudyRadii.allR2,
+        tonalRadius: CloudyRadii.allBlock,
         child: const SizedBox(width: 40, height: 40),
       );
       Future<void> pump({required bool wrapped}) {

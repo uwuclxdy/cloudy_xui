@@ -262,7 +262,7 @@ class CloudyAttachmentTile extends StatelessWidget {
             onPressed: remove,
             semanticLabel: '${words.remove} $name',
             fill: p.surface3,
-            corners: CloudyRadii.pillAll,
+            corners: CloudyRadii.allPill,
             child: SizedBox.square(
               dimension: CloudyControls.cross,
               child: Center(

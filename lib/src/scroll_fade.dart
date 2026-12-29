@@ -10,12 +10,11 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:math' as math;
 
-import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// How far the fade reaches in from an edge: 32px.
-const double cloudyScrollFadeLength = CloudySpace.s8;
+const double cloudyScrollFadeLength = 32;
 
 /// Fades [child]'s two edges on [axis], from transparent at the edge, while the
 /// scroller inside has more content past that edge: over as many px as it

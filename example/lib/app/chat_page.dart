@@ -15,6 +15,9 @@ import 'package:cloudy_xui_example/app/session.dart';
 import 'package:cloudy_xui_example/app/studio.dart';
 import 'package:material_ui/material_ui.dart';
 
+// The room between two meters side by side, in px.
+const double _meterGap = 24;
+
 /// The page of one session.
 class ChatPage extends StatefulWidget {
   /// Constructs the page of [session].
@@ -218,7 +221,7 @@ class _About extends StatelessWidget {
           else
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: CloudySpace.s6,
+              spacing: _meterGap,
               children: [for (final meter in of) Expanded(child: meter)],
             ),
           if (card.branch case final branch?)

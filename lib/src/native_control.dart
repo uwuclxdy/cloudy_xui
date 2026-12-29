@@ -491,7 +491,7 @@ double _titleWidth(String title, double font, FontWeight weight) {
   final painter = TextPainter(
     text: TextSpan(
       text: title,
-      style: CloudyType.base.copyWith(fontSize: font, fontWeight: weight),
+      style: CloudyType.reading.copyWith(fontSize: font, fontWeight: weight),
     ),
     textDirection: TextDirection.ltr,
     maxLines: 1,

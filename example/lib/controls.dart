@@ -40,6 +40,9 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
+// The room between the check screen's controls, in px.
+const double _gap = 20;
+
 /// Whether this launch shows the controls' screen.
 bool controlsWanted(Map<String, String> config) => config['CONTROLS'] == '1';
 
@@ -320,10 +323,10 @@ class _ControlsPageState extends State<ControlsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.all(CloudySpace.s5),
+              padding: const EdgeInsets.all(CloudySpace.text),
               child: Text(
                 'Last: $_receipt',
-                style: CloudyType.sm.copyWith(color: p.text3),
+                style: CloudyType.note.copyWith(color: p.text3),
               ),
             ),
             Expanded(
@@ -333,7 +336,7 @@ class _ControlsPageState extends State<ControlsPage> {
                   return false;
                 },
                 child: ListView(
-                  padding: const EdgeInsets.all(CloudySpace.s5),
+                  padding: const EdgeInsets.all(CloudySpace.text),
                   children: [
                     if (widget.fields) _fields(),
                     // The busy row before the selects when both lead, so a
@@ -342,7 +345,7 @@ class _ControlsPageState extends State<ControlsPage> {
                     if (widget.selectsFirst) _selects(),
                     _buttons(),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+                      padding: const EdgeInsets.only(bottom: CloudySpace.open),
                       child: CloudyBlock(
                         children: [
                           CloudySettingRow(
@@ -358,7 +361,7 @@ class _ControlsPageState extends State<ControlsPage> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+                      padding: const EdgeInsets.only(bottom: CloudySpace.open),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: CloudySegmented(
@@ -394,10 +397,10 @@ class _ControlsPageState extends State<ControlsPage> {
   /// the receipt.
   Widget _selects() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: CloudySpace.s3,
+        spacing: CloudySpace.part,
         children: [
           _SizeLog(
             name: 'environment',
@@ -482,10 +485,10 @@ class _ControlsPageState extends State<ControlsPage> {
   /// settings card: a field holds inputs and selects, never a slider.
   Widget _fields() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: CloudySpace.s5,
+        spacing: _gap,
         children: [
           CloudyField(
             label: 'Field select',
@@ -536,7 +539,7 @@ class _ControlsPageState extends State<ControlsPage> {
   /// A spinner and a progress bar on the page, then on a card.
   Widget _busy() {
     Widget pair(String where) => Row(
-      spacing: CloudySpace.s5,
+      spacing: _gap,
       children: [
         CloudySpinner(semanticLabel: 'Loading $where'),
         Expanded(
@@ -549,10 +552,10 @@ class _ControlsPageState extends State<ControlsPage> {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: CloudySpace.s5,
+        spacing: _gap,
         children: [
           pair('page'),
           CloudyCard(child: pair('card')),
@@ -588,17 +591,17 @@ class _ControlsPageState extends State<ControlsPage> {
     }
 
     Widget row(List<Widget> children) => Wrap(
-      spacing: CloudySpace.s2,
-      runSpacing: CloudySpace.s2,
+      spacing: CloudySpace.between,
+      runSpacing: CloudySpace.between,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: children,
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: CloudySpace.s3,
+        spacing: CloudySpace.part,
         children: [
           row([
             for (final variant in CloudyButtonVariant.values)
@@ -641,7 +644,7 @@ class _ControlsPageState extends State<ControlsPage> {
 
   Widget _set(int i) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: CloudySpace.s8),
+      padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -668,7 +671,7 @@ class _ControlsPageState extends State<ControlsPage> {
               ),
             ],
           ),
-          const SizedBox(height: CloudySpace.s5),
+          const SizedBox(height: _gap),
           CloudyBlock(
             children: [
               CloudySettingRow(

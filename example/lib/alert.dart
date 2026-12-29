@@ -164,14 +164,14 @@ class _AlertPageState extends State<AlertPage> {
       backgroundColor: p.bg,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(CloudySpace.s5),
+          padding: const EdgeInsets.all(CloudySpace.text),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: CloudySpace.s4,
+            spacing: CloudySpace.answers,
             children: [
               Text(
                 'Last: $_receipt',
-                style: CloudyType.sm.copyWith(color: p.text3),
+                style: CloudyType.note.copyWith(color: p.text3),
               ),
               CloudyButton(
                 label: 'Open alert',

@@ -122,25 +122,31 @@ class _CloudyGrounds extends StatelessWidget {
     );
   }
 
+  // The caption over a ground has a size of its own, so that a change of the
+  // package's type moves only the goldens that draw it.
+  static const TextStyle _caption = TextStyle(
+    fontFamily: CloudyType.sansFamily,
+    fontSize: 12,
+    height: 1.2,
+    fontWeight: CloudyType.w500,
+  );
+
   Widget _ground(String label, Color color, Color text) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: CloudySpace.s1),
-          child: Text(
-            label,
-            style: CloudyType.fieldLabel.copyWith(color: text),
-          ),
+          padding: const EdgeInsets.only(top: CloudySpace.joined),
+          child: Text(label, style: _caption.copyWith(color: text)),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
             color: color,
-            borderRadius: CloudyRadii.allR2,
+            borderRadius: CloudyRadii.allBlock,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(CloudySpace.s3),
+            padding: const EdgeInsets.all(CloudySpace.inset),
             // The card ground is a card's, as `CloudyCard`'s own ground says.
             child: label == 'card'
                 ? CloudyOpaqueGround(

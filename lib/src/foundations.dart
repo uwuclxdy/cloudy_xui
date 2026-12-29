@@ -3,7 +3,7 @@
 //
 // The package's own sizes: type, spacing, corners, control heights, the page
 // column, motion and the dimmed icon. Hand-kept, unlike the colours beside them
-// in tokens.dart: a web kit change never moves a value here.
+// in tokens.dart: a palette change never moves a value here.
 import 'package:flutter/widgets.dart';
 
 /// Type scale: sizes in logical px, line heights as unitless multipliers.
@@ -30,132 +30,9 @@ abstract final class CloudyType {
   /// Equal-width digits for any numeric readout on the proportional sans.
   static const List<FontFeature> tnum = [FontFeature.tabularFigures()];
 
-  /// 11px, the smallest step.
-  static const TextStyle xs = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 11,
-    height: 1.4,
-    fontWeight: w500,
-  );
-
-  /// 12px, secondary text.
-  static const TextStyle sm = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 12,
-    height: 1.5,
-    fontWeight: w400,
-  );
-
-  /// 14px, body text.
-  static const TextStyle base = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 14,
-    height: 1.55,
-    fontWeight: w400,
-  );
-
-  /// 16px, large body text.
-  static const TextStyle md = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 16,
-    height: 1.55,
-    fontWeight: w400,
-  );
-
-  /// 20px, a card or section title, tracked at -0.01em.
-  static const TextStyle lg = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 20,
-    height: 1.2,
-    fontWeight: w500,
-    letterSpacing: -0.2,
-  );
-
-  /// 26px, a page section heading, tracked at -0.02em.
-  static const TextStyle xl = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 26,
-    height: 1.15,
-    fontWeight: w600,
-    letterSpacing: -0.52,
-  );
-
-  /// 34px, a page-state title, tracked at -0.025em.
-  static const TextStyle x2l = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 34,
-    height: 1.15,
-    fontWeight: w600,
-    letterSpacing: -0.85,
-  );
-
-  /// 46px, a top heading, tracked at -0.03em.
-  static const TextStyle x3l = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 46,
-    height: 1.1,
-    fontWeight: w600,
-    letterSpacing: -1.38,
-  );
-
-  /// 64px, the display step, tracked at -0.045em.
-  static const TextStyle x4l = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 64,
-    height: 1,
-    fontWeight: w600,
-    letterSpacing: -2.88,
-  );
-
-  /// The signature: 11px tracked caps, at 0.09em. The text brings its capitals
-  /// itself.
-  static const TextStyle label = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 11,
-    height: 1.4,
-    fontWeight: w500,
-    letterSpacing: 0.99,
-  );
-
-  /// A field's label: sentence case, not caps.
-  static const TextStyle fieldLabel = TextStyle(
-    fontFamily: sansFamily,
-    fontSize: 12,
-    height: 1.2,
-    fontWeight: w500,
-  );
-
-  /// A KPI value: mono, tabular, tracked at -0.03em. The one mono slot outside
-  /// code.
-  static const TextStyle statValue = TextStyle(
-    fontFamily: monoFamily,
-    fontSize: 34,
-    height: 1,
-    fontWeight: w600,
-    fontFeatures: tnum,
-    letterSpacing: -1.02,
-  );
-
-  /// Mono numeric text.
-  static const TextStyle data = TextStyle(
-    fontFamily: monoFamily,
-    fontSize: 12,
-    height: 1.4,
-    fontWeight: w400,
-    fontFeatures: tnum,
-  );
-
-  /// Inline code.
-  static const TextStyle code = TextStyle(
-    fontFamily: monoFamily,
-    fontSize: 12,
-    height: 1,
-    fontWeight: w400,
-  );
-
-  // The phone scale: each style is named for what it sets. Each centres its
-  // letters in its line, so a mark beside a line lines up with them, and
-  // spells out its tracking, or it would take a Material parent's.
+  // Each style is named for what it sets. Each centres its letters in its
+  // line, so a mark beside a line lines up with them, and spells out its
+  // tracking, or it would take a Material parent's.
   /// The one heading of a page that opens an app or a tab, 24/700.
   static const TextStyle title = TextStyle(
     fontFamily: sansFamily,
@@ -242,6 +119,18 @@ abstract final class CloudyType {
     letterSpacing: 0,
   );
 
+  /// Digits of one width in mono, 12/18: a rate or a time in a column, with
+  /// even leading and no tracking.
+  static const TextStyle digits = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 12,
+    height: 18 / 12,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: w400,
+    fontFeatures: tnum,
+    letterSpacing: 0,
+  );
+
   /// Lines of code, mono 12/400.
   static const TextStyle codeLines = TextStyle(
     fontFamily: monoFamily,
@@ -297,9 +186,8 @@ abstract final class CloudyType {
 
   /// [style] with its tracking re-resolved at the size [textScaler] renders it:
   /// tracking is an em share, and Flutter scales `fontSize` but not
-  /// `letterSpacing`. Every package family calls this on a tracked style; call
-  /// it on your own tracked headings. Material text read off the theme stays
-  /// unscaled.
+  /// `letterSpacing`. Call it on your own tracked headings; these phone styles
+  /// keep no tracking. Material text read off the theme stays unscaled.
   static TextStyle scaled(TextStyle style, TextScaler textScaler) {
     final tracking = style.letterSpacing;
     final size = style.fontSize;
@@ -310,45 +198,8 @@ abstract final class CloudyType {
   }
 }
 
-/// The 4px spacing grid.
+/// Space around and between things, each name saying what it sets.
 abstract final class CloudySpace {
-  /// 0px.
-  static const double s0 = 0;
-
-  /// 4px.
-  static const double s1 = 4;
-
-  /// 8px.
-  static const double s2 = 8;
-
-  /// 12px.
-  static const double s3 = 12;
-
-  /// 16px.
-  static const double s4 = 16;
-
-  /// 20px.
-  static const double s5 = 20;
-
-  /// 24px.
-  static const double s6 = 24;
-
-  /// 32px.
-  static const double s8 = 32;
-
-  /// 40px.
-  static const double s10 = 40;
-
-  /// 48px.
-  static const double s12 = 48;
-
-  /// 64px.
-  static const double s16 = 64;
-
-  /// 80px.
-  static const double s20 = 80;
-
-  // The phone spaces: each is named for the two things it stands between.
   /// 8px, the screen's edge to a block.
   static const double edge = 8;
 
@@ -373,6 +224,12 @@ abstract final class CloudySpace {
 
   /// 12px, one part of an answer to the next.
   static const double part = 12;
+
+  /// 24px, one section of a page to the next.
+  static const double section = 24;
+
+  /// 32px, the room round something that stands alone on a page.
+  static const double open = 32;
 
   /// 18px, one speaker to the next.
   static const double speaker = 18;
@@ -427,33 +284,8 @@ abstract final class CloudySpace {
   static const double pileStep = 10;
 }
 
-/// Corner radii. [r1] is the default; [sharp] is opt-in.
+/// Corner radii: [block] for a block, [nested] for what lies inside one.
 abstract final class CloudyRadii {
-  /// Controls and the small shapes, the default.
-  static const double r1 = 12;
-
-  /// Cards, menus, modals, sheets.
-  static const double r2 = 20;
-
-  /// A card docked to a phone's bottom edge.
-  static const double dock = 24;
-
-  /// Square corners, opt-in only.
-  static const double sharp = 0;
-
-  /// Tags, avatars and toggle tracks only.
-  static const double pill = 999;
-
-  /// [r1] on every corner.
-  static const BorderRadius all = BorderRadius.all(Radius.circular(r1));
-
-  /// [r2] on every corner.
-  static const BorderRadius allR2 = BorderRadius.all(Radius.circular(r2));
-
-  /// [pill] on every corner.
-  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
-
-  // The phone corners.
   /// 20px: a block, a dialog, and a page on its way.
   static const double block = 20;
 
@@ -476,6 +308,12 @@ abstract final class CloudyRadii {
   /// 5px: the ground of a code word, and the smallest marks.
   static const double word = 5;
 
+  /// A card docked to a phone's bottom edge.
+  static const double dock = 24;
+
+  /// 999px: every part the package draws with round ends.
+  static const double pill = 999;
+
   /// [block] on every corner.
   static const BorderRadius allBlock = BorderRadius.all(Radius.circular(block));
 
@@ -492,24 +330,14 @@ abstract final class CloudyRadii {
 
   /// [menu] on every corner.
   static const BorderRadius allMenu = BorderRadius.all(Radius.circular(menu));
+
+  /// [pill] on every corner.
+  static const BorderRadius allPill = BorderRadius.all(Radius.circular(pill));
 }
 
-/// The height ladder buttons and inputs share, and the tap floor.
+/// The heights a row, a control and its details draw at: a row's height is its
+/// least, so larger text makes it taller.
 abstract final class CloudyControls {
-  /// The small control.
-  static const double sm = 30;
-
-  /// The default control.
-  static const double md = 36;
-
-  /// The large control, at the tap floor.
-  static const double lg = 44;
-
-  /// The least a touch target measures.
-  static const double minTarget = 44;
-
-  // The phone heights. A row's height is its least: larger text makes it
-  // taller.
   /// 48px, a row of one line: a setting, a menu entry.
   static const double row = 48;
 
@@ -537,7 +365,8 @@ abstract final class CloudyControls {
   /// 48px, the box of an icon that stands alone, and what a finger reaches.
   static const double hit = 48;
 
-  /// 36px, a segmented pick and a field inside a row, as drawn.
+  /// 36px, a control inside a row as drawn: a segmented pick, a field, a small
+  /// button.
   static const double inRow = 36;
 
   /// 72px, the least width of an action a pushed row uncovers.
@@ -585,9 +414,6 @@ abstract final class CloudyControls {
   /// 16px, an icon in a control or beside a line of text.
   static const double glyphInText = 16;
 
-  /// 10px, the small stone that carries a state's colour.
-  static const double stone = 10;
-
   /// 128px, the place of a drawing on a page that explains.
   static const double drawing = 128;
 
@@ -604,12 +430,8 @@ abstract final class CloudyControls {
   static const double cross = 20;
 }
 
-/// The page column. A full-bleed bar holds its content to
-/// `pageW - 2 * CloudySpace.s8`, the column minus the page's gutter.
+/// The page column, the side menu and its message rule.
 abstract final class CloudyLayout {
-  /// The column's full width.
-  static const double pageW = 1200;
-
   /// The column a phone page keeps in a wider window: the 528 reading measure
   /// with [CloudySpace.text] on both sides.
   static const double column = 528 + 2 * CloudySpace.text;

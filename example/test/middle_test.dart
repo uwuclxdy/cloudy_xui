@@ -21,6 +21,8 @@ import 'package:cloudy_xui/src/glass.dart';
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/grown.dart' show CloudyGrownPanel;
 import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
+// ignore: implementation_imports
+import 'package:cloudy_xui/src/scroll_fade.dart' show cloudyScrollFadeLength;
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -538,7 +540,7 @@ class _Sweep {
     element.visitAncestorElements((above) {
       final widget = above.widget;
       if (widget is CloudyScrollFade && widget.axis == position.axis) {
-        fades = CloudySpace.s8;
+        fades = cloudyScrollFadeLength;
       }
       return widget is! Scrollable && widget is! CloudyScrollFade;
     });

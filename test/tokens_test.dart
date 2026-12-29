@@ -404,27 +404,14 @@ void main() {
     expect(cloudyLatte.litEdge2.bottom.color.a, closeTo(0.145, 0.002));
   });
 
-  test('type ladder tops at the 64px display step', () {
-    expect(CloudyType.xs.fontSize, 11);
-    expect(CloudyType.sm.fontSize, 12);
-    expect(CloudyType.base.fontSize, 14);
-    expect(CloudyType.md.fontSize, 16);
-    expect(CloudyType.lg.fontSize, 20);
-    expect(CloudyType.xl.fontSize, 26);
-    expect(CloudyType.x2l.fontSize, 34);
-    expect(CloudyType.x3l.fontSize, 46);
-    expect(CloudyType.x4l.fontSize, 64);
-    // 64 x -0.045em.
-    expect(CloudyType.x4l.letterSpacing, -2.88);
-    // A unit line height, so the 64px step's line box is 64px, not 70.4.
-    expect(CloudyType.x4l.height, 1);
-  });
-
-  test('statValue is the 34px readout with -0.03em tracking', () {
-    // -0.03 x 34 = -1.02.
-    expect(CloudyType.statValue.fontSize, 34);
-    expect(CloudyType.statValue.letterSpacing, -1.02);
-    expect(CloudyType.statValue.fontFamily, CloudyType.monoFamily);
+  test('digits is mono 12 in a line of 18', () {
+    expect(CloudyType.digits.fontSize, 12);
+    expect(CloudyType.digits.height, 18 / 12);
+    expect(CloudyType.digits.leadingDistribution, TextLeadingDistribution.even);
+    expect(CloudyType.digits.fontFeatures, CloudyType.tnum);
+    expect(CloudyType.digits.fontWeight, CloudyType.w400);
+    expect(CloudyType.digits.letterSpacing, 0);
+    expect(CloudyType.digits.fontFamily, CloudyType.monoFamily);
   });
 
   test('icon dim is per brightness', () {
@@ -627,15 +614,10 @@ void main() {
     expect([got.r, got.g, got.b].any((c) => c.isNaN), isFalse);
   });
 
-  test('the page column is 1200', () {
-    expect(CloudyLayout.pageW, 1200);
-  });
-
-  test('radius ladder is 12 / 20 / 24 / pill', () {
-    expect(CloudyRadii.r1, 12);
-    expect(CloudyRadii.r2, 20);
+  test('corners are 20 / 14 / 24 / pill', () {
+    expect(CloudyRadii.block, 20);
+    expect(CloudyRadii.nested, 14);
     expect(CloudyRadii.dock, 24);
-    expect(CloudyRadii.sharp, 0);
     expect(CloudyRadii.pill, 999);
   });
 

@@ -1,9 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The package's own radius ladder, hand-kept in lib/src/foundations.dart, is
-// 12 / 20 / 24 / pill: the KPI tile shares the card's corner, and 24 is the
-// docked card's own tier. The glass tint, a colour, is the web's 0.78.
+// The package's own corners, hand-kept in lib/src/foundations.dart: a block's
+// 20, what lies inside it 14, a docked card's 24 and a pill's 999. The glass
+// tint, a colour, is the web's 0.78.
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -43,19 +43,19 @@ void main() {
     });
   });
 
-  group('the radius ladder is 12 / 20 / 24 / pill', () {
+  group('the block corner', () {
     for (final brightness in Brightness.values) {
-      test('dialog and bottom sheet themes take r2, ${brightness.name}', () {
+      test('dialog and bottom sheet themes take block, ${brightness.name}', () {
         final theme = buildCloudyTheme(brightness: brightness);
         expect(
           theme.dialogTheme.shape,
-          const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
+          const RoundedRectangleBorder(borderRadius: CloudyRadii.allBlock),
         );
         expect(
           theme.bottomSheetTheme.shape,
           const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(
-              top: Radius.circular(CloudyRadii.r2),
+              top: Radius.circular(CloudyRadii.block),
             ),
           ),
         );

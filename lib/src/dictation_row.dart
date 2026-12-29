@@ -359,7 +359,7 @@ class _Checking extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: CloudyTokens.of(context).palette.text4.withValues(alpha: 0.4),
-          borderRadius: CloudyRadii.pillAll,
+          borderRadius: CloudyRadii.allPill,
         ),
         child: const SizedBox(width: 96, height: 3),
       ),

@@ -58,7 +58,7 @@ class CloudyCodeShape {
       wide,
       math.max(
         CloudyControls.cell.height,
-        sign * CloudyType.cell.height! + 2 * CloudySpace.s2,
+        sign * CloudyType.cell.height! + 2 * _signRoom,
       ),
       sign.toDouble(),
     );
@@ -71,6 +71,9 @@ class CloudyCodeShape {
   static const double _widest = 60;
   static const double _share = 0.42;
   static const double _advance = 0.6;
+
+  // The room above and below a sign in its box, in px.
+  static const double _signRoom = 8;
 
   /// Where each box begins.
   final List<double> lefts;
@@ -398,12 +401,14 @@ class RenderCloudyCodeCells extends RenderProxyBox {
 
   static const double _caretWide = 2;
 
+  // How far the caret stands past a sign's middle, in px.
+  static const double _caretGap = 4;
+
   /// Where the caret stands.
   Rect get caretRect {
     final moves = _cells.moves;
     final off =
-        moves.side *
-        (_shape.sign * CloudyCodeShape._advance / 2 + CloudySpace.s1);
+        moves.side * (_shape.sign * CloudyCodeShape._advance / 2 + _caretGap);
     return Rect.fromCenter(
       center: Offset(_shape.middle(moves.caret) + off, _shape.tall / 2),
       width: _caretWide,

@@ -630,7 +630,7 @@ void _nativeGroup() {
             'Save',
             key: const ValueKey('oracle'),
             textScaler: TextScaler.noScaling,
-            style: CloudyType.base.copyWith(
+            style: CloudyType.reading.copyWith(
               fontSize: 14,
               fontWeight: CloudyType.w500,
             ),

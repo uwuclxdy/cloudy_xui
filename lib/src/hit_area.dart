@@ -33,7 +33,6 @@
 import 'dart:math' as math;
 import 'dart:ui' show CheckedState, SemanticsFlags, Tristate;
 
-import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart'
     show
         ChangeNotifier,
@@ -73,11 +72,14 @@ class CloudyHitArea extends SingleChildRenderObjectWidget {
   /// device takes the control on the box inside it.
   final EdgeInsets touchBand;
 
+  // The least a touch target measures, in logical pixels.
+  static const double _minTarget = 44;
+
   static Size _minSize(BuildContext context) =>
       switch (Theme.of(context).platform) {
         TargetPlatform.android => const Size.square(kMinInteractiveDimension),
         TargetPlatform.iOS when CloudySmallTargets.holds(context) =>
-          const Size.square(CloudyControls.minTarget),
+          const Size.square(_minTarget),
         _ => Size.zero,
       };
 

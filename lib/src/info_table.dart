@@ -164,7 +164,7 @@ class CloudyInfoTable extends StatelessWidget {
   }
 
   // A name to its value.
-  static const double _apart = CloudySpace.s6;
+  static const double _apart = 24;
 
   @override
   Widget build(BuildContext context) {

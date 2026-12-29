@@ -1426,7 +1426,7 @@ class _HandleState extends State<_Handle> {
       // A graphic, not text: 3:1 on every ground it sits on, glass included.
       fill: p.text4,
       pressedFill: p.text,
-      corners: CloudyRadii.pillAll,
+      corners: CloudyRadii.allPill,
       touchBand: const EdgeInsets.fromLTRB(
         _beside,
         _above,

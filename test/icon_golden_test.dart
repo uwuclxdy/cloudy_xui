@@ -1,9 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The icon family: every sprite glyph at the base rung, then one glyph on
-// each rung of the ladder, in the ambient text-2 colour. Both brightnesses,
-// both text scales, on the page and card grounds.
+// The icon family: every sprite glyph at the text size, then one glyph at
+// each size, in the ambient text-2 colour. Both brightnesses, both text
+// scales, on the page and card grounds.
 //
 // ignore_for_file: discarded_futures
 // goldenTest registers tests; awaiting each would deadlock the runner.
@@ -26,22 +26,22 @@ class _Sheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: CloudySpace.s3,
+        spacing: CloudySpace.part,
         children: [
           SizedBox(
-            width: 14 * 16 + 13 * CloudySpace.s2,
+            width: 14 * 16 + 13 * CloudySpace.between,
             child: Wrap(
-              spacing: CloudySpace.s2,
-              runSpacing: CloudySpace.s2,
+              spacing: CloudySpace.between,
+              runSpacing: CloudySpace.between,
               children: [
                 for (final glyph in CloudyIcons.values)
-                  CloudyIcon(glyph, size: CloudyIconSize.base),
+                  CloudyIcon(glyph, size: CloudyIconSize.text),
               ],
             ),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: CloudySpace.s3,
+            spacing: CloudySpace.part,
             children: [
               for (final rung in CloudyIconSize.values)
                 CloudyIcon(CloudyIcons.settings, size: rung),

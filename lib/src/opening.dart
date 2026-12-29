@@ -2114,9 +2114,9 @@ class _Trail {
   // How far the part moved in the last frame by itself, its lists aside.
   Offset _step = Offset.zero;
 
-  // A frame's step that differs this much from the one before is no movement:
-  // the rows have changed places.
-  static const double _leap = CloudySpace.s6;
+  // A frame's step that differs this much (24px) from the one before is no
+  // movement: the rows have changed places.
+  static const double _leap = 24;
 
   // 1 at [at], 0 at either end of the way.
   static double _share(double t, double at) =>

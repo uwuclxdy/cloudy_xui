@@ -473,7 +473,7 @@ class _CloudyButtonState extends State<CloudyButton>
       ground: CloudyGround.maybeOf(context),
       off: off,
     );
-    final corners = widget.round ? CloudyRadii.pillAll : CloudyRadii.allNested;
+    final corners = widget.round ? CloudyRadii.allPill : CloudyRadii.allNested;
     final least = _measures(widget.size).least;
     return CloudyPressable(
       onPressed: onPressed,

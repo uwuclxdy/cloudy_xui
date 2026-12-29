@@ -15,6 +15,9 @@ import 'package:cloudy_xui_example/overlays.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+// The room round the check screen's content, in px.
+const double _pagePad = 16;
+
 /// Whether this launch shows the panels' screen.
 bool panelsWanted(Map<String, String> config) => config['PANELS'] == '1';
 
@@ -101,10 +104,10 @@ class _PanelsPageState extends State<PanelsPage> {
           Plate(widget.plate),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(CloudySpace.s4),
+              padding: const EdgeInsets.all(_pagePad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: CloudySpace.s2,
+                spacing: CloudySpace.between,
                 children: [
                   CloudyButton(
                     label: 'Open menu',
@@ -149,7 +152,7 @@ class _PanelsPageState extends State<PanelsPage> {
                     color: p.bg,
                     child: Text(
                       'Result: $_result',
-                      style: CloudyType.sm.copyWith(color: p.text),
+                      style: CloudyType.note.copyWith(color: p.text),
                     ),
                   ),
                 ],

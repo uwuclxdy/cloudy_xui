@@ -76,7 +76,7 @@ class CloudyBarItem {
   final Object? id;
 }
 
-/// The glyph box the native bars draw: `.icon-lg`, the ladder's 20px rung.
+/// The glyph box the native bars draw: the web's `.icon-lg`, 20px.
 const double _glyphPoints = 20;
 
 /// The scale the glyph images carry (UIKit reads them at 3x).

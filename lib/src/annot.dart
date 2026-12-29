@@ -61,11 +61,13 @@ class CloudyAnnot extends StatelessWidget {
   static const double _beside = CloudySpace.between;
   static const double _over = 2;
 
+  // The ground's corner, in px.
+  static const Radius _groundCorner = Radius.circular(12);
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final ground = cloudyThinGround(p.accent2, p);
-    const round = Radius.circular(CloudyRadii.r1);
     return switch (variant) {
       CloudyAnnotVariant.rule => Align(
         alignment: AlignmentDirectional.centerStart,
@@ -74,9 +76,9 @@ class CloudyAnnot extends StatelessWidget {
           decoration: BoxDecoration(
             color: ground,
             borderRadius: const BorderRadiusDirectional.only(
-              topStart: round,
-              topEnd: round,
-              bottomEnd: round,
+              topStart: _groundCorner,
+              topEnd: _groundCorner,
+              bottomEnd: _groundCorner,
               bottomStart: Radius.circular(3),
             ).resolve(Directionality.of(context)),
           ),

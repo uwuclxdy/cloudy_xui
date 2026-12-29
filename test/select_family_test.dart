@@ -375,12 +375,9 @@ void main() {
           label,
           key: ValueKey('oracle:$label'),
           textScaler: TextScaler.noScaling,
-          style: CloudyType.base.copyWith(
+          style: CloudyType.reading.copyWith(
             fontSize: font,
             fontWeight: CloudyType.w400,
-            // UIKit draws the title with no tracking; the theme's own would
-            // leak in through the default text style.
-            letterSpacing: 0,
           ),
         );
         Widget screen(_Env value) => _app(

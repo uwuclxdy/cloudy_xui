@@ -369,7 +369,7 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
       semanticLabel: words,
       fill: p.dangerQuiet,
       pressedFill: cloudyOneUp(p.dangerQuiet, p.danger, p),
-      corners: CloudyRadii.pillAll,
+      corners: CloudyRadii.allPill,
       child: _pill(
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -409,7 +409,7 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
       onPressed: _back,
       semanticLabel: '$place, ${words.allSteps(_steps.length)}',
       fill: p.surface2,
-      corners: CloudyRadii.pillAll,
+      corners: CloudyRadii.allPill,
       child: _pill(
         CloudyLetters(
           style: CloudyType.word,

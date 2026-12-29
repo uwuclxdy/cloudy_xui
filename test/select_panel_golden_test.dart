@@ -45,7 +45,7 @@ class _Sample extends StatelessWidget {
             builder: (context) => Align(
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: const EdgeInsets.all(CloudySpace.s3),
+                padding: const EdgeInsets.all(CloudySpace.inset),
                 child: CloudySelect<String>(
                   value: 'Production',
                   options: _options,

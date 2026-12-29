@@ -300,7 +300,10 @@ class _PlatesState extends State<_Plates> {
             height: 64,
             alignment: Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(label, style: CloudyType.base.copyWith(color: color)),
+            child: Text(
+              label,
+              style: CloudyType.reading.copyWith(color: color),
+            ),
           ),
       ],
     );

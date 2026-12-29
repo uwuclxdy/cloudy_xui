@@ -446,7 +446,7 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
             child: Center(
               child: CloudyAskInk(
                 color: go == null ? pale : p.text2,
-                child: CloudyIcon(icon, size: CloudyIconSize.base),
+                child: CloudyIcon(icon, size: CloudyIconSize.text),
               ),
             ),
           ),

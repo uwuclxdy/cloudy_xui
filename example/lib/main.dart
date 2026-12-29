@@ -243,7 +243,7 @@ class _GlassCheckState extends State<GlassCheck> {
                         material: CloudyGlassMaterial.bar,
                         shape: const CloudyGlassShape.capsule(),
                         tonal: p.surface1,
-                        tonalRadius: CloudyRadii.pillAll,
+                        tonalRadius: CloudyRadii.allPill,
                         interactive: true,
                         child: CloudyPress(
                           onPressed: _pressBack,
@@ -258,7 +258,9 @@ class _GlassCheckState extends State<GlassCheck> {
                               }) => Center(
                                 child: Text(
                                   '$_back',
-                                  style: CloudyType.md.copyWith(color: p.text),
+                                  style: CloudyType.reading.copyWith(
+                                    color: p.text,
+                                  ),
                                 ),
                               ),
                         ),
@@ -270,7 +272,7 @@ class _GlassCheckState extends State<GlassCheck> {
                         material: CloudyGlassMaterial.bar,
                         shape: const CloudyGlassShape.capsule(),
                         tonal: p.surface1,
-                        tonalRadius: CloudyRadii.pillAll,
+                        tonalRadius: CloudyRadii.allPill,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _pressStatus,
@@ -279,7 +281,7 @@ class _GlassCheckState extends State<GlassCheck> {
                             builder: (context, on, _) => Center(
                               child: Text(
                                 'glass ${on ? 'on' : 'off'} $_flutter',
-                                style: CloudyType.sm.copyWith(color: p.text3),
+                                style: CloudyType.note.copyWith(color: p.text3),
                               ),
                             ),
                           ),
@@ -326,7 +328,10 @@ class _Content extends StatelessWidget {
             height: 64,
             alignment: Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(label, style: CloudyType.base.copyWith(color: color)),
+            child: Text(
+              label,
+              style: CloudyType.reading.copyWith(color: color),
+            ),
           ),
         Container(height: 1400, color: p.surface1),
       ],

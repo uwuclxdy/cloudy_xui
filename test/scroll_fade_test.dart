@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/scroll_fade.dart' show cloudyScrollFadeLength;
 import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -315,7 +316,7 @@ void main() {
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      const fade = CloudySpace.s8;
+      const fade = cloudyScrollFadeLength;
       testWidgets(
         '${platform.name}: more below fades the bottom edge and not the top; '
         'at the end, the top and not the bottom',
@@ -530,7 +531,7 @@ void main() {
     );
 
     for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-      const fade = CloudySpace.s8;
+      const fade = cloudyScrollFadeLength;
       for (final d in directions) {
         final rtl = d == TextDirection.rtl;
         testWidgets('${platform.name} ${d.name}: a strip wider than its slot '
@@ -575,7 +576,7 @@ void main() {
       await tester.pumpWidget(holding(300, 760));
       await tester.pump();
       expect(_outerMax(tester, strip), 0);
-      const fade = CloudySpace.s8;
+      const fade = cloudyScrollFadeLength;
       _expectWindows(
         await _maskAlpha(tester, strip, Axis.horizontal, _edgeSamples(fade)),
         fade: fade,

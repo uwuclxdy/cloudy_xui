@@ -1,9 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyIcon pins: the web's size ladder (references/icons.md "`.icon` and
-// the size ladder"), the drawing contract's stroke scaling with the box
-// ("1.31px at 14, 1.5px at 16, 1.88px at 20", round caps and joins), the
+// CloudyIcon pins: the size ladder, the drawing contract's stroke scaling
+// with the box (1.5px at 16, 1.6875px at 18, round caps and joins), the
 // ambient IconTheme colour standing in for currentColor, and no semantics
 // node of its own (§Accessibility).
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -138,12 +137,10 @@ void main() {
     );
   });
 
-  testWidgets('each rung sizes its box', (tester) async {
+  testWidgets('each size sizes its box', (tester) async {
     for (final (rung, px) in [
-      (CloudyIconSize.sm, 14.0),
-      (CloudyIconSize.ctl, 15.0),
-      (CloudyIconSize.base, 16.0),
-      (CloudyIconSize.lg, 20.0),
+      (CloudyIconSize.text, 16.0),
+      (CloudyIconSize.row, 18.0),
     ]) {
       await tester.pumpWidget(_app(CloudyIcon(CloudyIcons.plus, size: rung)));
       expect(
@@ -172,7 +169,7 @@ void main() {
         const SizedBox(
           width: 14,
           height: 14,
-          child: CloudyIcon(CloudyIcons.plus, size: CloudyIconSize.lg),
+          child: CloudyIcon(CloudyIcons.plus, size: CloudyIconSize.row),
         ),
       ),
     );
@@ -187,13 +184,10 @@ void main() {
   testWidgets('the stroke scales with the box, round caps and joins', (
     tester,
   ) async {
-    // icons.md: 1.31px at 14, 1.5px at 16, 1.88px at 20 (rounded); 15 is
-    // 1.5 * 15 / 16 = 1.40625 by hand.
+    // Stroke widths by hand: 1.5 at 16, and 1.5 * 18 / 16 = 1.6875 at 18.
     for (final (rung, width) in [
-      (CloudyIconSize.sm, 1.31),
-      (CloudyIconSize.ctl, 1.41),
-      (CloudyIconSize.base, 1.5),
-      (CloudyIconSize.lg, 1.88),
+      (CloudyIconSize.text, 1.5),
+      (CloudyIconSize.row, 1.6875),
     ]) {
       await tester.pumpWidget(_app(CloudyIcon(CloudyIcons.info, size: rung)));
       final strokes = _strokes(tester, find.byType(CloudyIcon));

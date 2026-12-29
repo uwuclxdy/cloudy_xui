@@ -1,11 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyType.scaled pins: the web's tracking is an em value, so under a text
-// scale every tracked style tracks at em x the size it renders at. Each em
-// below is read off the web rule the style ports (tokens.css h1-h3 and --caps,
-// components.css .page-title and .stat-value) and each size is typed by hand,
-// never read back from CloudyType.
+// CloudyType.scaled pins: tracking is an em value, so under a text scale a
+// tracked style tracks at em x the size it renders at. The styles below are
+// written by hand, never read back from CloudyType.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,15 +27,10 @@ class _Plus4 extends TextScaler {
 }
 
 void main() {
-  // (name, style, web em, web px)
-  final cases = [
-    ('lg', CloudyType.lg, -0.01, 20.0), // h3, --t-5
-    ('xl', CloudyType.xl, -0.02, 26.0), // h2, --t-6
-    ('x2l', CloudyType.x2l, -0.025, 34.0), // .page-state-title, --t-7
-    ('x3l', CloudyType.x3l, -0.03, 46.0), // h1, --t-8
-    ('x4l', CloudyType.x4l, -0.045, 64.0), // .page-title, --t-9
-    ('label', CloudyType.label, 0.09, 11.0), // .label, --caps
-    ('statValue', CloudyType.statValue, -0.03, 34.0), // .stat-value, --t-7
+  // (name, style, em, px)
+  const cases = <(String, TextStyle, double, double)>[
+    ('tight', TextStyle(fontSize: 20, letterSpacing: -0.2), -0.01, 20.0),
+    ('loose', TextStyle(fontSize: 16, letterSpacing: 0.32), 0.02, 16.0),
   ];
 
   for (final (name, style, em, px) in cases) {
@@ -60,7 +53,8 @@ void main() {
 
   test('a style with no tracking or no size comes back unchanged', () {
     const scaler = TextScaler.linear(1.3);
-    expect(CloudyType.scaled(CloudyType.base, scaler), same(CloudyType.base));
+    const noTracking = TextStyle(fontSize: 14);
+    expect(CloudyType.scaled(noTracking, scaler), same(noTracking));
     const noSize = TextStyle(letterSpacing: 1);
     expect(CloudyType.scaled(noSize, scaler), same(noSize));
     const zeroSize = TextStyle(fontSize: 0, letterSpacing: 1);

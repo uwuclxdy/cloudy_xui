@@ -90,7 +90,7 @@ class CloudyFieldLook {
     return switch (place) {
       CloudyInputPlace.inRow => CloudyFieldLook._(
         fill,
-        single ? CloudyRadii.pillAll : CloudyRadii.allNested,
+        single ? CloudyRadii.allPill : CloudyRadii.allNested,
         row(CloudyControls.inRow),
         line,
         CloudySpace.inset,

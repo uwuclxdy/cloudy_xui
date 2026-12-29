@@ -3,7 +3,7 @@
 //
 // The glass panes off glass (Android here, and everywhere native glass is
 // off): a bar pane on its tonal surface with the web's bottom hairline, a
-// panel pane on its r2 corners with none, the text inside reading the
+// panel pane on its block corners with none, the text inside reading the
 // unre-floored steps. Both brightnesses, both text scales, page and card.
 //
 // ignore_for_file: discarded_futures
@@ -14,6 +14,9 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/golden_harness.dart';
+
+// The room beside the bar pane's text, in px.
+const double _barPad = 16;
 
 class _Panes extends StatelessWidget {
   /// Constructs the two-pane sample.
@@ -28,7 +31,7 @@ class _Panes extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: CloudySpace.s3,
+        spacing: CloudySpace.part,
         children: [
           CloudyGlassPane(
             material: CloudyGlassMaterial.bar,
@@ -38,13 +41,13 @@ class _Panes extends StatelessWidget {
             tonalBorder: Border(bottom: BorderSide(color: p.lineSoft)),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: CloudySpace.s4,
-                vertical: CloudySpace.s3,
+                horizontal: _barPad,
+                vertical: CloudySpace.inset,
               ),
               child: Text(
                 'Library',
                 style: CloudyType.scaled(
-                  CloudyType.md,
+                  CloudyType.name,
                   scaler,
                 ).copyWith(color: p.text),
               ),
@@ -52,20 +55,23 @@ class _Panes extends StatelessWidget {
           ),
           CloudyGlassPane(
             material: CloudyGlassMaterial.panel,
-            shape: const CloudyGlassShape.radius(CloudyRadii.r2),
+            shape: const CloudyGlassShape.radius(CloudyRadii.block),
             tonal: p.surface1,
-            tonalRadius: CloudyRadii.allR2,
+            tonalRadius: CloudyRadii.allBlock,
             child: Padding(
-              padding: const EdgeInsets.all(CloudySpace.s3),
+              padding: const EdgeInsets.all(CloudySpace.inset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Rename',
-                    style: CloudyType.base.copyWith(color: p.text2),
+                    style: CloudyType.row.copyWith(color: p.text2),
                   ),
-                  Text('Ctrl R', style: CloudyType.sm.copyWith(color: p.text3)),
+                  Text(
+                    'Ctrl R',
+                    style: CloudyType.note.copyWith(color: p.text3),
+                  ),
                 ],
               ),
             ),

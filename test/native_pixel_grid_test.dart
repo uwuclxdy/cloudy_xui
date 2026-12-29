@@ -31,11 +31,7 @@ Widget _oracle(String label, double font, FontWeight weight) => Text(
   label,
   key: ValueKey('oracle:$label'),
   textScaler: TextScaler.noScaling,
-  style: CloudyType.base.copyWith(
-    fontSize: font,
-    fontWeight: weight,
-    letterSpacing: 0,
-  ),
+  style: CloudyType.reading.copyWith(fontSize: font, fontWeight: weight),
 );
 
 Widget _app(Widget control, Widget oracle) => MaterialApp(

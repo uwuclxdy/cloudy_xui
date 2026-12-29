@@ -549,7 +549,7 @@ class _Said extends StatelessWidget {
                 semanticLabel: action,
                 fill: tone.button,
                 pressedFill: tone.up,
-                corners: CloudyRadii.pillAll,
+                corners: CloudyRadii.allPill,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: CloudyControls.inRow,

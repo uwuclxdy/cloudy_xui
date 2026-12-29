@@ -128,7 +128,7 @@ class _CloudyUnsavedState extends State<CloudyUnsaved> {
         semanticLabel: widget.semanticLabel,
         fill: ground,
         pressedFill: cloudyOneUp(ground, p.warning, p),
-        corners: CloudyRadii.pillAll,
+        corners: CloudyRadii.allPill,
         groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: SizedBox(
           width: CloudyControls.hit,

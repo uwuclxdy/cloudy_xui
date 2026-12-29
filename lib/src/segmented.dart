@@ -331,7 +331,7 @@ class _CloudySegmentedState extends State<CloudySegmented>
     semanticLabel: _segments[i],
     button: false,
     selected: i == widget.selectedIndex,
-    corners: CloudyRadii.pillAll,
+    corners: CloudyRadii.allPill,
     pressedFill: const Color(0x00000000),
     child: CloudyThumbWord(
       _segments[i],

@@ -93,7 +93,7 @@ class CloudySwatch extends StatelessWidget {
               builder: (context, vsync) => CloudyTintedGround(
                 vsync: vsync,
                 colour: color,
-                corners: CloudyRadii.pillAll,
+                corners: CloudyRadii.allPill,
                 child: const SizedBox.expand(),
               ),
             ),
@@ -139,7 +139,7 @@ class CloudySwatch extends StatelessWidget {
       onPressed: onTap,
       semanticLabel: null,
       selected: selected,
-      corners: CloudyRadii.pillAll,
+      corners: CloudyRadii.allPill,
       pressedFill: cloudyQuietInk(p),
       child: Semantics(label: semanticLabel, child: face),
     );

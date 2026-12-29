@@ -871,7 +871,7 @@ class CloudySelectTrigger extends StatelessWidget {
       pressedFill: wrong
           ? cloudyOneUp(fill, p.danger, p)
           : cloudyOneUp(fill, p.ink, p),
-      corners: inRow ? CloudyRadii.pillAll : CloudyRadii.allNested,
+      corners: inRow ? CloudyRadii.allPill : CloudyRadii.allNested,
       // Disabled vetoes focus as an ancestor, so the select's node keeps the
       // `canRequestFocus` the app gave it, read live.
       child: ExcludeFocus(

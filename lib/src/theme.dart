@@ -84,7 +84,7 @@ ThemeData buildCloudyTheme({
     hoverColor: Colors.transparent,
     // Focus is the ring (cloudyFocusRing), never an ink fill.
     focusColor: Colors.transparent,
-    // The web's `.icon` base, so a bare CloudyIcon sits on the ladder.
+    // The web's `.icon` base, so a bare CloudyIcon draws at 16.
     iconTheme: IconThemeData(color: p.text3, size: 16),
     textSelectionTheme: _selection(p),
     // A bare TextField has the family's words, corners and tones; it cannot
@@ -92,9 +92,11 @@ ThemeData buildCloudyTheme({
     inputDecorationTheme: _inputDecoration(p),
     // A raw SnackBar has a block's tone and corners; CloudyToast is the toast.
     snackBarTheme: _snackBar(p),
-    // Dialogs and sheets: raised tone, r2 corners, no Material shadow.
+    // Dialogs and sheets: raised tone, block corners, no Material shadow.
     dialogTheme: _dialog(p),
     bottomSheetTheme: _bottomSheet(p),
+    // Material's list tile: the package's row label over its note.
+    listTileTheme: _listTile(p),
     pageTransitionsTheme: _pageTransitions,
   );
 }
@@ -567,6 +569,7 @@ ThemeData cloudyThemeWithPalette(ThemeData ambient, CloudyPalette p) =>
       snackBarTheme: _snackBar(p),
       dialogTheme: _dialog(p),
       bottomSheetTheme: _bottomSheet(p),
+      listTileTheme: _listTile(p),
     );
 
 /// The subtree of a family that paints an opaque ground: its tints mix onto
@@ -727,15 +730,15 @@ SnackBarThemeData _snackBar(CloudyPalette p) => SnackBarThemeData(
   behavior: SnackBarBehavior.floating,
   backgroundColor: p.surface1,
   elevation: 0,
-  contentTextStyle: CloudyType.base.copyWith(color: p.text),
-  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
+  contentTextStyle: CloudyType.reading.copyWith(color: p.text),
+  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allBlock),
 );
 
 DialogThemeData _dialog(CloudyPalette p) => DialogThemeData(
   backgroundColor: p.surface1,
   surfaceTintColor: Colors.transparent,
   elevation: 0,
-  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allR2),
+  shape: const RoundedRectangleBorder(borderRadius: CloudyRadii.allBlock),
 );
 
 BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
@@ -743,8 +746,15 @@ BottomSheetThemeData _bottomSheet(CloudyPalette p) => BottomSheetThemeData(
   surfaceTintColor: Colors.transparent,
   elevation: 0,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(CloudyRadii.r2)),
+    borderRadius: BorderRadius.vertical(
+      top: Radius.circular(CloudyRadii.block),
+    ),
   ),
+);
+
+ListTileThemeData _listTile(CloudyPalette p) => ListTileThemeData(
+  titleTextStyle: CloudyType.row.copyWith(color: p.text),
+  subtitleTextStyle: CloudyType.note.copyWith(color: p.text3),
 );
 
 /// Re-derives the accent role at [hue] (an oklch hue in degrees) with the
@@ -902,25 +912,44 @@ ColorScheme _scheme(CloudyPalette p, Brightness brightness) => ColorScheme(
   surfaceTint: Colors.transparent,
 );
 
+// Material's time picker reads its dial digits and colon off displayLarge and
+// its typed digits off displayMedium; these two keep the clock's sizes.
+const TextStyle _clockDial = TextStyle(
+  fontFamily: CloudyType.sansFamily,
+  fontSize: 64,
+  height: 1,
+  fontWeight: CloudyType.w600,
+  letterSpacing: -2.88,
+);
+
+const TextStyle _clockTyped = TextStyle(
+  fontFamily: CloudyType.sansFamily,
+  fontSize: 46,
+  height: 1.1,
+  fontWeight: CloudyType.w600,
+  letterSpacing: -1.38,
+);
+
 TextTheme _textTheme(CloudyPalette p) {
   TextStyle t(TextStyle s, [Color? color]) =>
       s.copyWith(color: color ?? p.text);
   return TextTheme(
-    displayLarge: t(CloudyType.x4l),
-    displayMedium: t(CloudyType.x3l),
-    headlineLarge: t(CloudyType.x2l),
-    headlineMedium: t(CloudyType.xl),
-    titleLarge: t(CloudyType.xl),
-    titleMedium: t(CloudyType.lg),
-    titleSmall: t(CloudyType.md),
-    bodyLarge: t(CloudyType.md),
-    bodyMedium: t(CloudyType.base),
-    bodySmall: t(CloudyType.sm, p.text3),
-    labelLarge: t(CloudyType.base),
-    // Material paints it on navigation destinations in sentence case: the
-    // web's tab label (`.tab-box`), never the tracked caps.
-    labelMedium: t(CloudyType.fieldLabel, p.text3),
-    labelSmall: t(CloudyType.fieldLabel, p.text3),
+    displayLarge: t(_clockDial),
+    displayMedium: t(_clockTyped),
+    displaySmall: t(CloudyType.title),
+    headlineLarge: t(CloudyType.title),
+    headlineMedium: t(CloudyType.title),
+    headlineSmall: t(CloudyType.title),
+    titleLarge: t(CloudyType.title),
+    titleMedium: t(CloudyType.chapter),
+    titleSmall: t(CloudyType.name),
+    bodyLarge: t(CloudyType.reading),
+    bodyMedium: t(CloudyType.reading),
+    bodySmall: t(CloudyType.note, p.text3),
+    labelLarge: t(CloudyType.row),
+    // Material paints it on navigation destinations in sentence case.
+    labelMedium: t(CloudyType.note, p.text3),
+    labelSmall: t(CloudyType.note, p.text3),
   );
 }
 

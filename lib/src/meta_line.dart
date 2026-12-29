@@ -205,7 +205,7 @@ class _LowPill extends StatelessWidget {
         child: CloudyTintedGround(
           vsync: vsync,
           colour: light ? fill.withValues(alpha: fill.a * 0.8) : fill,
-          corners: CloudyRadii.pillAll,
+          corners: CloudyRadii.allPill,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: CloudyWords(

@@ -200,8 +200,10 @@ const CloudyCut cloudyUncut = (left: 0, top: 0, right: 0, bottom: 0);
 /// The outline of a block of [size] with round [corners], of which [cut] is out
 /// of sight. The corners come back with the last bit of the way.
 RRect cloudyCutOutline(BorderRadius corners, Size size, CloudyCut cut) {
+  // How far a cut goes before the corners have all come back, in px.
+  const double reach = 24;
   Radius round(Radius corner, double more) =>
-      corner * (1 - (more / CloudySpace.s6).clamp(0.0, 1.0));
+      corner * (1 - (more / reach).clamp(0.0, 1.0));
   final (:left, :top, :right, :bottom) = cut;
   // One of the two that meet in a corner is 0: a block goes on along one axis.
   return RRect.fromRectAndCorners(

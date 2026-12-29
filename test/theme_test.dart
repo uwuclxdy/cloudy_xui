@@ -11,6 +11,7 @@ import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -211,22 +212,43 @@ void main() {
     expect((label.b - web.b).abs() * 255, lessThanOrEqualTo(1.01));
   });
 
-  // Material paints labelMedium on navigation destinations in sentence case,
-  // so it takes the web's tab label, `.tab-box`: 500 --t-2/1.2, text-3, no
-  // tracking.
+  // Material paints labelMedium on navigation destinations in sentence case:
+  // note (13/400), text-3.
   for (final (brightness, p) in [
     (Brightness.dark, cloudyMocha),
     (Brightness.light, cloudyLatte),
   ]) {
-    test('${brightness.name} labelMedium is the untracked tab label', () {
+    test('${brightness.name} labelMedium is note', () {
       final s = buildCloudyTheme(brightness: brightness).textTheme.labelMedium!;
-      expect(s.letterSpacing, isNull);
-      expect(s.fontSize, 12);
-      expect(s.fontWeight, FontWeight.w500);
-      expect(s.height, 1.2);
+      expect(s.letterSpacing, 0);
+      expect(s.fontSize, 13);
+      expect(s.fontWeight, FontWeight.w400);
+      expect(s.height, 18 / 13);
       expect(s.color, p.text3);
     });
   }
+
+  testWidgets('a plain Text and bodyMedium are 15 on 22', (tester) async {
+    for (final brightness in Brightness.values) {
+      final theme = buildCloudyTheme(brightness: brightness);
+      final medium = theme.textTheme.bodyMedium!;
+      expect(medium.fontSize, 15);
+      expect(medium.height, 22 / 15);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Scaffold(body: Text('Plain text')),
+        ),
+      );
+      await tester.pump();
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.text('Plain text'),
+      );
+      expect(paragraph.text.style!.fontSize, 15);
+      expect(paragraph.text.style!.height, 22 / 15);
+      expect(paragraph.size.height, 22);
+    }
+  });
 
   test('a hue swaps the accent role and keeps the sapphire ladder', () {
     const hue = 9.61260077450366; // the stub palette's hue (see below)

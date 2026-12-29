@@ -47,7 +47,7 @@ Widget _oracle(String title) => Text(
   title,
   key: ValueKey(('oracle', title)),
   textScaler: TextScaler.noScaling,
-  style: CloudyType.base.copyWith(fontSize: 14, fontWeight: CloudyType.w500),
+  style: CloudyType.reading.copyWith(fontSize: 14, fontWeight: CloudyType.w500),
 );
 
 double _oracleWidth(WidgetTester tester, String title) =>

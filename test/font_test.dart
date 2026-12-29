@@ -19,22 +19,22 @@ void main() {
 
   test('every CloudyType style resolves to its packaged family', () {
     const sans = <TextStyle>[
-      CloudyType.xs,
-      CloudyType.sm,
-      CloudyType.base,
-      CloudyType.md,
-      CloudyType.lg,
-      CloudyType.xl,
-      CloudyType.x2l,
-      CloudyType.x3l,
-      CloudyType.x4l,
-      CloudyType.label,
-      CloudyType.fieldLabel,
+      CloudyType.title,
+      CloudyType.name,
+      CloudyType.reading,
+      CloudyType.row,
+      CloudyType.note,
+      CloudyType.word,
+      CloudyType.group,
+      CloudyType.figure,
+      CloudyType.chapter,
+      CloudyType.strong,
     ];
     const mono = <TextStyle>[
-      CloudyType.statValue,
-      CloudyType.data,
-      CloudyType.code,
+      CloudyType.digits,
+      CloudyType.codeLines,
+      CloudyType.cell,
+      CloudyType.codeWord,
     ];
     for (final style in sans) {
       expect(
