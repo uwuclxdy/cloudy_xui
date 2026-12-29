@@ -9,7 +9,6 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,7 +58,6 @@ class _ServerPageState extends State<ServerPage> {
     return CloudyScreen(
       head: CloudyTopBar(
         title: 'Attic server',
-        onBack: wayBack(context),
         mark: CloudyIconTile(
           offline ? CloudyIcons.warning : CloudyIcons.console,
           variant: offline
@@ -122,50 +120,46 @@ class _ServerPageState extends State<ServerPage> {
           CloudyBlock(
             children: [
               // What the pills say is only read here.
-              CloudyBlockRow(
-                child: CloudyTags(
-                  tags: [
+              CloudyTags(
+                tags: [
+                  CloudyTag(
+                    offline ? 'Unreachable' : 'Live',
+                    key: const ValueKey('state'),
+                    variant: offline
+                        ? CloudyTagVariant.warning
+                        : CloudyTagVariant.success,
+                    dot: true,
+                  ),
+                  const CloudyTag('4 disks'),
+                  if (open > 0)
                     CloudyTag(
-                      offline ? 'Unreachable' : 'Live',
-                      key: const ValueKey('state'),
-                      variant: offline
-                          ? CloudyTagVariant.warning
-                          : CloudyTagVariant.success,
-                      dot: true,
+                      open == 1 ? '1 open notice' : '$open open notices',
+                      key: const ValueKey('notices'),
                     ),
-                    const CloudyTag('4 disks'),
-                    if (open > 0)
-                      CloudyTag(
-                        open == 1 ? '1 open notice' : '$open open notices',
-                        key: const ValueKey('notices'),
-                      ),
-                  ],
-                ),
+                ],
               ),
               // These are buttons.
-              CloudyBlockRow(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: CloudySpace.point,
-                  children: [
-                    Text(
-                      'Try a notice',
-                      style: CloudyType.note.copyWith(color: p.text3),
-                    ),
-                    CloudyTags(
-                      tags: [
-                        for (final trouble in _Trouble.values)
-                          CloudyTag(
-                            names[trouble]!,
-                            variant: _troubles.contains(trouble)
-                                ? CloudyTagVariant.chosen
-                                : CloudyTagVariant.standard,
-                            onTap: () => _toggle(trouble),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: CloudySpace.point,
+                children: [
+                  Text(
+                    'Try a notice',
+                    style: CloudyType.note.copyWith(color: p.text3),
+                  ),
+                  CloudyTags(
+                    tags: [
+                      for (final trouble in _Trouble.values)
+                        CloudyTag(
+                          names[trouble]!,
+                          variant: _troubles.contains(trouble)
+                              ? CloudyTagVariant.chosen
+                              : CloudyTagVariant.standard,
+                          onTap: () => _toggle(trouble),
+                        ),
+                    ],
+                  ),
+                ],
               ),
               CloudyBlockRow(
                 child: Row(
@@ -195,15 +189,7 @@ class _ServerPageState extends State<ServerPage> {
                   ],
                 ),
               ),
-              CloudyBlockRow(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: CloudyCopyChip(
-                    value: _address,
-                    onCopy: () => _copy(_address),
-                  ),
-                ),
-              ),
+              CloudyCopyChip(value: _address, onCopy: () => _copy(_address)),
             ],
           ),
           const _Group('Last night'),
@@ -350,7 +336,6 @@ class _AnswerPageState extends State<AnswerPage> {
   Widget build(BuildContext context) => CloudyScreen(
     head: CloudyTopBar(
       title: 'Why the backup is slow',
-      onBack: wayBack(context),
       end: CloudyTag(
         'Again',
         semanticLabel: 'Write the answer again',
@@ -544,38 +529,31 @@ class _SharesPageState extends State<SharesPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(title: 'Shares', onBack: wayBack(context)),
-    body: (context, padding) => LayoutBuilder(
-      builder: (context, room) => SingleChildScrollView(
-        padding: padding,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: room.deflate(padding).maxHeight,
-          ),
-          child: _known
-              ? const CloudyEmptyState(
-                  icon: CloudyIcons.folder,
-                  title: 'No shares yet',
-                  lede: 'A folder you share shows up here.',
-                )
-              : CloudyEmptyState(
-                  icon: CloudyIcons.folder,
-                  title: 'Share a folder',
-                  lede:
-                      'Whoever has the link can read it. You can take it back '
-                      'at any time.',
-                  action: CloudyButton(
-                    label: 'Choose a folder',
-                    variant: CloudyButtonVariant.fill,
-                    onPressed: () => setState(() => _known = true),
-                  ),
-                  secondAction: CloudyButton(
-                    label: 'Not now',
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-        ),
-      ),
+    head: const CloudyTopBar(title: 'Shares'),
+    body: (context, padding) => SingleChildScrollView(
+      padding: padding,
+      child: _known
+          ? const CloudyEmptyState(
+              icon: CloudyIcons.folder,
+              title: 'No shares yet',
+              lede: 'A folder you share shows up here.',
+            )
+          : CloudyEmptyState(
+              icon: CloudyIcons.folder,
+              title: 'Share a folder',
+              lede:
+                  'Whoever has the link can read it. You can take it back '
+                  'at any time.',
+              action: CloudyButton(
+                label: 'Choose a folder',
+                variant: CloudyButtonVariant.fill,
+                onPressed: () => setState(() => _known = true),
+              ),
+              secondAction: CloudyButton(
+                label: 'Not now',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
     ),
   );
 }

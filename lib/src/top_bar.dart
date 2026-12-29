@@ -44,6 +44,7 @@ import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/settling.dart';
 import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/tab_pages.dart' show CloudyTabPages;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -92,13 +93,47 @@ double _secondLine(CloudyTopBar bar, TextScaler scaler) => bar.meta != null
     ? _line(CloudyType.note, scaler)
     : 0;
 
+// Whether a page had one under it while it was open. One that leaves has lost
+// its place among the others, and may go together with all that lay under it.
+final Expando<bool> _pushed = Expando();
+
+/// [bar] as it stands at [context]: with the way back of a page that was pushed
+/// over another, unless a [menu] stands at its start or it is the head of one
+/// tab of that page. A route is asked for a page under it and never whether it
+/// can pop: an open menu makes that true.
+CloudyTopBar _withBack(
+  BuildContext context,
+  CloudyTopBar bar, {
+  required bool menu,
+}) {
+  if (bar.onBack != null || !bar.back || menu) return bar;
+  final route = ModalRoute.of(context);
+  if (route is! PageRoute<Object?>) return bar;
+  if (route.isActive) _pushed[route] = !route.isFirst;
+  if (!(_pushed[route] ?? route.impliesAppBarDismissal)) return bar;
+  final page = route.subtreeContext;
+  var tab = false;
+  context.visitAncestorElements((element) {
+    tab = element.widget is CloudyTabPages;
+    return !tab && element != page;
+  });
+  return tab ? bar : bar._going(() => Navigator.of(context).maybePop());
+}
+
 /// The package-drawn [bar]'s own height: a head's, or what its lines need at a
-/// larger text size. The OS inset above it is not included.
-double cloudyTopBarHeight(BuildContext context, CloudyTopBar bar) {
+/// larger text size. The OS inset above it is not included. [menu] says whether
+/// a menu's button stands at its start; null takes [bar] as it is.
+double cloudyTopBarHeight(
+  BuildContext context,
+  CloudyTopBar bar, {
+  bool? menu,
+}) {
   final scaler = MediaQuery.textScalerOf(context);
+  final style = _titleStyle(
+    menu == null ? bar : _withBack(context, bar, menu: menu),
+  );
   final lines =
-      (bar.title == null ? 0 : _line(_titleStyle(bar), scaler)) +
-      _secondLine(bar, scaler);
+      (bar.title == null ? 0 : _line(style, scaler)) + _secondLine(bar, scaler);
   // One that is pressed keeps room over and under its lines for its ground.
   final round = bar.details == null ? 0 : CloudySpace.nested;
   return math.max(CloudyControls.head, lines + round);
@@ -143,20 +178,19 @@ class CloudyTopBarMenu extends InheritedWidget {
 ///
 /// It goes into `CloudyScreen(head:)` and into `CloudyScaffold(topBar:)`; under
 /// a `CloudySideMenu` or a scaffold's drawer it draws the menu's button at its
-/// start by itself.
+/// start by itself, and on a page that was pushed the arrow back ([back]).
 ///
 /// ```dart
 /// CloudyTopBar(
-///   title: chat.name,
-///   mark: CloudyAvatar(label: chat.initials),
-///   meta: Text('3 people'),
-///   onBack: () => Navigator.maybePop(context),
-///   details: ChatFacts(chat),
+///   title: 'Fix the login loop',
+///   mark: const CloudyStateMark(CloudyMarkState.working),
+///   meta: const Text('3 people'),
+///   details: const CloudyRow('Started', note: 'Today at 9:40'),
 ///   actions: [
 ///     CloudyBarItem(
 ///       icon: CloudyIcons.search,
 ///       label: 'Search',
-///       onPressed: search,
+///       onPressed: () {},
 ///     ),
 ///   ],
 /// )
@@ -165,8 +199,8 @@ class CloudyTopBarMenu extends InheritedWidget {
 /// Where its own width cannot hold everything, it gives way in this order, each
 /// step only while the rest still does not fit: the actions fold into one
 /// overflow menu button, the last ones first, the CTA after every action, each
-/// a row of the menu with its label, icon and callback, one with a menu of its
-/// own opening that out of the same button; only then does the
+/// a row of the menu with its label, icon and callback, one with a menu or a
+/// panel of its own opening that out of the same button; only then does the
 /// title cut to `…` on one line, read whole by a screen reader. A lone icon
 /// action never folds: the button that would hold it is as wide. At large text
 /// the bar grows taller. Apple's bar handles its own.
@@ -182,13 +216,29 @@ class CloudyTopBar extends StatefulWidget {
     this.end,
     this.details,
     this.spokenMeta,
+    this.back = true,
     this.onBack,
     this.actions = const [],
     this.cta,
   });
 
-  /// The page's name. With [onBack] or a [mark] it is set as the name of one
-  /// thing, else as the large heading of a tab.
+  // The same bar with a way back.
+  CloudyTopBar _going(VoidCallback onBack) => CloudyTopBar(
+    title: title,
+    titleTag: titleTag,
+    subtitle: subtitle,
+    mark: mark,
+    meta: meta,
+    end: end,
+    details: details,
+    spokenMeta: spokenMeta,
+    onBack: onBack,
+    actions: actions,
+    cta: cta,
+  );
+
+  /// The page's name. With an arrow back or a [mark] it is set as the name of
+  /// one thing, else as the large heading of a tab.
   final String? title;
 
   /// The tag the title travels by, when the page grows out of a row whose own
@@ -221,11 +271,19 @@ class CloudyTopBar extends StatefulWidget {
   /// press then speaks for all of it.
   final String? spokenMeta;
 
-  /// Runs on the back arrow at the bar's start, which draws on every platform;
-  /// null draws none. A scaffold's drawer takes the one leading place Apple's
-  /// bar has, and the edge swipe goes back there. The system back and the edge
-  /// swipe pop the route without it, so work beyond the pop (a save, a discard
-  /// confirm) belongs in a `PopScope`.
+  /// Whether a page that was pushed over another has an arrow back at the bar's
+  /// start by itself, on every platform. It does what Android's back does: a
+  /// `PopScope` hears it first. There is none on the first page of a navigator,
+  /// in a sheet, a dialog or a panel, in the head of one page of a
+  /// `CloudyTabPages`, and where a side menu's button stands.
+  final bool back;
+
+  /// What the arrow back does instead, a way of the app's own: a page inside
+  /// this one that closes. The arrow then stands on any page. Apple's bar has
+  /// one leading place, which the button of a side menu or a scaffold's drawer
+  /// takes. The system back and the edge swipe pop the route without it, so
+  /// work beyond the pop (a save, a discard confirm) belongs in a `PopScope`,
+  /// never here.
   final VoidCallback? onBack;
 
   /// The trailing actions: one shared capsule on Apple's bar.
@@ -260,16 +318,21 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
 
   @override
   Widget build(BuildContext context) {
-    final bar = cloudyNativeApple()
-        ? _NativeTopBar(bar: widget, details: _details)
+    final bar = _withBack(
+      context,
+      widget,
+      menu: CloudyTopBarMenu.maybeOf(context)?.item != null,
+    );
+    final drawn = cloudyNativeApple()
+        ? _NativeTopBar(bar: bar, details: _details)
         : CustomPaint(
             painter: CloudyHeadGround(
               _details,
               CloudyTokens.of(context).palette,
             ),
-            child: _PackageTopBar(bar: widget, details: _details),
+            child: _PackageTopBar(bar: bar, details: _details),
           );
-    return _Details(handle: _details, content: widget.details, child: bar);
+    return _Details(handle: _details, content: widget.details, child: drawn);
   }
 }
 
@@ -290,9 +353,9 @@ const Key _ctaKey = ValueKey('cta');
 ///
 /// An action is told from the list's others by its name and whether it is a
 /// word, and by its turn among equal ones, so it keeps its button when the list
-/// moves it. One with a menu keeps it under another name too, its id, its rows
-/// or its drawing telling it from the others that came or have a new one: a
-/// count in its label would shut the menu it counts in.
+/// moves it. One with a menu or a panel keeps it under another name too, its
+/// id, its rows or its drawing telling it from the others that came or have a
+/// new one: a count in its label would shut the menu it counts in.
 class _ActionKeys {
   List<({Object name, Key key, CloudyBarItem item})> _was = const [];
 
@@ -312,11 +375,11 @@ class _ActionKeys {
     final known = {for (final was in _was) was.name: was.key};
     final left = [
       for (final was in _was)
-        if (was.item.menu != null && !names.contains(was.name)) was,
+        if (was.item.opens && !names.contains(was.name)) was,
     ];
     final fresh = [
       for (final (i, item) in actions.indexed)
-        if (item.menu != null && !known.containsKey(names[i])) i,
+        if (item.opens && !known.containsKey(names[i])) i,
     ];
     // The most alike first; those with nothing in common only where as many
     // have come as have gone.
@@ -346,19 +409,35 @@ class _ActionKeys {
 
   // How much [now] looks like [was] under another name: its id or its label
   // settles it, then come the rows of its menu and its drawing. Under zero for
-  // another id.
+  // another id, and for a panel that was a menu.
   static int _alike(CloudyBarItem was, CloudyBarItem now) {
-    if (was.id != now.id) return -1;
+    if (was.id != now.id || (was.menu == null) != (now.menu == null)) return -1;
     if (now.id != null || was.label == now.label) return 6;
     List<String> rows(CloudyBarItem item) => [
-      for (final row in item.menu!.whereType<CloudyMenuItem>()) row.label,
+      for (final row in [...?item.menu].whereType<CloudyMenuItem>()) row.label,
     ];
     final (before, after) = (rows(was), rows(now));
     final drawn = now.icon != null && was.icon == now.icon ? 1 : 0;
-    if (listEquals(before, after)) return 4 + drawn;
+    if (now.menu != null && listEquals(before, after)) return 4 + drawn;
     return (after.any(before.contains) ? 2 : 0) + drawn;
   }
 }
+
+/// What the bar itself opens for an item: under the item's name, its rows, or
+/// its panel. Kept as it was last while that closes.
+typedef _Opens = ({
+  String name,
+  List<CloudyMenuEntry> rows,
+  WidgetBuilder? panel,
+});
+
+const _Opens _opensNothing = (name: '', rows: [], panel: null);
+
+_Opens _opensOf(CloudyBarItem item) => (
+  name: item.label,
+  rows: item.menu ?? const [],
+  panel: item.menu == null ? item.panel : null,
+);
 
 // MARK: Apple's bar
 
@@ -394,12 +473,11 @@ class _NativeTopBarState extends State<_NativeTopBar> {
   // The glyph load in flight; its end syncs again.
   Future<void>? _loading;
 
-  // The item whose menu Apple shows, by its key.
+  // The item whose menu Apple shows, or whose panel is up, by its key.
   final _ActionKeys _keys = _ActionKeys();
   List<Key> _shownKeys = const [];
   Key? _opened;
-  // Its rows as they were last.
-  List<CloudyMenuEntry> _rows = const [];
+  _Opens _opens = _opensNothing;
 
   // Apple's bar has one leading place: the menu's, else the way back's.
   _BarItems get _items {
@@ -495,20 +573,20 @@ class _NativeTopBarState extends State<_NativeTopBar> {
   }
 
   void _press(CloudyBarItem? item, Key key) {
-    if (item?.menu == null) return item?.onPressed?.call();
-    if (item!.acts) setState(() => _opened = key);
+    if (item == null || !item.opens) return item?.onPressed?.call();
+    if (item.acts) setState(() => _opened = key);
   }
 
-  // Apple's menu hangs from the bar's end: where Apple has drawn the item is
-  // not told.
+  // Apple's menu and a panel hang from the bar's end: where Apple has drawn the
+  // item is not told.
   Widget _menuPlace(_BarItems shown) {
     _shownKeys = _keys.of(shown.actions);
-    final menu = switch (_shownKeys.indexWhere((key) => key == _opened)) {
-      -1 => _opened == _ctaKey ? shown.cta?.menu : null,
-      final at => shown.actions[at].menu,
+    final item = switch (_shownKeys.indexWhere((key) => key == _opened)) {
+      -1 => _opened == _ctaKey ? shown.cta : null,
+      final at => shown.actions[at],
     };
-    if (cloudyMenuOpens(menu)) {
-      _rows = menu!;
+    if (item != null && item.opens && item.acts) {
+      _opens = _opensOf(item);
     } else {
       _opened = null;
     }
@@ -521,8 +599,12 @@ class _NativeTopBarState extends State<_NativeTopBar> {
           open: _opened != null,
           opens: false,
           expands: false,
+          // Apple's bar takes no key.
+          byFinger: true,
           onOpenChanged: (_) => setState(() => _opened = null),
-          items: _rows,
+          semanticLabel: _opens.name,
+          items: _opens.rows,
+          panel: _opens.panel,
           anchor: const SizedBox.square(dimension: CloudyControls.hit),
         ),
       ),
@@ -694,6 +776,7 @@ class _IconPress extends StatelessWidget {
       key: press,
       onPressed: item.onPressed,
       menu: item.menu,
+      panel: item.panel,
       semanticLabel: item.label,
       focusNode: item.focusNode,
       id: item.id,
@@ -775,6 +858,7 @@ class _WordPress extends StatelessWidget {
         key: press,
         onPressed: item.onPressed,
         menu: item.menu,
+        panel: item.panel,
         semanticLabel: item.label,
         focusNode: item.focusNode,
         id: item.id,
@@ -873,10 +957,9 @@ class _PackageTopBar extends StatefulWidget {
 class _PackageTopBarState extends State<_PackageTopBar> {
   final _ActionKeys _keys = _ActionKeys();
 
-  // The folded item whose menu came out of "more", by its key, and that menu
-  // as it was last.
+  // The folded item whose menu or panel came out of "more", by its key.
   Key? _opened;
-  ({String label, List<CloudyMenuEntry> rows}) _menu = (label: '', rows: []);
+  _Opens _opens = _opensNothing;
   bool _byFinger = false;
 
   void _open(Key key) => setState(() {
@@ -1015,8 +1098,8 @@ class _PackageTopBarState extends State<_PackageTopBar> {
       if (cta != null && !fit.cta) (_ctaKey, cta),
     ];
     final opened = folded.where((f) => f.$1 == _opened).firstOrNull?.$2;
-    if (opened != null && cloudyMenuOpens(opened.menu)) {
-      _menu = (label: opened.label, rows: opened.menu!);
+    if (opened != null && opened.opens && opened.acts) {
+      _opens = _opensOf(opened);
     } else {
       _opened = null;
     }
@@ -1039,16 +1122,17 @@ class _PackageTopBarState extends State<_PackageTopBar> {
         if (folded.isNotEmpty)
           KeyedSubtree(
             key: const ValueKey('more'),
-            // A folded item's own menu, round the one it was picked in: that
-            // closes as this one opens.
+            // A folded item's own menu or panel, round the one it was picked
+            // in: that closes as this one opens.
             child: CloudyAnchoredMenu(
               open: _opened != null,
               opens: false,
               expands: _opened != null,
               byFinger: _byFinger,
               onOpenChanged: (_) => _shut(),
-              semanticLabel: _menu.label,
-              items: _menu.rows,
+              semanticLabel: _opens.name,
+              items: _opens.rows,
+              panel: _opens.panel,
               anchor: _IconPress(
                 CloudyBarItem(
                   icon: CloudyIcons.more,
@@ -1061,7 +1145,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
                             CloudyMenuItem(
                               label: item.label,
                               icon: item.icon,
-                              onPressed: item.menu == null
+                              onPressed: !item.opens
                                   ? item.onPressed
                                   : item.acts
                                   ? () => _open(key)

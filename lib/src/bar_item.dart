@@ -9,7 +9,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/src/icon.dart';
-import 'package:cloudy_xui/src/menu.dart' show CloudyMenuEntry, cloudyMenuOpens;
+import 'package:cloudy_xui/src/menu.dart' show CloudyMenuEntry, cloudyOpens;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,11 +23,14 @@ class CloudyBarItem {
     this.icon,
     this.onPressed,
     this.menu,
+    this.panel,
     this.focusNode,
     this.id,
   }) : assert(
-         menu == null || onPressed == null,
-         'CloudyBarItem: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyBarItem: a press does one thing; give it onPressed, menu or '
+         'panel',
        );
 
   /// The item's name: shown when the item has no [icon], its accessible name
@@ -37,8 +40,8 @@ class CloudyBarItem {
   /// The glyph the item shows in place of its [label].
   final CloudyIcons? icon;
 
-  /// Invoked on a tap, Enter, or Space. With neither this nor a [menu] the item
-  /// is disabled.
+  /// Invoked on a tap, Enter, or Space. With neither this nor a [menu] nor a
+  /// [panel] the item is disabled.
   final VoidCallback? onPressed;
 
   /// The rows of the menu a press opens, in the place of [onPressed]: see
@@ -50,17 +53,25 @@ class CloudyBarItem {
   /// and a screen reader is not told there whether it is open.
   final List<CloudyMenuEntry>? menu;
 
+  /// Builds what stands in the small panel a press opens, in the place of
+  /// [onPressed]: see `CloudyButton.panel`. It comes from where a [menu] does.
+  final WidgetBuilder? panel;
+
+  /// Whether a press opens something, or would if that had a row. Internal.
+  @internal
+  bool get opens => menu != null || panel != null;
+
   /// Whether a press does anything now. Internal.
   @internal
-  bool get acts => menu == null ? onPressed != null : cloudyMenuOpens(menu);
+  bool get acts => opens ? cloudyOpens(menu, panel) : onPressed != null;
 
   /// The focus node of the item's button, for an app that moves the focus to
   /// it; the bar makes its own when null. Apple's bar (iOS 26+) takes no
   /// focus, and an item folded into the overflow menu has no button.
   final FocusNode? focusNode;
 
-  /// What a `CloudyPanelRoute` or a page opened by it grows out of; the item's
-  /// own [menu] needs none. Apple's bar (iOS 26+) has no such place, and there
+  /// What a page or a dialog opened by it grows out of; the item's own [menu]
+  /// or [panel] needs none. Apple's bar (iOS 26+) has no such place, and there
   /// they come by themselves.
   final Object? id;
 }

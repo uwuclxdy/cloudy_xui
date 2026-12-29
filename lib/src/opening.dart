@@ -24,6 +24,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/foot.dart' show CloudyKeyboardOver;
+import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart'
     show
@@ -38,11 +39,11 @@ import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
 import 'package:cloudy_xui/src/press.dart'
     show cloudyKeyFiring, cloudyTakenPointer;
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/surface.dart' show CloudyPanelSurface;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/whole.dart';
-import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/gestures.dart'
     show
         DeviceGestureSettings,
@@ -162,90 +163,66 @@ class CloudyPageRoute<T> extends PageRoute<T> with _OpeningRoute<T> {
       : super.buildTransitions(context, animation, secondaryAnimation, child);
 }
 
-/// A small panel for something a menu cannot hold: a slider, a few switches, a
-/// field. It grows out of the button carrying [from] and closes back into it:
-/// over its button, toward where there is room. A list of things to do is no
-/// panel but the `menu` of the button that opens it.
-///
-/// ```dart
-/// Navigator.push(
-///   context,
-///   CloudyPanelRoute<void>(
-///     from: 'sound',
-///     semanticLabel: 'Sound',
-///     builder: (context) => ListenableBuilder(
-///       listenable: player,
-///       builder: (context, _) => SizedBox(
-///         width: 280,
-///         child: Column(
-///           children: [
-///             CloudySettingRow(
-///               label: 'Volume',
-///               slider: CloudySlider(
-///                 value: player.volume,
-///                 max: 100,
-///                 onChanged: player.setVolume,
-///               ),
-///             ),
-///             CloudySettingRow(
-///               label: 'Skip silence',
-///               value: player.skips,
-///               onChanged: player.setSkips,
-///             ),
-///           ],
-///         ),
-///       ),
-///     ),
-///   ),
-/// );
-/// ```
-///
-/// A tap beside it, Escape and back close it. A press in it does not: a row
-/// that is to close it calls `Navigator.pop` first and does its work then. A
-/// text field keeps its keyboard under a panel a finger opened; one opened from
-/// the keyboard takes focus.
-///
-/// Its rows look and act as a menu's with nothing for the app to do. A row is
-/// whatever stands straight in it and is pressed all over: a `CloudyRow`, a
-/// `CloudyBlockRow.pressable`, a `CloudySettingRow` with its own switch, a
-/// `CloudyPressable` without a fill that is as wide as the panel. One light
-/// goes from row to row, and a finger picks the one it lets go on. A row with a
-/// `menu` opens that over the panel, which stays; a finger that rests on the
-/// row opens it too, and goes on into it. A long press an app puts round a row
-/// never runs, as in a menu: give the row a `menu` for it. The words of a row
-/// that only shows, or holds a slider or a control, stand in the column of the
-/// others'.
-///
-/// A finger lets go of a row that becomes another one under it. It tells them
-/// apart by key, `id` or else name: a row whose name changes while the panel is
-/// up carries one of the first two.
+/// What a part opens with its `panel`: see `CloudyButton.panel`. It grows out
+/// of what [from] names, a [CloudyPanelHook] or an id, and closes back into it:
+/// over it, toward where there is room. On iOS 26+ it is one pane of Apple's
+/// glass, which comes and goes in its place. Internal.
 class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
-  /// A route to the panel [builder] builds.
+  /// A route to the panel [builder] builds. It takes the focus with
+  /// [takesFocus], and by itself when a key opens it.
   CloudyPanelRoute({
-    required this.builder,
+    required WidgetBuilder builder,
     required Object this.from,
-    required this.semanticLabel,
+    required String? semanticLabel,
+    bool takesFocus = false,
     super.settings,
-  }) : super(
+  }) : _shown = ValueNotifier(_Shown(builder, semanticLabel)),
+       super(
          requestFocus:
+             takesFocus ||
              cloudyKeyFiring ||
              FocusManager.instance.highlightMode ==
                  FocusHighlightMode.traditional,
        );
 
-  /// Builds the panel's content; the panel gives it its ground and
-  /// its width, that of the widest entry.
-  final WidgetBuilder builder;
+  final ValueNotifier<_Shown> _shown;
 
   @override
   final Object? from;
 
-  /// What a screen reader calls the panel.
-  final String semanticLabel;
+  /// Shows what [builder] builds now, under the name [semanticLabel].
+  void show(WidgetBuilder builder, String? semanticLabel) =>
+      _shown.value = _Shown(builder, semanticLabel);
+
+  // One that closes stays as it was: what built it may be gone.
+  bool _closes = false;
+  Widget? _last;
+
+  Widget _built(BuildContext context) {
+    if (_last case final last? when _closes) return last;
+    final content = _shown.value.builder(context);
+    // A few words and nothing else have the room of a row's.
+    return _last = content is Text
+        ? Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: CloudySpace.inset,
+              vertical: CloudySpace.edge,
+            ),
+            child: content,
+          )
+        : content;
+  }
+
+  @override
+  bool didPop(T? result) => _closes = super.didPop(result);
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    super.dispose();
+  }
 
   /// Where its card stands on the screen now; null before it is drawn.
-  /// Internal.
-  @internal
   Rect? get card {
     final space = _opening._render;
     if (space == null || !space.attached || !space.hasSize) return null;
@@ -265,35 +242,138 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
   String? get barrierLabel =>
       MaterialLocalizations.of(navigator!.context).modalBarrierDismissLabel;
 
+  // Flutter's own pops whatever is on top by the time the finger lifts: the
+  // page, when the panel has closed under it.
+  @override
+  Widget buildModalBarrier() => ModalBarrier(
+    semanticsLabel: barrierLabel,
+    barrierSemanticsDismissible: semanticsDismissible,
+    onDismiss: () {
+      if (isCurrent) navigator!.maybePop();
+    },
+  );
+
   @override
   bool get _panel => true;
 
   @override
   Widget _content(BuildContext context) => _opening.themed(
-    Semantics(
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      label: semanticLabel,
-      child: Material(
-        type: MaterialType.transparency,
-        child: CloudyGround(
-          tone: CloudyTone.plain,
-          child: IntrinsicWidth(
-            child: SingleChildScrollView(
-              primary: false,
-              padding: const EdgeInsets.all(CloudySpace.nested),
-              child: CloudyPanelRows(
-                child: Builder(
-                  builder: (context) => _opening.hold(builder(context)),
+    ListenableBuilder(
+      listenable: Listenable.merge([_shown, CloudyGlassSupport.instance]),
+      builder: (context, _) {
+        final card = Material(
+          key: _opening._cardKey,
+          type: MaterialType.transparency,
+          child: CloudyGround(
+            tone: CloudyTone.plain,
+            child: _PanelWidth(
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.all(CloudySpace.nested),
+                child: CloudyPanelRows(
+                  child: Builder(
+                    builder: (context) => _opening.hold(_built(context)),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+        return Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: _shown.value.label,
+          child: !_opening._glass
+              ? card
+              // One piece that grows a little and is solid half way.
+              : ScaleTransition(
+                  alignment: _opening._corner(context),
+                  scale: Tween<double>(
+                    begin: cloudyReduceMotion(context) ? 1 : 0.96,
+                    end: 1,
+                  ).animate(animation!),
+                  child: FadeTransition(
+                    opacity: CurveTween(curve: const Interval(0, 0.5))
+                        .animate(animation!),
+                    child: CloudyPanelSurface(
+                      shape: const CloudyGlassShape.radius(CloudyRadii.menu),
+                      tonalRadius: CloudyRadii.allMenu,
+                      child: card,
+                    ),
+                  ),
+                ),
+        );
+      },
     ),
   );
+}
+
+/// As wide as the widest thing in [child]. A field, a slider, a drawing and the
+/// like take whatever width they are given and ask for none: with one of them
+/// in it, it is wide enough for that.
+class _PanelWidth extends IntrinsicWidth {
+  const _PanelWidth({required super.child});
+
+  @override
+  RenderIntrinsicWidth createRenderObject(BuildContext context) =>
+      _RenderPanelWidth();
+}
+
+class _RenderPanelWidth extends RenderIntrinsicWidth {
+  static const double _enough = 260 + 2 * CloudySpace.nested;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size.width >= math.min(_enough, constraints.maxWidth)) return;
+    var given = false;
+    // It is read deep in the child, which is laid out by now.
+    invokeLayoutCallback<BoxConstraints>((_) => given = _isGiven(child!));
+    if (!given) return;
+    child!.layout(
+      constraints.tighten(width: math.min(_enough, constraints.maxWidth)),
+      parentUsesSize: true,
+    );
+    size = child!.size;
+  }
+
+  // Whether something in [box] is only as wide as it is made. A line that
+  // parts two things does as well in any width.
+  static bool _isGiven(RenderBox box) {
+    if (box is RenderEditable) return true;
+    if (box is RenderConstrainedBox &&
+        box.additionalConstraints.hasBoundedWidth) {
+      return false;
+    }
+    final inside = <RenderObject>[];
+    box.visitChildren(inside.add);
+    if (inside.isEmpty) {
+      // An empty box is a gap, or stands for a view that is not there yet.
+      return (box is! RenderConstrainedBox ||
+              box.additionalConstraints == const BoxConstraints.expand()) &&
+          box.size.height > CloudySpace.cut &&
+          box.getMaxIntrinsicWidth(double.infinity) == 0;
+    }
+    return inside.any(
+      (child) =>
+          child is RenderBox &&
+          child.hasSize &&
+          !(child.parentData is StackParentData &&
+              (child.parentData! as StackParentData).isPositioned) &&
+          _isGiven(child),
+    );
+  }
+}
+
+/// What a panel holds, and what a screen reader calls it. None equals another:
+/// a builder that is a method of the app's state equals itself whatever that
+/// state has become.
+class _Shown {
+  _Shown(this.builder, this.label);
+
+  final WidgetBuilder builder;
+  final String? label;
 }
 
 /// What both routes share: the springs, the hand-over from the same page still
@@ -677,6 +757,19 @@ abstract interface class CloudyCover {
   void contentChanged(CloudyOpener part);
 }
 
+/// What a panel hangs on whose part has no name of the app's: looked up again
+/// each time, as an id is. Internal.
+abstract interface class CloudyPanelHook {
+  /// The part, where it is one of the package's presses.
+  CloudyOpener? get press;
+
+  /// Its context; null once it has left the tree.
+  BuildContext? get context;
+
+  /// Where it stands in [space], whatever it is; null while it is not drawn.
+  Rect? placeIn(RenderObject space);
+}
+
 /// A part a page or a menu can grow out of: the state of a `CloudyPressable`.
 /// The openings find it by its [id]. Internal.
 abstract interface class CloudyOpener {
@@ -733,9 +826,9 @@ abstract interface class CloudyOpener {
   /// Whether [opener] is in the tree and stays there.
   static bool stands(CloudyOpener opener) => _all.contains(opener);
 
-  /// The parts in the tree that carry [id].
+  /// The parts in the tree that carry [id], or the one that is meant by it.
   static Iterable<CloudyOpener> byId(Object id) =>
-      _all.where((o) => o.id == id);
+      id is CloudyPanelHook ? [?id.press] : _all.where((o) => o.id == id);
 
   /// The routes around [context], the innermost first: a tab's own navigator,
   /// then the page that holds the tabs.
@@ -1011,6 +1104,8 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
 
   Route<Object?>? _below;
   GlobalKey _pageKey = GlobalKey(debugLabel: 'CloudyOpening page');
+  // A panel keeps its state as glass comes under it or goes.
+  GlobalKey _cardKey = GlobalKey(debugLabel: 'CloudyOpening card');
 
   // Decided in a move's first frame and kept until the page arrives, so a
   // move that is turned round never changes what it is.
@@ -1053,6 +1148,36 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   }
 
   bool get _panel => route is PopupRoute<Object?>;
+
+  /// Whether it is one of Apple's panes, which draw their own ground and edge,
+  /// take no clip but theirs and dim nothing.
+  bool get _glass => _panel && CloudyGlassSupport.instance.value;
+
+  // Where what a panel hangs on stands in [space]; null when it is gone.
+  Rect? _hangsOn(RenderObject space) =>
+      _look(space)?.box ??
+      switch (from) {
+        final CloudyPanelHook hook => hook.placeIn(space),
+        _ => null,
+      };
+
+  // The corner of a panel that lies on what it hangs on, [at] so far into the
+  // [screen]: it reaches from there to where there is room, and from one in the
+  // middle the way words run.
+  static Alignment _cornerAt(Offset at, Size screen, TextDirection direction) {
+    final off = at.dx - screen.width / 2;
+    final right = off.abs() < 0.5 ? direction == TextDirection.rtl : off > 0;
+    return Alignment(right ? 1 : -1, at.dy > screen.height / 2 ? 1 : -1);
+  }
+
+  Alignment _corner(BuildContext context) {
+    final screen = route.navigator!.context.findRenderObject()! as RenderBox;
+    return _cornerAt(
+      _hangsOn(screen)?.center ?? Offset.zero,
+      screen.size,
+      Directionality.of(context),
+    );
+  }
 
   double get _open => route.animation!.value;
 
@@ -1191,7 +1316,7 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   void _nameTheMiss() {
     final pressed = _pressed;
     if (from == null || pressed == null || pressed.id == from) return;
-    if (CloudyOpener._all.any((o) => o.id == from)) return;
+    if (from is CloudyPanelHook || CloudyOpener.byId(from!).isNotEmpty) return;
     String name(Object? id) =>
         id == null ? 'no id' : 'the id $id (${id.runtimeType})';
     debugPrint(
@@ -1202,15 +1327,17 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   }
 
   void _tellOpeners() {
-    for (final opener in CloudyOpener._all) {
-      if (opener.id == from) opener.awayChanged();
+    if (from case final from?) {
+      for (final opener in CloudyOpener.byId(from)) {
+        opener.awayChanged();
+      }
     }
   }
 
   @override
   double leaves(CloudyOpener part) =>
-      from != null &&
-          part.id == from &&
+      (part.id == from || from is CloudyPanelHook) &&
+          from != null &&
           flying &&
           !_handedBack &&
           _wayNow == _Way.grow &&
@@ -1280,6 +1407,7 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
         .._handed = clock.velocity
         .._kept = leaving._kept;
       _pageKey = old._pageKey;
+      _cardKey = old._cardKey;
       _page = old._page;
       _life = old._life;
       _taken = true;
@@ -1312,7 +1440,7 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   _Way get _wayNow {
     final way = _way;
     if (way != null) return way;
-    if (_reduces) return _way = _Way.fade;
+    if (_reduces || _glass) return _way = _Way.fade;
     final box = _render;
     if (box == null || !box.hasSize) return _Way.grow;
     final start = _look(box);
@@ -1855,10 +1983,13 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   /// [child] in the themes around the part it grew out of.
   Widget themed(Widget child) {
     // Never one that has left the tree since the page grew out of it.
-    final opener = _candidates.firstOrNull;
-    if (opener != null) {
+    final part = switch (from) {
+      final CloudyPanelHook hook => hook.context,
+      _ => _candidates.firstOrNull?.context,
+    };
+    if (part != null) {
       _themes ??= InheritedTheme.capture(
-        from: opener.context,
+        from: part,
         to: route.navigator!.context,
       );
     }
@@ -2519,10 +2650,12 @@ class _RenderOpening extends RenderBox
     _opening
       .._render = this
       ..addListener(_moved);
+    CloudyGlassSupport.instance.addListener(_moved);
   }
 
   @override
   void detach() {
+    CloudyGlassSupport.instance.removeListener(_moved);
     _opening.removeListener(_moved);
     if (identical(_opening._render, this)) _opening._render = null;
     super.detach();
@@ -2569,6 +2702,7 @@ class _RenderOpening extends RenderBox
       if (was != null &&
           was.size != page.size &&
           !_opening._reduces &&
+          !_opening._glass &&
           !_opening.flying) {
         _before = was;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2585,6 +2719,8 @@ class _RenderOpening extends RenderBox
   }
 
   Rect? _end;
+  // Where what it hangs on stood last.
+  Rect? _hung;
   Rect? _before;
   late final _reshape = CloudyReshape(_moved);
 
@@ -2599,15 +2735,17 @@ class _RenderOpening extends RenderBox
     final end = _end;
     if (end != null) return end;
     final panel = child!.size;
-    final button =
-        _opening._look(this)?.box ??
+    final button = _hung =
+        _opening._hangsOn(this) ??
         _opening._trail.last?.box ??
+        _hung ??
         Rect.fromCenter(center: size.center(Offset.zero), width: 0, height: 0);
     final room = _safe
         .deflateRect(Offset.zero & size)
         .deflate(CloudySpace.edge);
-    final up = button.center.dy > size.height / 2;
-    final fromLeft = button.center.dx <= size.width / 2;
+    final corner = CloudyOpening._cornerAt(button.center, size, direction);
+    final up = corner.y > 0;
+    final fromLeft = corner.x < 0;
     double keep(double at, double low, double high) =>
         at.clamp(low, math.max(low, high));
     return _end =
@@ -2760,13 +2898,13 @@ class _RenderOpening extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_opening.flying && !_opening._panel) {
+    if (!_opening.flying && !_opening._panel || _opening._glass) {
       _clip.layer = null;
       _whole.layer = null;
       _words.layer = null;
       _pageFade.layer = null;
       _opening._content.layer = null;
-      context.paintChild(child!, offset);
+      context.paintChild(child!, offset + end.topLeft);
       return;
     }
     final pose = _opening.flying

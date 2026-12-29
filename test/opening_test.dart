@@ -162,18 +162,10 @@ class _Page extends StatelessWidget {
           child: Row(
             children: [
               CloudyPressable(
-                id: 'attach',
-                onPressed: () => Navigator.push(
-                  context,
-                  CloudyPanelRoute<void>(
-                    from: 'attach',
-                    semanticLabel: 'Attach',
-                    builder: (context) => CloudyBlockRow.pressable(
-                      onPressed: () => Navigator.pop(context),
-                      semanticLabel: 'Files',
-                      child: const Text('Files'),
-                    ),
-                  ),
+                panel: (context) => CloudyBlockRow.pressable(
+                  onPressed: () => Navigator.pop(context),
+                  semanticLabel: 'Files',
+                  child: const Text('Files'),
                 ),
                 semanticLabel: 'Attach',
                 child: const SizedBox.square(dimension: 40),

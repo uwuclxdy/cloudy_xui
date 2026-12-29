@@ -227,4 +227,75 @@ void main() {
     }
     expect(height(tester), 52);
   });
+
+  testWidgets('tabs with nothing but a wrapper round them stay under a '
+      'keyboard, and a field of the page is seen over it; one beside them '
+      'rises with them', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 800)
+      ..padding = const FakeViewPadding(bottom: 16)
+      ..viewPadding = const FakeViewPadding(bottom: 16);
+    addTearDown(tester.view.reset);
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    final bar = CloudyTabBar(
+      items: _tabs,
+      selectedIndex: 0,
+      onSelected: (_) {},
+    );
+    for (final (foot, rises) in [
+      (SafeArea(child: bar), 0.0),
+      (
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [const TextField(), bar],
+        ),
+        284.0,
+      ),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: CloudyScreen(
+            key: ValueKey(rises),
+            body: (context, padding) => ListView(
+              padding: padding,
+              children: [
+                const SizedBox(height: 560),
+                TextField(key: const Key('field'), focusNode: field),
+              ],
+            ),
+            foot: foot,
+          ),
+        ),
+      );
+      final stood = tester.getRect(find.byType(CloudyTabBar));
+      field.requestFocus();
+      for (var up = 20.0; up <= 300; up += 20) {
+        tester.view.viewInsets = FakeViewPadding(bottom: up);
+        await tester.pump(_frame);
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(CloudyTabBar)),
+        stood.translate(0, -rises),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('field'))).bottom,
+        lessThanOrEqualTo(500),
+      );
+      expect(
+        find.semantics.byLabel('Home'),
+        rises == 0 ? findsNothing : findsOne,
+      );
+      field.unfocus();
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(CloudyTabBar)), stood);
+      expect(find.semantics.byLabel('Home'), findsOne);
+    }
+    semantics.dispose();
+  });
 }

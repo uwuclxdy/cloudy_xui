@@ -115,9 +115,8 @@ class CloudyToneFills {
 
 /// What a widget lies on: the page, or a block of some tone. It decides the
 /// tone a part with no fill of its own takes under a finger, and whether a
-/// block is a nested one. An [InheritedTheme], so what grows out of a row
-/// keeps the row's ground. Internal.
-class CloudyGround extends InheritedTheme {
+/// block is a nested one. What opens out of a part takes none along. Internal.
+class CloudyGround extends InheritedWidget {
   /// Lays [child] on a block of [tone]; a null [tone] lays it on the page.
   const CloudyGround({
     required this.tone,
@@ -162,14 +161,6 @@ class CloudyGround extends InheritedTheme {
   /// [context]: one tone above what it lies on.
   static Color up(BuildContext context, CloudyPalette p) =>
       maybeOf(context)?.fills(p).up ?? p.surface1;
-
-  @override
-  Widget wrap(BuildContext context, Widget child) => CloudyGround(
-    tone: tone,
-    nested: nested,
-    inGroove: inGroove,
-    child: child,
-  );
 
   @override
   bool updateShouldNotify(CloudyGround oldWidget) =>

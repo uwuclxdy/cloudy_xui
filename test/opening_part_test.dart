@@ -476,23 +476,15 @@ void main() {
           ),
           _row(context, 1, const Text('row')),
           CloudyBlockRow.pressable(
-            id: 'menu',
-            onPressed: () => Navigator.push(
-              context,
-              CloudyPanelRoute<void>(
-                from: 'menu',
-                semanticLabel: 'Menu',
-                builder: (context) => Column(
-                  children: [
-                    for (final entry in ['one', 'two'])
-                      CloudyBlockRow.pressable(
-                        onPressed: () => Navigator.pop(context, entry),
-                        semanticLabel: entry,
-                        child: Text(entry),
-                      ),
-                  ],
-                ),
-              ),
+            panel: (context) => Column(
+              children: [
+                for (final entry in ['one', 'two'])
+                  CloudyBlockRow.pressable(
+                    onPressed: () => Navigator.pop(context),
+                    semanticLabel: entry,
+                    child: Text(entry),
+                  ),
+              ],
             ),
             semanticLabel: 'Menu',
             child: const Text('menu'),
@@ -613,15 +605,7 @@ void main() {
             body: (_, _) => Center(
               child: CloudyPressable(
                 key: ValueKey(button),
-                id: 'menu',
-                onPressed: () => Navigator.push(
-                  context,
-                  CloudyPanelRoute<void>(
-                    from: 'menu',
-                    semanticLabel: 'Menu',
-                    builder: (_) => const Text('entry'),
-                  ),
-                ),
+                panel: (_) => const Text('entry'),
                 semanticLabel: 'Open',
                 child: const SizedBox.square(dimension: 48),
               ),

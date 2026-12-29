@@ -13,6 +13,7 @@ import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/fold.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/page_room.dart' show CloudyPageRoom;
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -54,17 +55,19 @@ import 'package:flutter/widgets.dart';
 /// ```
 ///
 /// Two or more show the worst alone and a number; a tap shows them all, and
-/// from then on each opens to its reason by itself. With [shut] a single one
-/// too is only its title, which opens to the rest: the form where there is
-/// little room, over a typing box.
+/// from then on each opens to its reason by itself. The one that leads is read
+/// out as it comes or takes the lead, if a `CloudyCallout` of its variant is;
+/// the others wait to be opened. With [shut] a single one too is only its
+/// title, which opens to the rest: the form where there is little room, over a
+/// typing box.
 ///
 /// Of each callout it reads the title, the body, the variant, the icon, the
-/// actions, the detail and whether it is a page notice; how it comes and goes
-/// is this block's. A callout with no title shows its body as the line, and
-/// its actions with it: there is nothing more to open. Give
-/// each a key: by it the block knows one that changed its words from a new
-/// one; without one its title stands in.
-class CloudyNotices extends StatefulWidget {
+/// actions, the detail and its [CloudyCallout.pageNotice]; how it comes and
+/// goes is this block's. A callout with no title shows its body as the line,
+/// and its actions with it: there is nothing more to open. Give each a key: by
+/// it the block knows one that changed its words from a new one; without one
+/// its title stands in.
+class CloudyNotices extends StatefulWidget implements CloudyOwnBlock {
   /// Constructs the block.
   const CloudyNotices({
     required this.notices,
@@ -109,6 +112,9 @@ class _Entry {
 
   /// Whether its reason was opened by hand.
   bool open = false;
+
+  /// Whether the person has pressed it since it leads: it is no news then.
+  bool heard = false;
 
   int get weight => switch (notice.variant) {
     CloudyCalloutVariant.danger => 0,
@@ -168,7 +174,9 @@ class _CloudyNoticesState extends State<CloudyNotices> {
     final standing = _standing.length;
     if (standing > 0) _count = standing;
     if (standing == 1) _all = false;
-    _lead = _standing.firstOrNull ?? _lead;
+    final lead = _standing.firstOrNull ?? _lead;
+    if (lead != _lead) lead?.heard = false;
+    _lead = lead;
     for (final entry in _standing) {
       if (_shows(entry)) entry.away = false;
     }
@@ -177,6 +185,7 @@ class _CloudyNoticesState extends State<CloudyNotices> {
   bool _shows(_Entry entry) => !entry.gone && (entry == _lead || _all);
 
   void _press(_Entry entry, {required bool leads}) => setState(() {
+    entry.heard = entry == _lead;
     if (!leads) {
       entry.open = !entry.open;
       return;
@@ -249,6 +258,7 @@ class _CloudyNoticesState extends State<CloudyNotices> {
                   leads && (!widget.shut || several && _all) ||
                   entry.open ||
                   !_opens(entry.notice),
+              heard: entry.heard,
               more: leads && several ? _count - 1 : 0,
               all: leads && several ? _all : null,
               part: leads && reasons > 0 ? part(0) : null,
@@ -266,7 +276,7 @@ class _CloudyNoticesState extends State<CloudyNotices> {
       child: SizedBox(height: height),
     );
     return CloudyOpaqueGround(
-      child: Padding(
+      child: CloudyPageRoom.beside(
         padding: EdgeInsets.only(left: left, right: right),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -309,6 +319,7 @@ class _Notice extends StatefulWidget {
     required this.first,
     required this.last,
     required this.open,
+    required this.heard,
     required this.more,
     required this.all,
     required this.part,
@@ -322,6 +333,9 @@ class _Notice extends StatefulWidget {
 
   /// Whether the reason shows.
   final bool open;
+
+  /// Whether the person has pressed it since it leads.
+  final bool heard;
 
   /// How many others there are, on the one that leads.
   final int more;
@@ -344,6 +358,9 @@ class _NoticeState extends State<_Notice> {
   // The line keeps its state, its arrow's turn included, when it becomes one
   // that can be pressed.
   final GlobalKey _line = GlobalKey(debugLabel: 'CloudyNotices line');
+
+  // And the notice when it takes the lead, or gives it up.
+  final GlobalKey _block = GlobalKey(debugLabel: 'CloudyNotices block');
 
   static CloudyStand _turned(double t) => (opacity: 1, scale: 1, turn: t / 2);
 
@@ -480,9 +497,11 @@ class _NoticeState extends State<_Notice> {
       CloudySpace.inset,
       0,
     );
-    final owned = CloudyAnnouncementOwner.owns(context);
+    final owned = CloudyAnnouncementOwner.reads(context);
+    // The others show because the person opened the block.
+    final announces = widget.first && notice.announces;
     // In a live region the words are its label, which is read first.
-    final ordered = notice.actions.isNotEmpty && !owned && !notice.pageNotice;
+    final ordered = notice.actions.isNotEmpty && !owned && !announces;
     Widget fold(Key key, Widget child) => CloudyFold.inTurn(
       part: widget.part,
       key: key,
@@ -491,6 +510,7 @@ class _NoticeState extends State<_Notice> {
       child: child,
     );
     final block = CloudyNoticeGround(
+      key: _block,
       tone: cloudyCalloutTone(notice.variant),
       nested: widget.nested,
       child: CloudyWithButtons(
@@ -586,7 +606,7 @@ class _NoticeState extends State<_Notice> {
         ),
       ),
     );
-    if (!notice.pageNotice || owned) {
+    if (!announces || owned) {
       // Its parts are read in their turn among themselves, not among those of
       // the notices round it.
       return Semantics(
@@ -597,7 +617,9 @@ class _NoticeState extends State<_Notice> {
       );
     }
     return CloudyLiveNotice(
-      alert: notice.variant == CloudyCalloutVariant.danger,
+      notice: notice,
+      label: onPressed == null ? null : words,
+      heard: widget.heard,
       child: block,
     );
   }

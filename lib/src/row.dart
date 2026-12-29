@@ -10,7 +10,7 @@ import 'package:cloudy_xui/src/entry.dart' show CloudyEntryMark;
 import 'package:cloudy_xui/src/group.dart' show CloudyMark;
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart'
-    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
+    show CloudyMenuEntry, CloudyPartMenu, cloudyOpens;
 import 'package:cloudy_xui/src/moving.dart' show CloudyTinted;
 import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pair.dart';
@@ -50,13 +50,15 @@ class CloudyRow extends StatefulWidget {
     this.enabled = true,
     this.onPressed,
     this.menu,
+    this.panel,
     this.id,
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
   }) : assert(
-         menu == null || onPressed == null,
-         'CloudyRow: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyRow: a press does one thing; give it onPressed, menu or panel',
        );
 
   /// What it is, sentence case.
@@ -66,8 +68,8 @@ class CloudyRow extends StatefulWidget {
   final String? note;
 
   /// A mark or an icon before the text, centred in a place of 20 px and never
-  /// larger than that. In a row of a `CloudyPanelRoute` the place is 18 px, as
-  /// in a menu, and what is larger is drawn smaller.
+  /// larger than that. In a row of a part's panel the place is 18 px, as in a
+  /// menu, and what is larger is drawn smaller.
   final Widget? leading;
 
   /// A short value at the row's end; under the label where both do not fit.
@@ -85,12 +87,17 @@ class CloudyRow extends StatefulWidget {
   /// Whether it can be pressed now. Off, it keeps its place and goes pale.
   final bool enabled;
 
-  /// Runs on a press. With neither this nor a [menu] the row only shows.
+  /// Runs on a press. With neither this nor a [menu] nor a [panel] the row only
+  /// shows.
   final VoidCallback? onPressed;
 
   /// The rows of the menu a press opens, in the place of [onPressed]: see
   /// `CloudyMenuEntry`. With one that has no row this one only shows.
   final List<CloudyMenuEntry>? menu;
+
+  /// Builds what stands in the small panel a press opens, in the place of
+  /// [onPressed]: see `CloudyButton.panel`.
+  final WidgetBuilder? panel;
 
   /// What a page grows out of it by: see `CloudyBlockRow.id`.
   final Object? id;
@@ -115,7 +122,7 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
     final p = CloudyTokens.of(context).palette;
     final CloudyRow(:label, :note, :leading, :trailing, :enabled) = widget;
     final inPanel =
-        (widget.onPressed != null || cloudyMenuOpens(widget.menu)) &&
+        (widget.onPressed != null || cloudyOpens(widget.menu, widget.panel)) &&
         CloudyPanelRows.around(context) != null;
     final quiet = enabled ? p.text4 : p.textDisabled;
     final colour = !enabled
@@ -191,6 +198,7 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
     final spoken = semanticLabel ?? [label, ?note, ?widget.value].join(', ');
     return CloudyPartMenu(
       menu: widget.menu,
+      panel: widget.panel,
       onPressed: widget.onPressed,
       enabled: enabled,
       semanticLabel: spoken,

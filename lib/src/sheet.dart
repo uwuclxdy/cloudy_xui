@@ -22,6 +22,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
+import 'dart:collection' show LinkedListEntry;
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glass.dart';
@@ -93,17 +94,18 @@ const double _iosBottomStandIn = 26;
 ///   builder: (context, scroll) => Column(
 ///     children: [
 ///       const CloudySheetHead('Send to'),
-///       Expanded(
-///         child: ListView(controller: scroll, children: computers),
-///       ),
+///       Expanded(child: ListView(children: computers)),
 ///     ],
 ///   ),
 /// );
 /// ```
 ///
-/// Wire the content's scroll view to the controller it is given: a drag on the
-/// list then moves the sheet until the sheet is full, and the list from there
-/// on. Several pages in one sheet are a `CloudySheetPages`.
+/// A drag on a list in it moves the sheet until the sheet is full, and the
+/// list from there on. That is the first vertical scroll view that is given no
+/// controller; the builder's own is for an app that scrolls its list itself,
+/// or whose list is not the first. The end of that list stays clear of the
+/// home bar, whatever padding it has. A list with another controller has
+/// neither. Several pages in one sheet are a `CloudySheetPages`.
 ///
 /// [from] is the id of the part it is opened from (`CloudyBlockRow.id`,
 /// `CloudyPressable.id`): the sheet grows out of it and closes back into it.
@@ -113,7 +115,8 @@ const double _iosBottomStandIn = 26;
 /// screen, for a few entries; content that needs more makes it a sheet of two
 /// stops. The content then takes the height it needs: a `Column` with
 /// `mainAxisSize: MainAxisSize.min`, a list in a `Flexible` with
-/// `shrinkWrap: true`.
+/// `shrinkWrap: true`. The pages of a `CloudySheetPages` need neither; a list
+/// there with another controller makes the sheet half the screen high.
 Future<T?> showCloudySheet<T>({
   required BuildContext context,
   required Widget Function(
@@ -199,6 +202,19 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   /// The way from the screen's foot to the full stop, from the last layout.
   double way = 0;
+
+  /// How high the home bar is, from the last layout.
+  double homeBar = 0;
+
+  // On its way in or out it is taken where it stands open.
+  @override
+  double get bar =>
+      homeBar +
+      CloudySpace.between -
+      CloudySpace.edge * cardNess(math.max(height.value, rest));
+
+  /// The height added to content that lacks it at its foot.
+  double foot = 0;
 
   /// 1 while it is a card, falling to 0 over the last stretch to the full
   /// stop, where it is a page. On glass it falls all the way from the half
@@ -377,18 +393,33 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   // The card's height at both ends of a pass, the one it began at as it was.
   (double, double)? _pass;
+  Object? _passOf;
 
   // Whether it stood on its full stop when its content needed that last: it
   // goes back there with it.
   bool _tall = false;
 
-  double get _halfCard => _half * way;
+  /// How high the card is on the half stop.
+  double get halfCard => _half * way;
   double get _fullCard => way - CloudySpace.edge;
 
   double _cardOf(double content) {
     final card = content + CloudySpace.handle;
-    return card <= _halfCard ? card : (_tall ? _fullCard : _halfCard);
+    return card <= halfCard ? card : (_tall ? _fullCard : halfCard);
   }
+
+  /// Whether its content has told its height itself.
+  bool get told => _wants != null;
+
+  /// What told its height is gone: from here on the content is measured.
+  void untold() {
+    _wants = _pass = null;
+    if (fits) _card?.markNeedsLayout();
+  }
+
+  /// Asks what told its height for it again, once it is laid out in other
+  /// room; null, or an answer of null, leaves it at what it told.
+  double? Function()? ask;
 
   void _settleStops(double card, {required bool grows}) {
     canGrow = grows;
@@ -409,7 +440,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
     final was = rest;
     final wasFull = full;
     if (canGrow && !passed) _tall = wasFull;
-    final grows = content + CloudySpace.handle > _halfCard;
+    final grows = content + CloudySpace.handle > halfCard;
     _settleStops(_cardOf(content), grows: grows);
     _card?.markNeedsLayout();
     if (held) return;
@@ -429,20 +460,35 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   static const double _jump = 24;
 
   /// Its content is on its way from a page [from] high to one [to] high, [t]
-  /// of the way: the sheet's top moves with it, in the same frame.
-  void pass(double from, double to, double t) {
+  /// of the way: the sheet's top moves with it, in the same frame. [of] is the
+  /// page that comes or goes, where another can set out before it is there.
+  void pass(double from, double to, double t, {Object? of}) {
     _wants = t < 0.5 ? from : to;
     if (!fits || leaving || way <= 0) return;
-    if (_pass == null) {
+    if (_pass == null || _passOf != of) {
       if (canGrow) _tall = full;
       final now = height.value * way - CloudySpace.edge;
-      _pass = t < 0.5 ? (now, -1) : (-1, now);
+      final (a, b) = (_cardOf(from), _cardOf(to));
+      // One that stands where its pages want it goes on with them, whatever
+      // they do meanwhile.
+      final along =
+          of != null &&
+          [
+            a + (b - a) * t,
+            if (t < 0.5) a else b,
+          ].any((card) => (card - now).abs() < 1);
+      _pass = along
+          ? (-1, -1)
+          : t < 0.5
+          ? (now, -1)
+          : (-1, now);
+      _passOf = of;
     }
     final (a, b) = _pass!;
     final start = a < 0 ? _cardOf(from) : a;
     final end = b < 0 ? _cardOf(to) : b;
     final card = start + (end - start) * t.clamp(0.0, 1.0);
-    _settleStops(card, grows: card > _halfCard - 0.5);
+    _settleStops(card, grows: card > halfCard - 0.5);
     _following = false;
     if (!held) {
       final at = (card + CloudySpace.edge) / way;
@@ -510,7 +556,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   /// where a swipe from the screen's edge begins; null when nothing asks.
   ValueChanged<PointerDownEvent>? landed;
 
-  /// The box the handle and the app's content lie in.
+  @override
   RenderBox? frame;
 
   /// Where in [frame] the app's content starts.
@@ -540,43 +586,314 @@ abstract interface class CloudySheetDrive {
   /// Ends a drag that was holding the sheet without a release (its scroll view
   /// was replaced mid-drag), settling at the nearest stop without dismissing.
   void dragEnded();
+
+  /// The box the handle and the app's content lie in.
+  RenderBox? get frame;
+
+  /// How far over the foot of [frame] the last thing in it stands at least: by
+  /// [CloudySpace.between] over the home bar.
+  double get bar;
 }
 
 /// A scroll controller whose list hands a drag to the sheet. Each page of a
 /// sheet has one of its own. Internal.
+///
+/// It is the primary one of what lies in the sheet too. Every list without a
+/// controller then asks it for a position, but only one of them has the sheet:
+/// two positions would leave whoever asks for the position without an answer.
 class CloudySheetScrollController extends ScrollController {
   /// The controller of a list in [sheet].
-  CloudySheetScrollController(this.sheet);
+  CloudySheetScrollController(this.sheet, {this.onLaid});
 
   /// What takes the drag the list leaves.
   final CloudySheetDrive sheet;
+
+  /// Runs after a frame in which its list has another height or other room.
+  final VoidCallback? onLaid;
+
+  /// The page its list lies in where that can stand out under the card, and
+  /// how much of the card lies [under] it; null measures from the card.
+  RenderBox? body;
+
+  /// See [body].
+  double under = 0;
+
+  /// Gives [scroll] to the lists in [child] that have no controller: on phones
+  /// alone, but for one of a sheet.
+  static Widget give(ScrollController scroll, Widget child) =>
+      scroll is CloudySheetScrollController
+      ? PrimaryScrollController(
+          controller: scroll,
+          automaticallyInheritForPlatforms: const {...TargetPlatform.values},
+          child: child,
+        )
+      : PrimaryScrollController(controller: scroll, child: child);
+
+  _SheetScrollPosition? _list;
+
+  // Those that took it by themselves while another one had it.
+  final List<_SheetScrollPosition> _waiting = [];
 
   @override
   ScrollPosition createScrollPosition(
     ScrollPhysics physics,
     ScrollContext context,
     ScrollPosition? oldPosition,
-  ) => _SheetScrollPosition(
-    sheet: sheet,
-    physics: physics.applyTo(const AlwaysScrollableScrollPhysics()),
-    context: context,
-    oldPosition: oldPosition,
-  );
+  ) {
+    // A list that took it by itself hides it from what lies in it.
+    final given =
+        context.storageContext
+            .findAncestorWidgetOfExactType<PrimaryScrollController>()
+            ?.controller !=
+        null;
+    if (!given &&
+        (!physics.allowUserScrolling || _elsewhere(context.storageContext))) {
+      return super.createScrollPosition(physics, context, oldPosition);
+    }
+    return _SheetScrollPosition(
+      controller: this,
+      given: given,
+      physics: physics.applyTo(const AlwaysScrollableScrollPhysics()),
+      context: context,
+      oldPosition: oldPosition,
+    );
+  }
+
+  /// Whether the list of [context] lies in another one, or in a panel over the
+  /// sheet.
+  static bool _elsewhere(BuildContext context) {
+    var elsewhere = false;
+    var slot = (context as Element).slot;
+    context.visitAncestorElements((above) {
+      elsewhere =
+          above is StatefulElement &&
+              switch (above.state) {
+                ScrollableState(:final axisDirection) =>
+                  axisDirectionToAxis(axisDirection) == Axis.vertical,
+                _ => false,
+              } ||
+          // What an OverlayPortal shows.
+          slot is LinkedListEntry;
+      slot = above.slot;
+      return !elsewhere && above.widget is! CloudySheetScope;
+    });
+    return elsewhere;
+  }
+
+  @override
+  void attach(ScrollPosition position) {
+    if (position is! _SheetScrollPosition) return;
+    if (!position.given && hasClients) return _waiting.add(position);
+    if (_list case final list? when !list.given) {
+      super.detach(list);
+      _waiting.insert(0, list);
+    }
+    _list = position;
+    super.attach(position);
+  }
+
+  @override
+  void detach(ScrollPosition position) {
+    if (position is! _SheetScrollPosition || _waiting.remove(position)) return;
+    super.detach(position);
+    if (identical(position, _list)) {
+      _list = positions.whereType<_SheetScrollPosition>().lastOrNull;
+    }
+    // A list that only changes its position is back at once.
+    if (_waiting.isNotEmpty) scheduleMicrotask(_next);
+  }
+
+  void _next() {
+    if (hasClients || _waiting.isEmpty) return;
+    super.attach(_list = _waiting.removeAt(0));
+  }
+
+  /// How high [body] has to be to show all it holds, its end clear of a home
+  /// bar that reaches [bar] up. It is laid out in a room [high].
+  double wholeOf(RenderBox body, double high, double bar) {
+    final list = _list;
+    final free = _freeIn(body);
+    // A list goes with the room only where nothing is left of that.
+    final goes = list?._view != null && high - body.size.height + free < 1;
+    return body.size.height -
+        free +
+        (goes ? list!._whole - list.viewportDimension : 0) +
+        lackOf(body, bar);
+  }
+
+  /// How much [body] lacks at its foot to be clear of a home bar that reaches
+  /// [bar] up.
+  double lackOf(RenderBox body, double bar) {
+    final list = _list;
+    return list != null && list._view != null && list._over(body) < 1
+        ? list._lack(body, bar)
+        : math.max(0, bar - _emptyAtEnd(body));
+  }
+}
+
+/// How much a column in [box] leaves free under its last child.
+double _freeIn(RenderObject? box) => switch (box) {
+  RenderPadding(:final child) ||
+  RenderRepaintBoundary(:final child) ||
+  RenderSemanticsAnnotations(:final child) => _freeIn(child),
+  RenderFlex(
+    direction: Axis.vertical,
+    mainAxisAlignment: MainAxisAlignment.start,
+    :final size,
+    :final lastChild?,
+  ) =>
+    size.height -
+        lastChild.size.height -
+        (lastChild.parentData! as FlexParentData).offset.dy,
+  _ => 0,
+};
+
+/// How much stands empty at the end of [last]: the padding it was given, and a
+/// box with nothing in it.
+double _emptyAtEnd(RenderObject? last) => switch (last) {
+  RenderPadding(:final padding, :final child) =>
+    padding.resolve(TextDirection.ltr).bottom + _emptyAtEnd(child),
+  RenderSliverPadding(:final resolvedPadding?, :final child) =>
+    resolvedPadding.bottom + _emptyAtEnd(child),
+  RenderConstrainedBox(child: null, :final size) => size.height,
+  RenderFlex(direction: Axis.vertical, :final lastChild) => _emptyAtEnd(
+    lastChild,
+  ),
+  RenderRepaintBoundary(:final child) ||
+  RenderIndexedSemantics(:final child) ||
+  RenderSemanticsAnnotations(:final child) ||
+  RenderSliverToBoxAdapter(:final child) => _emptyAtEnd(child),
+  RenderSliverMultiBoxAdaptor(:final lastChild?, :final geometry?)
+      when last.childScrollOffset(lastChild)! + lastChild.size.height >=
+          geometry.scrollExtent - 0.5 =>
+    _emptyAtEnd(lastChild),
+  RenderViewportBase(axis: Axis.vertical, :final lastChild) => _emptyAtEnd(
+    lastChild,
+  ),
+  // A list that never scrolls, under what a scroll view wraps it in.
+  _ => switch (_viewIn(last)) {
+    final RenderViewportBase view when !identical(view, last) => _emptyAtEnd(
+      view,
+    ),
+    _ => 0,
+  },
+};
+
+/// The viewport a scroll view in [box] ends in; null where something else
+/// comes first.
+RenderObject? _viewIn(RenderObject? box) {
+  var at = box;
+  while (at != null && at is! RenderAbstractViewport) {
+    if (at is RenderDecoratedBox) return null;
+    final inside = <RenderObject>[];
+    at.visitChildren(inside.add);
+    at = inside.length == 1 ? inside.single : null;
+  }
+  return at;
 }
 
 /// The handoff of the SDK's DraggableScrollableSheet (its scroll position's
 /// `applyUserOffset`): an unscrolled list gives the drag to the sheet until
 /// the sheet stops at the end the drag pushes toward, then scrolls. The
 /// release is the sheet's own: the SDK's settles at a constant speed.
+///
+/// It scrolls on past the end of its list by what the list lacks there to be
+/// clear of the home bar, so its rows still pass under that on the way.
 class _SheetScrollPosition extends ScrollPositionWithSingleContext {
   _SheetScrollPosition({
-    required this.sheet,
+    required this.controller,
+    required this.given,
     required super.physics,
     required super.context,
-    super.oldPosition,
-  });
+    required ScrollPosition? oldPosition,
+  }) : super(oldPosition: oldPosition) {
+    if (oldPosition case final _SheetScrollPosition old) _foot = old._foot;
+  }
 
-  final CloudySheetDrive sheet;
+  final CloudySheetScrollController controller;
+
+  /// Whether the app gave its list the controller.
+  final bool given;
+
+  CloudySheetDrive get sheet => controller.sheet;
+
+  // One that starts at its end is dragged the other way round.
+  bool get _pulls =>
+      given ||
+      identical(controller._list, this) && axisDirection == AxisDirection.down;
+
+  double _foot = 0;
+
+  /// How high all it scrolls is.
+  double _whole = 0;
+  (double, double, double)? _laid;
+  bool _asked = false;
+  bool _gone = false;
+
+  RenderObject? _seen;
+  RenderObject? get _view {
+    if (_seen?.attached ?? false) return _seen;
+    // A list that has just gone out of the tree may still have the sheet.
+    final box = (context.notificationContext as Element?)?.renderObject;
+    return _seen = box?.attached ?? false ? _viewIn(box) : null;
+  }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    _whole = 0;
+    _view?.visitChildren(
+      (child) => _whole += switch (child) {
+        RenderSliver(:final geometry?) => geometry.scrollExtent,
+        RenderBox(:final size) => size.height,
+        _ => 0,
+      },
+    );
+    final laid = (viewportDimension, _whole, sheet.bar);
+    if (laid != _laid && !_asked) {
+      _asked = true;
+      SchedulerBinding.instance.addPostFrameCallback(_look);
+    }
+    _laid = laid;
+    return super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent + _foot,
+    );
+  }
+
+  // Where the list stands in the sheet is known once the frame is laid out.
+  void _look(Duration _) {
+    _asked = false;
+    final view = _view;
+    final box = controller.body ?? sheet.frame;
+    if (_gone || view == null || box == null) return;
+    final foot = math.max<double>(
+      0,
+      _lack(box, sheet.bar - controller.under) -
+          math.max(0, viewportDimension - _whole),
+    );
+    if ((foot - _foot).abs() > 0.01) {
+      _foot = foot;
+      view.markNeedsLayout();
+    }
+    controller.onLaid?.call();
+  }
+
+  /// How far over the foot of [box] it ends.
+  double _over(RenderBox box) =>
+      box.size.height -
+      MatrixUtils.transformPoint(
+        _view!.getTransformTo(box),
+        Offset(0, viewportDimension),
+      ).dy;
+
+  /// How much it lacks at its end to be clear of what reaches [bar] up over
+  /// the foot of [box].
+  double _lack(RenderBox box, double bar) {
+    if (axisDirection != AxisDirection.down) return 0;
+    RenderObject? last;
+    _view!.visitChildren((child) => last = child);
+    return math.max(0, bar - _over(box) - _emptyAtEnd(last));
+  }
 
   // Whether the drag under way moved the sheet: only then is its release
   // the sheet's, never a settle the list's own layout changes ask for.
@@ -592,7 +909,8 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 
   @override
   void applyUserOffset(double delta) {
-    if (!_listScrolled &&
+    if (_pulls &&
+        !_listScrolled &&
         (!(sheet.atBottom || sheet.atTop) ||
             (sheet.atBottom && delta < 0) ||
             (sheet.atTop && delta > 0))) {
@@ -626,6 +944,7 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
     // A scroll view replaced mid-drag disposes its position without a
     // release; end the drag by settling at the nearest stop.
     if (_moved) sheet.dragEnded();
+    _gone = true;
     super.dispose();
   }
 }
@@ -842,7 +1161,7 @@ class _SheetInside extends StatelessWidget {
   });
 
   final CloudySheetRoute<Object?> route;
-  final ScrollController scroll;
+  final CloudySheetScrollController scroll;
   final FocusNode handle;
 
   // On the handle and on the words of a head beside it a finger means the
@@ -875,6 +1194,7 @@ class _SheetInside extends StatelessWidget {
                   child: _Handle(route: route, focusNode: handle),
                 ),
               ),
+              scroll: scroll,
               content: _Content(route: route, scroll: scroll),
             ),
           ),
@@ -890,7 +1210,7 @@ class _Content extends StatefulWidget {
   const _Content({required this.route, required this.scroll});
 
   final CloudySheetRoute<Object?> route;
-  final ScrollController scroll;
+  final CloudySheetScrollController scroll;
 
   @override
   State<_Content> createState() => _ContentState();
@@ -901,8 +1221,11 @@ class _ContentState extends State<_Content> {
   late final Widget _built = CloudySheetScope(
     route: widget.route,
     child: RepaintBoundary(
-      child: Builder(
-        builder: (context) => widget.route.builder(context, widget.scroll),
+      child: CloudySheetScrollController.give(
+        widget.scroll,
+        Builder(
+          builder: (context) => widget.route.builder(context, widget.scroll),
+        ),
       ),
     ),
   );
@@ -1136,6 +1459,8 @@ class _RenderSheet extends RenderCloudyCard {
   @override
   void performLayout() {
     size = constraints.biggest;
+    final grown = _safe.bottom - _sheet.homeBar;
+    _sheet.homeBar = _safe.bottom;
     final before = _sheet.way;
     final way = _sheet.way = math.max(0, _floor - _safe.top);
     final half = way <= 0
@@ -1144,33 +1469,61 @@ class _RenderSheet extends RenderCloudyCard {
     // As high as its content, until that needs more than half the screen:
     // from then on it is a sheet of two stops.
     var fits = false;
-    final wants = _sheet._wants;
-    if (_sheet.fits && way > 0 && wants != null) {
+    if (_sheet.fits && way > 0 && _sheet._wants != null) {
       // The content tells its height itself, and moves the sheet with it.
-      if (_sheet._pass == null) {
-        final card = wants + CloudySpace.handle;
-        fits = card <= _half * way;
-        _stop(
-          fits ? (card + CloudySpace.edge) / way : half,
-          grows: !fits,
-          moved: way != before,
+      void lay() {
+        if (_sheet._pass == null) {
+          final card = _sheet._wants! + CloudySpace.handle;
+          fits = card <= _half * way;
+          _stop(
+            fits ? (card + CloudySpace.edge) / way : half,
+            grows: !fits,
+            moved: way != before,
+          );
+        }
+        _place(_sheet.height.value);
+        child!.layout(
+          BoxConstraints.tight(Size(math.max(0, _at.width), _at.height)),
         );
       }
-      _place(_sheet.height.value);
-      child!.layout(
-        BoxConstraints.tight(Size(math.max(0, _at.width), _at.height)),
-      );
-      return;
+
+      if (way == before || _sheet.ask == null) return lay();
+      if (_sheet._pass != null) {
+        // A page that brings the keyboard keeps its height over it, less the
+        // home bar's room.
+        final card =
+            _sheet.height.value * before -
+            CloudySpace.edge +
+            (_sheet.canGrow ? 0 : grown);
+        _sheet._settleStops(card, grows: card > _sheet.halfCard - 0.5);
+        _placing = true;
+        _sheet.height.hold(math.min(1, (card + CloudySpace.edge) / way));
+        _placing = false;
+        return lay();
+      }
+      // A keyboard takes the home bar's room from the content in this frame.
+      _sheet._wants = _sheet._wants! + grown;
+      lay();
+      double? now;
+      invokeLayoutCallback<BoxConstraints>((_) => now = _sheet.ask?.call());
+      if (now == null || now == _sheet._wants) return;
+      _sheet._wants = now;
+      return lay();
     }
     if (_sheet.fits && way > 0 && !(_seen && _sheet.canGrow)) {
       final width =
           math.min(size.width, CloudyLayout.column) - 2 * CloudySpace.edge;
+      // Half the screen is for what the content asks for itself.
       final most = _half * way;
       child!.layout(
-        BoxConstraints(minWidth: width, maxWidth: width, maxHeight: most + 1),
+        BoxConstraints(
+          minWidth: width,
+          maxWidth: width,
+          maxHeight: most + _sheet.bar + 1,
+        ),
         parentUsesSize: true,
       );
-      fits = child!.size.height <= most;
+      fits = child!.size.height - _sheet.foot <= most;
     }
     _stop(
       fits ? (child!.size.height + CloudySpace.edge) / way : half,
@@ -1282,12 +1635,14 @@ class _SheetFrame
   const _SheetFrame({
     required this.route,
     required this.top,
+    required this.scroll,
     required this.handle,
     required this.content,
   });
 
   final CloudySheetRoute<Object?> route;
   final double top;
+  final CloudySheetScrollController scroll;
   final Widget handle;
   final Widget content;
 
@@ -1302,7 +1657,7 @@ class _SheetFrame
 
   @override
   _RenderSheetFrame createRenderObject(BuildContext context) =>
-      _RenderSheetFrame(route)..top = top;
+      _RenderSheetFrame(route, scroll)..top = top;
 
   @override
   void updateRenderObject(
@@ -1313,9 +1668,10 @@ class _SheetFrame
 
 class _RenderSheetFrame extends RenderBox
     with SlottedContainerRenderObjectMixin<_Slot, RenderBox> {
-  _RenderSheetFrame(this._sheet);
+  _RenderSheetFrame(this._sheet, this._scroll);
 
   final CloudySheetRoute<Object?> _sheet;
+  final CloudySheetScrollController _scroll;
 
   double _top = 0;
   double get top => _top;
@@ -1350,8 +1706,19 @@ class _RenderSheetFrame extends RenderBox
         constraints.deflate(const EdgeInsets.only(top: CloudySpace.handle)),
         parentUsesSize: true,
       );
+      // Pages keep their own ends clear. It is read deep in the content, which
+      // is laid out by now.
+      _sheet.foot = 0;
+      if (_sheet.reader == null) {
+        invokeLayoutCallback<BoxConstraints>(
+          (_) => _sheet.foot = _scroll.lackOf(_content, _sheet.bar),
+        );
+      }
       size = constraints.constrain(
-        Size(constraints.maxWidth, _content.size.height + CloudySpace.handle),
+        Size(
+          constraints.maxWidth,
+          CloudySpace.handle + _content.size.height + _sheet.foot,
+        ),
       );
       _set(_handle, Offset.zero);
       _set(_content, const Offset(0, CloudySpace.handle));

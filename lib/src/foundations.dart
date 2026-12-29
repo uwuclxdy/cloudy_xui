@@ -632,7 +632,7 @@ abstract final class CloudyMotion {
   /// A colour, an opacity or a border.
   static const Duration tint = Duration(milliseconds: 120);
 
-  /// Toasts, popovers.
+  /// Toasts.
   static const Duration near = Duration(milliseconds: 180);
 
   /// Sheets and panels.

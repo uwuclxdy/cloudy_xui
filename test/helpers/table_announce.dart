@@ -8,7 +8,8 @@
 // region or whose label changed, its label as sent, empty or hidden alike;
 // Android (`AccessibilityBridge.updateSemantics`) skips a hidden node and
 // sends its event only when the live region's label is non-empty and
-// changed, a new node's previous label being none.
+// changed, a new node's previous label being none; a node that only turns into
+// a live region says nothing there.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +57,7 @@ class Announcements {
 
   /// Finds the widget whose tree is read; null finds the table.
   final Finder? holder;
-  Map<int, String> _last = const {};
+  Map<int, ({bool live, String label})> _last = const {};
 
   /// What iOS speaks, in order.
   final List<String> ios = [];
@@ -66,17 +67,29 @@ class Announcements {
 
   /// Reads the tree as it stands now.
   void frame({bool record = true}) {
-    final now = <int, String>{};
-    for (final n in liveRegions(tester, holder: holder)) {
+    final now = <int, ({bool live, String label})>{};
+    void walk(SemanticsNode n) {
       final data = n.getSemanticsData();
-      now[n.id] = data.label;
+      final (:isLiveRegion, :isHidden) = (
+        isLiveRegion: data.flagsCollection.isLiveRegion,
+        isHidden: data.flagsCollection.isHidden,
+      );
       final before = _last[n.id];
-      if (!record || before == data.label) continue;
-      ios.add(data.label);
-      if (!data.flagsCollection.isHidden && data.label.isNotEmpty) {
-        android.add(data.label);
+      now[n.id] = (live: isLiveRegion, label: data.label);
+      if (record && isLiveRegion) {
+        final other = before?.label != data.label;
+        if (other || !before!.live) ios.add(data.label);
+        if (other && !isHidden && data.label.isNotEmpty) {
+          android.add(data.label);
+        }
       }
+      n.visitChildren((c) {
+        walk(c);
+        return true;
+      });
     }
+
+    walk(treeRoot(tester, holder: holder));
     _last = now;
   }
 

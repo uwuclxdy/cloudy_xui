@@ -8,7 +8,6 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Something in a chat.
@@ -505,7 +504,6 @@ class _ShowQuestionsState extends State<ShowQuestions> {
   Widget build(BuildContext context) => CloudyScreen(
     head: CloudyTopBar(
       title: widget.friends ? 'Climbing' : 'Fix the login loop',
-      onBack: wayBack(context),
     ),
     body: (context, padding) => CloudyScrollFade(
       axis: Axis.vertical,

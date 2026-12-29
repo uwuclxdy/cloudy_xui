@@ -10,7 +10,6 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,7 +79,7 @@ class _ShowFieldsState extends State<ShowFields> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Type the code', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Type the code'),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -211,7 +210,6 @@ class _NotesPageState extends State<NotesPage> {
     return CloudyScreen(
       head: CloudyTopBar(
         title: 'Notes',
-        onBack: wayBack(context),
         actions: [
           CloudyBarItem(
             label: 'This computer',
@@ -334,7 +332,7 @@ class _NotePageState extends State<NotePage> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Note', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Note'),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -447,7 +445,7 @@ class _ComputerPageState extends State<ComputerPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(title: 'This computer', onBack: wayBack(context)),
+    head: const CloudyTopBar(title: 'This computer'),
     body: (context, padding) => ListView(
       padding: padding,
       children: [

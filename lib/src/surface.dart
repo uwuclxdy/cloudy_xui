@@ -59,7 +59,8 @@ class CloudyPanelPane extends StatelessWidget {
   }
 }
 
-/// A panel on its own glass host: the popover's and the modal's surface.
+/// A panel on its own glass host: the modal's surface, and that of a part's
+/// panel on glass.
 /// [tonal] holds it on its tonal surface (a panel that must not join glass
 /// where it stands).
 class CloudyPanelSurface extends StatelessWidget {

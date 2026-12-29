@@ -111,19 +111,6 @@ void main() {
     });
   }
 
-  testWidgets('a popover', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        const Align(
-          alignment: Alignment.topRight,
-          child: CloudyPopover(origin: Alignment.topRight, child: _things),
-        ),
-      ),
-    );
-    final shown = await expectWholeThings(tester, find.byKey(_picture));
-    expect(shown.keys, unorderedEquals([0, 1, 2]));
-  });
-
   testWidgets('of two values in one place one is gone before the other comes', (
     tester,
   ) async {

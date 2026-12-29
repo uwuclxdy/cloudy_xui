@@ -130,11 +130,10 @@ export 'src/modal.dart' show CloudyModal, showCloudyModal;
 export 'src/notices.dart' show CloudyNotices;
 export 'src/now_line.dart' show CloudyNowLine;
 export 'src/one_line.dart' show CloudyLinePart, CloudyOneLine;
-export 'src/opening.dart' show CloudyHero, CloudyPageRoute, CloudyPanelRoute;
+export 'src/opening.dart' show CloudyHero, CloudyPageRoute;
 export 'src/permission_card.dart' show CloudyPermissionCard;
 export 'src/plugin.dart' show CloudyXuiPlugin;
 export 'src/pointer_trail.dart' show CloudyPointerTrail;
-export 'src/popover.dart' show CloudyPopover, CloudyPopoverController;
 export 'src/progress.dart' show CloudyProgress;
 export 'src/prose.dart'
     show

@@ -42,7 +42,6 @@ const _families = <Type>[
   CloudyLogView,
   CloudyMenuItem,
   CloudyMeter,
-  CloudyPopover,
   CloudyProgress,
   CloudyProse,
   CloudyProseHeading,

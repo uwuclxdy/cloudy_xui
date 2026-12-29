@@ -243,7 +243,7 @@ final List<_Entry> _rigs = [
   (
     id: 'panels',
     title: 'Panel check',
-    summary: 'Menu, popover and palette over a striped plate',
+    summary: 'A menu and a panel over a striped plate',
     icon: CloudyIcons.more,
     page: (_) => const PanelsPage(),
   ),

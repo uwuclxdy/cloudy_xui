@@ -26,12 +26,14 @@ import 'dart:async';
 import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/entry.dart';
 import 'package:cloudy_xui/src/glass.dart';
+import 'package:cloudy_xui/src/glide.dart' show cloudyOutOfBuild;
 import 'package:cloudy_xui/src/grown.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/native_menu.dart';
-import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/opening.dart'
+    show CloudyOpener, CloudyPanelRoute;
 import 'package:cloudy_xui/src/panel_back.dart';
 import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
 import 'package:cloudy_xui/src/press.dart'
@@ -46,20 +48,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Whether [menu] has a row to show: the part it is given to can open it.
-/// Internal.
-bool cloudyMenuOpens(List<CloudyMenuEntry>? menu) =>
-    menu?.any((entry) => entry is CloudyMenuItem) ?? false;
+/// Whether a part has something to open: a [menu] with a row to show, or a
+/// [panel] and no menu. Internal.
+bool cloudyOpens(List<CloudyMenuEntry>? menu, WidgetBuilder? panel) =>
+    menu?.any((entry) => entry is CloudyMenuItem) ?? panel != null;
 
-/// A part that is pressed, and the menu it may have: keeps that open or shut
-/// for the part, wherever the part has it from. Internal.
+/// A part that is pressed, and the menu or the panel it may have: keeps that
+/// open or shut for the part, wherever the part has it from. Internal.
 ///
 /// The part is built by [builder], and stays the same one as its menu comes and
 /// goes: its focus, its press and whatever else it holds go along.
 class CloudyPartMenu extends StatefulWidget {
-  /// Gives the part of [builder] its [menu].
+  /// Gives the part of [builder] its [menu] or its [panel].
   const CloudyPartMenu({
     required this.menu,
+    required this.panel,
     required this.onPressed,
     required this.semanticLabel,
     required this.builder,
@@ -71,10 +74,13 @@ class CloudyPartMenu extends StatefulWidget {
   /// The rows; null for a part without a menu.
   final List<CloudyMenuEntry>? menu;
 
-  /// What a press on a part without a menu does.
+  /// What its panel holds; null for a part without one. A [menu] goes first.
+  final WidgetBuilder? panel;
+
+  /// What a press on a part with neither does.
   final VoidCallback? onPressed;
 
-  /// What a screen reader calls the part, and so its menu; null takes the
+  /// What a screen reader calls the part, and so what it opens; null takes the
   /// words in the part.
   final String? semanticLabel;
 
@@ -101,8 +107,10 @@ class _CloudyPartMenuState extends State<CloudyPartMenu> {
   bool _open = false;
 
   // The rows it had last: a menu that closes because they are gone shows them
-  // until it is shut. Null before its first menu.
+  // until it is shut. Null before it had something to open, and none in a part
+  // with a panel.
   List<CloudyMenuEntry>? _rows;
+  WidgetBuilder? _panel;
   String? _name;
 
   void _press() => _menu.currentState?._press();
@@ -136,18 +144,26 @@ class _CloudyPartMenuState extends State<CloudyPartMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final menu = widget.menu;
-    final has = cloudyMenuOpens(menu);
-    if (has) _rows = menu;
+    final CloudyPartMenu(:menu, :panel) = widget;
+    final has = cloudyOpens(menu, panel);
     final live =
         has && widget.enabled && !CloudyUnavailableScope.holds(context);
-    if (!live) _open = false;
+    // A panel does not turn into a menu while it is open.
+    if (!live || (menu == null) != (_panel != null)) _open = false;
+    if (has) {
+      _rows = menu ?? const [];
+      _panel = menu == null ? panel : null;
+    }
     final part = KeyedSubtree(
       key: _part,
-      child: widget.builder(context, switch (menu) {
-        null => widget.onPressed,
-        _ => has ? _press : null,
-      }),
+      child: widget.builder(
+        context,
+        has
+            ? _press
+            : menu == null
+            ? widget.onPressed
+            : null,
+      ),
     );
     final rows = _rows;
     if (rows == null) return part;
@@ -158,8 +174,10 @@ class _CloudyPartMenuState extends State<CloudyPartMenu> {
       expands: has,
       onOpenChanged: _set,
       semanticLabel: widget.semanticLabel ?? _name,
+      words: _words,
       opener: widget.opener,
       items: rows,
+      panel: _panel,
       anchor: part,
     );
   }
@@ -168,6 +186,10 @@ class _CloudyPartMenuState extends State<CloudyPartMenu> {
 /// A menu that grows out of its anchor and closes back into it; on iOS 26+,
 /// Apple's own menu, with the same rows. What opens it holds its open state:
 /// [CloudyPartMenu] for every part an app builds. Internal.
+///
+/// With a [panel] in the place of [items] it is a [CloudyPanelRoute] instead,
+/// which only a press opens, and which the app may pop as well. The rest of
+/// this is about a menu.
 ///
 /// It covers the [anchor] and reaches to where there is room, the page dimmed
 /// under it; a tap beside it only closes it. A menu opened by a finger leaves
@@ -198,10 +220,12 @@ class CloudyAnchoredMenu extends StatefulWidget {
     required this.anchor,
     required this.items,
     super.key,
+    this.panel,
     this.opens = true,
     this.expands = true,
     this.byFinger = false,
     this.semanticLabel,
+    this.words,
     this.opener,
   });
 
@@ -225,6 +249,9 @@ class CloudyAnchoredMenu extends StatefulWidget {
   /// The rows: [CloudyMenuItem]s and [CloudyMenuDivider]s.
   final List<CloudyMenuEntry> items;
 
+  /// What the panel holds that opens instead of a menu.
+  final WidgetBuilder? panel;
+
   /// Whether the [anchor] opens it now.
   final bool opens;
 
@@ -238,6 +265,10 @@ class CloudyAnchoredMenu extends StatefulWidget {
   /// What a screen reader calls the open menu; null names none. The drawn
   /// menu's only: Apple's menu on iOS 26+ is sent none.
   final String? semanticLabel;
+
+  /// What the [anchor] says by itself, the name of a panel without a
+  /// [semanticLabel].
+  final ValueGetter<String>? words;
 
   /// See [CloudyPartMenu.opener].
   final CloudyOpener? opener;
@@ -280,8 +311,8 @@ class CloudyAnchoredMenu extends StatefulWidget {
 /// On iOS 26+ it is Apple's own menu with the same rows, opened by a tap.
 ///
 /// One of several, with what each means, is a `CloudySelect` or a
-/// `CloudyChoices`. Something a row cannot hold, a slider or a field, goes into
-/// a `CloudyPanelRoute`, whose rows may have menus of their own.
+/// `CloudyChoices`. Something a row cannot hold, a slider, a field or a few
+/// facts, goes into the part's `panel`: see `CloudyButton.panel`.
 sealed class CloudyMenuEntry extends StatelessWidget {
   /// Constructs an entry.
   const CloudyMenuEntry({super.key});
@@ -448,8 +479,13 @@ int debugCloudyMenuHistory(State<CloudyAnchoredMenu> state) =>
     (state as _CloudyAnchoredMenuState)._apple.history;
 
 class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
-    with TickerProviderStateMixin
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin
     implements CloudyAppleMenuHost {
+  // A list drops what it no longer shows, and the keyboard of a field in the
+  // panel makes it show less: the panel would go with its part.
+  @override
+  bool get wantKeepAlive => _route != null;
+
   late final CloudyAppleMenu _apple = CloudyAppleMenu(this);
   late final CloudyPanelGrowth _growth = CloudyPanelGrowth(
     vsync: this,
@@ -495,8 +531,10 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
   // One left open under a page or a panel pushed over it holds up nothing
   // there, and counts again once that is gone; and none opens under one, by a
   // key on a part that kept focus.
-  bool get _free =>
-      !_covered && _up.every((menu) => identical(menu, this) || menu._covered);
+  bool get _free => !_covered && _alone;
+
+  bool get _alone =>
+      _up.every((menu) => identical(menu, this) || menu._covered);
 
   // Whether its page is on its way out, or a page, a dialog or a panel lies
   // over it. A route of no such kind, a strip an app lays over a part of the
@@ -524,15 +562,19 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     });
     var over = false;
     var barred = false;
-    void look(Element element) {
+    // Every route lays its barrier under such an [IgnorePointer]; one that
+    // lies in a strip, or is an app's own, stops no menu.
+    void look(Element element, {bool lets = false}) {
       if (element == own) {
         over = true;
       } else if (over || round.contains(element)) {
         final widget = element.widget;
-        barred |= over && widget is ModalBarrier;
+        barred |= over && lets && widget is ModalBarrier;
         final shut =
             widget is Overlay || widget is IgnorePointer && widget.ignoring;
-        if (!barred && !(over && shut)) element.visitChildren(look);
+        if (barred || over && shut) return;
+        final goes = lets || over && widget is IgnorePointer;
+        element.visitChildren((child) => look(child, lets: goes));
       }
     }
 
@@ -548,13 +590,23 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
 
   // While it is open a press on another part is one beside it, by a key or a
   // screen reader as by a finger: it shuts the menu and does nothing else.
-  bool get _hearsBeside => _portal.isShowing && _openNow && !_covered;
+  bool get _hearsBeside => switch (_route) {
+    null => _portal.isShowing && _openNow && !_covered,
+    // A menu that is open in it goes first.
+    final panel => panel.isCurrent && _alone,
+  };
 
   KeyEventResult _onKeyBeside(KeyEvent event) {
     if (event is! KeyDownEvent || !_hearsBeside || _wrapper.hasFocus) {
       return KeyEventResult.ignored;
     }
     final focus = FocusManager.instance.primaryFocus;
+    // A panel has keys of its own.
+    if (_route case final panel? when focus?.context?.mounted ?? false) {
+      if (CloudyOpener.routesAround(focus!.context!).contains(panel)) {
+        return KeyEventResult.ignored;
+      }
+    }
     final presses = switch (event.logicalKey) {
       LogicalKeyboardKey.escape => true,
       LogicalKeyboardKey.enter ||
@@ -574,7 +626,9 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
   }
 
   void _onReaderBeside(SemanticsActionEvent event) {
+    // Behind a panel there is nothing for one to tap.
     if (event.type != SemanticsAction.tap ||
+        _route != null ||
         !_hearsBeside ||
         !_back.outside(event)) {
       return;
@@ -607,8 +661,10 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     super.didUpdateWidget(oldWidget);
     _syncRows();
     if (!widget.open) _down();
-    if (widget.open == oldWidget.open) {
-      if (widget.open) _apple.update();
+    if (_route case final panel?) {
+      cloudyOutOfBuild(() => widget.open ? _showPanel() : _drop(panel));
+    } else if (widget.open == oldWidget.open) {
+      if (widget.open && widget.panel == null) _apple.update();
     } else if (widget.open) {
       _show(focus: true);
     } else {
@@ -632,6 +688,10 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
   @override
   void dispose() {
     _down();
+    if (_route case final panel?) {
+      _route = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _drop(panel));
+    }
     _back.release();
     _unlisten();
     _apple.dispose();
@@ -679,14 +739,24 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     _support = null;
   }
 
-  void _show({required bool focus}) {
+  void _rise() {
     _down();
     _up.add(this);
     FocusManager.instance.addEarlyKeyEventHandler(_onKeyBeside);
     SemanticsBinding.instance.addSemanticsActionListener(_onReaderBeside);
+  }
+
+  void _show({required bool focus}) {
+    _rise();
     _asked = false;
     final aim = _aim;
     _aim = null;
+    if (widget.panel != null) {
+      final takesFocus = focus && !widget.byFinger;
+      return cloudyOutOfBuild(() {
+        if (mounted && widget.open) _showPanel(takesFocus: takesFocus);
+      });
+    }
     // Apple's menu moves its own focus.
     if (cloudyNativeApple()) return unawaited(_apple.present());
     _closing = false;
@@ -702,6 +772,45 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.open) _focusRow(row);
     });
+  }
+
+  // The panel that came out of the anchor; null once it is popped.
+  CloudyPanelRoute<void>? _route;
+
+  // Brings the panel up, or shows in it what it holds by now.
+  void _showPanel({bool takesFocus = false}) {
+    final builder = widget.panel;
+    if (!mounted || builder == null) return;
+    final name = widget.semanticLabel ?? widget.words?.call();
+    if (_route case final panel?) return panel.show(builder, name);
+    _rise();
+    final panel = _route = CloudyPanelRoute<void>(
+      from: _growth,
+      semanticLabel: name,
+      takesFocus: takesFocus,
+      builder: builder,
+    );
+    Navigator.of(context).push(panel);
+    unawaited(
+      panel.popped.then((_) {
+        if (!identical(_route, panel)) return;
+        _route = null;
+        _down();
+        updateKeepAlive();
+        if (widget.open) widget.onOpenChanged(false);
+      }),
+    );
+  }
+
+  // Takes [panel] away though nobody closed it, whatever has opened in it or
+  // over it.
+  static void _drop(CloudyPanelRoute<void> panel) {
+    final navigator = panel.navigator;
+    if (navigator == null || !navigator.mounted || !panel.isActive) return;
+    if (!panel.isCurrent) return navigator.removeRoute(panel);
+    while (panel.isCurrent) {
+      navigator.pop();
+    }
   }
 
   void _hide() {
@@ -724,6 +833,8 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
     if (_openNow || !widget.opens || !_free) return;
     _aim = aim;
     _up.add(this);
+    // One that is pressed is there in the next frame.
+    _showPanel();
     widget.onOpenChanged(true);
   }
 
@@ -743,6 +854,10 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
 
   @override
   void askClose() {
+    if (_route case final panel?) {
+      if (panel.isCurrent) panel.navigator!.maybePop();
+      return;
+    }
     if (!_openNow || _asked) return;
     _asked = true;
     // Back is the navigator's again before a row's action runs, so a pop it
@@ -834,6 +949,8 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
   // The keys the anchor takes while focus is on it.
   bool _anchorTakes(LogicalKeyboardKey key) {
     if (_focusInRows) return false;
+    // A panel has no first and no last row.
+    if (widget.panel != null && key != LogicalKeyboardKey.escape) return false;
     return switch (key) {
       LogicalKeyboardKey.arrowDown ||
       LogicalKeyboardKey.arrowUp => _openNow || widget.opens,
@@ -963,6 +1080,7 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final expanded = widget.expands ? widget.open : null;
     return Focus(
       focusNode: _wrapper,
@@ -984,9 +1102,13 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
               active: widget.open,
               CloudySlideOpener(
                 slide: _growth.slide,
-                // Apple's menu opens by a tap alone.
+                // Apple's menu and a panel open by a tap alone.
                 mayOpen: () => _free && !cloudyNativeApple(),
-                onOpen: _openNow || !widget.opens || cloudyNativeApple()
+                onOpen:
+                    _openNow ||
+                        !widget.opens ||
+                        widget.panel != null ||
+                        cloudyNativeApple()
                     ? null
                     : _openByFinger,
                 child: CloudyPanelAnchor(

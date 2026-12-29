@@ -11,7 +11,7 @@ import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/menu.dart'
-    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
+    show CloudyMenuEntry, CloudyPartMenu, cloudyOpens;
 import 'package:cloudy_xui/src/one_line.dart';
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -76,6 +76,7 @@ class CloudyListRow extends StatefulWidget {
     this.below,
     this.onPressed,
     this.menu,
+    this.panel,
     this.semanticLabel,
     this.selected,
     this.focusNode,
@@ -84,8 +85,10 @@ class CloudyListRow extends StatefulWidget {
          'CloudyListRow: a request takes the places of the note and the end',
        ),
        assert(
-         menu == null || onPressed == null,
-         'CloudyListRow: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyListRow: a press does one thing; give it onPressed, menu or '
+         'panel',
        );
 
   /// The id of the thing, never its place in the list. See
@@ -130,8 +133,8 @@ class CloudyListRow extends StatefulWidget {
   /// refused, what else waits.
   final Widget? below;
 
-  /// Runs on a tap on the row. With neither this nor a [menu] the row is there
-  /// to be read only.
+  /// Runs on a tap on the row. With neither this nor a [menu] nor a [panel] the
+  /// row is there to be read only.
   final VoidCallback? onPressed;
 
   /// The rows of the menu a tap on the row opens, in the place of [onPressed]:
@@ -139,6 +142,10 @@ class CloudyListRow extends StatefulWidget {
   /// read only. For a row that opens a page and has a menu beside it, give a
   /// `CloudyButton` in [end] the menu.
   final List<CloudyMenuEntry>? menu;
+
+  /// Builds what stands in the small panel a tap on the row opens, in the place
+  /// of [onPressed]: see `CloudyButton.panel`.
+  final WidgetBuilder? panel;
 
   /// What a screen reader says for the row. Null says the name, the note and
   /// the time; give one when the mark or [meta] says something too.
@@ -191,7 +198,8 @@ class _CloudyListRowState extends State<CloudyListRow>
   // app's own may leave it out, or hold its letters only within other words.
   static bool _speaks(CloudyListRow row, String command) {
     final label = row.semanticLabel;
-    if (label == null || row.onPressed == null && !cloudyMenuOpens(row.menu)) {
+    if (label == null ||
+        row.onPressed == null && !cloudyOpens(row.menu, row.panel)) {
       return true;
     }
     return RegExp('(?<![A-Za-z0-9_])${RegExp.escape(command)}(?![A-Za-z0-9_])')
@@ -426,6 +434,7 @@ class _CloudyListRowState extends State<CloudyListRow>
     ].join(', ');
     final part = CloudyPartMenu(
       menu: widget.menu,
+      panel: widget.panel,
       onPressed: widget.onPressed,
       semanticLabel: spoken,
       builder: (context, onPressed) => onPressed == null

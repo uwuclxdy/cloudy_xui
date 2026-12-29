@@ -285,23 +285,16 @@ void main() {
                             onPressed: () => log.add(i),
                           ),
                       ],
-                onPressed: !choices
+                panel: !choices
                     ? null
-                    : () => Navigator.push(
-                        context,
-                        CloudyPanelRoute<void>(
-                          from: 'show',
-                          semanticLabel: 'Choices',
-                          builder: (_) => CloudyChoices<int>(
-                            value: 0,
-                            semanticLabel: 'Choices',
-                            onChanged: log.add,
-                            options: [
-                              for (var i = 0; i < 30; i++)
-                                CloudySelectOption(value: i, label: 'Row $i'),
-                            ],
-                          ),
-                        ),
+                    : (_) => CloudyChoices<int>(
+                        value: 0,
+                        semanticLabel: 'Choices',
+                        onChanged: log.add,
+                        options: [
+                          for (var i = 0; i < 30; i++)
+                            CloudySelectOption(value: i, label: 'Row $i'),
+                        ],
                       ),
                 child: const Text('Show'),
               ),

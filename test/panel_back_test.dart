@@ -165,21 +165,12 @@ Widget _discardGuard(BuildContext page, Widget child, List<bool> heard) =>
     );
 
 /// How far [panel] is there.
-double _shareOf(WidgetTester tester, Finder panel) {
-  final grown = find.ancestor(
-    of: panel,
-    matching: find.byType(CloudyGrownPanel),
-  );
-  if (grown.evaluate().isNotEmpty) {
-    return tester.widget<CloudyGrownPanel>(grown).growth.share;
-  }
-  return tester
-      .widget<CloudyArriving>(
-        find.descendant(of: panel, matching: find.byType(CloudyArriving)),
-      )
-      .share
-      .value;
-}
+double _shareOf(WidgetTester tester, Finder panel) => tester
+    .widget<CloudyGrownPanel>(
+      find.ancestor(of: panel, matching: find.byType(CloudyGrownPanel)),
+    )
+    .growth
+    .share;
 
 /// Every `SystemNavigator.setFrameworkHandlesBack` the framework sends.
 List<Object?> _handoffs(WidgetTester tester) {

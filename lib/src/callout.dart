@@ -11,9 +11,11 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/fold.dart';
+import 'package:cloudy_xui/src/glide.dart' show cloudyOutOfBuild;
 import 'package:cloudy_xui/src/glued_text.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/page_room.dart' show CloudyPageRoom;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -22,7 +24,8 @@ import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/with_buttons.dart';
 import 'package:cloudy_xui/src/words.dart';
 import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
-import 'package:flutter/foundation.dart' show internal, setEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, internal, listEquals, setEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -122,12 +125,12 @@ class CloudyCalloutMark extends StatelessWidget {
 }
 
 /// Marks a subtree whose announcement an ancestor owns, as the data table
-/// does for its failure seat and a [CloudyCallout.pageNotice] callout for its
-/// own content: a page-notice callout under it drops its live region, and a
-/// labelled `CloudySpinner` built in the owner's first frame, the frame its
-/// region arrives in, posts nothing of its own, so that arrival is one post.
-/// A spinner the app adds or relabels in any later frame posts its own
-/// label, a frame after the arrival included. Internal.
+/// does for its failure seat and a callout that is read out for its own
+/// content: a callout under it drops its live region, and a labelled
+/// `CloudySpinner` built in the owner's first frame, the frame its region
+/// arrives in, posts nothing of its own, so that arrival is one post. A
+/// spinner the app adds or relabels in any later frame posts its own label, a
+/// frame after the arrival included. Internal.
 class CloudyAnnouncementOwner extends StatefulWidget {
   /// Constructs the marker.
   const CloudyAnnouncementOwner({required this.child, super.key, this.speaks});
@@ -146,6 +149,27 @@ class CloudyAnnouncementOwner extends StatefulWidget {
 
   /// Whether an ancestor of [context] owns the announcement.
   static bool owns(BuildContext context) => maybeOf(context) != null;
+
+  /// Whether something round [context] reads it out as it comes: an owner, or
+  /// a region of the app's own.
+  static bool reads(BuildContext context) {
+    if (owns(context)) return true;
+    var reads = false;
+    context.visitAncestorElements((element) {
+      reads = switch (element.widget) {
+        Semantics(
+          properties: SemanticsProperties(liveRegion: true) ||
+              SemanticsProperties(
+                role: SemanticsRole.alert || SemanticsRole.status,
+              ),
+        ) =>
+          true,
+        _ => false,
+      };
+      return !reads;
+    });
+    return reads;
+  }
 
   /// Whether the owner above [context] is in its first frame, the frame its
   /// region arrives in: what a descendant shows in it posts with it.
@@ -199,17 +223,231 @@ class _OwnerScope extends InheritedWidget {
       !identical(oldWidget.owner.speaks, owner.speaks);
 }
 
-/// The live region of a page notice round [child]: an alert when [alert],
+/// The live region of [notice] round [child]: an alert when it is a danger,
 /// else a status. Internal.
-class CloudyLiveNotice extends StatelessWidget {
+class CloudyLiveNotice extends StatefulWidget {
   /// Constructs the region.
-  const CloudyLiveNotice({required this.alert, required this.child, super.key});
+  CloudyLiveNotice({
+    required this.notice,
+    required this.child,
+    this.label,
+    this.heard = false,
+  }) : super(
+         // One that turns into another variant by itself comes anew.
+         key: notice.pageNotice == null ? ValueKey(notice.variant) : null,
+       );
 
-  /// Whether it interrupts what a reader is saying.
-  final bool alert;
+  /// What it reads out.
+  final CloudyCallout notice;
 
-  /// The notice.
+  /// The words of it that stand on a button in [child], which no region round
+  /// the button can hear.
+  final String? label;
+
+  /// Whether the person has done something with it: nothing of it is news.
+  final bool heard;
+
+  /// The notice as it is drawn.
   final Widget child;
+
+  @override
+  State<CloudyLiveNotice> createState() => _CloudyLiveNoticeState();
+}
+
+class _CloudyLiveNoticeState extends State<CloudyLiveNotice>
+    with AutomaticKeepAliveClientMixin {
+  static final RegExp _figures = RegExp(r'\p{N}+', unicode: true);
+
+  // A list that threw it away would bring back a new one, and that is news.
+  @override
+  bool get wantKeepAlive => !_stands;
+
+  String _says = '';
+  bool _live = false;
+
+  // Whether a reader has got it.
+  bool _met = false;
+
+  String get _saysNow => widget.notice.spokenLines.join('\n');
+
+  // Words with other figures in them, as a count of seconds, are the same
+  // notice, which has been read; other words are another one.
+  static String _known(String says) => says.replaceAll(_figures, '0');
+
+  // Whether the app asked for a region that stands as long as the notice.
+  bool get _stands => widget.notice.pageNotice != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _says = _saysNow;
+    // One that a finger comes upon in a list has been there before.
+    final list = context.findAncestorStateOfType<ScrollableState>()?.position;
+    final back =
+        list != null &&
+        list.axis == Axis.vertical &&
+        list.isScrollingNotifier.value &&
+        list.userScrollDirection != ScrollDirection.idle;
+    var child = context as Element;
+    context.visitAncestorElements((above) {
+      final key = child.widget.key;
+      _place[above] = (child.widget.runtimeType, key is UniqueKey ? null : key);
+      _at[above] = switch (child.slot) {
+        final int at || IndexedSlot(index: final at) => at,
+        _ => 0,
+      };
+      child = above;
+      return true;
+    });
+    if (!widget.heard && (_stands || !back)) _come();
+    _all.add(this);
+  }
+
+  @override
+  void dispose() {
+    _all.remove(this);
+    _go();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(CloudyLiveNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final says = _saysNow;
+    if (says != _says) {
+      final another = _known(says) != _known(_says);
+      _go();
+      _says = says;
+      if (another || _stands) {
+        _come();
+      } else {
+        // Not read by itself; but one row on, it can be another's words.
+        if (_met) _live = false;
+        _came.add(this);
+        _settle();
+      }
+    }
+    if (widget.heard && !oldWidget.heard) _live = false;
+  }
+
+  // In a list without keys a row that comes or goes gives the notices after it
+  // another state. One of those is no news: in the same picture its words have
+  // left another row of that list. Who has left is known once it is done.
+  static final Set<_CloudyLiveNoticeState> _all = {};
+  static final Set<_CloudyLiveNoticeState> _came = {};
+  static final List<_Notice> _left = [];
+
+  // Whether a reader is told nothing of it for now. Android reads out a region
+  // only as it gets its words, and never one that is out of sight just then.
+  bool _waits = false;
+
+  // What is round it, and the part of each it lies in: its type and its key,
+  // by which Flutter knows it, but for one that no other could have.
+  final Map<Element, (Type, Key?)> _place = {};
+
+  // And where among the parts of each that is.
+  final Map<Element, int> _at = {};
+
+  // How many rows [from] lay away from this one.
+  int _off(_Notice from) {
+    final both = _place.keys.firstWhere(from.place.containsKey);
+    return (_at[both]! - from.at[both]!).abs();
+  }
+
+  _Notice get _now => (
+    what: (widget.key, _known(_says)),
+    says: _says,
+    place: _place,
+    at: _at,
+    news: _live && !_met,
+  );
+
+  // Whether [from] lay in the same kind of row as this one lies in now.
+  bool _moved(_Notice from) {
+    if (from.what != _now.what) return false;
+    final both = _place.keys.where(from.place.containsKey).firstOrNull;
+    List<Type> kinds(Map<Element, (Type, Key?)> place) => [
+      for (final MapEntry(value: (type, _)) in place.entries.takeWhile(
+        (entry) => entry.key != both,
+      ))
+        type,
+    ];
+    return both != null &&
+        from.place[both] == _place[both] &&
+        listEquals(kinds(from.place), kinds(_place));
+  }
+
+  void _come() {
+    _live = true;
+    _met = false;
+    final others = _all.where((one) => one != this).map((one) => one._now);
+    if (_stands || !_left.followedBy(others).any(_moved)) return;
+    _waits = true;
+    _came.add(this);
+    _settle();
+  }
+
+  void _go() {
+    if (_stands) return;
+    _left.add(_now);
+    _settle();
+  }
+
+  static void _settle() {
+    if (_left.length + _came.length > 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final came = _came.where((one) => one.mounted).toList();
+      final news = {for (final one in came) one: true};
+      // Of several with its words, what left is the nearest that says the same
+      // to the figure, else the one in its place.
+      for (final same in [true, false]) {
+        _left.removeWhere((from) {
+          final to = came.where(
+            (one) =>
+                one._moved(from) &&
+                (same ? one._says == from.says : one._off(from) == 0),
+          );
+          if (to.isEmpty) return false;
+          final one = to.reduce((a, b) => b._off(from) < a._off(from) ? b : a);
+          came.remove(one);
+          news[one] = from.news;
+          return true;
+        });
+      }
+      news.forEach((one, live) {
+        final alone = came.contains(one);
+        if (alone) one._met = false;
+        final waits = alone && !one._waits;
+        if (one._live != live || one._waits != waits) {
+          one._turn(live: live, waits: waits);
+        }
+      });
+      _came.clear();
+      _left.clear();
+    });
+  }
+
+  void _turn({required bool live, required bool waits}) => setState(() {
+    _live = live;
+    _waits = waits;
+  });
+
+  // What a reader could not get at for a while is new to it as it comes back,
+  // whatever took it away.
+  void _told(SemanticsNode node) {
+    if (_came.contains(this)) return;
+    final there = node.attached;
+    final hidden =
+        node.flagsCollection.isHidden &&
+        defaultTargetPlatform != TargetPlatform.iOS;
+    _met |= there && !hidden && !_waits;
+    final live = _live && (there || !_met || _stands);
+    final waits = live && !_met && (there ? hidden : _waits);
+    if (live == _live && waits == _waits) return;
+    cloudyOutOfBuild(() {
+      if (mounted) _turn(live: live, waits: waits);
+    });
+  }
 
   // The framework rejects a role and a live region on one node, and only the
   // live region announces on iOS and Android, so the role node wraps the live
@@ -217,15 +455,77 @@ class CloudyLiveNotice extends StatelessWidget {
   // labelled spinner built in its first frame keeps its label and posts
   // nothing, and posts its own once built or relabelled later.
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    role: alert ? SemanticsRole.alert : SemanticsRole.status,
-    child: Semantics(
-      container: true,
-      liveRegion: true,
-      child: CloudyAnnouncementOwner(child: child),
-    ),
-  );
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _Role(
+      role: widget.notice.variant == CloudyCalloutVariant.danger
+          ? SemanticsRole.alert
+          : SemanticsRole.status,
+      told: _told,
+      child: ExcludeSemantics(
+        excluding: _waits,
+        child: Semantics(
+          container: true,
+          liveRegion: _live,
+          label: _live ? widget.label : null,
+          child: CloudyAnnouncementOwner(child: widget.child),
+        ),
+      ),
+    );
+  }
+}
+
+/// A notice in its place, and whether nobody has heard of it yet.
+typedef _Notice = ({
+  (Key?, String) what,
+  String says,
+  Map<Element, (Type, Key?)> place,
+  Map<Element, int> at,
+  bool news,
+});
+
+/// A node with a role round [child], which calls [told] with itself whenever a
+/// screen reader has been told of the page.
+class _Role extends Semantics {
+  _Role({required super.role, required this.told, required super.child})
+    : super(container: true);
+
+  final ValueChanged<SemanticsNode> told;
+
+  @override
+  RenderSemanticsAnnotations createRenderObject(BuildContext context) =>
+      _RenderRole(told, properties: properties);
+}
+
+class _RenderRole extends RenderSemanticsAnnotations {
+  _RenderRole(this._told, {required super.properties}) : super(container: true);
+
+  final ValueChanged<SemanticsNode> _told;
+
+  late SemanticsNode _node;
+  SemanticsOwner? _tells;
+
+  void _tell() => _told(_node);
+
+  @override
+  void assembleSemanticsNode(
+    SemanticsNode node,
+    SemanticsConfiguration config,
+    Iterable<SemanticsNode> children,
+  ) {
+    super.assembleSemanticsNode(node, config, children);
+    _node = node;
+    final tells = owner!.semanticsOwner!;
+    if (identical(tells, _tells)) return;
+    _tells?.removeListener(_tell);
+    _tells = tells..addListener(_tell);
+  }
+
+  @override
+  void dispose() {
+    _tells?.removeListener(_tell);
+    super.dispose();
+  }
 }
 
 /// One notice.
@@ -240,17 +540,16 @@ class CloudyLiveNotice extends StatelessWidget {
 ///   ],
 ///   onDismiss: hideNotice,
 ///   dismissLabel: 'Dismiss the card notice',
-///   pageNotice: true,
 /// )
 /// ```
 ///
 /// Several at once on one page go into a `CloudyNotices`, which folds them
 /// into the worst.
 ///
-/// Only a [pageNotice] announces; an inline callout announces nothing of its
-/// own. Inside a block or a `CloudyCard` it is a nested one; as a
+/// A screen reader reads a warning or a danger out as it comes; see
+/// [pageNotice]. Inside a block or a `CloudyCard` it is a nested one; as a
 /// `CloudyDataTable`'s failure or empty row it fills the row.
-class CloudyCallout extends StatefulWidget {
+class CloudyCallout extends StatefulWidget implements CloudyOwnBlock {
   /// Constructs a [CloudyCallout].
   const CloudyCallout({
     required this.body,
@@ -263,7 +562,7 @@ class CloudyCallout extends StatefulWidget {
     this.dismissLabel,
     this.icon,
     this.bleed = false,
-    this.pageNotice = false,
+    this.pageNotice,
     this.strip = false,
     this.detail,
     this.shown = true,
@@ -300,27 +599,32 @@ class CloudyCallout extends StatefulWidget {
   final String? dismissLabel;
 
   /// Replaces the variant's icon: a running operation puts a spinner there. In
-  /// a [pageNotice] or a `CloudyDataTable` failure, a labelled spinner built
-  /// in the frame the notice or failure arrives posts nothing of its own; one
-  /// the app adds or relabels a frame or more later posts its own label.
+  /// a notice that is read out or a `CloudyDataTable` failure, a labelled
+  /// spinner built in the frame the notice or failure arrives posts nothing of
+  /// its own; one the app adds or relabels a frame or more later posts its own
+  /// label.
   final Widget? icon;
 
   /// A page-wide notice with its own side insets and a column of words.
   final bool bleed;
 
-  /// Whether this is the page-level notice rather than an in-flow
-  /// explanation. A callout has two jobs: an explanation that stands where
-  /// it is and stays, and a condition the whole page is under, one per page
-  /// at the top, that stays until it is dismissed or resolved. True makes it
-  /// that condition: a status (an alert on [CloudyCalloutVariant.danger])
-  /// over a live region, so a screen reader announces it when it arrives,
-  /// once: a labelled spinner in [icon] built in the notice's first frame
-  /// stays readable and posts nothing of its own, and one the app adds or
-  /// relabels a frame or more later posts its own label, even in a frame that
-  /// also changes the notice's text. False, the default, announces nothing
-  /// of its own. As a `CloudyDataTable` failure, or anywhere inside one, the
-  /// table's alert announces it, and true adds nothing.
-  final bool pageNotice;
+  /// Whether a screen reader reads it out by itself when it arrives, as a
+  /// status, a [CloudyCalloutVariant.danger] as an alert. Null, the default,
+  /// does so for a [CloudyCalloutVariant.warning] and a danger, once: where
+  /// only the figures in it change later, a count of seconds, it keeps still,
+  /// and other words are another notice. False never does.
+  ///
+  /// True does so for any variant, and again whenever its text changes: for a
+  /// condition the whole page is under that is no warning.
+  ///
+  /// It is read once, whoever reads it: under a `CloudyDataTable`'s failure,
+  /// another notice that is read out, or a [Semantics] of the app's with
+  /// `liveRegion` or the role of an alert or a status, it adds nothing. A
+  /// labelled spinner in [icon] built in the notice's first frame stays
+  /// readable and posts nothing of its own; one the app adds or relabels a
+  /// frame or more later posts its own label, even in a frame that also changes
+  /// the notice's text.
+  final bool? pageNotice;
 
   /// The one-line form: [body] is the line, and [actions] stand at its end or,
   /// where it has no room for them, under it. A strip refuses [title],
@@ -339,8 +643,8 @@ class CloudyCallout extends StatefulWidget {
   /// over into another variant, other words and other actions by itself. What
   /// a finger holds in the list round it stays under the finger meanwhile.
   /// Reduced motion fades it and gives and takes its room at once. Folded, the
-  /// callout takes no space and has no semantics node, and a [pageNotice]
-  /// announces again when it is shown.
+  /// callout takes no space and has no semantics node, and one that is read out
+  /// as it comes is read again when it is shown.
   ///
   /// A press already down on an action or the dismiss control when the
   /// callout starts leaving completes on its release while the callout still
@@ -363,6 +667,14 @@ class CloudyCallout extends StatefulWidget {
       if (body.isNotEmpty) ?detail?.trim(),
     ].where((line) => line.isNotEmpty).toList();
   }
+
+  /// Whether a screen reader is told of it as it comes, where nothing round it
+  /// reads it already. Internal.
+  @internal
+  bool get announces =>
+      pageNotice ??
+      variant == CloudyCalloutVariant.warning ||
+          variant == CloudyCalloutVariant.danger;
 
   @override
   State<CloudyCallout> createState() => _CloudyCalloutState();
@@ -498,7 +810,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
         ),
       ),
     );
-    return Padding(
+    return CloudyPageRoom.beside(
       padding: EdgeInsets.symmetric(horizontal: bleed ? CloudySpace.edge : 0),
       child: CloudyApart(child: fold),
     );
@@ -579,7 +891,7 @@ class _CloudyCalloutState extends State<CloudyCallout> {
   // Whether the text is part of a node round it: of a live region, or, with no
   // control beside it, of whatever holds the callout.
   bool _joins(BuildContext context) =>
-      widget.pageNotice || CloudyAnnouncementOwner.owns(context) || !_controls;
+      widget.announces || CloudyAnnouncementOwner.reads(context) || !_controls;
 
   // The words are read first, whatever stands level with the title, then the
   // buttons, and the cross last.
@@ -589,16 +901,13 @@ class _CloudyCalloutState extends State<CloudyCallout> {
   Widget _announced(BuildContext context, Widget notice) {
     // A callout inside a notice's live region reads in that region's order,
     // and its text joins the region's announcement.
-    if (CloudyAnnouncementOwner.owns(context)) return notice;
-    if (widget.pageNotice) {
-      return CloudyLiveNotice(
-        alert: widget.variant == CloudyCalloutVariant.danger,
-        child: notice,
-      );
+    if (CloudyAnnouncementOwner.reads(context)) return notice;
+    if (widget.announces) {
+      return CloudyLiveNotice(notice: widget, child: notice);
     }
     // Only a row with a control has an order to keep: a text-only callout
     // stacks its text, which then merges into a node around it (a tappable
-    // card's name, the chart's error state).
+    // card's name).
     return _controls ? CloudyReadingOrder(child: notice) : notice;
   }
 }

@@ -137,6 +137,9 @@ class _Across extends OneSequenceGestureRecognizer {
   // Whether it has set out from where it went down, or from where the menu
   // opened under it. One that has only slipped stays with its row.
   bool _gone = false;
+  // Whether what it went down on may take it. It claims nothing then before it
+  // goes up or down, and leaves a tap to whatever is there.
+  bool _shared = false;
   Object? _started;
   Object? list;
   late ValueGetter<Object> rows;
@@ -159,28 +162,35 @@ class _Across extends OneSequenceGestureRecognizer {
     return false;
   }
 
-  // Whether it may take the finger. A box can listen by itself, as a slider and
-  // a platform's own view do, and nothing in Flutter says so. So one that is
-  // hit with nothing in it counts, unless it is known only to draw, and so does
-  // one that a screen reader can press: a wrong yes costs a slide its start, a
-  // wrong no costs a control its press.
-  static bool _hears(HitTestTarget box) {
-    if (box is RenderPointerListener || box is RenderCloudyHitArea) return true;
-    if (box is RenderSemanticsAnnotations) return box.properties.onTap != null;
-    if (box is! RenderBox ||
-        box is RenderParagraph ||
-        box is RenderImage ||
-        box is TextureBox ||
-        box is RenderCustomPaint ||
-        box is RenderDecoratedBox ||
-        box is RenderProxyBoxWithHitTestBehavior ||
-        box is RenderCloudyHeadWords) {
-      return false;
-    }
-    var bare = true;
-    box.visitChildren((_) => bare = false);
-    return bare;
-  }
+  // Whether it takes the finger: what listens, a platform's own view, and what
+  // a screen reader can press.
+  static bool _hears(HitTestTarget box) =>
+      box is RenderPointerListener ||
+      box is RenderCloudyHitArea ||
+      box is PlatformViewRenderBox ||
+      box is RenderDarwinPlatformView ||
+      box is RenderSemanticsAnnotations && box.properties.onTap != null;
+
+  // Whether it may take the finger. A box can listen by itself, as a slider
+  // does, and one that only draws, an SVG, answers a finger the same way:
+  // nothing in Flutter tells them apart.
+  static bool _mayHear(HitTestEntry entry) => switch (entry) {
+    BoxHitTestEntry(
+      target: RenderParagraph() ||
+          RenderImage() ||
+          TextureBox() ||
+          RenderCustomPaint() ||
+          RenderDecoratedBox() ||
+          RenderProxyBoxWithHitTestBehavior() ||
+          RenderCloudyHeadWords(),
+    ) =>
+      false,
+    BoxHitTestEntry(:final target, :final localPosition) =>
+      // Only the box itself knows whether it answers or something in it.
+      // ignore: invalid_use_of_protected_member
+      target.hitTestSelf(localPosition),
+    _ => false,
+  };
 
   // With [lands] a finger goes down there: a button or a link that lies in the
   // row is pressed by itself.
@@ -190,11 +200,13 @@ class _Across extends OneSequenceGestureRecognizer {
     GestureBinding.instance.hitTestInView(result, at, View.of(context).viewId);
     final box = context.findRenderObject();
     final hearing = <RenderObject>[];
+    final perhaps = <RenderObject>[];
     var link = false;
     RenderCloudySlideRow? row;
     for (final entry in result.path) {
       final target = entry.target;
       if (_hears(target)) hearing.add(target as RenderObject);
+      if (lands && _mayHear(entry)) perhaps.add(target as RenderObject);
       link |= target is TextSpan && target.recognizer != null;
       if (target is RenderCloudySlideRow &&
           target.list == list &&
@@ -203,7 +215,10 @@ class _Across extends OneSequenceGestureRecognizer {
       }
       if (target == box) {
         final own = row != null && (link || hearing.any(row.holds));
-        return lands && own ? null : row;
+        if (lands) _shared = row != null && perhaps.any(row.holds);
+        // A push that stays in its row may have been the control's.
+        final not = lands ? own : _shared && identical(row, _down);
+        return not ? null : row;
       }
     }
     return null;
@@ -222,12 +237,17 @@ class _Across extends OneSequenceGestureRecognizer {
     _started = rows();
     final down = _down = _rowAt(event.position, lands: true);
     if (down == null) return;
+    // Where a rest tells a slide from a scroll or a swipe, that is not enough
+    // to take it from a control.
+    final settles = _scrolls(down) || down.swiped;
+    if (_shared && settles) return;
     super.addAllowedPointer(event);
     _pointer = event.pointer;
     _at = event.position;
     _from = event.position;
     _gone = false;
-    if (_scrolls(down) || down.swiped) {
+    if (_shared) return;
+    if (settles) {
       // A quick drag wins before the press settles. Once either wins the
       // other cannot turn the same stream into a pick or a scroll later.
       _wait = Timer(kPressTimeout, _settle);
@@ -262,7 +282,11 @@ class _Across extends OneSequenceGestureRecognizer {
     if (pointer != _pointer) return;
     _won = true;
     // A tap is for the row it went down on, wherever that has gone since.
-    if (_down case final down? when _started == rows()) _slide.land(down);
+    if (_shared) {
+      if (_gone) _slide.to(_at);
+    } else if (_down case final down? when _started == rows()) {
+      _slide.land(down);
+    }
     if (_wait == null) _rest();
   }
 
@@ -311,8 +335,12 @@ class _Across extends OneSequenceGestureRecognizer {
       } else if (_won) {
         if (_gone) _slide.to(_at);
         _rest();
+      } else if (_shared && _gone) {
+        final way = _at - _from;
+        if (way.dy.abs() > way.dx.abs()) _claim();
       }
     } else if (event is PointerUpEvent) {
+      if (_shared && !_won) return resolve(GestureDisposition.rejected);
       if (!_won) _claim();
       if (_pointer == null) return;
       _finish(taken: !_won);

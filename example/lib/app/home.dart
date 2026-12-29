@@ -89,7 +89,6 @@ class _HomePageState extends State<HomePage> {
     builder: (context, _) => CloudyTabBar(
       selectedIndex: tab,
       onSelected: _open,
-      pages: _pages,
       items: [
         CloudyTabBarItem(
           icon: CloudyIcons.terminal,

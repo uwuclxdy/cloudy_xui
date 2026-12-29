@@ -12,10 +12,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cloudy_xui/src/foot.dart' show CloudyKeyboardOver;
+import 'package:cloudy_xui/src/foot.dart' show CloudyFoot, CloudyKeyboardOver;
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/page_keyboard.dart';
+import 'package:cloudy_xui/src/page_room.dart' show CloudyPageBody;
 import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/tab_bar.dart' show CloudyTabBar;
+import 'package:cloudy_xui/src/tab_pages.dart'
+    show CloudyTabsPlace, CloudyTabsScope;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toast.dart' show CloudyToastClearance;
 import 'package:cloudy_xui/src/tokens.dart';
@@ -46,6 +50,10 @@ typedef CloudyScreenBody = Widget Function(
 /// anywhere in the window. The page clears the status bar and the keyboard by
 /// itself: its body sees no safe area.
 ///
+/// `CloudyTabPages` and a `CloudyTabBar` anywhere in it go together by
+/// themselves, and a `CloudyEmptyState` alone in the body's scroll view fills
+/// the page.
+///
 /// While it grows out of a row its body goes with its head; one whose list
 /// starts at the end (`reverse: true`, a chat) and has more than fits goes with
 /// the foot.
@@ -74,8 +82,12 @@ class CloudyScreen extends StatefulWidget {
   /// The body, between the head and the foot.
   final CloudyScreenBody body;
 
-  /// What stands at the page's bottom: a typing box, a search box. It lies
-  /// [CloudySpace.edge] off the sides and off the safe area or the keyboard.
+  /// What stands at the page's bottom: a typing box, a search box, the tabs. It
+  /// lies [CloudySpace.edge] off the sides and off the safe area or the
+  /// keyboard.
+  ///
+  /// Tabs with no field and no `CloudyFoot` round them stay where they are, and
+  /// the keyboard comes over them.
   final Widget? foot;
 
   @override
@@ -88,6 +100,28 @@ class _CloudyScreenState extends State<CloudyScreen> {
   // method of the app's state equals itself whatever that state has become.
   EdgeInsets? _padding;
   Widget _built = const SizedBox.shrink();
+
+  final CloudyTabsPlace _tabs = CloudyTabsPlace();
+  final GlobalKey _foot = GlobalKey();
+
+  // Whether the foot is there for its tabs alone, whatever is round them.
+  bool _onlyTabs() {
+    var tabs = false;
+    var more = false;
+    void look(Element at) {
+      switch (at.widget) {
+        case CloudyTabBar():
+          tabs = true;
+        case CloudyFoot() || EditableText():
+          more = true;
+        case _ when !more:
+          at.visitChildren(look);
+      }
+    }
+
+    (_foot.currentContext as Element?)?.visitChildren(look);
+    return tabs && !more;
+  }
 
   @override
   void didUpdateWidget(CloudyScreen oldWidget) {
@@ -110,7 +144,7 @@ class _CloudyScreenState extends State<CloudyScreen> {
           }
           return false;
         },
-        child: body(context, padding),
+        child: CloudyPageBody(child: body(context, padding)),
       ),
     );
   }
@@ -120,8 +154,10 @@ class _CloudyScreenState extends State<CloudyScreen> {
   static const double _clear = 36;
 
   @override
-  Widget build(BuildContext context) =>
-      CloudyPageKeyboard(child: Builder(builder: _page));
+  Widget build(BuildContext context) => CloudyTabsScope(
+    place: _tabs,
+    child: CloudyPageKeyboard(child: Builder(builder: _page)),
+  );
 
   Widget _page(BuildContext context) {
     final CloudyScreen(:head, :foot) = widget;
@@ -161,6 +197,8 @@ class _CloudyScreenState extends State<CloudyScreen> {
               under: math.max(0, _clear - safe.top),
               ground: p.bg,
               fades: (head: head != null, foot: foot != null),
+              keyboard: (high: media.viewInsets.bottom, over: floor - under),
+              onlyTabs: _onlyTabs,
               head: RepaintBoundary(
                 child: Padding(
                   padding: column + EdgeInsets.only(top: safe.top),
@@ -188,6 +226,7 @@ class _CloudyScreenState extends State<CloudyScreen> {
                 ),
               ),
               foot: RepaintBoundary(
+                key: _foot,
                 child: Padding(
                   padding:
                       edges +
@@ -239,12 +278,17 @@ const double _softEdge = CloudySpace.edge;
 /// Where a page's body fades out.
 typedef _Fades = ({bool head, bool foot});
 
+/// How high the keyboard stands, and how much of that is over the safe area.
+typedef _Keyboard = ({double high, double over});
+
 class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
   const _Frame({
     required this.opening,
     required this.under,
     required this.ground,
     required this.fades,
+    required this.keyboard,
+    required this.onlyTabs,
     required this.head,
     required this.notice,
     required this.body,
@@ -255,6 +299,8 @@ class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
   final double under;
   final Color ground;
   final _Fades fades;
+  final _Keyboard keyboard;
+  final ValueGetter<bool> onlyTabs;
   final Widget head;
   final Widget notice;
   final Widget body;
@@ -272,11 +318,13 @@ class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
   };
 
   @override
-  _RenderFrame createRenderObject(BuildContext context) => _RenderFrame()
-    ..opening = opening
-    ..under = under
-    ..ground = ground
-    ..fades = fades;
+  _RenderFrame createRenderObject(BuildContext context) =>
+      _RenderFrame(onlyTabs)
+        ..opening = opening
+        ..under = under
+        ..ground = ground
+        ..fades = fades
+        ..keyboard = keyboard;
 
   @override
   void updateRenderObject(BuildContext context, _RenderFrame renderObject) =>
@@ -284,11 +332,16 @@ class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
         ..opening = opening
         ..under = under
         ..ground = ground
-        ..fades = fades;
+        ..fades = fades
+        ..keyboard = keyboard;
 }
 
 class _RenderFrame extends RenderBox
     with SlottedContainerRenderObjectMixin<_Piece, RenderBox> {
+  _RenderFrame(this._onlyTabs);
+
+  final ValueGetter<bool> _onlyTabs;
+
   /// What moves the page; null for a page nothing of ours moves.
   CloudyOpening? get opening => _opening;
   CloudyOpening? _opening;
@@ -323,6 +376,21 @@ class _RenderFrame extends RenderBox
   }
 
   double get _below => _fades.foot ? _softEdge : 0;
+
+  /// The keyboard over the page.
+  _Keyboard get keyboard => _keyboard;
+  _Keyboard _keyboard = (high: 0, over: 0);
+  set keyboard(_Keyboard value) {
+    if (value == _keyboard) return;
+    _keyboard = value;
+    markNeedsLayout();
+  }
+
+  // How far over the foot's upper edge the body ends, for a keyboard that has
+  // come over tabs which stay.
+  double _short = 0;
+
+  bool get _footIsUnder => _short > 0;
 
   // Whether the body's list rests at its end and has more than fits.
   bool _atEnd = false;
@@ -459,13 +527,32 @@ class _RenderFrame extends RenderBox
     _noticeHeight = notice;
     _headBottom = _head.size.height;
     _bodyTop = _headBottom + notice;
-    _footTop = math.max(_bodyTop, size.height - _foot.size.height);
-    _body.layout(
-      BoxConstraints.tightFor(
-        width: size.width,
-        height: _footTop - _bodyTop + _below,
-      ),
-    );
+    // The foot is made to stand on the keyboard; tabs alone stay down.
+    final stays = _keyboard.over > 0 && _fades.foot && _onlyTabs();
+    final foot = _foot.size.height - (stays ? _keyboard.over : 0);
+    _footTop = math.max(_bodyTop, size.height - foot);
+    _short = stays
+        ? (_footTop + _below - (size.height - _keyboard.high)).clamp(
+            0,
+            _footTop - _bodyTop,
+          )
+        : 0;
+    _body
+      ..layout(
+        BoxConstraints.tightFor(
+          width: size.width,
+          height: _footTop - _short - _bodyTop + _below,
+        ),
+      )
+      ..getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true);
+  }
+
+  // Tabs under a keyboard are not there for a screen reader either.
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    for (final piece in children) {
+      if (!_footIsUnder || !identical(piece, _foot)) visitor(piece);
+    }
   }
 
   CloudyOpening? get _mover {
@@ -496,7 +583,7 @@ class _RenderFrame extends RenderBox
       _at(_head).dx,
       top,
       _at(_head).dx + size.width,
-      math.max(top, _at(_foot).dy),
+      math.max(top, _at(_foot).dy - _short),
     );
   }
 

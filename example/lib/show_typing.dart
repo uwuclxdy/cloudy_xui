@@ -13,7 +13,6 @@ import 'dart:async';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/voice.dart';
 import 'package:cloudy_xui_example/show_typing_marks.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A file on its way into a message.
@@ -307,7 +306,7 @@ class _StartPageState extends State<StartPage> {
           ),
         );
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Sessions', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Sessions'),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -509,13 +508,11 @@ class _SessionPageState extends State<SessionPage> {
     builder: (context, _) => CloudyScreen(
       head: CloudyTopBar(
         title: widget.name,
-        onBack: wayBack(context),
         actions: [
           CloudyBarItem(
-            id: 'state',
             icon: CloudyIcons.more,
             label: 'The computer',
-            onPressed: () => showStates(context, _talk, _speaker),
+            panel: (_) => StatesList(talk: _talk, speaker: _speaker),
           ),
         ],
       ),
@@ -635,7 +632,7 @@ class _PeoplePageState extends State<PeoplePage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _talk,
     builder: (context, _) => CloudyScreen(
-      head: CloudyTopBar(title: 'Nora', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Nora'),
       body: (context, padding) =>
           TalkView(talk: _talk, chat: _chat, padding: padding),
       foot: CloudyComposer(
@@ -671,7 +668,7 @@ class _SpeechPageState extends State<SpeechPage> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Voice models', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Voice models'),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -904,64 +901,70 @@ class PickList extends StatelessWidget {
 }
 
 /// What can go wrong with the computer and with a voice, one tap away.
-Future<void> showStates(BuildContext context, Talk talk, Speaker speaker) =>
-    Navigator.push(
-      context,
-      CloudyPanelRoute<void>(
-        from: 'state',
-        semanticLabel: 'The computer',
-        builder: (context) => StatefulBuilder(
-          builder: (context, set) {
-            final Speaker(:recogniser, :models) = speaker;
-            Widget row(
-              String label,
-              ValueChanged<bool> turn, {
-              bool on = false,
-            }) => CloudySettingRow(
-              label: label,
-              value: on,
-              onChanged: (on) => set(() => turn(on)),
-            );
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                row(
-                  'The computer is busy',
-                  (on) => talk.change(() => talk.busy = on),
-                  on: talk.busy,
-                ),
-                row(
-                  'This phone can only read',
-                  (on) => talk.change(() => talk.readOnly = on),
-                  on: talk.readOnly,
-                ),
-                row(
-                  'The microphone is not allowed',
-                  (on) => recogniser.microphone = on
-                      ? CloudyMicrophone.refused
-                      : CloudyMicrophone.open,
-                  on: recogniser.microphone == CloudyMicrophone.refused,
-                ),
-                row(
-                  'The voice is far away',
-                  (on) => recogniser.far = on,
-                  on: recogniser.far,
-                ),
-                row(
-                  'The next download breaks off',
-                  (on) => models.setBreaks(on: on),
-                  on: models.breaks,
-                ),
-                CloudyRow(
-                  'A call comes in',
-                  onPressed: () {
-                    Navigator.pop(context);
-                    speaker.voice.interrupt();
-                  },
-                ),
-              ],
-            );
+class StatesList extends StatefulWidget {
+  /// Constructs the list.
+  const StatesList({required this.talk, required this.speaker, super.key});
+
+  /// The talk with the computer.
+  final Talk talk;
+
+  /// What hears the voice.
+  final Speaker speaker;
+
+  @override
+  State<StatesList> createState() => _StatesListState();
+}
+
+class _StatesListState extends State<StatesList> {
+  Widget _row(String label, ValueChanged<bool> turn, {required bool on}) =>
+      CloudySettingRow(
+        label: label,
+        value: on,
+        onChanged: (on) => setState(() => turn(on)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final StatesList(:talk, :speaker) = widget;
+    final Speaker(:recogniser, :models) = speaker;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _row(
+          'The computer is busy',
+          (on) => talk.change(() => talk.busy = on),
+          on: talk.busy,
+        ),
+        _row(
+          'This phone can only read',
+          (on) => talk.change(() => talk.readOnly = on),
+          on: talk.readOnly,
+        ),
+        _row(
+          'The microphone is not allowed',
+          (on) => recogniser.microphone = on
+              ? CloudyMicrophone.refused
+              : CloudyMicrophone.open,
+          on: recogniser.microphone == CloudyMicrophone.refused,
+        ),
+        _row(
+          'The voice is far away',
+          (on) => recogniser.far = on,
+          on: recogniser.far,
+        ),
+        _row(
+          'The next download breaks off',
+          (on) => models.setBreaks(on: on),
+          on: models.breaks,
+        ),
+        CloudyRow(
+          'A call comes in',
+          onPressed: () {
+            Navigator.pop(context);
+            speaker.voice.interrupt();
           },
         ),
-      ),
+      ],
     );
+  }
+}

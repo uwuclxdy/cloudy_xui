@@ -12,7 +12,6 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 // Only the gallery sets the pace of the writing.
 // ignore: implementation_imports
 import 'package:cloudy_xui/src/arriving_text.dart' show CloudyWritingSample;
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 @immutable
@@ -166,10 +165,7 @@ class _ShowCaretState extends State<ShowCaret> {
       small: _small,
       marks: true,
       child: CloudyScreen(
-        head: CloudyTopBar(
-          title: 'Sessions', // PLACEHOLDER(copy)
-          onBack: wayBack(context),
-        ),
+        head: const CloudyTopBar(title: 'Sessions'), // PLACEHOLDER(copy)
         body: (context, padding) {
           final sides = EdgeInsets.only(
             left: padding.left,

@@ -9,6 +9,8 @@ import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/table_announce.dart' show Announcements;
+
 const CloudyCallout _missed = CloudyCallout(
   title: 'Some messages may be missing',
   body: 'They are read again in a minute.',
@@ -141,7 +143,8 @@ void main() {
       'and whether it is open', (tester) async {
     final handle = tester.ensureSemantics();
     await _show(tester, [_missed, _dialog], shut: true);
-    final line = find.bySemanticsLabel(_dialog.title!);
+    // Under the region that reads it out.
+    final line = find.bySemanticsLabel(_dialog.title!).last;
     expect(
       tester.getSemantics(line),
       matchesSemantics(
@@ -162,6 +165,39 @@ void main() {
       tester.getSemantics(line).flagsCollection.isExpanded.toBoolOrNull(),
       isTrue,
     );
+    handle.dispose();
+  });
+
+  testWidgets('the one that leads is read out as it comes or takes the lead, '
+      'and opening them reads out none', (tester) async {
+    final handle = tester.ensureSemantics();
+    final refused = _refused(() {});
+    for (final shut in [false, true]) {
+      String says(CloudyCallout notice) =>
+          shut ? notice.title! : '${notice.title}\n${notice.body}';
+      await _show(tester, [_missed], shut: shut);
+      final said = Announcements(tester, holder: find.byType(MaterialApp));
+      Future<void> now(List<CloudyCallout> notices) async {
+        await _show(tester, notices, shut: shut);
+        await said.pump(frames: 60);
+      }
+
+      await now([_missed, _dialog]);
+      await now([_missed, _dialog, refused]);
+      final heard = [says(_dialog), says(refused)];
+      expect(said.ios, heard);
+      expect(said.android, heard);
+      await tester.tap(find.text(refused.title!));
+      await said.pump(frames: 60);
+      expect(said.ios, heard, reason: 'opened');
+      await tester.tap(find.text(refused.title!));
+      await said.pump(frames: 60);
+      expect(said.ios, heard, reason: 'folded');
+      await now([_missed, _dialog]);
+      expect(said.ios, [...heard, says(_dialog)]);
+      expect(said.android, [...heard, says(_dialog)]);
+      await tester.pumpWidget(const SizedBox());
+    }
     handle.dispose();
   });
 

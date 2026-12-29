@@ -9,7 +9,6 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A file the backup found changed.
@@ -55,7 +54,7 @@ final List<ChangedFile> changedFiles = [
     'work/invoice 26.md',
   ].indexed)
     ChangedFile(name, 3 + i * 2, i, [
-      for (var line = 1; line <= 30 + i * 4; line++)
+      for (var line = 1; line <= 4 + i * 8; line++)
         line % 4 == 0 ? '- old line $line' : '+ new line $line',
     ]),
 ];
@@ -94,6 +93,7 @@ class _OverlaysShowState extends State<OverlaysShow> {
   void _openFiles() => unawaited(
     showCloudySheet<void>(
       context: context,
+      fits: true,
       builder: (context, scroll) => FilesInSheet(files: changedFiles),
     ),
   );
@@ -220,7 +220,7 @@ class _OverlaysShowState extends State<OverlaysShow> {
   @override
   Widget build(BuildContext context) {
     return CloudyScreen(
-      head: CloudyTopBar(title: _name, onBack: wayBack(context)),
+      head: CloudyTopBar(title: _name),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -400,11 +400,6 @@ class _FilesInSheetState extends State<FilesInSheet> {
           id: 'files',
           title: '${widget.files.length} files changed',
           body: (context, scroll) => ListView.builder(
-            controller: scroll,
-            padding: EdgeInsets.only(
-              bottom:
-                  MediaQuery.paddingOf(context).bottom + CloudySpace.between,
-            ),
             itemCount: widget.files.length,
             itemBuilder: (context, i) {
               final file = widget.files[i];
@@ -434,12 +429,8 @@ class _FilesInSheetState extends State<FilesInSheet> {
             title: open.name,
             end: counts(open),
             body: (context, scroll) => ListView.builder(
-              controller: scroll,
-              padding: EdgeInsets.fromLTRB(
-                CloudySpace.inset,
-                0,
-                CloudySpace.inset,
-                MediaQuery.paddingOf(context).bottom + CloudySpace.between,
+              padding: const EdgeInsets.symmetric(
+                horizontal: CloudySpace.inset,
               ),
               itemCount: open.lines.length,
               itemBuilder: (context, i) => Text(
@@ -496,9 +487,6 @@ class _Places extends StatelessWidget {
               ],
             ),
           ),
-        SizedBox(
-          height: MediaQuery.paddingOf(context).bottom + CloudySpace.nested,
-        ),
       ],
     );
   }

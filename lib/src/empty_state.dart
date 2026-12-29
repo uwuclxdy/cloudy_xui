@@ -8,6 +8,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/icon_tile.dart';
+import 'package:cloudy_xui/src/page_room.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -16,18 +17,29 @@ import 'package:flutter/widgets.dart';
 /// A page or a section that has nothing to list and says why.
 ///
 /// ```dart
-/// CloudyEmptyState(
-///   icon: CloudyIcons.folder,
-///   title: 'No deploys yet',
-///   lede: 'Push a branch to see one here.',
-///   action: CloudyButton(label: 'Deploy now', onPressed: deploy),
+/// CloudyScreen(
+///   body: (context, padding) => ListView(
+///     padding: padding,
+///     children: [
+///       if (deploys.isEmpty)
+///         CloudyEmptyState(
+///           icon: CloudyIcons.folder,
+///           title: 'No deploys yet',
+///           lede: 'Push a branch to see one here.',
+///           action: CloudyButton(label: 'Deploy now', onPressed: deploy),
+///         ),
+///       for (final deploy in deploys) DeployRow(deploy),
+///     ],
+///   ),
 /// )
 /// ```
 ///
-/// In a list it is as high as its contents. For a page give it the viewport's
-/// height as a minimum inside a scroll view: the buttons stand at the foot
-/// until larger text needs the room. While loading show a placeholder instead,
-/// and a `CloudyCallout` where the list could not be read.
+/// Alone in the scroll view of a `CloudyScreen`'s body it is as high as the
+/// page has room, so its buttons stand at the page's foot until larger text
+/// needs more. A `CloudyCallout`, a `CloudyNotices` and an empty box beside it
+/// leave them there. With anything else beside it, or in a card or a block, it
+/// is as high as its words. While loading show a placeholder instead, and a
+/// `CloudyCallout` where the list could not be read.
 class CloudyEmptyState extends StatelessWidget {
   /// Constructs a [CloudyEmptyState].
   const CloudyEmptyState({
@@ -67,7 +79,10 @@ class CloudyEmptyState extends StatelessWidget {
   final Widget? secondAction;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloudyPageRoom(child: _contents(context));
+
+  Widget _contents(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final CloudyEmptyState(:icon, :drawing, :lede, :action, :secondAction) =
         this;

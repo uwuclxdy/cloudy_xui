@@ -577,6 +577,139 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
     });
+
+    // Flutter itself gives a primary controller to the lists of phones alone,
+    // and to every one of them.
+    testWidgets(
+      'the first list without a controller has the sheet, and the next one '
+      'once it is gone',
+      (tester) async {
+        _phone(tester);
+        final both = ValueNotifier(true);
+        addTearDown(both.dispose);
+        late ScrollController sheets;
+        List<Widget> rows(String of, int count) => [
+          for (var i = 0; i < count; i++)
+            SizedBox(height: 44, child: Text('$of $i')),
+        ];
+        await tester.pumpWidget(
+          _app(
+            result: _Result(),
+            builder: (context, scroll) {
+              sheets = scroll;
+              return ValueListenableBuilder(
+                valueListenable: both,
+                builder: (context, both, _) => Column(
+                  children: [
+                    if (both)
+                      SizedBox(
+                        height: 88,
+                        child: ListView(children: rows('First', 9)),
+                      ),
+                    Expanded(
+                      key: const ValueKey('second'),
+                      child: ListView(children: rows('Second', 40)),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+        await _open(tester);
+        const up = Offset(0, -500);
+        await tester.drag(find.text('Second 1'), const Offset(0, -20));
+        await tester.pumpAndSettle();
+        expect(_rect(tester).top, closeTo(_half.top, 1e-6));
+        await tester.drag(find.text('First 1'), up);
+        await tester.pumpAndSettle();
+        expect(_rect(tester).top, 0);
+
+        await tester.tapAt(tester.getCenter(find.byKey(_pill)));
+        await tester.pumpAndSettle();
+        both.value = false;
+        await tester.pumpAndSettle();
+        await tester.drag(find.text('Second 1'), up);
+        await tester.pumpAndSettle();
+        expect(_rect(tester).top, 0);
+        // Whoever asks for the one position gets an answer.
+        await tester.drag(find.text('Second 4'), const Offset(0, -60));
+        await tester.pumpAndSettle();
+        expect(sheets.position.pixels, greaterThan(0));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
+  });
+
+  // The home bar is 34 high, and the last row stands 8 over it.
+  testWidgets('the last row stands clear of the home bar whatever its list '
+      'has at its end, and no higher than it has to', (tester) async {
+    _phone(tester);
+    final rows = [
+      for (var i = 0; i < 30; i++)
+        SizedBox(key: ValueKey(i), height: 44, child: Text('Row $i')),
+    ];
+    for (final (name, off, list) in <(String, double, Widget)>[
+      ('none', 42, ListView(padding: EdgeInsets.zero, children: rows)),
+      ('less', 42, ListView(padding: const EdgeInsets.all(8), children: rows)),
+      (
+        'more',
+        50,
+        ListView(padding: const EdgeInsets.only(bottom: 50), children: rows),
+      ),
+      (
+        'a box of its own',
+        46,
+        ListView(
+          padding: EdgeInsets.zero,
+          children: [...rows, const SizedBox(height: 46)],
+        ),
+      ),
+      (
+        'a safe area',
+        42,
+        SingleChildScrollView(
+          child: SafeArea(child: Column(children: rows)),
+        ),
+      ),
+      (
+        'a button under it',
+        34 + 50,
+        Column(
+          children: [
+            Expanded(
+              child: ListView(padding: EdgeInsets.zero, children: rows),
+            ),
+            const SafeArea(child: SizedBox(height: 50)),
+          ],
+        ),
+      ),
+    ]) {
+      late ScrollController sheets;
+      await tester.pumpWidget(
+        _app(
+          result: _Result(),
+          builder: (context, scroll) {
+            sheets = scroll;
+            return list;
+          },
+        ),
+      );
+      await _open(tester);
+      await tester.tapAt(_rect(tester).topCenter + const Offset(0, 9));
+      await tester.pumpAndSettle();
+      // How long a list is it knows once its last row is built.
+      for (var i = 0; i < 3; i++) {
+        sheets.jumpTo(sheets.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      expect(
+        874 - tester.getRect(find.byKey(const ValueKey(29))).bottom,
+        closeTo(off, 0.01),
+        reason: name,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   group('the grabber', () {

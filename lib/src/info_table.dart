@@ -169,7 +169,7 @@ class CloudyInfoTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final within = CloudySlot.maybeOf(context);
+    final within = CloudySlot.maybeOf(context, draws: true);
     final ground = CloudyGround.maybeOf(context);
     final nested = ground != null || CloudyCardGround.of(context);
     final column = _columnOf(context);

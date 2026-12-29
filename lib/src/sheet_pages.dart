@@ -35,7 +35,7 @@ import 'package:material_ui/material_ui.dart';
 /// Column(
 ///   children: [
 ///     CloudySheetHead('${files.length} files changed'),
-///     Expanded(child: ListView(controller: scroll, children: rows)),
+///     Expanded(child: ListView(children: rows)),
 ///   ],
 /// )
 /// ```
@@ -177,8 +177,11 @@ class CloudySheetPage {
   /// What stands at the title's end; null for nothing.
   final Widget? end;
 
-  /// Builds what lies under the head. Its scroll view takes the controller:
-  /// each page keeps its own place, and hands its drag to the sheet.
+  /// Builds what lies under the head: `(context, scroll) => ListView(...)`.
+  /// Its scroll view needs no controller: each page keeps its own place, and
+  /// hands its drag to the sheet. The one it is given is for an app that
+  /// scrolls the page itself; a list with another one keeps its drag, and makes
+  /// a sheet that fits half the screen high.
   final CloudySheetBuilder body;
 }
 
@@ -193,19 +196,32 @@ class CloudySheetPage {
 /// ```dart
 /// showCloudySheet<void>(
 ///   context: context,
+///   fits: true,
 ///   builder: (context, scroll) => ValueListenableBuilder(
 ///     valueListenable: open,
-///     builder: (context, step, _) => CloudySheetPages(
+///     builder: (context, file, _) => CloudySheetPages(
 ///       onBack: () => open.value = null,
 ///       pages: [
-///         CloudySheetPage(id: 'steps', title: 'Ran 3 commands', body: steps),
-///         if (step != null)
-///           CloudySheetPage(id: step.id, title: step.name, body: step.build),
+///         CloudySheetPage(
+///           id: 'files',
+///           title: '3 files changed',
+///           body: (context, scroll) => ListView(children: files),
+///         ),
+///         if (file != null)
+///           CloudySheetPage(
+///             id: file.path,
+///             title: file.name,
+///             body: (context, scroll) => ListView(children: file.lines),
+///           ),
 ///       ],
 ///     ),
 ///   ),
 /// );
 /// ```
+///
+/// With `fits: true` the sheet is as high as the page in sight, up to half the
+/// screen, and changes its height as one page slides over the other. A page
+/// may hold a plain `ListView`, or a column that is as high as it is.
 ///
 /// Back in any form (the arrow, the system's button and gesture, Escape) runs
 /// [onBack] while more than one page is open, and closes the sheet from the
@@ -249,6 +265,10 @@ class _Shown {
   final GlobalKey key = GlobalKey();
   bool leaving = false;
 
+  /// Where its body is measured; null in a sheet that does not fit its pages,
+  /// and before it is built.
+  _RenderFit? fit;
+
   /// Whether another page covers it whole: what turns or runs in it rests. A
   /// page of which something can still be seen goes on.
   final ValueNotifier<bool> hidden = ValueNotifier(false);
@@ -257,11 +277,11 @@ class _Shown {
 
   /// Its head and what lies under it, built anew only when the app says
   /// something new: a page that comes or goes over it builds none of its rows.
-  Widget body(VoidCallback? onBack) => _body ??= _PageBody(
+  Widget body(VoidCallback? onBack, VoidCallback onLaid) => _body ??= _PageBody(
     key: key,
-    page: _page,
-    scroll: scroll,
+    shown: this,
     onBack: onBack,
+    onLaid: onLaid,
   );
 
   void dispose() {
@@ -320,15 +340,28 @@ class _CloudySheetPagesState extends State<CloudySheetPages>
   }
 
   @override
+  void activate() {
+    super.activate();
+    _stands = null;
+    _settle();
+  }
+
+  // Before what comes in its place is laid out.
+  @override
+  void deactivate() {
+    _sheet
+      ?..untold()
+      ..ask = null
+      ..pageBack = null
+      ..reader = null
+      ..landed = null;
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _swipe.dispose();
-    if (_sheet case final sheet?) {
-      sheet
-        ..pageBack = null
-        ..reader = null
-        ..landed = null;
-    }
     for (final page in _shown) {
       page.dispose();
     }
@@ -339,19 +372,100 @@ class _CloudySheetPagesState extends State<CloudySheetPages>
     final sheet = _sheet;
     final shown = _Shown(
       page,
-      sheet == null ? ScrollController() : CloudySheetScrollController(sheet),
+      sheet == null
+          ? ScrollController()
+          : CloudySheetScrollController(sheet, onLaid: _refit),
       CloudyGlide(vsync: this, value: at, spring: CloudyMotion.page),
     );
     shown.at.addListener(() {
       _hide();
+      _fit();
       _arrived(shown);
     });
     return shown;
   }
 
+  // How high the pages are for the sheet now.
+  double? _stands;
+  bool _passes = false;
+  bool _asked = false;
+
+  void _laid() {
+    if (_asked || !(_sheet?.fits ?? false)) return;
+    _asked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _asked = false;
+      _refit();
+    });
+  }
+
+  // What changes in a page while it is on its way waits until it is there.
+  void _refit() {
+    if (mounted && !_passes) _fit();
+  }
+
+  // A sheet that fits its content is as high as the page in front, and between
+  // two of them as far as the one has slid over the other.
+  void _fit() {
+    final (high, pass) = _read();
+    if (high == null) return;
+    if (pass != null) {
+      _passes = true;
+      pass();
+    } else if (_passes || ((_stands ?? -1) - high).abs() > 0.01) {
+      _passes = false;
+      _sheet!.stand(_stands = high);
+      _laid();
+    }
+  }
+
+  // The sheet asks in the layout that gives it other room, as a keyboard comes.
+  double? _ask() {
+    if (_passes) return null;
+    final (high, pass) = _read();
+    return pass == null ? _stands = high : null;
+  }
+
+  // How high the pages are as they stand now, and what takes the sheet there
+  // while one is on its way.
+  (double?, VoidCallback?) _read() {
+    final sheet = _sheet;
+    final pages = context.findRenderObject() as RenderBox?;
+    if (sheet == null || !sheet.fits || !(pages?.hasSize ?? false)) {
+      return (null, null);
+    }
+    final room = pages!.size.height;
+    final frame = sheet.frame!;
+    final from = pages.localToGlobal(Offset.zero, ancestor: frame).dy;
+    final over = from - sheet.contentAt.dy;
+    final below = frame.size.height - from - room;
+    final still = cloudyReduceMotion(context);
+    double? high;
+    VoidCallback? pass;
+    for (final page in _shown) {
+      final fit = page.fit;
+      if (fit == null || !fit.hasSize) continue;
+      if (!_passes) fit.look(over: over, below: below);
+      // More than the half stop is all the same to the sheet.
+      final own = math.min(sheet.halfCard, over + room + fit.short + below);
+      final share = page.at.value.clamp(0.0, 1.0);
+      // Under reduced motion it changes while neither page is seen.
+      final at = still ? share.roundToDouble() : share;
+      final under = high;
+      if (under == null || at >= 1) {
+        (high, pass) = (own, null);
+      } else if (at > 0) {
+        high = under + (own - under) * at;
+        pass = () => sheet.pass(under, own, at, of: page);
+      }
+    }
+    return (high, pass);
+  }
+
   void _settle() {
     _sheet
-      ?..pageBack = _first ? null : _back
+      ?..ask = _ask
+      ..pageBack = _first ? null : _back
       ..reader = _open.scroll
       ..landed = _first ? null : _landed;
   }
@@ -521,7 +635,7 @@ class _CloudySheetPagesState extends State<CloudySheetPages>
         for (final (i, shown) in _shown.indexed)
           _PageSlot(
             key: ValueKey(shown.page.id),
-            at: shown.at,
+            page: shown,
             open: identical(shown, open),
             child: ValueListenableBuilder(
               valueListenable: shown.hidden,
@@ -537,7 +651,7 @@ class _CloudySheetPagesState extends State<CloudySheetPages>
                     label: i > 0 ? shown.page.title : null,
                     explicitChildNodes: true,
                     child: RepaintBoundary(
-                      child: shown.body(i > 0 ? _back : null),
+                      child: shown.body(i > 0 ? _back : null, _laid),
                     ),
                   ),
                 ),
@@ -551,52 +665,200 @@ class _CloudySheetPagesState extends State<CloudySheetPages>
 
 class _PageBody extends StatelessWidget {
   const _PageBody({
-    required this.page,
-    required this.scroll,
+    required this.shown,
     required this.onBack,
+    required this.onLaid,
     super.key,
   });
 
-  final CloudySheetPage page;
-  final ScrollController scroll;
+  final _Shown shown;
   final VoidCallback? onBack;
+  final VoidCallback onLaid;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CloudySheetHead(page.title, end: page.end, onBack: onBack),
-      Expanded(
-        child: Builder(builder: (context) => page.body(context, scroll)),
-      ),
-    ],
+  Widget build(BuildContext context) {
+    final page = shown.page;
+    final scroll = shown.scroll;
+    final sheet = CloudySheetScope.maybeOf(context);
+    final body = CloudySheetScrollController.give(
+      scroll,
+      Builder(builder: (context) => page.body(context, scroll)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CloudySheetHead(page.title, end: page.end, onBack: onBack),
+        Expanded(
+          child: switch (scroll) {
+            CloudySheetScrollController() when sheet!.fits => _Fit(
+              shown: shown,
+              sheet: sheet,
+              scroll: scroll,
+              onLaid: onLaid,
+              child: body,
+            ),
+            _ => body,
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// The body of a page whose sheet fits it: measured, whatever room it has.
+class _Fit extends SingleChildRenderObjectWidget {
+  const _Fit({
+    required this.shown,
+    required this.sheet,
+    required this.scroll,
+    required this.onLaid,
+    required super.child,
+  });
+
+  final _Shown shown;
+  final CloudySheetRoute<Object?> sheet;
+  final CloudySheetScrollController scroll;
+  final VoidCallback onLaid;
+
+  @override
+  _RenderFit createRenderObject(BuildContext context) =>
+      shown.fit = _RenderFit(sheet, scroll, onLaid);
+}
+
+class _RenderFit extends RenderProxyBox {
+  _RenderFit(this._sheet, this._scroll, this._onLaid);
+
+  final CloudySheetRoute<Object?> _sheet;
+  final CloudySheetScrollController _scroll;
+  final VoidCallback _onLaid;
+
+  double _room = 0;
+  double _whole = 0;
+  double _high = 0;
+  (double, double) _in = (0, 0);
+
+  /// How much higher the page has to be to show all of it.
+  double get short => _whole - _room;
+
+  // Its content has changed; a sheet that only gives it other room does not
+  // ask for a layout.
+  bool _anew = true;
+
+  @override
+  void markNeedsLayout() {
+    _anew = true;
+    super.markNeedsLayout();
+  }
+
+  double _over = 0;
+  double _below = 0;
+
+  /// Measures it again: a list can grow without a layout of this. [over] and
+  /// [below] are how much of the sheet lies over the pages and under them.
+  void look({required double over, required double below}) {
+    if ((over - _over).abs() + (below - _below).abs() > 0.01) {
+      _over = over;
+      _below = below;
+      markNeedsLayout();
+    }
+    _measure();
+  }
+
+  // Only what lies under it keeps it off the home bar.
+  void _measure() => _whole = _scroll.wholeOf(
+    child!,
+    _high,
+    _sheet.homeBar + CloudySpace.between - CloudySpace.edge - _below,
   );
+
+  void _lay(double high) {
+    _high = high;
+    child!.layout(
+      BoxConstraints(
+        minWidth: size.width,
+        maxWidth: size.width,
+        maxHeight: high,
+      ),
+      parentUsesSize: true,
+    );
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    _room = size.height;
+    _scroll.body = child;
+    final most = _sheet.halfCard;
+    if (_anew || _in != (size.width, most)) {
+      _anew = false;
+      _in = (size.width, most);
+      // One that is scrolled would lose its place in more room.
+      final scrolled = _scroll.hasClients && _scroll.offset > 0;
+      _lay(scrolled ? _high : math.max(_room, most));
+      invokeLayoutCallback<BoxConstraints>((_) => _measure());
+    }
+    // On its way it is as high from the start as it is once it is there, and
+    // the card uncovers it: nothing in it is squeezed, or laid out anew in
+    // every frame. The column round it knows what the head takes.
+    final page = (parent! as RenderBox).constraints.maxHeight;
+    final ends = most - CloudySpace.handle - _over - _below - (page - _room);
+    _lay(math.max(_room, math.min(_whole, ends)));
+    // What a list no higher than its rows leaves free lies under it too.
+    _scroll.under = _below + _high - child!.size.height;
+    _onLaid();
+  }
+
+  final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+
+  // What lies under the pages in the sheet shows nothing of them.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_high <= _room) {
+      _clip.layer = null;
+      return super.paint(context, offset);
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
 }
 
 class _PageData extends ContainerBoxParentData<RenderBox> {
-  CloudyGlide? at;
+  _Shown? page;
   bool open = false;
+
+  CloudyGlide? get at => page?.at;
 }
 
 class _PageSlot extends ParentDataWidget<_PageData> {
   const _PageSlot({
-    required this.at,
+    required this.page,
     required this.open,
     required super.child,
     super.key,
   });
 
-  final CloudyGlide at;
+  final _Shown page;
   final bool open;
 
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as _PageData;
-    if (identical(data.at, at) && data.open == open) return;
+    if (identical(data.page, page) && data.open == open) return;
     final pages = renderObject.parent as _RenderPages?;
-    pages?._follow(data.at, at);
+    pages?._follow(data.at, page.at);
     data
-      ..at = at
+      ..page = page
       ..open = open;
     pages
       ?..markNeedsPaint()
@@ -712,6 +974,17 @@ class _RenderPages extends RenderBox
   @override
   void performLayout() {
     size = constraints.biggest;
+    _layPages();
+    if (constraints.hasTightHeight || _openPage == null) return;
+    // A sheet that is as high as its content asks how high that is. Once it has
+    // been told, the pages take the room it gives them.
+    if (_data(_openPage!).page?.fit case final fit? when !fit._sheet.told) {
+      size = constraints.constrain(Size(size.width, size.height + fit.short));
+      _layPages();
+    }
+  }
+
+  void _layPages() {
     final whole = BoxConstraints.tight(size);
     for (final child in getChildrenAsList()) {
       child.layout(whole);

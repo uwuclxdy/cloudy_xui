@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 
-// The rows an app lists by hand in a CloudyPanelRoute take one sliding finger.
+// The rows an app lists by hand in a part's panel take one sliding finger.
 // What must not happen: an action that runs twice, or not at all; one of a row
 // that is off, that the finger never went to, or that has come under it since;
 // a press of something in the panel that is no such row.
@@ -27,18 +27,7 @@ Future<void> _open(WidgetTester tester, WidgetBuilder panel) async {
         CloudyPageRoute<void>(
           builder: (context) => Scaffold(
             body: Center(
-              child: CloudyButton(
-                id: 'open',
-                label: 'open',
-                onPressed: () => Navigator.push(
-                  context,
-                  CloudyPanelRoute<void>(
-                    from: 'open',
-                    semanticLabel: 'panel',
-                    builder: panel,
-                  ),
-                ),
-              ),
+              child: CloudyButton(label: 'open', panel: panel),
             ),
           ),
         ),

@@ -27,7 +27,7 @@ import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/menu.dart'
-    show CloudyMenuEntry, CloudyPartMenu, cloudyMenuOpens;
+    show CloudyMenuEntry, CloudyPartMenu, cloudyOpens;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/panel_rows.dart';
@@ -51,6 +51,7 @@ class CloudyPressable extends StatefulWidget {
     super.key,
     this.onPressed,
     this.menu,
+    this.panel,
     this.id,
     this.fill,
     this.pressedFill,
@@ -75,8 +76,10 @@ class CloudyPressable extends StatefulWidget {
     this.autofocus = false,
     this.listed,
   }) : assert(
-         menu == null || onPressed == null,
-         'CloudyPressable: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyPressable: a press does one thing; give it onPressed, menu or '
+         'panel',
        ),
        _ringInside = false,
        _drawsIn = true,
@@ -86,6 +89,7 @@ class CloudyPressable extends StatefulWidget {
   const CloudyPressable._row({
     required this.onPressed,
     required this.menu,
+    required this.panel,
     required this.semanticLabel,
     required this.child,
     required this.id,
@@ -115,13 +119,18 @@ class CloudyPressable extends StatefulWidget {
        childCovers = false,
        _ringInside = true;
 
-  /// Runs on a tap, on Enter and on Space. With neither this nor a [menu] it is
-  /// off: no press, no focus, and a screen reader hears that it is off.
+  /// Runs on a tap, on Enter and on Space. With neither this nor a [menu] nor a
+  /// [panel] it is off: no press, no focus, and a screen reader hears that it
+  /// is off.
   final VoidCallback? onPressed;
 
   /// The rows of the menu a press opens, in the place of [onPressed]: see
   /// `CloudyMenuEntry`. One without a row switches it off.
   final List<CloudyMenuEntry>? menu;
+
+  /// Builds what stands in the small panel a press opens, in the place of
+  /// [onPressed]: see `CloudyButton.panel`.
+  final WidgetBuilder? panel;
 
   /// What a screen reader calls it; null reads out what [child] says.
   final String? semanticLabel;
@@ -129,12 +138,12 @@ class CloudyPressable extends StatefulWidget {
   /// Its look inside its edge.
   final Widget child;
 
-  /// What a page or a panel finds it by, its own [menu] needing none: a
-  /// `CloudyPageRoute` or a `CloudyPanelRoute` whose `from` equals it grows out
-  /// of this and closes back into whatever carries the same [id] by then. The
-  /// id of the thing shown, never a position in a list. A page opened again
-  /// while it still closes keeps its state by it, so a button that opens a new
-  /// thing each time gives the page a key with that thing's own id.
+  /// What a page finds it by, its own [menu] or [panel] needing none: a
+  /// `CloudyPageRoute` whose `from` equals it grows out of this and closes back
+  /// into whatever carries the same [id] by then. The id of the thing shown,
+  /// never a position in a list. A page opened again while it still closes
+  /// keeps its state by it, so a button that opens a new thing each time gives
+  /// the page a key with that thing's own id.
   final Object? id;
 
   /// Its fill at rest; null shows what it lies on.
@@ -346,6 +355,7 @@ class _CloudyPressableState extends State<CloudyPressable>
   @override
   Widget build(BuildContext context) => CloudyPartMenu(
     menu: widget.menu,
+    panel: widget.panel,
     onPressed: widget.onPressed,
     enabled: !widget.busy,
     semanticLabel: widget.semanticLabel,
@@ -474,6 +484,7 @@ class CloudyBlockRow extends StatelessWidget {
   }) : _pressable = false,
        onPressed = null,
        menu = null,
+       panel = null,
        semanticLabel = null,
        id = null,
        semanticValue = null,
@@ -500,6 +511,7 @@ class CloudyBlockRow extends StatelessWidget {
     super.key,
     this.onPressed,
     this.menu,
+    this.panel,
     this.tone,
     this.minHeight = CloudyControls.row,
     this.padding = _padding,
@@ -522,8 +534,10 @@ class CloudyBlockRow extends StatelessWidget {
     this.autofocus = false,
     this.listed,
   }) : assert(
-         menu == null || onPressed == null,
-         'CloudyBlockRow: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyBlockRow: a press does one thing; give it onPressed, menu or '
+         'panel',
        ),
        _pressable = true;
 
@@ -553,6 +567,9 @@ class CloudyBlockRow extends StatelessWidget {
 
   /// See [CloudyPressable.menu].
   final List<CloudyMenuEntry>? menu;
+
+  /// See [CloudyPressable.panel].
+  final WidgetBuilder? panel;
 
   /// See [CloudyPressable.semanticLabel]: everything the row says, since a
   /// screen reader hears this in place of its texts. Null reads those out.
@@ -631,7 +648,9 @@ class CloudyBlockRow extends StatelessWidget {
             leads: listed!.leads,
           );
     final place = list == null
-        ? context.dependOnInheritedWidgetOfExactType<CloudySlot>()
+        ? context.dependOnInheritedWidgetOfExactType<CloudySlot>(
+            aspect: CloudySlot.draws,
+          )
         : null;
     final slot = place?.tone == null ? null : place;
     if (!_pressable && slot != null && this.tone == null) {
@@ -669,7 +688,7 @@ class CloudyBlockRow extends StatelessWidget {
         child: list != null
             ? DefaultTextStyle.merge(
                 style: CloudyType.row.copyWith(
-                  color: onPressed == null && !cloudyMenuOpens(menu) && !busy
+                  color: onPressed == null && !cloudyOpens(menu, panel) && !busy
                       ? p.textDisabled
                       : p.text,
                 ),
@@ -691,15 +710,17 @@ class CloudyBlockRow extends StatelessWidget {
                       ? 1
                       : null,
                   heightFactor: 1,
-                  child: Padding(
-                    padding: padding,
-                    child: listed == null || padding != _padding
-                        ? child
-                        : CloudyPanelRows.beside(
-                            context,
-                            leads: listed!.leads,
-                            child: child,
-                          ),
+                  child: _Held(
+                    child: Padding(
+                      padding: padding,
+                      child: listed == null || padding != _padding
+                          ? child
+                          : CloudyPanelRows.beside(
+                              context,
+                              leads: listed!.leads,
+                              child: child,
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -722,6 +743,7 @@ class CloudyBlockRow extends StatelessWidget {
     return CloudyPressable._row(
       onPressed: onPressed,
       menu: menu,
+      panel: panel,
       semanticLabel: semanticLabel,
       id: id,
       fill: fills?.rest,
@@ -750,6 +772,22 @@ class CloudyBlockRow extends StatelessWidget {
       picked: this.tone == CloudyTone.chosen,
       child: content,
     );
+  }
+}
+
+/// What a row holds.
+class _Held extends SingleChildRenderObjectWidget {
+  const _Held({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHeld();
+}
+
+class _RenderHeld extends RenderProxyBox with CloudyLaysDrawings {
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (fillRow(child!, constraints)) size = child!.size;
   }
 }
 

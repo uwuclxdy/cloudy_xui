@@ -16,10 +16,10 @@ import 'package:flutter/widgets.dart';
 /// seven. The picked one lies on a light, and a tap picks another: the light
 /// glides there.
 ///
-/// It is only the list, so it goes wherever one can lie: a panel
-/// (`CloudyPanelRoute`), a sheet, a part of a `CloudyBlock` with
-/// `CloudySpace.nested` round it, the page itself. A pick closes nothing; the
-/// app pops a panel in [onSeen]. A typing box brings the whole of it by
+/// It is only the list, so it goes wherever one can lie: the `panel` of a
+/// button, a sheet, a part of a `CloudyBlock` with `CloudySpace.nested` round
+/// it, the page itself. A pick closes nothing; the app pops a panel in
+/// [onSeen]. A typing box brings the whole of it by
 /// itself, with a `CloudyComposerPick`.
 ///
 /// ```dart

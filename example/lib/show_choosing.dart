@@ -4,10 +4,7 @@
 // A library of recordings: everything a person picks from, where an app has
 // it. Rows with a menu of their own, a search and a menu of checks that narrow
 // them, what `+` offers, and one of several with what each means.
-import 'dart:async';
-
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One recording.
@@ -111,27 +108,27 @@ class _ChoosingPageState extends State<ChoosingPage> {
     ],
   );
 
-  Future<void> _pickQuality() => Navigator.push(
-    context,
-    CloudyPanelRoute<void>(
-      from: 'quality',
-      semanticLabel: 'Sound quality',
-      builder: (context) => _QualityList(
-        value: _quality,
-        onChanged: (quality) {
-          Navigator.pop(context);
-          setState(() => _quality = quality);
-        },
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     final shown = _shown.toList();
     return CloudyScreen(
-      head: const _Head(),
+      head: CloudyTopBar(
+        title: 'Recordings',
+        actions: [
+          CloudyBarItem(
+            icon: CloudyIcons.info,
+            label: 'Space left',
+            panel: (_) => const SizedBox(
+              width: 260,
+              child: CloudyRow(
+                '3.1 GB left',
+                note: 'About 50 hours of speech, or 9 hours of music.',
+              ),
+            ),
+          ),
+        ],
+      ),
       body: (context, padding) => CustomScrollView(
         slivers: [
           SliverPadding(
@@ -242,75 +239,9 @@ class _ChoosingPageState extends State<ChoosingPage> {
           ),
         ],
       ),
-      foot: _Foot(quality: _quality, onQuality: _pickQuality),
-    );
-  }
-}
-
-/// The page's head, under whose button an app hangs a few facts.
-class _Head extends StatefulWidget {
-  const _Head();
-
-  @override
-  State<_Head> createState() => _HeadState();
-}
-
-class _HeadState extends State<_Head> {
-  final CloudyPopoverController _popover = CloudyPopoverController();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    return OverlayPortal.overlayChildLayoutBuilder(
-      controller: _popover,
-      overlayChildBuilder: (context, info) {
-        final head = MatrixUtils.transformRect(
-          info.childPaintTransform,
-          Offset.zero & info.childSize,
-        );
-        return Positioned.directional(
-          textDirection: Directionality.of(context),
-          top: head.bottom,
-          end: CloudySpace.edge,
-          width: 260.0.clamp(0, info.overlaySize.width).toDouble(),
-          child: TapRegion(
-            consumeOutsideTaps: true,
-            onTapOutside: (_) => _popover.hide(),
-            child: CloudyPopover(
-              origin: AlignmentDirectional.topEnd,
-              child: Padding(
-                padding: const EdgeInsets.all(
-                  CloudySpace.nested + CloudySpace.inset,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '3.1 GB left',
-                      style: CloudyType.name.copyWith(color: p.text),
-                    ),
-                    Text(
-                      'About 50 hours of speech, or 9 hours of music.',
-                      style: CloudyType.note.copyWith(color: p.text3),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      child: CloudyTopBar(
-        title: 'Recordings',
-        onBack: wayBack(context),
-        actions: [
-          CloudyBarItem(
-            icon: CloudyIcons.info,
-            label: 'Space left',
-            onPressed: _popover.toggle,
-          ),
-        ],
+      foot: _Foot(
+        quality: _quality,
+        onQuality: (quality) => setState(() => _quality = quality),
       ),
     );
   }
@@ -395,25 +326,17 @@ class _RecordingRowState extends State<_RecordingRow> {
   }
 }
 
-class _QualityList extends StatefulWidget {
+class _QualityList extends StatelessWidget {
   const _QualityList({required this.value, required this.onChanged});
 
   final Quality value;
   final ValueChanged<Quality> onChanged;
 
   @override
-  State<_QualityList> createState() => _QualityListState();
-}
-
-class _QualityListState extends State<_QualityList> {
-  // Its own, for the panel's way out: the page that opened it builds it once.
-  late Quality _picked = widget.value;
-
-  @override
   Widget build(BuildContext context) => CloudyChoices<Quality>(
-    value: _picked,
-    onChanged: (quality) => setState(() => _picked = quality),
-    onSeen: () => widget.onChanged(_picked),
+    value: value,
+    onChanged: onChanged,
+    onSeen: () => Navigator.pop(context),
     semanticLabel: 'Sound quality',
     options: const [
       CloudySelectOption(
@@ -439,7 +362,7 @@ class _Foot extends StatelessWidget {
   const _Foot({required this.quality, required this.onQuality});
 
   final Quality quality;
-  final VoidCallback onQuality;
+  final ValueChanged<Quality> onQuality;
 
   @override
   Widget build(BuildContext context) {
@@ -487,11 +410,11 @@ class _Foot extends StatelessWidget {
                 ),
               ),
               _IconButton(
-                id: 'quality',
                 size: CloudyControls.button,
                 icon: CloudyIcons.settings,
                 label: 'Sound quality',
-                onPressed: onQuality,
+                panel: (_) =>
+                    _QualityList(value: quality, onChanged: onQuality),
               ),
             ],
           ),
@@ -505,24 +428,21 @@ class _IconButton extends StatelessWidget {
   const _IconButton({
     required this.icon,
     required this.label,
-    this.onPressed,
     this.menu,
-    this.id,
+    this.panel,
     this.size = CloudyControls.hit,
   });
 
-  final Object? id;
   final double size;
   final CloudyIcons icon;
   final String label;
-  final VoidCallback? onPressed;
   final List<CloudyMenuEntry>? menu;
+  final WidgetBuilder? panel;
 
   @override
   Widget build(BuildContext context) => CloudyPressable(
-    id: id,
-    onPressed: onPressed,
     menu: menu,
+    panel: panel,
     semanticLabel: label,
     child: SizedBox.square(
       dimension: size,

@@ -13,12 +13,13 @@ import 'package:cloudy_xui/src/pressable.dart' as ours;
 
 const CloudyListed _byApp = (what: null, noted: null, leads: false);
 
-/// Anything a finger can press that has no part of its own: a picture, an icon
-/// in a page's head. A button is a `CloudyButton`, a row of a block or a list a
-/// [CloudyBlockRow], and a row of a menu a `CloudyMenuItem` in the [menu] of
-/// the part that opens it.
+/// Anything a finger can press that has no part of its own: a picture, a mark.
+/// A button is a `CloudyButton`, a row of a block or a list a [CloudyBlockRow],
+/// and a row of a menu a `CloudyMenuItem` in the [menu] of the part that opens
+/// it.
 ///
-/// A press runs [onPressed] or opens the [menu], whichever it is given.
+/// A press runs [onPressed] or opens the [menu] or the [panel], whichever it is
+/// given.
 ///
 /// Its ground answers in the frame the finger lands: it goes over into
 /// [pressedFill], and one that is there at rest draws in by up to
@@ -30,18 +31,15 @@ const CloudyListed _byApp = (what: null, noted: null, leads: false);
 ///
 /// ```dart
 /// CloudyPressable(
-///   onPressed: () => Navigator.pop(context),
-///   semanticLabel: 'Back',
-///   groundInset: const EdgeInsets.all(CloudySpace.loose),
-///   child: const SizedBox.square(
-///     dimension: CloudyControls.hit,
-///     child: Center(child: CloudyIcon(CloudyIcons.arrowLeft)),
-///   ),
+///   onPressed: () => open(photo),
+///   semanticLabel: photo.name,
+///   childCovers: true,
+///   child: Image(image: photo.small),
 /// )
 /// ```
 ///
-/// Without a [fill] and as wide as the `CloudyPanelRoute` it lies in, it is a
-/// row of that panel: see there.
+/// Without a [fill] and as wide as the panel of a part it lies in, it is a row
+/// of that panel: see `CloudyButton.panel`.
 class CloudyPressable extends ours.CloudyPressable {
   /// Makes [child] pressable.
   const CloudyPressable({
@@ -50,6 +48,7 @@ class CloudyPressable extends ours.CloudyPressable {
     super.key,
     super.onPressed,
     super.menu,
+    super.panel,
     super.id,
     super.fill,
     super.pressedFill,
@@ -85,11 +84,12 @@ class CloudyPressable extends ours.CloudyPressable {
 /// one.
 ///
 /// A row that does something is a [CloudyBlockRow.pressable]: a press runs its
-/// [onPressed] or opens its [menu]. This one only shows, or holds a control of
-/// its own. Never nest a pressable row in one: a row does one thing, or its
-/// control does.
+/// [onPressed] or opens its [menu] or its [panel]. This one only shows, or
+/// holds a control of its own. Never nest a pressable row in one: a row does
+/// one thing, or its control does.
 ///
-/// Straight in a `CloudyPanelRoute` it is a row of that panel: see there.
+/// Straight in the panel of a part it is a row of that panel: see
+/// `CloudyButton.panel`.
 class CloudyBlockRow extends ours.CloudyBlockRow {
   /// A row that is not pressed.
   const CloudyBlockRow({
@@ -107,6 +107,7 @@ class CloudyBlockRow extends ours.CloudyBlockRow {
     super.key,
     super.onPressed,
     super.menu,
+    super.panel,
     super.tone,
     super.minHeight,
     super.padding,

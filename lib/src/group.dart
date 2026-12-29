@@ -32,14 +32,15 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 ///
 /// Each child is one row of a block, as in a `CloudyBlock`: a
-/// `CloudySettingRow`, a `CloudyRow`, a `CloudyDisclosure`, a `CloudyBlockRow`
-/// or a widget that builds one. A row that is there only at times lies in a
-/// `CloudyFold`: shut, it leaves no cut behind.
+/// `CloudySettingRow`, a `CloudyRow`, a `CloudyDisclosure`, a `CloudyBlockRow`,
+/// a widget that builds one, or anything else, which gets a row's ground and
+/// room. A row that is there only at times lies in a `CloudyFold`: shut, it
+/// leaves no cut behind.
 ///
 /// Groups stand [CloudySpace.between] apart in a list inset by
 /// [CloudySpace.edge]. A page with one obvious list needs no name: give it a
 /// `CloudyBlock`.
-class CloudyGroup extends StatelessWidget {
+class CloudyGroup extends StatelessWidget implements CloudyOwnBlock {
   /// The rows [children] under [name].
   const CloudyGroup(
     this.name, {
@@ -101,7 +102,7 @@ class CloudyGroup extends StatelessWidget {
                     first: i == 0,
                     last: i == n - 1,
                     inTray: true,
-                    child: child,
+                    child: CloudyPlace(child: child),
                   ),
                   entries: [
                     for (final child in children) (id: child.key, child: child),

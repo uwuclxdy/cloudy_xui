@@ -372,4 +372,238 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Step 0').hitTestable(), findsOneWidget);
   });
+
+  // The home bar is 34 high, a row 48.
+  testWidgets('a sheet that fits is as high as the page in front, goes with a '
+      'finger that takes one off the other, with a row that joins or leaves '
+      'and with the keyboard', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 800)
+      ..padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    var rows = 3;
+    var over = false;
+    late StateSetter change;
+    Widget list(int count) => ListView(
+      children: [
+        for (var i = 0; i < count; i++)
+          SizedBox(key: ValueKey((count, i)), height: 48),
+      ],
+    );
+    unawaited(
+      showCloudySheet<void>(
+        context: page,
+        fits: true,
+        builder: (context, _) => StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return CloudySheetPages(
+              onBack: () => setState(() => over = false),
+              pages: [
+                CloudySheetPage(
+                  id: 'under',
+                  title: 'Under',
+                  body: (_, _) => list(rows),
+                ),
+                if (over)
+                  CloudySheetPage(
+                    id: 'over',
+                    title: 'Over',
+                    body: (_, _) => list(6),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double high() => tester.getSize(_sheet).height;
+    final three = high();
+    // The list has 34 at its end by itself, and the card stands 8 up.
+    expect(
+      tester.getRect(find.byKey(const ValueKey((3, 2)))).bottom,
+      800 - 34 - 8,
+    );
+
+    change(() => over = true);
+    await tester.pumpAndSettle();
+    expect(high(), closeTo(three + 3 * 48, 0.01));
+    await backGesture(tester, 'startBackGesture');
+    await backGesture(tester, 'updateBackGestureProgress', progress: 0.5);
+    expect(high(), closeTo(three + 1.5 * 48, 0.01));
+    await backGesture(tester, 'commitBackGesture');
+    await tester.pumpAndSettle();
+    expect(high(), closeTo(three, 0.01));
+
+    for (final now in [5, 2, 30, 3]) {
+      change(() => rows = now);
+      await tester.pumpAndSettle();
+      expect(
+        high(),
+        // Half the screen is the most, 0.5556 of it.
+        closeTo(now == 30 ? 0.5556 * 800 : three + (now - 3) * 48, 0.01),
+        reason: '$now rows',
+      );
+    }
+
+    // In every frame the last row stands 8 over the keyboard, or 34 and 8
+    // over the screen's edge.
+    for (final keyboard in [20.0, 60.0, 200.0, 40.0, 10.0, 0.0]) {
+      final bar = keyboard > 34 ? 0.0 : 34 - keyboard;
+      tester.view
+        ..viewInsets = FakeViewPadding(bottom: keyboard)
+        ..padding = FakeViewPadding(bottom: bar);
+      await tester.pump(_frame);
+      final foot = 800 - keyboard - 8;
+      final last = tester.getRect(find.byKey(const ValueKey((3, 2)))).bottom;
+      expect(
+        [tester.getRect(_sheet).bottom, last],
+        [closeTo(foot, 0.01), closeTo(foot - bar, 0.01)],
+        reason: 'the keyboard at $keyboard',
+      );
+    }
+  });
+
+  // The home bar is 34 high, a row 48.
+  testWidgets('with a field over its pages, or none, a sheet that fits gets '
+      'lower with them, its last row clear of the home bar at either stop', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 800)
+      ..padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    // How many rows each open page has, and how high the field is.
+    late List<int> pages;
+    late double over;
+    var scrolls = true;
+    late StateSetter change;
+    Future<void> open({required bool list}) async {
+      Widget body(List<Widget> rows) => !scrolls
+          ? Column(children: rows)
+          : list
+          ? ListView(padding: EdgeInsets.zero, children: rows)
+          : SingleChildScrollView(child: Column(children: rows));
+      unawaited(
+        showCloudySheet<void>(
+          context: page,
+          fits: true,
+          builder: (context, _) => StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(height: over),
+                  Flexible(
+                    child: CloudySheetPages(
+                      onBack: () {},
+                      pages: [
+                        for (final (at, count) in pages.indexed)
+                          CloudySheetPage(
+                            id: at,
+                            title: 'Page $at',
+                            body: (_, _) => body([
+                              for (var i = 0; i < count; i++)
+                                SizedBox(
+                                  key: ValueKey((at, i)),
+                                  height: 48,
+                                  child: Text('Row $i'),
+                                ),
+                            ]),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    double high() => tester.getSize(_sheet).height;
+    Future<void> clear(String reason, {bool scrolls = false}) async {
+      final list = tester
+          .state<ScrollableState>(find.byType(Scrollable).last)
+          .position;
+      expect(
+        list.maxScrollExtent,
+        scrolls ? greaterThan(0) : closeTo(0, 0.01),
+        reason: reason,
+      );
+      list.jumpTo(list.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final last = find.byKey(ValueKey((pages.length - 1, pages.last - 1)));
+      expect(
+        tester.getRect(last).bottom,
+        closeTo(800 - 34 - 8, 0.01),
+        reason: reason,
+      );
+    }
+
+    for (final list in [true, false]) {
+      (pages, over) = ([20], 60);
+      await open(list: list);
+      await clear('at the half stop, a list $list', scrolls: true);
+      await tester.tapAt(tester.getCenter(_handle));
+      await tester.pumpAndSettle();
+      expect(high(), 800);
+      await clear('at the full stop, a list $list', scrolls: true);
+      Navigator.of(page).pop();
+      await tester.pumpAndSettle();
+
+      pages = [3];
+      await open(list: list);
+      final three = high();
+      for (final (now, field, higher) in [
+        ([3], 60.0, 0),
+        ([3, 1], 60.0, -2 * 48),
+        ([3], 60.0, 0),
+        ([3], 0.0, -60),
+      ]) {
+        change(() => (pages, over) = (now, field));
+        await tester.pumpAndSettle();
+        final reason = '$now under $field, a list $list';
+        expect(high(), closeTo(three + higher, 0.01), reason: reason);
+        await clear(reason);
+      }
+      // A page may lose its list and keep its rows.
+      change(() => scrolls = false);
+      await tester.pumpAndSettle();
+      expect(high(), closeTo(three - 60, 0.01));
+      scrolls = true;
+      Navigator.of(page).pop();
+      await tester.pumpAndSettle();
+    }
+  });
 }

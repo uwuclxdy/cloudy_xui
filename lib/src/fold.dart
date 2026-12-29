@@ -19,8 +19,6 @@ import 'package:cloudy_xui/src/moving.dart'
     show CloudyTintRun, cloudyPaintFaded;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
-import 'package:cloudy_xui/src/tokens.dart';
-import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/whole.dart';
 import 'package:flutter/foundation.dart' show internal, precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
@@ -366,56 +364,46 @@ class _CloudyFoldState extends State<CloudyFold> with TickerProviderStateMixin {
   bool _alone = false;
 
   @override
-  Widget build(BuildContext context) => _Room(
-    key: _room,
-    open: widget.open,
-    seen: widget.open || _lives,
-    share: _still ? _glide.value : _share,
-    vsync: this,
-    ground: _groundOf(context),
-    solid: widget.ground,
-    corners: widget.corners,
-    from: widget.upward
-        ? 1
-        : _middle
-        ? 0.5
-        : 0,
-    child: !_built || !widget.keeps && _toldShut
-        ? null
-        : ExcludeSemantics(
-            excluding: !widget.open,
-            child: ExcludeFocus(
+  Widget build(BuildContext context) {
+    final slot = CloudySlot.maybeOf(context);
+    // All of a row's place, it hands the place on to what is in it: shut, no
+    // room of a row is left.
+    final row = CloudyPlace.filledBy(context) && widget.ground == null;
+    return _Room(
+      key: _room,
+      open: widget.open,
+      seen: widget.open || _lives,
+      share: _still ? _glide.value : _share,
+      vsync: this,
+      // The rows in it bring a ground of their own, and while they come up this
+      // one keeps the block whole.
+      ground: slot?.share(CloudyTokens.of(context).palette),
+      solid: widget.ground,
+      corners: widget.corners,
+      from: widget.upward
+          ? 1
+          : _middle
+          ? 0.5
+          : 0,
+      child: !_built || !widget.keeps && _toldShut
+          ? null
+          : ExcludeSemantics(
               excluding: !widget.open,
-              child: IgnorePointer(
-                ignoring: !widget.open,
-                child: TickerMode(enabled: _lives, child: widget.child),
+              child: ExcludeFocus(
+                excluding: !widget.open,
+                child: IgnorePointer(
+                  ignoring: !widget.open,
+                  child: TickerMode(
+                    enabled: _lives,
+                    child: row
+                        ? slot!.holding(CloudyPlace(child: widget.child))
+                        : widget.child,
+                  ),
+                ),
               ),
             ),
-          ),
-  );
-}
-
-/// What a room among the rows of a block lies on: the rows in it bring a ground
-/// of their own, and while they come up this one keeps the block whole.
-typedef _Ground = ({Color fill, BorderRadius corners});
-
-_Ground? _groundOf(BuildContext context) {
-  final slot = CloudySlot.maybeOf(context);
-  if (slot == null) return null;
-  final round = Radius.circular(
-    slot.nested || slot.inTray ? CloudyRadii.nested : CloudyRadii.block,
-  );
-  return (
-    fill: CloudyToneFills.of(
-      slot.tone!,
-      CloudyTokens.of(context).palette,
-      nested: slot.nested,
-    ).rest,
-    corners: BorderRadius.vertical(
-      top: slot.first ? round : Radius.zero,
-      bottom: slot.last ? round : Radius.zero,
-    ),
-  );
+    );
+  }
 }
 
 /// How much shorter a list may get before what is over the shutting room, or
@@ -465,7 +453,7 @@ class _Room extends SingleChildRenderObjectWidget {
   /// Where a new room stands; from then on it is told.
   final double share;
   final TickerProvider vsync;
-  final _Ground? ground;
+  final CloudyShare? ground;
   final Color? solid;
   final BorderRadius? corners;
   final double from;
@@ -530,9 +518,9 @@ class _RenderRoom extends RenderProxyBox implements CloudyShares {
   double _owed = 0;
   double _strength;
 
-  _Ground? _ground;
-  _Ground? get ground => _ground;
-  set ground(_Ground? value) {
+  CloudyShare? _ground;
+  CloudyShare? get ground => _ground;
+  set ground(CloudyShare? value) {
     if (value == _ground) return;
     _ground = value;
     if (_share > 0) markNeedsPaint();

@@ -165,12 +165,13 @@ class CloudyTabBarItem {
 /// The tabs of an app, one of them open.
 ///
 /// As the last child of a `CloudyFoot` it shares the foot's block and leaves
-/// for the keyboard; in `CloudyScaffold(tabBar:)` it floats over the page,
-/// which gets its height as padding. `CloudyTabPages` slides the pages with it.
+/// for the keyboard; alone as the foot of a `CloudyScreen` it is a block of its
+/// own and the keyboard comes over it; in `CloudyScaffold(tabBar:)` it floats
+/// over the page, which gets its height as padding.
 ///
-/// A finger that slides over it takes the light along, and with [pages] the
-/// pages too; it opens the tab it lets go of. One that goes away from the bar
-/// opens none.
+/// The `CloudyTabPages` in the same `CloudyScreen` slide with it. A finger that
+/// slides over it takes the light and the pages along and opens the tab it lets
+/// go of. One that goes away from the bar opens none.
 ///
 /// ```dart
 /// CloudyTabBar(
@@ -180,7 +181,6 @@ class CloudyTabBarItem {
 ///   ],
 ///   selectedIndex: index,
 ///   onSelected: (i) => setState(() => index = i),
-///   pages: pages, // the controller of the CloudyTabPages above
 /// )
 /// ```
 class CloudyTabBar extends StatefulWidget {
@@ -208,8 +208,8 @@ class CloudyTabBar extends StatefulWidget {
   /// The items, start to end.
   final List<CloudyTabBarItem> items;
 
-  /// The pages behind the tabs, which go along under a finger that slides over
-  /// the bar; null leaves them until it lets go.
+  /// The controller of the `CloudyTabPages` that go along with the bar, where
+  /// the two are not in one `CloudyScreen`: in one they find each other.
   final CloudyTabPagesController? pages;
 
   @override
@@ -239,12 +239,47 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     widget.pages?.attachBar(this);
   }
 
+  CloudyTabsPlace? _place;
+
+  // The pages it found by itself, for as long as a finger slides and what
+  // follows from that: another set, or one on another tab, is not its own.
+  CloudyTabPagesController? _found;
+
+  @override
+  bool get isGiven => widget.pages?.hasPages ?? false;
+
+  CloudyTabPagesController? get _along => isGiven ? widget.pages : _found;
+
+  void _findPages() {
+    final found = _place?.pagesOf(this);
+    _found = found?.stand == (widget.items.length, widget.selectedIndex)
+        ? found
+        : null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final place = CloudyTabsScope.of(context);
+    if (_place == place) return;
+    _place?.leave(this);
+    _place = place?..join(this);
+  }
+
+  @override
+  void deactivate() {
+    _place?.leave(this);
+    _place = _found = null;
+    super.deactivate();
+  }
+
   @override
   void didUpdateWidget(covariant CloudyTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pages != widget.pages) {
       oldWidget.pages?.detachBar(this);
       widget.pages?.attachBar(this);
+      _place?.join(this);
       _light.go(context, widget.selectedIndex);
     }
     final to = widget.selectedIndex;
@@ -354,6 +389,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
   }
 
   void _slideStart(Offset at, Size size) {
+    _findPages();
     _slides = true;
     _away = false;
     _near = _light.at.round();
@@ -380,7 +416,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     if (!_slides || _away) return;
     final at = _finger + _gap.value;
     _light.follow(at);
-    widget.pages?.follow(at);
+    _along?.follow(at);
     final near = _finger.round();
     if (near == _near) return;
     _near = near;
@@ -407,7 +443,7 @@ class _CloudyTabBarState extends State<CloudyTabBar>
 
   void _land(int to, double speed) {
     _light.go(context, to, speed: speed);
-    widget.pages?.land(to, speed);
+    _along?.land(to, speed);
   }
 
   @override

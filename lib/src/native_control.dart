@@ -1209,7 +1209,7 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
     // no node either: under a merging ancestor (a field) a platform view's
     // node lends the merged node its id, and the engine then builds that
     // node as the view, handing VoiceOver the hidden control.
-    final Widget view = ExcludeSemantics(
+    final Widget apples = ExcludeSemantics(
       child: ExcludeFocus(
         child: UiKitView(
           viewType: _viewType,
@@ -1223,6 +1223,11 @@ class _CloudyNativeControlState<T> extends State<CloudyNativeControl<T>> {
         ),
       ),
     );
+    // A view that lets the finger through answers no hit, and what holds it
+    // would hear nothing there.
+    final view = widget.kind.touched
+        ? apples
+        : MetaData(behavior: HitTestBehavior.opaque, child: apples);
     final onChanged = widget.onChanged;
     final onPressed = widget.onPressed;
     final node = widget.kind.semantics(

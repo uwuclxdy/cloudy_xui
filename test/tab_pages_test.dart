@@ -5,6 +5,8 @@
 // and a change of mind half way turns the slide round.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
+import 'dart:async';
+
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,7 +44,6 @@ class _AppState extends State<_App> {
             builder: (context) {
               widget.built[page]++;
               return ListView(
-                primary: true,
                 children: [
                   Text('page $page, news $news'),
                   for (var i = 1; i < 60; i++)
@@ -75,23 +76,72 @@ void main() {
     return (tester.state<_AppState>(find.byType(_App)), built);
   }
 
-  testWidgets('a page keeps its scroll while another is open, and the open '
-      'one goes to its beginning on request', (tester) async {
-    final controller = CloudyTabPagesController();
-    final (app, _) = await pump(tester, controller: controller);
-    await tester.drag(find.text('0.9'), const Offset(0, -330));
+  testWidgets(
+    'a page keeps its scroll while another is open, and the open one goes to '
+    'its beginning on request',
+    (tester) async {
+      final controller = CloudyTabPagesController();
+      final (app, _) = await pump(tester, controller: controller);
+      await tester.drag(find.text('0.9'), const Offset(0, -330));
+      await tester.pumpAndSettle();
+      final at = tester.getTopLeft(find.text('0.12')).dy;
+      app.open(1);
+      await tester.pumpAndSettle();
+      expect(find.text('0.12'), findsNothing);
+      expect(find.text('1.5'), findsOneWidget);
+      app.open(0);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('0.12')).dy, at);
+      controller.toStart();
+      await tester.pumpAndSettle();
+      expect(find.text('page 0, news 0'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+  );
+
+  testWidgets('the list of a page in a sheet pulls the sheet, then scrolls', (
+    tester,
+  ) async {
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    unawaited(
+      showCloudySheet<void>(
+        context: page,
+        builder: (_, _) => CloudyTabPages(
+          selectedIndex: 0,
+          children: [
+            ListView(
+              children: [
+                for (var i = 0; i < 60; i++)
+                  SizedBox(height: 40, child: Text('Row $i')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    final at = tester.getTopLeft(find.text('0.12')).dy;
-    app.open(1);
+    final sheet = find.byKey(const ValueKey('cloudySheetPane'));
+    expect(tester.getTopLeft(sheet).dy, greaterThan(200));
+    await tester.drag(find.text('Row 2'), const Offset(0, -400));
     await tester.pumpAndSettle();
-    expect(find.text('0.12'), findsNothing);
-    expect(find.text('1.5'), findsOneWidget);
-    app.open(0);
+    expect(tester.getTopLeft(sheet).dy, 0);
+    await tester.drag(find.text('Row 6'), const Offset(0, -200));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('0.12')).dy, at);
-    controller.toStart();
-    await tester.pumpAndSettle();
-    expect(find.text('page 0, news 0'), findsOneWidget);
+    expect(find.text('Row 0'), findsNothing);
   });
 
   testWidgets('a page out of sight is neither built nor laid out, and shows '

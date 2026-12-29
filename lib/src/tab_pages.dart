@@ -18,6 +18,8 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/sheet.dart'
+    show CloudySheetDrive, CloudySheetScope, CloudySheetScrollController;
 import 'package:cloudy_xui/src/sideways.dart';
 import 'package:cloudy_xui/src/tap_keeper.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -26,6 +28,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Reaches the pages of a [CloudyTabPages].
+///
+/// The pages and the `CloudyTabBar` of a `CloudyScreen` find each other without
+/// one: it is for [toStart], and for a pair outside a `CloudyScreen`, where the
+/// bar takes it as its `pages`.
 class CloudyTabPagesController {
   _CloudyTabPagesState? _pages;
   CloudyPagesBar? _bar;
@@ -52,10 +58,76 @@ abstract interface class CloudyPagesBar {
 
   /// Releases the light and asks the app for a different tab.
   void land(int to, double speed);
+
+  /// Whether a controller has given it its pages.
+  bool get isGiven;
+}
+
+/// Where a bar and its pages meet by themselves: a `CloudyScreen`, and each
+/// page of a [CloudyTabPages]. The first of each are a pair, in the order they
+/// came; those that a controller has paired are none of its. Internal.
+class CloudyTabsPlace {
+  final List<_CloudyTabPagesState> _pages = [];
+  final List<CloudyPagesBar> _bars = [];
+
+  _CloudyTabPagesState? get _firstPages =>
+      _pages.where((one) => one.widget.controller?._bar == null).firstOrNull;
+
+  CloudyPagesBar? get _firstBar =>
+      _bars.where((one) => !one.isGiven).firstOrNull;
+
+  CloudyPagesBar? _barOf(_CloudyTabPagesState pages) =>
+      identical(pages, _firstPages) ? _firstBar : null;
+
+  /// The pages that go along with [bar].
+  CloudyTabPagesController? pagesOf(CloudyPagesBar bar) =>
+      identical(bar, _firstBar) ? _firstPages?._own : null;
+
+  /// The [bar] is here, or has been given other pages.
+  void join(CloudyPagesBar bar) {
+    if (!_bars.contains(bar)) _bars.add(bar);
+    _tell();
+  }
+
+  /// The [bar] is gone.
+  void leave(CloudyPagesBar bar) {
+    _bars.remove(bar);
+    _tell();
+  }
+
+  void _tell() {
+    for (final pages in _pages) {
+      pages._claimEdge();
+    }
+  }
+}
+
+/// Tells [child] which [place] it is in. Internal.
+class CloudyTabsScope extends InheritedWidget {
+  /// Makes [child] a place of its own.
+  const CloudyTabsScope({required this.place, required super.child, super.key});
+
+  /// The place.
+  final CloudyTabsPlace place;
+
+  /// The nearest place round [context].
+  static CloudyTabsPlace? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CloudyTabsScope>()?.place;
+
+  @override
+  bool updateShouldNotify(CloudyTabsScope oldWidget) =>
+      place != oldWidget.place;
 }
 
 /// Internal connection, kept out of the public controller API.
 extension CloudyBarConnection on CloudyTabPagesController {
+  /// Whether it has pages to give a bar.
+  bool get hasPages => _pages != null;
+
+  /// How many pages there are, and which is open.
+  (int, int) get stand =>
+      (_pages!.widget.children.length, _pages!.widget.selectedIndex);
+
   /// Joins the bar to the pages, in either build order.
   void attachBar(CloudyPagesBar bar) {
     _bar = bar;
@@ -72,16 +144,31 @@ extension CloudyBarConnection on CloudyTabPagesController {
 
 /// The pages of an app's tabs, one of them open.
 ///
-/// Give it the [selectedIndex] of the `CloudyTabBar` beside it: the pages slide
-/// as the bar's tile does, past the ones between, and turn round half way when
-/// another tab is pressed.
+/// Give it the [selectedIndex] of the `CloudyTabBar` in the same
+/// `CloudyScreen`: the pages slide as the bar's tile does, past the ones
+/// between, and turn round half way when another tab is pressed. A finger on
+/// the pages takes the bar's light along, and one on the bar the pages.
 ///
 /// ```dart
-/// CloudyTabPages(
-///   selectedIndex: tab,
-///   children: const [HomePage(), SessionsPage(), SettingsPage()],
+/// CloudyScreen(
+///   body: (context, padding) => CloudyTabPages(
+///     selectedIndex: tab,
+///     children: const [HomePage(), SessionsPage(), SettingsPage()],
+///   ),
+///   foot: CloudyFoot(
+///     children: [
+///       CloudyTabBar(
+///         items: tabs,
+///         selectedIndex: tab,
+///         onSelected: (to) => setState(() => tab = to),
+///       ),
+///     ],
+///   ),
 /// )
 /// ```
+///
+/// A page can hold pages and a bar of its own: they are a pair of theirs. Of
+/// several in one place the first pages and the first bar are the pair.
 ///
 /// A page is built when it is first seen and keeps its state and its scroll
 /// from then on. Out of sight it costs nothing: it keeps the widget it had, its
@@ -106,11 +193,13 @@ class CloudyTabPages extends StatefulWidget {
   /// The pages, start to end, as the tabs stand.
   final List<Widget> children;
 
-  /// Whether dragging can change tabs. Requires a `CloudyTabBar` connected
-  /// through the same [controller]. A child with a sideways drag wins.
+  /// Whether a drag on the pages changes the tab, which takes a `CloudyTabBar`
+  /// that is their pair. A child with a sideways drag wins. A slide on the bar
+  /// takes the pages along either way.
   final bool swipes;
 
-  /// The app's handle on the open page's scroll.
+  /// The app's handle on the open page's scroll. Outside a `CloudyScreen` the
+  /// bar takes the same one.
   final CloudyTabPagesController? controller;
 
   @override
@@ -118,7 +207,14 @@ class CloudyTabPages extends StatefulWidget {
 }
 
 class _Page {
-  final ScrollController scroll = ScrollController();
+  _Page(CloudySheetDrive? sheet)
+    : scroll = sheet == null
+          ? ScrollController()
+          : CloudySheetScrollController(sheet);
+
+  final ScrollController scroll;
+  final CloudyTabsPlace place = CloudyTabsPlace();
+  final GlobalKey box = GlobalKey();
 
   /// What it shows; null until it is first seen.
   Widget? child;
@@ -144,7 +240,8 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
     ..addListener(_onMove);
   int? _under;
 
-  late List<_Page> _pages = [for (final _ in widget.children) _Page()];
+  late final CloudySheetDrive? _sheet = CloudySheetScope.maybeOf(context);
+  late List<_Page> _pages = [for (final _ in widget.children) _Page(_sheet)];
   late Set<int> _inSight = {widget.selectedIndex};
 
   @override
@@ -155,7 +252,14 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
 
   ValueNotifier<bool>? _edge;
   CloudyPagesBar? _held;
-  bool get _paired => widget.swipes && widget.controller?._bar != null;
+
+  // What a bar that found them by itself reaches them with.
+  late final CloudyTabPagesController _own = CloudyTabPagesController()
+    .._pages = this;
+  CloudyTabsPlace? _place;
+
+  CloudyPagesBar? get _bar => widget.controller?._bar ?? _place?._barOf(this);
+  bool get _paired => widget.swipes && _bar != null;
 
   void _claimEdge() {
     _edge?.value = _paired && widget.selectedIndex > 0;
@@ -164,6 +268,11 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final place = CloudyTabsScope.of(context);
+    if (_place != place) {
+      _place?._pages.remove(this);
+      _place = place?.._pages.add(this);
+    }
     final edge = CloudyMenuEdge.of(context);
     if (_edge != edge) _edge?.value = false;
     _edge = edge;
@@ -172,6 +281,9 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
 
   @override
   void deactivate() {
+    _place?._pages.remove(this);
+    _place?._tell();
+    _place = null;
     _edge?.value = false;
     _edge = null;
     super.deactivate();
@@ -189,7 +301,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
     _claimEdge();
     if (_held != null) {
       if (_paired &&
-          _held == widget.controller?._bar &&
+          _held == _bar &&
           oldWidget.selectedIndex == widget.selectedIndex &&
           oldWidget.children.length == widget.children.length) {
         return;
@@ -200,7 +312,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
       _pages.skip(widget.children.length).forEach(_drop);
       _pages = [
         for (var i = 0; i < widget.children.length; i++)
-          if (i < _pages.length) _pages[i] else _Page(),
+          if (i < _pages.length) _pages[i] else _Page(_sheet),
       ];
       _under = null;
       _at.hold(widget.selectedIndex.toDouble());
@@ -228,6 +340,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   @override
   void dispose() {
     if (widget.controller?._pages == this) widget.controller!._pages = null;
+    _own._pages = null;
     _at.dispose();
     _there.dispose();
     for (final page in _pages) {
@@ -280,10 +393,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   bool _takes(PointerDownEvent event) =>
       _paired &&
       !cloudyBackEdge(context, event) &&
-      widget.controller!._bar!.accepts(
-        widget.children.length,
-        widget.selectedIndex,
-      );
+      _bar!.accepts(widget.children.length, widget.selectedIndex);
 
   bool _canMove(double dx) {
     if (!_paired) return false;
@@ -293,13 +403,13 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   }
 
   void _grab(DragStartDetails details) {
-    _held = widget.controller?._bar;
+    _held = _bar;
     _follow(_at.value);
   }
 
   void _move(DragUpdateDetails details) {
     final bar = _held;
-    if (bar == null || bar != widget.controller?._bar) return;
+    if (bar == null || bar != _bar) return;
     final open = widget.selectedIndex;
     final at = (_at.value + details.primaryDelta! * _way / context.size!.width)
         .clamp(
@@ -315,8 +425,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
     _held = null;
     if (bar == null) return;
     final open = widget.selectedIndex;
-    if (bar != widget.controller?._bar ||
-        !bar.accepts(widget.children.length, open)) {
+    if (bar != _bar || !bar.accepts(widget.children.length, open)) {
       _land(open, 0);
       return;
     }
@@ -335,7 +444,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
     bar.land(to, speed);
     if (open == to) return;
     cloudyOnceAnswered(this, () {
-      if (_held != null || widget.controller?._bar != bar) return;
+      if (_held != null || _bar != bar) return;
       if (widget.selectedIndex == to) {
         cloudySelectionTick(context);
       } else if (widget.selectedIndex == open &&
@@ -347,22 +456,28 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   }
 
   void _toStart() {
-    final scroll = _pages[widget.selectedIndex].scroll;
-    if (!scroll.hasClients) return;
-    for (final position in scroll.positions) {
-      final start = position.minScrollExtent;
-      if (cloudyReduceMotion(context)) {
-        position.jumpTo(start);
-      } else {
-        unawaited(
-          position.animateTo(
-            start,
-            duration: CloudyMotion.toEnd,
-            curve: Curves.easeOutCubic,
-          ),
-        );
+    final page = _pages[widget.selectedIndex];
+    final to = cloudyReduceMotion(context) ? Duration.zero : CloudyMotion.toEnd;
+    void look(Element at) {
+      if (at.widget is CloudyTabPages) return;
+      final list = at is StatefulElement ? at.state : null;
+      // Off phones a list that was given no controller has one of its own: a
+      // scrollbar there takes a controller with one list alone.
+      if (list is! ScrollableState ||
+          axisDirectionToAxis(list.axisDirection) == Axis.horizontal ||
+          (list.widget.controller ?? page.scroll) != page.scroll) {
+        return at.visitChildren(look);
       }
+      unawaited(
+        list.position.moveTo(
+          list.position.minScrollExtent,
+          duration: to,
+          curve: Curves.easeOutCubic,
+        ),
+      );
     }
+
+    (page.box.currentContext! as Element).visitChildren(look);
   }
 
   @override
@@ -444,11 +559,15 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
         child: ExcludeFocus(
           excluding: !open,
           child: RepaintBoundary(
+            key: page.box,
             child: MediaQuery(
               data: page.media!,
-              child: PrimaryScrollController(
-                controller: page.scroll,
-                child: CloudySwipeRegion(child: child),
+              child: CloudySheetScrollController.give(
+                page.scroll,
+                CloudyTabsScope(
+                  place: page.place,
+                  child: CloudySwipeRegion(child: child),
+                ),
               ),
             ),
           ),

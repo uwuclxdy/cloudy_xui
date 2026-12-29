@@ -271,7 +271,6 @@ class _FramePageState extends State<FramePage> {
             CloudyTabBar(
               selectedIndex: tab,
               onSelected: _open,
-              pages: _pages,
               items: [
                 const CloudyTabBarItem(icon: CloudyIcons.home, label: 'Home'),
                 CloudyTabBarItem(
@@ -501,7 +500,6 @@ class _TalkPageState extends State<_TalkPage> {
             size: CloudyRingSize.head,
             semanticLabel: 'Context',
           ),
-          onBack: () => Navigator.maybePop(context),
           details: Column(
             children: [
               for (final (name, value) in [

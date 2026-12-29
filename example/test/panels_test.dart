@@ -1,7 +1,7 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The panels' screen off glass (the test platform): the menu and the popover
+// The panels' screen off glass (the test platform): the menu and the panel
 // open over the plate and report what they ran.
 import 'package:cloudy_xui_example/panels.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,11 +19,11 @@ void main() {
     expect(find.text('Result: menu rename'), findsOneWidget);
   });
 
-  testWidgets('the popover opens and closes on a tap outside', (tester) async {
+  testWidgets('the panel opens and closes on a tap outside', (tester) async {
     await tester.pumpWidget(const PanelsApp());
     await tester.pumpAndSettle();
     expect(find.text('Build 482'), findsNothing);
-    await tester.tap(find.text('Open popover'));
+    await tester.tap(find.text('Open panel'));
     await tester.pumpAndSettle();
     expect(find.text('Build 482'), findsOneWidget);
     await tester.tapAt(
@@ -31,17 +31,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Build 482'), findsNothing);
-
-    await tester.tap(find.text('Open popover'));
-    await tester.pumpAndSettle();
-    expect(find.text('Build 482'), findsOneWidget);
-    await tester.tap(find.text('Open popover'));
-    await tester.pumpAndSettle();
-    expect(find.text('Build 482'), findsNothing, reason: 'its trigger');
   });
 
-  testWidgets('PANEL_OPEN=popover opens the popover on launch', (tester) async {
-    await tester.pumpWidget(const PanelsApp(open: 'popover'));
+  testWidgets('PANEL_OPEN=panel opens the panel on launch', (tester) async {
+    await tester.pumpWidget(const PanelsApp(open: 'panel'));
     await tester.pumpAndSettle();
     expect(find.text('Build 482'), findsOneWidget);
   });

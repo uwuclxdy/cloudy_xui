@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/show_typing.dart'
     show AttachButton, FileTile, Upload;
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The two chats, to pick from.
@@ -44,7 +43,7 @@ class ShowChat extends StatelessWidget {
           ),
         );
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Chats', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Chats'),
       body: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -910,7 +909,6 @@ class _Head extends StatelessWidget {
     title: name,
     titleTag: 'name',
     subtitle: note,
-    onBack: wayBack(context),
     actions: [
       CloudyBarItem(
         icon: CloudyIcons.more,

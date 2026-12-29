@@ -10,7 +10,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One folder of the phone.
@@ -143,7 +142,6 @@ class _ShowControlsState extends State<ShowControls> {
     builder: (context, _) => CloudyScreen(
       head: CloudyTopBar(
         title: 'Backup',
-        onBack: wayBack(context),
         actions: [
           CloudyBarItem(
             icon: CloudyIcons.settings,

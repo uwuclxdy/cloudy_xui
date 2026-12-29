@@ -187,6 +187,7 @@ class CloudyButton extends StatefulWidget {
     super.key,
     this.onPressed,
     this.menu,
+    this.panel,
     this.label,
     this.variant = CloudyButtonVariant.primary,
     this.size = CloudyButtonSize.md,
@@ -202,8 +203,10 @@ class CloudyButton extends StatefulWidget {
          'CloudyButton: an icon-only button needs both icon and semanticLabel',
        ),
        assert(
-         menu == null || onPressed == null,
-         'CloudyButton: a press opens the menu; drop onPressed',
+         menu == null && panel == null ||
+             onPressed == null && (menu == null || panel == null),
+         'CloudyButton: a press does one thing; give it onPressed, menu or '
+         'panel',
        ),
        _wraps = false,
        _drawn = true;
@@ -226,6 +229,7 @@ class CloudyButton extends StatefulWidget {
   }) : round = false,
        semanticLabel = null,
        menu = null,
+       panel = null,
        id = null,
        focusNode = null,
        autofocus = false,
@@ -244,8 +248,8 @@ class CloudyButton extends StatefulWidget {
   final String? label;
 
   /// Invoked on a tap release, Enter, or Space. With neither this nor a [menu]
-  /// it is off. For one that is only off for now, and should say why, see
-  /// `CloudyUnavailable`.
+  /// nor a [panel] it is off. For one that is only off for now, and should say
+  /// why, see `CloudyUnavailable`.
   final VoidCallback? onPressed;
 
   /// The rows of the menu a press opens, in the place of [onPressed]: see
@@ -272,6 +276,66 @@ class CloudyButton extends StatefulWidget {
   /// ```
   final List<CloudyMenuEntry>? menu;
 
+  /// Builds what stands in the small panel a press opens, in the place of
+  /// [onPressed]: a few facts, a slider, some switches, a field. A list of
+  /// things to do is a [menu]. Six parts take either: this one, `CloudyRow`,
+  /// `CloudyListRow`, `CloudyBlockRow.pressable`, `CloudyPressable` and
+  /// `CloudyBarItem`.
+  ///
+  /// ```dart
+  /// CloudyButton(
+  ///   label: 'Sound',
+  ///   panel: (context) => Column(
+  ///     children: [
+  ///       CloudySettingRow(
+  ///         label: 'Volume',
+  ///         slider: CloudySlider(
+  ///           value: volume,
+  ///           max: 100,
+  ///           onChanged: (to) => setState(() => volume = to),
+  ///         ),
+  ///       ),
+  ///       CloudySettingRow(
+  ///         label: 'Skip silence',
+  ///         value: skips,
+  ///         onChanged: (on) => setState(() => skips = on),
+  ///       ),
+  ///     ],
+  ///   ),
+  /// )
+  /// ```
+  ///
+  /// The panel grows out of the part and closes back into it: over the part,
+  /// toward where there is room, the page dimmed under it. It brings its ground
+  /// and the room round its content, is as wide as the widest thing in it, and
+  /// scrolls when it is taller than the screen. A field and a slider, which
+  /// take whatever width they are given, make it wide enough for themselves.
+  /// What it shows is built anew whenever the part is. On iOS 26+ it stands on
+  /// Apple's glass and dims nothing.
+  ///
+  /// The part, a tap beside it, Escape and back close it, and so does the part
+  /// when it goes or is switched off. A press in the panel does not: a row that
+  /// is to close it calls `Navigator.pop` first and does its work then. A text
+  /// field keeps its keyboard under a panel a finger opened; one opened from
+  /// the keyboard takes focus. A screen reader calls the panel what it calls
+  /// the part.
+  ///
+  /// Its rows look and act as a menu's with nothing for the app to do. A row is
+  /// whatever stands straight in it and is pressed all over: a `CloudyRow`, a
+  /// `CloudyBlockRow.pressable`, a `CloudySettingRow` with its own switch, a
+  /// `CloudyPressable` without a fill that is as wide as the panel. One light
+  /// goes from row to row, and a finger picks the one it lets go on. A row with
+  /// a `menu` or a `panel` of its own opens that over this one, which stays; a
+  /// finger that rests on a row with a menu opens it too, and goes on into it.
+  /// A long press an app puts round a row never runs, as in a menu: give the
+  /// row a `menu` for it. The words of a row that only shows, or holds a slider
+  /// or a control, stand in the column of the others'.
+  ///
+  /// A finger lets go of a row that becomes another one under it. It tells them
+  /// apart by key, `id` or else name: a row whose name changes while the panel
+  /// is up carries one of the first two.
+  final WidgetBuilder? panel;
+
   /// How loud it is.
   final CloudyButtonVariant variant;
 
@@ -290,9 +354,9 @@ class CloudyButton extends StatefulWidget {
   /// it.
   final String? semanticLabel;
 
-  /// What a page or a panel that grows out of it finds it by: see
-  /// [CloudyPressable.id]. Its own [menu] needs none. Apple's button on iOS 26+
-  /// takes no part in that.
+  /// What a page or a dialog that grows out of it finds it by: see
+  /// [CloudyPressable.id]. Its own [menu] or [panel] needs none. Apple's button
+  /// on iOS 26+ takes no part in that.
   final Object? id;
 
   /// Whether the last press is still at work: the busy mark takes the place of
@@ -341,6 +405,7 @@ class _CloudyButtonState extends State<CloudyButton>
   @override
   Widget build(BuildContext context) => CloudyPartMenu(
     menu: widget.menu,
+    panel: widget.panel,
     onPressed: widget.onPressed,
     enabled: !widget.loading,
     semanticLabel: widget.semanticLabel ?? widget.label,

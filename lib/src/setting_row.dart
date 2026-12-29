@@ -555,7 +555,7 @@ CloudySettingSlotContent? cloudyJoinSlot(
   bool typing = false,
 }) {
   CloudySettingSlotContent? slot;
-  // An overlay child (a popover, a menu, a select's panel opened from the
+  // An overlay child (a menu, a select's panel opened from the
   // slot) inherits the row's scope from where its portal sits: it is no
   // row's own. The portal element holds two children, the regular one with
   // no slot and the overlay child slotted at its overlay location.

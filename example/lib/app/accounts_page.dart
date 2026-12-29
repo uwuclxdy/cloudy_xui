@@ -149,7 +149,6 @@ class AccountPage extends StatelessWidget {
         end: accounts.inUse == account
             ? const CloudyTag('In use', variant: CloudyTagVariant.success)
             : null,
-        onBack: () => Navigator.maybePop(context),
       ),
     ),
     body: (context, padding) => ListenableBuilder(
@@ -165,14 +164,12 @@ class AccountPage extends StatelessWidget {
               leading: const CloudyIcon(CloudyIcons.chart),
               children: [
                 for (final (:name, :used, :back) in account.limits)
-                  CloudyBlockRow(
-                    child: CloudyMeter(
-                      label: name,
-                      value: used,
-                      valueText: _percent(used),
-                      variant: _level(used),
-                      note: 'Back $back',
-                    ),
+                  CloudyMeter(
+                    label: name,
+                    value: used,
+                    valueText: _percent(used),
+                    variant: _level(used),
+                    note: 'Back $back',
                   ),
               ],
             ),

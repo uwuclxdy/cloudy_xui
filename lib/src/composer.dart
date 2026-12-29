@@ -1013,7 +1013,7 @@ class _CloudyComposerState extends State<CloudyComposer>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final slot = CloudySlot.maybeOf(context);
+    final slot = CloudySlot.maybeOf(context, draws: true);
     _block = CloudyFootPlace.blockAt(context);
     // A slim box shows all it holds, whether somebody writes in it or not.
     final open = _opens || _slim;

@@ -38,8 +38,8 @@ import 'package:flutter/widgets.dart';
 /// ```dart
 /// showCloudySheet<void>(
 ///   context: context,
-///   builder: (context, scroll) =>
-///       CloudyStepsPage(steps: run.steps, controller: scroll),
+///   fits: true,
+///   builder: (context, scroll) => CloudyStepsPage(steps: run.steps),
 /// );
 /// ```
 class CloudyStepsPage extends StatefulWidget {
@@ -64,7 +64,7 @@ class CloudyStepsPage extends StatefulWidget {
   /// came for that step never saw the list.
   final Object? first;
 
-  /// The scroll controller a sheet hands its content.
+  /// What scrolls it. In a sheet null is the sheet's own.
   final ScrollController? controller;
 
   /// The words it says by itself.
@@ -118,7 +118,9 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
   // by what its content scrolls.
   bool get _stepInFront => _in.goal == 1;
   ScrollController get _list =>
-      _stepInFront && _alone ? _ownList : widget.controller ?? _ownList;
+      _stepInFront && _alone ? _ownList : _given ?? _ownList;
+  ScrollController? get _given => widget.controller ?? _sheets;
+  ScrollController? _sheets;
 
   // How high the head and the body of each page are, however much of them is
   // in sight. The list has no id.
@@ -140,15 +142,22 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
   double? _high(Object? page) => switch (_heights[page ?? _listId]) {
     (:final head, :final body) when head > 0 && body > 0 =>
       // More rails than one are taller than any stop, and never all built.
-      page == null && _steps.length > _piece ? double.infinity : head + body,
+      page == null && _steps.length > _piece
+          ? double.infinity
+          : head + body + _under,
     _ => null,
   };
+
+  // What keeps the end of each page clear of the home bar in a sheet, over the
+  // least room the pages have there.
+  double _under = 0;
 
   // A sheet that fits its content moves with the pages: as high as the one in
   // front, and between two of them as far as the one has slid over the other.
   void _fit() {
     final sheet = CloudySheetScope.maybeOf(context);
-    if (sheet == null || !sheet.fits) return;
+    // Pages of the app's own in the same sheet move it themselves.
+    if (sheet == null || !sheet.fits || sheet.reader != null) return;
     final at = _high(_at);
     final next = _from != null;
     final behind = next
@@ -219,6 +228,12 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final sheet = CloudySheetScope.maybeOf(context);
+    _sheets = sheet == null ? null : PrimaryScrollController.maybeOf(context);
+    final under = sheet == null ? 0.0 : MediaQuery.paddingOf(context).bottom;
+    if (under != _under) {
+      _under = under;
+      _measured(_listId);
+    }
     // Pages of the app's own in the same sheet keep it for themselves.
     if (sheet == null ||
         !identical(ModalRoute.of(context), sheet) ||
@@ -472,7 +487,7 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
             },
             child: ListView.builder(
               controller: _list,
-              padding: EdgeInsets.zero,
+              padding: EdgeInsets.only(bottom: _under),
               // One rail is as high as it is; of more only those in sight are
               // ever built.
               shrinkWrap: steps.length <= _piece,
@@ -572,7 +587,8 @@ class _CloudyStepsPageState extends State<CloudyStepsPage>
         Flexible(
           child: SingleChildScrollView(
             key: ValueKey(step.id),
-            controller: _alone ? widget.controller ?? _step : _step,
+            controller: _alone ? _given ?? _step : _step,
+            padding: EdgeInsets.only(bottom: _under),
             child: CloudyNatural(
               onHeight: (height) => _measured(step.id, body: height),
               child: Padding(

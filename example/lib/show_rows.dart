@@ -7,7 +7,6 @@
 //
 // PLACEHOLDER(copy): every word on these pages.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 CloudyPalette _paletteOf(BuildContext context) =>
@@ -25,11 +24,7 @@ class ShowRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(
-      title: 'attic',
-      onBack: wayBack(context),
-      end: const Text('Up for 41 days'),
-    ),
+    head: const CloudyTopBar(title: 'attic', end: Text('Up for 41 days')),
     body: (context, padding) => ListView(
       padding: padding,
       children: _spaced([
@@ -133,7 +128,7 @@ class _ServerSettingsState extends State<ServerSettings> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(title: 'Settings', onBack: wayBack(context)),
+    head: const CloudyTopBar(title: 'Settings'),
     body: (context, padding) => ListView(
       padding: padding,
       children: _spaced([
@@ -267,7 +262,7 @@ class _DevicePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(title: name, onBack: wayBack(context)),
+    head: CloudyTopBar(title: name),
     body: (context, padding) => ListView(
       padding: padding,
       children: const [
@@ -302,7 +297,7 @@ class _BackupsPageState extends State<BackupsPage> {
   Widget build(BuildContext context) {
     final p = _paletteOf(context);
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Backups', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Backups'),
       body: (context, padding) => ListView(
         padding: padding,
         children: _spaced([
@@ -448,7 +443,7 @@ class _FilesPageState extends State<FilesPage> {
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: CloudyTopBar(title: 'Files', onBack: wayBack(context)),
+    head: const CloudyTopBar(title: 'Files'),
     body: (context, padding) => ListView(
       padding: padding,
       children: [

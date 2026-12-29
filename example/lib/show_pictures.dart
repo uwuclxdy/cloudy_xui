@@ -6,7 +6,6 @@
 //
 // PLACEHOLDER(copy): every word on this page.
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +34,7 @@ class _ShowPicturesState extends State<ShowPictures> {
     final p = CloudyTokens.of(context).palette;
     final reading = CloudyType.reading.copyWith(color: p.text2);
     return CloudyScreen(
-      head: CloudyTopBar(title: 'Chalk cliffs', onBack: wayBack(context)),
+      head: const CloudyTopBar(title: 'Chalk cliffs'),
       body: (context, padding) => CloudySky(
         controller: _scroll,
         child: SingleChildScrollView(
@@ -54,22 +53,20 @@ class _ShowPicturesState extends State<ShowPictures> {
               CloudyGroup(
                 'The plan',
                 children: [
-                  CloudyBlockRow(
-                    child: Wrap(
-                      spacing: CloudySpace.point,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('We meet at', style: reading),
-                        const CloudyDiffMark(
-                          text: '9:00',
-                          variant: CloudyDiffVariant.remove,
-                        ),
-                        const CloudyDiffMark(
-                          text: '10:30',
-                          variant: CloudyDiffVariant.add,
-                        ),
-                      ],
-                    ),
+                  Wrap(
+                    spacing: CloudySpace.point,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('We meet at', style: reading),
+                      const CloudyDiffMark(
+                        text: '9:00',
+                        variant: CloudyDiffVariant.remove,
+                      ),
+                      const CloudyDiffMark(
+                        text: '10:30',
+                        variant: CloudyDiffVariant.add,
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -89,12 +86,10 @@ class _ShowPicturesState extends State<ShowPictures> {
               const CloudyGroup(
                 'Notes',
                 children: [
-                  CloudyBlockRow(child: CloudyAnnot(label: 'Mira')),
-                  CloudyBlockRow(
-                    child: CloudyAnnot(
-                      variant: CloudyAnnotVariant.mark,
-                      child: Text('The stairs are closed after rain'),
-                    ),
+                  CloudyAnnot(label: 'Mira'),
+                  CloudyAnnot(
+                    variant: CloudyAnnotVariant.mark,
+                    child: Text('The stairs are closed after rain'),
                   ),
                 ],
               ),

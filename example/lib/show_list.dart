@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/archive.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The list screens as an app of their own.
@@ -366,7 +365,6 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
   Widget build(BuildContext context) => CloudyScreen(
     head: CloudyTopBar(
       title: 'Sessions',
-      onBack: wayBack(context),
       actions: [
         _happens({
           'One finishes': _sessions.finishOne,
@@ -442,7 +440,6 @@ class _EndedSessionsState extends State<_EndedSessions> {
     return CloudyScreen(
       head: CloudyTopBar(
         title: 'Sessions',
-        onBack: wayBack(context),
         actions: [
           _happens({
             _many ? 'Show 20 sessions' : 'Show 5,000 sessions': () =>
@@ -558,7 +555,6 @@ class _PageHead extends StatelessWidget {
     title: name,
     titleTag: 'name',
     mark: CloudyHero(tag: 'mark', child: mark),
-    onBack: wayBack(context),
   );
 }
 
@@ -703,7 +699,6 @@ class _PeoplePageState extends State<PeoplePage> {
   Widget build(BuildContext context) => CloudyScreen(
     head: CloudyTopBar(
       title: 'Chats',
-      onBack: wayBack(context),
       actions: [
         _happens({'Somebody writes': _message}),
       ],

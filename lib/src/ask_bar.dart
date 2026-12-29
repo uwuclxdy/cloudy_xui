@@ -69,7 +69,9 @@ class _CloudyAskBarState extends State<CloudyAskBar> {
 
   @override
   Widget build(BuildContext context) {
-    final slot = context.dependOnInheritedWidgetOfExactType<CloudySlot>();
+    final slot = context.dependOnInheritedWidgetOfExactType<CloudySlot>(
+      aspect: CloudySlot.draws,
+    );
     final title = widget.title;
     if (title != null) {
       _last = _Request(

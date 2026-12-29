@@ -139,12 +139,14 @@ void main() {
       'Widget? end',
       'Widget? mark',
       'Widget? meta',
+      'bool back',
     ]);
   });
 
   test('CloudyBarItem keeps its parameters', () {
     expect(_parameters(CloudyBarItem.new), [
       '(() => void)? onPressed',
+      '((BuildContext) => Widget)? panel',
       'CloudyIcons? icon',
       'FocusNode? focusNode',
       'List<CloudyMenuEntry>? menu',
@@ -156,6 +158,7 @@ void main() {
   test('CloudyButton keeps its parameters', () {
     expect(_parameters(CloudyButton.new), [
       '(() => void)? onPressed',
+      '((BuildContext) => Widget)? panel',
       'CloudyButtonSize size',
       'CloudyButtonVariant variant',
       'CloudyIcons? icon',

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// Android back with a drawn panel open (the menu, the select's panel, a
-// popover) closes the panel and leaves its page. The panels mount through an
+// Android back with a drawn panel open (the menu, the select's panel, a bar's
+// details) closes the panel and leaves its page. The panels mount through an
 // OverlayPortal, no route of their own, so an open panel holds a local history
 // entry on the route it sits on, as Material's drawer does: the navigator pops
 // that entry before the page, and the route refuses its page-pop gesture

@@ -16,7 +16,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
-import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/opening.dart' show CloudyOpener, CloudyPanelHook;
 import 'package:cloudy_xui/src/panel_rows.dart' show RenderCloudyPanelRow;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
@@ -33,12 +33,21 @@ import 'package:material_ui/material_ui.dart';
 /// wraps its control in a [CloudyPanelAnchor] and its panel in a
 /// [CloudyGrownPanel], and calls [deactivate], [activate] and [dispose] from
 /// its own. Internal.
-class CloudyPanelGrowth {
+class CloudyPanelGrowth implements CloudyPanelHook {
   /// A panel not there yet; its `onGone` runs when it has closed for good.
   CloudyPanelGrowth({required this._vsync, required this._onGone})
     : _open = CloudyGlide(vsync: _vsync) {
     _open.addListener(_tick);
   }
+
+  @override
+  CloudyOpener? get press => _anchor?._press;
+
+  @override
+  BuildContext? get context => _anchor?._context;
+
+  @override
+  Rect? placeIn(RenderObject space) => _anchor?.stand(space)?.box;
 
   final TickerProvider _vsync;
   final CloudyGlide _open;
@@ -372,7 +381,8 @@ class _RenderAnchor extends RenderProxyBox {
       }
     }
 
-    _context.visitChildElements(look);
+    // A panel asks as it is built, too.
+    (_context as Element).visitChildren(look);
     return found.length == 1 && found.single.box != null ? found.single : null;
   }
 
@@ -1445,328 +1455,5 @@ class _RenderGhost extends RenderBox {
     _picture.layer = null;
     _fade.layer = null;
     super.dispose();
-  }
-}
-
-/// How a panel on `ground` comes out of its control, whose place on the screen
-/// is `out`: null when there is none. `vsync` runs a later resize. Internal.
-typedef CloudyUnfold = ({
-  ValueGetter<Rect?> out,
-  Color ground,
-  Color edge,
-  TickerProvider vsync,
-});
-
-/// A panel an app puts beside its control, as [share] goes from 0 to 1. It
-/// comes out of the control's edge, solid all the way, so its words never lie
-/// over the page's, and goes back there; one with no control to be found comes
-/// out of its [origin]. Without [unfold] it grows a little about
-/// [origin] as one piece. A frame of it paints and does nothing else. Internal.
-class CloudyArriving extends SingleChildRenderObjectWidget {
-  /// Shows [child] as far as [share] says.
-  const CloudyArriving({
-    required this.share,
-    required Widget super.child,
-    super.key,
-    this.origin = Alignment.center,
-    this.unfold,
-  });
-
-  /// How far it is there.
-  final ValueListenable<double> share;
-
-  /// The point it grows from where it has no control.
-  final AlignmentGeometry origin;
-
-  /// How it comes out; null for one made of glass, whose material takes no
-  /// other clip.
-  final CloudyUnfold? unfold;
-
-  @override
-  RenderCloudyArriving createRenderObject(BuildContext context) =>
-      RenderCloudyArriving(share, context).._take(this);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    RenderCloudyArriving renderObject,
-  ) => renderObject.._take(this);
-}
-
-/// The box behind [CloudyArriving]. Internal.
-class RenderCloudyArriving extends RenderProxyBox {
-  /// A box moved by [_share].
-  RenderCloudyArriving(this._share, this._context);
-
-  final BuildContext _context;
-  ValueListenable<double> _share;
-  Alignment _origin = Alignment.center;
-  CloudyUnfold? _unfold;
-  bool _still = false;
-
-  void _take(CloudyArriving widget) {
-    if (!identical(_share, widget.share)) {
-      if (attached) _share.removeListener(_moved);
-      _share = widget.share;
-      if (attached) _share.addListener(_moved);
-    }
-    _origin = widget.origin.resolve(Directionality.of(_context));
-    _unfold = widget.unfold;
-    _still = cloudyReduceMotion(_context);
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _share.addListener(_moved);
-  }
-
-  @override
-  void detach() {
-    _share.removeListener(_moved);
-    super.detach();
-  }
-
-  void _moved() {
-    markNeedsPaint();
-    // A screen reader finds it where it comes to rest.
-    if (_share.value == 1) markNeedsSemanticsUpdate();
-  }
-
-  // What it holds changed: it glides to its new size. Room that changed (the
-  // keyboard, a window) brings its own movement along.
-  late final CloudyReshape _reshape = CloudyReshape(_reshaped);
-  BoxConstraints? _laidIn;
-  Size? _laidOut;
-
-  void _reshaped() {
-    markNeedsPaint();
-    if (!_reshape.moving) markNeedsSemanticsUpdate();
-  }
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final was = _laidOut;
-    final unfold = _unfold;
-    if (unfold != null &&
-        was != null &&
-        was != size &&
-        _laidIn == constraints) {
-      _reshape.shove(
-        unfold.vsync,
-        _context,
-        // What it hangs from stays.
-        _origin.inscribe(was, Offset.zero & size),
-        Offset.zero & size,
-      );
-    }
-    _laidIn = constraints;
-    _laidOut = size;
-    _wholes = null;
-  }
-
-  // Its lines, looked up once for a way.
-  CloudyWholes? _wholes;
-
-  // Solid before it is half way, or what lies under it reads through its words.
-  static const double _solid = 0.5;
-  // The first and the last pixels of one that comes out of its control.
-  static const double _outGone = 0.01;
-  static const double _outSolid = 0.06;
-
-  /// How much of it shows.
-  double get opacity => _still && _unfold != null
-      ? cloudyStillGround(_share.value)
-      : _still
-      ? _share.value.clamp(0.0, 1.0)
-      : _unfold == null
-      ? _ramp(cloudyAhead(_share), 0, _solid)
-      : _ramp(_share.value, _outGone, _outSolid);
-
-  Rect get _whole => _reshape.at(Offset.zero & size);
-
-  // Its control, in its box.
-  Rect? get _control => switch (_unfold?.out()) {
-    null => null,
-    final at => MatrixUtils.transformRect(
-      Matrix4.inverted(getTransformTo(null)),
-      at,
-    ),
-  };
-
-  // How far a panel may lap over the edge it comes out of.
-  static const double _lapped = 12;
-
-  // What it comes out of: the edge of its control that faces it, or the edge
-  // its origin is on. One that lies over its control or beside it comes out of
-  // the whole of that.
-  Rect get _least {
-    final control = _control;
-    if (control == null) {
-      return _origin.inscribe(
-        Size(
-          math.min(CloudyControls.hit, size.width),
-          _origin.y.abs() < 1 ? math.min(CloudyControls.hit, size.height) : 0,
-        ),
-        Offset.zero & size,
-      );
-    }
-    final double edge;
-    if (control.bottom <= _lapped) {
-      edge = control.bottom;
-    } else if (control.top >= size.height - _lapped) {
-      edge = control.top;
-    } else {
-      return control;
-    }
-    return Rect.fromLTRB(control.left, edge, control.right, edge);
-  }
-
-  /// Its corners: the one at its control is tight, as that of a message is at
-  /// the person who said it. A panel that hangs from the middle of its control,
-  /// or beside it, has none.
-  BorderRadius get corners {
-    final whole = _whole;
-    final control = _control;
-    final Alignment at;
-    if (control == null) {
-      at = _origin;
-    } else {
-      final least = _least;
-      final off =
-          (control.left - whole.left).abs() -
-          (control.right - whole.right).abs();
-      at = Alignment(
-        off.abs() < CloudySpace.inset ? 0 : off.sign,
-        least.height > 0
-            ? 0
-            : least.top <= _lapped
-            ? -1
-            : 1,
-      );
-    }
-    Radius corner(double x, double y) => Radius.circular(
-      at.x == x && at.y == y ? CloudyRadii.word : CloudyRadii.menu,
-    );
-    return BorderRadius.only(
-      topLeft: corner(-1, -1),
-      topRight: corner(1, -1),
-      bottomLeft: corner(-1, 1),
-      bottomRight: corner(1, 1),
-    );
-  }
-
-  /// The part of it that is out, in its box.
-  Rect get card => _unfold == null || _still
-      ? _whole
-      : cloudyUnfolded(_least, _whole, _share.value.clamp(0.0, 1.0));
-
-  /// Its place and size at rest, where a finger and a screen reader find it;
-  /// one piece of glass is found where it is drawn.
-  Matrix4 get pose {
-    if (_unfold != null) {
-      final at = _whole.topLeft;
-      return Matrix4.translationValues(at.dx, at.dy, 0);
-    }
-    if (_still) return Matrix4.identity();
-    final at = _origin.alongSize(size);
-    final scale = 1 - _shrinks * (1 - _share.value);
-    return Matrix4.translationValues(at.dx, at.dy, 0)
-      ..scaleByDouble(scale, scale, 1, 1)
-      ..translateByDouble(-at.dx, -at.dy, 0, 1);
-  }
-
-  static const double _shrinks = 0.04;
-
-  @override
-  bool get alwaysNeedsCompositing => child != null;
-
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
-      transform.multiply(pose);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      (_unfold == null || card.contains(position)) &&
-      result.addWithPaintTransform(
-        transform: pose,
-        position: position,
-        hitTest: (result, at) => super.hitTestChildren(result, position: at),
-      );
-
-  final LayerHandle<OpacityLayer> _fade = LayerHandle<OpacityLayer>();
-  final LayerHandle<TransformLayer> _move = LayerHandle<TransformLayer>();
-  final LayerHandle<ClipRRectLayer> _clip = LayerHandle<ClipRRectLayer>();
-
-  @override
-  void dispose() {
-    _reshape.dispose();
-    _fade.layer = null;
-    _move.layer = null;
-    _clip.layer = null;
-    super.dispose();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (child == null) return;
-    _fade.layer = cloudyFaded(
-      context,
-      offset,
-      opacity,
-      _fade.layer,
-      _unfold == null ? _paintMoved : _paintUnfolded,
-    );
-  }
-
-  void _paintMoved(PaintingContext context, Offset offset) {
-    _clip.layer = null;
-    final pose = this.pose;
-    if (pose.isIdentity()) {
-      _move.layer = null;
-      super.paint(context, offset);
-      return;
-    }
-    _move.layer = context.pushTransform(
-      needsCompositing,
-      offset,
-      pose,
-      super.paint,
-      oldLayer: _move.layer,
-    );
-  }
-
-  void _paintUnfolded(PaintingContext context, Offset offset) {
-    _move.layer = null;
-    final card = this.card;
-    final outline = corners.toRRect(card);
-    _clip.layer = context.pushClipRRect(
-      needsCompositing,
-      offset,
-      card,
-      outline,
-      (context, offset) {
-        context.canvas.drawRect(
-          card.shift(offset),
-          Paint()..color = _unfold!.ground,
-        );
-        cloudyPaintUnfolded(
-          context,
-          offset,
-          child!,
-          at: _still
-              ? card.topLeft
-              : cloudyLying(_whole, card, Directionality.of(_context)),
-          opacity: _still ? cloudyStillWords(_share.value) : 1,
-          card: card,
-          ground: _unfold!.ground,
-          wholes: () => _wholes ??= CloudyWholes.of(child!),
-        );
-      },
-      oldLayer: _clip.layer,
-    );
-    cloudyPaintInkEdge(context.canvas, outline.shift(offset), _unfold!.edge, 1);
   }
 }

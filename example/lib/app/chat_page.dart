@@ -142,7 +142,6 @@ class _ChatPageState extends State<ChatPage> {
         semanticLabel: 'Context',
       ),
       details: _About(card, limits: widget.studio.accounts.of(card.account)),
-      onBack: () => Navigator.maybePop(context),
     );
   }
 

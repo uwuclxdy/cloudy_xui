@@ -10,7 +10,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
-import 'package:cloudy_xui_example/way_back.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -213,7 +212,6 @@ class _UsagePageState extends State<UsagePage> {
     return CloudyScreen(
       head: CloudyTopBar(
         title: 'Usage',
-        onBack: wayBack(context),
         actions: [
           CloudyBarItem(
             label: 'Read again',
@@ -753,7 +751,6 @@ class _ServicesPageState extends State<ServicesPage> {
     return CloudyScreen(
       head: CloudyTopBar(
         title: _picked.isEmpty ? 'Services' : '${_picked.length} picked',
-        onBack: wayBack(context),
         actions: [
           CloudyBarItem(
             label: 'Read again',

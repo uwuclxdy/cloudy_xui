@@ -317,6 +317,109 @@ void main() {
       expect(_button('Back'), findsNothing);
     });
 
+    testWidgets('a pushed page has an arrow by itself, which a page that keeps '
+        'its reader hears first; the first page has none, whatever is open on '
+        'it', (tester) async {
+      sizeWindow(tester);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: buildCloudyTheme(),
+          home: CloudyScreen(
+            head: const CloudyTopBar(title: 'First'),
+            body: (_, padding) => Padding(
+              padding: padding,
+              child: CloudySelect<int>(
+                value: 0,
+                semanticLabel: 'Pick',
+                onChanged: (_) {},
+                options: const [
+                  CloudySelectOption(value: 0, label: 'Zero'),
+                  CloudySelectOption(value: 1, label: 'One'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Zero'));
+      await tester.pumpAndSettle();
+      expect(find.text('One'), findsOneWidget);
+      // An open select makes the route one that can pop.
+      final first = ModalRoute.of(tester.element(find.text('First')))!;
+      expect(first.canPop, isTrue);
+      expect(_button('Back'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      var asked = 0;
+      navigator.currentState!.push(
+        CloudyPageRoute<void>(
+          builder: (_) => PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (_, _) => asked++,
+            child: CloudyScreen(
+              head: const CloudyTopBar(title: 'Draft'),
+              body: (_, _) => const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_button('Back'));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(find.text('Draft'), findsOneWidget);
+    });
+
+    testWidgets('a page keeps its head as it goes: the first one none of an '
+        'arrow, a pushed one its own, also where all under it go too', (
+      tester,
+    ) async {
+      sizeWindow(tester);
+      final navigator = GlobalKey<NavigatorState>();
+      CloudyPageRoute<void> route(String title) => CloudyPageRoute(
+        builder: (_) => CloudyScreen(
+          head: CloudyTopBar(title: title),
+          body: (_, _) => const SizedBox(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: buildCloudyTheme(),
+          onGenerateRoute: (_) => route('Sign in'),
+        ),
+      );
+      final back = find.byWidgetPredicate(
+        (w) => w is CloudyIcon && w.icon == CloudyIcons.arrowLeft,
+      );
+      Future<void> goes(String title, Matcher arrow, VoidCallback go) async {
+        final at = tester.getTopLeft(find.text(title));
+        go();
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final reason = '$title, picture $i';
+          expect(tester.getTopLeft(find.text(title)), at, reason: reason);
+          expect(back, arrow, reason: reason);
+        }
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsNothing);
+      }
+
+      await goes('Sign in', findsNothing, () {
+        navigator.currentState!.pushReplacement(route('Home')).ignore();
+      });
+      navigator.currentState!.push(route('Settings')).ignore();
+      await tester.pumpAndSettle();
+      await goes('Settings', findsOneWidget, () {
+        navigator.currentState!
+            .pushAndRemoveUntil(route('Sign in'), (_) => false)
+            .ignore();
+      });
+    });
+
     testWidgets('a figure beside the heading of a tab shows only while the '
         'heading is whole', (tester) async {
       sizeWindow(tester);

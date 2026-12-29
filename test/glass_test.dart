@@ -1250,19 +1250,11 @@ void main() {
           theme: buildCloudyTheme(),
           home: wrap(
             above,
-            const CloudyGlassHost(child: CloudyPopover(child: SizedBox())),
+            const CloudyGlassHost(child: CloudyGlassHost(child: SizedBox())),
           ),
         ),
       );
-      final error = tester.takeException();
-      expect(error, isA<FlutterError>());
-      expect(
-        error.toString(),
-        'CloudyPopover inside another glass surface.\n'
-        'A floating panel never nests in glass: mount it through an '
-        'OverlayPortal, so it floats in the Overlay beside the surface '
-        'that opens it. Until then it paints its tonal surface.',
-      );
+      expect(tester.takeException(), isA<FlutterError>());
       return debugCloudyGlassNestedVisited;
     }
 
@@ -1273,7 +1265,7 @@ void main() {
   });
 
   for (final location in OverlayChildLocation.values) {
-    testWidgets('a popover lifted out of a host (${location.name}) stops '
+    testWidgets('a host lifted out of another (${location.name}) stops '
         'walking where no host lies above', (tester) async {
       Widget wrap(int depth, Widget child) =>
           depth == 0 ? child : KeyedSubtree(child: wrap(depth - 1, child));
@@ -1294,7 +1286,7 @@ void main() {
                     top: 0,
                     width: 100,
                     height: 100,
-                    child: CloudyPopover(child: SizedBox()),
+                    child: CloudyGlassHost(child: SizedBox()),
                   ),
                   child: const SizedBox.expand(),
                 ),
@@ -1313,7 +1305,7 @@ void main() {
     });
   }
 
-  testWidgets('a popover with no host above walks nothing', (tester) async {
+  testWidgets('a host with none above walks nothing', (tester) async {
     Widget wrap(int depth, Widget child) =>
         depth == 0 ? child : KeyedSubtree(child: wrap(depth - 1, child));
     for (final above in [0, 40]) {
@@ -1321,7 +1313,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildCloudyTheme(),
-          home: wrap(above, const CloudyPopover(child: SizedBox())),
+          home: wrap(above, const CloudyGlassHost(child: SizedBox())),
         ),
       );
       expect(tester.takeException(), isNull);

@@ -407,4 +407,97 @@ void main() {
       });
     });
   }
+
+  testWidgets('in a page the pages and the bar find each other, and those of a '
+      'page in it keep to themselves', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 740)
+      ..gestureSettings = const ui.GestureSettings(physicalTouchSlop: 8);
+    addTearDown(tester.view.reset);
+    final toStart = CloudyTabPagesController();
+    final open = {'out': 0, 'in': 0};
+    Widget bar(String of, StateSetter set) => CloudyTabBar(
+      key: ValueKey('bar $of'),
+      selectedIndex: open[of]!,
+      onSelected: (to) => set(() => open[of] = to),
+      items: [
+        for (final icon in [CloudyIcons.home, CloudyIcons.user])
+          CloudyTabBarItem(icon: icon, label: icon.name),
+      ],
+    );
+    Widget page(String name) =>
+        ColoredBox(key: ValueKey(name), color: Colors.blue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: StatefulBuilder(
+          builder: (context, set) => CloudyScreen(
+            body: (context, _) => CloudyTabPages(
+              controller: toStart,
+              selectedIndex: open['out']!,
+              children: [
+                Column(
+                  key: const ValueKey('out 0'),
+                  children: [
+                    Expanded(
+                      child: CloudyTabPages(
+                        selectedIndex: open['in']!,
+                        children: [page('in 0'), page('in 1')],
+                      ),
+                    ),
+                    bar('in', set),
+                  ],
+                ),
+                page('out 1'),
+              ],
+            ),
+            foot: CloudyFoot(children: [bar('out', set)]),
+          ),
+        ),
+      ),
+    );
+    double left(String name) =>
+        tester.getTopLeft(find.byKey(ValueKey(name))).dx;
+    Future<void> slide(Offset from, String moves, String stays) async {
+      final finger = await tester.startGesture(from);
+      await finger.moveBy(const Offset(-10, 0));
+      await finger.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      expect(left('$moves 0'), lessThan(-150), reason: moves);
+      expect(left('$stays 0'), stays == 'out' ? 0 : isNonZero);
+      await finger.up();
+      await tester.pumpAndSettle();
+    }
+
+    await slide(const Offset(300, 200), 'in', 'out');
+    expect(open, {'out': 0, 'in': 1});
+    final inner = tester.getRect(find.byKey(const ValueKey('bar in')));
+    final back = await tester.startGesture(
+      inner.centerRight - const Offset(60, 0),
+    );
+    await back.moveBy(const Offset(-10, 0));
+    await back.moveBy(const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(left('in 0'), greaterThan(-100));
+    expect(left('out 0'), 0);
+    await back.up();
+    await tester.pumpAndSettle();
+    expect(open, {'out': 0, 'in': 0});
+
+    final outer = tester.getRect(find.byKey(const ValueKey('bar out')));
+    final there = await tester.startGesture(
+      outer.centerLeft + const Offset(60, 0),
+    );
+    await there.moveBy(const Offset(10, 0));
+    await there.moveBy(const Offset(170, 0));
+    await tester.pumpAndSettle();
+    expect(left('out 0'), lessThan(-250));
+    await there.up();
+    await tester.pumpAndSettle();
+    expect(open, {'out': 1, 'in': 0});
+    await tester.dragFrom(const Offset(60, 200), const Offset(250, 0));
+    await tester.pumpAndSettle();
+    expect(open, {'out': 0, 'in': 0});
+  });
 }

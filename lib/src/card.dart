@@ -59,7 +59,7 @@ import 'package:material_ui/material_ui.dart';
 /// With [onTap] the whole card is one button, and what lies in it takes no
 /// press of its own. Rows that belong together are a `CloudyBlock` instead,
 /// and a card that leads to a page is a [CloudyShortcutCard].
-class CloudyCard extends StatelessWidget {
+class CloudyCard extends StatelessWidget implements CloudyOwnBlock {
   /// A card round [child].
   const CloudyCard({
     super.key,
