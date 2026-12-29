@@ -87,6 +87,7 @@ class _Page {
     void send() => sent.add(box.take());
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           builder: (context, app) => CloudyToastStack(child: app!),
@@ -373,6 +374,7 @@ void main() {
     addTearDown(scroll.dispose);
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           home: Scaffold(

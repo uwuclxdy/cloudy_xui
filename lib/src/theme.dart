@@ -924,15 +924,40 @@ TextTheme _textTheme(CloudyPalette p) {
   );
 }
 
-/// The one dynamic-colour switch. Only on Android, with [useDynamicColor] on
-/// and a wallpaper palette present, does the wallpaper's hue take the accent
-/// role (each tier re-derived at that hue with the sapphire ladder's lightness
-/// and chroma). Everywhere else — switch off, a non-Android platform, or no
-/// palette — the accent stays sapphire. It also installs the
-/// [CloudyHitAreaRouter] that makes every control's touch ring real: 48dp on
-/// Android, and 44pt on iOS for the small controls, and the
-/// [CloudyPointerTrail] that draws the comet and halo behind a mouse, and a
-/// [CloudyMascot] whose small head is on; an app's own further down wins.
+/// The one way to the theme, and the one dynamic-colour switch. Builds the
+/// app's [ThemeData] and installs what every app needs round it: the
+/// [CloudyHitAreaRouter] that makes every control's touch ring real (48dp on
+/// Android, and 44pt on iOS for the small controls), the [CloudyPointerTrail]
+/// that draws the comet and halo behind a mouse, and a [CloudyMascot] whose
+/// small head is on; an app's own further down wins.
+///
+/// An app hands the theme it builds to `MaterialApp.theme` and needs neither
+/// `darkTheme` nor `themeMode`; the builder is the whole wiring:
+///
+/// ```dart
+/// CloudyThemeBuilder(
+///   builder: (context, theme) => MaterialApp(
+///     theme: theme,
+///     builder: (context, child) => CloudyToastStack(child: child!),
+///     home: const HomePage(),
+///   ),
+/// )
+/// ```
+///
+/// With [brightness] null, the theme follows the system's light or dark from
+/// the first frame and turns with it while the app runs; a [MediaQuery] above
+/// the builder that names another brightness is followed instead. Given a
+/// brightness, the theme keeps it whatever the system says. An app's own
+/// setting hands in [Brightness.dark], [Brightness.light] or null.
+///
+/// Only on Android, with [useDynamicColor] on and a wallpaper palette present,
+/// does the wallpaper's hue take the accent role (each tier re-derived at that
+/// hue with the sapphire ladder's lightness and chroma). Everywhere else —
+/// switch off, a non-Android platform, or no palette — the accent stays
+/// sapphire.
+///
+/// In a widget test, set the platform with `debugDefaultTargetPlatformOverride`
+/// or a `TargetPlatformVariant`; the theme follows it.
 class CloudyThemeBuilder extends StatefulWidget {
   /// Constructs a [CloudyThemeBuilder].
   // ignore: unnecessary_type_name_in_constructor
@@ -940,14 +965,15 @@ class CloudyThemeBuilder extends StatefulWidget {
     required this.builder,
     super.key,
     this.useDynamicColor = false,
-    this.brightness = Brightness.dark,
+    this.brightness,
   });
 
   /// Whether the Android wallpaper hue takes the accent role.
   final bool useDynamicColor;
 
-  /// The brightness of the built theme.
-  final Brightness brightness;
+  /// The brightness of the built theme; null follows the system's light or
+  /// dark, and turns with it while the app runs.
+  final Brightness? brightness;
 
   /// Builds the child from the theme.
   final Widget Function(BuildContext context, ThemeData theme) builder;
@@ -956,13 +982,30 @@ class CloudyThemeBuilder extends StatefulWidget {
   State<CloudyThemeBuilder> createState() => _CloudyThemeBuilderState();
 }
 
-class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
+class _CloudyThemeBuilderState extends State<CloudyThemeBuilder>
+    with WidgetsBindingObserver {
   double? _hue;
+  Brightness _platform = Brightness.dark;
 
   @override
   void initState() {
     super.initState();
+    _platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_init());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    final brightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    if (brightness != _platform) setState(() => _platform = brightness);
   }
 
   Future<void> _init() async {
@@ -982,7 +1025,11 @@ class _CloudyThemeBuilderState extends State<CloudyThemeBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = buildCloudyTheme(brightness: widget.brightness, hue: _hue);
+    final brightness =
+        widget.brightness ??
+        MediaQuery.maybePlatformBrightnessOf(context) ??
+        _platform;
+    final theme = buildCloudyTheme(brightness: brightness, hue: _hue);
     return CloudyHitAreaRouter(
       // The trail sits above the app the builder returns, so it reads its
       // brightness from this theme rather than the app's own.

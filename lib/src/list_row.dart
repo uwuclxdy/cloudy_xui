@@ -12,6 +12,7 @@ import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/menu.dart'
     show CloudyMenuEntry, CloudyPartMenu, cloudyOpens;
+import 'package:cloudy_xui/src/native_bar.dart' show cloudyShow;
 import 'package:cloudy_xui/src/one_line.dart';
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -214,7 +215,8 @@ class _CloudyListRowState extends State<CloudyListRow>
     if (_asked.inSight && !_asked.covered(View.of(context).viewId)) return;
     // The rows of a list that keeps clear of the bars are told of none.
     final list = Scrollable.maybeOf(context)?.context ?? context;
-    row.showOnScreen(
+    cloudyShow(
+      row,
       rect: MediaQuery.paddingOf(list)
           .inflateRect(Offset.zero & row.size)
           .inflate(CloudySpace.edge),

@@ -1,30 +1,30 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// On Android with gesture navigation, a CloudyScaffold with a drawer claims a
-// 200 tall strip of the drawer's screen edge from the system back gesture,
-// through the plugin's `setGestureExclusion` on the `cloudy_xui` channel.
-// The fake below models Android's view: one list of rects, replaced whole by
-// each call, so "no rect" is an empty list sent after a claim. The strip is
-// the width Material's edge drag takes, centred on the lower half of the
-// body between the bars and kept inside it, and is held only while it can
-// open the drawer.
+// On Android with gesture navigation, a CloudySideMenu claims a 200 tall strip
+// of its screen edge from the system back gesture, through the plugin's
+// `setGestureExclusion` on the `cloudy_xui` channel. The fake below models
+// Android's view: one list of rects, replaced whole by each call, so "no rect"
+// is an empty list sent after a claim. The strip is as wide as the menu's edge
+// drag takes, centred on the lower half of what lies under the page's head and
+// kept inside it, and is held only while it can open the menu.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/bar_samples.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/os_flags.dart';
 
 const MethodChannel _channel = MethodChannel('cloudy_xui');
 final Finder _body = find.byKey(const ValueKey('body'));
-final Finder _drawer = find.text('Drawer content');
-final Finder _endContent = find.text('End content');
-final Finder _glow = find.byKey(const ValueKey('cloudyScaffoldEdgeGlow'));
+final Finder _menu = find.text('Menu content');
+final Finder _glow = find.byKey(const ValueKey('cloudyEdgeGlow'));
 
 /// Android's view as the plugin sets it: the rects the last call sent.
 final class _AndroidView {
@@ -98,31 +98,15 @@ void _window(
   addTearDown(tester.view.reset);
 }
 
-/// A drawer page with no bars, or with both when [bars], holding [child] in
-/// its body when given, and an end drawer when [endDrawer].
+/// A page beside a side menu, unless [menu] is off, holding [child] in its body
+/// when given.
 Widget _page({
-  bool bars = false,
-  bool drawer = true,
-  bool endDrawer = false,
+  bool menu = true,
+  CloudySideMenuController? controller,
   Widget? child,
-}) => CloudyScaffold(
-  topBar: bars ? const CloudyTopBar(title: 'Page') : null,
-  tabBar: bars
-      ? CloudyTabBar(
-          selectedIndex: 0,
-          onSelected: (_) {},
-          items: const [
-            CloudyTabBarItem(icon: CloudyIcons.grid, label: 'Home'),
-            CloudyTabBarItem(icon: CloudyIcons.bell, label: 'Inbox'),
-          ],
-        )
-      : null,
-  drawer: drawer
-      ? const SizedBox(width: 240, child: Text('Drawer content'))
-      : null,
-  endDrawer: endDrawer
-      ? const SizedBox(width: 240, child: Text('End content'))
-      : null,
+}) => barPage(
+  controller: controller,
+  menu: menu ? const Text('Menu content') : null,
   body: SizedBox.expand(
     key: const ValueKey('body'),
     child: child == null ? null : Center(child: child),
@@ -188,23 +172,6 @@ Future<void> _back(
   await tester.pump();
 }
 
-/// The strip expected on the page whose body is [_body]: 200 tall,
-/// centred on the lower half of the body between the bars' reach (the
-/// page's padding), kept inside it, [width] wide on the drawer's edge.
-Rect _expected(WidgetTester tester, {required double width, bool end = false}) {
-  final padding = MediaQuery.paddingOf(tester.element(_body));
-  final page = tester.getRect(_body);
-  final top = page.top + padding.top;
-  final bottom = page.bottom - padding.bottom;
-  final centre = top + (bottom - top) * 3 / 4;
-  var stripTop = centre - 100;
-  if (stripTop + 200 > bottom) stripTop = bottom - 200;
-  if (stripTop < top) stripTop = top;
-  final stripBottom = bottom - top <= 200 ? bottom : stripTop + 200;
-  final left = end ? page.right - width : page.left;
-  return Rect.fromLTRB(left, stripTop, left + width, stripBottom);
-}
-
 /// Pops the route on top and lets it settle.
 Future<void> _pop(WidgetTester tester) async {
   Navigator.of(tester.element(find.byType(Overlay).first)).pop();
@@ -213,25 +180,13 @@ Future<void> _pop(WidgetTester tester) async {
 
 void main() {
   group('the rect Android holds', () {
-    testWidgets('a pushed drawer page with no bars: 20 wide at the left '
-        'edge, 200 tall, centred on the lower half of the body', (
-      tester,
-    ) async {
+    testWidgets('a pushed page: 20 wide at the left edge, 200 tall, centred on '
+        'the lower half of what lies under the head', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      // Body [24, 784]: centre 24 + 760 * 3/4 = 594.
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
-    });
-
-    testWidgets('with both bars the strip sits between their reach', (
-      tester,
-    ) async {
-      _window(tester);
-      final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(bars: true)));
-      expect(view.rects, [_expected(tester, width: 20)]);
-      expect(view.rects.single.height, 200);
+      // Body [24 + 52, 784]: centre 76 + 708 * 3/4 = 607.
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
     });
 
     testWidgets('the same logical rect at a large display density', (
@@ -240,18 +195,18 @@ void main() {
       _window(tester, dpr: 3.5);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
     });
 
     testWidgets('a body 210 tall: the strip is pushed up to stay inside', (
       tester,
     ) async {
-      _window(tester, logical: const Size(400, 250));
+      _window(tester, logical: const Size(400, 302));
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      // Body [24, 234]: centre 181.5 puts the strip at [81.5, 281.5], past
+      // Body [76, 286]: centre 233.5 puts the strip at [133.5, 333.5], past
       // the body's bottom, so it moves up to end there.
-      expect(view.rects, [const Rect.fromLTRB(0, 34, 20, 234)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 86, 20, 286)]);
     });
 
     testWidgets('a body under 200 tall: the strip is the whole body', (
@@ -260,11 +215,11 @@ void main() {
       _window(tester, logical: const Size(400, 200));
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      expect(view.rects, [const Rect.fromLTRB(0, 24, 20, 184)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 76, 20, 184)]);
     });
 
     testWidgets('a left safe inset widens the strip as it widens '
-        "Material's edge drag", (tester) async {
+        "the menu's edge drag", (tester) async {
       _window(
         tester,
         logical: const Size(800, 400),
@@ -272,12 +227,12 @@ void main() {
       );
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      // Body [0, 384]: centre 288, strip [188, 388] moved up to end at 384.
+      // Body [52, 384]: centre 301, strip [201, 401] moved up to end at 384.
       expect(view.rects, [const Rect.fromLTRB(0, 184, 68, 384)]);
     });
 
-    testWidgets("the strip's width is the drag the drawer takes there: a "
-        "swipe starting inside it opens the drawer, one just past it doesn't", (
+    testWidgets("the strip's width is the drag the menu takes there: a "
+        "swipe starting inside it opens the menu, one just past it doesn't", (
       tester,
     ) async {
       _window(
@@ -293,16 +248,16 @@ void main() {
         const Offset(300, 0),
       );
       await tester.pumpAndSettle();
-      expect(_drawer, findsNothing);
+      expect(_menu, findsNothing);
       await tester.dragFrom(
         Offset(strip.right - 1, strip.center.dy),
         const Offset(300, 0),
       );
       await tester.pumpAndSettle();
-      expect(_drawer, findsOneWidget);
+      expect(_menu, findsOneWidget);
     });
 
-    testWidgets('two drawer pages side by side: both strips go out in one '
+    testWidgets('two menu pages side by side: both strips go out in one '
         "list, at the view's place for each page", (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
@@ -321,31 +276,32 @@ void main() {
       // pages' strips: the left page's at the view's edge, the right page's
       // at its own.
       expect(view.rects, [
-        const Rect.fromLTRB(0, 494, 20, 694),
-        const Rect.fromLTRB(200, 494, 220, 694),
+        const Rect.fromLTRB(0, 507, 20, 707),
+        const Rect.fromLTRB(200, 507, 220, 707),
       ]);
     });
   });
 
-  group('held only while it can open the drawer', () {
-    testWidgets('the drawer open holds none; closed again, the strip', (
+  group('held only while it can open the menu', () {
+    testWidgets('the menu open holds none; closed again, the strip', (
       tester,
     ) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(bars: true)));
-      final strip = _expected(tester, width: 20);
-      expect(view.rects, [strip]);
-      tester.state<ScaffoldState>(find.bySubtype<Scaffold>().last).openDrawer();
+      final side = CloudySideMenuController();
+      addTearDown(side.dispose);
+      await _open(tester, _app(_page(controller: side)));
+      final strip = view.rects.single;
+      side.open();
       await tester.pump();
       await tester.pump();
       expect(view.rects, isEmpty);
       await tester.pumpAndSettle();
-      expect(_drawer, findsOneWidget);
+      expect(_menu, findsOneWidget);
       expect(view.rects, isEmpty);
-      Navigator.of(tester.element(_drawer)).pop();
+      Navigator.of(tester.element(_menu)).pop();
       await tester.pumpAndSettle();
-      expect(_drawer, findsNothing);
+      expect(_menu, findsNothing);
       expect(view.rects, [strip]);
     });
 
@@ -419,7 +375,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final strip = _expected(tester, width: 20);
+      final strip = view.rects.single;
       expect(view.rects, [strip]);
       showDialog<void>(
         context: tester.element(find.byKey(const ValueKey('root'))),
@@ -454,7 +410,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final strip = _expected(tester, width: 20);
+      final strip = view.rects.single;
       expect(view.rects, [strip]);
       final root = tester.state<NavigatorState>(find.byType(Navigator).first)
         ..push(
@@ -551,7 +507,7 @@ void main() {
       expect(view.rects, [strip]);
     });
 
-    testWidgets("an app's own local history entry is no cover: the drawer's "
+    testWidgets("an app's own local history entry is no cover: the menu's "
         'edge drag takes one with every swipe', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
@@ -594,7 +550,7 @@ void main() {
       expect(view.rects, [strip]);
     });
 
-    testWidgets('the scaffold disposed holds none', (tester) async {
+    testWidgets('the page disposed holds none', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
@@ -604,27 +560,27 @@ void main() {
       expect(view.rects, isEmpty);
     });
 
-    testWidgets('a scaffold that loses its drawer holds none; no drawer '
-        'never claims', (tester) async {
+    testWidgets('a page that loses its side menu holds none; one with '
+        'none never claims', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
-      final drawer = ValueNotifier(false);
-      addTearDown(drawer.dispose);
+      final menu = ValueNotifier(false);
+      addTearDown(menu.dispose);
       await _open(
         tester,
         _app(
           ValueListenableBuilder(
-            valueListenable: drawer,
-            builder: (context, on, _) => _page(drawer: on),
+            valueListenable: menu,
+            builder: (context, on, _) => _page(menu: on),
           ),
           first: true,
         ),
       );
       expect(view.calls, 0);
-      drawer.value = true;
+      menu.value = true;
       await tester.pumpAndSettle();
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
-      drawer.value = false;
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
+      menu.value = false;
       await tester.pumpAndSettle();
       expect(view.calls, 2);
       expect(view.rects, isEmpty);
@@ -634,7 +590,7 @@ void main() {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
       _window(
         tester,
         logical: const Size(800, 400),
@@ -650,24 +606,8 @@ void main() {
       await _open(tester, _app(_page()));
       _window(tester, logical: const Size(400, 600));
       await tester.pumpAndSettle();
-      // Body [24, 584]: centre 444.
-      expect(view.rects, [const Rect.fromLTRB(0, 344, 20, 544)]);
-    });
-
-    testWidgets("the rect follows the bars' height on a text-size change", (
-      tester,
-    ) async {
-      _window(tester);
-      final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(bars: true)));
-      final before = view.rects.single;
-      expect(before, _expected(tester, width: 20));
-      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpAndSettle();
-      final after = _expected(tester, width: 20);
-      expect(after, isNot(before));
-      expect(view.rects, [after]);
+      // Body [76, 584]: centre 457.
+      expect(view.rects, [const Rect.fromLTRB(0, 357, 20, 557)]);
     });
 
     testWidgets('a nav mode switch to three buttons drops the rect', (
@@ -694,7 +634,7 @@ void main() {
       await tester.pump();
       expect(view.rects, isEmpty);
       await tester.pumpAndSettle();
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
     });
 
     testWidgets('a body resized by its parent moves the rect with no '
@@ -717,17 +657,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
       height.value = 500;
       await tester.pumpAndSettle();
-      expect(view.rects, [const Rect.fromLTRB(0, 269, 20, 469)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 282, 20, 482)]);
     });
 
     testWidgets('a direction flip re-reads the gesture inset from the new '
         'edge', (tester) async {
       _window(tester);
       // Gesture navigation only on the left edge: the right edge is not a
-      // back-swipe zone, so the RTL drawer's edge has no strip to claim.
+      // back-swipe zone, so the RTL menu's edge has no strip to claim.
       tester.view.systemGestureInsets = const FakeViewPadding(left: 30);
       final view = _AndroidView()..install(tester);
       final direction = ValueNotifier(TextDirection.ltr);
@@ -755,7 +695,7 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
       direction.value = TextDirection.rtl;
       await tester.pumpAndSettle();
       expect(view.rects, isEmpty);
@@ -772,7 +712,7 @@ void main() {
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
       // 20 + 11 wide would run past the 30 wide view.
-      expect(view.rects, [const Rect.fromLTRB(0, 494, 30, 694)]);
+      expect(view.rects, [const Rect.fromLTRB(0, 507, 30, 707)]);
     });
 
     testWidgets('a rebuild that moves nothing sends nothing', (tester) async {
@@ -813,88 +753,6 @@ void main() {
     });
   });
 
-  group('either drawer on screen holds no rect', () {
-    testWidgets('an end drawer opened from its button holds none until a tap '
-        'on the scrim dismisses it', (tester) async {
-      _window(tester);
-      final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(endDrawer: true)));
-      final strip = view.rects.single;
-      expect(strip, const Rect.fromLTRB(0, 494, 20, 694));
-      tester
-          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-          .openEndDrawer();
-      await tester.pump();
-      expect(_endContent, findsOneWidget);
-      await tester.pump();
-      expect(view.rects, isEmpty);
-      await tester.tapAt(const Offset(100, 400));
-      await tester.pumpAndSettle();
-      expect(_endContent, findsNothing);
-      expect(view.rects, [strip]);
-    });
-
-    testWidgets('an end drawer dragged open holds none until a back dismisses '
-        'it', (tester) async {
-      _window(tester);
-      final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(endDrawer: true)));
-      final strip = view.rects.single;
-      await tester.dragFrom(const Offset(396, 300), const Offset(-220, 0));
-      await tester.pumpAndSettle();
-      expect(_endContent, findsOneWidget);
-      expect(view.rects, isEmpty);
-      await _back(tester, 'startBackGesture');
-      await _back(tester, 'updateBackGestureProgress', progress: 0.5);
-      await _back(tester, 'commitBackGesture');
-      await tester.pumpAndSettle();
-      expect(_endContent, findsNothing);
-      expect(view.rects, [strip]);
-    });
-
-    testWidgets('an end drawer dragged shut brings the strip back', (
-      tester,
-    ) async {
-      _window(tester);
-      final view = _AndroidView()..install(tester);
-      await _open(tester, _app(_page(endDrawer: true)));
-      final strip = view.rects.single;
-      await tester.dragFrom(const Offset(396, 300), const Offset(-220, 0));
-      await tester.pumpAndSettle();
-      expect(view.rects, isEmpty);
-      await tester.dragFrom(const Offset(200, 300), const Offset(220, 0));
-      await tester.pumpAndSettle();
-      expect(_endContent, findsNothing);
-      expect(view.rects, [strip]);
-    });
-
-    testWidgets('under RTL an end drawer on the left holds none until it is '
-        'dismissed', (tester) async {
-      _window(
-        tester,
-        logical: const Size(800, 400),
-        padding: const EdgeInsets.only(right: 48, bottom: 16),
-      );
-      final view = _AndroidView()..install(tester);
-      await _open(
-        tester,
-        _app(_page(endDrawer: true), direction: TextDirection.rtl),
-      );
-      const strip = Rect.fromLTRB(732, 184, 800, 384);
-      expect(view.rects, [strip]);
-      tester
-          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-          .openEndDrawer();
-      await tester.pumpAndSettle();
-      expect(_endContent, findsOneWidget);
-      expect(view.rects, isEmpty);
-      await tester.tapAt(const Offset(400, 200));
-      await tester.pumpAndSettle();
-      expect(_endContent, findsNothing);
-      expect(view.rects, [strip]);
-    });
-  });
-
   testWidgets('under RTL the strip sits on the right edge', (tester) async {
     _window(
       tester,
@@ -906,10 +764,10 @@ void main() {
     expect(view.rects, [const Rect.fromLTRB(732, 184, 800, 384)]);
     await tester.dragFrom(const Offset(799, 284), const Offset(-300, 0));
     await tester.pumpAndSettle();
-    expect(_drawer, findsOneWidget);
+    expect(_menu, findsOneWidget);
   });
 
-  testWidgets('a drawer page on the first route keeps its strip, while '
+  testWidgets('a menu page on the first route keeps its strip, while '
       'the app leaves the back gesture to Android there', (tester) async {
     _window(tester);
     final view = _AndroidView()..install(tester);
@@ -939,7 +797,7 @@ void main() {
     // hands back to Android, which then sends no back gesture.
     expect(handlesBack, contains(true));
     expect(handlesBack.last, isFalse);
-    expect(view.rects, [const Rect.fromLTRB(0, 494, 20, 694)]);
+    expect(view.rects, [const Rect.fromLTRB(0, 507, 20, 707)]);
   });
 
   group('no rect off Android gesture navigation', () {
@@ -947,7 +805,7 @@ void main() {
       _window(tester, gestures: false);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page()));
-      expect(find.byType(CloudyScaffold), findsOneWidget);
+      expect(_body, findsOneWidget);
       expect(view.calls, 0);
     });
 
@@ -957,7 +815,7 @@ void main() {
       _window(tester);
       final glass = GlassNative(tester)..install();
       await _open(tester, _app(_page()));
-      expect(find.byType(CloudyScaffold), findsOneWidget);
+      expect(_body, findsOneWidget);
       expect(
         glass.supportCalls.map((call) => call.method),
         isNot(contains('setGestureExclusion')),
@@ -965,12 +823,12 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets("a desktop theme, where Material's drawer takes no edge "
+    testWidgets("a desktop theme, where the menu's edge takes no edge "
         'drag, sends nothing', (tester) async {
       _window(tester);
       final view = _AndroidView()..install(tester);
       await _open(tester, _app(_page(), platform: TargetPlatform.macOS));
-      expect(find.byType(CloudyScaffold), findsOneWidget);
+      expect(_body, findsOneWidget);
       expect(view.calls, 0);
     });
   });

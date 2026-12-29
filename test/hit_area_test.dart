@@ -1411,6 +1411,7 @@ void main() {
   testWidgets('the theme builder installs the router', (tester) async {
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme.copyWith(platform: TargetPlatform.android),
           home: Center(child: row()),

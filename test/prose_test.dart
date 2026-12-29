@@ -5,6 +5,7 @@
 // from what was written, code words and addresses break where they may, every
 // number has its room, and no text setting of the app reaches in.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -41,6 +41,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           home: Builder(

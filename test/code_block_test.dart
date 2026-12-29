@@ -7,6 +7,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/code_row.dart' show CloudyCodeRow;
 import 'package:cloudy_xui/src/copy_beat.dart' show CloudyCopyGlyph;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/words_ground.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';

@@ -35,6 +35,7 @@ class _Mark extends StatelessWidget {
 }
 
 Widget _app(Widget child, {bool still = false}) => CloudyThemeBuilder(
+  brightness: Brightness.dark,
   builder: (context, theme) => MaterialApp(
     theme: theme,
     builder: (context, app) => MediaQuery(

@@ -5,6 +5,7 @@
 // covers nothing beside the page, and a controller two scrollables share is
 // reported once for each controller it is handed.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

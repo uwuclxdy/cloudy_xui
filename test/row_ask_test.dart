@@ -8,6 +8,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -408,16 +409,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildCloudyTheme(),
-        home: CloudyScaffold(
-          topBar: const CloudyTopBar(title: 'Sessions'),
-          tabBar: CloudyTabBar(
+        home: CloudyScreen(
+          head: const CloudyTopBar(title: 'Sessions'),
+          foot: CloudyTabBar(
             items: tabItems,
             selectedIndex: 0,
             onSelected: (_) {},
           ),
-          // It keeps clear of the bars by itself, and its rows know of none.
-          body: ListView(
+          // Its rows know of no bars.
+          body: (context, padding) => ListView(
             controller: scroll,
+            padding: padding,
             children: [
               for (var i = 0; i < 30; i++)
                 CloudyListRow(

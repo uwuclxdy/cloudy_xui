@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:cloudy_xui/src/control_paint.dart' show cloudyInkBetween;
+import 'package:cloudy_xui/src/native_bar.dart' show cloudyShow;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -747,7 +748,8 @@ class RenderCloudySpoken extends RenderProxyBox {
               3 *
               _paragraph!.getFullHeightForCaret(const TextPosition(offset: 0)),
         );
-        showOnScreen(
+        cloudyShow(
+          this,
           rect: line.intersect(Offset.zero & size),
           duration: CloudyMotion.still,
           curve: Curves.easeOut,

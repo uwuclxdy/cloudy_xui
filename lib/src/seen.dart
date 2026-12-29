@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/foundations.dart';
+import 'package:cloudy_xui/src/native_bar.dart' show cloudyShow;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -690,7 +691,8 @@ class _RenderSeenTarget extends RenderProxyBox {
   bool showRest(Rect view) {
     if (_spans.gap(_shownIn(view)) case (final from, final to, :final above)) {
       final page = math.min(to - from, view.height * 0.6);
-      showOnScreen(
+      cloudyShow(
+        this,
         rect: Rect.fromLTWH(0, above ? to - page : from, size.width, page),
         duration: CloudyMotion.toEnd,
         curve: CloudyMotion.easeOut,

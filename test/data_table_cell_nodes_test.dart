@@ -6,6 +6,7 @@
 // where the 40px select column comes first, so a reader's highlight and touch
 // land where the cell is drawn.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -10,6 +10,7 @@
 // the 4pt bar, the percent alone when unlabelled, and no announcement on
 // appearing, as neither the drawn bar nor Apple's makes one.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

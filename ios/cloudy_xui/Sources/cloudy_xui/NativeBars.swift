@@ -9,9 +9,10 @@ import UIKit
 // (NativeTabBar.swift) in a platform view each, in Apple's glass and adaptive
 // item colours, with the package's Onest, its sprite glyphs (rendered by Dart
 // to template images) and the sapphire selection and CTA. Dart sends the whole
-// bar as data (`update`); native reports what the user did and the extent the
-// bar covers from its own edge of the screen (`extent`), which the scaffold
-// hands the page as padding.
+// bar as data (`update`); native reports what the user did, the extent the bar
+// covers from its own edge of the screen (`extent`), which the page hands its
+// body as padding, and how far its last line of words reaches (`words`), which
+// holds the page's fade down to it.
 
 /// The package's bundled Onest, registered with Core Text once. Its file is
 /// the Flutter asset `packages/cloudy_xui/fonts/Onest-wght.ttf`, found through
@@ -127,6 +128,7 @@ class BarHost: NSObject, FlutterPlatformView {
   let container = ReportingView()
   let channel: FlutterMethodChannel
   private var lastExtent: CGFloat = -1
+  private var lastWords: CGFloat?
 
   init(viewId: Int64, name: String, messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "\(name)/\(viewId)", binaryMessenger: messenger)
@@ -158,13 +160,33 @@ class BarHost: NSObject, FlutterPlatformView {
   /// The bar's extent from its own screen edge; zero before it is laid out.
   func extent() -> CGFloat { 0 }
 
+  /// How far the bar's last line of words reaches from the same edge; nil
+  /// when it shows none.
+  func words() -> CGFloat? { nil }
+
   func apply(_ args: Any?) {}
 
-  private func reportExtent() {
+  func reportExtent() {
     let extent = extent()
-    guard extent > 0, extent != lastExtent else { return }
+    guard extent > 0 else { return }
+    let words = words()
+    guard extent != lastExtent || words != lastWords else { return }
     lastExtent = extent
-    channel.invokeMethod("extent", arguments: ["extent": Double(extent)])
+    lastWords = words
+    var report: [String: Any] = ["extent": Double(extent)]
+    if let words { report["words"] = Double(words) }
+    channel.invokeMethod("extent", arguments: report)
+  }
+}
+
+/// A UINavigationBar that says when its own content was laid out, so the
+/// extent and lines it shows are reported once it has settled.
+final class ReportingNavBar: UINavigationBar {
+  var onLayout: (() -> Void)?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    onLayout?()
   }
 }
 
@@ -195,25 +217,27 @@ final class ChannelViewFactory: NSObject, FlutterPlatformViewFactory {
 
 // MARK: the top bar
 
-/// A standalone UINavigationBar holding one item and never a back: iOS goes
-/// back by the edge swipe. The menu of a scaffold with a drawer leading, the
-/// title and subtitle, the actions as one trailing group sharing a capsule,
-/// the CTA as its own prominent sapphire item.
+/// A standalone UINavigationBar holding one item. A side menu's button or the
+/// way back leading, the title and subtitle, the actions as one trailing group
+/// sharing a capsule, the CTA as its own prominent sapphire item.
 final class NavBarHost: BarHost, UINavigationBarDelegate {
   private static let ctaTag = -1
   private static let menuTag = -2
 
-  private let bar = UINavigationBar()
+  private let bar = ReportingNavBar()
   private let page = UINavigationItem(title: "")
   /// The room of the status bar over it, as Dart lays the page out: UIKit's own
   /// safe area shrinks while a page is moved up, and the bar would slide on it.
   private lazy var top = bar.topAnchor.constraint(equalTo: container.topAnchor)
   private var lastArgs: Any?
   private var sizeObserver: NSObjectProtocol?
+  private var wordsText = ""
+  private var hasSubtitle = false
 
   init(viewId: Int64, args: Any?, messenger: FlutterBinaryMessenger) {
     super.init(viewId: viewId, name: "cloudy_xui/navbar", messenger: messenger)
     bar.delegate = self
+    bar.onLayout = { [weak self] in self?.reportExtent() }
     bar.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(bar)
     NSLayoutConstraint.activate([
@@ -237,16 +261,36 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
 
   override func extent() -> CGFloat { bar.frame.height > 0 ? bar.frame.maxY : 0 }
 
+  /// The lower edge of the last line of words the bar shows, in the bar's own
+  /// space: its subtitle when it has one, else its title. Apple stacks the two
+  /// lines and centres the block in the navigation bar's 44pt content area, so
+  /// the bar's own scaled fonts tell where that line ends at every text size.
+  override func words() -> CGFloat? {
+    guard !wordsText.isEmpty else { return nil }
+    let title = scaled(16, weight: 600, .subheadline)
+    let subtitle = scaled(12, weight: 400, .caption1)
+    let block = title.lineHeight + (hasSubtitle ? subtitle.lineHeight : 0)
+    return Self.contentHeight / 2 + block / 2
+  }
+
+  /// The standard height of a navigation bar's content, in which Apple centres
+  /// its title and subtitle.
+  private static let contentHeight: CGFloat = 44
+
   override func apply(_ args: Any?) {
     guard let map = args as? [String: Any] else { return }
     lastArgs = args
     applyStyle(map)
     applyAppearance()
     top.constant = map["inset"] as? Double ?? 0
-    page.title = map["title"] as? String ?? ""
+    let title = map["title"] as? String ?? ""
+    page.title = title
+    let subtitle = map["subtitle"] as? String
     if #available(iOS 26.0, *) {
-      page.subtitle = map["subtitle"] as? String
+      page.subtitle = subtitle
     }
+    hasSubtitle = subtitle.map { !$0.isEmpty } ?? false
+    wordsText = subtitle.flatMap { $0.isEmpty ? nil : $0 } ?? title
     page.leftBarButtonItems = BarItemSpec(map["menu"]).map { [barItem($0, tag: Self.menuTag)] }
     page.rightBarButtonItems = trailingItems(map)
   }

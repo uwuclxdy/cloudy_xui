@@ -310,11 +310,10 @@ class CloudyToast extends StatelessWidget {
 /// ```
 ///
 /// They stand in the middle of the page's column, over the block at the bottom:
-/// a `CloudyScreen`'s foot, a typing box, the tabs of a `CloudyScaffold`,
-/// whichever the person sees. They come out from behind it, ride on it when it
-/// grows or the keyboard lifts it, and glide over when another page brings
-/// another block. With none there they come from the screen's lower edge, or
-/// the keyboard's.
+/// a `CloudyScreen`'s foot, a typing box, whichever the person sees. They come
+/// out from behind it, ride on it when it grows or the keyboard lifts it, and
+/// glide over when another page brings another block. With none there they come
+/// from the screen's lower edge, or the keyboard's.
 ///
 /// The page keeps every touch beside a toast, and the block those on it. Under
 /// reduced motion each stands in its place at once and fades.

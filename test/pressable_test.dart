@@ -9,6 +9,7 @@ import 'package:cloudy_xui/cloudy_xui.dart'
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
 import 'package:cloudy_xui/src/pressable.dart'
     show CloudyBlockRow, CloudyPressable;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RendererBinding, SemanticsRole;

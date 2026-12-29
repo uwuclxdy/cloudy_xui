@@ -9,6 +9,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/steps_rail.dart' show RenderCloudyRail;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

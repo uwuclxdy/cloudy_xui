@@ -39,13 +39,13 @@ class PanelsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(
-        brightness: dark ? Brightness.dark : Brightness.light,
+    return CloudyThemeBuilder(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: PanelsPage(plate: plate, open: open),
       ),
-      home: PanelsPage(plate: plate, open: open),
     );
   }
 }

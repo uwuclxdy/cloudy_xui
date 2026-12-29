@@ -7,6 +7,7 @@
 // a control (a disabled meter carries an enabled state and no role), or is
 // one control however many nodes it builds, stays unrefused.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

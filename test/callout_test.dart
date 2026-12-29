@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/callout.dart'
     show cloudyCalloutStatus, cloudyCalloutTone;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/foundation.dart'
     show AsyncCallback, defaultTargetPlatform;

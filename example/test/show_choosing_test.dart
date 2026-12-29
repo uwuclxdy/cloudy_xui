@@ -23,7 +23,11 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
-        MaterialApp(theme: buildCloudyTheme(), home: const ChoosingPage()),
+        CloudyThemeBuilder(
+          brightness: Brightness.dark,
+          builder: (context, theme) =>
+              MaterialApp(theme: theme, home: const ChoosingPage()),
+        ),
       );
       await tester.pumpAndSettle();
       Future<void> open(Finder button, String shows) async {

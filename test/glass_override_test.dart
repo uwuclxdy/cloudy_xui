@@ -5,6 +5,7 @@
 // and answers the glass probe through `CloudyGlassSupport.debugOverride`, so
 // no channel call, first-frame hold or timer starts.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

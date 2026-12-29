@@ -6,6 +6,7 @@
 // right-to-left text, nothing while the app is at the last change or the
 // control is off, and nothing once the list has the finger.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/toggle.dart' show CloudyTogglePainter;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';

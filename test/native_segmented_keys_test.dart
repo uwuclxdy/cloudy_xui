@@ -8,6 +8,7 @@
 // paths); a pick on Apple's control ticks once and an app-driven change
 // plays nothing; an equal new segment list sends native nothing.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

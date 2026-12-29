@@ -7,6 +7,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyCover, CloudyOpener;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

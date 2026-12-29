@@ -9,6 +9,7 @@
 // danger), built as CloudyCallout's `pageNotice` is: a role node wrapping a
 // live region node, since the framework forbids both on one node.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show SemanticsNode, SemanticsRole;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

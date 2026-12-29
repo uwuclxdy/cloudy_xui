@@ -12,6 +12,7 @@
 // a control inside a cell's own horizontal scroller still comes into view,
 // and a flip's reset dispatches no scroll notification during build.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

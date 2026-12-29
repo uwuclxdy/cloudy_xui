@@ -4,6 +4,7 @@
 // CloudyUnsaved: what somebody has typed is never overwritten by what arrives
 // from elsewhere, and the way back leads to what is saved now.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

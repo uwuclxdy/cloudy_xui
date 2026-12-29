@@ -57,10 +57,13 @@ void main() {
         final asks = friends ? friendAsks : agentAsks;
         for (var i = 0; i < asks.length; i++) {
           await tester.pumpWidget(
-            MaterialApp(
-              key: ValueKey((friends, i)),
-              theme: buildCloudyTheme(),
-              home: ShowQuestions(friends: friends, first: i),
+            CloudyThemeBuilder(
+              brightness: Brightness.dark,
+              builder: (context, theme) => MaterialApp(
+                key: ValueKey((friends, i)),
+                theme: theme,
+                home: ShowQuestions(friends: friends, first: i),
+              ),
             ),
           );
           await _run(tester);

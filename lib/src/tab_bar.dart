@@ -128,11 +128,6 @@ double _blockWidth(BuildContext context) {
   return room.clamp(0.0, CloudyLayout.column - 2 * CloudySpace.edge);
 }
 
-/// The package-drawn [bar]'s own height in a scaffold; the gap and the OS
-/// inset below it are not included.
-double cloudyTabBarHeight(BuildContext context, CloudyTabBar bar) =>
-    _fit(context, bar.items, _blockWidth(context)).tile + 2 * _pad;
-
 /// One item of a [CloudyTabBar].
 @immutable
 class CloudyTabBarItem {
@@ -166,8 +161,8 @@ class CloudyTabBarItem {
 ///
 /// As the last child of a `CloudyFoot` it shares the foot's block and leaves
 /// for the keyboard; alone as the foot of a `CloudyScreen` it is a block of its
-/// own and the keyboard comes over it; in `CloudyScaffold(tabBar:)` it floats
-/// over the page, which gets its height as padding.
+/// own and the keyboard comes over it. There Apple's bar on iOS 26+ floats over
+/// the page, whose body gets its height as padding.
 ///
 /// The `CloudyTabPages` in the same `CloudyScreen` slide with it. A finger that
 /// slides over it takes the light and the pages along and opens the tab it lets
@@ -903,7 +898,6 @@ class _NativeTabBar extends StatefulWidget {
 class _NativeTabBarState extends State<_NativeTabBar> {
   double? _extent;
   bool _glyphsReady = false;
-  CloudyBarExtents? _extents;
   // Bumped after each native selection, so the next build pushes Dart's
   // selection back even when the app kept it.
   int _resync = 0;
@@ -914,12 +908,6 @@ class _NativeTabBarState extends State<_NativeTabBar> {
   void initState() {
     super.initState();
     _loadGlyphs();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _extents = CloudyBarExtentsScope.maybeOf(context);
   }
 
   @override
@@ -953,17 +941,15 @@ class _NativeTabBarState extends State<_NativeTabBar> {
     }
   }
 
-  void _onExtent(double extent) {
-    setState(() => _extent = extent);
-    _extents?.bottom = extent;
-  }
+  void _onExtent(double extent, double? words) =>
+      setState(() => _extent = extent);
 
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     // Apple's colours in the app's theme, not the OS appearance.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final inset = MediaQuery.paddingOf(context).bottom;
+    final inset = CloudyBarInset.of(context);
     final extent = _extent ?? inset + cloudyNativeTabBarHeight;
     final bar = widget.bar;
     return SizedBox(

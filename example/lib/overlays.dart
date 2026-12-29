@@ -44,13 +44,13 @@ class OverlaysApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(
-        brightness: dark ? Brightness.dark : Brightness.light,
+    return CloudyThemeBuilder(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: OverlaysPage(plate: plate, open: open, stop: stop),
       ),
-      home: OverlaysPage(plate: plate, open: open, stop: stop),
     );
   }
 }

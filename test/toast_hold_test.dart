@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -280,8 +281,8 @@ void main() {
       _app(
         home: ValueListenableBuilder(
           valueListenable: bar,
-          builder: (context, on, _) => CloudyScaffold(
-            tabBar: on
+          builder: (context, on, _) => CloudyScreen(
+            foot: on
                 ? CloudyTabBar(
                     items: const [
                       CloudyTabBarItem(icon: CloudyIcons.grid, label: 'One'),
@@ -291,7 +292,7 @@ void main() {
                     onSelected: (_) {},
                   )
                 : null,
-            body: const SizedBox.expand(key: _page),
+            body: (context, padding) => const SizedBox.expand(key: _page),
           ),
         ),
       ),

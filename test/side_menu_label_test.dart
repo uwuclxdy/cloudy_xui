@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyScaffold.drawerLabel names the menu button its drawer puts at the
-// top bar's start: the drawn button's screen-reader name, and the
+// CloudySideMenu.label names the menu button it puts at the top bar's start:
+// the drawn button's screen-reader name, and the
 // accessibility label of Apple's leading bar item on iOS 26+, a live rename
 // reaching either on the next frame.
 import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
@@ -19,7 +19,7 @@ const String _navbar = 'cloudy_xui/navbar';
 
 final Finder _menu = barIcon(CloudyIcons.menu);
 
-/// A scaffold whose label the test renames live, as a locale switch would.
+/// A page whose menu the test renames live, as a locale switch would.
 class _Host extends StatefulWidget {
   /// Constructs the host.
   // ignore: unnecessary_type_name_in_constructor
@@ -38,11 +38,10 @@ class _HostState extends State<_Host> {
   void rename(String value) => setState(() => _label = value);
 
   @override
-  Widget build(BuildContext context) => CloudyScaffold(
+  Widget build(BuildContext context) => barPage(
     topBar: const CloudyTopBar(title: 'Library'),
-    drawer: const Drawer(),
-    drawerLabel: _label,
-    body: const SizedBox.expand(),
+    menu: const SizedBox(),
+    label: _label,
   );
 }
 
@@ -61,7 +60,7 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets('drawerLabel names the drawn menu button', (tester) async {
+  testWidgets('the label names the drawn menu button', (tester) async {
     sizeWindow(tester);
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(barApp(const _Host(label: 'Sections')));
@@ -72,7 +71,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a live drawerLabel rename reaches the drawn button and its '
+  testWidgets('a live rename of the menu reaches the drawn button and its '
       'semantics on the next frame', (tester) async {
     sizeWindow(tester);
     final handle = tester.ensureSemantics();
@@ -89,7 +88,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets("drawerLabel names Apple's leading menu item", (tester) async {
+  testWidgets("the label names Apple's leading menu item", (tester) async {
     sizeWindow(tester);
     final native = GlassNative(tester)..install();
     await tester.runAsync(() => cloudyBarGlyphs(const [CloudyIcons.menu]));

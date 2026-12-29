@@ -19,8 +19,8 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.math.roundToInt
 
 /**
- * The package's Android side: the drawer's edge strips a `CloudyScaffold`
- * claims from the system back gesture, set on the activity's FlutterView
+ * The package's Android side: the edge strips a `CloudySideMenu` claims from
+ * the system back gesture, set on the activity's FlutterView
  * through `View.setSystemGestureExclusionRects`.
  *
  * Dart sends every strip in the view's logical pixels as one list on the

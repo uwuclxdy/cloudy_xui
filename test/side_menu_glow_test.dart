@@ -1,8 +1,8 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// While an Android back swipe runs from the drawer's edge of a CloudyScaffold
-// page with a drawer, the drawer's edge strip glows in the accent colour:
+// While an Android back swipe runs from the side menu's edge of a page beside
+// one, the menu's edge strip glows in the accent colour:
 // 0.35 alpha at the edge at its peak, reached at a quarter of the drag's
 // progress, fading out over 72ms on the standard curve at the commit or the
 // cancel, motion on or reduced alike. The glow paints at the strip's place
@@ -13,22 +13,23 @@ import 'dart:ui' as ui;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/bar_samples.dart';
 import 'helpers/glass_native.dart';
 import 'helpers/os_flags.dart';
 
-final Finder _glow = find.byKey(const ValueKey('cloudyScaffoldEdgeGlow'));
+final Finder _glow = find.byKey(const ValueKey('cloudyEdgeGlow'));
 final Finder _body = find.byKey(const ValueKey('body'));
-final Finder _drawer = find.text('Drawer content');
-final Finder _endContent = find.text('End content');
+final Finder _content = find.text('Menu content');
 
-/// The strip on a 400x800 window, padding 24 top and 16 bottom, no bars.
-const Rect _strip = Rect.fromLTRB(0, 494, 20, 694);
+/// The strip on a 400x800 window, padding 24 top and 16 bottom.
+const Rect _strip = Rect.fromLTRB(0, 507, 20, 707);
 
 /// The glow's alpha at the strip's edge at its peak.
 const double _peak = 0.35;
@@ -93,20 +94,18 @@ final class _Pops extends NavigatorObserver {
 
 Widget _page({
   Widget? child,
-  bool drawer = true,
-  bool endDrawer = false,
+  bool menu = true,
+  CloudySideMenuController? controller,
   Key? key,
-}) => CloudyScaffold(
+}) => KeyedSubtree(
   key: key,
-  drawer: drawer
-      ? const SizedBox(width: 240, child: Text('Drawer content'))
-      : null,
-  endDrawer: endDrawer
-      ? const SizedBox(width: 240, child: Text('End content'))
-      : null,
-  body: SizedBox.expand(
-    key: const ValueKey('body'),
-    child: Center(child: child),
+  child: barPage(
+    controller: controller,
+    menu: menu ? const Text('Menu content') : null,
+    body: SizedBox.expand(
+      key: const ValueKey('body'),
+      child: Center(child: child),
+    ),
   ),
 );
 
@@ -406,9 +405,9 @@ void main() {
       expect(await _edgeAlpha(tester), 0);
     });
 
-    testWidgets('a page without a drawer paints nothing', (tester) async {
+    testWidgets('a page without a menu paints nothing', (tester) async {
       _window(tester);
-      await _open(tester, _page(drawer: false));
+      await _open(tester, _page(menu: false));
       await _gesture(tester, 'startBackGesture');
       await _gesture(tester, 'updateBackGestureProgress', progress: 0.5);
       expect(_glow, findsNothing);
@@ -437,7 +436,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a drawer page on iOS paints nothing', (tester) async {
+    testWidgets('a menu page on iOS paints nothing', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       _window(tester);
@@ -451,10 +450,10 @@ void main() {
   });
 
   testWidgets("with motion on, the page's own back drag plays as on a "
-      'page without a drawer while the glow shows', (tester) async {
-    Future<List<Rect>> run({required bool drawer}) async {
+      'page without a menu while the glow shows', (tester) async {
+    Future<List<Rect>> run({required bool menu}) async {
       _window(tester);
-      await _open(tester, _page(drawer: drawer));
+      await _open(tester, _page(menu: menu));
       final poses = <Rect>[];
       await _gesture(tester, 'startBackGesture', progress: 0.05);
       poses.add(tester.getRect(_body));
@@ -462,7 +461,7 @@ void main() {
         await _gesture(tester, 'updateBackGestureProgress', progress: progress);
         poses.add(tester.getRect(_body));
       }
-      if (drawer) expect(await _edgeAlpha(tester), _near(_alpha(1)));
+      if (menu) expect(await _edgeAlpha(tester), _near(_alpha(1)));
       await _gesture(tester, 'commitBackGesture');
       for (var frame = 0; frame < 30; frame++) {
         poses.add(_body.evaluate().isEmpty ? Rect.zero : tester.getRect(_body));
@@ -472,20 +471,19 @@ void main() {
       return poses;
     }
 
-    final plain = await run(drawer: false);
-    final withDrawer = await run(drawer: true);
+    final plain = await run(menu: false);
+    final beside = await run(menu: true);
     expect(plain.first, isNot(plain[3]));
-    expect(withDrawer, plain);
+    expect(beside, plain);
   });
 
-  testWidgets('the drawer edge drag the swipe starts with covers nothing: '
+  testWidgets('the menu edge drag the swipe starts with covers nothing: '
       'the glow paints', (tester) async {
     _window(tester);
     final pops = await _open(tester, _page());
-    // A finger on the drawer's edge moves Material's edge drag first, which
-    // takes a local history entry on the page's route; Android's back
-    // gesture starts before the drawer's content mounts and cancels the
-    // touch, as it does on a device.
+    // A finger on the menu's edge moves the menu's drag first; Android's back
+    // gesture starts before the menu's content mounts and cancels the touch,
+    // as it does on a device.
     final finger = await tester.startGesture(const Offset(4, 300));
     await finger.moveBy(const Offset(8, 0));
     await finger.moveBy(const Offset(16, 0));
@@ -527,94 +525,39 @@ void main() {
     expect(_topName(tester), 'A');
   });
 
-  group('an end drawer keeps the edge', () {
-    testWidgets('an end drawer on screen paints nothing: the back dismisses '
-        'it and the page stays', (tester) async {
-      _window(tester);
-      final pops = await _open(tester, _page(endDrawer: true));
-      tester
-          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-          .openEndDrawer();
-      await tester.pumpAndSettle();
-      expect(_endContent, findsOneWidget);
-      await _gesture(tester, 'startBackGesture', progress: 0.1);
-      await _gesture(tester, 'updateBackGestureProgress', progress: 0.6);
-      expect(_glow, findsNothing);
-      expect(await _edgeAlpha(tester), 0);
-      await _gesture(tester, 'commitBackGesture');
-      await tester.pumpAndSettle();
-      expect(_endContent, findsNothing);
-      expect(pops.count, 0);
-      expect(_topName(tester), 'page');
-    });
-
-    testWidgets('under RTL an end drawer on screen paints nothing', (
-      tester,
-    ) async {
-      _window(tester);
-      await _open(tester, _page(endDrawer: true), direction: TextDirection.rtl);
-      tester
-          .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-          .openEndDrawer();
-      await tester.pumpAndSettle();
-      expect(_endContent, findsOneWidget);
-      await _gesture(tester, 'startBackGesture', progress: 0.1, edge: 1);
-      await _gesture(
-        tester,
-        'updateBackGestureProgress',
-        progress: 0.6,
-        edge: 1,
-      );
-      expect(_glow, findsNothing);
-      await _gesture(tester, 'cancelBackGesture');
-      await tester.pumpAndSettle();
-    });
-
-    testWidgets('an end drawer present and closed changes nothing: the glow '
-        'paints and one back runs', (tester) async {
-      _window(tester);
-      final pops = await _open(tester, _page(endDrawer: true));
-      expect(_endContent, findsNothing);
-      await _dragTo(tester);
-      await _fadesOut(tester, 'commitBackGesture');
-      await tester.pumpAndSettle();
-      expect(pops.count, 1);
-      expect(_topName(tester), 'A');
-    });
-  });
-
-  group("a slow finger's drawer drag before the back start", () {
+  group("a slow finger's menu drag before the back start", () {
     for (final reduce in [false, true]) {
       final mode = reduce ? 'under reduced motion' : 'with motion on';
       for (final frames in [1, 2, 4]) {
         for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
           final rtl = direction == TextDirection.rtl;
           final way = rtl ? 'RTL' : 'LTR';
-          testWidgets('$mode, $way: the drawer is up part way for $frames '
+          testWidgets('$mode, $way: the menu is up part way for $frames '
               'frame(s) before the start, and the glow paints with one back', (
             tester,
           ) async {
             if (reduce) osRemoveAnimations(tester);
             _window(tester);
-            final pops = await _open(tester, _page(), direction: direction);
+            final side = CloudySideMenuController();
+            addTearDown(side.dispose);
+            final pops = await _open(
+              tester,
+              _page(controller: side),
+              direction: direction,
+            );
             final edge = rtl ? 1 : 0;
             final finger = await tester.startGesture(
               Offset(rtl ? 396 : 4, 300),
             );
             // The menu's drag runs before Android's start: it is up from the
             // first move's frame, part way, and nothing opened it.
-            expect(_drawer, findsNothing);
+            expect(_content, findsNothing);
             for (var frame = 0; frame < frames; frame++) {
               await finger.moveBy(Offset(rtl ? -8 : 8, 0));
               await tester.pump(const Duration(milliseconds: 16));
-              expect(_drawer, findsOneWidget);
+              expect(_content, findsOneWidget);
             }
-            expect(
-              tester
-                  .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-                  .isDrawerOpen,
-              isFalse,
-            );
+            expect(side.isOpen, isFalse);
             await _gesture(tester, 'startBackGesture', edge: edge);
             await finger.cancel();
             await tester.pump();
@@ -641,7 +584,7 @@ void main() {
       }
     }
 
-    testWidgets('a drawer the cancelled touch left closing is no open drawer: '
+    testWidgets('a menu the cancelled touch left closing is no open menu: '
         'the glow paints with one back', (tester) async {
       _window(tester);
       final pops = await _open(tester, _page());
@@ -650,11 +593,11 @@ void main() {
         await finger.moveBy(const Offset(8, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      // Android takes the touch before its back start: the drawer settles
+      // Android takes the touch before its back start: the menu settles
       // shut, its content still on screen.
       await finger.cancel();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(_drawer, findsOneWidget);
+      expect(_content, findsOneWidget);
       await _gesture(tester, 'startBackGesture');
       await _gesture(tester, 'updateBackGestureProgress', progress: 0.6);
       expect(await _edgeAlpha(tester), _near(_alpha(1)));
@@ -664,24 +607,20 @@ void main() {
       expect(_topName(tester), 'A');
     });
 
-    for (final end in [false, true]) {
-      final which = end ? 'end' : 'start';
-      testWidgets('the $which drawer opened after the start leaves the glow '
-          'lit until the swipe ends', (tester) async {
-        _window(tester);
-        await _open(tester, _page(endDrawer: true));
-        await _dragTo(tester);
-        final scaffold = tester.state<ScaffoldState>(
-          find.bySubtype<Scaffold>().last,
-        );
-        end ? scaffold.openEndDrawer() : scaffold.openDrawer();
-        await tester.pumpAndSettle();
-        expect(end ? _endContent : _drawer, findsOneWidget);
-        await _fadesOut(tester, 'cancelBackGesture');
-      });
-    }
+    testWidgets('the menu opened after the start leaves the glow lit until '
+        'the swipe ends', (tester) async {
+      _window(tester);
+      final side = CloudySideMenuController();
+      addTearDown(side.dispose);
+      await _open(tester, _page(controller: side));
+      await _dragTo(tester);
+      side.open();
+      await tester.pumpAndSettle();
+      expect(_content, findsOneWidget);
+      await _fadesOut(tester, 'cancelBackGesture');
+    });
 
-    testWidgets('a drawer held past its half when the back starts '
+    testWidgets('a menu held past its half when the back starts '
         'paints nothing', (tester) async {
       _window(tester);
       await _open(tester, _page());
@@ -690,12 +629,7 @@ void main() {
       await finger.moveBy(const Offset(20, 0));
       await finger.moveBy(const Offset(180, 0));
       await tester.pump(const Duration(milliseconds: 16));
-      expect(
-        tester
-            .state<ScaffoldState>(find.bySubtype<Scaffold>().last)
-            .isDrawerOpen,
-        isTrue,
-      );
+      expect(_content, findsOneWidget);
       await _gesture(tester, 'startBackGesture');
       await _gesture(tester, 'updateBackGestureProgress', progress: 0.6);
       expect(_glow, findsNothing);
@@ -703,7 +637,7 @@ void main() {
       await _gesture(tester, 'cancelBackGesture');
       await finger.cancel();
       await tester.pumpAndSettle();
-      expect(_drawer, findsOneWidget);
+      expect(_content, findsOneWidget);
     });
   });
 
@@ -854,13 +788,13 @@ void main() {
       final innerPage = MaterialPageRoute<void>(
         builder: (_) => const SizedBox.expand(key: ValueKey('inner page')),
       );
-      // A drawer page on the first route holding a nested navigator whose
+      // A menu page on the first route holding a nested navigator whose
       // pushed page's own drag takes the swipe.
       await tester.pumpWidget(
         MaterialApp(
           theme: buildCloudyTheme(),
-          home: CloudyScaffold(
-            drawer: const SizedBox(width: 240, child: Text('Drawer content')),
+          home: barPage(
+            menu: const Text('Menu content'),
             body: NavigatorPopHandler<void>(
               onPopWithResult: (_) => inner.currentState!.maybePop(),
               child: Navigator(
@@ -889,7 +823,7 @@ void main() {
       expect(exits, hasLength(1));
     });
 
-    testWidgets('two drawer pages side by side on one route: one pop', (
+    testWidgets('two menu pages side by side on one route: one pop', (
       tester,
     ) async {
       osRemoveAnimations(tester);
@@ -912,7 +846,7 @@ void main() {
       expect(_topName(tester), 'A');
     });
 
-    testWidgets('two drawer pages side by side and a vetoed page: the veto '
+    testWidgets('two menu pages side by side and a vetoed page: the veto '
         'hears the back once', (tester) async {
       osRemoveAnimations(tester);
       _window(tester);
@@ -961,20 +895,22 @@ void main() {
       expect(_topName(tester), 'A');
     });
 
-    testWidgets('with the drawer open a swipe closes it, unglowing', (
+    testWidgets('with the menu open a swipe closes it, unglowing', (
       tester,
     ) async {
       _window(tester);
-      final pops = await _open(tester, _page());
-      tester.state<ScaffoldState>(find.bySubtype<Scaffold>().last).openDrawer();
+      final side = CloudySideMenuController();
+      addTearDown(side.dispose);
+      final pops = await _open(tester, _page(controller: side));
+      side.open();
       await tester.pumpAndSettle();
-      expect(_drawer, findsOneWidget);
+      expect(_content, findsOneWidget);
       await _gesture(tester, 'startBackGesture', progress: 0.1);
       await _gesture(tester, 'updateBackGestureProgress', progress: 0.6);
       expect(await _edgeAlpha(tester), 0);
       await _gesture(tester, 'commitBackGesture');
       await tester.pumpAndSettle();
-      expect(_drawer, findsNothing);
+      expect(_content, findsNothing);
       expect(pops.count, 0);
       expect(_topName(tester), 'page');
     });

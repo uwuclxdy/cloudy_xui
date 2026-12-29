@@ -83,7 +83,7 @@ Widget launchApp(Map<String, String> config) {
     return BarsApp(
       dark: config['BAR_THEME'] != 'light',
       plate: plate == null || plate == 'none' ? null : plate,
-      drawer: config['BAR_DRAWER'] == '1',
+      menu: config['BAR_DRAWER'] == '1',
       edgeProbe: config['BAR_EDGE_PROBE'] == '1',
     );
   }
@@ -111,11 +111,13 @@ class CheckApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(),
-      home: const GlassCheck(),
+    return CloudyThemeBuilder(
+      brightness: Brightness.dark,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: const GlassCheck(),
+      ),
     );
   }
 }

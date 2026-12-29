@@ -41,28 +41,31 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets('the block floats 8px over the home indicator, the body padded '
-      'by its height, and a keyboard comes up over it', (tester) async {
+  testWidgets('the block stands over the home indicator, the body over it, and '
+      'a keyboard comes up over both', (tester) async {
     sizeWindow(tester);
-    final probe = BodyProbe();
-    await tester.pumpWidget(barApp(livePage(probe: probe)));
-    // 40 for a tile and 6 round it.
+    await tester.pumpWidget(barApp(livePage()));
+    // 8 from the page's edge and 8 of its own, 40 for a tile and 6 round it.
     final tile = tester.getRect(_item(0));
-    expect(tile.bottom, 844 - 34 - 8 - 6);
+    expect(tile.bottom, 844 - 34 - 8 - 8 - 6);
     expect(tile.height, 40);
-    expect(probe.data!.padding.bottom, 34 + 8 + 52);
-    expect(probe.data!.viewPadding.bottom, 34);
+    final body = find.byKey(const ValueKey('probeBody'));
+    expect(tester.getRect(body).bottom, tile.top - 6);
     for (final up in [30.0, 60.0, 300.0]) {
       tester.view
         ..viewInsets = FakeViewPadding(bottom: up)
         ..padding = FakeViewPadding(top: osTop, bottom: math.max(0, 34 - up));
       await tester.pump();
       expect(
-        tester.getRect(_item(0)).top,
-        up <= 94 ? tile.top : greaterThanOrEqualTo(844 - up),
+        tester.getRect(_item(0)),
+        tile,
         reason: 'the keyboard at $up covers it where it stands',
       );
-      expect(probe.data!.padding.bottom, math.max(0, 94 - up));
+      expect(
+        tester.getRect(body).bottom,
+        math.min(tile.top - 6, 844 - up),
+        reason: 'the body ends at the keyboard at $up',
+      );
     }
   });
 
@@ -124,12 +127,8 @@ void main() {
     ];
     for (final (width, scale) in [(360.0, 1.3), (393.0, 2.0), (360.0, 3.0)]) {
       sizeWindow(tester, width: width);
-      final probe = BodyProbe();
       await tester.pumpWidget(
-        barApp(
-          livePage(items: words, probe: probe),
-          scaler: TextScaler.linear(scale),
-        ),
+        barApp(livePage(items: words), scaler: TextScaler.linear(scale)),
       );
       final at = '$width wide, text $scale';
       expect(tester.takeException(), isNull, reason: at);
@@ -145,8 +144,8 @@ void main() {
         expect(word.size.width, lessThanOrEqualTo(item.width), reason: at);
       }
       expect(
-        probe.data!.padding.bottom,
-        greaterThanOrEqualTo(844 - item.top),
+        tester.getRect(find.byKey(const ValueKey('probeBody'))).bottom,
+        lessThanOrEqualTo(item.top),
         reason: 'the page clears it, $at',
       );
     }
@@ -312,13 +311,12 @@ void main() {
       await glyphs(tester);
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             tabBar: CloudyTabBar(
               items: tabItems,
               selectedIndex: 0,
               onSelected: picked.add,
             ),
-            body: probeBody(BodyProbe()),
           ),
         ),
       );
@@ -340,11 +338,11 @@ void main() {
       await tester.pumpWidget(barApp(livePage(probe: probe)));
       await tester.pumpAndSettle();
       // Before a report: the 34pt inset and Apple's 49pt bar.
-      expect(probe.data!.padding.bottom, 34 + 49);
+      // And 8 kept free over the bar.
+      expect(probe.padding!.bottom, 34 + 49 + 8);
       await native.barEvent(tabbar, 'extent', {'extent': 90.5});
       await tester.pump();
-      expect(probe.data!.padding.bottom, 90.5);
-      expect(probe.data!.viewPadding.bottom, 34);
+      expect(probe.padding!.bottom, 90.5 + 8);
       expect(tester.getRect(find.byType(CloudyTabBar)).top, 844 - 90.5);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -365,13 +363,13 @@ void main() {
         await glyphs(tester);
         await tester.pumpWidget(
           barApp(
-            CloudyScaffold(
+            barPage(
               tabBar: CloudyTabBar(
                 items: tabItems,
                 selectedIndex: 0,
                 onSelected: picked.add,
               ),
-              body: probeBody(probe),
+              probe: probe,
             ),
           ),
         );
@@ -403,7 +401,7 @@ void main() {
                     : 'not a tab bar event',
               ),
         );
-        expect(probe.data!.padding.bottom, 90.5);
+        expect(probe.padding!.bottom, 90.5 + 8);
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
 
@@ -417,13 +415,13 @@ void main() {
       await glyphs(tester);
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             tabBar: CloudyTabBar(
               items: tabItems,
               selectedIndex: 0,
               onSelected: picked.add,
             ),
-            body: probeBody(probe),
+            probe: probe,
           ),
         ),
       );
@@ -478,13 +476,12 @@ void main() {
         Object? thrown;
         await tester.pumpWidget(
           barApp(
-            CloudyScaffold(
+            barPage(
               tabBar: CloudyTabBar(
                 items: tabItems,
                 selectedIndex: 0,
                 onSelected: (i) => throw thrown = error(i),
               ),
-              body: probeBody(BodyProbe()),
             ),
           ),
         );
@@ -515,13 +512,12 @@ void main() {
       final native = GlassNative(tester)..install();
       await glyphs(tester);
       Widget bar(int selected) => barApp(
-        CloudyScaffold(
+        barPage(
           tabBar: CloudyTabBar(
             items: tabItems,
             selectedIndex: selected,
             onSelected: (_) {},
           ),
-          body: probeBody(BodyProbe()),
         ),
       );
       await tester.pumpWidget(bar(0));
@@ -562,13 +558,12 @@ void main() {
       final error = StateError('selected failed');
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             tabBar: CloudyTabBar(
               items: tabItems,
               selectedIndex: 0,
               onSelected: (_) => throw error,
             ),
-            body: probeBody(BodyProbe()),
           ),
         ),
       );
@@ -660,17 +655,20 @@ void main() {
       final downs = <Offset>[];
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
-            tabBar: CloudyTabBar(
-              items: tabItems,
-              selectedIndex: 0,
-              onSelected: (_) {},
-            ),
-            body: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (event) => downs.add(event.position),
-              child: const SizedBox.expand(),
-            ),
+          Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (event) => downs.add(event.position),
+                child: const SizedBox.expand(),
+              ),
+              CloudyTabBar(
+                items: tabItems,
+                selectedIndex: 0,
+                onSelected: (_) {},
+              ),
+            ],
           ),
         ),
       );
@@ -690,11 +688,7 @@ void main() {
       sizeWindow(tester);
       await tester.pumpWidget(barApp(livePage()));
       expect(fade, findsOneWidget);
-      await tester.pumpWidget(
-        barApp(
-          CloudyScaffold(topBar: fullTopBar(), body: probeBody(BodyProbe())),
-        ),
-      );
+      await tester.pumpWidget(barApp(barPage(topBar: fullTopBar())));
       expect(find.byType(CloudyTopBar), findsOneWidget);
       expect(fade, findsNothing);
     });

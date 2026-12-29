@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/pressable.dart'
     show CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'
     show LogicalKeyboardKey, PlatformException, StandardMethodCodec;
@@ -34,14 +35,11 @@ Finder _button(String label) => find.byWidgetPredicate(
 );
 
 Widget _page(CloudyTopBar bar, [BodyProbe? probe]) =>
-    CloudyScaffold(topBar: bar, body: probeBody(probe ?? BodyProbe()));
+    barPage(topBar: bar, probe: probe);
 
-/// [bar] on a page with a drawer, so the bar's start holds the menu.
-Widget _drawerPage(CloudyTopBar bar) => CloudyScaffold(
-  topBar: bar,
-  drawer: const Drawer(),
-  body: probeBody(BodyProbe()),
-);
+/// [bar] on a page with a side menu, so the bar's start holds its button.
+Widget _menuPage(CloudyTopBar bar) =>
+    barPage(topBar: bar, menu: const SizedBox());
 
 /// Renders the sample bar's glyphs, which the native bar waits for.
 Future<void> _glyphs(WidgetTester tester) => tester.runAsync(
@@ -88,7 +86,7 @@ void main() {
         final taps = BarTaps();
         await tester.pumpWidget(
           barApp(
-            _drawerPage(fullTopBar(taps: taps, alertsEnabled: false)),
+            _menuPage(fullTopBar(taps: taps, alertsEnabled: false)),
             platform: platform,
           ),
         );
@@ -121,7 +119,7 @@ void main() {
         barApp(
           Directionality(
             textDirection: TextDirection.rtl,
-            child: _drawerPage(fullTopBar()),
+            child: _menuPage(fullTopBar()),
           ),
         ),
       );
@@ -449,15 +447,14 @@ void main() {
       tester,
     ) async {
       sizeWindow(tester);
-      final probe = BodyProbe();
       await tester.pumpWidget(
-        barApp(_page(fullTopBar(), probe), scaler: const TextScaler.linear(2)),
+        barApp(_page(fullTopBar()), scaler: const TextScaler.linear(2)),
       );
       await tester.pumpAndSettle();
       // The name's 44 and the note's 36.
-      expect(probe.data!.padding.top, osTop + 80);
       final bar = tester.getRect(find.byType(CloudyTopBar));
-      expect(bar.height, osTop + 80);
+      expect(bar.height, 80);
+      expect(tester.getRect(find.byKey(const ValueKey('probeBody'))).top, 127);
       expect(tester.getRect(find.text('Synced')).bottom <= bar.bottom, isTrue);
     });
   });
@@ -465,21 +462,19 @@ void main() {
   group('the details under the title', () {
     final row = find.text('Folder');
     Widget page() => barApp(
-      CloudyScaffold(
-        topBar: CloudyTopBar(
+      CloudyScreen(
+        head: CloudyTopBar(
           title: 'Library',
           subtitle: 'Synced',
           details: const CloudyBlockRow(child: Text('Folder')),
           onBack: () {},
         ),
-        body: Builder(
-          builder: (context) => ListView(
-            padding: MediaQuery.paddingOf(context),
-            children: [
-              for (var i = 0; i < 40; i++)
-                CloudyBlockRow(key: ValueKey(i), child: Text('row $i')),
-            ],
-          ),
+        body: (context, padding) => ListView(
+          padding: padding,
+          children: [
+            for (var i = 0; i < 40; i++)
+              CloudyBlockRow(key: ValueKey(i), child: Text('row $i')),
+          ],
         ),
       ),
       platform: TargetPlatform.android,
@@ -683,13 +678,12 @@ void main() {
       await _glyphs(tester);
       await tester.pumpWidget(barApp(_page(fullTopBar(), probe)));
       await tester.pumpAndSettle();
-      // Before a report: the 47pt inset and Apple's 54pt bar.
-      expect(probe.data!.padding.top, 47 + 54);
-      await native.barEvent(_navbar, 'extent', {'extent': 120.5});
+      // Before a report: the 47pt inset and Apple's 54pt bar, and 8 under it.
+      expect(probe.padding!.top, 47 + 54 + 8);
+      await native.barEvent(_navbar, 'extent', {'extent': 73.5});
       await tester.pump();
-      expect(probe.data!.padding.top, 120.5);
-      expect(probe.data!.viewPadding.top, 47);
-      expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
+      expect(probe.padding!.top, 47 + 73.5 + 8);
+      expect(tester.getSize(find.byType(CloudyTopBar)).height, 73.5);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     // Native sends its reports without a reply handler, so an error reply
@@ -733,7 +727,7 @@ void main() {
                 'expected {extent: finite double > 0}',
               ),
         );
-        expect(probe.data!.padding.top, 120.5);
+        expect(probe.padding!.top, 47 + 120.5 + 8);
         expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
@@ -742,7 +736,7 @@ void main() {
       ('action', {'index': 9}, '{"index": 9}'),
       ('action', {'index': '0'}, '{"index": "0"}'),
       ('swipe', null, 'null'),
-      // A menu report from a bar with no drawer behind it and no way back.
+      // A menu report from a bar with no side menu and no way back.
       ('menu', null, 'null'),
     ]) {
       testWidgets('a malformed $method event $quoted reports one error and '
@@ -810,9 +804,60 @@ void main() {
               'expected {extent: finite double > 0}',
             ),
       );
-      expect(probe.data!.padding.top, 120.5);
+      expect(probe.padding!.top, 47 + 120.5 + 8);
       expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    for (final (arguments, quoted) in const [
+      ({'extent': 120.5, 'words': '90'}, '{"extent": 120.5, "words": "90"}'),
+      (
+        {'extent': 120.5, 'words': double.nan},
+        '{"extent": 120.5, "words": NaN}',
+      ),
+      (
+        {'extent': 120.5, 'words': double.infinity},
+        '{"extent": 120.5, "words": Infinity}',
+      ),
+      ({'extent': 120.5, 'words': 0.0}, '{"extent": 120.5, "words": 0.0}'),
+      ({'extent': 120.5, 'words': -1.0}, '{"extent": 120.5, "words": -1.0}'),
+    ]) {
+      testWidgets('a malformed words report $quoted reports one error and '
+          'moves no padding', (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        final probe = BodyProbe();
+        await _glyphs(tester);
+        await tester.pumpWidget(barApp(_page(fullTopBar(), probe)));
+        await tester.pumpAndSettle();
+        await native.barEvent(_navbar, 'extent', {'extent': 120.5});
+        await tester.pump();
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        await native.barEvent(_navbar, 'extent', arguments);
+        await tester.pump();
+        FlutterError.onError = previous;
+        expect(reported, hasLength(1));
+        expect(reported.single.library, 'cloudy_xui');
+        expect(
+          reported.single.context.toString(),
+          "while reading the native top bar's extent report $quoted",
+        );
+        expect(
+          reported.single.exception,
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'extent')
+              .having(
+                (e) => e.message,
+                'message',
+                'expected {extent: finite double > 0, words: finite '
+                    'double > 0}',
+              ),
+        );
+        expect(probe.padding!.top, 47 + 120.5 + 8);
+        expect(tester.getSize(find.byType(CloudyTopBar)).height, 120.5);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
 
     // An app callback that throws is the app's error, never a malformed
     // report: native reads no reply, so it is reported once, as a gesture
@@ -1031,13 +1076,21 @@ void main() {
       expect(gradient.colors, [
         cloudyMocha.bg,
         cloudyMocha.bg,
+        // Down to the title's lower edge, so rows do not run into its letters.
+        cloudyMocha.bg.withValues(alpha: 0.85),
         cloudyMocha.bg.withValues(alpha: 0),
       ]);
-      expect(gradient.stops, hasLength(3));
+      final title = 47 + 0.7 * (rect.bottom - 47);
+      expect(gradient.stops, hasLength(4));
       expect(gradient.stops![0], 0);
       expect(gradient.stops![1], closeTo(47 / rect.bottom, 1e-9));
-      expect(gradient.stops![2], 1);
+      expect(gradient.stops![2], closeTo(title / rect.bottom, 1e-9));
+      expect(gradient.stops![3], 1);
     }
+
+    /// A bar on no page of ours, which has the OS inset under itself.
+    Widget alone() =>
+        barApp(Align(alignment: Alignment.topCenter, child: fullTopBar()));
 
     testWidgets("Apple's bar: to its 54pt bar, then to its reported extent", (
       tester,
@@ -1045,7 +1098,7 @@ void main() {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpWidget(alone());
       await tester.pumpAndSettle();
       expectFade(tester, const Rect.fromLTRB(0, 0, 390, 101));
       await native.barEvent(_navbar, 'extent', {'extent': 120.5});
@@ -1059,7 +1112,7 @@ void main() {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
-      await tester.pumpWidget(barApp(_page(fullTopBar())));
+      await tester.pumpWidget(alone());
       await tester.pumpAndSettle();
       await native.barEvent(_navbar, 'extent', {'extent': 20.0});
       await tester.pump();
@@ -1073,8 +1126,83 @@ void main() {
                   )
                   .decoration
               as BoxDecoration;
-      expect((decoration.gradient! as LinearGradient).stops, [0, 1, 1]);
+      expect((decoration.gradient! as LinearGradient).stops, [0, 1, 1, 1]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('with a subtitle: the ground holds to the last line of words, '
+        'then lets go', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      await _glyphs(tester);
+      await tester.pumpWidget(alone());
+      await tester.pumpAndSettle();
+      List<double>? stops() {
+        final decoration =
+            tester
+                    .widget<DecoratedBox>(
+                      find.descendant(
+                        of: fade,
+                        matching: find.byType(DecoratedBox),
+                      ),
+                    )
+                    .decoration
+                as BoxDecoration;
+        return (decoration.gradient! as LinearGradient).stops;
+      }
+
+      await native.barEvent(_navbar, 'extent', {
+        'extent': 120.5,
+        'words': 101.0,
+      });
+      await tester.pump();
+      final held = stops()!;
+      expect(held[0], 0);
+      expect(held[1], closeTo(47 / 120.5, 1e-9));
+      expect(held[2], closeTo(101 / 120.5, 1e-9));
+      expect(held[3], 1);
+      // A line past the bar's end, or above its inset, stays in the bar.
+      await native.barEvent(_navbar, 'extent', {
+        'extent': 120.5,
+        'words': 200.0,
+      });
+      await tester.pump();
+      expect(stops(), [0, closeTo(47 / 120.5, 1e-9), 1, 1]);
+      await native.barEvent(_navbar, 'extent', {
+        'extent': 120.5,
+        'words': 20.0,
+      });
+      await tester.pump();
+      final solid = stops()!;
+      expect(solid[0], 0);
+      expect(solid[1], closeTo(47 / 120.5, 1e-9));
+      expect(solid[2], closeTo(47 / 120.5, 1e-9));
+      expect(solid[3], 1);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets(
+      'with a title alone: a reported line of words changes nothing',
+      (tester) async {
+        sizeWindow(tester);
+        final native = GlassNative(tester)..install();
+        await _glyphs(tester);
+        await tester.pumpWidget(
+          barApp(
+            Align(
+              alignment: Alignment.topCenter,
+              child: fullTopBar(subtitle: null),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await native.barEvent(_navbar, 'extent', {
+          'extent': 120.5,
+          'words': 101.0,
+        });
+        await tester.pump();
+        expectFade(tester, const Rect.fromLTRB(0, 0, 390, 120.5));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
 
     testWidgets('none off glass', (tester) async {
       sizeWindow(tester);

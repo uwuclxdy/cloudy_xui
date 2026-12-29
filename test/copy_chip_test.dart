@@ -5,6 +5,7 @@
 // language, broken only after a dot while its pieces fit, whole whatever its
 // surroundings do to text. How a copy went is in copy_beat_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

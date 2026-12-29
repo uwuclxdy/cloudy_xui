@@ -1,14 +1,14 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// CloudyScaffold's drawer menu. With a drawer and a top bar, a menu button
-// leads the bar on every platform and opens the drawer on a tap, Enter or
-// Space. Focus follows the web drawer: opened from the keyboard, it moves to
-// the drawer's first control; once the drawer's content has left the screen,
-// focus that was inside the drawer, or on no control, goes back to the menu
-// button, and focus a control outside the drawer took stays there. A drag
-// that crosses the drawer's half and comes back open closes nothing. On iOS
-// 26+ the menu is Apple's leading bar item, its press reported back.
+// The side menu's button and focus. Beside a menu a button leads the page's top
+// bar on every platform and opens the menu on a tap, Enter or Space. Opened
+// from the keyboard, focus moves to the menu's first control; once the menu's
+// content has left the screen, focus that was inside the menu, or on no
+// control, goes back to the button, and focus a control outside the menu took
+// stays there. A drag that crosses the menu's half and comes back open closes
+// nothing. On iOS 26+ the button is Apple's leading bar item, its press
+// reported back.
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
@@ -26,52 +26,51 @@ import 'helpers/glass_native.dart';
 
 const String _navbar = 'cloudy_xui/navbar';
 
-/// Every drawn menu button, the scaffold's own and a nested one's.
+/// Every drawn menu button, the page's own and a nested one's.
 final Finder _menus = barIcon(CloudyIcons.menu);
+
+/// The handle on the page's menu.
+late CloudySideMenuController _side;
 
 /// The page's one menu button.
 final Finder _menu = _menus.first;
 
 final Finder _settings = find.text('Settings');
 
-/// The drawer most tests open: one control that does nothing, one popping
-/// the drawer's route entry, one closing it through the scaffold, and one
-/// popping the drawer and pushing a page over this one.
-Widget _drawer() => Drawer(
-  child: Builder(
-    builder: (context) => Column(
-      children: [
-        CloudyButton(label: 'Settings', onPressed: () {}),
-        CloudyButton(label: 'Pop', onPressed: () => Navigator.pop(context)),
-        CloudyButton(
-          label: 'Close',
-          onPressed: () => Scaffold.of(context).closeDrawer(),
-        ),
-        CloudyButton(
-          label: 'Away',
-          onPressed: () {
-            Navigator.pop(context);
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => const Scaffold(body: Text('Away page')),
-              ),
-            );
-          },
-        ),
-      ],
-    ),
+/// The menu most tests open: one control that does nothing, one popping the
+/// menu's route entry, one closing it through its controller, and one popping
+/// the menu and pushing a page over this one.
+Widget _entries() => Builder(
+  builder: (context) => Column(
+    children: [
+      CloudyButton(label: 'Settings', onPressed: () {}),
+      CloudyButton(label: 'Pop', onPressed: () => Navigator.pop(context)),
+      CloudyButton(label: 'Close', onPressed: () => _side.close()),
+      CloudyButton(
+        label: 'Away',
+        onPressed: () {
+          Navigator.pop(context);
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Away page')),
+            ),
+          );
+        },
+      ),
+    ],
   ),
 );
 
 Widget _page({
-  bool drawer = true,
+  bool menu = true,
   bool topBar = true,
   FocusNode? pageFocus,
   VoidCallback? onBack,
-}) => CloudyScaffold(
+}) => barPage(
   topBar: topBar ? CloudyTopBar(title: 'Library', onBack: onBack) : null,
-  drawer: drawer ? _drawer() : null,
+  controller: _side,
+  menu: menu ? _entries() : null,
   body: Align(
     alignment: Alignment.bottomCenter,
     child: CloudyButton(
@@ -82,43 +81,42 @@ Widget _page({
   ),
 );
 
-/// The drawer's one item closes the drawer, waits out a dialog or a pushed
-/// page, then focuses the page control again when [refocus].
+/// The menu's one item closes the menu, waits out a dialog or a pushed page,
+/// then focuses the page control again when [refocus].
 Widget _awaitingPage({
   required FocusNode pageFocus,
   required bool push,
   required bool refocus,
-}) => CloudyScaffold(
+}) => barPage(
   topBar: const CloudyTopBar(title: 'Library'),
-  drawer: Drawer(
-    child: Builder(
-      builder: (context) => Align(
-        alignment: Alignment.topCenter,
-        child: CloudyButton(
-          label: 'Await',
-          onPressed: () async {
-            Navigator.pop(context);
-            if (push) {
-              await Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const Scaffold(body: Text('Away page')),
+  controller: _side,
+  menu: Builder(
+    builder: (context) => Align(
+      alignment: Alignment.topCenter,
+      child: CloudyButton(
+        label: 'Await',
+        onPressed: () async {
+          Navigator.pop(context);
+          if (push) {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('Away page')),
+              ),
+            );
+          } else {
+            await showDialog<void>(
+              context: context,
+              builder: (dialogContext) => Dialog(
+                child: CloudyButton(
+                  label: 'Dialog',
+                  onPressed: () => Navigator.pop(dialogContext),
                 ),
-              );
-            } else {
-              await showDialog<void>(
-                context: context,
-                builder: (dialogContext) => Dialog(
-                  child: CloudyButton(
-                    label: 'Dialog',
-                    onPressed: () => Navigator.pop(dialogContext),
-                  ),
-                ),
-              );
-            }
-            if (refocus) pageFocus.requestFocus();
-          },
-        ),
+              ),
+            );
+          }
+          if (refocus) pageFocus.requestFocus();
+        },
       ),
     ),
   ),
@@ -131,9 +129,6 @@ Widget _awaitingPage({
     ),
   ),
 );
-
-ScaffoldState _scaffold(WidgetTester tester) =>
-    tester.state<ScaffoldState>(find.bySubtype<Scaffold>().first);
 
 /// The name of the button holding focus, null when no button does.
 String? _focused() {
@@ -149,7 +144,7 @@ bool _covered() =>
     find.text('Dialog').evaluate().isNotEmpty ||
     find.text('Away page').evaluate().isNotEmpty;
 
-/// One frame of a film: whether the drawer's content showed, whether a
+/// One frame of a film: whether the side menu's content showed, whether a
 /// dialog or pushed page covers the page, and the name of the button
 /// holding focus.
 typedef _Frame = ({bool shown, bool up, String? focus});
@@ -173,7 +168,7 @@ Future<void> _press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyUpEvent(key);
 }
 
-/// Focuses the menu button and opens the drawer from the keyboard.
+/// Focuses the menu button and opens the side menu from the keyboard.
 Future<void> _openByKey(
   WidgetTester tester, [
   LogicalKeyboardKey key = LogicalKeyboardKey.enter,
@@ -186,8 +181,14 @@ Future<void> _openByKey(
 }
 
 void main() {
-  setUp(CloudyGlassSupport.debugReset);
-  tearDown(CloudyGlassSupport.debugReset);
+  setUp(() {
+    _side = CloudySideMenuController();
+    return CloudyGlassSupport.debugReset();
+  });
+  tearDown(() {
+    _side.dispose();
+    return CloudyGlassSupport.debugReset();
+  });
 
   group('the menu button', () {
     for (final platform in [
@@ -197,29 +198,32 @@ void main() {
       TargetPlatform.windows,
       TargetPlatform.linux,
     ]) {
-      testWidgets('on ${platform.name} a drawer puts the menu, named Menu, at '
-          "the bar's start on the package's press, the title after "
-          'it', (tester) async {
-        sizeWindow(tester);
-        final handle = tester.ensureSemantics();
-        await tester.pumpWidget(barApp(_page(), platform: platform));
-        await tester.pumpAndSettle();
-        expect(_menus, findsOneWidget);
-        expect(tester.widget<CloudyPressable>(_menu).semanticLabel, 'Menu');
-        final press = find.descendant(
-          of: _menu,
-          matching: find.byType(CloudyPress),
-        );
-        expect(press, findsOneWidget);
-        expect(tester.getSemantics(press).label, 'Menu');
-        final menu = tester.getRect(_menu);
-        // Over the edge of the blocks under it, centred in the 52px head under
-        // the 47px inset, the title clear of the ground it shows.
-        expect(menu.left, 8);
-        expect(menu.center.dy, osTop + 52 / 2);
-        expect(tester.getRect(find.text('Library')).left, 56);
-        handle.dispose();
-      });
+      testWidgets(
+        'on ${platform.name} a side menu puts the menu, named Menu, at '
+        "the bar's start on the package's press, the title after "
+        'it',
+        (tester) async {
+          sizeWindow(tester);
+          final handle = tester.ensureSemantics();
+          await tester.pumpWidget(barApp(_page(), platform: platform));
+          await tester.pumpAndSettle();
+          expect(_menus, findsOneWidget);
+          expect(tester.widget<CloudyPressable>(_menu).semanticLabel, 'Menu');
+          final press = find.descendant(
+            of: _menu,
+            matching: find.byType(CloudyPress),
+          );
+          expect(press, findsOneWidget);
+          expect(tester.getSemantics(press).label, 'Menu');
+          final menu = tester.getRect(_menu);
+          // Over the edge of the blocks under it, centred in the 52px head
+          // under the 47px inset, the title clear of the ground it shows.
+          expect(menu.left, 8);
+          expect(menu.center.dy, osTop + 52 / 2);
+          expect(tester.getRect(find.text('Library')).left, 56);
+          handle.dispose();
+        },
+      );
     }
 
     testWidgets('on iOS with glass unavailable the drawn bar leads with the '
@@ -253,7 +257,7 @@ void main() {
             _openByKey(tester, LogicalKeyboardKey.numpadEnter),
       ),
     ]) {
-      testWidgets('$way on the menu opens the drawer', (tester) async {
+      testWidgets('$way on the menu opens the side menu', (tester) async {
         sizeWindow(tester);
         await tester.pumpWidget(
           barApp(_page(), platform: TargetPlatform.macOS),
@@ -261,14 +265,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(_settings, findsNothing);
         await open(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue);
+        expect(_side.isOpen, isTrue);
         expect(_settings, findsOneWidget);
       });
     }
 
-    testWidgets('no drawer: no menu, nothing at the bar start', (tester) async {
+    testWidgets('no menu: no button, nothing at the bar start', (tester) async {
       sizeWindow(tester);
-      await tester.pumpWidget(barApp(_page(drawer: false)));
+      await tester.pumpWidget(barApp(_page(menu: false)));
       await tester.pumpAndSettle();
       expect(_menus, findsNothing);
       expect(
@@ -281,13 +285,13 @@ void main() {
       expect(tester.getRect(find.text('Library')).left, 20);
     });
 
-    testWidgets('no top bar: no menu, and the drawer still opens through '
-        'Material', (tester) async {
+    testWidgets('no top bar: no button, and the menu still opens through its '
+        'controller', (tester) async {
       sizeWindow(tester);
       await tester.pumpWidget(barApp(_page(topBar: false)));
       await tester.pumpAndSettle();
       expect(_menus, findsNothing);
-      _scaffold(tester).openDrawer();
+      _side.open();
       await tester.pumpAndSettle();
       expect(_settings, findsOneWidget);
     });
@@ -311,22 +315,23 @@ void main() {
     });
   });
 
-  group('focus, as the web drawer', () {
+  group('focus, as the web side menu', () {
     for (final (name, key) in [
       ('Enter', LogicalKeyboardKey.enter),
       ('Space', LogicalKeyboardKey.space),
     ]) {
-      testWidgets('opened by $name, focus moves to the drawer first control', (
-        tester,
-      ) async {
-        sizeWindow(tester);
-        await tester.pumpWidget(
-          barApp(_page(), platform: TargetPlatform.macOS),
-        );
-        await tester.pumpAndSettle();
-        await _openByKey(tester, key);
-        expect(_focused(), 'Settings');
-      });
+      testWidgets(
+        'opened by $name, focus moves to the side menu first control',
+        (tester) async {
+          sizeWindow(tester);
+          await tester.pumpWidget(
+            barApp(_page(), platform: TargetPlatform.macOS),
+          );
+          await tester.pumpAndSettle();
+          await _openByKey(tester, key);
+          expect(_focused(), 'Settings');
+        },
+      );
     }
 
     final closes = [
@@ -345,11 +350,11 @@ void main() {
         },
       ),
       (
-        'a drawer item that pops',
+        'a side menu item that pops',
         (WidgetTester tester) => tester.tap(find.text('Pop')),
       ),
       (
-        'a drawer item calling closeDrawer',
+        'an entry that closes it through its controller',
         (WidgetTester tester) => tester.tap(find.text('Close')),
       ),
     ];
@@ -370,8 +375,7 @@ void main() {
         expect(_focused(), 'Menu');
       });
 
-      // A tap leaves focus on Material's own scope around the drawer:
-      // inside it, on no control.
+      // A tap leaves focus on the menu's own scope: inside it, on no control.
       testWidgets('opened by a tap and closed by $way, focus goes to the '
           'menu', (tester) async {
         sizeWindow(tester);
@@ -417,72 +421,75 @@ void main() {
       ),
       ('the keyboard', _openByKey),
     ]) {
-      testWidgets('opened by $way, closed while a control outside the drawer '
-          'holds focus, focus stays there', (tester) async {
+      testWidgets(
+        'opened by $way, closed while a control outside the side menu '
+        'holds focus, focus stays there',
+        (tester) async {
+          sizeWindow(tester);
+          final page = FocusNode();
+          addTearDown(page.dispose);
+          await tester.pumpWidget(
+            barApp(_page(pageFocus: page), platform: TargetPlatform.macOS),
+          );
+          await tester.pumpAndSettle();
+          await open(tester);
+          expect(_side.isOpen, isTrue);
+          page.requestFocus();
+          await tester.pump();
+          expect(_focused(), 'Page action');
+          _side.close();
+          await tester.pumpAndSettle();
+          expect(_settings, findsNothing, reason: 'closed');
+          expect(_focused(), 'Page action');
+        },
+      );
+    }
+
+    testWidgets(
+      'the page focus a side menu item moves while closing the side menu '
+      'stays there',
+      (tester) async {
         sizeWindow(tester);
         final page = FocusNode();
         addTearDown(page.dispose);
         await tester.pumpWidget(
-          barApp(_page(pageFocus: page), platform: TargetPlatform.macOS),
-        );
-        await tester.pumpAndSettle();
-        await open(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue);
-        page.requestFocus();
-        await tester.pump();
-        expect(_focused(), 'Page action');
-        _scaffold(tester).closeDrawer();
-        await tester.pumpAndSettle();
-        expect(_settings, findsNothing, reason: 'closed');
-        expect(_focused(), 'Page action');
-      });
-    }
-
-    testWidgets('the page focus a drawer item moves while closing the drawer '
-        'stays there', (tester) async {
-      sizeWindow(tester);
-      final page = FocusNode();
-      addTearDown(page.dispose);
-      await tester.pumpWidget(
-        barApp(
-          CloudyScaffold(
-            topBar: const CloudyTopBar(title: 'Library'),
-            drawer: Drawer(
-              child: Builder(
-                builder: (context) => CloudyButton(
-                  label: 'Settings',
-                  onPressed: () {
-                    Scaffold.of(context).closeDrawer();
-                    page.requestFocus();
-                  },
+          barApp(
+            barPage(
+              topBar: const CloudyTopBar(title: 'Library'),
+              controller: _side,
+              menu: CloudyButton(
+                label: 'Settings',
+                onPressed: () {
+                  _side.close();
+                  page.requestFocus();
+                },
+              ),
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: CloudyButton(
+                  label: 'Page action',
+                  focusNode: page,
+                  onPressed: () {},
                 ),
               ),
             ),
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: CloudyButton(
-                label: 'Page action',
-                focusNode: page,
-                onPressed: () {},
-              ),
-            ),
+            platform: TargetPlatform.macOS,
           ),
-          platform: TargetPlatform.macOS,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await _openByKey(tester);
-      expect(_focused(), 'Settings');
-      await _press(tester, LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(_settings, findsNothing, reason: 'closed');
-      expect(_focused(), 'Page action');
-    });
+        );
+        await tester.pumpAndSettle();
+        await _openByKey(tester);
+        expect(_focused(), 'Settings');
+        await _press(tester, LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(_settings, findsNothing, reason: 'closed');
+        expect(_focused(), 'Page action');
+      },
+    );
   });
 
   group('the drag, whose halfway crossing Material reports as a close', () {
     // Films focus on every frame from the drag's start through its release
-    // and the settle. The drawer is 304px wide at 390: 200px in crosses its
+    // and the settle. The side menu is 304px wide at 390: 200px in crosses its
     // half. 20px per 16ms clears its fling floor, 20px per 80ms does not.
     Future<List<_Frame>> film(
       WidgetTester tester, {
@@ -535,7 +542,7 @@ void main() {
           step: const Duration(milliseconds: 16),
           hold: const Duration(milliseconds: 500),
         );
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'released open');
+        expect(_side.isOpen, isTrue, reason: 'released open');
         expect(
           frames,
           everyElement((shown: true, up: false, focus: 'Settings')),
@@ -569,7 +576,7 @@ void main() {
           step: step,
         );
         final gone = frames.indexWhere((frame) => !frame.shown);
-        expect(gone, greaterThan(0), reason: 'the drawer closed: $frames');
+        expect(gone, greaterThan(0), reason: 'the side menu closed: $frames');
         expect(
           frames.sublist(0, gone),
           everyElement((shown: true, up: false, focus: 'Settings')),
@@ -610,7 +617,7 @@ void main() {
         await mouse.down(tester.getCenter(_menu));
         await mouse.up();
         await tester.pumpAndSettle();
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+        expect(_side.isOpen, isTrue, reason: 'opened');
         expect(_focused(), isNull, reason: 'a pointer open moves no focus in');
         await tester.sendKeyUpEvent(key);
       });
@@ -624,12 +631,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(_menu);
       await tester.pumpAndSettle();
-      expect(_scaffold(tester).isDrawerOpen, isTrue);
+      expect(_side.isOpen, isTrue);
       expect(_focused(), isNull);
     });
   });
 
-  group('a drawer item that pops the drawer and pushes a page', () {
+  group('a side menu item that pops the side menu and pushes a page', () {
     for (final (way, open, pick) in [
       (
         'a tap',
@@ -670,7 +677,7 @@ void main() {
   });
 
   group('a close the app follows', () {
-    // The film covers every pumped frame from the drawer's close through
+    // The film covers every pumped frame from the side menu's close through
     // the settle, so a return that steals focus and hands it back inside
     // the settle shows on a frame.
     for (final (way, open) in [
@@ -687,46 +694,47 @@ void main() {
         ('a dialog', false),
         ('a pushed page', true),
       ]) {
-        testWidgets('opened by $way, a drawer item closes the drawer, waits '
-            'out $kind, then focuses a page control: the control keeps focus', (
-          tester,
-        ) async {
-          sizeWindow(tester);
-          final page = FocusNode();
-          addTearDown(page.dispose);
-          await tester.pumpWidget(
-            barApp(
-              _awaitingPage(pageFocus: page, push: push, refocus: true),
-              platform: TargetPlatform.macOS,
-            ),
-          );
-          await tester.pumpAndSettle();
-          await open(tester);
-          final film = <_Frame>[];
-          await tester.tap(find.text('Await'));
-          await _pump(tester, film, 40);
-          expect(film.last.shown, isFalse, reason: 'closed');
-          if (push) {
-            expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
-            final afterBack = film.length;
-            tester.state<NavigatorState>(find.byType(Navigator)).pop();
-            await _pump(tester, film, 60);
-            expect(
-              film.sublist(afterBack).map((f) => f.focus),
-              everyElement('Page action'),
+        testWidgets(
+          'opened by $way, a side menu item closes the side menu, waits '
+          'out $kind, then focuses a page control: the control keeps focus',
+          (tester) async {
+            sizeWindow(tester);
+            final page = FocusNode();
+            addTearDown(page.dispose);
+            await tester.pumpWidget(
+              barApp(
+                _awaitingPage(pageFocus: page, push: push, refocus: true),
+                platform: TargetPlatform.macOS,
+              ),
             );
-          } else {
-            expect(find.text('Dialog'), findsOneWidget, reason: 'up');
-            final afterDialog = film.length;
-            await tester.tap(find.text('Dialog'));
-            await _pump(tester, film, 60);
-            expect(
-              film.sublist(afterDialog).map((f) => f.focus),
-              everyElement('Page action'),
-            );
-          }
-          expect(film.last.up, isFalse, reason: push ? 'back' : 'gone');
-        });
+            await tester.pumpAndSettle();
+            await open(tester);
+            final film = <_Frame>[];
+            await tester.tap(find.text('Await'));
+            await _pump(tester, film, 40);
+            expect(film.last.shown, isFalse, reason: 'closed');
+            if (push) {
+              expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
+              final afterBack = film.length;
+              tester.state<NavigatorState>(find.byType(Navigator)).pop();
+              await _pump(tester, film, 60);
+              expect(
+                film.sublist(afterBack).map((f) => f.focus),
+                everyElement('Page action'),
+              );
+            } else {
+              expect(find.text('Dialog'), findsOneWidget, reason: 'up');
+              final afterDialog = film.length;
+              await tester.tap(find.text('Dialog'));
+              await _pump(tester, film, 60);
+              expect(
+                film.sublist(afterDialog).map((f) => f.focus),
+                everyElement('Page action'),
+              );
+            }
+            expect(film.last.up, isFalse, reason: push ? 'back' : 'gone');
+          },
+        );
       }
     }
 
@@ -749,7 +757,7 @@ void main() {
       expect(_focused(), 'Page action');
       await tester.tap(_menu);
       await tester.pumpAndSettle();
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'open');
+      expect(_side.isOpen, isTrue, reason: 'open');
       final film = <_Frame>[];
       await tester.tap(find.text('Await'));
       await _pump(tester, film, 40);
@@ -797,7 +805,7 @@ void main() {
 
   group('opens the menu does not make', () {
     // The edge swipe (Android; iOS with the drawn bar) and app code open
-    // the drawer with no menu press. Their closes follow the menu's: a
+    // the side menu with no menu press. Their closes follow the menu's: a
     // control the app focused after the close keeps focus, and a close
     // with nothing else focused gives the menu its return.
     Future<void> openBySwipe(WidgetTester tester) async {
@@ -811,13 +819,13 @@ void main() {
     }
 
     Future<void> openByApp(WidgetTester tester) async {
-      _scaffold(tester).openDrawer();
+      _side.open();
       await tester.pumpAndSettle();
     }
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('opened by the edge swipe, a drawer item closes the '
-          'drawer, waits out a dialog and focuses a page control: the '
+      testWidgets('opened by the edge swipe, a side menu item closes the '
+          'side menu, waits out a dialog and focuses a page control: the '
           'control keeps focus', (tester) async {
         sizeWindow(tester);
         if (platform == TargetPlatform.iOS) {
@@ -835,7 +843,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await openBySwipe(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+        expect(_side.isOpen, isTrue, reason: 'opened');
         final film = <_Frame>[];
         await tester.tap(find.text('Await'));
         await _pump(tester, film, 40);
@@ -853,40 +861,44 @@ void main() {
     }
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('opened by the edge swipe, a drawer item closes the drawer '
-          'and waits out a dialog, refocusing nothing: the menu takes focus '
-          'back', (tester) async {
-        sizeWindow(tester);
-        if (platform == TargetPlatform.iOS) {
-          GlassNative(tester)
-            ..support = {'available': false, 'reduceTransparency': false}
-            ..install();
-        }
-        final page = FocusNode();
-        addTearDown(page.dispose);
-        await tester.pumpWidget(
-          barApp(
-            _awaitingPage(pageFocus: page, push: false, refocus: false),
-            platform: platform,
-          ),
-        );
-        await tester.pumpAndSettle();
-        await openBySwipe(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
-        final film = <_Frame>[];
-        await tester.tap(find.text('Await'));
-        await _pump(tester, film, 40);
-        expect(film.last.shown, isFalse, reason: 'closed');
-        expect(find.text('Dialog'), findsOneWidget, reason: 'up');
-        final afterDialog = film.length;
-        await tester.tap(find.text('Dialog'));
-        await _pump(tester, film, 60);
-        expect(
-          film.sublist(afterDialog).map((f) => f.focus),
-          everyElement('Menu'),
-        );
-        expect(film.last.up, isFalse, reason: 'gone');
-      }, variant: TargetPlatformVariant.only(platform));
+      testWidgets(
+        'opened by the edge swipe, a side menu item closes the side menu '
+        'and waits out a dialog, refocusing nothing: the menu takes focus '
+        'back',
+        (tester) async {
+          sizeWindow(tester);
+          if (platform == TargetPlatform.iOS) {
+            GlassNative(tester)
+              ..support = {'available': false, 'reduceTransparency': false}
+              ..install();
+          }
+          final page = FocusNode();
+          addTearDown(page.dispose);
+          await tester.pumpWidget(
+            barApp(
+              _awaitingPage(pageFocus: page, push: false, refocus: false),
+              platform: platform,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await openBySwipe(tester);
+          expect(_side.isOpen, isTrue, reason: 'opened');
+          final film = <_Frame>[];
+          await tester.tap(find.text('Await'));
+          await _pump(tester, film, 40);
+          expect(film.last.shown, isFalse, reason: 'closed');
+          expect(find.text('Dialog'), findsOneWidget, reason: 'up');
+          final afterDialog = film.length;
+          await tester.tap(find.text('Dialog'));
+          await _pump(tester, film, 60);
+          expect(
+            film.sublist(afterDialog).map((f) => f.focus),
+            everyElement('Menu'),
+          );
+          expect(film.last.up, isFalse, reason: 'gone');
+        },
+        variant: TargetPlatformVariant.only(platform),
+      );
     }
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
@@ -912,7 +924,7 @@ void main() {
         await tester.pump();
         expect(_focused(), 'Page action');
         await openBySwipe(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+        expect(_side.isOpen, isTrue, reason: 'opened');
         final film = <_Frame>[];
         await tester.tap(find.text('Await'));
         await _pump(tester, film, 40);
@@ -930,75 +942,78 @@ void main() {
     }
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-      testWidgets('opened by the edge swipe, a drawer item pops the drawer '
-          'and pushes a page: back on the page, the menu takes focus back', (
-        tester,
-      ) async {
+      testWidgets(
+        'opened by the edge swipe, a side menu item pops the side menu '
+        'and pushes a page: back on the page, the menu takes focus back',
+        (tester) async {
+          sizeWindow(tester);
+          if (platform == TargetPlatform.iOS) {
+            GlassNative(tester)
+              ..support = {'available': false, 'reduceTransparency': false}
+              ..install();
+          }
+          final page = FocusNode();
+          addTearDown(page.dispose);
+          await tester.pumpWidget(
+            barApp(
+              _awaitingPage(pageFocus: page, push: true, refocus: false),
+              platform: platform,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await openBySwipe(tester);
+          expect(_side.isOpen, isTrue, reason: 'opened');
+          final film = <_Frame>[];
+          await tester.tap(find.text('Await'));
+          await _pump(tester, film, 40);
+          expect(film.last.shown, isFalse, reason: 'closed');
+          expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
+          final afterBack = film.length;
+          tester.state<NavigatorState>(find.byType(Navigator)).pop();
+          await _pump(tester, film, 60);
+          expect(
+            film.sublist(afterBack).map((f) => f.focus),
+            everyElement('Menu'),
+          );
+          expect(film.last.up, isFalse, reason: 'back');
+        },
+        variant: TargetPlatformVariant.only(platform),
+      );
+    }
+
+    testWidgets(
+      'opened by app code, a side menu item closes the side menu, waits '
+      'out a dialog and focuses a page control: the control keeps focus',
+      (tester) async {
         sizeWindow(tester);
-        if (platform == TargetPlatform.iOS) {
-          GlassNative(tester)
-            ..support = {'available': false, 'reduceTransparency': false}
-            ..install();
-        }
         final page = FocusNode();
         addTearDown(page.dispose);
         await tester.pumpWidget(
           barApp(
-            _awaitingPage(pageFocus: page, push: true, refocus: false),
-            platform: platform,
+            _awaitingPage(pageFocus: page, push: false, refocus: true),
+            platform: TargetPlatform.macOS,
           ),
         );
         await tester.pumpAndSettle();
-        await openBySwipe(tester);
-        expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+        await openByApp(tester);
+        expect(_side.isOpen, isTrue, reason: 'opened');
         final film = <_Frame>[];
         await tester.tap(find.text('Await'));
         await _pump(tester, film, 40);
         expect(film.last.shown, isFalse, reason: 'closed');
-        expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
-        final afterBack = film.length;
-        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        expect(find.text('Dialog'), findsOneWidget, reason: 'up');
+        final afterDialog = film.length;
+        await tester.tap(find.text('Dialog'));
         await _pump(tester, film, 60);
         expect(
-          film.sublist(afterBack).map((f) => f.focus),
-          everyElement('Menu'),
+          film.sublist(afterDialog).map((f) => f.focus),
+          everyElement('Page action'),
         );
-        expect(film.last.up, isFalse, reason: 'back');
-      }, variant: TargetPlatformVariant.only(platform));
-    }
+        expect(film.last.up, isFalse, reason: 'gone');
+      },
+    );
 
-    testWidgets('opened by app code, a drawer item closes the drawer, waits '
-        'out a dialog and focuses a page control: the control keeps focus', (
-      tester,
-    ) async {
-      sizeWindow(tester);
-      final page = FocusNode();
-      addTearDown(page.dispose);
-      await tester.pumpWidget(
-        barApp(
-          _awaitingPage(pageFocus: page, push: false, refocus: true),
-          platform: TargetPlatform.macOS,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await openByApp(tester);
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
-      final film = <_Frame>[];
-      await tester.tap(find.text('Await'));
-      await _pump(tester, film, 40);
-      expect(film.last.shown, isFalse, reason: 'closed');
-      expect(find.text('Dialog'), findsOneWidget, reason: 'up');
-      final afterDialog = film.length;
-      await tester.tap(find.text('Dialog'));
-      await _pump(tester, film, 60);
-      expect(
-        film.sublist(afterDialog).map((f) => f.focus),
-        everyElement('Page action'),
-      );
-      expect(film.last.up, isFalse, reason: 'gone');
-    });
-
-    testWidgets('opened by app code, a drawer item closes the drawer and '
+    testWidgets('opened by app code, a side menu item closes the side menu and '
         'waits out a dialog, refocusing nothing: the menu takes focus back', (
       tester,
     ) async {
@@ -1013,7 +1028,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await openByApp(tester);
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+      expect(_side.isOpen, isTrue, reason: 'opened');
       final film = <_Frame>[];
       await tester.tap(find.text('Await'));
       await _pump(tester, film, 40);
@@ -1046,7 +1061,7 @@ void main() {
       await tester.pump();
       expect(_focused(), 'Page action');
       await openByApp(tester);
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
+      expect(_side.isOpen, isTrue, reason: 'opened');
       final film = <_Frame>[];
       await tester.tap(find.text('Await'));
       await _pump(tester, film, 40);
@@ -1062,185 +1077,102 @@ void main() {
       expect(film.last.up, isFalse, reason: 'gone');
     });
 
-    testWidgets('opened by app code, a drawer item pops the drawer and pushes '
-        'a page: back on the page, the menu takes focus back', (tester) async {
+    testWidgets(
+      'opened by app code, a side menu item pops the side menu and pushes '
+      'a page: back on the page, the menu takes focus back',
+      (tester) async {
+        sizeWindow(tester);
+        final page = FocusNode();
+        addTearDown(page.dispose);
+        await tester.pumpWidget(
+          barApp(
+            _awaitingPage(pageFocus: page, push: true, refocus: false),
+            platform: TargetPlatform.macOS,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await openByApp(tester);
+        expect(_side.isOpen, isTrue, reason: 'opened');
+        final film = <_Frame>[];
+        await tester.tap(find.text('Await'));
+        await _pump(tester, film, 40);
+        expect(film.last.shown, isFalse, reason: 'closed');
+        expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
+        final afterBack = film.length;
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await _pump(tester, film, 60);
+        expect(
+          film.sublist(afterBack).map((f) => f.focus),
+          everyElement('Menu'),
+        );
+        expect(film.last.up, isFalse, reason: 'back');
+      },
+    );
+  });
+
+  group('a menu in another', () {
+    Widget nested([CloudySideMenuController? controller]) => SizedBox(
+      width: 220,
+      height: 220,
+      child: barPage(
+        topBar: const CloudyTopBar(title: 'Inner'),
+        controller: controller,
+        menu: CloudyButton(label: 'Inner item', onPressed: () {}),
+      ),
+    );
+
+    testWidgets('one in the page keeps its focus while the outer one closes', (
+      tester,
+    ) async {
       sizeWindow(tester);
-      final page = FocusNode();
-      addTearDown(page.dispose);
+      final inner = CloudySideMenuController();
+      addTearDown(inner.dispose);
       await tester.pumpWidget(
         barApp(
-          _awaitingPage(pageFocus: page, push: true, refocus: false),
+          barPage(
+            topBar: const CloudyTopBar(title: 'Outer'),
+            controller: _side,
+            menu: _entries(),
+            body: Align(alignment: Alignment.bottomLeft, child: nested(inner)),
+          ),
           platform: TargetPlatform.macOS,
         ),
       );
       await tester.pumpAndSettle();
-      await openByApp(tester);
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'opened');
-      final film = <_Frame>[];
-      await tester.tap(find.text('Await'));
-      await _pump(tester, film, 40);
-      expect(film.last.shown, isFalse, reason: 'closed');
-      expect(find.text('Away page'), findsOneWidget, reason: 'pushed');
-      final afterBack = film.length;
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await _pump(tester, film, 60);
-      expect(film.sublist(afterBack).map((f) => f.focus), everyElement('Menu'));
-      expect(film.last.up, isFalse, reason: 'back');
-    });
-  });
-
-  group('the drawers the start drawer is not', () {
-    Widget endDrawerPage() => CloudyScaffold(
-      topBar: const CloudyTopBar(title: 'Library'),
-      drawer: Drawer(
-        child: Builder(
-          builder: (context) => Column(
-            children: [
-              CloudyButton(label: 'Settings', onPressed: () {}),
-              CloudyButton(
-                label: 'End',
-                onPressed: () => Scaffold.of(context).openEndDrawer(),
-              ),
-            ],
-          ),
-        ),
-      ),
-      endDrawer: Drawer(
-        child: CloudyButton(label: 'End item', onPressed: () {}),
-      ),
-      body: Builder(
-        builder: (context) => Align(
-          alignment: Alignment.bottomCenter,
-          child: CloudyButton(
-            label: 'Open end',
-            onPressed: () => Scaffold.of(context).openEndDrawer(),
-          ),
-        ),
-      ),
-    );
-
-    testWidgets("an end drawer's close leaves the start drawer's menu "
-        'alone: focus goes back to the page control that opened it', (
-      tester,
-    ) async {
-      sizeWindow(tester);
-      await tester.pumpWidget(
-        barApp(endDrawerPage(), platform: TargetPlatform.macOS),
-      );
+      expect(_menus, findsNWidgets(2), reason: 'each menu its own button');
+      inner.open();
       await tester.pumpAndSettle();
-      expect(_menus, findsOneWidget, reason: 'the start drawer has its menu');
-      Focus.of(tester.element(find.text('Open end'))).requestFocus();
-      await tester.pump();
-      await _press(tester, LogicalKeyboardKey.enter);
+      _side.open();
       await tester.pumpAndSettle();
-      expect(_scaffold(tester).isEndDrawerOpen, isTrue);
-      await _press(tester, LogicalKeyboardKey.tab);
-      await tester.pump();
-      expect(_focused(), 'End item');
-      await _press(tester, LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(_scaffold(tester).isEndDrawerOpen, isFalse, reason: 'closed');
-      expect(_focused(), 'Open end');
-    });
-
-    testWidgets('an end drawer opened from the start drawer keeps its own '
-        'focus', (tester) async {
-      sizeWindow(tester);
-      await tester.pumpWidget(
-        barApp(endDrawerPage(), platform: TargetPlatform.macOS),
-      );
-      await tester.pumpAndSettle();
-      await _openByKey(tester);
-      expect(_focused(), 'Settings');
-      Focus.of(tester.element(find.text('End'))).requestFocus();
-      await tester.pump();
-      await _press(tester, LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      final scaffold = _scaffold(tester);
-      expect(scaffold.isEndDrawerOpen, isTrue);
-      expect(scaffold.isDrawerOpen, isFalse);
-      expect(_focused(), isNull, reason: 'the start drawer took nothing back');
-      await _press(tester, LogicalKeyboardKey.tab);
-      await tester.pump();
-      expect(_focused(), 'End item', reason: 'the next Tab lands inside it');
-    });
-
-    Widget nestedPage() => CloudyScaffold(
-      topBar: const CloudyTopBar(title: 'Outer'),
-      drawer: _drawer(),
-      body: Align(
-        alignment: Alignment.bottomLeft,
-        child: SizedBox(
-          width: 220,
-          height: 220,
-          child: CloudyScaffold(
-            topBar: const CloudyTopBar(title: 'Inner'),
-            drawer: Drawer(
-              child: CloudyButton(label: 'Inner item', onPressed: () {}),
-            ),
-            body: const SizedBox.expand(),
-          ),
-        ),
-      ),
-    );
-
-    testWidgets('a scaffold nested in the page keeps its drawer focus while '
-        'the outer drawer closes', (tester) async {
-      sizeWindow(tester);
-      await tester.pumpWidget(
-        barApp(nestedPage(), platform: TargetPlatform.macOS),
-      );
-      await tester.pumpAndSettle();
-      expect(_menus, findsNWidgets(2), reason: 'each scaffold its own menu');
-      final outer = tester.state<ScaffoldState>(
-        find.bySubtype<Scaffold>().first,
-      );
-      final inner = tester.state<ScaffoldState>(
-        find.bySubtype<Scaffold>().at(1),
-      )..openDrawer();
-      await tester.pumpAndSettle();
-      outer.openDrawer();
-      await tester.pumpAndSettle();
-      expect(outer.isDrawerOpen, isTrue);
-      expect(inner.isDrawerOpen, isTrue);
+      expect(_side.isOpen, isTrue);
+      expect(inner.isOpen, isTrue);
       Focus.of(tester.element(find.text('Inner item'))).requestFocus();
       await tester.pump();
       expect(_focused(), 'Inner item');
-      outer.closeDrawer();
+      _side.close();
       await tester.pumpAndSettle();
-      expect(outer.isDrawerOpen, isFalse, reason: 'closed');
-      expect(inner.isDrawerOpen, isTrue, reason: 'the inner drawer stays');
+      expect(_side.isOpen, isFalse, reason: 'closed');
+      expect(inner.isOpen, isTrue, reason: 'the inner menu stays');
       expect(_focused(), 'Inner item', reason: 'no steal from the outer close');
     });
 
-    testWidgets('a scaffold nested in the drawer closes back to its own '
-        'menu', (tester) async {
+    testWidgets('one in the menu closes back to its own button', (
+      tester,
+    ) async {
       sizeWindow(tester);
+      const within = ValueKey('within');
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             topBar: const CloudyTopBar(title: 'Outer'),
-            drawer: Drawer(
-              child: Column(
-                children: [
-                  CloudyButton(label: 'Settings', onPressed: () {}),
-                  SizedBox(
-                    height: 220,
-                    child: CloudyScaffold(
-                      topBar: const CloudyTopBar(title: 'Inner'),
-                      drawer: Drawer(
-                        child: CloudyButton(
-                          label: 'Inner item',
-                          onPressed: () {},
-                        ),
-                      ),
-                      body: const SizedBox.expand(),
-                    ),
-                  ),
-                ],
-              ),
+            controller: _side,
+            menu: Column(
+              key: within,
+              children: [
+                CloudyButton(label: 'Settings', onPressed: () {}),
+                nested(),
+              ],
             ),
-            body: const SizedBox.expand(),
           ),
           platform: TargetPlatform.macOS,
         ),
@@ -1249,7 +1181,7 @@ void main() {
       await _openByKey(tester);
       expect(_focused(), 'Settings');
       final innerMenu = find.descendant(
-        of: find.byType(Drawer).first,
+        of: find.byKey(within),
         matching: _menus,
       );
       expect(innerMenu, findsOneWidget);
@@ -1258,12 +1190,12 @@ void main() {
       await tester.pump();
       await _press(tester, LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'the outer stays');
-      expect(_focused(), 'Inner item', reason: 'the inner drawer opened');
+      expect(_side.isOpen, isTrue, reason: 'the outer stays');
+      expect(_focused(), 'Inner item', reason: 'the inner menu opened');
       await _press(tester, LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.text('Inner item'), findsNothing, reason: 'inner closed');
-      expect(_scaffold(tester).isDrawerOpen, isTrue, reason: 'the outer stays');
+      expect(_side.isOpen, isTrue, reason: 'the outer stays');
       expect(
         FocusManager.instance.primaryFocus,
         innerFocus,
@@ -1281,10 +1213,8 @@ void main() {
     Future<void> glyphs(WidgetTester tester) =>
         tester.runAsync(() => cloudyBarGlyphs(const [CloudyIcons.menu]));
 
-    testWidgets('the one leading item is the drawer menu, the menu glyph '
-        'named Menu and enabled, and without a drawer the way back', (
-      tester,
-    ) async {
+    testWidgets('the one leading item is the menu button, its glyph named Menu '
+        'and enabled, and without a side menu the way back', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await glyphs(tester);
@@ -1293,7 +1223,7 @@ void main() {
       );
       var backs = 0;
       await tester.pumpWidget(
-        barApp(_page(drawer: false, onBack: () => backs++)),
+        barApp(_page(menu: false, onBack: () => backs++)),
       );
       await tester.pumpAndSettle();
       final back = native.bar(_navbar)['menu']! as Map<Object?, Object?>;
@@ -1313,7 +1243,7 @@ void main() {
       expect(header.getUint32(4), 60);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets("native's menu press opens the drawer, as a pointer opens "
+    testWidgets("native's menu press opens the menu, as a pointer opens "
         'it', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
@@ -1323,28 +1253,25 @@ void main() {
       expect(_settings, findsNothing);
       await native.barEvent(_navbar, 'menu');
       await tester.pumpAndSettle();
-      expect(_scaffold(tester).isDrawerOpen, isTrue);
-      expect(find.byType(Drawer), findsOneWidget);
+      expect(_side.isOpen, isTrue);
       expect(_focused(), isNull, reason: 'a press moves no focus in');
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets("a drawer added at runtime keeps Apple's bar mounted on every "
-        'frame while the menu glyph renders, then sends the menu', (
-      tester,
-    ) async {
+    testWidgets("a way back that comes later keeps Apple's bar mounted on "
+        'every frame while its glyph renders, then is sent', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       final glyph = Completer<Uint8List>();
       debugCloudyGlyphRenderer = (icon) => glyph.future;
       debugCloudyGlyphsReset();
-      var drawer = false;
+      var goesBack = false;
       late StateSetter setPage;
       await tester.pumpWidget(
         barApp(
           StatefulBuilder(
             builder: (context, setState) {
               setPage = setState;
-              return _page(drawer: drawer);
+              return _page(menu: false, onBack: goesBack ? () {} : null);
             },
           ),
         ),
@@ -1361,7 +1288,7 @@ void main() {
             (call.arguments as Map<Object?, Object?>)['viewType'] == _navbar,
       );
       final id = (created.arguments as Map<Object?, Object?>)['id'];
-      setPage(() => drawer = true);
+      setPage(() => goesBack = true);
       final views = <int>[];
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -1381,7 +1308,7 @@ void main() {
         isEmpty,
       );
       final menu = native.bar(_navbar)['menu']! as Map<Object?, Object?>;
-      expect(menu['label'], 'Menu');
+      expect(menu['label'], 'Back');
       expect(menu['icon'], Uint8List.fromList(const [1, 2, 3]));
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });

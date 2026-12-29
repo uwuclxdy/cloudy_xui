@@ -8,6 +8,7 @@ import 'dart:ui' show Tristate;
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/meter.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/rendering.dart'
     show DebugSemanticsDumpOrder, SemanticsData, SemanticsNode;

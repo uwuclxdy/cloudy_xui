@@ -6,6 +6,7 @@
 // of mind half way goes on from where it stands, and a screen reader hears the
 // wait once.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

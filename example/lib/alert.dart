@@ -105,14 +105,14 @@ class AlertApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(
-        brightness: dark ? Brightness.dark : Brightness.light,
+    return CloudyThemeBuilder(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        navigatorObservers: [AlertRouteLog()],
+        home: AlertPage(openAtLaunch: openAtLaunch, reverse: reverse),
       ),
-      navigatorObservers: [AlertRouteLog()],
-      home: AlertPage(openAtLaunch: openAtLaunch, reverse: reverse),
     );
   }
 }

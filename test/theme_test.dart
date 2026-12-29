@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/gauge.dart' show CloudyLinePainter;
 import 'package:cloudy_xui/src/pushed.dart' show CloudyPushedPages;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -171,7 +172,8 @@ void main() {
     }
   });
 
-  test('dark theme is the default and maps the palette onto ColorScheme', () {
+  test('buildCloudyTheme defaults to dark and maps the palette onto '
+      'ColorScheme', () {
     final theme = buildCloudyTheme();
     expect(theme.brightness, Brightness.dark);
     expect(theme.scaffoldBackgroundColor, cloudyMocha.bg);
@@ -325,6 +327,7 @@ void main() {
     ThemeData? built;
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (_, theme) {
           built = theme;
           return const SizedBox();
@@ -341,6 +344,7 @@ void main() {
     ThemeData? built;
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         useDynamicColor: true,
         builder: (_, theme) {
           built = theme;
@@ -372,6 +376,7 @@ void main() {
     ThemeData? built;
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         useDynamicColor: true,
         builder: (_, theme) {
           built = theme;
@@ -413,6 +418,7 @@ void main() {
         ThemeData? built;
         await tester.pumpWidget(
           CloudyThemeBuilder(
+            brightness: Brightness.dark,
             useDynamicColor: true,
             builder: (_, theme) {
               built = theme;
@@ -428,6 +434,90 @@ void main() {
       }
     },
   );
+
+  testWidgets('CloudyThemeBuilder follows the system from the first frame '
+      'and turns with it', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    Color? accent;
+    Brightness? shown;
+    await tester.pumpWidget(
+      CloudyThemeBuilder(
+        builder: (context, theme) => MaterialApp(
+          theme: theme,
+          home: Builder(
+            builder: (context) {
+              accent = CloudyTokens.of(context).palette.accent;
+              shown = Theme.of(context).brightness;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(shown, Brightness.light);
+    expect(accent, cloudyLatte.accent);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    // The same soft turn as a brightness handed in: halfway between the two.
+    expect(accent, isNot(cloudyLatte.accent));
+    expect(accent, isNot(cloudyMocha.accent));
+    await tester.pumpAndSettle();
+    expect(shown, Brightness.dark);
+    expect(accent, cloudyMocha.accent);
+  });
+
+  testWidgets('CloudyThemeBuilder follows a MediaQuery over it when it names '
+      'another brightness than the system', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    Brightness? shown;
+    Widget wrap(Brightness brightness) => MediaQuery(
+      data: MediaQueryData(platformBrightness: brightness),
+      child: CloudyThemeBuilder(
+        builder: (_, theme) {
+          shown = theme.brightness;
+          return const SizedBox();
+        },
+      ),
+    );
+    await tester.pumpWidget(wrap(Brightness.dark));
+    expect(shown, Brightness.dark);
+    await tester.pumpWidget(wrap(Brightness.light));
+    expect(shown, Brightness.light);
+  });
+
+  testWidgets('CloudyThemeBuilder with a brightness keeps it as the system '
+      'turns', (tester) async {
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    Brightness? shown;
+    Widget app(Brightness brightness) => CloudyThemeBuilder(
+      brightness: brightness,
+      builder: (_, theme) {
+        shown = theme.brightness;
+        return const SizedBox();
+      },
+    );
+    for (final brightness in Brightness.values) {
+      final opposite = brightness == Brightness.dark
+          ? Brightness.light
+          : Brightness.dark;
+      tester.platformDispatcher.platformBrightnessTestValue = opposite;
+      await tester.pumpWidget(app(brightness));
+      expect(shown, brightness, reason: '${brightness.name} against $opposite');
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      await tester.pump();
+      expect(
+        shown,
+        brightness,
+        reason: '${brightness.name} with ${brightness.name}',
+      );
+      tester.platformDispatcher.platformBrightnessTestValue = opposite;
+      await tester.pump();
+      expect(shown, brightness, reason: '${brightness.name} back to $opposite');
+    }
+  });
 
   group('value equality', () {
     for (final brightness in Brightness.values) {
@@ -562,6 +652,7 @@ void main() {
       });
       final built = <ThemeData>[];
       Widget host() => CloudyThemeBuilder(
+        brightness: Brightness.dark,
         useDynamicColor: true,
         builder: (_, theme) {
           built.add(theme);

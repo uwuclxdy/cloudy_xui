@@ -34,9 +34,7 @@ typedef CloudyBigCaretBuilder = Widget Function(
 /// ```
 ///
 /// `CloudyThemeBuilder` brings one with his [small] head on, so an app adds its
-/// own only to turn him off or to give a [big] one; the nearest one counts. An
-/// app that takes `buildCloudyTheme` alone puts one over its navigator itself,
-/// and has the generic marks until then.
+/// own only to turn him off or to give a [big] one; the nearest one counts.
 ///
 /// A change in a running app crosses over in place.
 ///

@@ -1,12 +1,12 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The parameter lists of the exported constructors the top bar and the
-// scaffold build on, as their tear-offs' types read them: a parameter added,
-// dropped, retyped or made required on a public constructor, an internal one
-// included, reds. An internal hook goes through an `@internal` named
-// constructor instead; the scaffold's menu hand-off keeps its constructor
-// that way, pinned here.
+// The parameter lists of the exported constructors of the top bar and its
+// items, as their tear-offs' types read them: a parameter added, dropped,
+// retyped or made required on a public constructor, an internal one included,
+// reds. An internal hook goes through an `@internal` named constructor
+// instead; the side menu's hand-off to the bar keeps its constructor that way,
+// pinned here.
 import 'dart:io';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -110,21 +110,6 @@ void main() {
     expect(_parameters(CloudyBarItem.new), isNot(_parameters(listed)));
   });
 
-  test('CloudyScaffold takes drawerLabel beside its slots, nothing else', () {
-    expect(_parameters(CloudyScaffold.new), [
-      'CloudyTabBar? tabBar',
-      'CloudyTopBar? topBar',
-      'Color? backgroundColor',
-      'Key? key',
-      'String drawerLabel',
-      'Widget? bottomSheet',
-      'Widget? drawer',
-      'Widget? endDrawer',
-      'Widget? floatingActionButton',
-      'required Widget body',
-    ]);
-  });
-
   test('CloudyTopBar keeps its parameters', () {
     expect(_parameters(CloudyTopBar.new), [
       '(() => void)? onBack',
@@ -174,7 +159,7 @@ void main() {
     ]);
   });
 
-  test("the scaffold's menu hand-off keeps its constructor internal", () {
+  test("the side menu's hand-off keeps its constructor internal", () {
     const annotated = '''
 class CloudyTopBarMenu extends InheritedWidget {
   @internal

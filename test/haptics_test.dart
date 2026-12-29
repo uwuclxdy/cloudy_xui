@@ -8,6 +8,7 @@
 // bar's tick are pinned beside their families (sheet_test, tab_bar_test).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -217,9 +218,9 @@ void main() {
           onSelected: set,
         ),
       ),
-      'tab bar': (i, set) => CloudyScaffold(
-        body: const SizedBox.shrink(),
-        tabBar: CloudyTabBar(
+      'tab bar': (i, set) => CloudyScreen(
+        body: (context, padding) => const SizedBox.shrink(),
+        foot: CloudyTabBar(
           items: const [
             CloudyTabBarItem(label: 'Home', icon: CloudyIcons.grid),
             CloudyTabBarItem(label: 'Files', icon: CloudyIcons.folder),

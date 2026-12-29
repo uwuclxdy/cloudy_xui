@@ -9,6 +9,7 @@
 // keeps its length through a drag. Apple's slider snaps the values it reports
 // and its steps the same.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

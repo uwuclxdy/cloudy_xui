@@ -5,6 +5,7 @@
 // value; the native select keeps its one platform view while the window crosses
 // the 768 rule; a failed primary action is reported once, naming it.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

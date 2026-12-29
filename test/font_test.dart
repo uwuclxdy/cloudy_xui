@@ -6,6 +6,7 @@
 // `packages/cloudy_xui/<name>` (Flutter's package-font key), so the app bundle
 // finds the asset without the consumer declaring the family again.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

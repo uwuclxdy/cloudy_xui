@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show OpacityLayer;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';

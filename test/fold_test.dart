@@ -6,6 +6,7 @@
 // happened. Where it is measured against a place, the place is the one the
 // same finger gives a list in which nothing folds.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

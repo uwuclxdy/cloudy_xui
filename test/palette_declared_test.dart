@@ -6,6 +6,7 @@
 // CSS Color 4's oklch -> extended sRGB (unrounded, unclipped), never the
 // package's conversion.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,8 +60,7 @@ List<int> _ids(GlassNative native) => [
 ];
 
 /// The first frame of a screen whose controls mount after the app's first
-/// frame went out, the probe already answered (a scaffold or a bar starts it
-/// at launch).
+/// frame went out, the probe already answered (a bar starts it at launch).
 Future<void> _later(WidgetTester tester, Widget screen) async {
   await tester.pumpWidget(_app(const Text('home')));
   final support = CloudyGlassSupport.instance;

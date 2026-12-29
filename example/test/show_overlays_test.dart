@@ -23,10 +23,13 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildCloudyTheme(),
-          builder: (context, child) => CloudyToastStack(child: child!),
-          home: const OverlaysShow(),
+        CloudyThemeBuilder(
+          brightness: Brightness.dark,
+          builder: (context, theme) => MaterialApp(
+            theme: theme,
+            builder: (context, child) => CloudyToastStack(child: child!),
+            home: const OverlaysShow(),
+          ),
         ),
       );
       Future<void> tap(Finder what) async {

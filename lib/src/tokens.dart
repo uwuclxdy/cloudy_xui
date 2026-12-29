@@ -241,7 +241,8 @@ class CloudyPalette {
   /// other colour as painted. A later entry for one ARGB replaces an earlier
   /// one, so a hue tier painting a token's hex replaces that token's
   /// channels. The two const palettes carry the web's tokens, both themes;
-  /// `buildCloudyTheme(hue:)` adds the wallpaper accent's tiers.
+  /// `CloudyThemeBuilder(useDynamicColor: true)` adds the wallpaper accent's
+  /// tiers.
   final Map<int, CloudyChannels> declared;
 
   @override
@@ -599,7 +600,7 @@ class CloudyPalette {
   }
 }
 
-/// Dark mode (Mocha) is the default.
+/// The dark theme's palette (Mocha).
 const CloudyPalette cloudyMocha = CloudyPalette(
   well: Color(0xFF131927),
   bg: Color(0xFF1C2233),

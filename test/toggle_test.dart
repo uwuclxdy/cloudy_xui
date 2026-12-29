@@ -7,6 +7,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/toggle.dart' show CloudyTogglePainter;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

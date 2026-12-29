@@ -32,6 +32,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
         CloudyThemeBuilder(
+          brightness: Brightness.dark,
           builder: (context, theme) =>
               MaterialApp(theme: theme, home: const ShowChat()),
         ),

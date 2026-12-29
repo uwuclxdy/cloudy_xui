@@ -121,17 +121,10 @@ CloudyTopBar _withBack(
 }
 
 /// The package-drawn [bar]'s own height: a head's, or what its lines need at a
-/// larger text size. The OS inset above it is not included. [menu] says whether
-/// a menu's button stands at its start; null takes [bar] as it is.
-double cloudyTopBarHeight(
-  BuildContext context,
-  CloudyTopBar bar, {
-  bool? menu,
-}) {
+/// larger text size. The OS inset above it is not included.
+double _heightOf(BuildContext context, CloudyTopBar bar) {
   final scaler = MediaQuery.textScalerOf(context);
-  final style = _titleStyle(
-    menu == null ? bar : _withBack(context, bar, menu: menu),
-  );
+  final style = _titleStyle(bar);
   final lines =
       (bar.title == null ? 0 : _line(style, scaler)) + _secondLine(bar, scaler);
   // One that is pressed keeps room over and under its lines for its ground.
@@ -140,7 +133,7 @@ double cloudyTopBarHeight(
 }
 
 /// How far the line under Apple's bar reaches below it; 0 with none.
-double cloudyTopBarMeta(BuildContext context, CloudyTopBar bar) =>
+double _metaUnder(BuildContext context, CloudyTopBar bar) =>
     bar.meta == null && bar.mark == null && bar.end == null
     ? 0
     : math.max(
@@ -176,8 +169,8 @@ class CloudyTopBarMenu extends InheritedWidget {
 /// A page's head: the way in or back, the name, the meta line, the actions and
 /// the one filled CTA, every one optional.
 ///
-/// It goes into `CloudyScreen(head:)` and into `CloudyScaffold(topBar:)`; under
-/// a `CloudySideMenu` or a scaffold's drawer it draws the menu's button at its
+/// It goes into `CloudyScreen(head:)`, where Apple's bar on iOS 26+ floats over
+/// what scrolls. Under a `CloudySideMenu` it draws the menu's button at its
 /// start by itself, and on a page that was pushed the arrow back ([back]).
 ///
 /// ```dart
@@ -280,10 +273,9 @@ class CloudyTopBar extends StatefulWidget {
 
   /// What the arrow back does instead, a way of the app's own: a page inside
   /// this one that closes. The arrow then stands on any page. Apple's bar has
-  /// one leading place, which the button of a side menu or a scaffold's drawer
-  /// takes. The system back and the edge swipe pop the route without it, so
-  /// work beyond the pop (a save, a discard confirm) belongs in a `PopScope`,
-  /// never here.
+  /// one leading place, which the button of a side menu takes. The system back
+  /// and the edge swipe pop the route without it, so work beyond the pop (a
+  /// save, a discard confirm) belongs in a `PopScope`, never here.
   final VoidCallback? onBack;
 
   /// The trailing actions: one shared capsule on Apple's bar.
@@ -338,14 +330,19 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
 
 /// The fade under Apple's bar: the page colour, solid through the OS
 /// inset (the status bar), clear at the bar's bottom edge.
-Widget _fade(Color bg, {required double inset, required double extent}) =>
-    CloudyBarFade(
-      key: const ValueKey('cloudyTopBarFade'),
-      color: bg,
-      inset: inset,
-      extent: extent,
-      bottom: false,
-    );
+Widget _fade(
+  Color bg, {
+  required double inset,
+  required double extent,
+  double? words,
+}) => CloudyBarFade(
+  key: const ValueKey('cloudyTopBarFade'),
+  color: bg,
+  inset: inset,
+  extent: extent,
+  bottom: false,
+  words: words,
+);
 
 const Key _ctaKey = ValueKey('cta');
 
@@ -462,7 +459,7 @@ typedef _BarItems = ({
 
 class _NativeTopBarState extends State<_NativeTopBar> {
   double? _extent;
-  CloudyBarExtents? _extents;
+  double? _words;
   CloudyBarItem? _menu;
 
   // What Apple's bar shows: the bar's items once every glyph they carry has
@@ -525,7 +522,6 @@ class _NativeTopBarState extends State<_NativeTopBar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _extents = CloudyBarExtentsScope.maybeOf(context);
     _menu = CloudyTopBarMenu.maybeOf(context)?.item;
     _sync();
   }
@@ -611,10 +607,10 @@ class _NativeTopBarState extends State<_NativeTopBar> {
     );
   }
 
-  void _onExtent(double extent) {
-    setState(() => _extent = extent);
-    _extents?.top = extent;
-  }
+  void _onExtent(double extent, double? words) => setState(() {
+    _extent = extent;
+    _words = words;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +621,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
     final extent = _extent ?? inset + cloudyNativeTopBarHeight;
     final bar = widget.bar;
     final shown = _shown;
-    final under = cloudyTopBarMeta(context, bar);
+    final under = _metaUnder(context, bar);
     final own = SizedBox(
       height: extent,
       child: Stack(
@@ -637,6 +633,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               cloudyHeadGround(p, widget.details.value),
               inset: inset,
               extent: extent,
+              words: bar.subtitle == null ? null : _words,
             ),
           ),
           if (shown != null)
@@ -978,7 +975,7 @@ class _PackageTopBarState extends State<_PackageTopBar> {
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final words = MaterialLocalizations.of(context);
-    final height = cloudyTopBarHeight(context, bar);
+    final height = _heightOf(context, bar);
     final back = bar.onBack;
     final leads = (menu == null ? 0 : 1) + (back == null ? 0 : 1);
     final start = leads == 0

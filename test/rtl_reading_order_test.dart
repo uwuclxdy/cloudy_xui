@@ -9,6 +9,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/bar_samples.dart';
 import 'helpers/chart_samples.dart';
 import 'helpers/rtl.dart';
 import 'helpers/rtl_scenes.dart';
@@ -80,8 +81,8 @@ final _families = <String, (Widget Function(), List<String>)>{
     ),
     ['Back', 'Deploys', 'Search', 'Filter', 'Save'],
   ),
-  "the drawn top bar after its drawer's menu": (
-    () => CloudyScaffold(
+  "the drawn top bar after its side menu's button": (
+    () => barPage(
       topBar: CloudyTopBar(
         title: 'Deploys',
         onBack: () {},
@@ -94,8 +95,7 @@ final _families = <String, (Widget Function(), List<String>)>{
         ],
         cta: CloudyBarItem(label: 'Save', onPressed: () {}),
       ),
-      drawer: const Drawer(),
-      body: const SizedBox.expand(),
+      menu: const SizedBox(),
     ),
     ['Menu', 'Back', 'Deploys', 'Search', 'Save'],
   ),

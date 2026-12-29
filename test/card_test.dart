@@ -4,6 +4,7 @@
 // A card that is one button says what stands in it when the app gives it no
 // name, and says it anew when that changes.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

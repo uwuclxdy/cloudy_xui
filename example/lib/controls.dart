@@ -104,21 +104,21 @@ class ControlsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(
-        brightness: dark ? Brightness.dark : Brightness.light,
-      ),
-      home: ControlsPage(
-        on: on,
-        selectsFirst: selectsFirst,
-        busyFirst: busyFirst,
-        reorderAfter: reorderAfter,
-        resetAfter: resetAfter,
-        progressEvery: progressEvery,
-        focusLog: focusLog,
-        fields: fields,
+    return CloudyThemeBuilder(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: ControlsPage(
+          on: on,
+          selectsFirst: selectsFirst,
+          busyFirst: busyFirst,
+          reorderAfter: reorderAfter,
+          resetAfter: resetAfter,
+          progressEvery: progressEvery,
+          focusLog: focusLog,
+          fields: fields,
+        ),
       ),
     );
   }

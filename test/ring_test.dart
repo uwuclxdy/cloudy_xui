@@ -9,6 +9,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/gauge.dart';
 import 'package:cloudy_xui/src/ring.dart'
     show CloudyRingPainter, cloudyRingColors;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';

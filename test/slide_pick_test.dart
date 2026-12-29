@@ -5,6 +5,7 @@
 // go. What it must not do: pick a row it never went to, open what is off, or
 // take the finger from a list that scrolls.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

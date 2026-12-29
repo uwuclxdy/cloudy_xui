@@ -41,7 +41,7 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Whoever makes one disposes it.
 class CloudySideMenuController extends ChangeNotifier {
-  CloudySideMenuHostState? _host;
+  _HostState? _host;
   bool _open = false;
 
   /// Whether the menu is open or on its way open. Listeners hear every change
@@ -101,8 +101,7 @@ class CloudySideMenuController extends ChangeNotifier {
 /// ```
 ///
 /// Any `CloudyTopBar` in [child] shows a menu button, named [label]; a page
-/// with a head of its own opens the menu through [controller]. `CloudyScaffold`
-/// puts its drawer into one of these by itself.
+/// with a head of its own opens the menu through [controller].
 ///
 /// A finger opens it from anywhere on a page with nothing to go back to. What
 /// scrolls or swipes sideways under the finger keeps the finger, at its end
@@ -159,8 +158,6 @@ class _CloudySideMenuState extends State<CloudySideMenu> {
   CloudySideMenuController get _controller =>
       widget.controller ?? (_own ??= CloudySideMenuController());
 
-  static final ValueNotifier<bool> _noOther = ValueNotifier(false);
-
   @override
   void dispose() {
     _own?.dispose();
@@ -171,12 +168,11 @@ class _CloudySideMenuState extends State<CloudySideMenu> {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final safe = MediaQuery.paddingOf(context);
-    return CloudySideMenuHost(
+    return _Host(
       menu: widget.menu,
       controller: _controller,
       fromAnywhere: widget.fromAnywhere,
       label: widget.label,
-      button: true,
       child: Stack(
         fit: StackFit.passthrough,
         children: [
@@ -187,9 +183,8 @@ class _CloudySideMenuState extends State<CloudySideMenu> {
               bottom: safe.bottom,
               width: cloudyEdgeStripWidth(rtl ? safe.right : safe.left),
               end: rtl,
-              drawerShown: _controller.shown,
-              endDrawerShown: _noOther,
-              drawerOpen: _controller.claims,
+              menuShown: _controller.shown,
+              menuOpen: _controller.claims,
               pageShift: _controller.pageShift,
             ),
           ),
@@ -199,52 +194,26 @@ class _CloudySideMenuState extends State<CloudySideMenu> {
   }
 }
 
-/// The side menu's machine, for either side of the page: `CloudySideMenu` and
-/// `CloudyScaffold` build on it. Internal.
-class CloudySideMenuHost extends StatefulWidget {
-  /// Lays [menu] beside [child].
-  const CloudySideMenuHost({
+/// The side menu's machine.
+class _Host extends StatefulWidget {
+  const _Host({
     required this.menu,
     required this.controller,
     required this.label,
+    required this.fromAnywhere,
     required this.child,
-    super.key,
-    this.atEnd = false,
-    this.fromAnywhere,
-    this.button = false,
-    this.buttonLabel,
-    this.other,
   });
 
-  /// What it holds; null is a page without one.
-  final Widget? menu;
-
-  /// Its handle.
+  final Widget menu;
   final CloudySideMenuController controller;
-
-  /// What a screen reader calls it; null when [menu] names itself.
-  final String? label;
-
-  /// Overrides the route's rule for a drag away from the edge.
+  final String label;
   final bool? fromAnywhere;
-
-  /// Whether it comes in from the screen's end, and then from the edge alone.
-  final bool atEnd;
-
-  /// Whether a top bar under it draws the menu button.
-  final bool button;
-
-  /// What a screen reader calls that button; null is [label].
-  final String? buttonLabel;
-
-  /// The menu on the other side: while it is on the screen this one stays.
-  final CloudySideMenuController? other;
 
   /// The page.
   final Widget child;
 
   @override
-  State<CloudySideMenuHost> createState() => CloudySideMenuHostState();
+  State<_Host> createState() => _HostState();
 }
 
 /// Whether the page at [route] has nothing to go back to, in the navigators
@@ -259,9 +228,8 @@ bool _nothingBack(ModalRoute<Object?>? route) {
   return true;
 }
 
-/// The host's state: the finger, the back, the focus. Internal.
-class CloudySideMenuHostState extends State<CloudySideMenuHost>
-    with SingleTickerProviderStateMixin {
+/// The host's state: the finger, the back, the focus.
+class _HostState extends State<_Host> with SingleTickerProviderStateMixin {
   late final _Edge _edge = _Edge(createTicker, _onEdge);
   final FocusNode _button = FocusNode(debugLabel: 'CloudySideMenu button');
   final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'CloudySideMenu');
@@ -293,24 +261,13 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
   }
 
   @override
-  void didUpdateWidget(CloudySideMenuHost oldWidget) {
+  void didUpdateWidget(_Host oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       if (identical(oldWidget.controller._host, this)) {
         oldWidget.controller._host = null;
       }
       _join(widget.controller);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _tell();
-      });
-    }
-    if (oldWidget.menu != null && widget.menu == null) {
-      _leaveHistory();
-      _open = _shown = false;
-      _hearKeys(on: true);
-      _kept = null;
-      _edge.reset();
-      _recording = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _tell();
       });
@@ -357,9 +314,8 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
   /// a finger lets go, else at the height [y] of what was pressed. [byKey]
   /// moves the focus to the menu's first control.
   void go({required bool open, double? speed, double? y, bool byKey = false}) {
-    if (widget.menu == null || !mounted) return;
+    if (!mounted) return;
     if (open) {
-      widget.other?.close();
       _show();
       _askForBack();
     }
@@ -589,8 +545,7 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
 
   // MARK: the finger
 
-  bool get _mirrored =>
-      widget.atEnd != (Directionality.of(context) == TextDirection.rtl);
+  bool get _mirrored => Directionality.of(context) == TextDirection.rtl;
 
   double get _pageShift {
     final shift = _shown ? _edge.pageShift : 0.0;
@@ -613,15 +568,10 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
 
   final ValueNotifier<bool> _tabs = ValueNotifier(false);
 
-  bool get _mayOpen =>
-      widget.menu != null &&
-      !_tabs.value &&
-      !(widget.other?._shown.value ?? false);
-
   // An iPhone's own back swipe has the edge of a page that goes back.
   bool _edgeTakes(PointerDownEvent event) =>
       !_shown &&
-      _mayOpen &&
+      !_tabs.value &&
       _atEdge(event) &&
       (Theme.of(context).platform != TargetPlatform.iOS ||
           _nothingBack(_route));
@@ -629,7 +579,7 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
   bool _takes(PointerDownEvent event) {
     _opensOnly = !_shown;
     if (_shown) return true;
-    if (!_mayOpen || widget.atEnd || _atEdge(event)) return false;
+    if (_tabs.value || _atEdge(event)) return false;
     final media = context.getInheritedWidgetOfExactType<MediaQuery>()!.data;
     return !cloudyBackEdge(context, event) &&
         (widget.fromAnywhere ??
@@ -714,7 +664,7 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     return built;
   }
 
-  (Widget, String?, bool, Widget)? _content;
+  (Widget, String, bool, Widget)? _content;
 
   Widget _contentFor(Widget menu) {
     final label = widget.label;
@@ -728,8 +678,8 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
     final built = FocusScope(
       node: _scope,
       child: Semantics(
-        scopesRoute: label != null,
-        namesRoute: label != null,
+        scopesRoute: true,
+        namesRoute: true,
         explicitChildNodes: true,
         label: label,
         child: RepaintBoundary(
@@ -746,19 +696,15 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
 
   @override
   Widget build(BuildContext context) {
-    final page = widget.button
-        ? CloudyTopBarMenu(
-            item: widget.menu == null
-                ? null
-                : CloudyBarItem(
-                    icon: CloudyIcons.menu,
-                    label: widget.buttonLabel ?? widget.label!,
-                    onPressed: _pressed,
-                    focusNode: _button,
-                  ),
-            child: widget.child,
-          )
-        : widget.child;
+    final page = CloudyTopBarMenu(
+      item: CloudyBarItem(
+        icon: CloudyIcons.menu,
+        label: widget.label,
+        onPressed: _pressed,
+        focusNode: _button,
+      ),
+      child: widget.child,
+    );
     if (_shown) _kept = widget.menu;
     final kept = _kept;
     final p = CloudyTokens.of(context).palette;
@@ -786,12 +732,12 @@ class CloudySideMenuHostState extends State<CloudySideMenuHost>
           dim: p.backdrop,
           page: RepaintBoundary(
             child: CloudyMenuEdge(
-              claim: widget.atEnd ? CloudyMenuEdge.of(context) : _tabs,
+              claim: _tabs,
               menus: [
                 ...CloudyMenuEdge.menusOver(context),
                 widget.controller.shown,
               ],
-              child: widget.atEnd ? page : CloudySwipeRegion(child: page),
+              child: CloudySwipeRegion(child: page),
             ),
           ),
           // Over the page, so it hears a finger at the edge before whatever
@@ -878,7 +824,7 @@ class _ScreenSide extends StatelessWidget {
 class _Dismiss extends DismissAction {
   _Dismiss(this.host);
 
-  final CloudySideMenuHostState host;
+  final _HostState host;
 
   @override
   bool isEnabled(DismissIntent intent) => host._open;
@@ -900,7 +846,7 @@ class _MenuDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   _MenuDrag({required this.host, super.supportedDevices})
     : super(debugOwner: host);
 
-  final CloudySideMenuHostState host;
+  final _HostState host;
 
   late bool Function(PointerDownEvent event) takes;
   late bool Function(double moved, double slop) enough;
@@ -1043,16 +989,6 @@ final class _Edge extends ChangeNotifier {
   void dispose() {
     _ticker.dispose();
     super.dispose();
-  }
-
-  void reset() {
-    _ticker.stop();
-    _way.stand(0);
-    _bend.stand(0);
-    _fade = null;
-    _strength = 1;
-    _left = 0;
-    _held = _open = false;
   }
 
   /// A screen that turned while the menu stood open: it still stands open.

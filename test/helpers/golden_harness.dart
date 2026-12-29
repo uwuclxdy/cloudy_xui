@@ -9,7 +9,7 @@
 import 'package:alchemist/alchemist.dart';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/theme.dart'
-    show CloudyGroundKind, CloudyOpaqueGround;
+    show CloudyGroundKind, CloudyOpaqueGround, buildCloudyTheme;
 import 'package:material_ui/material_ui.dart';
 
 /// The two text scales every golden family exercises.
@@ -34,7 +34,7 @@ Widget cloudyScenario({
 }) {
   return GoldenTestScenario(
     name: name,
-    child: _CloudyScaffold(
+    child: _CloudyGrounds(
       brightness: brightness,
       textScaler: textScaler,
       disableAnimations: disableAnimations,
@@ -66,10 +66,10 @@ List<Widget> cloudyCorners({
   ];
 }
 
-class _CloudyScaffold extends StatelessWidget {
-  /// Constructs the theme + media + ground scaffold.
+class _CloudyGrounds extends StatelessWidget {
+  /// Constructs the theme, the media and the grounds round one sample.
   // ignore: unnecessary_type_name_in_constructor
-  const _CloudyScaffold({
+  const _CloudyGrounds({
     required this.brightness,
     required this.textScaler,
     required this.disableAnimations,

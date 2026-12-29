@@ -5,6 +5,7 @@
 // reads reduced motion in `didChangeDependencies`, so it stops and restarts
 // only if the flip runs that, as a `MediaQuery` change would.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -4,6 +4,7 @@
 // Android's handle under a lone caret: a tap that begins to write brings none,
 // and whoever places the caret or selects by hand still has them.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

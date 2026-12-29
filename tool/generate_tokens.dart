@@ -1094,8 +1094,9 @@ String emit(
     "  /// channels. The two const palettes carry the web's tokens, both themes;",
   );
   b.writeln(
-    "  /// `buildCloudyTheme(hue:)` adds the wallpaper accent's tiers.",
+    "  /// `CloudyThemeBuilder(useDynamicColor: true)` adds the wallpaper accent's",
   );
+  b.writeln('  /// tiers.');
   decl('Map<int, CloudyChannels>', 'declared');
   b.writeln();
   _emitPaletteEquality(b, fields, types);
@@ -1169,7 +1170,7 @@ String emit(
   b.writeln();
 
   // Palette instances.
-  b.writeln('/// Dark mode (Mocha) is the default.');
+  b.writeln("/// The dark theme's palette (Mocha).");
   b.writeln('const CloudyPalette cloudyMocha = CloudyPalette(');
   b.writeln('  well: ${dcolor('well')},');
   b.writeln('  bg: ${dcolor('bg')},');

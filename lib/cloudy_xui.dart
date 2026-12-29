@@ -151,7 +151,6 @@ export 'src/reduce_motion.dart'
 export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
 export 'src/row.dart' show CloudyRow;
 export 'src/row_ask.dart' show CloudyRowAsk;
-export 'src/scaffold.dart' show CloudyScaffold;
 export 'src/scan_frame.dart' show CloudyScanFrame;
 export 'src/screen.dart' show CloudyScreen, CloudyScreenBody;
 export 'src/screen_notice.dart' show CloudyScreenNotice;
@@ -194,7 +193,7 @@ export 'src/tag.dart' show CloudyTag, CloudyTagVariant;
 export 'src/tags.dart' show CloudyTags;
 export 'src/tap_guard.dart' show CloudyTapGuard;
 export 'src/text_box.dart' show CloudyTextBox;
-export 'src/theme.dart' show CloudyThemeBuilder, CloudyTokens, buildCloudyTheme;
+export 'src/theme.dart' show CloudyThemeBuilder, CloudyTokens;
 export 'src/toast.dart'
     show CloudyToast, CloudyToastAction, CloudyToastStack, CloudyToastVariant;
 export 'src/toggle.dart' show CloudyToggle;

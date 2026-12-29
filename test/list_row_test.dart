@@ -7,6 +7,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/mark_drawing.dart';
 import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

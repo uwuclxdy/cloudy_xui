@@ -21,6 +21,7 @@ Future<void> _pump(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     CloudyThemeBuilder(
+      brightness: Brightness.dark,
       builder: (context, theme) =>
           MaterialApp(theme: theme, home: const ShowControls()),
     ),

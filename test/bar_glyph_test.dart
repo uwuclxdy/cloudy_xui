@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,7 +127,7 @@ void main() {
       await render(CloudyIcons.search);
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             topBar: CloudyTopBar(
               title: 'Library',
               actions: [
@@ -142,7 +143,6 @@ void main() {
                 ),
               ],
             ),
-            body: const SizedBox.expand(),
           ),
         ),
       );
@@ -161,15 +161,15 @@ void main() {
       ]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets("Apple's top bar on a drawer page mounts with the menu and an "
-        'action whose glyph another bar rendered', (tester) async {
+    testWidgets("Apple's top bar beside a side menu mounts with its button and "
+        'an action whose glyph another bar rendered', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       stub();
       await render(CloudyIcons.search);
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             topBar: CloudyTopBar(
               title: 'Library',
               actions: [
@@ -180,8 +180,7 @@ void main() {
                 ),
               ],
             ),
-            drawer: const Drawer(),
-            body: const SizedBox.expand(),
+            menu: const SizedBox(),
           ),
         ),
       );
@@ -211,13 +210,12 @@ void main() {
       await render(CloudyIcons.bell);
       await tester.pumpWidget(
         barApp(
-          CloudyScaffold(
+          barPage(
             tabBar: CloudyTabBar(
               items: tabItems,
               selectedIndex: 0,
               onSelected: (_) {},
             ),
-            body: const SizedBox.expand(),
           ),
         ),
       );

@@ -6,6 +6,7 @@
 // finger can hit.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/tag.dart' show cloudyTagColors;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

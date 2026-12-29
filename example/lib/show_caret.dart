@@ -179,6 +179,7 @@ class _ShowCaretState extends State<ShowCaret> {
             onRefresh: _read,
             child: CustomScrollView(
               slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: padding.top)),
                 section(const _Writing()),
                 section(
                   CloudyBlock(

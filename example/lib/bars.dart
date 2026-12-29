@@ -1,15 +1,16 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// The bars' screen: CloudyScaffold with a top bar (the way back, title and
+// The bars' screen: CloudyScreen with a top bar (the way back, title and
 // subtitle, two actions, a Save CTA) and a four-item tab bar over a scrolling
-// body of three plates (colour stripes, white, black). Shown when the launch config or the BARS dart-define asks for it.
+// body of three plates (colour stripes, white, black). Shown when the launch
+// config or the BARS dart-define asks for it.
 // The launch config is the process environment plus `bars.env` (KEY=VALUE
 // lines) in the app's temp directory, which a simulator run writes into the
 // app container: the iOS app's Dart side reads no environment `simctl launch`
 // hands it. It picks the theme (BAR_THEME dark | light), the plate scrolled
 // under both bars (BAR_PLATE stripes | white | black, or none for the page
-// at rest), a drawer on this first route (BAR_DRAWER=1), on Android a probe
+// at rest), a side menu on this first route (BAR_DRAWER=1), on Android a probe
 // sending the plugin a malformed edge strip (BAR_EDGE_PROBE=1), and on macOS
 // the window size (BAR_WIN_W, BAR_WIN_H) and a capture of the app's own
 // window to BAR_SHOT, after which it quits.
@@ -55,7 +56,7 @@ class BarsApp extends StatelessWidget {
     super.key,
     this.dark = true,
     this.plate,
-    this.drawer = false,
+    this.menu = false,
     this.edgeProbe = false,
   });
 
@@ -65,8 +66,8 @@ class BarsApp extends StatelessWidget {
   /// The plate scrolled under both bars; null leaves the page at rest.
   final String? plate;
 
-  /// Whether the screen, the app's first route, holds a drawer (BAR_DRAWER).
-  final bool drawer;
+  /// Whether the screen, the app's first route, has a side menu (BAR_DRAWER).
+  final bool menu;
 
   /// Whether the launch sends the plugin a malformed edge strip and logs
   /// the error it answers (BAR_EDGE_PROBE, Android only).
@@ -74,13 +75,13 @@ class BarsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => CloudyHitAreaRouter(child: child!),
-      theme: buildCloudyTheme(
-        brightness: dark ? Brightness.dark : Brightness.light,
+    return CloudyThemeBuilder(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      builder: (context, theme) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        home: BarsScreen(plate: plate, menu: menu, edgeProbe: edgeProbe),
       ),
-      home: BarsScreen(plate: plate, drawer: drawer, edgeProbe: edgeProbe),
     );
   }
 }
@@ -91,15 +92,15 @@ class BarsScreen extends StatefulWidget {
   const BarsScreen({
     super.key,
     this.plate,
-    this.drawer = false,
+    this.menu = false,
     this.edgeProbe = false,
   });
 
   /// The plate scrolled under both bars; null leaves the page at rest.
   final String? plate;
 
-  /// Whether the screen holds a drawer.
-  final bool drawer;
+  /// Whether the screen has a side menu.
+  final bool menu;
 
   /// Whether the launch sends the plugin a malformed edge strip.
   final bool edgeProbe;
@@ -166,17 +167,8 @@ class _BarsScreenState extends State<BarsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CloudyScaffold(
-      drawer: widget.drawer
-          ? SizedBox(
-              width: 280,
-              child: ColoredBox(
-                color: CloudyTokens.of(context).palette.surface1,
-                child: const Center(child: Text('Drawer')),
-              ),
-            )
-          : null,
-      topBar: CloudyTopBar(
+    final page = CloudyScreen(
+      head: CloudyTopBar(
         title: 'Library',
         subtitle: 'Synced just now',
         onBack: () {
@@ -203,7 +195,7 @@ class _BarsScreenState extends State<BarsScreen> {
           },
         ),
       ),
-      tabBar: CloudyTabBar(
+      foot: CloudyTabBar(
         selectedIndex: _tab,
         onSelected: (i) {
           setState(() => _tab = i);
@@ -216,7 +208,16 @@ class _BarsScreenState extends State<BarsScreen> {
           CloudyTabBarItem(icon: CloudyIcons.user, label: 'You'),
         ],
       ),
-      body: _Plates(plate: widget.plate),
+      // The plates go on to the sides of the screen.
+      body: (context, padding) => _Plates(
+        plate: widget.plate,
+        padding: padding.copyWith(left: 0, right: 0),
+      ),
+    );
+    if (!widget.menu) return page;
+    return CloudySideMenu(
+      menu: const Center(child: Text('Drawer')),
+      child: page,
     );
   }
 }
@@ -225,32 +226,39 @@ class _BarsScreenState extends State<BarsScreen> {
 /// the bars' heights as its content padding, scrolled so [plate] fills the
 /// screen behind both bars.
 class _Plates extends StatefulWidget {
-  const _Plates({required this.plate});
+  const _Plates({required this.plate, required this.padding});
 
   final String? plate;
+  final EdgeInsets padding;
 
   @override
   State<_Plates> createState() => _PlatesState();
 }
 
 class _PlatesState extends State<_Plates> {
-  ScrollController? _controller;
+  late final ScrollController _controller = ScrollController(
+    initialScrollOffset: _offset,
+  );
 
+  double get _offset => switch (barPlates.indexOf(widget.plate ?? '')) {
+    -1 => 0,
+    final index => widget.padding.top + index * barPlateHeight,
+  };
+
+  // The first padding is that of the package's bars, until the glass probe has
+  // answered.
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_controller != null) return;
-    final index = barPlates.indexOf(widget.plate ?? '');
-    _controller = ScrollController(
-      initialScrollOffset: index < 0
-          ? 0
-          : MediaQuery.paddingOf(context).top + index * barPlateHeight,
-    );
+  void didUpdateWidget(_Plates oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.padding.top == widget.padding.top) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.jumpTo(_offset);
+    });
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -258,10 +266,10 @@ class _PlatesState extends State<_Plates> {
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
     // The run's log reads the padding the bars hand the page.
-    debugPrint('XUI padding ${MediaQuery.paddingOf(context)}');
+    debugPrint('XUI padding ${widget.padding}');
     return ListView(
       controller: _controller,
-      padding: MediaQuery.paddingOf(context),
+      padding: widget.padding,
       children: [
         SizedBox(
           height: barPlateHeight,

@@ -8,6 +8,7 @@
 // (test/spinner_test.dart, test/native_semantics_test.dart).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/callout.dart' show CloudyAnnouncementOwner;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -5,6 +5,7 @@
 // the whole of it in anew. What stood already costs nothing, and yet never
 // shows or does what is no longer so.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

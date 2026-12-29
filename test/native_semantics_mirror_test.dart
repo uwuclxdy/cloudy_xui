@@ -9,6 +9,7 @@
 // segments' button trait with the picked one selected. The bar is no live
 // region: neither the drawn bar nor Apple's announces itself.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

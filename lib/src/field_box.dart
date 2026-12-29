@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
+import 'package:cloudy_xui/src/native_bar.dart' show cloudyShow;
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -1408,7 +1409,8 @@ class RenderCloudyTextLines extends RenderProxyBox implements CloudyRests {
       );
       return;
     }
-    super.showOnScreen(
+    cloudyShow(
+      this,
       descendant: descendant,
       rect: rect,
       duration: duration,

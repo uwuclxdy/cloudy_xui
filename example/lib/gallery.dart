@@ -3,8 +3,8 @@
 //
 // The gallery the example opens on with no launch config: a list of small apps
 // that use the parts and of every check screen, and a theme switch that flips
-// the whole app, dark by default. Each opens as a route on the gallery's
-// navigator, back returns home.
+// the whole app, starting as the phone is. Each opens as a route on the
+// gallery's navigator, back returns home.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/alert.dart';
 import 'package:cloudy_xui_example/bars.dart';
@@ -65,18 +65,23 @@ class GalleryApp extends StatefulWidget {
 }
 
 class _GalleryAppState extends State<GalleryApp> {
-  bool _dark = true;
+  // Null follows the phone until the switch picks one.
+  Brightness? _brightness;
 
-  void _toggle() => setState(() => _dark = !_dark);
+  void _toggle(Brightness shown) => setState(
+    () => _brightness = shown == Brightness.dark
+        ? Brightness.light
+        : Brightness.dark,
+  );
 
   @override
   Widget build(BuildContext context) {
-    return GalleryTheme(
-      dark: _dark,
-      onToggle: _toggle,
-      child: CloudyThemeBuilder(
-        brightness: _dark ? Brightness.dark : Brightness.light,
-        builder: (context, theme) => MaterialApp(
+    return CloudyThemeBuilder(
+      brightness: _brightness,
+      builder: (context, theme) => GalleryTheme(
+        dark: theme.brightness == Brightness.dark,
+        onToggle: () => _toggle(theme.brightness),
+        child: MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'cloudy-xui',
           theme: theme,

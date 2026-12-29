@@ -8,6 +8,7 @@
 import 'package:cloudy_xui/cloudy_xui.dart'
     hide CloudyBlockRow, CloudyPressable;
 import 'package:cloudy_xui/src/app_rows.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

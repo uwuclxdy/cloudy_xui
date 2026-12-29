@@ -4,6 +4,7 @@
 // CloudyZoomImage pins: the clipped box and the 1.02 scale on a fine pointer's
 // hover.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

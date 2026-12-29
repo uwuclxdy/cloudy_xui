@@ -134,6 +134,7 @@ Future<ComposerPageState> pumpComposer(
   addTearDown(CloudyKeyboardWatch.debugForget);
   await tester.pumpWidget(
     CloudyThemeBuilder(
+      brightness: Brightness.dark,
       builder: (context, theme) => MaterialApp(
         theme: theme,
         builder: (context, child) => MediaQuery(

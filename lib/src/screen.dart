@@ -7,15 +7,23 @@
 // goes with the page's top, the foot with its bottom, and nothing is laid out
 // for it.
 //
+// On iOS 26+ Apple's bars are glass: a head that is a top bar and a foot that
+// is a tab bar, whatever is round them, float over the body, which has their
+// heights in its padding. The body is built once the two are laid out, so it
+// has them in the frame they change in.
+//
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/foot.dart' show CloudyFoot, CloudyKeyboardOver;
+import 'package:cloudy_xui/src/native_bar.dart'
+    show CloudyBarInset, CloudyBarsOver, cloudyNativeApple;
 import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/page_keyboard.dart';
 import 'package:cloudy_xui/src/page_room.dart' show CloudyPageBody;
+import 'package:cloudy_xui/src/reduce_motion.dart' show cloudyReduceMotion;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/tab_bar.dart' show CloudyTabBar;
 import 'package:cloudy_xui/src/tab_pages.dart'
@@ -23,14 +31,18 @@ import 'package:cloudy_xui/src/tab_pages.dart'
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toast.dart' show CloudyToastClearance;
 import 'package:cloudy_xui/src/tokens.dart';
+import 'package:cloudy_xui/src/top_bar.dart' show CloudyTopBar;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 /// Builds a page's body with the padding its scroller takes: [CloudySpace.edge]
 /// to the sides, more in a wide window so the content keeps its column, the
-/// strips under the head and over the foot where what scrolls fades out, and
-/// the safe area under the last row when the page has no foot.
+/// strips under the head and over the foot where what scrolls fades out, the
+/// safe area under the last row when the page has no foot, and the heights of
+/// Apple's bars on iOS 26+, which lie over the body.
 typedef CloudyScreenBody = Widget Function(
   BuildContext context,
   EdgeInsets padding,
@@ -45,10 +57,20 @@ typedef CloudyScreenBody = Widget Function(
 /// )
 /// ```
 ///
+/// Give the `padding` to what scrolls: on an iPhone with iOS 26+ the page runs
+/// on under Apple's top bar and tab bar, and only the `padding` keeps its first
+/// and last row clear of them. To bring a block into sight call
+/// `context.findRenderObject()!.showOnScreen()` with the block's `context` and
+/// no duration: it comes to rest clear of the bars, where
+/// `Scrollable.ensureVisible` stops under them.
+///
 /// In a window wider than [CloudyLayout.column] its content stands in a centred
 /// column of the phone's own sizes, and the body still scrolls under a mouse
 /// anywhere in the window. The page clears the status bar and the keyboard by
-/// itself: its body sees no safe area.
+/// itself: its body sees no safe area. The system's icons stand out against the
+/// theme. A page that chooses them itself puts an
+/// `AnnotatedRegion<SystemUiOverlayStyle>` at the top of its body; a region
+/// round the whole page does not win.
 ///
 /// `CloudyTabPages` and a `CloudyTabBar` anywhere in it go together by
 /// themselves, and a `CloudyEmptyState` alone in the body's scroll view fills
@@ -94,7 +116,8 @@ class CloudyScreen extends StatefulWidget {
   State<CloudyScreen> createState() => _CloudyScreenState();
 }
 
-class _CloudyScreenState extends State<CloudyScreen> {
+class _CloudyScreenState extends State<CloudyScreen>
+    with WidgetsBindingObserver {
   // Kept between the frames of a keyboard, which only move the foot, so they
   // build no row. Every rebuild from above builds the body anew: one that is a
   // method of the app's state equals itself whatever that state has become.
@@ -102,25 +125,65 @@ class _CloudyScreenState extends State<CloudyScreen> {
   Widget _built = const SizedBox.shrink();
 
   final CloudyTabsPlace _tabs = CloudyTabsPlace();
+  final GlobalKey _frame = GlobalKey();
+  final GlobalKey _head = GlobalKey();
   final GlobalKey _foot = GlobalKey();
 
-  // Whether the foot is there for its tabs alone, whatever is round them.
-  bool _onlyTabs() {
-    var tabs = false;
-    var more = false;
+  _Holds _inHead() => _look<CloudyTopBar>(_head);
+  _Holds _inFoot() => _look<CloudyTabBar>(_foot);
+
+  // What is in the head or the foot, whatever is round it.
+  static _Holds _look<Bar extends Widget>(GlobalKey piece) {
+    var (bar, typed, more, lined) = (false, false, false, false);
     void look(Element at) {
       switch (at.widget) {
-        case CloudyTabBar():
-          tabs = true;
+        case final Bar found:
+          bar = true;
+          if (found case CloudyTopBar(:final meta, :final mark, :final end)) {
+            lined = lined || (meta ?? mark ?? end) != null;
+          }
         case CloudyFoot() || EditableText():
-          more = true;
-        case _ when !more:
-          at.visitChildren(look);
+          typed = true;
+        case _ when !typed:
+          var last = at is RenderObjectElement;
+          at.visitChildren((child) {
+            last = false;
+            look(child);
+          });
+          // A gap draws nothing.
+          final gap =
+              at.renderObject is RenderConstrainedBox ||
+              at.renderObject is RenderPadding;
+          more = more || at.widget is RichText || last && !gap;
       }
     }
 
-    (_foot.currentContext as Element?)?.visitChildren(look);
-    return tabs && !more;
+    (piece.currentContext as Element?)?.visitChildren(look);
+    final only = bar && !typed;
+    return (only: only, alone: only && !more, lined: lined);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // iOS: a tap on the clock.
+  @override
+  void handleStatusBarTap() {
+    final onTop = CloudyOpener.routesAround(context)
+        .every((route) => route.isCurrent);
+    if (!onTop) return;
+    (_frame.currentContext?.findRenderObject() as _RenderFrame?)?.toStart(
+      cloudyReduceMotion(context) ? Duration.zero : CloudyMotion.toEnd,
+    );
   }
 
   @override
@@ -129,24 +192,63 @@ class _CloudyScreenState extends State<CloudyScreen> {
     _padding = null;
   }
 
-  Widget _body(EdgeInsets padding) {
+  // [over] is what lies under Apple's bars, and [beside] the room besides.
+  Widget _body(EdgeInsets beside, EdgeInsets over) {
+    final padding = beside + over;
     if (_padding == padding) return _built;
     _padding = padding;
     final body = widget.body;
+    final given = kDebugMode ? _Watched(padding, _onTaken) : padding;
     return _built = Builder(
       builder: (context) => NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) {
-          if (notification.depth == 0) {
-            context.findAncestorRenderObjectOfType<_RenderFrame>()?.bodyScrolls(
-              notification.metrics,
-              Scrollable.maybeOf(notification.context)?.position,
-            );
-          }
+          final frame = context.findAncestorRenderObjectOfType<_RenderFrame>()
+            ?..hearList(notification);
+          assert(_takesPadding(frame, notification), 'reports by itself');
           return false;
         },
-        child: CloudyPageBody(child: body(context, padding)),
+        child: _UnderBars(
+          over,
+          taken: _onTaken,
+          child: CloudyPageBody(child: body(context, given)),
+        ),
       ),
     );
+  }
+
+  // Debug builds only: whether anything in the body has asked how much room to
+  // leave over its first row.
+  bool _taken = false;
+
+  void _onTaken() => _taken = true;
+
+  // Reports, once, a list whose first words lie under the top bar, or would
+  // on an iPhone. Words alone: a picture may be meant to go on under the bar.
+  bool _takesPadding(_RenderFrame? frame, ScrollMetricsNotification of) {
+    final ignores =
+        !_taken &&
+        of.depth == 0 &&
+        of.metrics.axisDirection == AxisDirection.down &&
+        of.metrics.extentBefore == 0 &&
+        _inHead().alone &&
+        (frame?.coversWords(of.context.findRenderObject()) ?? false);
+    if (!ignores) return true;
+    _taken = true;
+    final covers = cloudyNativeApple()
+        ? 'The top bar covers'
+        : 'On an iPhone with iOS 26+ the top bar would cover';
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: FlutterError(
+          'The body of a CloudyScreen ignores its padding.\n'
+          '$covers the first row of this list. Give it the padding: '
+          'body: (context, padding) => ListView(padding: padding, ...).',
+        ),
+        library: 'cloudy_xui',
+        context: ErrorDescription('while looking at the body of a page'),
+      ),
+    );
+    return true;
   }
 
   // A row's mark and name leave from the card's first line, so the page's back
@@ -154,19 +256,39 @@ class _CloudyScreenState extends State<CloudyScreen> {
   static const double _clear = 36;
 
   @override
-  Widget build(BuildContext context) => CloudyTabsScope(
-    place: _tabs,
-    child: CloudyPageKeyboard(child: Builder(builder: _page)),
-  );
+  Widget build(BuildContext context) {
+    // Android names the icons, iOS the ground under them.
+    final ground = Theme.of(context).brightness;
+    final icons = ground == Brightness.light
+        ? Brightness.dark
+        : Brightness.light;
+    const clear = Color(0x00000000);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: clear,
+        systemNavigationBarColor: clear,
+        statusBarIconBrightness: icons,
+        systemNavigationBarIconBrightness: icons,
+        statusBarBrightness: ground,
+      ),
+      child: CloudyTabsScope(
+        place: _tabs,
+        child: CloudyPageKeyboard(child: Builder(builder: _page)),
+      ),
+    );
+  }
 
   Widget _page(BuildContext context) {
     final CloudyScreen(:head, :foot) = widget;
     final p = CloudyTokens.of(context).palette;
     final media = MediaQuery.of(context);
-    final safe = media.padding;
+    // The bars of a page round this one, which float over it.
+    final over = _UnderBars.of(context);
+    final clock = media.padding.top;
+    final safe = media.padding + over;
     // The keyboard covers the safe area under it, which `padding` takes back as
     // it comes: what stands on the safe area stands still until it is covered.
-    final under = math.max(safe.bottom, media.viewPadding.bottom);
+    final under = math.max(safe.bottom, media.viewPadding.bottom + over.bottom);
     final floor = math.max(under, media.viewInsets.bottom);
     // Kept while only the height changes: a foot that grows builds nothing.
     double? width;
@@ -193,13 +315,21 @@ class _CloudyScreenState extends State<CloudyScreen> {
               viewInsets: EdgeInsets.zero,
             ),
             child: _Frame(
+              key: _frame,
               opening: cloudyOpeningOf(context),
               under: math.max(0, _clear - safe.top),
               ground: p.bg,
+              clock: clock,
               fades: (head: head != null, foot: foot != null),
               keyboard: (high: media.viewInsets.bottom, over: floor - under),
-              onlyTabs: _onlyTabs,
+              // With no head of its own the page runs on under the bar that
+              // floats over it.
+              inHead: head == null
+                  ? () => (only: false, alone: safe.top > clock, lined: false)
+                  : _inHead,
+              inFoot: _inFoot,
               head: RepaintBoundary(
+                key: _head,
                 child: Padding(
                   padding: column + EdgeInsets.only(top: safe.top),
                   child: head == null
@@ -227,36 +357,49 @@ class _CloudyScreenState extends State<CloudyScreen> {
               ),
               foot: RepaintBoundary(
                 key: _foot,
-                child: Padding(
-                  padding:
-                      edges +
-                      EdgeInsets.only(
-                        top: foot == null ? 0 : CloudySpace.edge,
-                        bottom: foot == null
-                            ? media.viewInsets.bottom
-                            : CloudySpace.edge + floor,
-                      ),
-                  child: foot == null
-                      ? null
-                      : CloudyKeyboardOver(
-                          height: CloudyKeyboardOver.over(
-                            media.viewInsets.bottom,
-                            under,
-                          ),
-                          // What the stack says never lies on the foot.
-                          child: CloudyToastClearance(child: foot),
-                        ),
+                child: LayoutBuilder(
+                  builder: (context, room) {
+                    // Apple places its own bar, from the screen's edge.
+                    final floats = (room as _Room).floats;
+                    return Padding(
+                      padding: floats
+                          ? EdgeInsets.zero
+                          : edges +
+                                EdgeInsets.only(
+                                  top: foot == null ? 0 : CloudySpace.edge,
+                                  bottom: foot == null
+                                      ? media.viewInsets.bottom
+                                      : CloudySpace.edge + floor,
+                                ),
+                      child: foot == null
+                          ? null
+                          : CloudyKeyboardOver(
+                              height: CloudyKeyboardOver.over(
+                                media.viewInsets.bottom,
+                                under,
+                              ),
+                              child: CloudyBarInset(
+                                bottom: floats ? under : 0,
+                                // What the stack says never lies on the foot.
+                                child: CloudyToastClearance(child: foot),
+                              ),
+                            ),
+                    );
+                  },
                 ),
               ),
               body: RepaintBoundary(
-                child: _body(
-                  edges +
-                      EdgeInsets.only(
-                        top: head == null ? CloudySpace.edge / 2 : _softEdge,
-                        bottom: foot == null
-                            ? CloudySpace.edge + safe.bottom
-                            : _softEdge,
-                      ),
+                child: LayoutBuilder(
+                  builder: (context, room) => _body(
+                    edges +
+                        EdgeInsets.only(
+                          top: head == null ? CloudySpace.edge / 2 : _softEdge,
+                          bottom: foot == null
+                              ? CloudySpace.edge + safe.bottom
+                              : _softEdge,
+                        ),
+                    (room as _Room).over,
+                  ),
                 ),
               ),
             ),
@@ -281,14 +424,79 @@ typedef _Fades = ({bool head, bool foot});
 /// How high the keyboard stands, and how much of that is over the safe area.
 typedef _Keyboard = ({double high, double over});
 
+/// Whether a head or a foot is there for its bar, though something may be drawn
+/// beside it, whether the bar is alone in it, and whether a line of ours stands
+/// under it on the page's ground.
+typedef _Holds = ({bool only, bool alone, bool lined});
+
+/// The room a page gives its foot, and its body: how much of the body's top and
+/// bottom lies under Apple's bars. [floats] says whether the foot is one.
+class _Room extends BoxConstraints {
+  _Room.piece(Size size, {this.floats = false})
+    : over = EdgeInsets.zero,
+      super(minWidth: size.width, maxWidth: size.width, maxHeight: size.height);
+
+  _Room.body(super.size, this.over) : floats = false, super.tight();
+
+  final bool floats;
+  final EdgeInsets over;
+
+  // What is built with the room is built anew as this changes.
+  @override
+  bool operator ==(Object other) =>
+      other is _Room &&
+      super == other &&
+      floats == other.floats &&
+      over == other.over;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, floats, over);
+}
+
+/// Tells the pages in a page's body how much of them lies under its bars.
+class _UnderBars extends InheritedWidget {
+  const _UnderBars(this.over, {required this.taken, required super.child});
+
+  final EdgeInsets over;
+
+  /// Hears that a page has made room for it.
+  final VoidCallback taken;
+
+  static EdgeInsets of(BuildContext context) {
+    final bars = context.dependOnInheritedWidgetOfExactType<_UnderBars>();
+    bars?.taken();
+    return bars?.over ?? EdgeInsets.zero;
+  }
+
+  @override
+  bool updateShouldNotify(_UnderBars oldWidget) => over != oldWidget.over;
+}
+
+/// A padding that tells when its [top] is read.
+class _Watched extends EdgeInsets {
+  _Watched(EdgeInsets of, this._read)
+    : super.fromLTRB(of.left, of.top, of.right, of.bottom);
+
+  final VoidCallback _read;
+
+  @override
+  double get top {
+    _read();
+    return super.top;
+  }
+}
+
 class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
   const _Frame({
+    required super.key,
     required this.opening,
     required this.under,
     required this.ground,
+    required this.clock,
     required this.fades,
     required this.keyboard,
-    required this.onlyTabs,
+    required this.inHead,
+    required this.inFoot,
     required this.head,
     required this.notice,
     required this.body,
@@ -298,9 +506,11 @@ class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
   final CloudyOpening? opening;
   final double under;
   final Color ground;
+  final double clock;
   final _Fades fades;
   final _Keyboard keyboard;
-  final ValueGetter<bool> onlyTabs;
+  final ValueGetter<_Holds> inHead;
+  final ValueGetter<_Holds> inFoot;
   final Widget head;
   final Widget notice;
   final Widget body;
@@ -319,28 +529,59 @@ class _Frame extends SlottedMultiChildRenderObjectWidget<_Piece, RenderBox> {
 
   @override
   _RenderFrame createRenderObject(BuildContext context) =>
-      _RenderFrame(onlyTabs)
-        ..opening = opening
-        ..under = under
-        ..ground = ground
-        ..fades = fades
-        ..keyboard = keyboard;
+      _RenderFrame(inFoot)..take(this);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFrame renderObject) =>
-      renderObject
-        ..opening = opening
-        ..under = under
-        ..ground = ground
-        ..fades = fades
-        ..keyboard = keyboard;
+      renderObject.take(this);
+}
+
+/// The clip around the body: it hides what is drawn above the body's window,
+/// and still lets an annotation a page puts at the top of its body be found
+/// under the clock: above [top], the body's own coordinates are the page's.
+class _BodyClip extends ClipRectLayer {
+  /// Where the body's box starts in the layer's coordinates.
+  double top = 0;
+
+  /// How far the body's box lies below the page's top.
+  Offset look = Offset.zero;
+
+  @override
+  bool findAnnotations<S extends Object>(
+    AnnotationResult<S> result,
+    Offset localPosition, {
+    required bool onlyFirst,
+  }) {
+    final at = localPosition.dy < top ? localPosition + look : localPosition;
+    for (var child = lastChild; child != null; child = child.previousSibling) {
+      final absorbed = child.findAnnotations<S>(
+        result,
+        at,
+        onlyFirst: onlyFirst,
+      );
+      if (absorbed) return true;
+      if (onlyFirst && result.entries.isNotEmpty) return absorbed;
+    }
+    return false;
+  }
 }
 
 class _RenderFrame extends RenderBox
-    with SlottedContainerRenderObjectMixin<_Piece, RenderBox> {
-  _RenderFrame(this._onlyTabs);
+    with SlottedContainerRenderObjectMixin<_Piece, RenderBox>, CloudyBarsOver {
+  _RenderFrame(this._inFoot);
 
-  final ValueGetter<bool> _onlyTabs;
+  final ValueGetter<_Holds> _inFoot;
+  late ValueGetter<_Holds> _inHead;
+
+  void take(_Frame frame) {
+    _inHead = frame.inHead;
+    opening = frame.opening;
+    under = frame.under;
+    ground = frame.ground;
+    clock = frame.clock;
+    fades = frame.fades;
+    keyboard = frame.keyboard;
+  }
 
   /// What moves the page; null for a page nothing of ours moves.
   CloudyOpening? get opening => _opening;
@@ -375,7 +616,21 @@ class _RenderFrame extends RenderBox
     markNeedsLayout();
   }
 
-  double get _below => _fades.foot ? _softEdge : 0;
+  double get _below => _fades.foot && !_footFloats ? _softEdge : 0;
+
+  /// How high the status bar is: the head brings no ground under it.
+  double clock = 0;
+
+  // Whether the head and the foot are Apple's glass over the body.
+  bool _headFloats = false;
+  bool _footFloats = false;
+
+  // How much the head stands on the page's ground, down to an edge where the
+  // rows fade out: whole, but where Apple's bar floats over them with no line
+  // of ours under it. A notice on its way brings the ground along, which is
+  // whole before a word of the notice shows.
+  double _grounded = 0;
+  static const double _least = 2 * _softEdge;
 
   /// The keyboard over the page.
   _Keyboard get keyboard => _keyboard;
@@ -387,27 +642,75 @@ class _RenderFrame extends RenderBox
   }
 
   // How far over the foot's upper edge the body ends, for a keyboard that has
-  // come over tabs which stay.
+  // come over tabs which stay; less than none where it goes on under them.
   double _short = 0;
 
   bool get _footIsUnder => _short > 0;
 
-  // Whether the body's list rests at its end and has more than fits.
-  bool _atEnd = false;
+  // A list that starts at its end (a chat) stays where it is, whatever comes
+  // over it.
+  static bool _fromTop(ScrollPosition list) =>
+      list.axisDirection == AxisDirection.down;
 
-  // The body's own list, for a notice that comes in over it.
-  ScrollPosition? _list;
+  // Whether the body goes with the foot: its list starts at its end and has
+  // more than fits. A page already in sight keeps its way until it has arrived.
+  bool? _way;
+  bool get _withFoot {
+    final mover = _mover;
+    if (mover == null || !mover.showing) _way = null;
+    if (mover == null || !mover.flying) return false;
+    if (_way case final way?) return way;
+    final list = lists.firstOrNull;
+    final way = list != null && !_fromTop(list) && list.maxScrollExtent > 0;
+    if (mover.showing) _way = way;
+    return way;
+  }
 
-  /// Hears the body's list. A page already in sight keeps its way until it
-  /// has arrived.
-  void bodyScrolls(ScrollMetrics metrics, ScrollPosition? list) {
-    if (list != null) _list = list;
-    final atEnd =
-        metrics.axisDirection == AxisDirection.up &&
-        metrics.maxScrollExtent > 0;
-    if (atEnd == _atEnd || (_mover?.showing ?? false)) return;
-    _atEnd = atEnd;
-    markNeedsPaint();
+  /// Takes the body's list to its start, if it is what a person sees.
+  void toStart(Duration duration) {
+    final list = lists.where(_fromTop).where(_inSight).firstOrNull;
+    unawaited(
+      list?.moveTo(
+        list.minScrollExtent,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  // Whether no menu or page is laid over [list].
+  bool _inSight(ScrollPosition list) {
+    final storage = list.context.storageContext;
+    final box = storage.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return false;
+    final shown = MatrixUtils.transformRect(getTransformTo(null), _window);
+    final rect = shown.intersect(box.localToGlobal(Offset.zero) & box.size);
+    if (rect.isEmpty) return false;
+    final hit = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(
+      hit,
+      rect.center,
+      View.of(storage).viewId,
+    );
+    return hit.path.any((entry) => entry.target == box);
+  }
+
+  /// Whether the first words of [list] lie under the head, or would if the body
+  /// went on under it.
+  bool coversWords(RenderObject? list) {
+    var covers = false;
+    void look(RenderObject at) {
+      if (covers) return;
+      if (at is RenderParagraph && at.hasSize && !at.size.isEmpty) {
+        final top = at.localToGlobal(Offset.zero, ancestor: this).dy;
+        covers = top - _bodyTop < _headBottom;
+        return;
+      }
+      at.visitChildren(look);
+    }
+
+    list?.visitChildren(look);
+    return covers;
   }
 
   // The outermost frame of the page is the one its opening moves; a frame in a
@@ -482,24 +785,31 @@ class _RenderFrame extends RenderBox
       ?childForSlot(piece),
   ];
 
+  @override
+  EdgeInsets get barsOver => EdgeInsets.only(
+    top: _headFloats ? _headBottom : 0,
+    bottom: math.max(0, -_short),
+  );
+
+  @override
+  RenderBox get body => _body;
+
+  // How far down the head goes, and the notice under it.
   double _headBottom = 0;
+  double _top = 0;
   double _bodyTop = 0;
   double _footTop = 0;
   double? _noticeHeight;
+
+  // Where the first row lies in a list at its start.
+  double? _first;
 
   // A list that lies at its beginning goes down with the page. One that is
   // scrolled, or that a finger is on, stays where it is on the screen: its
   // window moves by [by], and it scrolls by as much in the same frame.
   void _holdList(double by) {
-    final list = _list;
-    if (by == 0 ||
-        list == null ||
-        list.axisDirection != AxisDirection.down ||
-        !list.hasPixels ||
-        !list.hasContentDimensions ||
-        !list.context.storageContext.mounted) {
-      return;
-    }
+    final list = by == 0 ? null : lists.where(_fromTop).firstOrNull;
+    if (list == null) return;
     final over = list.pixels - list.minScrollExtent;
     if (by > 0) {
       if (over > 0 || list.isScrollingNotifier.value) list.correctBy(by);
@@ -514,34 +824,54 @@ class _RenderFrame extends RenderBox
   @override
   void performLayout() {
     size = constraints.biggest;
-    final loose = BoxConstraints(
-      minWidth: size.width,
-      maxWidth: size.width,
-      maxHeight: size.height,
-    );
-    _head.layout(loose, parentUsesSize: true);
-    _foot.layout(loose, parentUsesSize: true);
-    _notice.layout(loose, parentUsesSize: true);
-    final notice = _notice.size.height;
-    _holdList(notice - (_noticeHeight ?? notice));
-    _noticeHeight = notice;
+    final glass = cloudyNativeApple();
+    final room = _Room.piece(size);
+    _head.layout(room, parentUsesSize: true);
+    _notice.layout(room, parentUsesSize: true);
+    _foot.layout(_Room.piece(size, floats: _footFloats), parentUsesSize: true);
+    // What is in the foot is known once it is built.
+    final tabs = glass && _fades.foot && _inFoot().alone;
+    if (tabs != _footFloats) {
+      _footFloats = tabs;
+      _foot.layout(_Room.piece(size, floats: tabs), parentUsesSize: true);
+    }
     _headBottom = _head.size.height;
-    _bodyTop = _headBottom + notice;
+    final notice = _notice.size.height;
+    final top = _top = _headBottom + notice;
+    final floated = _headFloats;
+    final head = glass ? _inHead() : null;
+    _headFloats = head?.alone ?? false;
+    _grounded = switch (head) {
+      (alone: true, lined: false, only: _) => math.min(1, notice / _least),
+      _ => _fades.head ? 1 : 0,
+    };
+    final first = top + (_fades.head ? _softEdge : CloudySpace.edge / 2);
+    _holdList(
+      floated || _headFloats
+          ? first - (_first ?? first)
+          : notice - (_noticeHeight ?? notice),
+    );
+    _first = first;
+    _noticeHeight = notice;
+    _bodyTop = _headFloats ? notice : top;
     // The foot is made to stand on the keyboard; tabs alone stay down.
-    final stays = _keyboard.over > 0 && _fades.foot && _onlyTabs();
+    final stays =
+        !_footFloats && _keyboard.over > 0 && _fades.foot && _inFoot().only;
     final foot = _foot.size.height - (stays ? _keyboard.over : 0);
-    _footTop = math.max(_bodyTop, size.height - foot);
-    _short = stays
-        ? (_footTop + _below - (size.height - _keyboard.high)).clamp(
-            0,
-            _footTop - _bodyTop,
-          )
+    _footTop = math.max(top, size.height - foot);
+    final edge = size.height - _keyboard.high;
+    _short = _footFloats
+        ? edge < _footTop
+              ? _footTop - math.max(top, edge)
+              : _footTop - size.height
+        : stays
+        ? (_footTop + _below - edge).clamp(0, _footTop - top)
         : 0;
     _body
       ..layout(
-        BoxConstraints.tightFor(
-          width: size.width,
-          height: _footTop - _short - _bodyTop + _below,
+        _Room.body(
+          Size(size.width, _footTop - _short - _bodyTop + _below),
+          barsOver,
         ),
       )
       ..getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true);
@@ -567,7 +897,7 @@ class _RenderFrame extends RenderBox
     if (identical(piece, _notice)) return head + Offset(0, _headBottom);
     final foot = mover?.footShift() ?? Offset.zero;
     if (identical(piece, _foot)) return foot + Offset(0, _footTop);
-    return (_atEnd ? foot : head) + Offset(0, _bodyTop);
+    return (_withFoot ? foot : head) + Offset(0, _bodyTop);
   }
 
   @override
@@ -576,54 +906,61 @@ class _RenderFrame extends RenderBox
     transform.translateByDouble(at.dx, at.dy, 0, 1);
   }
 
-  // The body shows between the head and the foot, wherever they stand.
+  // The body shows between the head and the foot, wherever they stand: what
+  // lies under Apple's glass nobody has read.
   Rect get _window {
-    final top = _at(_head).dy + _bodyTop;
+    final top = _at(_head).dy + _top;
     return Rect.fromLTRB(
       _at(_head).dx,
       top,
       _at(_head).dx + size.width,
-      math.max(top, _at(_foot).dy - _short),
+      math.max(top, _at(_foot).dy - math.max(0, _short)),
     );
   }
 
-  // It fades out over the edge it keeps free there.
+  // It fades out over the edge it keeps free there, or goes on under the glass.
   Rect get _seen {
     final window = _window;
     return Rect.fromLTRB(
       window.left,
-      window.top,
+      _headFloats && _grounded < 1 ? _at(_head).dy : window.top,
       window.right,
-      window.bottom + _below,
+      math.max(window.bottom, _at(_foot).dy - _short) + _below,
     );
   }
 
   void _fadeOut(Canvas canvas, Rect seen) {
-    void strip(Rect at, {required bool down}) => canvas.drawRect(
+    void strip(Rect at, Color from, {required bool down}) => canvas.drawRect(
       at,
       Paint()
         ..shader = LinearGradient(
           begin: down ? Alignment.bottomCenter : Alignment.topCenter,
           end: down ? Alignment.topCenter : Alignment.bottomCenter,
-          colors: [_ground, _ground.withValues(alpha: 0)],
+          colors: [from, from.withValues(alpha: 0)],
         ).createShader(at),
     );
-    if (_fades.head) {
-      strip(seen.topLeft & Size(seen.width, _softEdge), down: false);
+    if (_grounded > 0) {
+      final edge = seen.topLeft + Offset(0, _window.top - _seen.top);
+      strip(edge & Size(seen.width, _softEdge), _headGround, down: false);
     }
     if (_below > 0) {
       strip(
         Rect.fromLTRB(seen.left, seen.bottom - _below, seen.right, seen.bottom),
+        _ground,
         down: true,
       );
     }
   }
+
+  Color get _headGround =>
+      _grounded == 1 ? _ground : _ground.withValues(alpha: _grounded);
 
   @override
   Rect? describeApproximatePaintClip(RenderBox child) =>
       identical(child, _body) ? _window : null;
 
   final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
+  final LayerHandle<ClipRectLayer> _line = LayerHandle<ClipRectLayer>();
   final LayerHandle<OpacityLayer> _footFade = LayerHandle<OpacityLayer>();
 
   // The foot fades in on a layer of its own.
@@ -633,20 +970,56 @@ class _RenderFrame extends RenderBox
   @override
   void dispose() {
     _clip.layer = null;
+    _line.layer = null;
     _footFade.layer = null;
     super.dispose();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    _clip.layer = context.pushClipRect(needsCompositing, offset, _seen, (
-      context,
-      offset,
-    ) {
+    final clip = _seen.shift(offset);
+    void body(PaintingContext context, Offset offset) {
       context.paintChild(_body, offset + _at(_body));
       _fadeOut(context.canvas, _seen.shift(offset));
-    }, oldLayer: _clip.layer);
-    context.paintChild(_notice, offset + _at(_notice));
+    }
+
+    if (needsCompositing) {
+      final layer = (_clip.layer as _BodyClip?) ?? _BodyClip();
+      final look = _at(_body);
+      layer
+        ..clipRect = clip
+        ..clipBehavior = Clip.hardEdge
+        ..look = look
+        ..top = offset.dy + look.dy;
+      _clip.layer = layer;
+      context.pushLayer(layer, body, offset, childPaintBounds: clip);
+    } else {
+      _clip.layer = null;
+      context.pushClipRect(false, offset, _seen, body);
+    }
+    if (_headFloats) {
+      final head = offset + _at(_head);
+      final notice = offset + _at(_notice);
+      if (_grounded < 1) {
+        final high = _window.top - _seen.top;
+        context.canvas
+          ..drawRect(head & Size(size.width, clock), Paint()..color = _ground)
+          ..drawRect(
+            head & Size(size.width, high),
+            Paint()..color = _headGround,
+          );
+      }
+      // The notice comes out from under Apple's bar, which would show it.
+      _line.layer = context.pushClipRect(
+        needsCompositing,
+        notice,
+        Offset.zero & _notice.size,
+        (context, at) => context.paintChild(_notice, at),
+        oldLayer: _line.layer,
+      );
+    } else {
+      context.paintChild(_notice, offset + _at(_notice));
+    }
     final foot = offset + _at(_foot);
     final shows = _mover?.footShows ?? 1;
     _footFade.layer = shows == 0 || shows == 1
@@ -664,9 +1037,11 @@ class _RenderFrame extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     final live = _mover?.bodyLive ?? true;
+    // No finger reaches a row through the bar or the notice over it.
+    final covered = _headFloats && position.dy < _window.top;
     for (final piece in [
       _head,
-      if (live) ...[_foot, _notice, _body],
+      if (live) ...[_foot, _notice, if (!covered) _body],
     ]) {
       final hit = result.addWithPaintOffset(
         offset: _at(piece),

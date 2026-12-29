@@ -2,6 +2,7 @@
 // See the LICENSE file in the repository root for the terms.
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,20 +122,21 @@ void main() {
 
   testWidgets('a message that comes behind a side menu is seen once that has '
       'gone', (tester) async {
-    for (final atEnd in [false, true]) {
-      final reply = CloudyChatController();
-      addTearDown(reply.dispose);
-      final count = ValueNotifier(1);
-      addTearDown(count.dispose);
-      final seen = <bool>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          key: UniqueKey(),
-          theme: buildCloudyTheme(),
-          home: CloudyScaffold(
-            drawer: const Text('Folders'),
-            endDrawer: const Text('Files'),
-            body: ValueListenableBuilder(
+    final reply = CloudyChatController();
+    addTearDown(reply.dispose);
+    final count = ValueNotifier(1);
+    addTearDown(count.dispose);
+    final menu = CloudySideMenuController();
+    addTearDown(menu.dispose);
+    final seen = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: CloudySideMenu(
+          controller: menu,
+          menu: const Text('Folders'),
+          child: CloudyScreen(
+            body: (context, padding) => ValueListenableBuilder(
               valueListenable: count,
               builder: (_, n, _) => CloudyChatView(
                 controller: reply,
@@ -145,25 +147,22 @@ void main() {
             ),
           ),
         ),
-      );
-      final sight = reply.endSightOf(1);
-      sight.addListener(() => seen.add(sight.value));
-      final page = tester.state<ScaffoldState>(
-        find.byWidgetPredicate((widget) => widget is Scaffold),
-      );
-      atEnd ? page.openEndDrawer() : page.openDrawer();
-      await tester.pumpAndSettle();
-      count.value = 2;
-      await tester.pumpAndSettle();
-      expect(seen, isEmpty);
-      atEnd ? page.closeEndDrawer() : page.closeDrawer();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 32));
-      expect(seen, isEmpty);
-      await tester.pumpAndSettle();
-      expect(seen, [true]);
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    }
+      ),
+    );
+    final sight = reply.endSightOf(1);
+    sight.addListener(() => seen.add(sight.value));
+    menu.open();
+    await tester.pumpAndSettle();
+    count.value = 2;
+    await tester.pumpAndSettle();
+    expect(seen, isEmpty);
+    menu.close();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(seen, isEmpty);
+    await tester.pumpAndSettle();
+    expect(seen, [true]);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('removal clears both held listenables', (tester) async {

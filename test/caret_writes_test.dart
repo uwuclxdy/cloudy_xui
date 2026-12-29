@@ -57,6 +57,7 @@ void main() {
     bool prose = false,
     Widget Function(String of, {required bool shown})? tools,
   }) => CloudyThemeBuilder(
+    brightness: Brightness.dark,
     builder: (context, theme) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: theme,

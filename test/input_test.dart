@@ -7,6 +7,7 @@
 // keyboard in input_composer_test.dart.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/field_box.dart' show RenderCloudyFieldBox;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show TextInputFormatter;

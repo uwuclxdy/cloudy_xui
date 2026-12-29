@@ -4,6 +4,7 @@
 // A log keeps its height and its reader's place, wraps what is too long, and
 // is copied with its own line breaks alone.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

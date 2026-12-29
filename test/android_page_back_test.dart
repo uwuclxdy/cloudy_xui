@@ -10,7 +10,7 @@
 // no frame jumping further than the back button's own pop ever moves in one
 // frame. The oracle is the back button's pop on the same app, sampled frame
 // by frame: the page's position at a given route value.
-import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -7,8 +7,8 @@
 //    reversal's shortening (the card, the input halo, the nav glow build
 //    their lists fresh each build)
 //  - a shadow changing hue mixes in Oklab (the input halo going invalid)
-import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/preserved_clock.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

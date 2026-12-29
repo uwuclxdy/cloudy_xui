@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredSelectMetrics;
 import 'package:cloudy_xui/src/press.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

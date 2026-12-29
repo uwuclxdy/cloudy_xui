@@ -5,6 +5,7 @@
 // on the line of their words where there is room, and never over a word or
 // before one.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

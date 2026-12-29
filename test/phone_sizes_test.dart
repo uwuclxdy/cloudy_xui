@@ -14,6 +14,7 @@ import 'package:cloudy_xui/src/alert.dart' show CloudyAlertPanel;
 import 'package:cloudy_xui/src/glass.dart' show cloudyMeasuredButtonMetrics;
 import 'package:cloudy_xui/src/menu.dart' show CloudyAnchoredMenu;
 import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/toggle.dart' show CloudyToggleTrack;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';

@@ -17,6 +17,7 @@
 //   cursor is whatever sits beneath: here a help-cursor region under every
 //   sample, which a deferring control shows through.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

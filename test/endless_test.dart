@@ -160,6 +160,7 @@ Map<String, String> _sources() => {
 final GlobalKey<NavigatorState> _navigator = GlobalKey();
 
 Widget _app(Widget home, {bool still = false}) => CloudyThemeBuilder(
+  brightness: Brightness.dark,
   builder: (context, theme) => MaterialApp(
     navigatorKey: _navigator,
     theme: theme,

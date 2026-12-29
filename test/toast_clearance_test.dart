@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/bar_item.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,7 +44,7 @@ Widget _tabs({
   bool bar = true,
   ValueChanged<int>? onSelected,
   Key body = _body,
-}) => CloudyScaffold(
+}) => barPage(
   tabBar: bar
       ? CloudyTabBar(
           items: tabItems,
@@ -109,7 +110,7 @@ void main() {
 
   // What it stands over; null for nothing.
   final places = <String, (Finder?, Widget Function())>{
-    'the tabs of a scaffold': (bar, () => _app(_tabs())),
+    'the tabs of a page': (bar, () => _app(_tabs())),
     'the tabs over a strip under the navigator': (
       bar,
       () => _app(

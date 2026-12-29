@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/mark_drawing.dart';
+import 'package:cloudy_xui/src/native_bar.dart' show cloudyUnderBar;
 import 'package:cloudy_xui/src/plain_marks.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyReaderTap;
 import 'package:cloudy_xui/src/tokens.dart';
@@ -491,9 +492,11 @@ class _RenderRoom extends RenderBox
 
   // The mark is painted in the middle of the room; its button for a screen
   // reader stands at the list's top, where there is always something to find.
+  // Both clear of a bar that lies over the list.
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    if (identical(child, _list)) transform.translateByDouble(0, _down, 0, 1);
+    final y = identical(child, _list) ? _down : cloudyUnderBar(this);
+    transform.translateByDouble(0, y, 0, 1);
   }
 
   @override
@@ -524,12 +527,13 @@ class _RenderRoom extends RenderBox
       context.paintChild(_list, offset);
       return;
     }
+    final mark = cloudyUnderBar(this) + (down - _height) / 2;
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
       Offset.zero & size,
       (context, offset) => context
-        ..paintChild(_mark, offset + Offset(0, (down - _height) / 2))
+        ..paintChild(_mark, offset + Offset(0, mark))
         ..paintChild(_list, offset + Offset(0, down)),
       oldLayer: _clip.layer,
     );

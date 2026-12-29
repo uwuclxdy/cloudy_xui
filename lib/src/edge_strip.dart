@@ -2,11 +2,11 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The side menu's edge strip on Android. A page with a side menu claims a
-// strip of the drawer's screen edge from the system back gesture, through
+// strip of the menu's screen edge from the system back gesture, through
 // the plugin's `setGestureExclusion` (android/), so a swipe starting there
 // reaches the menu's own drag and opens it while the rest of that
 // edge still goes back; and while a back swipe runs from that edge, the
-// strip glows, so a user who meant to open the drawer sees where to swipe.
+// strip glows, so a user who meant to open the menu sees where to swipe.
 //
 // Android holds one list of exclusion rects per view, and each call
 // replaces it whole, so every strip in the app goes out in one list.
@@ -35,9 +35,8 @@ class CloudyMenuEdge extends InheritedWidget {
     super.key,
   });
 
-  /// True while a tab has a previous page. Null where only a menu at the end
-  /// has the page.
-  final ValueNotifier<bool>? claim;
+  /// True while a tab has a previous page.
+  final ValueNotifier<bool> claim;
 
   /// Of each menu round the page, whether any of it is on the screen.
   final List<ValueListenable<bool>> menus;
@@ -87,15 +86,15 @@ const double _glowPeak = 0.35;
 /// The share of the drag's progress at which the glow reaches its peak.
 const double _glowFull = 0.25;
 
-/// The width of the strip at the drawer's edge of a scaffold whose safe
-/// inset on that edge is [inset]. Internal.
+/// The width of the strip at the menu's edge of a page whose safe inset on
+/// that edge is [inset]. Internal.
 double cloudyEdgeStripWidth(double inset) => _edgeWidth + inset;
 
-/// The strip in a scaffold of [size], in its own coordinates: [width] wide
-/// on the drawer's edge (the right one when [end]), 200 tall, centred on the
-/// lower half of the body between [top] and [bottom] (the bars' reach from
-/// each edge), and moved inside that body where it would leave it; the whole
-/// body when that is shorter. Empty when the body has no height.
+/// The strip in a page of [size], in its own coordinates: [width] wide on the
+/// menu's edge (the right one when [end]), 200 tall, centred on the lower half
+/// of the body between [top] and [bottom] (what is kept from it at each edge),
+/// and moved inside that body where it would leave it; the whole body when
+/// that is shorter. Empty when the body has no height.
 Rect _stripRect(
   Size size, {
   required double top,
@@ -152,7 +151,7 @@ abstract final class _Exclusion {
       cloudyReport(
         error,
         stack,
-        "while setting the drawer edge strips $rects on Android's view",
+        "while setting the menu edge strips $rects on Android's view",
       );
     }
   }
@@ -162,14 +161,9 @@ abstract final class _Exclusion {
 /// strips claiming one gesture run one back.
 PredictiveBackEvent? _backRunFor;
 
-/// The drawer's edge strip of a scaffold's body, which it fills: claims the
-/// strip on Android while the start drawer can open from it, and glows it
-/// while a back swipe runs from that edge. [top] and [bottom] are the bars'
-/// reach into the body from each edge, [width] the strip's width, [end]
-/// whether the drawer's edge is the right one, [drawerShown] whether the
-/// start drawer's content is on screen, [endDrawerShown] whether the end
-/// drawer's is, and [drawerOpen] whether the start drawer is open or opening
-/// past its half. Internal.
+/// The side menu's edge strip over a page, which it fills: claims the strip on
+/// Android while the menu can open from it, and glows it while a back swipe
+/// runs from that edge. Internal.
 class CloudyEdgeStrip extends StatefulWidget {
   /// Constructs the strip.
   // ignore: unnecessary_type_name_in_constructor
@@ -178,37 +172,31 @@ class CloudyEdgeStrip extends StatefulWidget {
     required this.bottom,
     required this.width,
     required this.end,
-    required this.drawerShown,
-    required this.endDrawerShown,
-    required this.drawerOpen,
+    required this.menuShown,
+    required this.menuOpen,
     required this.pageShift,
     super.key,
   });
 
-  /// How far the top bar reaches into the body, the OS inset included.
+  /// How far the page's head reaches down, the OS inset included.
   final double top;
 
-  /// How far the tab bar reaches into the body, the OS inset included.
+  /// The OS inset at the page's bottom.
   final double bottom;
 
   /// The strip's width.
   final double width;
 
-  /// Whether the drawer's edge is the right one.
+  /// Whether the menu's edge is the right one.
   final bool end;
 
-  /// Whether the start drawer's content is on screen: from the open's first
-  /// frame until the last of it has left the screen.
-  final ValueListenable<bool> drawerShown;
+  /// Whether the menu's content is on screen: from the open's first frame
+  /// until the last of it has left the screen.
+  final ValueListenable<bool> menuShown;
 
-  /// Whether the end drawer's content is on screen: from the open's first
-  /// frame until the last of it has left, however it was opened or closed, the
-  /// span no swipe can open the start drawer.
-  final ValueListenable<bool> endDrawerShown;
-
-  /// Whether the start drawer is open, or held past its half: a drawer one
-  /// touch only pulled part way is no open drawer.
-  final ValueListenable<bool> drawerOpen;
+  /// Whether the menu is open, or held past its half: a menu one touch only
+  /// pulled part way is no open menu.
+  final ValueListenable<bool> menuOpen;
 
   /// How far the menu has moved the page sideways now: the strip belongs to
   /// the screen's edge, not to the page's.
@@ -246,8 +234,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.drawerShown.addListener(_scheduleSync);
-    widget.endDrawerShown.addListener(_scheduleSync);
+    widget.menuShown.addListener(_scheduleSync);
     _watchFrames();
   }
 
@@ -283,7 +270,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
     _scheduleSync();
   }
 
-  /// Reads gesture navigation from the drawer edge's inset: gesture
+  /// Reads gesture navigation from the menu edge's inset: gesture
   /// navigation reports its back-swipe zone as a side inset, three-button
   /// navigation reports none. While a back swipe this strip holds runs, an
   /// empty inset leaves its claim, because a swipe in flight is no evidence
@@ -297,13 +284,9 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   @override
   void didUpdateWidget(CloudyEdgeStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.drawerShown != widget.drawerShown) {
-      oldWidget.drawerShown.removeListener(_scheduleSync);
-      widget.drawerShown.addListener(_scheduleSync);
-    }
-    if (oldWidget.endDrawerShown != widget.endDrawerShown) {
-      oldWidget.endDrawerShown.removeListener(_scheduleSync);
-      widget.endDrawerShown.addListener(_scheduleSync);
+    if (oldWidget.menuShown != widget.menuShown) {
+      oldWidget.menuShown.removeListener(_scheduleSync);
+      widget.menuShown.addListener(_scheduleSync);
     }
     if (oldWidget.end != widget.end) _readGestureNavigation();
     _scheduleSync();
@@ -325,8 +308,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabs?.removeListener(_scheduleSync);
-    widget.drawerShown.removeListener(_scheduleSync);
-    widget.endDrawerShown.removeListener(_scheduleSync);
+    widget.menuShown.removeListener(_scheduleSync);
     _route?.animation?.removeStatusListener(_onRouteStatus);
     _route?.secondaryAnimation?.removeStatusListener(_onRouteStatus);
     _Exclusion.claim(this, null);
@@ -358,12 +340,12 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
     _Exclusion.claim(this, _claimable ? _onView() : null);
   }
 
-  /// Whether the strip can open the drawer now: on Android under gesture
-  /// navigation, its page current and at rest, on screen, neither drawer on
-  /// screen, and nothing above the page or ahead of it taking the back.
+  /// Whether the strip can open the menu now: on Android under gesture
+  /// navigation, its page current and at rest, on screen, the menu off it, and
+  /// nothing above the page or ahead of it taking the back.
   bool get _claimable {
     if (!_android || !_gestureNavigation || !_onScreen) return false;
-    if (widget.drawerShown.value || widget.endDrawerShown.value) return false;
+    if (widget.menuShown.value) return false;
     if (!_uncovered) return false;
     final route = _route;
     return (route?.animation?.isCompleted ?? true) &&
@@ -431,10 +413,9 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
     return MatrixUtils.transformRect(box.getTransformTo(null), strip);
   }
 
-  /// Claims a swipe from this strip's edge unless the start drawer is open
-  /// (or held past its half) or the end drawer is on screen:
-  /// a drawer this touch only pulled part way is no open drawer, so its
-  /// swipe glows as any back swipe from the edge does.
+  /// Claims a swipe from this strip's edge unless the menu is open, or held
+  /// past its half: a menu this touch only pulled part way is no open menu, so
+  /// its swipe glows as any back swipe from the edge does.
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     _start = null;
@@ -442,11 +423,7 @@ class _CloudyEdgeStripState extends State<CloudyEdgeStrip>
       return false;
     }
     final edge = widget.end ? SwipeEdge.right : SwipeEdge.left;
-    if (backEvent.swipeEdge != edge ||
-        widget.drawerOpen.value ||
-        widget.endDrawerShown.value) {
-      return false;
-    }
+    if (backEvent.swipeEdge != edge || widget.menuOpen.value) return false;
     if (!_uncovered) return false;
     final box = _box.currentContext?.findRenderObject();
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
@@ -650,7 +627,7 @@ class _GlowLayerState extends State<_GlowLayer>
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: RepaintBoundary(
-      key: const ValueKey('cloudyScaffoldEdgeGlow'),
+      key: const ValueKey('cloudyEdgeGlow'),
       child: CustomPaint(
         size: Size.infinite,
         painter: _GlowPainter(

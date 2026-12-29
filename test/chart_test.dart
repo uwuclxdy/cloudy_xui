@@ -11,6 +11,7 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/chart_marks.dart'
     show CloudyChartCurve, CloudyChartMarks;
 import 'package:cloudy_xui/src/chart_plot.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';

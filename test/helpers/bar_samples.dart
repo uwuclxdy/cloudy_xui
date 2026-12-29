@@ -5,6 +5,7 @@
 // cloudy theme, and a body that records the MediaQuery it was handed.
 import 'package:cloudy_xui/cloudy_xui.dart' hide CloudyPressable;
 import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,18 +35,40 @@ void sizeWindow(
 
 /// What the body was handed.
 class BodyProbe {
-  /// The body's MediaQuery as last built.
-  MediaQueryData? data;
+  /// The padding the page last gave its body.
+  EdgeInsets? padding;
 }
 
-/// The body every scaffold test mounts: fills what it gets, records its
-/// MediaQuery.
-Widget probeBody(BodyProbe probe) => Builder(
-  builder: (context) {
-    probe.data = MediaQuery.of(context);
-    return const SizedBox.expand(key: ValueKey('probeBody'));
-  },
-);
+/// The body every bar test mounts: fills what it gets.
+const Widget probeBody = SizedBox.expand(key: ValueKey('probeBody'));
+
+/// A page of [topBar], [body] and [tabBar], beside a side menu of [menu] when
+/// there is one. [probe] records the padding the body gets.
+Widget barPage({
+  CloudyTopBar? topBar,
+  CloudyTabBar? tabBar,
+  Widget body = probeBody,
+  BodyProbe? probe,
+  Widget? menu,
+  CloudySideMenuController? controller,
+  String label = 'Menu',
+}) {
+  final page = CloudyScreen(
+    head: topBar,
+    foot: tabBar,
+    body: (context, padding) {
+      probe?.padding = padding;
+      return body;
+    },
+  );
+  if (menu == null) return page;
+  return CloudySideMenu(
+    menu: menu,
+    controller: controller,
+    label: label,
+    child: page,
+  );
+}
 
 /// [home] in the cloudy theme for [brightness], on [platform]. A [scaler]
 /// overrides the OS's text scale; null leaves the platform's own (the route
@@ -129,7 +152,7 @@ Widget livePage({
 }) {
   var selected = initial;
   return StatefulBuilder(
-    builder: (context, setState) => CloudyScaffold(
+    builder: (context, setState) => barPage(
       tabBar: CloudyTabBar(
         items: items,
         selectedIndex: selected,
@@ -138,7 +161,7 @@ Widget livePage({
           setState(() => selected = i);
         },
       ),
-      body: probeBody(probe ?? BodyProbe()),
+      probe: probe,
     ),
   );
 }

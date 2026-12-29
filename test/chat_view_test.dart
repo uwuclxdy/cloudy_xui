@@ -114,6 +114,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           home: MediaQuery(
@@ -699,6 +700,7 @@ void main() {
     late StateSetter change;
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           home: StatefulBuilder(
@@ -788,6 +790,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CloudyThemeBuilder(
+        brightness: Brightness.dark,
         builder: (context, theme) => MaterialApp(
           theme: theme,
           home: Material(

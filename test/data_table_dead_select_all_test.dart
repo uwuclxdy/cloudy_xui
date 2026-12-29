@@ -6,6 +6,7 @@
 // haptic, no reported change, its box the disabled one, and keyboard focus
 // kept on it. Android, where the selection haptic plays.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

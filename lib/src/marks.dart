@@ -50,6 +50,16 @@ import 'package:flutter/services.dart'
         SystemChannels;
 import 'package:material_ui/material_ui.dart';
 
+/// Whether [part] is drawn in [at], or would be if that were scrolled to it.
+/// Internal.
+bool cloudyDraws(RenderObject at, RenderObject part) {
+  if (at is RenderSliver) return true;
+  if (at is! RenderIndexedStack) return at.paintsChild(part);
+  var draws = false;
+  at.visitChildrenForSemantics((one) => draws |= identical(one, part));
+  return draws;
+}
+
 /// Hands the marks of a chat to its rows. Internal.
 class CloudyMarksScope extends InheritedWidget {
   /// Shares [marks] in [child].
@@ -110,7 +120,7 @@ class _CloudyMarkableState extends State<CloudyMarkable>
     final hidden = <RenderParagraph>[];
     void look(RenderObject at, {bool hides = false}) {
       if (hides && at is RenderParagraph) hidden.add(at);
-      _within(at, (part) => look(part, hides: hides || !_shows(at, part)));
+      _within(at, (part) => look(part, hides: hides || !cloudyDraws(at, part)));
     }
 
     look(_box);
@@ -126,15 +136,6 @@ class _CloudyMarkableState extends State<CloudyMarkable>
       at.visitChildren((part) {
         if (!CloudyApart.isAt(part)) visit(part);
       });
-
-  // Whether [part] is drawn in [at], or would be if that were scrolled to it.
-  static bool _shows(RenderObject at, RenderObject part) {
-    if (at is RenderSliver) return true;
-    if (at is! RenderIndexedStack) return at.paintsChild(part);
-    var shows = false;
-    at.visitChildrenForSemantics((one) => shows |= identical(one, part));
-    return shows;
-  }
 
   void _take(_Mark? mark) {
     _mark = mark;

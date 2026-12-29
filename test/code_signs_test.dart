@@ -7,6 +7,7 @@
 // order in which they run, and copies them as they came.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/code_head.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

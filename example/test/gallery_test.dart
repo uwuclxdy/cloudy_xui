@@ -49,7 +49,6 @@ const _families = <Type>[
   CloudyProseParagraph,
   CloudyProseQuote,
   CloudyRing,
-  CloudyScaffold,
   CloudyScrollFade,
   CloudySegmented,
   CloudySelect,
@@ -99,14 +98,17 @@ void main() {
   testWidgets('the switch turns the theme of the list and of what it opens', (
     tester,
   ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const GalleryApp());
     await tester.pump(const Duration(seconds: 1));
     Brightness at(Finder finder) => Theme.of(tester.element(finder)).brightness;
-    expect(at(find.byType(GalleryHome)), Brightness.dark);
+    // It starts as the phone is.
+    expect(at(find.byType(GalleryHome)), Brightness.light);
     await tester.tap(find.byKey(const ValueKey('galleryTheme')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(at(find.byType(GalleryHome)), Brightness.light);
+    expect(at(find.byType(GalleryHome)), Brightness.dark);
     final page = find.byKey(const ValueKey(('galleryShow', 'pictures')));
     await tester.ensureVisible(page);
     await tester.pump();
@@ -114,7 +116,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(at(find.byType(ShowPictures)), Brightness.light);
+    expect(at(find.byType(ShowPictures)), Brightness.dark);
   });
 
   test('every part stands on a page', () {

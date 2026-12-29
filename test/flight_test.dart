@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/composer_keyboard.dart';
 import 'package:cloudy_xui/src/flight.dart' show RenderCloudyFlightPlace;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -305,6 +306,7 @@ void main() {
       said = [for (var i = 0; i < before; i++) 'before $i'];
       await tester.pumpWidget(
         CloudyThemeBuilder(
+          brightness: Brightness.dark,
           builder: (context, theme) => MaterialApp(
             theme: theme,
             builder: (context, child) => CloudyFlight(child: child!),

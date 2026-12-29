@@ -12,6 +12,7 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/grown.dart' show CloudyGrownPanel;
 import 'package:cloudy_xui/src/menu.dart'
     show CloudyAnchoredMenu, debugCloudyMenuHistory;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

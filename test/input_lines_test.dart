@@ -6,6 +6,7 @@
 // box stands, nothing the person typed, selected or focused is lost while the
 // surface round the field moves, and a list keeps what a finger holds.
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

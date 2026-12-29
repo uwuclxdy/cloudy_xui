@@ -6,6 +6,7 @@
 // what the engine's bridges speak on (test/helpers/table_announce.dart).
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/table_rows.dart';
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart'
     show
         DebugSemanticsDumpOrder,

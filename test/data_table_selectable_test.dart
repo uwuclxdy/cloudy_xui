@@ -14,6 +14,7 @@
 // The expected colours are the palette's fields, never the code under test.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/table_rows.dart' show CloudyTableRows;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';

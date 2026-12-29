@@ -9,6 +9,7 @@ import 'package:cloudy_xui/src/copy_chip.dart' show cloudyCopyChipGround;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyQuietInk;
 import 'package:cloudy_xui/src/icon_tile.dart' show cloudyIconTileColors;
 import 'package:cloudy_xui/src/sky.dart' show cloudySkyLight;
+import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/thin_ground.dart' show cloudyThinGround;
 import 'package:cloudy_xui/src/tone.dart' show CloudyToneFills;
 import 'package:flutter_test/flutter_test.dart';
