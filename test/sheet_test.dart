@@ -171,8 +171,12 @@ const Rect _half = Rect.fromLTRB(8, 414.8528, 394, 866);
 
 enum _Ends { dismissed, half, full }
 
-/// Drags the grabber (or [on]) until the sheet's top sits at [to], then lets
-/// go: at
+/// How far down the sheet stands, by its handle, 6 under it: the finger is
+/// there, and the card's own top runs ahead of it up behind the status bar.
+double _stands(WidgetTester tester) =>
+    tester.getRect(find.byKey(_pill)).top - 6;
+
+/// Drags the grabber (or [on]) until the sheet stands at [to], then lets go: at
 /// [speed] px/s with no pause when it is a fling, else slowly and after
 /// holding still. [settle] waits out the settle.
 Future<void> _release(
@@ -182,9 +186,7 @@ Future<void> _release(
   Finder? on,
   bool settle = true,
 }) async {
-  // The full sheet's content stands under the status bar, the card behind it.
-  final card = _rect(tester).top;
-  final from = card == 0 ? 62 : card;
+  final from = _stands(tester);
   final down = to > from ? 1.0 : -1.0;
   final rate = speed > 0 ? speed : 200.0;
   final gesture = await tester.createGesture();
@@ -204,7 +206,7 @@ Future<void> _release(
     left -= step;
   }
   await tester.pump();
-  expect(_rect(tester).top, closeTo(to, 0.01));
+  expect(_stands(tester), closeTo(to, 0.01));
   // A pointer still for 40ms has stopped, to the velocity tracker.
   if (speed == 0) await tester.pump(const Duration(milliseconds: 100));
   await gesture.up(timeStamp: at);

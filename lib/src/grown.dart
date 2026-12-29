@@ -18,6 +18,8 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener, CloudyPanelHook;
 import 'package:cloudy_xui/src/panel_rows.dart' show RenderCloudyPanelRow;
+import 'package:cloudy_xui/src/pushed.dart'
+    show CloudyHangs, CloudyHung, CloudyPush;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/slide_pick.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -503,9 +505,9 @@ class CloudyGrownPanel extends StatelessWidget {
   }
 }
 
-/// The panel [row] lies in: the control it hangs on, and where its card stands
-/// on the screen. Null for a part in no panel. Internal.
-({CloudyOpener? control, Rect? card})? cloudyPanelOf(CloudyOpener row) {
+/// The panel [row] lies in: the control it hangs on, and its card on the
+/// screen. Null for a part in no panel. Internal.
+({CloudyOpener? control, CloudyHung? card})? cloudyPanelOf(CloudyOpener row) {
   final growth = row.context
       .findAncestorWidgetOfExactType<CloudyGrownPanel>()
       ?.growth;
@@ -515,10 +517,7 @@ class CloudyGrownPanel extends StatelessWidget {
     control: growth._anchor?._press,
     card: panel == null || !panel.attached
         ? null
-        : MatrixUtils.transformRect(
-            panel.getTransformTo(null),
-            panel._pose.card,
-          ),
+        : CloudyHung.card(panel._pose.card, panel),
   );
 }
 
@@ -589,7 +588,8 @@ typedef _Pose = ({
 });
 
 class _RenderGrown extends RenderBox
-    with RenderObjectWithChildMixin<RenderBox> {
+    with RenderObjectWithChildMixin<RenderBox>
+    implements CloudyHangs {
   _RenderGrown(this._growth);
 
   CloudyPanelGrowth _growth;
@@ -654,12 +654,20 @@ class _RenderGrown extends RenderBox
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _join();
+    CloudyPush.moves.addListener(_pushed);
   }
 
   @override
   void detach() {
+    CloudyPush.moves.removeListener(_pushed);
     _leave();
     super.detach();
+  }
+
+  // The page its control stands in moves: the panel goes along.
+  void _pushed() {
+    _end = null;
+    markNeedsPaint();
   }
 
   // The page under it is not painted again while it moves.
@@ -719,7 +727,7 @@ class _RenderGrown extends RenderBox
     _wholes = null;
     _laidIn = constraints;
     _laidOut = sizeNow;
-    _end = null;
+    _end = _hangs = null;
   }
 
   static const double _column = CloudyLayout.column;
@@ -732,21 +740,39 @@ class _RenderGrown extends RenderBox
 
   Rect? _end;
 
-  /// Where it stands once open. It is found once per layout, so a page that
-  /// scrolls by itself does not carry an open panel along.
-  Rect get end {
-    final end = _end;
-    if (end != null) return end;
+  // What it hangs on, where the picked row lies in it, and the room of a row it
+  // opens out of: read once per layout, so a page that scrolls by itself does
+  // not carry an open panel along.
+  ({CloudyHung on, double? lies, _Beside? beside})? _hangs;
+
+  /// Where it stands once open.
+  Rect get end => _end ??= _placed(hung.now);
+
+  @override
+  CloudyHung get hung => (_hangs ??= _read()).on;
+
+  @override
+  double get lower => _placed(hung.rest).top - end.top;
+
+  ({CloudyHung on, double? lies, _Beside? beside}) _read() {
+    final anchor = _growth._anchor;
+    return (
+      on: switch (anchor?.stand(this)?.hook) {
+        final hook? => CloudyHung(hook, anchor, this),
+        null => CloudyHung(size.center(Offset.zero) & Size.zero, null, this),
+      },
+      // Asked in any case: a long list scrolls to its picked one with it.
+      lies: _lies?.call(),
+      beside: _hosted ? _beside : null,
+    );
+  }
+
+  Rect _placed(Rect button) {
     final panel = child!.size;
-    final button =
-        _growth._anchor?.stand(this)?.hook ??
-        Rect.fromCenter(center: size.center(Offset.zero), width: 0, height: 0);
-    // Asked in any case: a long list scrolls to its picked one with it.
-    final lies = _lies?.call();
-    if (_beside case final beside? when _hosted) {
+    final (:on, :lies, :beside) = _hangs!;
+    if (beside != null) {
       // Out of the row's lower edge, or its upper one where only that has room.
-      return _end =
-          Offset(
+      return Offset(
             button.left,
             panel.height <= beside.below
                 ? button.bottom
@@ -757,8 +783,7 @@ class _RenderGrown extends RenderBox
     final room = _room;
     double keep(double at, double low, double high) =>
         at.clamp(low, math.max(low, high));
-    return _end =
-        Offset(
+    return Offset(
           keep(
             button.center.dx <= size.width / 2
                 ? button.left - CloudySpace.lap
@@ -769,7 +794,8 @@ class _RenderGrown extends RenderBox
           keep(
             lies != null
                 ? button.center.dy - lies
-                : button.center.dy > size.height / 2
+                // By where it rests, or it would turn over as it is pushed.
+                : on.rest.center.dy > size.height / 2
                 ? button.bottom + CloudySpace.lap - panel.height
                 : button.top - CloudySpace.lap,
             room.top,

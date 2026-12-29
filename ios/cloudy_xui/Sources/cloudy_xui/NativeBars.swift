@@ -205,6 +205,9 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
 
   private let bar = UINavigationBar()
   private let page = UINavigationItem(title: "")
+  /// The room of the status bar over it, as Dart lays the page out: UIKit's own
+  /// safe area shrinks while a page is moved up, and the bar would slide on it.
+  private lazy var top = bar.topAnchor.constraint(equalTo: container.topAnchor)
   private var lastArgs: Any?
   private var sizeObserver: NSObjectProtocol?
 
@@ -216,7 +219,7 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
     NSLayoutConstraint.activate([
       bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-      bar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
+      top,
     ])
     bar.setItems([page], animated: false)
     apply(args)
@@ -239,6 +242,7 @@ final class NavBarHost: BarHost, UINavigationBarDelegate {
     lastArgs = args
     applyStyle(map)
     applyAppearance()
+    top.constant = map["inset"] as? Double ?? 0
     page.title = map["title"] as? String ?? ""
     if #available(iOS 26.0, *) {
       page.subtitle = map["subtitle"] as? String

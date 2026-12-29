@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyCover, CloudyOpener;
+import 'package:cloudy_xui/src/pushed.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/toast.dart'
@@ -745,18 +746,12 @@ class _PartFinder {
     final at = below.indexWhere((r) => identical(r.navigator, route.navigator));
     if (below.take(math.max(0, at)).any((r) => !r.isCurrent)) return null;
     final toSpace = box.getTransformTo(space);
-    var seen = MatrixUtils.transformRect(toSpace, part.look);
-    final whole = seen;
-    RenderObject child = box;
-    for (var up = child.parent; up != null; child = up, up = up.parent) {
-      if (!up.paintsChild(child)) return null;
-      final clip = up.describeApproximatePaintClip(child);
-      if (clip == null) continue;
-      seen = seen.intersect(
-        MatrixUtils.transformRect(up.getTransformTo(space), clip),
-      );
-      if (seen.width <= 0 || seen.height <= 0) return null;
-    }
+    final whole = MatrixUtils.transformRect(toSpace, part.look);
+    // What the sheet has pushed off the screen comes back as it closes.
+    final shown = cloudyShownIn(box, space);
+    if (shown == null) return null;
+    final seen = whole.intersect(shown);
+    if (seen.width <= 0 || seen.height <= 0) return null;
     final corners = part.corners;
     // An edge it is cut off at has square corners.
     final top = (seen.top - whole.top).abs() > 0.5;
@@ -796,6 +791,10 @@ abstract class RenderCloudyCard extends RenderBox
   final CloudyOverlayRouteMixin<Object?> route;
 
   final _PartFinder? _parts;
+
+  /// The box of the part it was opened from, as last seen.
+  @protected
+  RenderBox? get partBox => _parts?._box;
 
   /// Where the card stands once open; [part] is the part it was opened from,
   /// when that is in sight.

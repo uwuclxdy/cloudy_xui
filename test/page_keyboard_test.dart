@@ -36,10 +36,15 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// How far the foot stands off the screen's lower edge.
-double _off(WidgetTester tester) =>
-    tester.view.physicalSize.height -
-    tester.getRect(find.byKey(_foot, skipOffstage: false)).bottom;
+/// How far the foot stands off its page's lower edge.
+double _off(WidgetTester tester) {
+  final foot = find.byKey(_foot, skipOffstage: false);
+  final page = find.ancestor(
+    of: foot,
+    matching: find.byType(CloudyScreen, skipOffstage: false),
+  );
+  return tester.getRect(page).bottom - tester.getRect(foot).bottom;
+}
 
 /// Brings the keyboard [to] a height in ten frames, reading the foot in each.
 Future<List<double>> _move(WidgetTester tester, {required double to}) async {

@@ -653,6 +653,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
                 'onAccent': p.onAccent.toARGB32(),
                 'textDisabled': p.textDisabled.toARGB32(),
                 'dark': dark,
+                'inset': inset,
               },
               signature: [
                 bar.title,
@@ -664,6 +665,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
                 p.onAccent.toARGB32(),
                 p.textDisabled.toARGB32(),
                 dark,
+                inset,
               ].join('\n'),
               onEvent: _onEvent,
               onExtent: _onExtent,

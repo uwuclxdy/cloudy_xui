@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui/src/gauge.dart' show CloudyLinePainter;
+import 'package:cloudy_xui/src/pushed.dart' show CloudyPushedPages;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -115,9 +116,14 @@ void main() {
     // material_ui 1.6.0's own defaults, Android's aside, pinned so the
     // package owns them.
     for (final brightness in Brightness.values) {
-      final builders = buildCloudyTheme(brightness: brightness)
+      final pages = buildCloudyTheme(brightness: brightness)
           .pageTransitionsTheme
           .builders;
+      // Each plays in the box a sheet moves.
+      final builders = pages.map(
+        (platform, pages) =>
+            MapEntry(platform, (pages as CloudyPushedPages).moves),
+      );
       expect(
         builders.keys,
         unorderedEquals(<TargetPlatform>[
@@ -140,7 +146,7 @@ void main() {
       // no delegated transition for the route under it (FadeForwards hands
       // one, so the null binds).
       const material = PredictiveBackPageTransitionsBuilder();
-      final android = builders[TargetPlatform.android]!;
+      final android = pages[TargetPlatform.android]!;
       expect(android.transitionDuration, material.transitionDuration);
       expect(material.delegatedTransition, isNull);
       expect(android.delegatedTransition, isNull);

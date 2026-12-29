@@ -629,17 +629,22 @@ void main() {
       final from = _top(tester) - 160;
       final speed = await flick(-160);
       expect(_top(tester), closeTo(from, 0.01));
-      for (var i = 1; i <= 6; i++) {
+      for (var i = 1; i <= 20; i++) {
         await tester.pump(_frame);
-        // Clear of the last 64, where the card opens into a page.
-        final want = glideFrom(pageSpring, from, 0, speed, _frame * i).at;
-        if (want < 70) break;
-        expect(_top(tester), closeTo(want, 3), reason: 'up, frame $i');
+        final want = glideFrom(landingSpring, from, 0, speed, _frame * i).at;
+        expect(_top(tester), closeTo(want, 0.5), reason: 'up, frame $i');
       }
       await tester.pumpAndSettle();
       expect(tester.getRect(_sheet), Offset.zero & _screen);
 
+      // Pressed, it goes down to the other stop on the same spring.
       await tester.tapAt(tester.getCenter(handle));
+      await tester.pump();
+      for (var i = 1; i <= 20; i++) {
+        await tester.pump(_frame);
+        final want = glideFrom(landingSpring, 0, _half, 0, _frame * i).at;
+        expect(_top(tester), closeTo(want, 0.5), reason: 'down, frame $i');
+      }
       await tester.pumpAndSettle();
       final let = _top(tester) + 160;
       final down = await flick(160);

@@ -554,6 +554,23 @@ class RunnerTests: XCTestCase {
     expectNoBack("with a menu added")
   }
 
+  /// A sheet pushes the page under it up, and the bar goes with the page.
+  @MainActor
+  func testTheTopBarKeepsItsPlaceInAPageThatIsMovedUp() throws {
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    window.makeKeyAndVisible()
+    let host = NavBarHost(
+      viewId: 10, args: ["title": "Library", "inset": 62.0], messenger: RecordingMessenger())
+    let container = host.view()
+    let bar = try XCTUnwrap(container.subviews.first as? UINavigationBar)
+    window.addSubview(container)
+    for up in [0.0, 115.0] {
+      container.frame = CGRect(x: 0, y: -up, width: window.bounds.width, height: 116)
+      container.layoutIfNeeded()
+      XCTAssertEqual(bar.frame.minY, 62, "in a page \(up) up")
+    }
+  }
+
   private var hosts: [UIWindow] = []
 
   /// A view in a window that is never shown, kept for the test's length.

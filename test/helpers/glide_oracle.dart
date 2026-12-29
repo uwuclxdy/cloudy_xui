@@ -15,6 +15,9 @@ const Spring travelSpring = (stiffness: 420, damping: 41);
 /// A page.
 const Spring pageSpring = (stiffness: 340, damping: 36.9);
 
+/// A sheet somebody sends to a stop: 460, and 1.10 of critical damping.
+const Spring landingSpring = (stiffness: 460, damping: 47.18);
+
 /// A pressed part going down.
 const Spring downSpring = (stiffness: 2200, damping: 94);
 

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/mascot.dart';
 import 'package:cloudy_xui/src/pointer_trail.dart';
+import 'package:cloudy_xui/src/pushed.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -104,19 +105,28 @@ ThemeData buildCloudyTheme({
 /// pop, and its predictive back drag scrubs that same pop
 /// ([_PageBackScrubBuilder]); iOS and macOS take Apple's slide, read off
 /// material_ui's map, whose builder lives in cupertino_ui, a package this one
-/// does not depend on.
+/// does not depend on. A sheet pushes the pages of all of them up.
 final PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
   builders: {
-    TargetPlatform.android: const _PageBackScrubBuilder(),
-    TargetPlatform.iOS: _materialDefault(TargetPlatform.iOS),
+    TargetPlatform.android: const CloudyPushedPages(
+      _PageBackScrubBuilder(),
+      pictured: true,
+    ),
+    TargetPlatform.iOS: cloudyApplePage,
     TargetPlatform.macOS: _materialDefault(TargetPlatform.macOS),
-    TargetPlatform.windows: const ZoomPageTransitionsBuilder(),
-    TargetPlatform.linux: const ZoomPageTransitionsBuilder(),
+    TargetPlatform.windows: const CloudyPushedPages(
+      ZoomPageTransitionsBuilder(),
+      pictured: true,
+    ),
+    TargetPlatform.linux: const CloudyPushedPages(
+      ZoomPageTransitionsBuilder(),
+      pictured: true,
+    ),
   },
 );
 
 PageTransitionsBuilder _materialDefault(TargetPlatform platform) =>
-    const PageTransitionsTheme().builders[platform]!;
+    CloudyPushedPages(const PageTransitionsTheme().builders[platform]!);
 
 /// Apple's own page move and edge swipe, for a page route that is not
 /// material_ui's. Internal.

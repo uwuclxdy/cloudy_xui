@@ -18,6 +18,8 @@ import 'package:cloudy_xui/src/grown.dart';
 import 'package:cloudy_xui/src/opening.dart'
     show CloudyOpener, CloudyPanelRoute;
 import 'package:cloudy_xui/src/overlay_route.dart';
+import 'package:cloudy_xui/src/pushed.dart'
+    show CloudyHangs, CloudyHung, CloudyPush;
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -34,7 +36,10 @@ const double _iosAlertRadius = 34;
 
 /// A menu a dialog was asked from, or the dialog before it: where its card
 /// stood on the screen, and what it was opened from.
-typedef _Menu = ({Rect? card, Iterable<CloudyOpener> Function() controls});
+typedef _Menu = ({
+  CloudyHung? card,
+  Iterable<CloudyOpener> Function() controls,
+});
 
 /// The dialog's route.
 class CloudyModalRoute<T> extends PopupRoute<T>
@@ -75,7 +80,9 @@ class CloudyModalRoute<T> extends PopupRoute<T>
   final _Menu? _menu;
 
   static _Menu? _menuOf(CloudyOpener? row, CloudyModalRoute<Object?>? after) {
-    if (after != null) return (card: after.card, controls: () => after._ways);
+    if (after != null) {
+      return (card: after.card, controls: () => after._ways);
+    }
     if (row == null || !row.mounted) return null;
     final panel = cloudyPanelOf(row);
     if (panel != null) {
@@ -151,8 +158,12 @@ class CloudyModalRoute<T> extends PopupRoute<T>
       )
       .firstOrNull;
 
-  /// Where its card stands on the screen now.
-  Rect? get card => _render?.cardOnScreen;
+  /// Its card on the screen, for what comes out of it.
+  CloudyHung? get card {
+    final box = _render;
+    return box == null || !box.hasSize ? null : box.left;
+  }
+
   _RenderDialog? _render;
 
   // How dark the page was already.
@@ -494,7 +505,7 @@ class _DialogBox extends SingleChildRenderObjectWidget {
 /// their first letters do, both seen from its corner.
 typedef _Label = ({Rect line, String words, Rect Function(int length) letters});
 
-class _RenderDialog extends RenderCloudyCard {
+class _RenderDialog extends RenderCloudyCard implements CloudyHangs {
   _RenderDialog(this._dialog) : super(_dialog);
 
   final CloudyModalRoute<Object?> _dialog;
@@ -531,14 +542,22 @@ class _RenderDialog extends RenderCloudyCard {
     _dialog._render = this;
     _sunk?.addListener(markNeedsPaint);
     route.animation?.addListener(_carry);
+    CloudyPush.moves.addListener(_pushed);
   }
 
   @override
   void detach() {
+    CloudyPush.moves.removeListener(_pushed);
     route.animation?.removeListener(_carry);
     _sunk?.removeListener(markNeedsPaint);
     if (identical(_dialog._render, this)) _dialog._render = null;
     super.detach();
+  }
+
+  // The page its part lies in moves: the dialog goes along.
+  void _pushed() {
+    placeAnew();
+    markNeedsPaint();
   }
 
   Rect get _room =>
@@ -565,20 +584,36 @@ class _RenderDialog extends RenderCloudyCard {
     );
     _wholes = null;
     _carried = null;
+    _asks = true;
     placeAnew();
   }
 
-  // Where the part last stood: one that the keyboard covers for a while, or
-  // that has scrolled off, keeps the card where it is.
-  Rect? _stood;
+  // Where the part last stood, asked once a layout: one that the keyboard
+  // covers for a while, or that has scrolled off, keeps the card where it is.
+  CloudyHung? _stood;
+  bool _asks = true;
+
+  @override
+  CloudyHung? get hung => _menu ?? _stood;
+
+  @override
+  double get lower => _placed(hung?.rest).top - end.top;
+
+  /// See [CloudyModalRoute.card].
+  CloudyHung get left => CloudyHung.card(cardNow, this);
+
+  @override
+  Rect standing(Rect? part) {
+    if (_asks && part != null) _stood = CloudyHung(part, partBox, this);
+    _asks = false;
+    return _placed(hung?.now);
+  }
 
   // Over its part, toward where there is room: a part in the lower half keeps
   // its bottom edge, one in the upper half its top.
-  @override
-  Rect standing(Rect? part) {
+  Rect _placed(Rect? at) {
     final room = _room;
     final card = child!.size;
-    final at = _stood = _menu ?? part ?? _stood;
     double keep(double at, double low, double high) =>
         at.clamp(low, math.max(low, high));
     // In the middle, as a page's column is, unless the part lies beside that.
@@ -592,7 +627,8 @@ class _RenderDialog extends RenderCloudyCard {
           keep(
             at == null
                 ? room.bottom
-                : at.center.dy > size.height / 2
+                // By where that rests, or it would turn over as it is pushed.
+                : hung!.rest.center.dy > size.height / 2
                 ? at.bottom - card.height
                 : at.top,
             room.top,
@@ -647,40 +683,27 @@ class _RenderDialog extends RenderCloudyCard {
   }
 
   // The menu it was asked from, in this box.
-  late final Rect? _menu = switch (_dialog._menu?.card) {
-    null => null,
-    final card => MatrixUtils.transformRect(
-      getTransformTo(null)..invert(),
-      card,
-    ),
-  };
+  late final CloudyHung? _menu = _dialog._menu?.card?.within(this);
 
   // What it took the place of is enough to come out of. Under a keyboard a page
   // is lower, and its last rows are out of sight until that has gone: it sets
   // out toward where its part stood.
   @override
-  Rect? get setsOut => _setsOut
-      ? _menu
-      : _dialog.leaving && _keyboard > 0
-      ? _stood
-      : null;
+  Rect? get setsOut =>
+      _setsOut || _dialog.leaving && _keyboard > 0 ? hung?.now : null;
 
   bool get _setsOut => _menu != null && !_dialog.leaving && !_dialog._arrived;
 
   // It comes out of the whole menu, and goes on to what opened that as it
   // closes, from half way too.
   Rect _from(Rect seen) {
-    final menu = _menu;
+    final menu = _menu?.now;
     if (menu == null || _dialog._arrived) return seen;
     if (!_dialog.leaving) return menu;
     final from = _dialog._leftFrom;
     final still = from <= 0 ? 0.0 : (_dialog.share / from).clamp(0.0, 1.0);
     return Rect.lerp(seen, menu, still)!;
   }
-
-  /// Where the card stands on the screen now.
-  Rect? get cardOnScreen =>
-      hasSize ? MatrixUtils.transformRect(getTransformTo(null), cardNow) : null;
 
   // The next question comes out of the last one, not out of the page.
   @override

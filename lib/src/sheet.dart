@@ -4,10 +4,11 @@
 // The sheet: what holds a list or details over the page, from the foot of the
 // screen. It stands on two stops, half the screen and the whole of it, and
 // moves between them by a finger anywhere on it, by its handle and by the
-// keyboard; a list in it takes over the finger once the sheet is full. On its
-// way to the full stop it is a card 8 off the edges, and over the last
-// stretch it opens into a page: the card runs out under the status bar and
-// to the sides while the content keeps its width, so no text wraps anew.
+// keyboard; a list in it takes over the finger once the sheet is full. On the
+// half stop it is a card 8 off the edges, and all the way from there to the
+// full one it opens into a page: the card runs out under the status bar and
+// to the sides while the content keeps its width, so no text wraps anew. The
+// page under it goes up with it and darkens (pushed.dart).
 //
 // One render object places the sheet off two numbers, how high it stands and
 // how far it has opened. Between the stops only the height of what scrolls
@@ -31,6 +32,7 @@ import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/overlay_route.dart';
 import 'package:cloudy_xui/src/page_keyboard.dart';
 import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/pushed.dart';
 import 'package:cloudy_xui/src/surface.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -67,8 +69,20 @@ const double _half = 0.5556;
 /// material/bottom_sheet.dart.
 const double _flingVelocity = 700;
 
-/// How far from the full stop the sheet starts to open into a page.
-const double _opensOver = 64;
+/// The way of a sheet to a stop a person sends it to: heavy and soft, 1.10 of
+/// critical damping, so it comes to rest there without a give.
+const SpringDescription _landing = SpringDescription(
+  mass: 1,
+  stiffness: 460,
+  damping: 47.18,
+);
+
+/// How much of its own way up a sheet pushes the page under it.
+const double _pushed = 0.25;
+
+/// How much darker the scrim is under a full sheet than a sheet at the foot
+/// would have it.
+const double _darker = 0.2;
 
 /// Apple's sheet's own corner configuration, read in-app on the iOS 27
 /// simulator: its top corners `.fixed(38)` at both stops; its floating bottom
@@ -111,6 +125,12 @@ const double _iosBottomStandIn = 26;
 /// `CloudyPressable.id`): the sheet grows out of it and closes back into it.
 /// Without [from] it slides up from the screen's foot and back down there.
 ///
+/// What it is opened over goes up with it, by a quarter of its way: a
+/// `CloudyPageRoute`, a [MaterialPageRoute] (the home of a [MaterialApp] is
+/// one) under this package's theme, or another sheet. A page on any other
+/// route, a [PageRouteBuilder] say, stands still, and so does every page under
+/// reduced motion.
+///
 /// With [fits] the sheet is as high as its content and no higher than half the
 /// screen, for a few entries; content that needs more makes it a sheet of two
 /// stops. The content then takes the height it needs: a `Column` with
@@ -145,7 +165,7 @@ Future<T?> showCloudySheet<T>({
 /// Internal; [showCloudySheet] pushes it.
 class CloudySheetRoute<T> extends PopupRoute<T>
     with CloudyOverlayRouteMixin<T>
-    implements CloudySheetDrive {
+    implements CloudySheetDrive, CloudyPusher {
   /// Constructs the route.
   CloudySheetRoute({
     required this.builder,
@@ -189,16 +209,72 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   @override
   Listenable get alsoMoves => height;
 
-  // The scrim goes with a sheet a finger drags under its first stop.
+  /// How high the sheet is on the screen, 0 at the foot and 1 at full: what the
+  /// page under it and the scrim follow. It is one line from the foot to the
+  /// half stop and one from there to the full one, whatever stops the sheet has
+  /// by now: over a keyboard it can gain or lose one on the way.
+  double get lift {
+    final at = math.min<double>(1, height.value);
+    if (way <= 0 || screen <= 0) return at * share;
+    final half = _halfStop;
+    // A keyboard moves the floor and the stops over it. One as high as its
+    // content counts by its own height; any other stands on the half stop as it
+    // does with none up.
+    final there = fits
+        ? half * way / screen
+        : math.min<double>(1, _half + CloudySpace.edge / screen);
+    return share * (at <= half ? at * there / half : 1 - (1 - there) * _left);
+  }
+
+  // The scrim goes with a sheet a finger drags under its first stop, and
+  // darkens as the sheet rises.
   @override
   double get dim =>
-      super.dim * (rest <= 0 ? 1 : (height.value / rest).clamp(0.0, 1.0));
+      super.dim *
+      (height.value >= rest ? 1 : (height.value / _dark).clamp(0.0, 1.0)) *
+      (1 + _darker * lift);
+
+  // How high it stands for the whole scrim: on the first stop, or on the one it
+  // had while it is on its way to a higher one.
+  double _dark = _half;
+
+  // What pushes the route under it, this sheet among it.
+  CloudyPush? _under;
+
+  // Once it has faded in it moves nothing, whatever the setting is by then.
+  late final bool _still = fades;
+
+  /// The way from the screen's foot to the full stop with no keyboard up.
+  double screen = 0;
+
+  @override
+  double get pushes {
+    // It is off the screen as soon as its card is, however the route went.
+    if (!(_card?.attached ?? false) || way <= 0 || _still || fades) return 0;
+    return _pushed * screen * lift;
+  }
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    _under?.remove(this);
+    _under = previousRoute == null ? null : CloudyPush.on(previousRoute);
+    _under?.add(this);
+  }
 
   /// The first stop: half, or less when the content fits in less.
   double rest = _half;
 
   /// Whether there is a full stop over the first.
   bool canGrow = true;
+
+  /// Whether it stands over its only stop with its foot where it is: it has
+  /// lost its full stop, or a keyboard has gone under it, and it comes down or
+  /// lies under a finger.
+  bool over = false;
+
+  // As far as a finger takes it.
+  double get _most => canGrow || over ? 1 : rest;
 
   /// The way from the screen's foot to the full stop, from the last layout.
   double way = 0;
@@ -208,25 +284,29 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   // On its way in or out it is taken where it stands open.
   @override
-  double get bar =>
-      homeBar +
-      CloudySpace.between -
-      CloudySpace.edge * cardNess(math.max(height.value, rest));
+  double get bar => homeBar + CloudySpace.between - CloudySpace.edge * cardNess;
 
   /// The height added to content that lacks it at its foot.
   double foot = 0;
 
-  /// 1 while it is a card, falling to 0 over the last stretch to the full
-  /// stop, where it is a page. On glass it falls all the way from the half
-  /// stop, as Apple's sheet goes opaque.
-  double cardNess(double at) {
-    final between = way * (1 - rest);
-    final last = CloudyGlassSupport.instance.value
-        ? between
-        : math.min(_opensOver, between);
+  // Where the half stop is, whether the sheet has one or not.
+  double get _halfStop =>
+      way <= 0 ? _half : math.min<double>(1, _half + CloudySpace.edge / way);
+
+  /// Whether the card is as high as on its first stop and only moves.
+  bool get moves => height.value <= rest || !(canGrow || over);
+
+  /// 1 while it is a card, falling to 0 on the way from the half stop to the
+  /// full one, where it is a page.
+  double get cardNess => moves ? 1 : _left;
+
+  // How much is left of the way from the half stop to the full one.
+  double get _left {
+    final at = height.value;
+    final from = _halfStop;
     // Before its first layout it is a card.
-    if (last <= 0) return at < 1 ? 1 : 0;
-    return (way * (1 - at) / last).clamp(0.0, 1.0);
+    if (way <= 0 || from >= 1) return at < 1 ? 1 : 0;
+    return ((1 - at) / (1 - from)).clamp(0.0, 1.0);
   }
 
   List<double> get _stops => [0, rest, if (canGrow) 1];
@@ -258,6 +338,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   @override
   void dispose() {
+    _under?.remove(this);
     height.dispose();
     super.dispose();
   }
@@ -269,7 +350,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   bool held = false;
 
   @override
-  bool get atTop => height.value >= (canGrow ? 1 : rest);
+  bool get atTop => height.value >= _most;
 
   @override
   bool get atBottom => height.value <= 0;
@@ -279,6 +360,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
     if (leaving || way <= 0) return;
     held = true;
     _following = false;
+    if (height.value >= rest) _dark = rest;
     // Caught on its way up: from here on it is the finger's.
     final clock = controller!;
     if (!clock.isCompleted && !fades) {
@@ -287,7 +369,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
       height.hold(height.value * clock.value.clamp(0.0, 1.0));
       clock.value = 1;
     }
-    height.hold((height.value + pixels / way).clamp(0.0, canGrow ? 1.0 : rest));
+    height.hold((height.value + pixels / way).clamp(0.0, _most));
   }
 
   @override
@@ -368,7 +450,8 @@ class CloudySheetRoute<T> extends PopupRoute<T>
     // A new stop ticks once, as the sheet heads for it.
     if (to != _ticked && !quietly) cloudyStopImpact(context);
     _ticked = to;
-    height.go(context, to, speed: speed);
+    // Quietly it follows something else, and nobody has sent it.
+    height.go(context, to, speed: speed, spring: quietly ? null : _landing);
   }
 
   /// Moves it one stop [up], or down as far as the first.
@@ -422,10 +505,14 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   double? Function()? ask;
 
   void _settleStops(double card, {required bool grows}) {
+    // It had two stops and stands over the lower one, or goes there.
+    if (canGrow && !grows && math.max(height.value, height.goal) > rest) {
+      over = true;
+    }
     canGrow = grows;
-    rest = grows
-        ? math.min<double>(1, _half + CloudySpace.edge / way)
-        : (card + CloudySpace.edge) / way;
+    if (height.value >= rest) _dark = rest;
+    rest = grows ? _halfStop : (card + CloudySpace.edge) / way;
+    _dark = math.min(_dark, rest);
   }
 
   /// Its content is [content] high now. For content that moves by itself when
@@ -502,7 +589,7 @@ class CloudySheetRoute<T> extends PopupRoute<T>
 
   /// Whether it is on its way after its content: the card's foot then keeps
   /// its place, and only its top moves.
-  bool get following => _following && height.value != rest;
+  bool get following => _following && height.value != rest && moves;
   bool _following = false;
 
   // Closing: a back goes page by page, a drag and a tap beside it close all.
@@ -562,9 +649,12 @@ class CloudySheetRoute<T> extends PopupRoute<T>
   /// Where in [frame] the app's content starts.
   Offset contentAt = Offset.zero;
 
+  // A sheet over this one pushes the card alone: the scrim stays.
   @override
-  Widget buildCard(BuildContext context) =>
-      CloudyPageKeyboard(child: _Sheet(route: this));
+  Widget buildCard(BuildContext context) => CloudyPushed(
+    route: this,
+    child: CloudyPageKeyboard(child: _Sheet(route: this)),
+  );
 }
 
 /// What the scroll position hands the sheet: the drag it does not take
@@ -764,8 +854,11 @@ double _emptyAtEnd(RenderObject? last) => switch (last) {
   RenderSemanticsAnnotations(:final child) ||
   RenderSliverToBoxAdapter(:final child) => _emptyAtEnd(child),
   RenderSliverMultiBoxAdaptor(:final lastChild?, :final geometry?)
-      when last.childScrollOffset(lastChild)! + lastChild.size.height >=
-          geometry.scrollExtent - 0.5 =>
+      // A row that has just come is not laid out yet.
+      when switch (last.childScrollOffset(lastChild)) {
+        final at? => at + lastChild.size.height >= geometry.scrollExtent - 0.5,
+        null => false,
+      } =>
     _emptyAtEnd(lastChild),
   RenderViewportBase(axis: Axis.vertical, :final lastChild) => _emptyAtEnd(
     lastChild,
@@ -972,7 +1065,7 @@ class _SheetState extends State<_Sheet> with WidgetsBindingObserver {
     handle: _handle,
   );
 
-  late double _cardNess = _route.cardNess(_route.height.value);
+  late double _cardNess = _route.cardNess;
 
   @override
   void initState() {
@@ -1000,10 +1093,15 @@ class _SheetState extends State<_Sheet> with WidgetsBindingObserver {
   bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
       !backEvent.isButtonEvent && _route.held && _route.isCurrent;
 
-  // Only its corners need a build, over the last stretch.
+  // Only its corners need a build, between the stops.
   void _moved() {
-    final cardNess = _route.cardNess(_route.height.value);
-    if (cardNess != _cardNess) setState(() => _cardNess = cardNess);
+    final cardNess = _route.cardNess;
+    if (cardNess == _cardNess) return;
+    _cardNess = cardNess;
+    // A layout moves it too, as a keyboard goes.
+    cloudyOutOfBuild(() {
+      if (mounted) setState(() {});
+    });
   }
 
   // The list scrolls by the keyboard wherever the focus stands, the handle
@@ -1404,13 +1502,19 @@ class _RenderSheet extends RenderCloudyCard {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _sheet.height.addListener(_rose);
+    _sheet.animation?.addListener(_push);
+    _push();
   }
 
   @override
   void detach() {
     _sheet.height.removeListener(_rose);
+    _sheet.animation?.removeListener(_push);
     super.detach();
+    _push();
   }
+
+  void _push() => _sheet._under?.moved();
 
   bool _placing = false;
 
@@ -1418,8 +1522,8 @@ class _RenderSheet extends RenderCloudyCard {
   void _rose() {
     if (_placing) return;
     final wasOnFirst = _laidOnFirst;
-    if (hasSize && _onFirst && wasOnFirst) {
-      _place(_sheet.height.value);
+    if (hasSize && _sheet.moves && wasOnFirst) {
+      _place();
       markNeedsPaint();
       if (!_sheet.height.moving) markNeedsSemanticsUpdate();
     } else {
@@ -1436,21 +1540,23 @@ class _RenderSheet extends RenderCloudyCard {
   // that has just lost a row still stands higher, on its way down to it.
   double get _restHeight => _sheet.rest * _sheet.way - CloudySpace.edge;
 
-  bool get _onFirst => !_sheet.canGrow || _sheet.height.value <= _sheet.rest;
-
-  void _place(double at) {
+  void _place() {
+    final at = _sheet.height.value;
     final way = _sheet.way;
-    final cardNess = _sheet.cardNess(at);
+    final cardNess = _sheet.cardNess;
     final edge = CloudySpace.edge * cardNess;
     final column = math.min(size.width, CloudyLayout.column);
     final left = (size.width - column) / 2 + edge;
     final up = _floor - math.min(at, 1) * way;
-    // Its last stretch takes the card on up behind the status bar.
+    // On the way to the full stop the card runs ahead, up behind the status
+    // bar.
     final top = up - (_glass ? 0 : _safe.top * (1 - cardNess));
-    final bottom = _onFirst ? up + _restHeight : _floor - edge;
-    _laidOnFirst = _onFirst;
+    final bottom = _sheet.moves ? up + _restHeight : _floor - edge;
+    if (_sheet.canGrow || at <= _sheet.rest) _sheet.over = false;
+    _laidOnFirst = _sheet.moves;
     _at = Rect.fromLTRB(left, top, left + column - 2 * edge, bottom);
     placeAnew();
+    _push();
   }
 
   @override
@@ -1458,59 +1564,95 @@ class _RenderSheet extends RenderCloudyCard {
 
   @override
   void performLayout() {
+    final turned = !hasSize || size.width != constraints.maxWidth;
     size = constraints.biggest;
     final grown = _safe.bottom - _sheet.homeBar;
     _sheet.homeBar = _safe.bottom;
     final before = _sheet.way;
     final way = _sheet.way = math.max(0, _floor - _safe.top);
-    final half = way <= 0
-        ? _half
-        : math.min<double>(1, _half + CloudySpace.edge / way);
+    _sheet.screen = way + _keyboard;
+    final stood = _sheet.height.value;
+    // A keyboard that goes leaves the sheet at the finger that holds it.
+    final stays = _sheet.held && !_sheet.leaving && before > 0 && way > before;
+    if (stays) {
+      _sheet.over = true;
+      _hold(1 - (1 - stood) * before / way);
+    }
+    // Content that needs two stops fills the half one. Where a keyboard alone
+    // makes it fit, its card is no lower than before but for the home bar's
+    // room: a lower one has lost content since it was measured. On a turned
+    // phone that says nothing, its content is laid out in another width. True
+    // puts the sheet where it stood, or on the half stop where there is less
+    // room, to set out from there.
+    bool sinks(double card) {
+      final least = math.min(
+        _sheet.halfCard,
+        _half * before + math.min(0, grown),
+      );
+      if (turned || !_sheet.canGrow || card > least - 0.5) return false;
+      _sheet.over = true;
+      final height = _sheet.height;
+      if (_sheet.held ||
+          _sheet.fades ||
+          height.moving ||
+          height.goal != _sheet.rest) {
+        return false;
+      }
+      _hold(math.min(_sheet.rest * before / way, _sheet._halfStop));
+      _sheet.rest = height.value;
+      return true;
+    }
+
     // As high as its content, until that needs more than half the screen:
     // from then on it is a sheet of two stops.
     var fits = false;
     if (_sheet.fits && way > 0 && _sheet._wants != null) {
       // The content tells its height itself, and moves the sheet with it.
       void lay() {
-        if (_sheet._pass == null) {
-          final card = _sheet._wants! + CloudySpace.handle;
-          fits = card <= _half * way;
-          _stop(
-            fits ? (card + CloudySpace.edge) / way : half,
-            grows: !fits,
-            moved: way != before,
-          );
-        }
-        _place(_sheet.height.value);
+        _place();
         child!.layout(
           BoxConstraints.tight(Size(math.max(0, _at.width), _at.height)),
         );
       }
 
-      if (way == before || _sheet.ask == null) return lay();
+      final asks = way != before && _sheet.ask != null;
       if (_sheet._pass != null) {
+        if (!asks) return lay();
         // A page that brings the keyboard keeps its height over it, less the
         // home bar's room.
         final card =
-            _sheet.height.value * before -
-            CloudySpace.edge +
-            (_sheet.canGrow ? 0 : grown);
+            stood * before - CloudySpace.edge + (_sheet.canGrow ? 0 : grown);
         _sheet._settleStops(card, grows: card > _sheet.halfCard - 0.5);
-        _placing = true;
-        _sheet.height.hold(math.min(1, (card + CloudySpace.edge) / way));
-        _placing = false;
+        if (!stays) _hold(math.min(1, (card + CloudySpace.edge) / way));
         return lay();
       }
-      // A keyboard takes the home bar's room from the content in this frame.
-      _sheet._wants = _sheet._wants! + grown;
-      lay();
-      double? now;
-      invokeLayoutCallback<BoxConstraints>((_) => now = _sheet.ask?.call());
-      if (now == null || now == _sheet._wants) return;
-      _sheet._wants = now;
+      if (asks) {
+        // It told no more than the half stop of the room it had. In the new one
+        // it is laid out on the stops it has, and tells again before they
+        // change.
+        final (rest, over) = (_sheet.rest, _sheet.over);
+        // A keyboard takes the home bar's room from the content in this frame.
+        final wants = _sheet._wants = _sheet._wants! + grown;
+        _sheet.rest = _sheet.canGrow
+            ? _sheet._halfStop
+            : (wants + CloudySpace.handle + CloudySpace.edge) / way;
+        lay();
+        invokeLayoutCallback<BoxConstraints>(
+          (_) => _sheet._wants = _sheet.ask?.call() ?? wants,
+        );
+        _sheet
+          ..rest = rest
+          ..over = over;
+      }
+      final card = _sheet._wants! + CloudySpace.handle;
+      final grows = card > _half * way;
+      final sunk = !grows && sinks(card);
+      _stop(card, grows: grows, moved: way != before && !sunk);
       return lay();
     }
-    if (_sheet.fits && way > 0 && !(_seen && _sheet.canGrow)) {
+    if (_sheet.fits &&
+        way > 0 &&
+        (way != before || !(_seen && _sheet.canGrow))) {
       final width =
           math.min(size.width, CloudyLayout.column) - 2 * CloudySpace.edge;
       // Half the screen is for what the content asks for itself.
@@ -1525,13 +1667,14 @@ class _RenderSheet extends RenderCloudyCard {
       );
       fits = child!.size.height - _sheet.foot <= most;
     }
+    final sunk = fits && sinks(child!.size.height);
     _stop(
-      fits ? (child!.size.height + CloudySpace.edge) / way : half,
+      fits ? child!.size.height : _sheet.halfCard,
       grows: !fits,
-      moved: way != before,
+      moved: way != before && !sunk,
     );
-    _place(_sheet.height.value);
-    if (fits) return;
+    _place();
+    if (fits && _sheet.moves) return;
     child!.layout(
       BoxConstraints.tight(Size(math.max(0, _at.width), _at.height)),
     );
@@ -1542,24 +1685,39 @@ class _RenderSheet extends RenderCloudyCard {
   // Sets the first stop, and takes a sheet that stands on it along: at once
   // where the screen has changed under it ([moved]), a keyboard that comes, or
   // before anybody has seen it; on its spring where its content has.
-  void _stop(double rest, {required bool grows, required bool moved}) {
+  void _stop(double card, {required bool grows, required bool moved}) {
     final before = _sheet.rest;
     final height = _sheet.height;
-    _sheet
-      ..rest = rest
-      ..canGrow = grows;
+    // On its full stop it keeps that until a keyboard is all gone: the home
+    // bar's room comes back last, and the content may need it.
+    final stays = moved && _keyboard > 0 && _sheet.full;
+    _sheet._settleStops(card, grows: grows || stays);
+    final rest = _sheet.rest;
     final fresh = !_seen && _sheet._taken == null;
     _seen = true;
-    if (rest == before || height.goal != before || _sheet.held) return;
+    if (rest == before || _sheet.held) return;
+    if (height.goal != before) {
+      // Its full stop is gone: it goes down to the only one.
+      if (!_sheet.canGrow && height.goal > rest) {
+        _placing = true;
+        _sheet._go(rest, quietly: true);
+        _placing = false;
+      }
+      return;
+    }
     _sheet._ticked = rest;
     if (fresh || (moved && !height.moving)) {
-      _placing = true;
-      height.hold(rest);
-      _placing = false;
+      _hold(rest);
     } else {
       _sheet._following = true;
       SchedulerBinding.instance.addPostFrameCallback((_) => _sheet.follow());
     }
+  }
+
+  void _hold(double at) {
+    _placing = true;
+    _sheet.height.hold(at);
+    _placing = false;
   }
 
   @override
@@ -1620,9 +1778,8 @@ class _RenderSheet extends RenderCloudyCard {
   Rect standing(Rect? part) => _at;
 
   @override
-  BorderRadius get corners => BorderRadius.all(
-    Radius.circular(CloudyRadii.block * _sheet.cardNess(_sheet.height.value)),
-  );
+  BorderRadius get corners =>
+      BorderRadius.all(Radius.circular(CloudyRadii.block * _sheet.cardNess));
 }
 
 enum _Slot { handle, content }
@@ -1725,7 +1882,7 @@ class _RenderSheetFrame extends RenderBox
       return;
     }
     size = constraints.biggest;
-    final card = _sheet.cardNess(_sheet.height.value);
+    final card = _sheet.cardNess;
     final from = top * (1 - card);
     final inside = CloudySpace.edge * (1 - card);
     _set(_handle, Offset(0, from));

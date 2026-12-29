@@ -38,6 +38,7 @@ import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
 import 'package:cloudy_xui/src/press.dart'
     show cloudyKeyFiring, cloudyTakenPointer;
+import 'package:cloudy_xui/src/pushed.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/surface.dart' show CloudyPanelSurface;
 import 'package:cloudy_xui/src/theme.dart';
@@ -222,14 +223,11 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
     super.dispose();
   }
 
-  /// Where its card stands on the screen now; null before it is drawn.
-  Rect? get card {
+  /// Its card on the screen; null before it is drawn.
+  CloudyHung? get card {
     final space = _opening._render;
     if (space == null || !space.attached || !space.hasSize) return null;
-    return MatrixUtils.transformRect(
-      space.getTransformTo(null),
-      _opening._pose().card,
-    );
+    return CloudyHung.card(_opening._pose().card, space);
   }
 
   @override
@@ -1161,6 +1159,14 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
         _ => null,
       };
 
+  // The box of that.
+  RenderObject? get _hook =>
+      _part?.box ??
+      switch (from) {
+        final CloudyPanelHook hook => hook.context?.findRenderObject(),
+        _ => null,
+      };
+
   // The corner of a panel that lies on what it hangs on, [at] so far into the
   // [screen]: it reaches from there to where there is room, and from one in the
   // middle the way words run.
@@ -1480,16 +1486,9 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
     if (!Visibility.of(opener.context)) return null;
     final toSpace = box.getTransformTo(space);
     final whole = MatrixUtils.transformRect(toSpace, opener.look);
-    var shown = Rect.largest;
-    RenderObject child = box;
-    for (var up = child.parent; up != null; child = up, up = up.parent) {
-      if (!up.paintsChild(child)) return null;
-      final clip = up.describeApproximatePaintClip(child);
-      if (clip == null) continue;
-      shown = shown.intersect(
-        MatrixUtils.transformRect(up.getTransformTo(space), clip),
-      );
-    }
+    // What a leaving sheet has pushed off the screen is on its way back.
+    final shown = cloudyShownIn(box, space);
+    if (shown == null) return null;
     // A menu on its way goes with its button, out of sight too.
     if (!shown.overlaps(whole) && !(_panel && _way == _Way.grow)) return null;
     final seen = _panel ? whole : whole.intersect(shown);
@@ -2415,7 +2414,9 @@ class _OpeningView extends StatelessWidget {
       declared: p.declared,
       direction: Directionality.of(context),
       gestures: media.gestureSettings,
-      child: child,
+      child: route._panel
+          ? child
+          : CloudyPushed(route: route, ground: p.bg, child: child),
     );
     if (route._panel) return view;
     final held = CloudyHeldBox(
@@ -2611,7 +2612,8 @@ class _OpeningBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderOpening extends RenderBox
-    with RenderObjectWithChildMixin<RenderBox> {
+    with RenderObjectWithChildMixin<RenderBox>
+    implements CloudyHangs {
   _RenderOpening(this._opening);
 
   final CloudyOpening _opening;
@@ -2650,15 +2652,23 @@ class _RenderOpening extends RenderBox
     _opening
       .._render = this
       ..addListener(_moved);
+    if (_opening._panel) CloudyPush.moves.addListener(_pushed);
     CloudyGlassSupport.instance.addListener(_moved);
   }
 
   @override
   void detach() {
+    if (_opening._panel) CloudyPush.moves.removeListener(_pushed);
     CloudyGlassSupport.instance.removeListener(_moved);
     _opening.removeListener(_moved);
     if (identical(_opening._render, this)) _opening._render = null;
     super.detach();
+  }
+
+  // The page its part stands in moves: the panel goes along.
+  void _pushed() {
+    _end = null;
+    markNeedsPaint();
   }
 
   // A screen reader is not told of every frame on the way; once everything
@@ -2713,14 +2723,16 @@ class _RenderOpening extends RenderBox
         });
       }
       _end = null;
+      _asks = true;
     } else {
       page.layout(BoxConstraints.tight(size));
     }
   }
 
   Rect? _end;
-  // Where what it hangs on stood last.
-  Rect? _hung;
+  // Where what it hangs on stood last, asked once a layout.
+  CloudyHung? _hung;
+  bool _asks = true;
   Rect? _before;
   late final _reshape = CloudyReshape(_moved);
 
@@ -2731,25 +2743,41 @@ class _RenderOpening extends RenderBox
     return _reshape.at(_before ?? _place);
   }
 
-  Rect get _place {
-    final end = _end;
-    if (end != null) return end;
+  Rect get _place => _end ??= _placed(hung!.now);
+
+  @override
+  CloudyHung? get hung {
+    if (!_opening._panel) return null;
+    if (_asks) {
+      _asks = false;
+      final at = _opening._hangsOn(this) ?? _opening._trail.last?.box;
+      if (at != null || _hung == null) {
+        _hung = CloudyHung(
+          at ?? size.center(Offset.zero) & Size.zero,
+          _opening._hook,
+          this,
+        );
+      }
+    }
+    return _hung;
+  }
+
+  @override
+  double get lower =>
+      _opening._panel ? _placed(hung!.rest).top - _place.top : 0;
+
+  Rect _placed(Rect button) {
     final panel = child!.size;
-    final button = _hung =
-        _opening._hangsOn(this) ??
-        _opening._trail.last?.box ??
-        _hung ??
-        Rect.fromCenter(center: size.center(Offset.zero), width: 0, height: 0);
     final room = _safe
         .deflateRect(Offset.zero & size)
         .deflate(CloudySpace.edge);
-    final corner = CloudyOpening._cornerAt(button.center, size, direction);
+    // By where that rests, or the panel would turn over as it is pushed.
+    final corner = CloudyOpening._cornerAt(hung!.rest.center, size, direction);
     final up = corner.y > 0;
     final fromLeft = corner.x < 0;
     double keep(double at, double low, double high) =>
         at.clamp(low, math.max(low, high));
-    return _end =
-        Offset(
+    return Offset(
           keep(
             fromLeft
                 ? button.left - CloudySpace.lap
