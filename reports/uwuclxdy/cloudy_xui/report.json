@@ -1,13 +1,13 @@
 {
   "repository": "uwuclxdy/cloudy_xui",
   "ref": "refs/heads/mommy",
-  "commit": "b2ba44e2ca84aab177af6851602f03c8068b3e8f",
+  "commit": "fa68cb96906dbd7268bf942415d9a7e2770b36c7",
   "base_ref": "refs/heads/mommy",
   "coverage": {
     "type": "loc",
     "format": "LCOV",
-    "total": 52308,
-    "covered": 48857,
+    "total": 52355,
+    "covered": 48908,
     "files": [
       {
         "type": "loc",
@@ -112439,15 +112439,15 @@
             "type": "loc",
             "start_line": 2629,
             "end_line": 2629,
-            "count": 14,
-            "count_u64": 14
+            "count": 16,
+            "count_u64": 16
           },
           {
             "type": "loc",
             "start_line": 2630,
             "end_line": 2630,
-            "count": 14,
-            "count_u64": 14
+            "count": 16,
+            "count_u64": 16
           },
           {
             "type": "loc",
@@ -146754,15 +146754,15 @@
             "type": "loc",
             "start_line": 161,
             "end_line": 161,
-            "count": 6,
-            "count_u64": 6
+            "count": 7,
+            "count_u64": 7
           },
           {
             "type": "loc",
             "start_line": 164,
             "end_line": 164,
-            "count": 6,
-            "count_u64": 6
+            "count": 7,
+            "count_u64": 7
           },
           {
             "type": "loc",
@@ -147034,22 +147034,22 @@
             "type": "loc",
             "start_line": 243,
             "end_line": 243,
-            "count": 14,
-            "count_u64": 14
+            "count": 15,
+            "count_u64": 15
           },
           {
             "type": "loc",
             "start_line": 245,
             "end_line": 245,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 247,
             "end_line": 247,
-            "count": 11,
-            "count_u64": 11
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
@@ -147111,15 +147111,15 @@
             "type": "loc",
             "start_line": 261,
             "end_line": 261,
-            "count": 11,
-            "count_u64": 11
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 262,
             "end_line": 262,
-            "count": 44,
-            "count_u64": 44
+            "count": 48,
+            "count_u64": 48
           },
           {
             "type": "loc",
@@ -148728,8 +148728,8 @@
             "type": "loc",
             "start_line": 859,
             "end_line": 859,
-            "count": 8,
-            "count_u64": 8
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
@@ -149813,8 +149813,8 @@
             "type": "loc",
             "start_line": 1159,
             "end_line": 1159,
-            "count": 9,
-            "count_u64": 9
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
@@ -150081,8 +150081,8 @@
         "type": "loc",
         "file": "lib/src/sheet.dart",
         "normalized_path": "lib/src/sheet.dart",
-        "total": 781,
-        "covered": 766,
+        "total": 797,
+        "covered": 782,
         "blocks": [
           {
             "type": "loc",
@@ -150648,8 +150648,8 @@
             "type": "loc",
             "start_line": 385,
             "end_line": 385,
-            "count": 19,
-            "count_u64": 19
+            "count": 22,
+            "count_u64": 22
           },
           {
             "type": "loc",
@@ -150669,29 +150669,29 @@
             "type": "loc",
             "start_line": 390,
             "end_line": 390,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 392,
             "end_line": 392,
-            "count": 16,
-            "count_u64": 16
+            "count": 20,
+            "count_u64": 20
           },
           {
             "type": "loc",
             "start_line": 393,
             "end_line": 393,
-            "count": 17,
-            "count_u64": 17
+            "count": 22,
+            "count_u64": 22
           },
           {
             "type": "loc",
             "start_line": 395,
             "end_line": 395,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
@@ -150718,15 +150718,15 @@
             "type": "loc",
             "start_line": 407,
             "end_line": 407,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 408,
             "end_line": 408,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
@@ -151376,36 +151376,36 @@
             "type": "loc",
             "start_line": 607,
             "end_line": 607,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 608,
             "end_line": 608,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 609,
             "end_line": 609,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 611,
             "end_line": 611,
-            "count": 8,
-            "count_u64": 8
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
             "start_line": 613,
             "end_line": 613,
-            "count": 8,
-            "count_u64": 8
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
@@ -151425,22 +151425,22 @@
             "type": "loc",
             "start_line": 620,
             "end_line": 620,
-            "count": 7,
-            "count_u64": 7
+            "count": 8,
+            "count_u64": 8
           },
           {
             "type": "loc",
             "start_line": 622,
             "end_line": 622,
-            "count": 11,
-            "count_u64": 11
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 624,
             "end_line": 624,
-            "count": 7,
-            "count_u64": 7
+            "count": 8,
+            "count_u64": 8
           },
           {
             "type": "loc",
@@ -151481,8 +151481,8 @@
             "type": "loc",
             "start_line": 635,
             "end_line": 635,
-            "count": 17,
-            "count_u64": 17
+            "count": 19,
+            "count_u64": 19
           },
           {
             "type": "loc",
@@ -154965,17 +154965,17 @@
           },
           {
             "type": "loc",
-            "start_line": 1758,
-            "end_line": 1758,
-            "count": 4,
-            "count_u64": 4
+            "start_line": 1757,
+            "end_line": 1757,
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 1759,
             "end_line": 1759,
-            "count": 8,
-            "count_u64": 8
+            "count": 4,
+            "count_u64": 4
           },
           {
             "type": "loc",
@@ -155000,64 +155000,64 @@
           },
           {
             "type": "loc",
-            "start_line": 1764,
-            "end_line": 1764,
+            "start_line": 1763,
+            "end_line": 1763,
+            "count": 8,
+            "count_u64": 8
+          },
+          {
+            "type": "loc",
+            "start_line": 1765,
+            "end_line": 1765,
             "count": 12,
             "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 1768,
-            "end_line": 1768,
-            "count": 8,
-            "count_u64": 8
-          },
-          {
-            "type": "loc",
             "start_line": 1769,
             "end_line": 1769,
-            "count": 4,
-            "count_u64": 4
+            "count": 8,
+            "count_u64": 8
           },
           {
             "type": "loc",
             "start_line": 1770,
             "end_line": 1770,
-            "count": 24,
-            "count_u64": 24
-          },
-          {
-            "type": "loc",
-            "start_line": 1771,
-            "end_line": 1771,
             "count": 4,
             "count_u64": 4
           },
           {
             "type": "loc",
-            "start_line": 1773,
-            "end_line": 1773,
+            "start_line": 1771,
+            "end_line": 1771,
+            "count": 24,
+            "count_u64": 24
+          },
+          {
+            "type": "loc",
+            "start_line": 1772,
+            "end_line": 1772,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 1774,
+            "end_line": 1774,
             "count": 8,
             "count_u64": 8
           },
           {
             "type": "loc",
-            "start_line": 1777,
-            "end_line": 1777,
-            "count": 13,
-            "count_u64": 13
+            "start_line": 1776,
+            "end_line": 1776,
+            "count": 4,
+            "count_u64": 4
           },
           {
             "type": "loc",
-            "start_line": 1778,
-            "end_line": 1778,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1780,
-            "end_line": 1780,
+            "start_line": 1781,
+            "end_line": 1781,
             "count": 13,
             "count_u64": 13
           },
@@ -155065,85 +155065,127 @@
             "type": "loc",
             "start_line": 1782,
             "end_line": 1782,
-            "count": 65,
-            "count_u64": 65
-          },
-          {
-            "type": "loc",
-            "start_line": 1792,
-            "end_line": 1792,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1806,
-            "end_line": 1806,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1809,
-            "end_line": 1809,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1811,
-            "end_line": 1811,
             "count": 26,
             "count_u64": 26
           },
           {
             "type": "loc",
-            "start_line": 1812,
-            "end_line": 1812,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1815,
-            "end_line": 1815,
+            "start_line": 1783,
+            "end_line": 1783,
             "count": 13,
             "count_u64": 13
           },
           {
             "type": "loc",
-            "start_line": 1817,
-            "end_line": 1817,
-            "count": 65,
-            "count_u64": 65
+            "start_line": 1784,
+            "end_line": 1784,
+            "count": 28,
+            "count_u64": 28
           },
           {
             "type": "loc",
-            "start_line": 1819,
-            "end_line": 1819,
-            "count": 2,
-            "count_u64": 2
+            "start_line": 1785,
+            "end_line": 1785,
+            "count": 1,
+            "count_u64": 1
           },
           {
             "type": "loc",
-            "start_line": 1823,
-            "end_line": 1823,
+            "start_line": 1786,
+            "end_line": 1786,
             "count": 4,
             "count_u64": 4
           },
           {
             "type": "loc",
-            "start_line": 1828,
-            "end_line": 1828,
+            "start_line": 1787,
+            "end_line": 1787,
+            "count": 1,
+            "count_u64": 1
+          },
+          {
+            "type": "loc",
+            "start_line": 1788,
+            "end_line": 1788,
+            "count": 1,
+            "count_u64": 1
+          },
+          {
+            "type": "loc",
+            "start_line": 1789,
+            "end_line": 1789,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 1790,
+            "end_line": 1790,
+            "count": 3,
+            "count_u64": 3
+          },
+          {
+            "type": "loc",
+            "start_line": 1791,
+            "end_line": 1791,
+            "count": 1,
+            "count_u64": 1
+          },
+          {
+            "type": "loc",
+            "start_line": 1797,
+            "end_line": 1797,
             "count": 13,
             "count_u64": 13
           },
           {
             "type": "loc",
-            "start_line": 1834,
-            "end_line": 1834,
-            "count": 26,
-            "count_u64": 26
+            "start_line": 1798,
+            "end_line": 1798,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1800,
+            "end_line": 1800,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1802,
+            "end_line": 1802,
+            "count": 52,
+            "count_u64": 52
+          },
+          {
+            "type": "loc",
+            "start_line": 1803,
+            "end_line": 1803,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1804,
+            "end_line": 1804,
+            "count": 1,
+            "count_u64": 1
+          },
+          {
+            "type": "loc",
+            "start_line": 1810,
+            "end_line": 1810,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1821,
+            "end_line": 1821,
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
@@ -155154,36 +155196,22 @@
           },
           {
             "type": "loc",
-            "start_line": 1836,
-            "end_line": 1836,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1837,
-            "end_line": 1837,
-            "count": 2,
-            "count_u64": 2
-          },
-          {
-            "type": "loc",
             "start_line": 1838,
             "end_line": 1838,
-            "count": 2,
-            "count_u64": 2
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1840,
+            "end_line": 1840,
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
             "start_line": 1841,
             "end_line": 1841,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1842,
-            "end_line": 1842,
             "count": 26,
             "count_u64": 26
           },
@@ -155196,157 +155224,136 @@
           },
           {
             "type": "loc",
-            "start_line": 1845,
-            "end_line": 1845,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
             "start_line": 1846,
             "end_line": 1846,
-            "count": 26,
-            "count_u64": 26
+            "count": 65,
+            "count_u64": 65
           },
           {
             "type": "loc",
-            "start_line": 1849,
-            "end_line": 1849,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 1850,
-            "end_line": 1850,
-            "count": 0,
-            "count_u64": 0
+            "start_line": 1848,
+            "end_line": 1848,
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 1852,
             "end_line": 1852,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 1857,
+            "end_line": 1857,
             "count": 13,
             "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1854,
-            "end_line": 1854,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1855,
-            "end_line": 1855,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1856,
-            "end_line": 1856,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1860,
-            "end_line": 1860,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1862,
-            "end_line": 1862,
-            "count": 12,
-            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 1863,
             "end_line": 1863,
-            "count": 12,
-            "count_u64": 12
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
-            "start_line": 1868,
-            "end_line": 1868,
-            "count": 12,
-            "count_u64": 12
+            "start_line": 1864,
+            "end_line": 1864,
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
-            "start_line": 1869,
-            "end_line": 1869,
-            "count": 12,
-            "count_u64": 12
+            "start_line": 1865,
+            "end_line": 1865,
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 1866,
+            "end_line": 1866,
+            "count": 3,
+            "count_u64": 3
+          },
+          {
+            "type": "loc",
+            "start_line": 1867,
+            "end_line": 1867,
+            "count": 3,
+            "count_u64": 3
           },
           {
             "type": "loc",
             "start_line": 1870,
             "end_line": 1870,
-            "count": 5,
-            "count_u64": 5
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
             "start_line": 1871,
             "end_line": 1871,
-            "count": 40,
-            "count_u64": 40
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 1873,
+            "end_line": 1873,
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 1874,
             "end_line": 1874,
-            "count": 18,
-            "count_u64": 18
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 1875,
             "end_line": 1875,
-            "count": 6,
-            "count_u64": 6
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
-            "start_line": 1876,
-            "end_line": 1876,
-            "count": 12,
-            "count_u64": 12
+            "start_line": 1878,
+            "end_line": 1878,
+            "count": 0,
+            "count_u64": 0
           },
           {
             "type": "loc",
-            "start_line": 1877,
-            "end_line": 1877,
-            "count": 42,
-            "count_u64": 42
-          },
-          {
-            "type": "loc",
-            "start_line": 1880,
-            "end_line": 1880,
-            "count": 12,
-            "count_u64": 12
+            "start_line": 1879,
+            "end_line": 1879,
+            "count": 0,
+            "count_u64": 0
           },
           {
             "type": "loc",
             "start_line": 1881,
             "end_line": 1881,
-            "count": 12,
-            "count_u64": 12
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1883,
+            "end_line": 1883,
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
             "start_line": 1884,
             "end_line": 1884,
-            "count": 39,
-            "count_u64": 39
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
@@ -155357,36 +155364,8 @@
           },
           {
             "type": "loc",
-            "start_line": 1886,
-            "end_line": 1886,
-            "count": 39,
-            "count_u64": 39
-          },
-          {
-            "type": "loc",
-            "start_line": 1887,
-            "end_line": 1887,
-            "count": 26,
-            "count_u64": 26
-          },
-          {
-            "type": "loc",
-            "start_line": 1888,
-            "end_line": 1888,
-            "count": 39,
-            "count_u64": 39
-          },
-          {
-            "type": "loc",
             "start_line": 1889,
             "end_line": 1889,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
-            "start_line": 1890,
-            "end_line": 1890,
             "count": 26,
             "count_u64": 26
           },
@@ -155394,90 +155373,97 @@
             "type": "loc",
             "start_line": 1891,
             "end_line": 1891,
-            "count": 13,
-            "count_u64": 13
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 1892,
             "end_line": 1892,
-            "count": 13,
-            "count_u64": 13
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 1893,
-            "end_line": 1893,
-            "count": 65,
-            "count_u64": 65
-          },
-          {
-            "type": "loc",
-            "start_line": 1894,
-            "end_line": 1894,
-            "count": 52,
-            "count_u64": 52
+            "start_line": 1897,
+            "end_line": 1897,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 1898,
             "end_line": 1898,
-            "count": 39,
-            "count_u64": 39
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 1901,
-            "end_line": 1901,
-            "count": 13,
-            "count_u64": 13
+            "start_line": 1899,
+            "end_line": 1899,
+            "count": 5,
+            "count_u64": 5
+          },
+          {
+            "type": "loc",
+            "start_line": 1900,
+            "end_line": 1900,
+            "count": 40,
+            "count_u64": 40
           },
           {
             "type": "loc",
             "start_line": 1903,
             "end_line": 1903,
-            "count": 13,
-            "count_u64": 13
+            "count": 18,
+            "count_u64": 18
           },
           {
             "type": "loc",
             "start_line": 1904,
             "end_line": 1904,
-            "count": 26,
-            "count_u64": 26
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
-            "start_line": 1907,
-            "end_line": 1907,
-            "count": 13,
-            "count_u64": 13
+            "start_line": 1905,
+            "end_line": 1905,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 1908,
-            "end_line": 1908,
-            "count": 26,
-            "count_u64": 26
+            "start_line": 1906,
+            "end_line": 1906,
+            "count": 42,
+            "count_u64": 42
           },
           {
             "type": "loc",
             "start_line": 1909,
             "end_line": 1909,
-            "count": 39,
-            "count_u64": 39
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 1912,
-            "end_line": 1912,
-            "count": 13,
-            "count_u64": 13
+            "start_line": 1910,
+            "end_line": 1910,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 1913,
             "end_line": 1913,
+            "count": 39,
+            "count_u64": 39
+          },
+          {
+            "type": "loc",
+            "start_line": 1914,
+            "end_line": 1914,
             "count": 26,
             "count_u64": 26
           },
@@ -155485,15 +155471,43 @@
             "type": "loc",
             "start_line": 1915,
             "end_line": 1915,
-            "count": 13,
-            "count_u64": 13
+            "count": 39,
+            "count_u64": 39
+          },
+          {
+            "type": "loc",
+            "start_line": 1916,
+            "end_line": 1916,
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
             "start_line": 1917,
             "end_line": 1917,
-            "count": 52,
-            "count_u64": 52
+            "count": 39,
+            "count_u64": 39
+          },
+          {
+            "type": "loc",
+            "start_line": 1918,
+            "end_line": 1918,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1919,
+            "end_line": 1919,
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 1920,
+            "end_line": 1920,
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
@@ -155504,6 +155518,13 @@
           },
           {
             "type": "loc",
+            "start_line": 1922,
+            "end_line": 1922,
+            "count": 65,
+            "count_u64": 65
+          },
+          {
+            "type": "loc",
             "start_line": 1923,
             "end_line": 1923,
             "count": 52,
@@ -155511,8 +155532,8 @@
           },
           {
             "type": "loc",
-            "start_line": 1924,
-            "end_line": 1924,
+            "start_line": 1927,
+            "end_line": 1927,
             "count": 39,
             "count_u64": 39
           },
@@ -155520,34 +155541,125 @@
             "type": "loc",
             "start_line": 1930,
             "end_line": 1930,
-            "count": 9,
-            "count_u64": 9
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 1932,
             "end_line": 1932,
-            "count": 36,
-            "count_u64": 36
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 1933,
             "end_line": 1933,
-            "count": 9,
-            "count_u64": 9
-          },
-          {
-            "type": "loc",
-            "start_line": 1934,
-            "end_line": 1934,
-            "count": 9,
-            "count_u64": 9
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
             "start_line": 1936,
             "end_line": 1936,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1937,
+            "end_line": 1937,
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 1938,
+            "end_line": 1938,
+            "count": 39,
+            "count_u64": 39
+          },
+          {
+            "type": "loc",
+            "start_line": 1941,
+            "end_line": 1941,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1942,
+            "end_line": 1942,
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 1944,
+            "end_line": 1944,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1946,
+            "end_line": 1946,
+            "count": 52,
+            "count_u64": 52
+          },
+          {
+            "type": "loc",
+            "start_line": 1950,
+            "end_line": 1950,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 1952,
+            "end_line": 1952,
+            "count": 52,
+            "count_u64": 52
+          },
+          {
+            "type": "loc",
+            "start_line": 1953,
+            "end_line": 1953,
+            "count": 39,
+            "count_u64": 39
+          },
+          {
+            "type": "loc",
+            "start_line": 1959,
+            "end_line": 1959,
+            "count": 9,
+            "count_u64": 9
+          },
+          {
+            "type": "loc",
+            "start_line": 1961,
+            "end_line": 1961,
+            "count": 36,
+            "count_u64": 36
+          },
+          {
+            "type": "loc",
+            "start_line": 1962,
+            "end_line": 1962,
+            "count": 9,
+            "count_u64": 9
+          },
+          {
+            "type": "loc",
+            "start_line": 1963,
+            "end_line": 1963,
+            "count": 9,
+            "count_u64": 9
+          },
+          {
+            "type": "loc",
+            "start_line": 1965,
+            "end_line": 1965,
             "count": 18,
             "count_u64": 18
           }
@@ -217689,8 +217801,8 @@
             "type": "loc",
             "start_line": 878,
             "end_line": 878,
-            "count": 423,
-            "count_u64": 423
+            "count": 424,
+            "count_u64": 424
           },
           {
             "type": "loc",
@@ -217710,22 +217822,22 @@
             "type": "loc",
             "start_line": 885,
             "end_line": 885,
-            "count": 35,
-            "count_u64": 35
+            "count": 36,
+            "count_u64": 36
           },
           {
             "type": "loc",
             "start_line": 886,
             "end_line": 886,
-            "count": 105,
-            "count_u64": 105
+            "count": 108,
+            "count_u64": 108
           },
           {
             "type": "loc",
             "start_line": 888,
             "end_line": 888,
-            "count": 60,
-            "count_u64": 60
+            "count": 63,
+            "count_u64": 63
           },
           {
             "type": "loc",
@@ -217787,8 +217899,8 @@
             "type": "loc",
             "start_line": 903,
             "end_line": 903,
-            "count": 222,
-            "count_u64": 222
+            "count": 223,
+            "count_u64": 223
           },
           {
             "type": "loc",
@@ -217927,71 +218039,71 @@
             "type": "loc",
             "start_line": 973,
             "end_line": 973,
-            "count": 40,
-            "count_u64": 40
+            "count": 42,
+            "count_u64": 42
           },
           {
             "type": "loc",
             "start_line": 974,
             "end_line": 974,
-            "count": 40,
-            "count_u64": 40
+            "count": 42,
+            "count_u64": 42
           },
           {
             "type": "loc",
             "start_line": 975,
             "end_line": 975,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 977,
             "end_line": 977,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 979,
             "end_line": 979,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 983,
             "end_line": 983,
-            "count": 40,
-            "count_u64": 40
+            "count": 42,
+            "count_u64": 42
           },
           {
             "type": "loc",
             "start_line": 984,
             "end_line": 984,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 985,
             "end_line": 985,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 987,
             "end_line": 987,
-            "count": 20,
-            "count_u64": 20
+            "count": 21,
+            "count_u64": 21
           },
           {
             "type": "loc",
             "start_line": 992,
             "end_line": 992,
-            "count": 36,
-            "count_u64": 36
+            "count": 38,
+            "count_u64": 38
           },
           {
             "type": "loc",
@@ -229404,15 +229516,15 @@
             "type": "loc",
             "start_line": 82,
             "end_line": 82,
-            "count": 4,
-            "count_u64": 4
+            "count": 5,
+            "count_u64": 5
           },
           {
             "type": "loc",
             "start_line": 83,
             "end_line": 83,
-            "count": 4,
-            "count_u64": 4
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
@@ -229481,8 +229593,8 @@
             "type": "loc",
             "start_line": 185,
             "end_line": 185,
-            "count": 3,
-            "count_u64": 3
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
@@ -229495,22 +229607,22 @@
             "type": "loc",
             "start_line": 189,
             "end_line": 189,
-            "count": 3,
-            "count_u64": 3
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 190,
             "end_line": 190,
-            "count": 15,
-            "count_u64": 15
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
             "start_line": 191,
             "end_line": 191,
-            "count": 15,
-            "count_u64": 15
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
@@ -229838,8 +229950,8 @@
             "type": "loc",
             "start_line": 280,
             "end_line": 280,
-            "count": 12,
-            "count_u64": 12
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
@@ -230258,50 +230370,50 @@
             "type": "loc",
             "start_line": 435,
             "end_line": 435,
-            "count": 6,
-            "count_u64": 6
+            "count": 9,
+            "count_u64": 9
           },
           {
             "type": "loc",
             "start_line": 448,
             "end_line": 448,
-            "count": 4,
-            "count_u64": 4
-          },
-          {
-            "type": "loc",
-            "start_line": 449,
-            "end_line": 449,
-            "count": 2,
-            "count_u64": 2
-          },
-          {
-            "type": "loc",
-            "start_line": 450,
-            "end_line": 450,
-            "count": 2,
-            "count_u64": 2
-          },
-          {
-            "type": "loc",
-            "start_line": 452,
-            "end_line": 452,
             "count": 6,
             "count_u64": 6
           },
           {
             "type": "loc",
+            "start_line": 449,
+            "end_line": 449,
+            "count": 3,
+            "count_u64": 3
+          },
+          {
+            "type": "loc",
+            "start_line": 450,
+            "end_line": 450,
+            "count": 3,
+            "count_u64": 3
+          },
+          {
+            "type": "loc",
+            "start_line": 452,
+            "end_line": 452,
+            "count": 9,
+            "count_u64": 9
+          },
+          {
+            "type": "loc",
             "start_line": 453,
             "end_line": 453,
-            "count": 4,
-            "count_u64": 4
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
             "start_line": 454,
             "end_line": 454,
-            "count": 2,
-            "count_u64": 2
+            "count": 3,
+            "count_u64": 3
           },
           {
             "type": "loc",
@@ -325584,62 +325696,55 @@
         "type": "loc",
         "file": "lib/src/pushed.dart",
         "normalized_path": "lib/src/pushed.dart",
-        "total": 117,
-        "covered": 112,
+        "total": 148,
+        "covered": 147,
         "blocks": [
           {
             "type": "loc",
-            "start_line": 26,
-            "end_line": 26,
+            "start_line": 27,
+            "end_line": 27,
             "count": 227,
             "count_u64": 227
           },
           {
             "type": "loc",
-            "start_line": 29,
-            "end_line": 29,
+            "start_line": 30,
+            "end_line": 30,
             "count": 908,
             "count_u64": 908
           },
           {
             "type": "loc",
-            "start_line": 31,
-            "end_line": 31,
+            "start_line": 32,
+            "end_line": 32,
             "count": 681,
             "count_u64": 681
           },
           {
             "type": "loc",
-            "start_line": 37,
-            "end_line": 37,
+            "start_line": 38,
+            "end_line": 38,
             "count": 717,
             "count_u64": 717
           },
           {
             "type": "loc",
-            "start_line": 40,
-            "end_line": 40,
-            "count": 13,
-            "count_u64": 13
-          },
-          {
-            "type": "loc",
             "start_line": 41,
             "end_line": 41,
-            "count": 26,
-            "count_u64": 26
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 42,
             "end_line": 42,
-            "count": 13,
-            "count_u64": 13
+            "count": 26,
+            "count_u64": 26
           },
           {
             "type": "loc",
-            "start_line": 46,
-            "end_line": 46,
+            "start_line": 43,
+            "end_line": 43,
             "count": 13,
             "count_u64": 13
           },
@@ -325647,36 +325752,36 @@
             "type": "loc",
             "start_line": 47,
             "end_line": 47,
-            "count": 26,
-            "count_u64": 26
+            "count": 13,
+            "count_u64": 13
           },
           {
             "type": "loc",
             "start_line": 48,
             "end_line": 48,
+            "count": 26,
+            "count_u64": 26
+          },
+          {
+            "type": "loc",
+            "start_line": 49,
+            "end_line": 49,
             "count": 13,
             "count_u64": 13
           },
           {
             "type": "loc",
-            "start_line": 51,
-            "end_line": 51,
+            "start_line": 52,
+            "end_line": 52,
             "count": 147,
             "count_u64": 147
           },
           {
             "type": "loc",
-            "start_line": 55,
-            "end_line": 55,
+            "start_line": 56,
+            "end_line": 56,
             "count": 84,
             "count_u64": 84
-          },
-          {
-            "type": "loc",
-            "start_line": 58,
-            "end_line": 58,
-            "count": 13,
-            "count_u64": 13
           },
           {
             "type": "loc",
@@ -325689,29 +325794,29 @@
             "type": "loc",
             "start_line": 60,
             "end_line": 60,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 61,
+            "end_line": 61,
             "count": 26,
             "count_u64": 26
           },
           {
             "type": "loc",
-            "start_line": 82,
-            "end_line": 82,
+            "start_line": 83,
+            "end_line": 83,
             "count": 31,
             "count_u64": 31
           },
           {
             "type": "loc",
-            "start_line": 83,
-            "end_line": 83,
+            "start_line": 84,
+            "end_line": 84,
             "count": 93,
             "count_u64": 93
-          },
-          {
-            "type": "loc",
-            "start_line": 87,
-            "end_line": 87,
-            "count": 3,
-            "count_u64": 3
           },
           {
             "type": "loc",
@@ -325731,34 +325836,34 @@
             "type": "loc",
             "start_line": 90,
             "end_line": 90,
-            "count": 6,
-            "count_u64": 6
+            "count": 3,
+            "count_u64": 3
           },
           {
             "type": "loc",
-            "start_line": 92,
-            "end_line": 92,
-            "count": 5,
-            "count_u64": 5
+            "start_line": 91,
+            "end_line": 91,
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
             "start_line": 93,
             "end_line": 93,
+            "count": 5,
+            "count_u64": 5
+          },
+          {
+            "type": "loc",
+            "start_line": 94,
+            "end_line": 94,
             "count": 6,
             "count_u64": 6
           },
           {
             "type": "loc",
-            "start_line": 99,
-            "end_line": 99,
-            "count": 31,
-            "count_u64": 31
-          },
-          {
-            "type": "loc",
-            "start_line": 102,
-            "end_line": 102,
+            "start_line": 100,
+            "end_line": 100,
             "count": 31,
             "count_u64": 31
           },
@@ -325766,92 +325871,92 @@
             "type": "loc",
             "start_line": 103,
             "end_line": 103,
-            "count": 62,
-            "count_u64": 62
-          },
-          {
-            "type": "loc",
-            "start_line": 119,
-            "end_line": 119,
             "count": 31,
             "count_u64": 31
           },
           {
             "type": "loc",
-            "start_line": 122,
-            "end_line": 122,
+            "start_line": 104,
+            "end_line": 104,
             "count": 62,
             "count_u64": 62
+          },
+          {
+            "type": "loc",
+            "start_line": 120,
+            "end_line": 120,
+            "count": 31,
+            "count_u64": 31
           },
           {
             "type": "loc",
             "start_line": 123,
             "end_line": 123,
-            "count": 31,
-            "count_u64": 31
+            "count": 62,
+            "count_u64": 62
           },
           {
             "type": "loc",
             "start_line": 124,
             "end_line": 124,
-            "count": 56,
-            "count_u64": 56
+            "count": 31,
+            "count_u64": 31
           },
           {
             "type": "loc",
             "start_line": 125,
             "end_line": 125,
-            "count": 84,
-            "count_u64": 84
+            "count": 56,
+            "count_u64": 56
           },
           {
             "type": "loc",
             "start_line": 126,
             "end_line": 126,
-            "count": 31,
-            "count_u64": 31
+            "count": 84,
+            "count_u64": 84
           },
           {
             "type": "loc",
             "start_line": 127,
             "end_line": 127,
-            "count": 13,
-            "count_u64": 13
+            "count": 31,
+            "count_u64": 31
           },
           {
             "type": "loc",
             "start_line": 128,
             "end_line": 128,
+            "count": 13,
+            "count_u64": 13
+          },
+          {
+            "type": "loc",
+            "start_line": 129,
+            "end_line": 129,
             "count": 10,
             "count_u64": 10
           },
           {
             "type": "loc",
-            "start_line": 134,
-            "end_line": 134,
+            "start_line": 135,
+            "end_line": 135,
             "count": 31,
             "count_u64": 31
           },
           {
             "type": "loc",
-            "start_line": 135,
-            "end_line": 135,
+            "start_line": 136,
+            "end_line": 136,
             "count": 115,
             "count_u64": 115
           },
           {
             "type": "loc",
-            "start_line": 137,
-            "end_line": 137,
+            "start_line": 138,
+            "end_line": 138,
             "count": 186,
             "count_u64": 186
-          },
-          {
-            "type": "loc",
-            "start_line": 140,
-            "end_line": 140,
-            "count": 31,
-            "count_u64": 31
           },
           {
             "type": "loc",
@@ -325864,29 +325969,29 @@
             "type": "loc",
             "start_line": 142,
             "end_line": 142,
+            "count": 31,
+            "count_u64": 31
+          },
+          {
+            "type": "loc",
+            "start_line": 143,
+            "end_line": 143,
             "count": 62,
             "count_u64": 62
           },
           {
             "type": "loc",
-            "start_line": 144,
-            "end_line": 144,
+            "start_line": 145,
+            "end_line": 145,
             "count": 131,
             "count_u64": 131
           },
           {
             "type": "loc",
-            "start_line": 149,
-            "end_line": 149,
+            "start_line": 150,
+            "end_line": 150,
             "count": 108,
             "count_u64": 108
-          },
-          {
-            "type": "loc",
-            "start_line": 152,
-            "end_line": 152,
-            "count": 3,
-            "count_u64": 3
           },
           {
             "type": "loc",
@@ -325906,230 +326011,230 @@
             "type": "loc",
             "start_line": 155,
             "end_line": 155,
-            "count": 9,
-            "count_u64": 9
-          },
-          {
-            "type": "loc",
-            "start_line": 156,
-            "end_line": 156,
-            "count": 15,
-            "count_u64": 15
-          },
-          {
-            "type": "loc",
-            "start_line": 157,
-            "end_line": 157,
             "count": 3,
             "count_u64": 3
           },
           {
             "type": "loc",
-            "start_line": 165,
-            "end_line": 165,
+            "start_line": 156,
+            "end_line": 156,
+            "count": 9,
+            "count_u64": 9
+          },
+          {
+            "type": "loc",
+            "start_line": 157,
+            "end_line": 157,
+            "count": 15,
+            "count_u64": 15
+          },
+          {
+            "type": "loc",
+            "start_line": 158,
+            "end_line": 158,
+            "count": 3,
+            "count_u64": 3
+          },
+          {
+            "type": "loc",
+            "start_line": 166,
+            "end_line": 166,
             "count": 227,
             "count_u64": 227
           },
           {
             "type": "loc",
-            "start_line": 178,
-            "end_line": 178,
+            "start_line": 184,
+            "end_line": 184,
             "count": 227,
             "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 180,
-            "end_line": 180,
-            "count": 1135,
-            "count_u64": 1135
-          },
-          {
-            "type": "loc",
-            "start_line": 182,
-            "end_line": 182,
-            "count": 178,
-            "count_u64": 178
           },
           {
             "type": "loc",
             "start_line": 186,
             "end_line": 186,
-            "count": 356,
-            "count_u64": 356
+            "count": 681,
+            "count_u64": 681
           },
           {
             "type": "loc",
-            "start_line": 192,
-            "end_line": 192,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 197,
-            "end_line": 197,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 199,
-            "end_line": 199,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 200,
-            "end_line": 200,
+            "start_line": 187,
+            "end_line": 187,
             "count": 454,
             "count_u64": 454
           },
           {
             "type": "loc",
-            "start_line": 201,
-            "end_line": 201,
-            "count": 226,
-            "count_u64": 226
+            "start_line": 188,
+            "end_line": 188,
+            "count": 454,
+            "count_u64": 454
+          },
+          {
+            "type": "loc",
+            "start_line": 190,
+            "end_line": 190,
+            "count": 178,
+            "count_u64": 178
+          },
+          {
+            "type": "loc",
+            "start_line": 195,
+            "end_line": 195,
+            "count": 356,
+            "count_u64": 356
+          },
+          {
+            "type": "loc",
+            "start_line": 196,
+            "end_line": 196,
+            "count": 356,
+            "count_u64": 356
           },
           {
             "type": "loc",
             "start_line": 202,
             "end_line": 202,
-            "count": 226,
-            "count_u64": 226
+            "count": 227,
+            "count_u64": 227
           },
           {
             "type": "loc",
-            "start_line": 206,
-            "end_line": 206,
-            "count": 1135,
-            "count_u64": 1135
+            "start_line": 207,
+            "end_line": 207,
+            "count": 0,
+            "count_u64": 0
+          },
+          {
+            "type": "loc",
+            "start_line": 209,
+            "end_line": 209,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 210,
+            "end_line": 210,
+            "count": 454,
+            "count_u64": 454
           },
           {
             "type": "loc",
             "start_line": 211,
             "end_line": 211,
-            "count": 12,
-            "count_u64": 12
+            "count": 226,
+            "count_u64": 226
           },
           {
             "type": "loc",
             "start_line": 212,
             "end_line": 212,
-            "count": 60,
-            "count_u64": 60
+            "count": 226,
+            "count_u64": 226
           },
           {
             "type": "loc",
-            "start_line": 215,
-            "end_line": 215,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 217,
-            "end_line": 217,
-            "count": 227,
-            "count_u64": 227
+            "start_line": 216,
+            "end_line": 216,
+            "count": 24,
+            "count_u64": 24
           },
           {
             "type": "loc",
             "start_line": 218,
             "end_line": 218,
-            "count": 681,
-            "count_u64": 681
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 219,
+            "end_line": 219,
+            "count": 454,
+            "count_u64": 454
+          },
+          {
+            "type": "loc",
+            "start_line": 220,
+            "end_line": 220,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 221,
             "end_line": 221,
-            "count": 227,
-            "count_u64": 227
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 223,
-            "end_line": 223,
-            "count": 681,
-            "count_u64": 681
+            "start_line": 225,
+            "end_line": 225,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
-            "start_line": 224,
-            "end_line": 224,
-            "count": 227,
-            "count_u64": 227
+            "start_line": 226,
+            "end_line": 226,
+            "count": 24,
+            "count_u64": 24
           },
           {
             "type": "loc",
             "start_line": 227,
             "end_line": 227,
-            "count": 227,
-            "count_u64": 227
+            "count": 12,
+            "count_u64": 12
+          },
+          {
+            "type": "loc",
+            "start_line": 228,
+            "end_line": 228,
+            "count": 12,
+            "count_u64": 12
           },
           {
             "type": "loc",
             "start_line": 229,
             "end_line": 229,
-            "count": 681,
-            "count_u64": 681
-          },
-          {
-            "type": "loc",
-            "start_line": 231,
-            "end_line": 231,
-            "count": 141,
-            "count_u64": 141
+            "count": 48,
+            "count_u64": 48
           },
           {
             "type": "loc",
             "start_line": 233,
             "end_line": 233,
-            "count": 141,
-            "count_u64": 141
-          },
-          {
-            "type": "loc",
-            "start_line": 234,
-            "end_line": 234,
-            "count": 141,
-            "count_u64": 141
+            "count": 1135,
+            "count_u64": 1135
           },
           {
             "type": "loc",
             "start_line": 236,
             "end_line": 236,
-            "count": 282,
-            "count_u64": 282
+            "count": 39,
+            "count_u64": 39
           },
           {
             "type": "loc",
-            "start_line": 239,
-            "end_line": 239,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 241,
-            "end_line": 241,
-            "count": 681,
-            "count_u64": 681
-          },
-          {
-            "type": "loc",
-            "start_line": 242,
-            "end_line": 242,
-            "count": 453,
-            "count_u64": 453
+            "start_line": 243,
+            "end_line": 243,
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
             "start_line": 244,
             "end_line": 244,
+            "count": 16,
+            "count_u64": 16
+          },
+          {
+            "type": "loc",
+            "start_line": 245,
+            "end_line": 245,
             "count": 12,
             "count_u64": 12
           },
@@ -326137,272 +326242,496 @@
             "type": "loc",
             "start_line": 246,
             "end_line": 246,
-            "count": 48,
-            "count_u64": 48
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
             "start_line": 247,
             "end_line": 247,
-            "count": 24,
-            "count_u64": 24
+            "count": 6,
+            "count_u64": 6
           },
           {
             "type": "loc",
             "start_line": 248,
             "end_line": 248,
-            "count": 24,
-            "count_u64": 24
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
-            "start_line": 250,
-            "end_line": 250,
-            "count": 60,
-            "count_u64": 60
-          },
-          {
-            "type": "loc",
-            "start_line": 252,
-            "end_line": 252,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 253,
-            "end_line": 253,
-            "count": 681,
-            "count_u64": 681
-          },
-          {
-            "type": "loc",
-            "start_line": 256,
-            "end_line": 256,
-            "count": 263,
-            "count_u64": 263
-          },
-          {
-            "type": "loc",
-            "start_line": 257,
-            "end_line": 257,
-            "count": 454,
-            "count_u64": 454
-          },
-          {
-            "type": "loc",
-            "start_line": 258,
-            "end_line": 258,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 260,
-            "end_line": 260,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 261,
-            "end_line": 261,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 263,
-            "end_line": 263,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 265,
-            "end_line": 265,
-            "count": 0,
-            "count_u64": 0
-          },
-          {
-            "type": "loc",
-            "start_line": 271,
-            "end_line": 271,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 273,
-            "end_line": 273,
-            "count": 454,
-            "count_u64": 454
-          },
-          {
-            "type": "loc",
-            "start_line": 274,
-            "end_line": 274,
-            "count": 227,
-            "count_u64": 227
-          },
-          {
-            "type": "loc",
-            "start_line": 280,
-            "end_line": 280,
-            "count": 19,
-            "count_u64": 19
-          },
-          {
-            "type": "loc",
-            "start_line": 284,
-            "end_line": 284,
-            "count": 38,
-            "count_u64": 38
-          },
-          {
-            "type": "loc",
-            "start_line": 285,
-            "end_line": 285,
-            "count": 19,
-            "count_u64": 19
-          },
-          {
-            "type": "loc",
-            "start_line": 286,
-            "end_line": 286,
-            "count": 55,
-            "count_u64": 55
-          },
-          {
-            "type": "loc",
-            "start_line": 287,
-            "end_line": 287,
-            "count": 19,
-            "count_u64": 19
-          },
-          {
-            "type": "loc",
-            "start_line": 289,
-            "end_line": 289,
-            "count": 8,
-            "count_u64": 8
-          },
-          {
-            "type": "loc",
-            "start_line": 290,
-            "end_line": 290,
-            "count": 24,
-            "count_u64": 24
-          },
-          {
-            "type": "loc",
-            "start_line": 300,
-            "end_line": 300,
-            "count": 260,
-            "count_u64": 260
-          },
-          {
-            "type": "loc",
-            "start_line": 310,
-            "end_line": 310,
-            "count": 226,
-            "count_u64": 226
-          },
-          {
-            "type": "loc",
-            "start_line": 311,
-            "end_line": 311,
-            "count": 452,
-            "count_u64": 452
-          },
-          {
-            "type": "loc",
-            "start_line": 313,
-            "end_line": 313,
-            "count": 226,
-            "count_u64": 226
-          },
-          {
-            "type": "loc",
-            "start_line": 314,
-            "end_line": 314,
-            "count": 452,
-            "count_u64": 452
-          },
-          {
-            "type": "loc",
-            "start_line": 316,
-            "end_line": 316,
+            "start_line": 249,
+            "end_line": 249,
             "count": 4,
             "count_u64": 4
           },
           {
             "type": "loc",
-            "start_line": 318,
-            "end_line": 318,
+            "start_line": 253,
+            "end_line": 253,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 254,
+            "end_line": 254,
+            "count": 2,
+            "count_u64": 2
+          },
+          {
+            "type": "loc",
+            "start_line": 255,
+            "end_line": 255,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 261,
+            "end_line": 261,
+            "count": 12,
+            "count_u64": 12
+          },
+          {
+            "type": "loc",
+            "start_line": 262,
+            "end_line": 262,
+            "count": 60,
+            "count_u64": 60
+          },
+          {
+            "type": "loc",
+            "start_line": 265,
+            "end_line": 265,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 267,
+            "end_line": 267,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 268,
+            "end_line": 268,
+            "count": 681,
+            "count_u64": 681
+          },
+          {
+            "type": "loc",
+            "start_line": 269,
+            "end_line": 269,
+            "count": 454,
+            "count_u64": 454
+          },
+          {
+            "type": "loc",
+            "start_line": 272,
+            "end_line": 272,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 274,
+            "end_line": 274,
+            "count": 454,
+            "count_u64": 454
+          },
+          {
+            "type": "loc",
+            "start_line": 275,
+            "end_line": 275,
+            "count": 681,
+            "count_u64": 681
+          },
+          {
+            "type": "loc",
+            "start_line": 276,
+            "end_line": 276,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 279,
+            "end_line": 279,
+            "count": 31,
+            "count_u64": 31
+          },
+          {
+            "type": "loc",
+            "start_line": 280,
+            "end_line": 280,
+            "count": 31,
+            "count_u64": 31
+          },
+          {
+            "type": "loc",
+            "start_line": 282,
+            "end_line": 282,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 284,
+            "end_line": 284,
+            "count": 681,
+            "count_u64": 681
+          },
+          {
+            "type": "loc",
+            "start_line": 286,
+            "end_line": 286,
+            "count": 141,
+            "count_u64": 141
+          },
+          {
+            "type": "loc",
+            "start_line": 288,
+            "end_line": 288,
+            "count": 141,
+            "count_u64": 141
+          },
+          {
+            "type": "loc",
+            "start_line": 289,
+            "end_line": 289,
+            "count": 141,
+            "count_u64": 141
+          },
+          {
+            "type": "loc",
+            "start_line": 291,
+            "end_line": 291,
+            "count": 282,
+            "count_u64": 282
+          },
+          {
+            "type": "loc",
+            "start_line": 294,
+            "end_line": 294,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 296,
+            "end_line": 296,
+            "count": 681,
+            "count_u64": 681
+          },
+          {
+            "type": "loc",
+            "start_line": 297,
+            "end_line": 297,
+            "count": 465,
+            "count_u64": 465
+          },
+          {
+            "type": "loc",
+            "start_line": 299,
+            "end_line": 299,
+            "count": 12,
+            "count_u64": 12
+          },
+          {
+            "type": "loc",
+            "start_line": 301,
+            "end_line": 301,
+            "count": 48,
+            "count_u64": 48
+          },
+          {
+            "type": "loc",
+            "start_line": 302,
+            "end_line": 302,
+            "count": 24,
+            "count_u64": 24
+          },
+          {
+            "type": "loc",
+            "start_line": 303,
+            "end_line": 303,
+            "count": 24,
+            "count_u64": 24
+          },
+          {
+            "type": "loc",
+            "start_line": 305,
+            "end_line": 305,
+            "count": 60,
+            "count_u64": 60
+          },
+          {
+            "type": "loc",
+            "start_line": 307,
+            "end_line": 307,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 308,
+            "end_line": 308,
+            "count": 681,
+            "count_u64": 681
+          },
+          {
+            "type": "loc",
+            "start_line": 309,
+            "end_line": 309,
+            "count": 477,
+            "count_u64": 477
+          },
+          {
+            "type": "loc",
+            "start_line": 310,
+            "end_line": 310,
             "count": 8,
             "count_u64": 8
           },
           {
             "type": "loc",
-            "start_line": 320,
-            "end_line": 320,
-            "count": 226,
-            "count_u64": 226
+            "start_line": 311,
+            "end_line": 311,
+            "count": 10,
+            "count_u64": 10
           },
           {
             "type": "loc",
-            "start_line": 328,
-            "end_line": 328,
-            "count": 452,
-            "count_u64": 452
+            "start_line": 317,
+            "end_line": 317,
+            "count": 263,
+            "count_u64": 263
           },
           {
             "type": "loc",
-            "start_line": 330,
-            "end_line": 330,
-            "count": 678,
-            "count_u64": 678
+            "start_line": 318,
+            "end_line": 318,
+            "count": 454,
+            "count_u64": 454
           },
           {
             "type": "loc",
-            "start_line": 333,
-            "end_line": 333,
-            "count": 452,
-            "count_u64": 452
+            "start_line": 319,
+            "end_line": 319,
+            "count": 227,
+            "count_u64": 227
           },
           {
             "type": "loc",
-            "start_line": 338,
-            "end_line": 338,
-            "count": 355,
-            "count_u64": 355
+            "start_line": 321,
+            "end_line": 321,
+            "count": 3,
+            "count_u64": 3
           },
           {
             "type": "loc",
-            "start_line": 340,
-            "end_line": 340,
-            "count": 226,
-            "count_u64": 226
+            "start_line": 322,
+            "end_line": 322,
+            "count": 1,
+            "count_u64": 1
           },
           {
             "type": "loc",
-            "start_line": 343,
-            "end_line": 343,
-            "count": 182,
-            "count_u64": 182
+            "start_line": 324,
+            "end_line": 324,
+            "count": 2,
+            "count_u64": 2
           },
           {
             "type": "loc",
-            "start_line": 344,
-            "end_line": 344,
-            "count": 182,
-            "count_u64": 182
+            "start_line": 326,
+            "end_line": 326,
+            "count": 2,
+            "count_u64": 2
+          },
+          {
+            "type": "loc",
+            "start_line": 332,
+            "end_line": 332,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 334,
+            "end_line": 334,
+            "count": 454,
+            "count_u64": 454
+          },
+          {
+            "type": "loc",
+            "start_line": 335,
+            "end_line": 335,
+            "count": 227,
+            "count_u64": 227
+          },
+          {
+            "type": "loc",
+            "start_line": 341,
+            "end_line": 341,
+            "count": 19,
+            "count_u64": 19
           },
           {
             "type": "loc",
             "start_line": 345,
             "end_line": 345,
+            "count": 38,
+            "count_u64": 38
+          },
+          {
+            "type": "loc",
+            "start_line": 346,
+            "end_line": 346,
+            "count": 19,
+            "count_u64": 19
+          },
+          {
+            "type": "loc",
+            "start_line": 347,
+            "end_line": 347,
+            "count": 55,
+            "count_u64": 55
+          },
+          {
+            "type": "loc",
+            "start_line": 348,
+            "end_line": 348,
+            "count": 19,
+            "count_u64": 19
+          },
+          {
+            "type": "loc",
+            "start_line": 350,
+            "end_line": 350,
+            "count": 8,
+            "count_u64": 8
+          },
+          {
+            "type": "loc",
+            "start_line": 351,
+            "end_line": 351,
+            "count": 24,
+            "count_u64": 24
+          },
+          {
+            "type": "loc",
+            "start_line": 361,
+            "end_line": 361,
+            "count": 260,
+            "count_u64": 260
+          },
+          {
+            "type": "loc",
+            "start_line": 371,
+            "end_line": 371,
+            "count": 226,
+            "count_u64": 226
+          },
+          {
+            "type": "loc",
+            "start_line": 372,
+            "end_line": 372,
+            "count": 452,
+            "count_u64": 452
+          },
+          {
+            "type": "loc",
+            "start_line": 374,
+            "end_line": 374,
+            "count": 226,
+            "count_u64": 226
+          },
+          {
+            "type": "loc",
+            "start_line": 375,
+            "end_line": 375,
+            "count": 452,
+            "count_u64": 452
+          },
+          {
+            "type": "loc",
+            "start_line": 377,
+            "end_line": 377,
+            "count": 4,
+            "count_u64": 4
+          },
+          {
+            "type": "loc",
+            "start_line": 379,
+            "end_line": 379,
+            "count": 8,
+            "count_u64": 8
+          },
+          {
+            "type": "loc",
+            "start_line": 381,
+            "end_line": 381,
+            "count": 226,
+            "count_u64": 226
+          },
+          {
+            "type": "loc",
+            "start_line": 389,
+            "end_line": 389,
+            "count": 452,
+            "count_u64": 452
+          },
+          {
+            "type": "loc",
+            "start_line": 391,
+            "end_line": 391,
+            "count": 678,
+            "count_u64": 678
+          },
+          {
+            "type": "loc",
+            "start_line": 395,
+            "end_line": 395,
+            "count": 452,
+            "count_u64": 452
+          },
+          {
+            "type": "loc",
+            "start_line": 400,
+            "end_line": 400,
+            "count": 355,
+            "count_u64": 355
+          },
+          {
+            "type": "loc",
+            "start_line": 402,
+            "end_line": 402,
+            "count": 226,
+            "count_u64": 226
+          },
+          {
+            "type": "loc",
+            "start_line": 405,
+            "end_line": 405,
+            "count": 182,
+            "count_u64": 182
+          },
+          {
+            "type": "loc",
+            "start_line": 406,
+            "end_line": 406,
+            "count": 182,
+            "count_u64": 182
+          },
+          {
+            "type": "loc",
+            "start_line": 407,
+            "end_line": 407,
             "count": 182,
             "count_u64": 182
           }
@@ -368400,8 +368729,8 @@
     ]
   },
   "code_to_test_ratio": {
-    "code": 100814,
-    "test": 86093,
+    "code": 100885,
+    "test": 86573,
     "code_files": [
       {
         "code": 204,
@@ -369531,9 +369860,9 @@
         "language": "Dart"
       },
       {
-        "code": 231,
-        "comment": 64,
-        "blank": 53,
+        "code": 276,
+        "comment": 74,
+        "blank": 60,
         "path": "lib/src/pushed.dart",
         "language": "Dart"
       },
@@ -369664,9 +369993,9 @@
         "language": "Dart"
       },
       {
-        "code": 1394,
-        "comment": 321,
-        "blank": 227,
+        "code": 1420,
+        "comment": 323,
+        "blank": 228,
         "path": "lib/src/sheet.dart",
         "language": "Dart"
       },
@@ -371682,9 +372011,9 @@
         "language": "Dart"
       },
       {
-        "code": 914,
-        "comment": 40,
-        "blank": 47,
+        "code": 1394,
+        "comment": 56,
+        "blank": 85,
         "path": "test/pushed_test.dart",
         "language": "Dart"
       },
@@ -372334,6 +372663,6 @@
       }
     ]
   },
-  "test_execution_time": 517000000000,
-  "timestamp": "2026-12-30T00:06:48.587635905Z"
+  "test_execution_time": 542000000000,
+  "timestamp": "2026-12-30T03:33:43.672916834Z"
 }
