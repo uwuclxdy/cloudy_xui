@@ -21,6 +21,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/callout.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/skeleton.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -457,8 +458,10 @@ class _CloudyDataTableState extends State<CloudyDataTable>
           keeper: _keeper,
           borderRadius: corners,
           seat: _buildSeat(p, seat, nested: nested),
-          wrap: KeyedSubtree(
+          // The window has the table's corners, which would stay behind.
+          wrap: CloudyListEnds(
             key: const ValueKey('cloudyTableWrap'),
+            ends: CloudyEnds.none,
             child: Scrollable(
               controller: _scroll,
               axisDirection: _way,

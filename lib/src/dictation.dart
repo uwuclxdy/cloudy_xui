@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/dictation_row.dart';
 import 'package:cloudy_xui/src/field_box.dart' show CloudyTextLine;
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/spoken_words.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -390,25 +391,29 @@ class _CloudyDictationState extends State<CloudyDictation> {
             axis: Axis.vertical,
             // Its end is what matters: the newest line stays in sight and a
             // finger pulls the older ones down.
-            child: SingleChildScrollView(
-              reverse: true,
-              primary: false,
-              clipBehavior: Clip.none,
-              child: _Rising(
-                child: CloudySpokenWords(
-                  before: before,
-                  heard: heard,
-                  after: widget.after,
-                  phase: switch (state) {
-                    CloudyDictationState.checking => CloudySpokenPhase.checked,
-                    CloudyDictationState.settled => CloudySpokenPhase.settled,
-                    _ => CloudySpokenPhase.heard,
-                  },
-                  level: widget.level,
-                  caret: _listens && !_leaves,
-                  lent: _leaves,
-                  gone: _leaves && sends,
-                  settles: cloudySettles(sent: sends),
+            child: CloudyListEnds(
+              ends: CloudyEnds.none,
+              child: SingleChildScrollView(
+                reverse: true,
+                primary: false,
+                clipBehavior: Clip.none,
+                child: _Rising(
+                  child: CloudySpokenWords(
+                    before: before,
+                    heard: heard,
+                    after: widget.after,
+                    phase: switch (state) {
+                      CloudyDictationState.checking =>
+                        CloudySpokenPhase.checked,
+                      CloudyDictationState.settled => CloudySpokenPhase.settled,
+                      _ => CloudySpokenPhase.heard,
+                    },
+                    level: widget.level,
+                    caret: _listens && !_leaves,
+                    lent: _leaves,
+                    gone: _leaves && sends,
+                    settles: cloudySettles(sent: sends),
+                  ),
                 ),
               ),
             ),

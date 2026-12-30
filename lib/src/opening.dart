@@ -34,6 +34,7 @@ import 'package:cloudy_xui/src/grown.dart'
         cloudyPaintUnfolded,
         cloudyUnfolded;
 import 'package:cloudy_xui/src/held_page.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/panel_rows.dart' show CloudyPanelRows;
 import 'package:cloudy_xui/src/press.dart'
@@ -265,12 +266,14 @@ class CloudyPanelRoute<T> extends PopupRoute<T> with _OpeningRoute<T> {
           child: CloudyGround(
             tone: CloudyTone.plain,
             child: _PanelWidth(
-              child: SingleChildScrollView(
-                primary: false,
-                padding: const EdgeInsets.all(CloudySpace.nested),
-                child: CloudyPanelRows(
-                  child: Builder(
-                    builder: (context) => _opening.hold(_built(context)),
+              child: CloudyListEnds.long(
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(CloudySpace.nested),
+                  child: CloudyPanelRows(
+                    child: Builder(
+                      builder: (context) => _opening.hold(_built(context)),
+                    ),
                   ),
                 ),
               ),

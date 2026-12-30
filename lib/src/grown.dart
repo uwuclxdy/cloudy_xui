@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener, CloudyPanelHook;
 import 'package:cloudy_xui/src/panel_rows.dart' show RenderCloudyPanelRow;
@@ -497,7 +498,7 @@ class CloudyGrownPanel extends StatelessWidget {
           type: MaterialType.transparency,
           child: CloudyGround(
             tone: CloudyTone.plain,
-            child: IntrinsicWidth(child: child),
+            child: IntrinsicWidth(child: CloudyListEnds.long(child: child)),
           ),
         ),
       ),

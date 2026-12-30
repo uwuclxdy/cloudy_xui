@@ -18,6 +18,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/foot.dart' show CloudyFoot, CloudyKeyboardOver;
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/native_bar.dart'
     show CloudyBarInset, CloudyBarsOver, cloudyNativeApple;
 import 'package:cloudy_xui/src/opening.dart';
@@ -210,7 +211,10 @@ class _CloudyScreenState extends State<CloudyScreen>
         child: _UnderBars(
           over,
           taken: _onTaken,
-          child: CloudyPageBody(child: body(context, given)),
+          child: CloudyListEnds(
+            ends: CloudyEnds.all,
+            child: CloudyPageBody(child: body(context, given)),
+          ),
         ),
       ),
     );
@@ -273,7 +277,9 @@ class _CloudyScreenState extends State<CloudyScreen>
       ),
       child: CloudyTabsScope(
         place: _tabs,
-        child: CloudyPageKeyboard(child: Builder(builder: _page)),
+        child: CloudyPageKeyboard(
+          child: CloudyListEnds.long(child: Builder(builder: _page)),
+        ),
       ),
     );
   }

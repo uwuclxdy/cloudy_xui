@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/caret_act.dart' show CloudyCaretAct;
 import 'package:cloudy_xui/src/flight.dart' show CloudyFlightChat;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintSoft;
 import 'package:cloudy_xui/src/typing_bubble.dart';
 import 'package:cloudy_xui/src/words_ground.dart' show RenderCloudyWordsGround;
@@ -103,6 +104,11 @@ class CloudyChatPosition extends ScrollPositionWithSingleContext
     super.oldPosition,
   }) : super(keepScrollOffset: false);
 
+  late final CloudyEnd _end = CloudyEnd.of(context);
+
+  /// How far a pull has brought the chat past an end; less than 0 at its foot.
+  double get out => _end.out;
+
   /// Whether the chat moves by itself now.
   CloudyChatGoal? get goal => switch (activity) {
     final _Run run => run.goal,
@@ -130,6 +136,8 @@ class CloudyChatPosition extends ScrollPositionWithSingleContext
     double push = 0,
   }) {
     final speed = activity?.velocity ?? 0;
+    // It is no pull any more.
+    _end.out = 0;
     beginActivity(
       push == 0
           ? _Run(this, goal, chat, spring, speed)
@@ -594,8 +602,12 @@ class _Row {
   /// The frame its height last changed in.
   Duration grewAt = Duration.zero;
 
+  /// How far behind the others it stays while the chat is pulled past an end.
+  double part = 0;
+
   double get bottom => y + height;
-  double get drawnAt => y + nudge - ahead + (seen < 0.5 ? passes ?? 0 : 0);
+  double get stoodAt => y + nudge - ahead + (seen < 0.5 ? passes ?? 0 : 0);
+  double get drawnAt => stoodAt + part;
 }
 
 /// A line in a row: the smallest box it lies in, the boxes round that one, and
@@ -794,8 +806,9 @@ class RenderCloudyChat extends RenderBox
         _ => false,
       };
 
-  // Less than half a line under the edge still counts as the end.
-  static const double _near = 8;
+  // Less than half a line under the edge still counts as the end, and so does
+  // whatever comes there while the chat is pulled past it.
+  double get _near => _position.out < 0 ? double.infinity : 8;
 
   /// Whether something came under what was seen of the end.
   bool get newBelow {
@@ -1197,7 +1210,7 @@ class RenderCloudyChat extends RenderBox
   void _letScroll(double by) {
     _lent = 0;
     // One that was pulled past the end comes back by itself.
-    if (by > 0 && _pixels - by < _low - 0.01) return;
+    if (by > 0 && _pixels - by < _low - 1e-6) return;
     _letsGo();
     _byScroll = by;
   }
@@ -1570,7 +1583,7 @@ class RenderCloudyChat extends RenderBox
 
     final before = {for (final row in _rows) row.id: row};
     _typedNow = column.typing == null && (foot?.types ?? false);
-    final wasAt = {for (final row in _rows) row.id: row.drawnAt};
+    final wasAt = {for (final row in _rows) row.id: row.stoodAt};
     final heights = {for (final row in _rows) row.id: row.height};
     final fresh = !_placed;
     final (endKnown, startKnown) = (_low.isFinite, _high.isFinite);
@@ -1633,7 +1646,7 @@ class RenderCloudyChat extends RenderBox
           case final both?) {
         // The way is short after all: it is laid out whole and glides by.
         _seam = null;
-        move(wasAt[both.id]! - both.drawnAt);
+        move(wasAt[both.id]! - both.stoodAt);
       } else {
         // Exactly one window to go, so the cut leaves as the goal arrives.
         if (leftTo(leap.goal) case final way?) {
@@ -1672,6 +1685,11 @@ class RenderCloudyChat extends RenderBox
       final down = _view - _end;
       move(_firstIn ? math.min(down, math.max(0, -_start)) : down);
     }
+    // One that is pulled past an end then stays as far past it, and is back at
+    // it to the last digit.
+    final out = _position.out;
+    final past = out > 0 ? _start : math.max(_start, _end - _view);
+    if (turned && out != 0 || (out - past).abs() < 1e-9) move(out - past);
     final (:down, :atOnce) = asOpened || _seam != null
         ? _stays
         : _goDown(move, had: had, anchor: anchor);
@@ -1692,6 +1710,7 @@ class RenderCloudyChat extends RenderBox
     _under = _lastIn ? _view - _end : 0;
     _head = column.count == 0 ? null : column.idAt(0);
     _setExtents();
+    _part();
     _settle(byHand: byHand);
     // It stands on the box, and goes with that.
     final last = _endNow;
@@ -2052,7 +2071,8 @@ class RenderCloudyChat extends RenderBox
 
   // How far a hand can go. Room under the end that the reader stands in stays
   // until a hand has scrolled out of it: nothing pulls a line that is read
-  // down.
+  // down. An end the chat is pulled past stays where it is until the chat is
+  // back at it, whatever comes meanwhile.
   void _setExtents() {
     var low = double.negativeInfinity;
     var high = double.infinity;
@@ -2062,11 +2082,42 @@ class RenderCloudyChat extends RenderBox
       if (high.isFinite) low = math.min(low, high);
     }
     if (_room case final room?) low = math.min(low, _pixels - room);
+    final out = _position.out;
+    if (out > 0) high = _pixels - out;
+    if (out < 0) low = math.min(high, _pixels - out);
     if (low.isFinite) low = math.min(low, math.max(_pixels, _low));
     if (high.isFinite) high = math.max(high, math.min(_pixels, _high));
     _low = low;
     _high = math.max(low, high);
     _position.applyContentDimensions(_low, _high);
+  }
+
+  final CloudyGaps _gaps = CloudyGaps();
+
+  // The rows part at an end the chat is pulled past. One that sets out from
+  // there by itself takes them home as it goes.
+  void _part() {
+    final out = _position.out;
+    _gaps.open(
+      cloudyFirstGap(out.abs()),
+      (out > 0 ? _rows : _rows.reversed)
+          .where((row) => row.height > 0)
+          .map((row) => row.id),
+      _column._last - _column._first + 1,
+      atTop: out > 0,
+    );
+    var moved = false;
+    for (final row in _all) {
+      final part = _gaps.of(row.id) - (out > 0 ? _gaps.most : 0);
+      if (_position.goal != null) row.nudge += row.part - part;
+      moved |= row.part != part;
+      row.part = part;
+    }
+    if (moved) {
+      for (final row in _rows) {
+        if (row.box.attached) row.box.markNeedsPaint();
+      }
+    }
   }
 
   // Whether the chat goes by itself as far as the end goes, and nothing else
@@ -2906,6 +2957,20 @@ class RenderCloudyChat extends RenderBox
     }
     // Kept alive out of reach: it lies nowhere.
     transform.setZero();
+  }
+
+  @override
+  (double, double) openedAt(RenderObject node) {
+    RenderObject? at = node;
+    for (; at != null && at.parent != this; at = at.parent) {}
+    final row = at == null
+        ? null
+        : _rows.where((r) => identical(r.box, at)).firstOrNull;
+    if (row == null) return (0, 0);
+    final i = _rows.indexOf(row);
+    final over = i > 0 ? row.part - _rows[i - 1].part : 0.0;
+    final under = i + 1 < _rows.length ? _rows[i + 1].part - row.part : 0.0;
+    return (math.max(0, over), math.max(0, under));
   }
 
   @override

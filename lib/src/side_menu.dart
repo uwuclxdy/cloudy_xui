@@ -20,6 +20,7 @@ import 'package:cloudy_xui/src/edge_strip.dart';
 import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/sideways.dart';
@@ -797,7 +798,10 @@ class _MenuGround extends StatelessWidget {
           shape: RoundedRectangleBorder(),
           endShape: RoundedRectangleBorder(),
         ),
-        child: CloudyGround(tone: CloudyTone.plain, child: child),
+        child: CloudyGround(
+          tone: CloudyTone.plain,
+          child: CloudyListEnds(ends: CloudyEnds.all, child: child),
+        ),
       ),
     );
   }

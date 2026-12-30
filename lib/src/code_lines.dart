@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/exact_signs.dart' show CloudyCodeText;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/in_turn.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/marks.dart' show CloudySelectsAlone;
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
@@ -551,8 +552,8 @@ class _CloudyCodeLinesState extends State<CloudyCodeLines> {
 
 /// Lets a finger move the scroller in [child] sideways although the text in it
 /// can be selected. Where the platform names no distance of its own (the web)
-/// both wait for the finger to go equally far, and the text would win.
-/// Internal.
+/// both wait for the finger to go equally far, and the text would win. It ends
+/// as the platform has it: its outline says what is left. Internal.
 class CloudyFingerMoves extends StatelessWidget {
   /// Constructs the widget.
   const CloudyFingerMoves({required this.child, super.key});
@@ -572,7 +573,7 @@ class CloudyFingerMoves extends StatelessWidget {
       data: MediaQuery.of(context).copyWith(
         gestureSettings: slop == null || slop > _soon.touchSlop! ? _soon : null,
       ),
-      child: child,
+      child: CloudyListEnds(ends: CloudyEnds.none, child: child),
     );
   }
 }

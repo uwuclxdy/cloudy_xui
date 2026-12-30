@@ -4,11 +4,11 @@
 // The haptics, on iOS and Android only (the theme's platform), in Flutter's
 // own HapticFeedback kinds and no native code: a selection the user changes
 // through a control plays the selection click (Android CLOCK_TICK, the iOS
-// selection generator); a sheet settling on a new stop plays the light
-// impact (Android VIRTUAL_KEY, the iOS light impact); the answer to a code that
-// was handed in plays the notification of how it went. Internal: the families
-// call the first two from their own press paths, so an app-driven change plays
-// nothing.
+// selection generator); a sheet settling on a new stop, and a list that a hand
+// brings past its end, play the light impact (Android VIRTUAL_KEY, the iOS
+// light impact); the answer to a code that was handed in plays the notification
+// of how it went. Internal: the families call the first two from their own
+// press and scroll paths, so an app-driven change plays nothing.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -34,7 +34,8 @@ void cloudyAnswerTick(BuildContext context, {required bool taken}) {
   );
 }
 
-/// The light impact, for a sheet settling on a stop other than its own.
+/// The light impact, for a sheet settling on a stop other than its own and for
+/// a list at its end.
 void cloudyStopImpact(BuildContext context) {
   if (_touch(context)) unawaited(HapticFeedback.lightImpact());
 }

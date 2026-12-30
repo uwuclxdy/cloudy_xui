@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/code_head.dart';
 import 'package:cloudy_xui/src/code_lines.dart';
 import 'package:cloudy_xui/src/cut_side.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -91,11 +92,14 @@ class _CloudyLogViewState extends State<CloudyLogView> {
         : ConstrainedBox(
             key: const ValueKey('cloudyLogView'),
             constraints: const BoxConstraints(maxHeight: _maxHeight),
-            child: SingleChildScrollView(
-              key: _lines,
-              controller: _scroll,
-              padding: padding,
-              child: lines,
+            child: CloudyListEnds(
+              ends: CloudyEnds.none,
+              child: SingleChildScrollView(
+                key: _lines,
+                controller: _scroll,
+                padding: padding,
+                child: lines,
+              ),
             ),
           );
     return CloudyCodeGround(

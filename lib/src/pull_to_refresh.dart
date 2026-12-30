@@ -5,8 +5,9 @@
 //
 // The finger's way comes from the scroll view itself: its physics hand every
 // step of a drag to the pull first, so the list and the room over it never
-// both move for one step. The room is a shift of the painted list; nothing is
-// laid out for it.
+// both move for one step. The room is a shift of the painted list; no row is
+// laid out for it, nor for the gaps that open between them while a finger
+// pulls.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -16,10 +17,12 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/fade.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/mark_drawing.dart';
 import 'package:cloudy_xui/src/native_bar.dart' show cloudyUnderBar;
 import 'package:cloudy_xui/src/plain_marks.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyReaderTap;
+import 'package:cloudy_xui/src/reduce_motion.dart' show cloudyReduceMotion;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -155,23 +158,50 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final around = ScrollConfiguration.of(context);
+    final around = CloudyListEnds.behaviorOf(context);
     _behavior = around.copyWith(
       physics: _PullPhysics(this, parent: around.getScrollPhysics(context)),
     );
   }
 
+  // The list whose rows a pull parts, whether a finger does so now, and how
+  // much farther apart they stand than its pull has them.
+  CloudyEnd? _list;
+  bool _parts = false;
+  late final CloudyGlide _left = CloudyGlide(vsync: this)
+    ..addListener(_onParted);
+
+  double get _parted =>
+      _parts && !cloudyReduceMotion(context) && cloudyRefreshParts(context)
+      ? cloudyFirstGap(_room.value)
+      : 0;
+
+  void _onParted() => _list?.pulled = math.max(0, _parted + _left.value);
+
+  // Whoever has the gaps now goes on from where they stand.
+  void _part({required bool on}) {
+    if (on == _parts) return;
+    final stood = _list?.pulled ?? 0;
+    _parts = on;
+    _left
+      ..hold(stood - _parted)
+      ..go(context, 0);
+  }
+
   @override
   void dispose() {
     _says?.cancel();
+    _list?.pulled = 0;
     _jump.dispose();
     _runs.dispose();
+    _left.dispose();
     _room.dispose();
     _pull.dispose();
     super.dispose();
   }
 
   void _onRoom() {
+    _onParted();
     if (_phase == CloudyPullPhase.closing && _room.value <= 0) {
       _turnTo(CloudyPullPhase.pulling);
     }
@@ -228,6 +258,10 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
   /// for the list.
   double _drag(ScrollMetrics list, double step) {
     _dragged = list;
+    final end = CloudyEnd.of((list as ScrollPosition).context);
+    // Another list under the same refresh leaves the last one's rows shut.
+    if (end != _list) _list?.pulled = 0;
+    _list = end;
     if (step > 0) {
       final over = math.min(step, math.max<double>(0, list.extentBefore));
       final pull = step - over;
@@ -247,6 +281,7 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
     if (_phase == CloudyPullPhase.closing && by > 0) {
       _turnTo(CloudyPullPhase.pulling);
     }
+    if (by > 0 && !_stays) _part(on: true);
     final room = _roomFor(math.max(0, _pulledFor(_room.value) + by));
     _room.hold(_stays ? math.min(room, open) : room);
     if (_stays || _phase == CloudyPullPhase.closing) return;
@@ -259,6 +294,7 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
   /// Lets the room go at the [speed] the finger had, down being more.
   void _letGo(double speed) {
     _dragged = null;
+    _part(on: false);
     switch (_phase) {
       case CloudyPullPhase.armed:
         cloudyStopImpact(context);
@@ -316,6 +352,7 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
     scheduleMicrotask(() {
       if (!mounted || _fingers > 0) return;
       _dragged = null;
+      _part(on: false);
       if (_phase == CloudyPullPhase.armed) _turnTo(CloudyPullPhase.pulling);
       if (_room.value <= 0 || _room.moving) return;
       _room.go(context, _stays ? open : 0);
@@ -332,7 +369,7 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
       onPointerUp: (_) => _fingerUp(),
       onPointerCancel: (_) => _fingerUp(),
       child: _Room(
-        room: _room,
+        pull: this,
         mark: Semantics(
           container: true,
           button: !_busy,
@@ -363,7 +400,12 @@ class _CloudyPullToRefreshState extends State<CloudyPullToRefresh>
           ),
         ),
         list: RepaintBoundary(
-          child: ScrollConfiguration(behavior: _behavior, child: widget.child),
+          child: CloudyListEnds(
+            child: ScrollConfiguration(
+              behavior: _behavior,
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );
@@ -405,8 +447,10 @@ class _PullPhysics extends ScrollPhysics {
     final laysOut =
         SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks;
+    // The list hears that a finger has let go also where the refresh keeps it.
+    final own = super.createBallisticSimulation(position, velocity);
     if (!pull.mounted || laysOut || !identical(pull._dragged, position)) {
-      return super.createBallisticSimulation(position, velocity);
+      return own;
     }
     if (pull._room.value > 0) {
       final flungUp =
@@ -421,7 +465,7 @@ class _PullPhysics extends ScrollPhysics {
       }
     }
     pull._dragged = null;
-    return super.createBallisticSimulation(position, velocity);
+    return own;
   }
 }
 
@@ -429,9 +473,9 @@ enum _Slot { mark, list }
 
 /// The list, moved down by the room, and the mark in that room.
 class _Room extends SlottedMultiChildRenderObjectWidget<_Slot, RenderBox> {
-  const _Room({required this.room, required this.mark, required this.list});
+  const _Room({required this.pull, required this.mark, required this.list});
 
-  final CloudyGlide room;
+  final _CloudyPullToRefreshState pull;
   final Widget mark;
   final Widget list;
 
@@ -445,14 +489,15 @@ class _Room extends SlottedMultiChildRenderObjectWidget<_Slot, RenderBox> {
   };
 
   @override
-  _RenderRoom createRenderObject(BuildContext context) => _RenderRoom(room);
+  _RenderRoom createRenderObject(BuildContext context) => _RenderRoom(pull);
 }
 
 class _RenderRoom extends RenderBox
     with SlottedContainerRenderObjectMixin<_Slot, RenderBox> {
-  _RenderRoom(this._room);
+  _RenderRoom(this._pull);
 
-  final CloudyGlide _room;
+  final _CloudyPullToRefreshState _pull;
+  late final Listenable _moves = Listenable.merge([_pull._room, _pull._left]);
 
   RenderBox get _mark => childForSlot(_Slot.mark)!;
   RenderBox get _list => childForSlot(_Slot.list)!;
@@ -466,12 +511,12 @@ class _RenderRoom extends RenderBox
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _room.addListener(markNeedsPaint);
+    _moves.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _room.removeListener(markNeedsPaint);
+    _moves.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -488,21 +533,25 @@ class _RenderRoom extends RenderBox
     _mark.layout(BoxConstraints.tight(Size(size.width, _height)));
   }
 
-  double get _down => math.max(0, _room.value);
+  double get _down => math.max(0, _pull._room.value);
+
+  // The first row stays behind the room's edge, and the list's window with it,
+  // which would cut it off there.
+  double get _listAt => math.max(0, _down - (_pull._list?.lag ?? 0));
 
   // The mark is painted in the middle of the room; its button for a screen
   // reader stands at the list's top, where there is always something to find.
   // Both clear of a bar that lies over the list.
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    final y = identical(child, _list) ? _down : cloudyUnderBar(this);
+    final y = identical(child, _list) ? _listAt : cloudyUnderBar(this);
     transform.translateByDouble(0, y, 0, 1);
   }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       result.addWithPaintOffset(
-        offset: Offset(0, _down),
+        offset: Offset(0, _listAt),
         position: position,
         hitTest: (result, at) => _list.hitTest(result, position: at),
       );
@@ -534,7 +583,7 @@ class _RenderRoom extends RenderBox
       Offset.zero & size,
       (context, offset) => context
         ..paintChild(_mark, offset + Offset(0, mark))
-        ..paintChild(_list, offset + Offset(0, down)),
+        ..paintChild(_list, offset + Offset(0, _listAt)),
       oldLayer: _clip.layer,
     );
   }

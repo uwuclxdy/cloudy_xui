@@ -516,6 +516,7 @@ class _CloudyMessageState extends State<CloudyMessage>
       :words,
       :reason,
       :joinsAbove,
+      :joinsBelow,
     ) = widget;
     final own = side == CloudyMessageSide.own;
     final ground = own ? p.said : p.surface1;
@@ -583,6 +584,7 @@ class _CloudyMessageState extends State<CloudyMessage>
             color: ground,
             borderRadius: corners(joined.clamp(0, 1)),
           ),
+          cut: joinsAbove || joinsBelow ? _cut(joinsAbove, joinsBelow) : null,
           child: child,
         ),
         child: CloudyGround(
@@ -601,6 +603,28 @@ class _CloudyMessageState extends State<CloudyMessage>
       ),
     );
   }
+
+  // The ground's corners where a pull has opened the cut above and below, by
+  // as much as each opens, up to the message's own radius.
+  static BorderRadius Function(BorderRadius, double, double) _cut(
+    bool above,
+    bool below,
+  ) => (base, over, under) {
+    final r = base.bottomRight == Radius.zero;
+    Radius opens(Radius was, double gap) =>
+        Radius.circular(math.max(was.x, math.min(gap, CloudyRadii.message)));
+    final top = opens(r ? base.topRight : base.topLeft, above ? over : 0);
+    final bottom = opens(
+      r ? base.bottomRight : base.bottomLeft,
+      below ? under : 0,
+    );
+    return BorderRadius.only(
+      topLeft: r ? base.topLeft : top,
+      topRight: r ? top : base.topRight,
+      bottomLeft: r ? base.bottomLeft : bottom,
+      bottomRight: r ? bottom : base.bottomRight,
+    );
+  };
 
   static TextSpan _command(String text, CloudyPalette p, double lit) {
     final space = text.indexOf(RegExp(r'\s'));

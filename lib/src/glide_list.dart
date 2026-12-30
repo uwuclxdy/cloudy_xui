@@ -7,6 +7,7 @@
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/glide_sliver.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/widgets.dart';
 
@@ -108,10 +109,12 @@ class CloudyGlideList<T> extends StatelessWidget {
       same: same,
     );
     if (_sliver) return list;
-    return CustomScrollView(
-      controller: controller,
-      semanticChildCount: items.length,
-      slivers: [SliverPadding(padding: padding, sliver: list)],
+    return CloudyListEnds(
+      child: CustomScrollView(
+        controller: controller,
+        semanticChildCount: items.length,
+        slivers: [SliverPadding(padding: padding, sliver: list)],
+      ),
     );
   }
 }

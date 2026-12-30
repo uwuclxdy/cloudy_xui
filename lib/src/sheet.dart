@@ -29,6 +29,7 @@ import 'dart:math' as math;
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/overlay_route.dart';
 import 'package:cloudy_xui/src/page_keyboard.dart';
 import 'package:cloudy_xui/src/pressable.dart';
@@ -892,7 +893,8 @@ RenderObject? _viewIn(RenderObject? box) {
 ///
 /// It scrolls on past the end of its list by what the list lacks there to be
 /// clear of the home bar, so its rows still pass under that on the way.
-class _SheetScrollPosition extends ScrollPositionWithSingleContext {
+class _SheetScrollPosition extends ScrollPositionWithSingleContext
+    with CloudyOwnList {
   _SheetScrollPosition({
     required this.controller,
     required this.given,
@@ -1002,16 +1004,28 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 
   @override
   void applyUserOffset(double delta) {
-    if (_pulls &&
-        !_listScrolled &&
+    var left = delta;
+    final takes =
+        _pulls &&
         (!(sheet.atBottom || sheet.atTop) ||
             (sheet.atBottom && delta < 0) ||
-            (sheet.atTop && delta > 0))) {
-      _moved = true;
-      sheet.dragBy(-delta);
-    } else {
-      super.applyUserOffset(delta);
+            (sheet.atTop && delta > 0));
+    if (takes && !cloudyEndsAsApple(context.storageContext)) {
+      // Its top never gives under a finger: what is left of a step that comes
+      // there is the sheet's, and a flick's bump goes back by the same step.
+      if (_listScrolled && delta > pixels) {
+        left -= pixels;
+        super.applyUserOffset(pixels);
+      } else if (pixels < 0) {
+        final back = math.min(delta.abs(), -pixels);
+        setPixels(pixels + back);
+        if (delta < 0) left += back;
+      }
     }
+    if (!takes || _listScrolled) return super.applyUserOffset(left);
+    if (left == 0) return;
+    _moved = true;
+    sheet.dragBy(-left);
   }
 
   @override

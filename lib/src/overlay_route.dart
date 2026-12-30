@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/glide.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyCover, CloudyOpener;
 import 'package:cloudy_xui/src/pushed.dart';
@@ -392,7 +393,8 @@ mixin CloudyOverlayRouteMixin<T> on PopupRoute<T> {
       child: _OpenerThemes(
         opener: opener,
         navigator: navigator!,
-        child: Builder(builder: buildCard),
+        // A finger on a list that fits is the sheet's, or means nothing.
+        child: CloudyListEnds.long(child: Builder(builder: buildCard)),
       ),
     ),
   );

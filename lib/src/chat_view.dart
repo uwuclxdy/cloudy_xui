@@ -19,6 +19,7 @@ import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/keeper.dart';
 import 'package:cloudy_xui/src/last_seen.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/marks.dart';
 import 'package:cloudy_xui/src/message.dart' show CloudyMessage;
 import 'package:cloudy_xui/src/opening.dart'
@@ -908,42 +909,44 @@ class _CloudyChatViewState extends State<CloudyChatView>
             child: ScrollConfiguration(
               behavior: ScrollConfiguration.of(context)
                   .copyWith(scrollbars: false),
-              child: Scrollable(
-                axisDirection: AxisDirection.up,
-                controller: _scroll,
-                viewportBuilder: (context, offset) => CloudyChatColumn(
-                  key: _column,
-                  position: offset as CloudyChatPosition,
-                  count: widget.itemCount,
-                  heard: _heard,
-                  idAt: (row) => widget.idAt(_at(row)),
-                  builder: (context, row) => CloudyMarksScope(
-                    marks: widget.marksWords ? _marks : null,
-                    child: widget.itemBuilder(context, _at(row)),
+              child: CloudyListEnds(
+                child: Scrollable(
+                  axisDirection: AxisDirection.up,
+                  controller: _scroll,
+                  viewportBuilder: (context, offset) => CloudyChatColumn(
+                    key: _column,
+                    position: offset as CloudyChatPosition,
+                    count: widget.itemCount,
+                    heard: _heard,
+                    idAt: (row) => widget.idAt(_at(row)),
+                    builder: (context, row) => CloudyMarksScope(
+                      marks: widget.marksWords ? _marks : null,
+                      child: widget.itemBuilder(context, _at(row)),
+                    ),
+                    gapBefore: gap == null
+                        ? (_) => CloudySpace.part
+                        : (row) => gap(_at(row), _at(row - 1)),
+                    padding: widget.padding,
+                    sentAtEnd: widget.sentPlace == CloudySentPlace.end,
+                    startAt: widget.startAt,
+                    still: still,
+                    veil: _shown,
+                    vsync: this,
+                    onLaid: _laid,
+                    onSight: _sight,
+                    writtenIn: _writtenIn,
+                    writes: () => _now.eye.writer != null,
+                    older: older,
+                    typing: _typing,
+                    below: switch (_below) {
+                      // A bubble stays where it is, and the message flies over
+                      // it.
+                      final below?
+                          when widget.controller != null && _typing == null =>
+                        CloudyFlightTail(behind: _behind, child: below),
+                      final below => below,
+                    },
                   ),
-                  gapBefore: gap == null
-                      ? (_) => CloudySpace.part
-                      : (row) => gap(_at(row), _at(row - 1)),
-                  padding: widget.padding,
-                  sentAtEnd: widget.sentPlace == CloudySentPlace.end,
-                  startAt: widget.startAt,
-                  still: still,
-                  veil: _shown,
-                  vsync: this,
-                  onLaid: _laid,
-                  onSight: _sight,
-                  writtenIn: _writtenIn,
-                  writes: () => _now.eye.writer != null,
-                  older: older,
-                  typing: _typing,
-                  below: switch (_below) {
-                    // A bubble stays where it is, and the message flies over
-                    // it.
-                    final below?
-                        when widget.controller != null && _typing == null =>
-                      CloudyFlightTail(behind: _behind, child: below),
-                    final below => below,
-                  },
                 ),
               ),
             ),

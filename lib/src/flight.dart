@@ -1278,6 +1278,10 @@ abstract interface class CloudyFlightChat {
   /// What was just sent sets out from over its place, as a long text does: it
   /// would go down first where the chat did not go up as fast as it flies.
   void setsOutOver();
+
+  /// How far the cut above and below the row of [node] has opened by a pull
+  /// past an end.
+  (double, double) openedAt(RenderObject node);
 }
 
 /// The typing box that things fly out of. Internal.
@@ -1782,20 +1786,25 @@ class CloudyFlightGround extends SingleChildRenderObjectWidget {
     required this.decoration,
     required super.child,
     super.key,
+    this.cut,
   });
 
   /// The ground.
   final BoxDecoration decoration;
 
+  /// Rounds its corners by how far a pull has opened the cuts beside it.
+  final BorderRadius Function(BorderRadius, double, double)? cut;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFlightGround(decoration, Directionality.of(context));
+      _RenderFlightGround(decoration, Directionality.of(context), cut);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderFlightGround).take(
         decoration,
         Directionality.of(context),
+        cut,
       );
 }
 
@@ -1865,13 +1874,20 @@ abstract class _RenderEdge extends _RenderPart {
 }
 
 class _RenderFlightGround extends _RenderEdge {
-  _RenderFlightGround(this._decoration, super._direction);
+  _RenderFlightGround(this._decoration, super._direction, this._cut);
 
   BoxDecoration _decoration;
   BoxPainter? _painter;
+  BorderRadius Function(BorderRadius, double, double)? _cut;
 
-  void take(BoxDecoration decoration, TextDirection direction) {
+  void take(
+    BoxDecoration decoration,
+    TextDirection direction,
+    BorderRadius Function(BorderRadius, double, double)? cut,
+  ) {
     this.direction = direction;
+    if (cut != _cut) markNeedsPaint();
+    _cut = cut;
     if (decoration == _decoration) return;
     _decoration = decoration;
     _painter?.dispose();
@@ -1889,6 +1905,22 @@ class _RenderFlightGround extends _RenderEdge {
   bool hitTestSelf(Offset position) =>
       _decoration.hitTest(size, position, textDirection: _direction);
 
+  // The ground with the corners at an opened cut rounded by as much as it
+  // opens.
+  BoxDecoration _opened() {
+    final cut = _cut;
+    final base = _decoration.borderRadius?.resolve(_direction);
+    if (cut == null || base == null) return _decoration;
+    CloudyFlightChat? chat;
+    for (var node = parent; node != null && chat == null; node = node.parent) {
+      if (node case final CloudyFlightChat it) chat = it;
+    }
+    if (chat == null) return _decoration;
+    final (above, below) = chat.openedAt(this);
+    if (above <= 0 && below <= 0) return _decoration;
+    return _decoration.copyWith(borderRadius: cut(base, above, below));
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final Offset(:dx, :dy) = _out;
@@ -1899,11 +1931,18 @@ class _RenderFlightGround extends _RenderEdge {
       size.width + (ltr ? dx : 0),
       size.height + dy,
     );
-    (_painter ??= _decoration.createBoxPainter(markNeedsPaint)).paint(
+    final ground = _opened();
+    final painter = ground == _decoration
+        ? _painter ??= _decoration.createBoxPainter(markNeedsPaint)
+        : ground.createBoxPainter(markNeedsPaint);
+    // Disposed below only when it was made for an opened cut.
+    // ignore: cascade_invocations
+    painter.paint(
       context.canvas,
       offset + room.topLeft,
       ImageConfiguration(size: room.size, textDirection: _direction),
     );
+    if (ground != _decoration) painter.dispose();
     if (_way == null) return super.paint(context, offset);
     context.pushClipRect(needsCompositing, offset, room, super.paint);
   }

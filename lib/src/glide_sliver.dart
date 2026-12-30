@@ -21,6 +21,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/keeper.dart';
+import 'package:cloudy_xui/src/list_end.dart';
 import 'package:cloudy_xui/src/oklab.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/sideways.dart';
@@ -861,6 +862,7 @@ class _RenderGlides extends RenderSliver
       }
     }
     position.isScrollingNotifier.addListener(_stirs);
+    _end.addListener(markNeedsLayout);
     for (final box in _boxes) {
       box.attach(owner);
     }
@@ -873,6 +875,7 @@ class _RenderGlides extends RenderSliver
     if (region?.last?.$1 == this) region?.last = null;
     region = null;
     position.isScrollingNotifier.removeListener(_stirs);
+    _end.removeListener(markNeedsLayout);
     _release?.cancel();
     _fingers = 0;
     _held = false;
@@ -1527,7 +1530,8 @@ class _RenderGlides extends RenderSliver
   );
 
   bool _hit(BoxHitTestResult result, Offset point, {required bool swipeOnly}) {
-    if (!paintBounds.contains(point)) return false;
+    final seen = Offset.zero & Size(_width, geometry!.hitTestExtent);
+    if (!seen.contains(point)) return false;
     for (final entry in _drawn.toList().reversed) {
       final at = point.dy - _at(entry);
       if (at < 0 || at >= entry.shown) continue;
@@ -1587,12 +1591,64 @@ class _RenderGlides extends RenderSliver
   ScrollPosition? _position;
   set position(ScrollPosition value) {
     if (identical(value, _position)) return;
-    if (attached) _position?.isScrollingNotifier.removeListener(_stirs);
+    if (attached) {
+      _position?.isScrollingNotifier.removeListener(_stirs);
+      _end.removeListener(markNeedsLayout);
+    }
     _position = value;
     if (!attached) return;
     value.isScrollingNotifier.addListener(_stirs);
+    _end.addListener(markNeedsLayout);
     _stirs();
   }
+
+  CloudyEnd get _end => CloudyEnd.of(position.context);
+  final CloudyGaps _gaps = CloudyGaps();
+
+  // The rows part at an end that is pulled, and under a refresh from the top.
+  // At the foot, and under a refresh, what stands under the list goes along
+  // with its last row; over a list that is pulled down nothing can.
+  void _part() {
+    final CloudyEnd(:out, :pulled) = _end;
+    final atTop = pulled > 0 || out < 0;
+    _pushes = pulled > 0 || out > 0;
+    final rows = _pushes || atTop ? _line(atTop: atTop) : const <Object>[];
+    final gap = pulled > 0 ? pulled : cloudyFirstGap(out.abs());
+    _gaps.open(gap, rows, rows.length, atTop: atTop);
+    if (pulled > 0 && _gaps.most > 0) _end.lag = _gaps.most;
+  }
+
+  bool _pushes = false;
+  bool _followed = false;
+
+  // The rows from the pulled edge inward; what else scrolls between them and it
+  // counts as one more. None where that is rows like these, or cannot go along:
+  // they stay together then.
+  List<Object> _line({required bool atTop}) {
+    RenderObject mine = this;
+    while (mine.parent is! RenderAbstractViewport) {
+      mine = mine.parent!;
+    }
+    final all = <RenderObject>[];
+    mine.parent!.visitChildren(all.add);
+    final at = all.indexOf(mine);
+    final over = all.take(at).map(_holds).fold(0, math.max);
+    final under = all.skip(at + 1).map(_holds).fold(0, math.max);
+    _followed = under > 0;
+    final edge = atTop ? over : under;
+    if (edge > (_pushes ? 1 : 0)) return const [];
+    final rows = _order.where((entry) => entry.extent > 0).toList();
+    return [if (edge > 0) #edge, ...atTop ? rows : rows.reversed];
+  }
+
+  // What a sliver beside the list holds: 2 for rows like these, 1 for anything
+  // else, 0 for nothing.
+  static int _holds(RenderObject sliver) => switch (sliver) {
+    RenderSliverPadding(:final child?) => _holds(child),
+    _RenderGlides(:final _order) => _order.isEmpty ? 0 : 2,
+    RenderSliver(geometry: SliverGeometry(scrollExtent: > 0)) => 1,
+    _ => 0,
+  };
 
   DeviceGestureSettings? settings;
 
@@ -1774,12 +1830,20 @@ class _RenderGlides extends RenderSliver
       invokeLayoutCallback<SliverConstraints>((_) => _rows.drop(entry));
     }
 
-    final painted = calculatePaintOffset(constraints, from: 0, to: _total);
+    _part();
+    // The rows reach farther than the list by what the outermost stays behind.
+    final behind = _gaps.most;
+    final shown = calculatePaintOffset(constraints, from: 0, to: _total);
+    final painted = _pushes && _followed
+        ? math.min(shown + behind, constraints.remainingPaintExtent)
+        : shown;
     geometry = SliverGeometry(
       scrollExtent: _total,
+      paintOrigin: _pushes ? 0 : -behind,
       paintExtent: painted,
+      hitTestExtent: shown + behind,
       cacheExtent: calculateCacheOffset(constraints, from: 0, to: _total),
-      maxPaintExtent: _total,
+      maxPaintExtent: math.max(_total, painted),
       hasVisualOverflow:
           _total > constraints.remainingPaintExtent ||
           _scroll > 0 ||
@@ -1790,6 +1854,8 @@ class _RenderGlides extends RenderSliver
   // A row is built where it stands and where it is drawn on its way.
   bool _wants(_Entry entry, double from, double to) {
     if (entry.leaving && entry.box == null) return false;
+    // A pull builds nothing, nor does the way home.
+    if (entry.box != null && _end.out != 0) return true;
     // In a list opening from empty the first rows still take almost no
     // height. Do not bring the next screenful through them as they unfold.
     if (_opening && _spreading && !entry.folds && entry.unrest > 0) {
@@ -1832,7 +1898,8 @@ class _RenderGlides extends RenderSliver
   bool _paints(_Entry entry) =>
       entry.box != null && entry.inRange && _inSight(entry);
 
-  double _at(_Entry entry) => entry.offset + entry.shift.value - _scroll;
+  double _at(_Entry entry) =>
+      entry.offset + entry.shift.value + _gaps.of(entry) - _scroll;
 
   BorderRadius get _round =>
       nested ? CloudyRadii.allNested : CloudyRadii.allBlock;
@@ -1895,9 +1962,13 @@ class _RenderGlides extends RenderSliver
   // How far a block has come apart beside [entry]: a row has gone from between
   // two of its rows, or is about to come in there. Both ends are round then,
   // and straight again as they meet; the room between them is bare, for an
-  // empty bar in the block's tone would look like one more row.
+  // empty bar in the block's tone would look like one more row. At a pulled end
+  // each corner is as round as the cut has opened.
   double _apart(_Entry entry, int step) {
-    if (!_spreading || entry.tone == null || entry.over || entry.leaving) {
+    if (!_spreading && _gaps.most == 0 ||
+        entry.tone == null ||
+        entry.over ||
+        entry.leaving) {
       return 0;
     }
     var filled = 0.0;
@@ -1922,7 +1993,8 @@ class _RenderGlides extends RenderSliver
       if (other.tone != entry.tone) return 0;
       final (above, below) = step < 0 ? (other, entry) : (entry, other);
       final gap = _at(below) - _at(above) - above.extent - CloudySpace.cut;
-      return (gap / (2 * _round.topLeft.y)).clamp(0.0, 1.0) * (1 - filled);
+      final whole = (_spreading ? 2 : 1) * _round.topLeft.y;
+      return (gap / whole).clamp(0.0, 1.0) * (1 - filled);
     }
     return 0;
   }
