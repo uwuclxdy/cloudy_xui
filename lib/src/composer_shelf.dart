@@ -15,10 +15,13 @@ import 'dart:ui' as ui show Gradient;
 import 'package:cloudy_xui/src/block.dart' show CloudySlot;
 import 'package:cloudy_xui/src/composer_box.dart';
 import 'package:cloudy_xui/src/foot.dart' show CloudyFootBlock;
+import 'package:cloudy_xui/src/foot_fold.dart'
+    show cloudyBeside, cloudyPaintLift, cloudyPaintLine;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/slide_pick.dart' show CloudyPulledPanel;
 import 'package:cloudy_xui/src/tap_keeper.dart';
+import 'package:cloudy_xui/src/tokens.dart' show CloudyPalette;
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer, kTouchSlop;
 import 'package:flutter/rendering.dart';
@@ -35,8 +38,7 @@ class CloudyShelf extends StatelessWidget {
     required this.block,
     required this.width,
     required this.room,
-    required this.ground,
-    required this.scrim,
+    required this.palette,
     required this.veil,
     required this.still,
     required this.onClose,
@@ -62,14 +64,11 @@ class CloudyShelf extends StatelessWidget {
   /// The most height there is over the box.
   final double room;
 
-  /// The box's tone.
-  final Color ground;
+  /// The colours of the box, and of what lies over the page under a list.
+  final CloudyPalette palette;
 
-  /// What lies over the page under a list.
-  final Color scrim;
-
-  /// What lies over it while the box is in use; null for a page that stays as
-  /// it is.
+  /// What lies over the page while the box is in use; null for one that stays
+  /// as it is.
   final Color? veil;
 
   /// Whether nothing may travel: it fades where it stands instead.
@@ -169,6 +168,8 @@ class _RenderShelfRoom extends RenderProxyBox {
 
   CloudyShelf _shelf;
 
+  CloudyPalette get palette => _shelf.palette;
+
   late final TapGestureRecognizer _beside = TapGestureRecognizer(
     debugOwner: this,
   )..onTap = () => _shelf.onClose();
@@ -188,23 +189,35 @@ class _RenderShelfRoom extends RenderProxyBox {
     final old = _shelf;
     _shelf = shelf;
     if (attached && !identical(old.block, shelf.block)) {
-      old.block?.unfollow(markNeedsPaint);
+      old.block
+        ?..unfollow(markNeedsPaint)
+        ..lent = 0;
       shelf.block?.follow(markNeedsPaint);
-      markNeedsPaint();
+      _grow();
     }
     if (old.width != shelf.width || old.room != shelf.room) markNeedsLayout();
-    if (old.ground != shelf.ground ||
-        old.scrim != shelf.scrim ||
+    if (old.palette != shelf.palette ||
         old.veil != shelf.veil ||
         old.still != shelf.still) {
-      markNeedsPaint();
+      _grow();
     }
+  }
+
+  // The line and the shadow of a block that floats go round the list too, all
+  // the time there is something of it.
+  void _grow() {
+    _shelf.block?.lent = _out <= 0
+        ? 0
+        : _shelf.still
+        ? _shelf.pose.shelfSeen.value.clamp(0, 1)
+        : 1;
+    markNeedsPaint();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _shelf.pose.shelf.addListener(markNeedsPaint);
+    _shelf.pose.shelf.addListener(_grow);
     _shelf.pose.shelfSeen.addListener(_look);
     _shelf.pose.used.addListener(_veiled);
     _shelf.box.shelfFollows = markNeedsPaint;
@@ -213,11 +226,13 @@ class _RenderShelfRoom extends RenderProxyBox {
 
   @override
   void detach() {
-    _shelf.pose.shelf.removeListener(markNeedsPaint);
+    _shelf.pose.shelf.removeListener(_grow);
     _shelf.pose.shelfSeen.removeListener(_look);
     _shelf.pose.used.removeListener(_veiled);
     _shelf.box.shelfFollows = null;
-    _shelf.block?.unfollow(markNeedsPaint);
+    _shelf.block
+      ?..unfollow(markNeedsPaint)
+      ..lent = 0;
     super.detach();
   }
 
@@ -234,7 +249,7 @@ class _RenderShelfRoom extends RenderProxyBox {
   late bool _spoken = !_leaves;
 
   void _look() {
-    markNeedsPaint();
+    _grow();
     if (_spoken != _leaves) return;
     _spoken = !_leaves;
     markNeedsSemanticsUpdate();
@@ -266,6 +281,7 @@ class _RenderShelfRoom extends RenderProxyBox {
       parentUsesSize: true,
     );
     _shelf.box.shelfTall = child?.size.height ?? 0;
+    _grow();
   }
 
   @override
@@ -273,12 +289,21 @@ class _RenderShelfRoom extends RenderProxyBox {
 
   double get _out => _shelf.box.shelfTall * _shelf.pose.shelf.value;
 
-  Rect get _panel => Rect.fromLTRB(0, -_out, _shelf.width, 0);
+  // As wide as the open box: one that still unfolds has its start, where the
+  // rows begin.
+  Rect get _panel {
+    final RenderCloudyBox(:mirrored, :size) = _shelf.box;
+    final from = mirrored ? size.width - _shelf.width : 0.0;
+    return Rect.fromLTWH(from, -_out, _shelf.width, _out);
+  }
 
   // What nothing is laid over: the box, with all of the block it is a part of.
   RRect get _free =>
       _shelf.block?.outlineFrom(_shelf.box) ??
       CloudyRadii.allBlock.toRRect(Offset.zero & _shelf.box.size);
+
+  // Nor over the tabs that float beside it.
+  RRect? get _tabs => _shelf.block?.tabsFrom(_shelf.box);
 
   // The rows hang on the upper edge.
   Offset get _at => _panel.topLeft;
@@ -287,31 +312,40 @@ class _RenderShelfRoom extends RenderProxyBox {
   void applyPaintTransform(RenderBox child, Matrix4 transform) =>
       transform.translateByDouble(_at.dx, _at.dy, 0, 1);
 
-  // Farther than any screen reaches from the box.
-  static const double _far = 10000;
-
   // Over how many pixels a row comes out from behind the box.
   static const double _behind = 16;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final free = _free;
+    final beside = cloudyBeside(_free.shift(offset));
     void lay(Color colour, double share) {
       if (share <= 0) return;
       context.canvas.drawPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(Rect.fromCircle(center: offset, radius: _far))
-          ..addRRect(free.shift(offset)),
+        beside,
         Paint()..color = colour.withValues(alpha: colour.a * share),
       );
     }
 
+    // On its way out of a folded foot the box still stands over the tabs: each
+    // of the two is left out by itself.
+    final canvas = context.canvas..save();
+    if (_tabs case final tabs?) {
+      canvas.clipPath(cloudyBeside(tabs.shift(offset)));
+    }
+    if (_shelf.block case CloudyFootBlock(floats: true, :final lent)) {
+      final whole = _whole.shift(offset);
+      canvas
+        ..save()
+        ..clipPath(cloudyBeside(whole));
+      cloudyPaintLift(canvas, whole, palette, lent);
+      canvas.restore();
+    }
     if (_shelf.veil case final veil?) {
       lay(veil, _shelf.pose.used.value.clamp(0.0, 1.0));
     }
     final seen = _shelf.pose.shelfSeen.value.clamp(0.0, 1.0);
-    lay(_shelf.scrim, seen);
+    lay(palette.backdrop, seen);
+    canvas.restore();
     if (_out <= 0 || (_shelf.still && seen == 0)) {
       _edge.layer = null;
       _clip.layer = null;
@@ -330,17 +364,22 @@ class _RenderShelfRoom extends RenderProxyBox {
     );
   }
 
+  // The one shape of the list and its box, as round as that is now. Over parts
+  // that stand on the box it is the block's own, until the list is taller.
+  RRect get _whole {
+    final RRect(:left, :top, :right, :bottom, :tlRadius) = _free;
+    return RRect.fromLTRBR(left, math.min(-_out, top), right, bottom, tlRadius);
+  }
+
   void _paintPanel(PaintingContext context, Offset offset) {
     final panel = _panel;
     final box = _shelf.box.size;
-    final paint = Paint()..color = _shelf.ground;
-    // The one shape of both, less what the box draws itself. It laps over the
-    // box's edge by a pixel, so no line shows where they meet. Over parts that
-    // stand on the box it has the block's corners, until it is taller.
-    final whole = CloudyRadii.allBlock.toRRect(
-      Rect.fromLTRB(0, math.min(panel.top, _free.top), box.width, box.height),
-    );
-    final own = CloudyRadii.allBlock.toRRect(Offset.zero & box).deflate(1);
+    final paint = Paint()..color = palette.surface1;
+    // Less what the box draws itself. It laps over the box's edge, so none
+    // shows where they meet.
+    final whole = _whole;
+    final corner = whole.tlRadius;
+    final own = RRect.fromRectAndRadius(Offset.zero & box, corner).deflate(2);
     context.canvas
       ..save()
       ..clipRect(
@@ -370,19 +409,24 @@ class _RenderShelfRoom extends RenderProxyBox {
       ),
       oldLayer: _edge.layer,
     );
+    if (_shelf.block?.floats ?? false) {
+      cloudyPaintLine(context.canvas, whole.shift(offset), palette);
+    }
   }
 
   void _paintRows(PaintingContext context, Offset offset) {
     context.paintChild(child!, offset + _at);
     final hidden = ((_shelf.box.shelfTall - _out) / _behind).clamp(0.0, 1.0);
     if (hidden == 0) return;
-    final edge = Rect.fromLTRB(0, -_behind, _panel.right, 0).shift(offset);
+    final Rect(:left, :right) = _panel;
+    final edge = Rect.fromLTRB(left, -_behind, right, 0).shift(offset);
+    final ground = palette.surface1;
     context.canvas.drawRect(
       edge,
       Paint()
         ..shader = ui.Gradient.linear(edge.topLeft, edge.bottomLeft, [
-          _shelf.ground.withValues(alpha: 0),
-          _shelf.ground.withValues(alpha: _shelf.ground.a * hidden),
+          ground.withValues(alpha: 0),
+          ground.withValues(alpha: ground.a * hidden),
         ]),
     );
   }
@@ -410,18 +454,23 @@ class _RenderShelfRoom extends RenderProxyBox {
     // On its way out it holds no finger back.
     if (_leaves && !_pale) return false;
     result.add(BoxHitTestEntry(this, position));
-    return !_leaves;
+    return !_leaves && !_isTab(position);
   }
+
+  // Tabs that float are as bright as the box, so they work: it shuts, whatever
+  // is open in it, and the tap is theirs.
+  bool _isTab(Offset position) => _tabs?.contains(position) ?? false;
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     switch (event) {
       case PointerDownEvent() when _panel.contains(entry.localPosition):
         break;
+      case PointerDownEvent() when _isTab(entry.localPosition):
+        _shelf.onBeside();
       case PointerDownEvent() when !_leaves:
         _beside.addPointer(event);
-      // The tabs under the box are as bright as it is, so they work: the box
-      // shuts, and the tap is theirs.
+      // So do parts of its block, once no list is open.
       case PointerDownEvent() when _free.contains(entry.localPosition):
         _shelf.onBeside();
       case PointerDownEvent():

@@ -7,9 +7,9 @@
 // drawing and word as one, by as much of it as lies there (tab_light.dart): a
 // slide paints and does nothing else.
 //
-// In a `CloudyFoot` the bar lies on the foot's block; anywhere else it is a
-// block of its own. Where a word does not fit beside its drawing it goes under
-// it, on every tab at once.
+// At the foot of a page the bar is a piece that floats and folds into one round
+// button (foot_fold.dart); anywhere else it is a block of its own. Where a word
+// does not fit beside its drawing it goes under it, on every tab at once.
 //
 // On iOS with Liquid Glass (26+) the bar is Apple's own UITabBar instead
 // (native_bar.dart): Apple's glass, lens and adaptive item colours, the sprite
@@ -19,17 +19,21 @@
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/control_paint.dart' show CloudyFollow;
 import 'package:cloudy_xui/src/foot.dart';
+import 'package:cloudy_xui/src/foot_fold.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/letters.dart';
+import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
 import 'package:cloudy_xui/src/native_bar.dart';
+import 'package:cloudy_xui/src/press.dart' show cloudyReaderTap;
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -41,7 +45,7 @@ import 'package:cloudy_xui/src/thumb_row.dart' show CloudyPickFeedback;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart'
-    show precisionErrorTolerance, visibleForTesting;
+    show clampDouble, precisionErrorTolerance, visibleForTesting;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,6 +71,8 @@ const double _under = 2;
 const double _side = 6;
 const TextStyle _word = CloudyType.group;
 
+const String _showsTabs = 'Shows the tabs';
+
 /// How the tabs stand in a width: their word beside the drawing or under it,
 /// at a scale it fits in, and how high the tile is.
 typedef _Fit = ({bool beside, TextScaler scaler, double tile});
@@ -75,7 +81,12 @@ double _lineOf(TextScaler scaler) =>
     (scaler.scale(_word.fontSize!) * _word.height! - precisionErrorTolerance)
         .ceilToDouble();
 
-_Fit _fit(BuildContext context, List<CloudyTabBarItem> items, double width) {
+_Fit _fit(
+  BuildContext context,
+  List<CloudyTabBarItem> items,
+  double width, {
+  bool floats = false,
+}) {
   final scaler = MediaQuery.textScalerOf(context);
   final direction = Directionality.of(context);
   final place = (width - 2 * _pad) / items.length - 2 * _side;
@@ -96,19 +107,22 @@ _Fit _fit(BuildContext context, List<CloudyTabBarItem> items, double width) {
 
   final words = widest(scaler);
   if (words + _place + _between <= place) {
+    final least = floats ? CloudyControls.hit : CloudyControls.button;
     return (
       beside: true,
       scaler: scaler,
-      tile: math.max(CloudyControls.button, _lineOf(scaler) + 2 * _side),
+      tile: math.max(least, _lineOf(scaler) + 2 * _side),
     );
   }
-  // Under its drawing a word has the whole place. One that is still too wide
-  // grows only as far as it fits, and never under its own size.
+  // Under its drawing a word has the whole place, or what the round end of its
+  // light leaves of that. One that is still too wide grows only as far as it
+  // fits, and never under its own size.
+  final room = floats ? place - 2 * CloudySpace.loose : place;
   final size = _word.fontSize!;
-  final fits = words <= place
+  final fits = words <= room
       ? scaler
       : TextScaler.linear(
-          math.max(1, scaler.scale(size) / size * place / words),
+          math.max(1, scaler.scale(size) / size * room / words),
         );
   return (
     beside: false,
@@ -159,10 +173,12 @@ class CloudyTabBarItem {
 
 /// The tabs of an app, one of them open.
 ///
-/// As the last child of a `CloudyFoot` it shares the foot's block and leaves
-/// for the keyboard; alone as the foot of a `CloudyScreen` it is a block of its
-/// own and the keyboard comes over it. There Apple's bar on iOS 26+ floats over
-/// the page, whose body gets its height as padding.
+/// As a child of a `CloudyFoot` or alone as the foot of a `CloudyScreen` it
+/// floats over the page, whose body gets its height as padding, and the
+/// keyboard comes over it. As a person reads on it folds into one round button
+/// with the open tab's drawing, and a dot where another tab has a badge; a
+/// press on that, or a scroll back, shows the tabs again. Apple's bar on
+/// iOS 26+ stays open.
 ///
 /// The `CloudyTabPages` in the same `CloudyScreen` slide with it. A finger that
 /// slides over it takes the light and the pages along and opens the tab it lets
@@ -234,6 +250,27 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     widget.pages?.attachBar(this);
   }
 
+  // Whether it is a piece of a foot that floats over the page, and how that
+  // folds; null for one that does not.
+  bool _floats = false;
+  CloudyFootFold? _fold;
+
+  bool get _shut => _fold?.shut.value ?? false;
+
+  void _foldTurns() {
+    _sink(down: false);
+    setState(() {});
+  }
+
+  // Whether something waits in a tab that is not open.
+  static bool _calls(CloudyTabBar bar) => bar.items.indexed.any(
+    (tab) => tab.$1 != bar.selectedIndex && tab.$2.badge != null,
+  );
+  late final CloudyGlide _call = CloudyGlide(
+    vsync: this,
+    value: _calls(widget) ? 1 : 0,
+  );
+
   CloudyTabsPlace? _place;
 
   // The pages it found by itself, for as long as a finger slides and what
@@ -255,6 +292,15 @@ class _CloudyTabBarState extends State<CloudyTabBar>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final page = CloudyFootScope.of(context);
+    _floats =
+        CloudyFootPlace.partOf(context) != null || (page?.floats ?? false);
+    final fold = _floats ? page?.fold : null;
+    if (fold != _fold) {
+      _fold?.shut.removeListener(_foldTurns);
+      _light.fold = _fold = fold?..shut.addListener(_foldTurns);
+    }
+    if (fold != null) fold.standOn(widget.selectedIndex);
     final place = CloudyTabsScope.of(context);
     if (_place == place) return;
     _place?.leave(this);
@@ -278,12 +324,16 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       _light.go(context, widget.selectedIndex);
     }
     final to = widget.selectedIndex;
+    if (oldWidget.selectedIndex != to) _fold?.standOn(to);
+    final calls = _calls(widget) ? 1.0 : 0.0;
+    if (_call.goal != calls) _call.go(context, calls, moves: false);
     if (oldWidget.items.length != widget.items.length) {
       // Another set of tabs: one gives way to the other, each with its light.
       _lightsBefore.add(_light);
-      _light = _lightOf(widget);
+      _light = _lightOf(widget)..fold = _fold;
       _slides = false;
-    } else if (cloudyNativeApple()) {
+    } else if (cloudyNativeApple() || _light.folded > 0.5) {
+      // In the round button there is no way from one tab to another to see.
       _light.put(to);
     } else if (_light.open != to && (!_slides || _away)) {
       _light.go(context, to);
@@ -293,6 +343,8 @@ class _CloudyTabBarState extends State<CloudyTabBar>
   @override
   void dispose() {
     widget.pages?.detachBar(this);
+    _fold?.shut.removeListener(_foldTurns);
+    _call.dispose();
     _support.removeListener(_onSupport);
     for (final light in _lightsBefore) {
       light.dispose();
@@ -322,7 +374,10 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       !_slides && widget.items.length == count && widget.selectedIndex == open;
 
   @override
-  void follow(double at) => _light.follow(at);
+  void follow(double at) {
+    if (at != _light.open) _fold?.open();
+    _light.follow(at);
+  }
 
   @override
   void land(int to, double speed) {
@@ -452,12 +507,8 @@ class _CloudyTabBarState extends State<CloudyTabBar>
       );
     }
     final p = CloudyTokens.of(context).palette;
-    if (CloudyGround.maybeOf(context) != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) =>
-            _tabs(context, _fit(context, widget.items, constraints.maxWidth)),
-      );
-    }
+    if (_floats) return _capsule(p);
+    if (CloudyGround.maybeOf(context) != null) return _fitted();
     final media = MediaQuery.of(context);
     final inset = media.padding.bottom;
     final width = _blockWidth(context);
@@ -498,13 +549,60 @@ class _CloudyTabBarState extends State<CloudyTabBar>
     );
   }
 
+  // The tabs in a piece of their own. Folded it is one button, which shows them
+  // and does nothing else.
+  Widget _capsule(CloudyPalette p) {
+    final shut = _shut;
+    final fold = _fold;
+    return CloudyGround(
+      tone: CloudyTone.plain,
+      child: _Capsule(
+        fold: fold,
+        light: _light,
+        call: _call,
+        part: CloudyFootPlace.partOf(context),
+        palette: p,
+        mirrored: Directionality.of(context) == TextDirection.rtl,
+        child: Semantics(
+          container: shut,
+          button: shut ? true : null,
+          label: shut ? widget.items[widget.selectedIndex].label : null,
+          hint: shut ? _showsTabs : null,
+          onTap: shut ? cloudyReaderTap(fold!.open) : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTapDown: shut ? (_) => _sink(down: true) : null,
+            onTapCancel: shut ? () => _sink(down: false) : null,
+            onTap: shut ? fold!.open : null,
+            child: MouseRegion(
+              cursor: shut ? SystemMouseCursors.click : MouseCursor.defer,
+              child: IgnorePointer(
+                ignoring: shut,
+                child: ExcludeSemantics(excluding: shut, child: _fitted()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // The tabs in the width of what they stand on.
+  Widget _fitted() => LayoutBuilder(
+    builder: (context, room) => _tabs(
+      context,
+      _fit(context, widget.items, room.maxWidth, floats: _floats),
+    ),
+  );
+
   // A tab as last handed to the tree, for what it was made of: another one that
   // opens builds none of it.
   final Map<int, (Object, Widget)> _made = {};
 
   Widget _tab(int i, CloudyTabBarItem item, _Fit fit, CloudyPalette p) {
     final open = i == widget.selectedIndex;
-    final of = (item, fit, open, _light, p);
+    final of = (item, fit, open, _light, p, _floats);
     if (_made[i] case (final had, final made) when had == of) return made;
     final made = Expanded(
       child: Listener(
@@ -521,6 +619,9 @@ class _CloudyTabBarState extends State<CloudyTabBar>
           button: false,
           selected: open,
           pressedFill: const Color(0x00000000),
+          corners: _floats
+              ? BorderRadius.circular(fit.tile / 2)
+              : CloudyRadii.allNested,
           groundInset: const EdgeInsets.symmetric(horizontal: _apart),
           semanticLabel: item.badge == null
               ? item.label
@@ -576,10 +677,15 @@ class _CloudyTabBarState extends State<CloudyTabBar>
                     pressed: p.surface3,
                     child: CloudyControlFamily(
                       child: CloudyReadingOrder(
-                        child: Row(
+                        child: _Cells(
+                          light: _light,
                           children: [
                             for (final (i, item) in items.indexed)
-                              _tab(i, item, fit, p),
+                              // Folded only the open one shows.
+                              ExcludeFocus(
+                                excluding: _shut && i != widget.selectedIndex,
+                                child: _tab(i, item, fit, p),
+                              ),
                           ],
                         ),
                       ),
@@ -664,7 +770,8 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
     final p = CloudyTokens.of(context).palette;
     final (rest, lit) = (p.text4, CloudyMix.accentLabel(p));
     final built = open ? lit : rest;
-    Widget inked(Widget child) => CloudyTabInk(
+    Widget inked(Widget child, {bool isWord = false}) => CloudyTabInk(
+      isWord: isWord,
       light: light,
       index: index,
       rest: rest,
@@ -687,7 +794,7 @@ class _ItemState extends State<_Item> with SingleTickerProviderStateMixin {
       style: _word,
       scaler: fit.scaler,
       under: !fit.beside,
-      child: inked(label),
+      child: inked(label, isWord: true),
     );
     _number = item.badge ?? _number;
     final drawing = CloudyTabPlace(
@@ -778,6 +885,63 @@ class _LightSetState extends State<_LightSet> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// The tabs side by side. As their piece gives they come closer together, as
+/// evenly as they stood: each is only drawn elsewhere, so none is laid out for
+/// it and no word loses a letter.
+class _Cells extends Row {
+  const _Cells({required this.light, required super.children});
+
+  final CloudyTabLight light;
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) =>
+      _RenderCells(light, Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFlex renderObject) {
+    super.updateRenderObject(context, renderObject);
+    (renderObject as _RenderCells)._light = light;
+  }
+}
+
+class _RenderCells extends RenderFlex {
+  _RenderCells(this._light, TextDirection direction)
+    : super(textDirection: direction);
+
+  CloudyTabLight _light;
+
+  void _place() {
+    final inset = _light.fold?.inset ?? 0;
+    final children = getChildrenAsList();
+    for (final (i, child) in children.indexed) {
+      final at = textDirection == TextDirection.rtl
+          ? children.length - 1 - i
+          : i;
+      final data = child.parentData! as FlexParentData;
+      final aside = inset * (1 - (2 * at + 1) / children.length);
+      data.offset = Offset(at * child.size.width + aside, data.offset.dy);
+    }
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    _place();
+    super.applyPaintTransform(child, transform);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _place();
+    super.paint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    _place();
+    return super.hitTestChildren(result, position: position);
+  }
+}
+
 /// Where the tile of the bar whose tabs [box] draws is now. Internal.
 @visibleForTesting
 Rect debugCloudyTabTile(RenderObject box) => (box as _RenderTileRow).tile;
@@ -851,15 +1015,29 @@ class _RenderTileRow extends RenderProxyBox {
   }
 
   Rect _boxAt(double at) {
-    final width = size.width / _light.count;
+    final fold = _light.fold;
+    final inset = fold?.inset ?? 0;
+    final width = (size.width - 2 * inset) / _light.count;
     final from = _mirrored ? _light.count - 1 - at : at;
-    final box = Rect.fromLTWH(
-      from * width + _apart,
-      0,
+    final within = _light.within?.call(this);
+    final high = within?.height ?? size.height;
+    var now = Rect.fromLTWH(
+      inset + from * width + _apart,
+      within?.top ?? 0,
       width - 2 * _apart,
-      size.height,
+      high,
     );
-    return _still ? box : box.deflate(CloudyMotion.sink * _down.value);
+    if (fold != null && within != null) {
+      // Folded it lies round the open tab's drawing, as wide as the round
+      // button lets it.
+      final folded = Rect.fromCenter(
+        center: Offset(_light.drawingIn(this)?.dx ?? 0, now.center.dy),
+        width: math.min(within.width, fold.button - 2 * _pad),
+        height: high,
+      );
+      now = Rect.lerp(now, folded, fold.along)!;
+    }
+    return _still ? now : now.deflate(CloudyMotion.sink * _down.value);
   }
 
   /// The tile as drawn now.
@@ -868,8 +1046,9 @@ class _RenderTileRow extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final fill = Color.lerp(_fill, _pressed, _down.value.clamp(0.0, 1.0))!;
+    final corner = _light.within?.call(this).tlRadiusX ?? CloudyRadii.nested;
     void lay(Rect box, double share) => context.canvas.drawRRect(
-      CloudyRadii.allNested.toRRect(box.shift(offset)),
+      BorderRadius.circular(corner).toRRect(box.shift(offset)),
       Paint()..color = fill.withValues(alpha: fill.a * share),
     );
     if (_light.steps) {
@@ -880,6 +1059,217 @@ class _RenderTileRow extends RenderProxyBox {
       lay(tile, 1);
     }
     super.paint(context, offset);
+  }
+}
+
+/// The piece the tabs of a foot that floats lie on. As it folds its end comes
+/// in until it is a circle, and the row goes along under it so that the open
+/// tab's drawing comes to its middle: nothing is laid out for that.
+class _Capsule extends SingleChildRenderObjectWidget {
+  _Capsule({
+    required this.fold,
+    required this.light,
+    required this.call,
+    required this.part,
+    required this.palette,
+    required this.mirrored,
+    required super.child,
+  });
+
+  final CloudyFootFold? fold;
+  final CloudyTabLight light;
+
+  /// Its place in a `CloudyFoot`, which shades the page and fades for it; null
+  /// for tabs that are all of the foot.
+  final CloudyFootPart? part;
+
+  /// How much there is of the dot that says that another tab calls.
+  final CloudyGlide call;
+  final CloudyPalette palette;
+  final bool mirrored;
+
+  late final Listenable _moves = Listenable.merge([light, call]);
+
+  @override
+  _RenderCapsule createRenderObject(BuildContext context) =>
+      _RenderCapsule(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCapsule renderObject) =>
+      renderObject.take(this);
+}
+
+class _RenderCapsule extends RenderProxyBox with CloudyFootBlock {
+  _RenderCapsule(this._capsule);
+
+  _Capsule _capsule;
+
+  void take(_Capsule capsule) {
+    if (attached) _hear(on: false);
+    _capsule = capsule;
+    if (attached) _hear(on: true);
+    markNeedsPaint();
+  }
+
+  void _hear({required bool on}) {
+    final _Capsule(:light, :_moves) = _capsule;
+    // A light that leaves with an earlier set of tabs keeps it.
+    if (on) light.within = (row) => outlineFrom(row).deflate(_pad);
+    on ? _moves.addListener(_moved) : _moves.removeListener(_moved);
+  }
+
+  // A screen reader has each tab where it is drawn.
+  void _moved() {
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _hear(on: true);
+  }
+
+  @override
+  void detach() {
+    _hear(on: false);
+    _capsule.light.within = null;
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _capsule.part?.bar = this;
+    final Size(:width, height: open) = size;
+    final high = math.max(open, _capsule.fold?.slim ?? 0);
+    size = constraints.constrain(Size(width, high));
+    // Alone it is all of the foot; one with more in it says so after this.
+    _capsule.fold
+      ?..circle = open
+      ..spare = size.height - open
+      ..capsule = size
+      ..above = 0
+      ..box = (share: 0, lift: open);
+    laidOut();
+  }
+
+  // Its lower edge stands; its end comes in and its upper edge down.
+  @override
+  RRect get outline {
+    final _Capsule(:fold, :mirrored) = _capsule;
+    final Size(:width, :height) = size;
+    final (from, to) = fold?.tabsIn(width) ?? (0.0, width);
+    final open = child!.size.height;
+    final high = fold == null ? open : lerpDouble(open, fold.slim, fold.value)!;
+    return RRect.fromLTRBR(
+      mirrored ? width - to : from,
+      height - high,
+      mirrored ? width - from : to,
+      height,
+      Radius.circular(math.min(high, to - from) / 2),
+    );
+  }
+
+  /// The middle of the round button, which the piece has once it is as narrow.
+  Offset _middleOf(CloudyFootFold fold) {
+    final half = math.min(fold.tabsIn(size.width).$2, fold.button) / 2;
+    return Offset(
+      _capsule.mirrored ? size.width - half : half,
+      size.height - fold.slim / 2,
+    );
+  }
+
+  /// Where the row lies: on the lower edge, and as far along as it has gone.
+  Offset get _row {
+    final _Capsule(:fold, :light) = _capsule;
+    final open = Offset(0, size.height - child!.size.height);
+    final along = fold?.along ?? 0;
+    final drawing = along == 0 ? null : light.drawingIn(child!);
+    return drawing == null
+        ? open
+        : Offset.lerp(open, _middleOf(fold!) - drawing, along)!;
+  }
+
+  // Larger words change its height at once.
+  @override
+  bool get moves => _capsule.fold?.moves ?? false;
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final at = _row;
+    transform.translateByDouble(at.dx, at.dy, 0, 1);
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) => outline.outerRect;
+
+  // It takes a finger inside its shape alone, and all of it is the row's.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!outline.contains(position)) return false;
+    final at = position - _row;
+    const half = CloudyControls.button / 2 - 1;
+    final Size(:width, :height) = child!.size;
+    final near = Offset(
+      clampDouble(at.dx, _pad, math.max(_pad, width - _pad - 1)),
+      clampDouble(at.dy, height / 2 - half, height / 2 + half),
+    );
+    result
+      ..addWithPaintOffset(
+        offset: position - near,
+        position: position,
+        hitTest: (result, at) => child!.hitTest(result, position: at),
+      )
+      ..add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => cloudyPaintFaded(
+    context,
+    offset,
+    this,
+    _capsule.part == null ? _capsule.fold?.strength ?? 1 : 1,
+    _paint,
+  );
+
+  // How far up and beside the drawing the dot stands, and how large it and its
+  // rim are.
+  static const double _off = CloudySpace.inset;
+  static const double _rim = CloudySpace.cut;
+
+  void _paint(PaintingContext context, Offset offset) {
+    final p = _capsule.palette;
+    final row = _row;
+    if (_capsule.part == null) {
+      cloudyPaintLift(context.canvas, outline.shift(offset), p, 1);
+    }
+    cloudyPaintPiece(
+      context,
+      offset,
+      outline,
+      palette: p,
+      fill: p.surface1,
+      content: (context, offset) => context.paintChild(child!, offset + row),
+    );
+    final fold = _capsule.fold;
+    if (fold == null) return;
+    // It comes once the drawing, which passes its place, has got to its own.
+    final shows =
+        ((fold.value - 0.85) / 0.15).clamp(0.0, 1.0) *
+        _capsule.call.value.clamp(0.0, 1.0);
+    final aside = _capsule.mirrored ? -_off : _off;
+    final dot = _middleOf(fold).translate(aside, -_off);
+    cloudyPaintFaded(context, offset, this, shows, (context, offset) {
+      context.canvas
+        ..drawCircle(offset + dot, _off / 2, Paint()..color = p.warning)
+        ..drawCircle(
+          offset + dot,
+          _off / 2 - _rim,
+          Paint()..color = p.warningQuiet,
+        );
+    });
   }
 }
 

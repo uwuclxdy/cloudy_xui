@@ -7,6 +7,9 @@
 // page is not from now, and the page round a camera.
 import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/archive.dart';
+import 'package:cloudy_xui_example/app/file_tile.dart';
+import 'package:cloudy_xui_example/app/picks.dart';
+import 'package:cloudy_xui_example/app/uploads.dart';
 import 'package:cloudy_xui_example/way_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,7 +87,7 @@ const List<String> _login = [
   'Done. The login now clears both, and the tests pass.',
 ];
 
-const List<_Entry> _sessions = [
+final List<_Entry> _sessions = [
   _Entry(
     id: 'login',
     name: 'Fix the login loop',
@@ -128,6 +131,24 @@ const List<_Entry> _sessions = [
     place: 'price-log',
     lines: _login,
   ),
+  for (final (i, name) in const [
+    'Trim the test logs',
+    'Compare the two builds',
+    'Sort the receipts',
+    'Check the export',
+    'Update the screenshots',
+    'Remove old snapshots',
+    'Test the new filters',
+    'Write the release notes',
+  ].indexed)
+    _Entry(
+      id: 'older $i',
+      name: name,
+      note: 'Done',
+      when: '${i + 2} w',
+      place: 'price-log',
+      lines: _login,
+    ),
 ];
 
 const List<_Entry> _chats = [
@@ -227,15 +248,38 @@ class _FramePageState extends State<FramePage> {
     _ListPage(live: _live, entries: _entries, agent: _agent),
     _SettingsPage(live: _live, agent: _agent),
   ];
-  late final Widget _box = CloudyComposer(
+  final Uploads _uploads = Uploads();
+  final ValueNotifier<int> _model = ValueNotifier(0);
+  late final Widget _box = ListenableBuilder(
     key: GlobalKey(),
-    controller: _draft,
-    hint: _agent ? 'Start a session' : 'Write to somebody',
-    onSend: _draft.take,
+    listenable: Listenable.merge([_uploads, _model]),
+    builder: (context, _) => CloudyComposer(
+      controller: _draft,
+      hint: _agent ? 'Start a session' : 'Write to somebody',
+      leading: AddFileButton(uploads: _uploads),
+      tools: [if (_agent) modelTool(_model)],
+      attachments: [
+        for (final file in _uploads.files)
+          FileTile(file, key: ValueKey(file), uploads: _uploads),
+      ],
+      line: CloudyComposerLine.files(
+        _uploads.stands,
+        onRetry: _uploads.loadAgain,
+        onRemove: _uploads.removeRefused,
+      ),
+      onSend: _uploads.blocks ? null : _send,
+    ),
   );
+
+  void _send() {
+    _draft.take();
+    _uploads.take();
+  }
 
   @override
   void dispose() {
+    _uploads.dispose();
+    _model.dispose();
     _live.dispose();
     _menu.dispose();
     _draft.dispose();

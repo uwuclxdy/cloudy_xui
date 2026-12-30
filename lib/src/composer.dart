@@ -27,6 +27,7 @@ import 'package:cloudy_xui/src/field_box.dart'
     show CloudyFieldHint, CloudyTextLine;
 import 'package:cloudy_xui/src/flight.dart';
 import 'package:cloudy_xui/src/foot.dart' show CloudyFootBlock, CloudyFootPlace;
+import 'package:cloudy_xui/src/foot_fold.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
@@ -411,8 +412,8 @@ class CloudyComposer extends StatefulWidget {
   /// something new under a list: what is written has nothing to do with the
   /// rows behind it. A tap on the page then closes the box and opens no row,
   /// and a finger that scrolls it closes the box as it does. The tabs of a
-  /// `CloudyFoot` it stands in are one block with it: they stay as they are,
-  /// and a tap on one closes the box and opens the tab.
+  /// `CloudyFoot` it stands in stay as bright as the box, and a tap on one
+  /// closes the box and opens the tab.
   final bool dimsPage;
 
   /// The words it says by itself.
@@ -504,7 +505,38 @@ class _CloudyComposerState extends State<CloudyComposer>
     _keyboard.begin(view.viewInsets.bottom, view.physicalSize);
     _routes = null;
     _back.sync();
+    final fold = CloudyFootScope.of(context)?.fold;
+    if (fold == _fold) return;
+    _leaveFold();
+    _fold = fold?..shut.addListener(_foldTurns);
+    _hold();
   }
+
+  // The fold of the foot it stands in. The box holds it open while there is
+  // more to it than its hint, or somebody has it in use; the foot sees by
+  // itself whether it is higher than one row.
+  CloudyFootFold? _fold;
+
+  bool get _folded => _fold?.shut.value ?? false;
+
+  void _foldTurns() => setState(() {});
+
+  void _leaveFold() => _fold
+    ?..shut.removeListener(_foldTurns)
+    ..hold(this, on: false);
+
+  void _hold() => _fold?.hold(
+    this,
+    on:
+        _box.open ||
+        _box.shelf != null ||
+        _box.text.text.isNotEmpty ||
+        occupied ||
+        widget.sending ||
+        widget.stopping ||
+        widget.onStop != null ||
+        widget.locked != null,
+  );
 
   @override
   void didUpdateWidget(CloudyComposer oldWidget) {
@@ -569,6 +601,7 @@ class _CloudyComposerState extends State<CloudyComposer>
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_escape);
     _back.release();
+    _leaveFold();
     _leaveBox(_box);
     _shelfScope
       ..removeListener(_heard)
@@ -595,6 +628,7 @@ class _CloudyComposerState extends State<CloudyComposer>
       if (seen.goal != to) seen.go(context, to, moves: moves);
     }
 
+    _hold();
     _unfold();
     _dim();
     send(_pose.voice, _pose.voiceSeen, on: _speaks);
@@ -652,6 +686,7 @@ class _CloudyComposerState extends State<CloudyComposer>
     final now = _box.text.text;
     if (now.isNotEmpty && now != _written) _keyboard.typed();
     _written = now;
+    _hold();
   }
 
   void _heard() {
@@ -772,14 +807,20 @@ class _CloudyComposerState extends State<CloudyComposer>
   void _measure() {
     final render = _render;
     if (render == null || !render.attached || !render.hasSize) return;
-    final top = render.localToGlobal(Offset.zero).dy;
-    final safe = MediaQueryData.fromView(View.of(context)).padding.top;
+    final view = MediaQueryData.fromView(View.of(context));
+    // Out of a folded box it grows as that unfolds, for the open one.
+    final part = CloudyFootPlace.partOf(context);
+    final folds = part != null && part.folded > 0;
+    final top = folds
+        ? view.size.height - _fold!.rest
+        : render.localToGlobal(Offset.zero).dy;
+    final safe = view.padding.top;
     // The page's head stays in sight over the longest list.
     _room = math.max(
       math.min(top, CloudyControls.row * 3),
       top - safe - CloudyControls.head,
     );
-    _width = render.size.width;
+    _width = render.wide;
   }
 
   // Android closes the keyboard on a back and leaves the field its focus, which
@@ -1115,14 +1156,18 @@ class _CloudyComposerState extends State<CloudyComposer>
         CloudyBoxSeat.leading: _usual(
           CloudyBecomes(
             turn: _pose.voiceSeen,
-            now: leading == null ? null : _off(leading, out: speaks),
+            now: leading == null ? null : _off(leading, out: speaks || _folded),
             next: hand == null
                 ? null
                 : (way) =>
                       _off(CloudyDictationCross(hand, way: way), out: !speaks),
           ),
         ),
-      CloudyBoxSeat.tools: CloudyTools(pose: _pose, tools: tools, wrap: _usual),
+      CloudyBoxSeat.tools: CloudyTools(
+        pose: _pose,
+        tools: tools,
+        wrap: (tool) => _usual(_off(tool, out: _folded)),
+      ),
       CloudyBoxSeat.trailing: _usual(
         CloudyBecomes(
           turn: _pose.voiceSeen,
@@ -1234,7 +1279,7 @@ class _CloudyComposerState extends State<CloudyComposer>
                   lineHeight: CloudyTextLine.of(context, style).height,
                   direction: Directionality.of(context),
                   opener: widget.id == null ? null : this,
-                  grown: CloudyFootPlace.grown(context),
+                  part: CloudyFootPlace.partOf(context),
                   seats: seats,
                 ),
               ),
@@ -1310,8 +1355,7 @@ class _CloudyComposerState extends State<CloudyComposer>
             block: _block,
             width: _width,
             room: _room,
-            ground: p.surface1,
-            scrim: p.backdrop,
+            palette: p,
             veil: widget.dimsPage ? p.bg.withValues(alpha: _veil) : null,
             still: cloudyReduceMotion(context),
             scope: _shelfScope,

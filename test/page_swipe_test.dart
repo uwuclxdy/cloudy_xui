@@ -434,21 +434,25 @@ void main() {
         theme: buildCloudyTheme(),
         home: StatefulBuilder(
           builder: (context, set) => CloudyScreen(
-            body: (context, _) => CloudyTabPages(
+            body: (context, padding) => CloudyTabPages(
               controller: toStart,
               selectedIndex: open['out']!,
               children: [
-                Column(
+                Padding(
                   key: const ValueKey('out 0'),
-                  children: [
-                    Expanded(
-                      child: CloudyTabPages(
-                        selectedIndex: open['in']!,
-                        children: [page('in 0'), page('in 1')],
+                  // The outer bar floats over the page.
+                  padding: EdgeInsets.only(bottom: padding.bottom),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: CloudyTabPages(
+                          selectedIndex: open['in']!,
+                          children: [page('in 0'), page('in 1')],
+                        ),
                       ),
-                    ),
-                    bar('in', set),
-                  ],
+                      bar('in', set),
+                    ],
+                  ),
                 ),
                 page('out 1'),
               ],

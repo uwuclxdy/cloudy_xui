@@ -15,7 +15,8 @@ import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/marks.dart' show cloudyDraws;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,31 +58,55 @@ mixin CloudyBarsOver on RenderBox {
   /// The page's body.
   RenderBox get body;
 
-  // Every list in the body and how many it lies in, the one that moved last at
-  // the end. A list gets another position, hides or goes without a word: what
-  // it is now is asked of it each time.
-  final Map<ScrollableState, int> _lists = {};
+  /// The lower edge of [box], seen from the page's own corner.
+  double bottomOf(RenderBox box) =>
+      box.localToGlobal(box.size.bottomLeft(Offset.zero), ancestor: this).dy;
+
+  // Every list in the body, the one that moved last at the end. A list gets
+  // another position, hides or goes without a word: what it is now is asked of
+  // it each time.
+  final Set<ScrollableState> _lists = {};
 
   /// Hears a list in the body.
   void hearList(ScrollMetricsNotification moved) {
-    _lists.removeWhere((list, _) => !list.mounted);
+    _lists.removeWhere((list) => !list.mounted);
     final list = moved.context.findAncestorStateOfType<ScrollableState>();
     if (list == null) return;
     _lists
       ..remove(list)
-      ..[list] = moved.depth;
+      ..add(list);
   }
 
-  /// The body's own lists that are drawn and go up and down, the one that moved
-  /// last first. The words of a field are no list.
+  /// Whether [list] is the page's own: it goes down the page, lies in no
+  /// other, and reaches under the open foot when [underFoot].
+  bool isPage(ScrollableState list, {bool underFoot = true}) {
+    final box = _boxOf(list);
+    if (box is! RenderBox || !box.hasSize || !_isDrawn(box)) return false;
+    if (list.position.axis != Axis.vertical) return false;
+    if (list.context.findAncestorWidgetOfExactType<EditableText>() != null ||
+        list.context.findAncestorStateOfType<NestedScrollViewState>() != null ||
+        Scrollable.maybeOf(list.context, axis: Axis.vertical) != null) {
+      return false;
+    }
+    // A layout may start a list's scroll; its boxes cannot be asked where
+    // they stand meanwhile.
+    if (!underFoot || _laying) return true;
+    final end = bottomOf(box) - bottomOf(body) + barsOver.bottom;
+    return barsOver.bottom > 0 ? end > 1 : end >= -1;
+  }
+
+  bool get _laying =>
+      SchedulerBinding.instance.schedulerPhase ==
+      SchedulerPhase.persistentCallbacks;
+
+  /// The body's own lists, the one that moved last first.
   Iterable<ScrollPosition> get lists => [
-    for (final MapEntry(key: list, value: depth) in _lists.entries)
-      if (depth == 0 && _isDrawn(_boxOf(list)))
-        if (list.context.findAncestorWidgetOfExactType<EditableText>() == null)
-          if (list.position case final at
-              when at.axis == Axis.vertical && at.hasContentDimensions)
-            at,
+    for (final list in _lists)
+      if (isPage(list, underFoot: false)) list.position,
   ].reversed;
+
+  /// Whether [list] is drawn in the body.
+  bool draws(ScrollableState list) => _isDrawn(_boxOf(list));
 
   bool _isDrawn(RenderObject? box) {
     if (box == null || box == this) return box != null;
@@ -94,12 +119,12 @@ mixin CloudyBarsOver on RenderBox {
   static RenderObject? _boxOf(ScrollableState list) =>
       list.mounted ? (list.context as Element).renderObject : null;
 
-  // Null as well for one that goes sideways, and for a [NestedScrollView]: its
-  // two lists move as one, and a step of the outer one throws the inner back.
-  ScrollPosition? _listOf(RenderObject viewport) {
-    final lists = {
-      for (final list in _lists.keys) ?_boxOf(list): list.position,
-    };
+  // The page's list that shows [shown]: the one the call climbed out of, or,
+  // from a viewport above several (an app's own PageView), the one under
+  // [shown]. Null as well for a [NestedScrollView]: its two lists move as one,
+  // and a step of the outer one throws the inner back.
+  ScrollPosition? _listOf(RenderObject viewport, Rect shown) {
+    final lists = {for (final list in _lists) ?_boxOf(list): list.position};
     RenderObject? at = viewport;
     while (at != null && at != this && !lists.containsKey(at)) {
       at = at.parent;
@@ -107,7 +132,18 @@ mixin CloudyBarsOver on RenderBox {
     final list = lists[at];
     final nested = list?.context.storageContext
         .findAncestorStateOfType<NestedScrollViewState>();
-    return nested == null && list?.axis == Axis.vertical ? list : null;
+    if (nested == null && list?.axis == Axis.vertical) return list;
+    for (final state in _lists) {
+      final box = _boxOf(state);
+      if (box is! RenderBox || !box.hasSize) continue;
+      final left = box.localToGlobal(Offset.zero, ancestor: body).dx;
+      if (isPage(state, underFoot: false) &&
+          left <= shown.center.dx &&
+          left + box.size.width >= shown.center.dx) {
+        return state.position;
+      }
+    }
+    return null;
   }
 
   // Whether what is on its way into sight has left the bars' room itself.
@@ -141,7 +177,7 @@ mixin CloudyBarsOver on RenderBox {
           : down > 0 && at.bottom < high + precisionErrorTolerance
           ? (up < 0 ? down : math.min(up, down))
           : 0;
-      final list = by == 0 ? null : _listOf(descendant);
+      final list = by == 0 ? null : _listOf(descendant, at);
       if (list != null &&
           (duration == Duration.zero || !list.isScrollingNotifier.value)) {
         final way = list.axisDirection == AxisDirection.up ? -1 : 1;

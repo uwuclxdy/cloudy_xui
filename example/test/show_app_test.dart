@@ -3,6 +3,7 @@
 
 // The app of all the parts, walked through the way a person does: what is
 // written to it stays, and nothing overflows with large text on a small phone.
+import 'package:cloudy_xui/cloudy_xui.dart' show CloudyTabBar;
 import 'package:cloudy_xui_example/show_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +38,13 @@ Future<void> _press(WidgetTester tester, String label) async {
   await _wait(tester, 900);
 }
 
+// Who has read on finds the tabs in one round button.
+Future<void> _showTabs(WidgetTester tester) async {
+  final tabs = tester.getRect(find.byType(CloudyTabBar));
+  await tester.tapAt(tabs.centerLeft + Offset(tabs.height / 2, 0));
+  await _wait(tester, 600);
+}
+
 Future<void> _end(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 30));
@@ -60,6 +68,7 @@ void main() {
         const Offset(0, -900),
       );
       await _wait(tester, 600);
+      await _showTabs(tester);
       await _press(tester, 'Sessions');
       await _press(tester, 'Publish the new docs');
       await _press(tester, 'Back');
@@ -86,6 +95,7 @@ void main() {
     );
     await _wait(tester, 600);
     await _press(tester, 'Connected');
+    await _showTabs(tester);
     await _press(tester, 'Sessions');
     await tester.drag(
       find.bySemanticsLabel(RegExp('^Upgrade to Flutter')).hitTestable(),

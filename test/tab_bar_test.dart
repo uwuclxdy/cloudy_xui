@@ -41,16 +41,19 @@ void main() {
   setUp(CloudyGlassSupport.debugReset);
   tearDown(CloudyGlassSupport.debugReset);
 
-  testWidgets('the block stands over the home indicator, the body over it, and '
-      'a keyboard comes up over both', (tester) async {
+  testWidgets('the tabs stand over the home indicator, what the body leaves '
+      'free ends over them, and a keyboard comes up over both', (tester) async {
     sizeWindow(tester);
-    await tester.pumpWidget(barApp(livePage()));
-    // 8 from the page's edge and 8 of its own, 40 for a tile and 6 round it.
+    final probe = BodyProbe();
+    await tester.pumpWidget(barApp(livePage(probe: probe)));
+    // 8 over the indicator, 48 for a tile and 6 round it.
     final tile = tester.getRect(_item(0));
-    expect(tile.bottom, 844 - 34 - 8 - 8 - 6);
-    expect(tile.height, 40);
+    expect(tile.bottom, 844 - 34 - 8 - 6);
+    expect(tile.height, 48);
     final body = find.byKey(const ValueKey('probeBody'));
-    expect(tester.getRect(body).bottom, tile.top - 6);
+    double free() => tester.getRect(body).bottom - probe.padding!.bottom;
+    expect(tester.getRect(body).bottom, 844, reason: 'it goes on under them');
+    expect(free(), tile.top - 6 - 8);
     for (final up in [30.0, 60.0, 300.0]) {
       tester.view
         ..viewInsets = FakeViewPadding(bottom: up)
@@ -62,9 +65,9 @@ void main() {
         reason: 'the keyboard at $up covers it where it stands',
       );
       expect(
-        tester.getRect(body).bottom,
-        math.min(tile.top - 6, 844 - up),
-        reason: 'the body ends at the keyboard at $up',
+        free(),
+        math.min(tile.top - 6, 844 - up) - 8,
+        reason: 'the last row is clear of the keyboard at $up',
       );
     }
   });
@@ -125,10 +128,14 @@ void main() {
       CloudyTabBarItem(icon: CloudyIcons.bell, label: 'Sessions', badge: '12'),
       CloudyTabBarItem(icon: CloudyIcons.settings, label: 'Settings'),
     ];
+    final probe = BodyProbe();
     for (final (width, scale) in [(360.0, 1.3), (393.0, 2.0), (360.0, 3.0)]) {
       sizeWindow(tester, width: width);
       await tester.pumpWidget(
-        barApp(livePage(items: words), scaler: TextScaler.linear(scale)),
+        barApp(
+          livePage(items: words, probe: probe),
+          scaler: TextScaler.linear(scale),
+        ),
       );
       final at = '$width wide, text $scale';
       expect(tester.takeException(), isNull, reason: at);
@@ -144,7 +151,7 @@ void main() {
         expect(word.size.width, lessThanOrEqualTo(item.width), reason: at);
       }
       expect(
-        tester.getRect(find.byKey(const ValueKey('probeBody'))).bottom,
+        844 - probe.padding!.bottom,
         lessThanOrEqualTo(item.top),
         reason: 'the page clears it, $at',
       );
@@ -680,17 +687,6 @@ void main() {
         await tester.tapAt(point);
       }
       expect(downs, points);
-    });
-
-    testWidgets('present whenever a tab bar is, absent without one', (
-      tester,
-    ) async {
-      sizeWindow(tester);
-      await tester.pumpWidget(barApp(livePage()));
-      expect(fade, findsOneWidget);
-      await tester.pumpWidget(barApp(barPage(topBar: fullTopBar())));
-      expect(find.byType(CloudyTopBar), findsOneWidget);
-      expect(fade, findsNothing);
     });
   });
 }

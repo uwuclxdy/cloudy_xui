@@ -293,33 +293,19 @@ class _Block extends SingleChildRenderObjectWidget {
   _RenderBlock createRenderObject(BuildContext context) => _RenderBlock();
 }
 
-class _RenderBlock extends RenderClipRRect implements CloudyFootBlock {
+class _RenderBlock extends RenderClipRRect with CloudyFootBlock {
   _RenderBlock() : super(borderRadius: CloudyRadii.allBlock);
 
   // The row and what is under it have a gap between them.
   @override
   bool get drawsGround => false;
 
-  final Set<VoidCallback> _looks = {};
-
-  @override
-  void follow(VoidCallback look) => _looks.add(look);
-
-  @override
-  void unfollow(VoidCallback look) => _looks.remove(look);
-
   @override
   void performLayout() {
     super.performLayout();
-    for (final look in _looks) {
-      look();
-    }
+    laidOut();
   }
 
   @override
-  RRect outlineFrom(RenderBox part) => CloudyRadii.allBlock
-      .toRRect(Offset.zero & size)
-      .shift(
-        -MatrixUtils.transformPoint(part.getTransformTo(this), Offset.zero),
-      );
+  RRect get outline => CloudyRadii.allBlock.toRRect(Offset.zero & size);
 }

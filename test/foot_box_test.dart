@@ -1,9 +1,9 @@
 // Copyright (c) 2026 uwuclxdy. All rights reserved.
 // See the LICENSE file in the repository root for the terms.
 //
-// A typing box and the tabs in one foot are one block: whatever the two do, no
-// picture on the way shows a second ground in it or the page through it, and
-// the tabs work while the box stands open.
+// A typing box over the tabs of a foot: whatever the box does, no picture on
+// the way shows a second ground in it or the page through it, and the tabs work
+// while it stands open.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
@@ -143,16 +143,16 @@ void main() {
     }
   }
 
-  testWidgets('the box and the tabs under it lie on one ground in every '
-      'picture, open, shut and turned round', (tester) async {
+  testWidgets('the box lies on one ground in every picture, open, shut and '
+      'turned round', (tester) async {
     final box = await _pump(tester);
     final ground = CloudyTokens.of(tester.element(find.byType(CloudyFoot)))
         .palette
         .surface1;
-    // Down the side of the block: past everything that lies on it, and clear of
-    // the corners it ends in.
+    // Down the side of the box, inside its line: past everything that lies on
+    // it, and clear of the corners it ends in.
     Future<void> one(int i) async {
-      final block = _block(tester).deflate(20);
+      final block = tester.getRect(find.byType(CloudyComposer)).deflate(20);
       final side = await _down(
         tester,
         Offset(block.left - 19, block.top),
@@ -251,38 +251,6 @@ void main() {
     );
   });
 
-  testWidgets('a page that grows out of the box leaves no gap to the block, '
-      'however fast the keyboard goes meanwhile', (tester) async {
-    final box = await _pump(tester);
-    box.focus.requestFocus();
-    await keyboard(tester, from: 0, to: 300, pictures: 6, each: (_) async {});
-    await tester.pumpAndSettle();
-    box.text.text = 'Clean the old logs';
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Send'));
-    await keyboard(
-      tester,
-      from: 300,
-      to: 0,
-      pictures: 16,
-      each: (i) async {
-        final block = _block(tester);
-        final all = await _down(
-          tester,
-          Offset(block.left + 30, 0),
-          block.bottom - 20,
-        );
-        final below = all.skipWhile((color) => color.g > color.b + 0.1);
-        expect(
-          below.where((color) => color.g > color.b + 0.1),
-          isEmpty,
-          reason: 'the page shows under the card in picture $i',
-        );
-      },
-    );
-    await tester.pumpAndSettle();
-  });
-
   testWidgets('a list that shuts keeps the round corners it shares with the '
       'box down to the last picture', (tester) async {
     final box = await _pump(tester);
@@ -313,8 +281,8 @@ void main() {
     expect(low, greaterThan(2));
   });
 
-  testWidgets('a tap on a tab under the open box opens that tab and shuts the '
-      'box, one on the page only shuts it', (tester) async {
+  testWidgets('a tap on a tab under the open box or its list opens that tab '
+      'and shuts the box, one on the page only shuts it', (tester) async {
     final box = await _pump(tester);
     box.expand();
     await tester.pumpAndSettle();
@@ -323,12 +291,15 @@ void main() {
     expect(box.open, isFalse);
     expect(tester.state<_HomeState>(find.byType(_Home)).tab, 0);
 
-    box.expand();
-    await tester.pumpAndSettle();
-    await tester.tapAt(tester.getCenter(find.text('Inbox')));
-    await tester.pumpAndSettle();
-    expect(tester.state<_HomeState>(find.byType(_Home)).tab, 1);
-    expect(box.open, isFalse);
+    for (final (tab, name) in [(1, 'Inbox'), (0, 'Home')]) {
+      box.expand();
+      if (tab == 0) box.showShelf((_) => const SizedBox(height: 200));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.text(name)));
+      await tester.pumpAndSettle();
+      expect(tester.state<_HomeState>(find.byType(_Home)).tab, tab);
+      expect(box.open || box.shelf != null, isFalse);
+    }
   });
 
   testWidgets('under the row that leads to the end of a chat the box has a '

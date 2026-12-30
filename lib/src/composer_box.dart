@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/composer_tray.dart';
 import 'package:cloudy_xui/src/composer_way.dart';
 import 'package:cloudy_xui/src/flight.dart'
     show CloudyFlightBox, CloudyFlightHaven;
+import 'package:cloudy_xui/src/foot.dart' show CloudyFootPart;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
@@ -28,6 +29,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 double _mix(double a, double b, double t) => ui.lerpDouble(a, b, t)!;
+
+/// How high a box of one row is whose words stand in lines this high. Internal.
+double cloudySlimHigh(double line) =>
+    math.max(CloudyControls.button, line) + 2 * CloudySpace.nested;
 
 /// What stands in the box.
 enum CloudyBoxSeat {
@@ -205,7 +210,7 @@ class CloudyBox
     required this.lineHeight,
     required this.direction,
     required this.opener,
-    required this.grown,
+    required this.part,
     required this.seats,
     super.key,
   });
@@ -229,9 +234,9 @@ class CloudyBox
   /// What a page grows out of; null for none.
   final CloudyOpener? opener;
 
-  /// Hears in every layout how much higher than its slim row the box is; null
-  /// where nobody makes room for it.
-  final ValueSetter<double>? grown;
+  /// The foot it is a part of, which makes room for it as it grows and folds
+  /// it; null for none.
+  final CloudyFootPart? part;
 
   /// What stands in it.
   final Map<CloudyBoxSeat, Widget> seats;
@@ -326,11 +331,21 @@ class RenderCloudyBox extends RenderBox
   double _line = 0;
   TextDirection _direction = TextDirection.ltr;
   CloudyOpener? _opener;
-  ValueSetter<double>? _grown;
+  CloudyFootPart? _part;
+
+  // How far the foot has folded it into the one slim row, and how much of what
+  // stands before its words is there then, from the box's start.
+  double _folded = 0;
+  double _before = 0;
+
+  /// How wide it is in the open foot, which one that folds or gives lays all of
+  /// it out for. What an app puts round it may take room of its own.
+  double get wide => _wide;
+  double _wide = double.infinity;
 
   /// Takes the widget's values.
   void take(CloudyBox box) {
-    _grown = box.grown;
+    _part = box.part;
     if (_line != box.lineHeight || _direction != box.direction) {
       _line = box.lineHeight;
       _direction = box.direction;
@@ -362,6 +377,9 @@ class RenderCloudyBox extends RenderBox
 
   static const double _pad = CloudySpace.nested;
   static const double _gap = CloudySpace.between;
+
+  // The box's round end to its words.
+  static const double _roundWords = CloudySpace.text - CloudySpace.loose;
 
   // What a field keeps of its width for a cursor behind the last letter, 2 wide
   // and 1 apart. It gets that on top, so its lines break where a dictation in
@@ -435,8 +453,19 @@ class RenderCloudyBox extends RenderBox
   @override
   void performLayout() {
     final width = constraints.maxWidth;
-    final across = BoxConstraints(minWidth: width, maxWidth: width);
-    final loose = BoxConstraints(maxWidth: width);
+    // All of it keeps the width it has in the open foot, so neither a fold nor
+    // the give before it breaks a line anew: that is no less than now, and no
+    // more than its part has given on top.
+    final folded = _folded = _part?.folded ?? 0;
+    final taken = _part?.given ?? 0;
+    const slack = precisionErrorTolerance;
+    final wide = _wide = clampDouble(
+      taken == 0 ? width : _wide,
+      width + math.min(0, taken) - slack,
+      width + math.max(0, taken) + slack,
+    );
+    final across = BoxConstraints(minWidth: wide, maxWidth: wide);
+    final loose = BoxConstraints(maxWidth: wide);
     final open = _pose.way.value;
     final slim = _pose.slim.value.clamp(0.0, 1.0);
     final voice = _pose.voice.value.clamp(0.0, 1.0);
@@ -458,10 +487,10 @@ class RenderCloudyBox extends RenderBox
     final sendTall = _layOut(CloudyBoxSeat.send, loose);
     final leadingWide = _widthOf(CloudyBoxSeat.leading);
     final toolsAt = _pad + (leadingWide == 0 ? 0 : leadingWide + _gap);
-    final sendAt = width - _pad - _widthOf(CloudyBoxSeat.send);
+    // Where the two at its end begin in the open foot.
+    final sendOpen = wide - _pad - _widthOf(CloudyBoxSeat.send);
     final trailingWide = _widthOf(CloudyBoxSeat.trailing);
-    // One that has just left fades where it stood.
-    final trailingAt = sendAt - _gap - trailingWide;
+    final trailingOpen = sendOpen - _gap - trailingWide;
     final pileWide = files == null || files.pileWidth == 0
         ? 0.0
         : (files.pileWidth + (_gap + _pileInset) * files.presence) * (1 - slim);
@@ -471,7 +500,7 @@ class RenderCloudyBox extends RenderBox
       BoxConstraints(
         maxWidth: math.max(
           0,
-          (trailingWide == 0 ? sendAt : trailingAt) - _gap - toolsAt,
+          (trailingWide == 0 ? sendOpen : trailingOpen) - _gap - toolsAt,
         ),
       ),
     );
@@ -489,15 +518,21 @@ class RenderCloudyBox extends RenderBox
     _rowRoom = _pad + row + _pad;
     _besideOver = (rest - _line) / 2;
     _besideAt = math.max(toolsAt, CloudySpace.inset);
+    // At its round end the box keeps as much room beside the arrow as over it.
+    final round = folded * ((rest - CloudyControls.button) / 2 - _pad);
+    final aheadBy = wide - width + round;
+    final sendAt = sendOpen - aheadBy;
+    // One that has just left fades where it stood.
+    final trailingAt = trailingOpen - aheadBy;
     // A bare button has its own room round its drawing, the arrow's tile none.
     final rowEnd = trailingWide == 0 ? sendAt - _gap : trailingAt;
     final beside = _pose.beside;
     final around =
         lineTall + filesTall + (beside ? 2 * _besideOver : _over + _rowRoom);
     final field = _at(CloudyBoxSeat.field)!;
-    final words = cloudyWordsWidth(width);
+    final words = cloudyWordsWidth(wide);
     final fieldWide = beside
-        ? math.max<double>(0, rowEnd - _besideAt)
+        ? math.max<double>(0, rowEnd + aheadBy - _besideAt)
         : words + _caret;
     final most = _wordsRoom(constraints.maxHeight, around);
     // What somebody says stands where the words do. Behind it the field keeps
@@ -525,15 +560,22 @@ class RenderCloudyBox extends RenderBox
     if (_at(CloudyBoxSeat.dictation) != null) {
       body = _mix(body, tall(spoken), voice);
     }
-    if (_at(CloudyBoxSeat.locked) != null) body = _mix(body, sentence, locked);
+    if (_at(CloudyBoxSeat.locked) != null) {
+      body = _mix(body, sentence, locked);
+    }
     size = constraints.constrain(Size(width, lineTall + filesTall + body));
-    _grown?.call(
-      math.max(0, size.height - lineTall - rest - lines - filesWhole * slim),
-    );
+    _part?.isBox(this, (
+      size: size,
+      grown: math.max(
+        0,
+        size.height - lineTall - rest - lines - filesWhole * slim,
+      ),
+      more: math.max(0, size.height - cloudySlimHigh(_line)),
+    ));
     shelfFollows?.call();
 
     // Everything in the row hangs on the lower edge.
-    final floor = size.height;
+    final floor = size.height - round * (1 - open);
     double inRow(CloudyBoxSeat seat) =>
         floor - _pad - row + (row - (_at(seat)?.size.height ?? 0)) / 2;
     _put(CloudyBoxSeat.line, 0, 0);
@@ -573,11 +615,17 @@ class RenderCloudyBox extends RenderBox
       tools.wordsFoot = below - _placeOf(tools).dy;
       toolsWide = tools.arrange(files: piled);
     }
-    final wordsAt = _mix(
-      math.max(toolsAt + pileWide + toolsWide, CloudySpace.inset),
+    final closedAt = math.max(
+      toolsAt + pileWide + toolsWide,
       CloudySpace.inset,
-      aside,
     );
+    final wordsAt = _mix(
+      _mix(closedAt, CloudySpace.inset, aside),
+      _roundWords,
+      folded,
+    );
+    // The room of what stands before them closes, and cuts that from its end.
+    _before = _mix(_mix(closedAt - _gap, width, open), _pad, folded);
     for (final seat in const [CloudyBoxSeat.field, CloudyBoxSeat.dictation]) {
       _put(seat, wordsAt, wordsTop);
     }
@@ -594,10 +642,13 @@ class RenderCloudyBox extends RenderBox
       _clear = _mix(_clear, 1, column);
     }
     // Words of somebody's own run on under the buttons; the hint, which is read
-    // and not written, ends before them and says so.
+    // and not written, ends before them and says so: where the box stands, not
+    // where it gives, which would take a letter after the other from it.
+    final given = folded == 0 ? wide - width : 0;
+    final hintEnd = _wordsEnd + given;
     _at(CloudyBoxSeat.hint)?.layout(
       BoxConstraints.tightFor(
-        width: math.max(0, math.min(field.size.width, _wordsEnd - wordsAt)),
+        width: math.max(0, math.min(field.size.width, hintEnd - wordsAt)),
       ),
       parentUsesSize: true,
     );
@@ -704,6 +755,9 @@ class RenderCloudyBox extends RenderBox
   double computeMaxIntrinsicHeight(double width) =>
       computeMinIntrinsicHeight(width);
 
+  /// Whether its row begins at the right.
+  bool get mirrored => _direction == TextDirection.rtl;
+
   /// How tall the list on top is, whole; said by the list.
   double shelfTall = 0;
 
@@ -749,10 +803,38 @@ class RenderCloudyBox extends RenderBox
     );
   }
 
+  // What stands before the words, cut off where its room ends.
+  void _paintBefore(
+    PaintingContext context,
+    Offset offset,
+    CloudyBoxSeat seat,
+  ) {
+    final child = _at(seat);
+    if (child == null) return;
+    void whole(PaintingContext context, Offset offset) =>
+        context.paintChild(child, offset + _placeOf(child));
+    if (_folded == 0) return whole(context, offset);
+    final room = _direction == TextDirection.ltr
+        ? Rect.fromLTRB(0, 0, _before, size.height)
+        : Rect.fromLTRB(size.width - _before, 0, size.width, size.height);
+    context.pushClipRect(needsCompositing, offset, room, whole);
+  }
+
+  // Its tile runs along the end of the box: as round as that is now, less the
+  // room between them.
+  void _paintSend(PaintingContext context, Offset offset) {
+    final send = _at(CloudyBoxSeat.send)!;
+    final at = _placeOf(send);
+    final room = math.min(at.dx, size.width - at.dx - send.size.width);
+    final corners = BorderRadius.circular(_part!.corner - room);
+    final tile = corners.toRRect(at & send.size);
+    void draw(PaintingContext context, Offset offset) =>
+        context.paintChild(send, offset + at);
+    context.pushClipRRect(needsCompositing, offset, tile.outerRect, tile, draw);
+  }
+
   void _paintSeats(PaintingContext context, Offset offset) {
-    if (_at(CloudyBoxSeat.tools) case final tools?) {
-      context.paintChild(tools, offset + _placeOf(tools));
-    }
+    _paintBefore(context, offset, CloudyBoxSeat.tools);
     _paintWords(context, offset);
     if (_at(CloudyBoxSeat.hint) case final hint?) {
       final at = _placeOf(hint);
@@ -773,8 +855,13 @@ class RenderCloudyBox extends RenderBox
       CloudyBoxSeat.send,
       CloudyBoxSeat.locked,
     ]) {
-      final child = _at(seat);
-      if (child != null) context.paintChild(child, offset + _placeOf(child));
+      if (seat == CloudyBoxSeat.leading) {
+        _paintBefore(context, offset, seat);
+      } else if (seat == CloudyBoxSeat.send && _folded > 0) {
+        _paintSend(context, offset);
+      } else if (_at(seat) case final child?) {
+        context.paintChild(child, offset + _placeOf(child));
+      }
     }
   }
 

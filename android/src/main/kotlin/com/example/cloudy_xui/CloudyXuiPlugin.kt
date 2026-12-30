@@ -6,8 +6,10 @@ package com.example.cloudy_xui
 import android.app.Activity
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterView
@@ -27,6 +29,9 @@ import kotlin.math.roundToInt
  * `cloudy_xui` channel; Android holds one list per view and each call
  * replaces it, so an empty list drops them all. A malformed message or a
  * call with no FlutterView to set answers an error, which Dart reports.
+ *
+ * `impactOnVibrate` on the same channel plays the light impact while the
+ * phone's ringer stands on vibrate, and nothing on loud and on silent.
  *
  * What a typing box has to know of the keyboards is [Keyboards]' own.
  */
@@ -80,8 +85,29 @@ class CloudyXuiPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "setGestureExclusion" -> setGestureExclusion(call, result)
+            "impactOnVibrate" -> impactOnVibrate(result)
             else -> result.notImplemented()
         }
+    }
+
+    private fun impactOnVibrate(result: MethodChannel.Result) {
+        val views = flutterViews()
+        val view = views.singleOrNull()
+        if (view == null) {
+            result.error(
+                "no-view",
+                "impactOnVibrate found ${views.size} attached FlutterViews in " +
+                    "${activity?.javaClass?.name ?: "no activity"}, not one",
+                null,
+            )
+            return
+        }
+        val audio = view.context.getSystemService(AudioManager::class.java)
+        if (audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE) {
+            // What Flutter's own light impact plays.
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        result.success(null)
     }
 
     private fun setGestureExclusion(call: MethodCall, result: MethodChannel.Result) {

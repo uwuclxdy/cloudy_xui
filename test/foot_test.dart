@@ -87,8 +87,9 @@ void main() {
     await pump(tester);
     await tester.enterText(find.byType(TextField), 'half a message');
     await tester.pumpAndSettle();
-    // 52 of box, 52 of tabs, 8 off the screen's bottom.
-    expect(top(tester), 800 - 8 - 104);
+    // 52 of box, 8 between, 60 of tabs, 14 off the screen's bottom.
+    const rest = 800.0 - 14 - 60 - 8 - 52;
+    expect(top(tester), rest);
     change(() => row = true);
     await tester.pump();
     built = 0;
@@ -99,12 +100,12 @@ void main() {
     }
     expect(built, 0, reason: 'a move builds no row');
     expect(up, [...up]..sort((a, b) => b.compareTo(a)), reason: 'only up');
-    expect(up.first, inExclusiveRange(638, 688), reason: 'no jump');
+    expect(up.first, inExclusiveRange(rest - 50, rest), reason: 'no jump');
     change(() => row = false);
     await tester.pump();
     expect(top(tester), closeTo(up.last, 12), reason: 'from where it is');
     await tester.pumpAndSettle();
-    expect(top(tester), 688);
+    expect(top(tester), rest);
     expect(find.text('To the end'), findsNothing);
     expect(find.text('half a message'), findsOneWidget);
     expect(
@@ -128,7 +129,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     // The row's 48 over the tabs.
-    expect(top(tester), 800 - 8 - 100);
+    expect(top(tester), 800 - 14 - 60 - 8 - 48);
   });
 
   /// A keyboard on its way from [from] to [to] over [frames] frames, the
@@ -152,18 +153,19 @@ void main() {
     return at;
   }
 
-  double height(WidgetTester tester) =>
-      tester.getSize(find.byType(CloudyFoot)).height;
+  Rect tabs(WidgetTester tester) => tester.getRect(find.byType(CloudyTabBar));
 
   testWidgets('the box goes up with the keyboard and down with it, never the '
-      'other way, and the tabs leave it and come back', (tester) async {
+      'other way, and the tabs stand still', (tester) async {
     await pump(tester);
     tester.view
       ..viewPadding = const FakeViewPadding(bottom: 34)
       ..padding = const FakeViewPadding(bottom: 34);
     await tester.pumpAndSettle();
-    const rest = 800.0 - 34 - 8 - 52;
+    const rest = 800.0 - 34 - 8 - 60 - 8;
     expect(tester.getBottomLeft(find.byType(TextField)).dy, rest);
+    final stood = tabs(tester);
+    expect(stood.top, rest + 8);
 
     final up = await keyboard(tester, from: 0, to: 300);
     var last = rest;
@@ -172,7 +174,7 @@ void main() {
       last = y;
     }
     expect(last, 800 - 300 - 8);
-    expect(height(tester), 52, reason: 'the box alone');
+    expect(tabs(tester), stood);
 
     final down = await keyboard(tester, from: 300, to: 0);
     for (final y in down) {
@@ -180,7 +182,7 @@ void main() {
       last = y;
     }
     expect(last, rest);
-    expect(height(tester), 104);
+    expect(tabs(tester), stood);
   });
 
   testWidgets('a row of keys that is lower than the tabs leaves none of them '
@@ -190,18 +192,19 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 30);
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
-    expect(height(tester), 52);
+    final tab = find.text('Home').hitTestable();
+    expect(tab, findsNothing);
     expect(tester.getBottomLeft(find.byType(TextField)).dy, 800 - 30 - 8);
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 48);
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
-    expect(height(tester), 52);
+    expect(tab, findsNothing);
     expect(tester.getBottomLeft(find.byType(TextField)).dy, 800 - 48 - 8);
     tester.view.viewInsets = FakeViewPadding.zero;
     await tester.pumpAndSettle();
-    expect(height(tester), 104);
+    expect(tab, findsOne);
   });
 
   testWidgets('where Android tells how low the keys will be, the tabs are gone '
@@ -226,7 +229,8 @@ void main() {
       tester.view.viewInsets = FakeViewPadding(bottom: up);
       await tester.pump(_frame);
     }
-    expect(height(tester), 52);
+    expect(find.text('Home').hitTestable(), findsNothing);
+    expect(tester.getBottomLeft(find.byType(TextField)).dy, 800 - 60 - 8);
   });
 
   testWidgets('tabs with nothing but a wrapper round them stay under a '

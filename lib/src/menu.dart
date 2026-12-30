@@ -25,6 +25,7 @@ import 'dart:async';
 
 import 'package:cloudy_xui/src/checkbox.dart';
 import 'package:cloudy_xui/src/entry.dart';
+import 'package:cloudy_xui/src/foot_fold.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/glide.dart' show cloudyOutOfBuild;
 import 'package:cloudy_xui/src/grown.dart';
@@ -584,9 +585,13 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
 
   void _down() {
     if (!_up.remove(this)) return;
+    _foot?.hold(this, on: false);
     FocusManager.instance.removeEarlyKeyEventHandler(_onKeyBeside);
     SemanticsBinding.instance.removeSemanticsActionListener(_onReaderBeside);
   }
+
+  // Under an open menu of its own a page's foot stays as it is.
+  CloudyFootFold? _foot;
 
   // While it is open a press on another part is one beside it, by a key or a
   // screen reader as by a finger: it shuts the menu and does nothing else.
@@ -742,6 +747,7 @@ class _CloudyAnchoredMenuState extends State<CloudyAnchoredMenu>
   void _rise() {
     _down();
     _up.add(this);
+    _foot = CloudyFootScope.of(context)?.fold?..hold(this, on: true);
     FocusManager.instance.addEarlyKeyEventHandler(_onKeyBeside);
     SemanticsBinding.instance.addSemanticsActionListener(_onReaderBeside);
   }

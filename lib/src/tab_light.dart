@@ -12,6 +12,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:cloudy_xui/src/foot_fold.dart' show CloudyFootFold;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/moving.dart' show cloudyPaintFaded;
@@ -50,6 +51,34 @@ class CloudyTabLight extends ChangeNotifier {
 
   /// How fast it moves, in tabs a second.
   double get speed => _at.speed;
+
+  /// How far the row of tabs is folded into the open one's drawing.
+  double get folded => _fold?.value ?? 0;
+
+  /// The fold it follows, for tabs that have one.
+  CloudyFootFold? get fold => _fold;
+  set fold(CloudyFootFold? to) {
+    if (identical(to, _fold)) return;
+    _fold?.removeListener(notifyListeners);
+    _fold = to?..addListener(notifyListeners);
+  }
+
+  CloudyFootFold? _fold;
+
+  /// The round piece it runs along the inside of, less the room between them,
+  /// seen from the upper left corner of a row in it; null on a block.
+  RRect Function(RenderBox row)? within;
+
+  final Map<int, _RenderPlace> _places = {};
+
+  /// The middle of the drawing it lies on, seen from the upper left corner of
+  /// [row], which holds the tabs. On its way from one to another it is between
+  /// theirs.
+  Offset? drawingIn(RenderBox row) {
+    Offset? of(int i) => _places[i]?.middleIn(row);
+    final on = at.clamp(0.0, count - 1.0);
+    return Offset.lerp(of(on.floor()), of(on.ceil()), on - on.floor());
+  }
 
   /// Whether it changes places without a way between them.
   bool get steps => _there.value < 1 || _there.moving;
@@ -91,6 +120,7 @@ class CloudyTabLight extends ChangeNotifier {
 
   @override
   void dispose() {
+    fold = null;
     _at.dispose();
     _there.dispose();
     super.dispose();
@@ -113,7 +143,11 @@ class CloudyTabInk extends SingleChildRenderObjectWidget {
     required this.declared,
     required super.child,
     super.key,
+    this.isWord = false,
   });
+
+  /// Whether [child] is the tab's word, which goes as the tabs fold.
+  final bool isWord;
 
   /// The light.
   final CloudyTabLight light;
@@ -183,18 +217,30 @@ class _RenderInk extends RenderProxyBox {
   // A letter can stand out of its line's box by a little.
   static const double _over = 2;
 
+  // The words are gone by the third part of the tabs' way, and faint before the
+  // end of the piece they lie on cuts one.
+  double get _shows {
+    if (!_ink.isWord) return 1;
+    final left = math.max<double>(0, 1 - 3 * _ink.light.folded);
+    return left * left;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final share = _ink.light.on(_ink.index);
     final held = _ink.held.value.clamp(0.0, 1.0);
-    if (_ink.asLit ? share == 1 : share == 0 && held == 0) {
+    final shows = _shows;
+    if (shows == 0) return;
+    if (shows == 1 && (_ink.asLit ? share == 1 : share == 0 && held == 0)) {
       return super.paint(context, offset);
     }
     final rest = cloudyOklabLerp(_ink.rest, _ink.bright, held, _ink.declared);
     final now = cloudyOklabLerp(rest, _ink.lit, share, _ink.declared);
     context.canvas.saveLayer(
       (offset & size).inflate(_over),
-      Paint()..colorFilter = ColorFilter.mode(now, BlendMode.srcIn),
+      Paint()
+        ..color = Color.fromRGBO(0, 0, 0, shows)
+        ..colorFilter = ColorFilter.mode(now, BlendMode.srcIn),
     );
     super.paint(context, offset);
     context.canvas.restore();
@@ -288,6 +334,13 @@ class _RenderPlace extends RenderBox
     for (final way in [_place.light, _place.waits]) {
       on ? way.addListener(_moved) : way.removeListener(_moved);
     }
+    final CloudyTabPlace(:index, light: CloudyTabLight(_places: places)) =
+        _place;
+    if (on) {
+      places[index] = this;
+    } else if (identical(places[index], this)) {
+      places.remove(index);
+    }
   }
 
   @override
@@ -302,9 +355,19 @@ class _RenderPlace extends RenderBox
     super.detach();
   }
 
+  /// The middle of the drawing, seen from the upper left corner of [row].
+  Offset middleIn(RenderBox row) => MatrixUtils.transformPoint(
+    _drawing.getTransformTo(row),
+    _drawing.size.center(Offset.zero),
+  );
+
+  // The number is gone before the words are, and the tabs' way has begun.
+  static const double _early = 0.14;
+
   // Beside a word the two take rooms of their own; over one only a number wider
   // than its place does.
   void _moved() {
+    if (_badge != null && _place.light.folded != _folded) markNeedsPaint();
     if (_shows == _shown) return;
     if (_badge != null &&
         (_place.beside != null || _badge!.size.width > CloudyControls.pill)) {
@@ -325,6 +388,7 @@ class _RenderPlace extends RenderBox
       : _place.waits.value.clamp(0.0, 1.0) *
             (1 - _place.light.on(_place.index) / _gone).clamp(0.0, 1.0);
   double _shown = 0;
+  double _folded = 0;
 
   // A drawing beside a word starts where its room does and keeps the air of the
   // number's room on the word's side alone, or the two of them would stand
@@ -391,16 +455,20 @@ class _RenderPlace extends RenderBox
     PaintingContext context,
     Offset offset,
     RenderBox child,
-    double share,
-  ) {
-    if (share <= 0) return;
+    double share, {
+    double strength = 1,
+  }) {
+    if (share <= 0 || strength <= 0) return;
     final at = offset + (child.parentData! as BoxParentData).offset;
     void draw(PaintingContext context, Offset offset) =>
         context.paintChild(child, offset);
-    if (share >= 1) return draw(context, at);
-    final scale = _place.still ? 1.0 : lerpDouble(_least, 1, share)!;
+    if (share >= 1 && strength == 1) return draw(context, at);
+    final scale = _place.still
+        ? 1.0
+        : lerpDouble(_least, 1, math.min(1, share))!;
     final middle = child.size.center(Offset.zero);
-    cloudyPaintFaded(context, at, child, share, (context, offset) {
+    final shows = math.min(1, share) * strength;
+    cloudyPaintFaded(context, at, child, shows, (context, offset) {
       context.pushTransform(
         needsCompositing,
         offset,
@@ -425,9 +493,16 @@ class _RenderPlace extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) {
     final shows = _shown = _shows;
+    final folded = _folded = _place.light.folded;
     _paintSeat(context, offset, _drawing, _drawingShows(shows));
     if (_badge case final badge?) {
-      _paintSeat(context, offset, badge, _badgeShows(shows));
+      _paintSeat(
+        context,
+        offset,
+        badge,
+        _badgeShows(shows),
+        strength: 1 - folded / _early,
+      );
     }
   }
 }

@@ -112,8 +112,7 @@ class _CloudyToastClearanceState extends State<CloudyToastClearance> {
     }
     final foot = _footAround(box) ?? _footIn(box);
     final outline =
-        foot?.outlineFrom(box) ??
-        widget.corners.toRRect(Offset.zero & box.size);
+        foot?.wholeFrom(box) ?? widget.corners.toRRect(Offset.zero & box.size);
     final rect = outline.outerRect.shift(_laid(box) - _laid(toasts));
     // A foot whose only row is not there.
     if (rect.isEmpty) return null;
@@ -124,7 +123,7 @@ class _CloudyToastClearanceState extends State<CloudyToastClearance> {
         topLeft: outline.tlRadius,
         topRight: outline.trRadius,
       ),
-      moves: widget.moves || foot != null,
+      moves: foot?.moves ?? widget.moves,
     );
   }
 

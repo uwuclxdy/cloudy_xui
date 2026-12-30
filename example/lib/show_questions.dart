@@ -462,12 +462,7 @@ class _ShowQuestionsState extends State<ShowQuestions> {
       onOpen: () {
         if (id != null) _open(id);
       },
-      child: CloudyComposer(
-        controller: _box,
-        // PLACEHOLDER(copy)
-        hint: 'Message',
-        onSend: _send,
-      ),
+      child: CloudyComposer(controller: _box, hint: 'Message', onSend: _send),
     );
   }
 
