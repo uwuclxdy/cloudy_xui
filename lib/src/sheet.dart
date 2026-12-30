@@ -1753,7 +1753,8 @@ class _RenderSheet extends RenderCloudyCard {
         !_sheet.following ||
         !(_sheet.animation?.isCompleted ?? false)) {
       _clip.layer = null;
-      return super.paint(context, offset);
+      super.paint(context, offset);
+      return _fade(context, offset);
     }
     final card = Rect.fromLTRB(
       _at.left,
@@ -1772,14 +1773,42 @@ class _RenderSheet extends RenderCloudyCard {
       },
       oldLayer: _clip.layer,
     );
+    _fade(context, offset);
+  }
+
+  // A sheet over this one pushes the card: its top fades under the status
+  // bar into its own ground.
+  void _fade(PaintingContext context, Offset offset) {
+    for (var up = parent; up != null; up = up.parent) {
+      if (up is! RenderCloudyPushed) continue;
+      if (up.far > 0 && up.inset > 0) {
+        final card = cardNow;
+        final at = globalToLocal(Offset.zero).dy + offset.dy;
+        final canvas = context.canvas
+          ..save()
+          ..clipRRect(corners.toRRect(card).shift(offset));
+        up.fade(canvas, card.shift(offset), at, ground);
+        canvas.restore();
+      }
+      break;
+    }
   }
 
   @override
   Rect standing(Rect? part) => _at;
 
   @override
-  BorderRadius get corners =>
-      BorderRadius.all(Radius.circular(CloudyRadii.block * _sheet.cardNess));
+  BorderRadius get corners {
+    final round = Radius.circular(CloudyRadii.block * _sheet.cardNess);
+    return _glass
+        ? BorderRadius.only(
+            topLeft: const Radius.circular(_iosTop),
+            topRight: const Radius.circular(_iosTop),
+            bottomLeft: round,
+            bottomRight: round,
+          )
+        : BorderRadius.all(round);
+  }
 }
 
 enum _Slot { handle, content }

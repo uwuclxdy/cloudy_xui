@@ -11,6 +11,7 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,27 +168,36 @@ class CloudyPushed extends SingleChildRenderObjectWidget {
     required super.child,
     super.key,
     this.ground,
+    this.paved = true,
   });
 
   /// The route; the same one for as long as this is there.
   final Route<Object?> route;
 
-  /// What lies under the child where it has moved away; null for nothing.
+  /// What lies under the child where it has moved away, and what its top
+  /// fades into under the status bar; null for nothing.
   final Color? ground;
+
+  /// Whether [ground] also fills the strip the child has moved away from.
+  final bool paved;
 
   @override
   RenderCloudyPushed createRenderObject(BuildContext context) =>
-      RenderCloudyPushed(CloudyPush.on(route))..ground = ground;
+      RenderCloudyPushed(CloudyPush.on(route))
+        ..ground = ground
+        ..paved = paved;
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderCloudyPushed renderObject,
-  ) => renderObject.ground = ground;
+  ) => renderObject
+    ..ground = ground
+    ..paved = paved;
 }
 
 /// The box of a [CloudyPushed].
-class RenderCloudyPushed extends RenderProxyBox {
+class RenderCloudyPushed extends RenderProxyBox with WidgetsBindingObserver {
   /// Moves with [_push].
   RenderCloudyPushed(this._push);
 
@@ -202,8 +212,48 @@ class RenderCloudyPushed extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  /// See [CloudyPushed.paved].
+  bool get paved => _paved;
+  bool _paved = true;
+  set paved(bool value) {
+    if (value == _paved) return;
+    _paved = value;
+    markNeedsPaint();
+  }
+
+  /// The status bar's height on the screen, px.
+  double get inset {
+    final root = owner?.rootNode;
+    if (root is! RenderView) return 0;
+    final view = root.flutterView;
+    return view.padding.top / view.devicePixelRatio;
+  }
+
   /// How far off its place the child is drawn.
   Offset get off => Offset(0, -_push.far);
+
+  /// How far above its place the child stands now, px.
+  double get far => _push.far;
+
+  /// Lays the fade of what the box pushes, [far] px up, into [ground]: solid
+  /// through the status bar's [inset] px of the screen, clear another [inset]
+  /// below, whole once the push passes [CloudySpace.section] px. [shape] is
+  /// what stands there, in [canvas]'s coordinates, where [at] is the screen's
+  /// top. Internal.
+  void fade(Canvas canvas, Rect shape, double at, Color ground) {
+    if (far <= 0 || inset <= 0 || shape.top >= at + inset) return;
+    final band = Rect.fromLTRB(shape.left, at, shape.right, at + 2 * inset);
+    final share = (far / CloudySpace.section).clamp(0.0, 1.0);
+    final tone = ground.withValues(alpha: ground.a * share);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0, 0.5, 1],
+        colors: [tone, tone, ground.withValues(alpha: 0)],
+      ).createShader(band);
+    canvas.drawRect(shape.intersect(band), paint);
+  }
 
   // Where the last frame drew it.
   double _drawn = 0;
@@ -216,13 +266,18 @@ class RenderCloudyPushed extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _push.addListener(_moved);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void detach() {
+    WidgetsBinding.instance.removeObserver(this);
     _push.removeListener(_moved);
     super.detach();
   }
+
+  @override
+  void didChangeMetrics() => markNeedsPaint();
 
   @override
   void applyPaintTransform(RenderObject child, Matrix4 transform) =>
@@ -239,7 +294,7 @@ class RenderCloudyPushed extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final far = _drawn = _push.far;
-    if (_ground case final ground? when far > 0) {
+    if (_ground case final ground? when far > 0 && paved) {
       // A px under the child's own edge: that one falls between two pixels.
       final bare = Rect.fromLTRB(
         0,
@@ -249,8 +304,14 @@ class RenderCloudyPushed extends RenderProxyBox {
       );
       context.canvas.drawRect(bare.shift(offset), Paint()..color = ground);
     }
-    void moved(PaintingContext context, Offset offset) =>
-        super.paint(context, offset.translate(0, -far));
+    void moved(PaintingContext context, Offset offset) {
+      super.paint(context, offset.translate(0, -far));
+      if (_ground case final ground? when far > 0 && inset > 0) {
+        final at = globalToLocal(Offset.zero).dy + offset.dy;
+        fade(context.canvas, (Offset.zero & size).shift(offset), at, ground);
+      }
+    }
+
     // Over the page may stand what an app has round its navigator, which cuts
     // off nothing by itself.
     if (far <= 0 || localToGlobal(Offset.zero).dy <= 0) {
@@ -327,7 +388,8 @@ class CloudyPushedPages extends PageTransitionsBuilder {
   ) {
     Widget pushed(Widget child, {bool grounded = true}) => CloudyPushed(
       route: route,
-      ground: grounded ? CloudyTokens.of(context).palette.bg : null,
+      ground: CloudyTokens.of(context).palette.bg,
+      paved: grounded,
       child: child,
     );
     final page = moves.buildTransitions(

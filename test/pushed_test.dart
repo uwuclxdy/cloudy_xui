@@ -6,8 +6,11 @@
 // and builds nothing meanwhile, and a tap on it lands on what it hits.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui/src/pushed.dart' show CloudyPushed;
+import 'package:cloudy_xui/src/sheet.dart' show CloudySheetRoute;
 import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,6 +125,211 @@ Future<(int, int, int)> _pixel(WidgetTester tester, Offset at) async {
   picture.dispose();
   final px = (at.dy.round() * _screen.width.round() + at.dx.round()) * 4;
   return (bytes.getUint8(px), bytes.getUint8(px + 1), bytes.getUint8(px + 2));
+}
+
+// The status-bar fade: a phone 393 x 852 with a 59 px status bar.
+
+const Size _phone = Size(393, 852);
+const double _bar = 59;
+const Color _lime = Color(0xFF00FF00);
+const ValueKey<String> _fadeKey = ValueKey('clockFadePage');
+
+void _phoneView(WidgetTester tester) {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = _phone
+    ..padding = const FakeViewPadding(top: _bar)
+    ..viewPadding = const FakeViewPadding(top: _bar);
+  addTearDown(tester.view.reset);
+}
+
+Widget _fadedApp(Widget page) => MaterialApp(
+  navigatorKey: _key,
+  debugShowCheckedModeBanner: false,
+  theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+  home: page,
+);
+
+/// The page ground [bg] with a lime block, 720 high, holding words from the
+/// top of the block, or from under the status bar when [belowBar].
+Widget _limePage(Color bg, {bool belowBar = true}) => Material(
+  color: bg,
+  child: ListView(
+    padding: EdgeInsets.zero,
+    children: [
+      if (belowBar) const SizedBox(height: _bar),
+      SizedBox(
+        height: 720,
+        child: ColoredBox(
+          color: _lime,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!belowBar) const SizedBox(height: _bar),
+              for (var i = 0; i < 30; i++)
+                SizedBox(height: 20, child: Text('word $i')),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 300),
+    ],
+  ),
+);
+
+/// A page whose own colours run up behind the clock: amber, a blue square
+/// beside the clock, grey blocks and bare ground.
+Widget _picturePage(Color bg) => Material(
+  color: bg,
+  child: Column(
+    children: [
+      const SizedBox(
+        height: 140,
+        width: double.infinity,
+        child: Stack(
+          children: [
+            Positioned.fill(child: ColoredBox(color: Color(0xFFE0A030))),
+            Positioned(
+              left: 220,
+              top: 18,
+              width: 80,
+              height: 40,
+              child: ColoredBox(color: Color(0xFF2070D0)),
+            ),
+          ],
+        ),
+      ),
+      for (var i = 0; i < 6; i++)
+        const SizedBox(
+          height: 48,
+          width: double.infinity,
+          child: ColoredBox(color: Color(0xFF406050)),
+        ),
+      Expanded(child: ColoredBox(color: bg)),
+    ],
+  ),
+);
+
+Future<void> _sheetOver(
+  WidgetTester tester,
+  Finder page, {
+  Widget? body,
+}) async {
+  unawaited(
+    showCloudySheet<void>(
+      context: tester.element(page),
+      builder: (_, _) => body ?? ListView(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeSheet(WidgetTester tester) async {
+  Navigator.of(tester.element(_sheet)).pop();
+  await tester.pumpAndSettle();
+}
+
+Future<ByteData> _screenOf(WidgetTester tester) async {
+  final layer = tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+  final image = layer.toImageSync(Offset.zero & _phone);
+  final bytes = (await tester.runAsync(image.toByteData))!;
+  image.dispose();
+  return bytes;
+}
+
+/// The picture the route of [page] painted, whatever lies over it.
+Future<ByteData> _routeOf(WidgetTester tester, Finder page) async {
+  final pushed = find.ancestor(of: page, matching: find.byType(CloudyPushed));
+  final boundary = find.ancestor(
+    of: pushed,
+    matching: find.byType(RepaintBoundary),
+  );
+  final box = tester.renderObject<RenderRepaintBoundary>(boundary.first);
+  final image = box.toImageSync();
+  final bytes = (await tester.runAsync(image.toByteData))!;
+  image.dispose();
+  return bytes;
+}
+
+int _rgb(ByteData b, int x, int y) {
+  final o = (y * 393 + x) * 4;
+  return (b.getUint8(o) << 16) | (b.getUint8(o + 1) << 8) | b.getUint8(o + 2);
+}
+
+int _hash(ByteData b) {
+  var h = 0x811c9dc5;
+  for (var i = 0; i < b.lengthInBytes; i++) {
+    h = ((h ^ b.getUint8(i)) * 0x01000193) & 0xffffffff;
+  }
+  return h;
+}
+
+int _colorOf(Color c) => c.toARGB32() & 0xffffff;
+
+void _near(ByteData pic, int x, int y, int rgb, [int tolerance = 0]) {
+  final px = _rgb(pic, x, y);
+  for (var shift = 16; shift >= 0; shift -= 8) {
+    final a = (px >> shift) & 0xff;
+    final b = (rgb >> shift) & 0xff;
+    expect(
+      (a - b).abs(),
+      lessThanOrEqualTo(tolerance),
+      reason:
+          'x=$x y=$y: 0x${px.toRadixString(16)} '
+          'against 0x${rgb.toRadixString(16)}',
+    );
+  }
+}
+
+/// Every pixel of the status bar band is [rgb], within [tolerance] levels.
+void _expectBar(ByteData pic, int rgb, {int tolerance = 0}) {
+  for (var y = 0; y < _bar.floor(); y++) {
+    for (var x = 0; x < 393; x++) {
+      final px = _rgb(pic, x, y);
+      if (px == rgb) continue;
+      if (tolerance > 0) {
+        var near = true;
+        for (var shift = 16; shift >= 0; shift -= 8) {
+          if ((((px >> shift) & 0xff) - ((rgb >> shift) & 0xff)).abs() >
+              tolerance) {
+            near = false;
+          }
+        }
+        if (near) continue;
+      }
+      fail(
+        'status bar at $x,$y: 0x${px.toRadixString(16)}, '
+        'expected 0x${rgb.toRadixString(16)}',
+      );
+    }
+  }
+}
+
+/// Counts its subtree's layouts, to show a paint costs none.
+class _Counted extends SingleChildRenderObjectWidget {
+  const new({required this.layouts, required super.child});
+
+  final List<int> layouts;
+
+  @override
+  _RenderCounted createRenderObject(BuildContext context) =>
+      _RenderCounted(layouts);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCounted renderObject) =>
+      renderObject.layouts = layouts;
+}
+
+class _RenderCounted extends RenderProxyBox {
+  new(this.layouts);
+
+  List<int> layouts;
+
+  @override
+  void performLayout() {
+    layouts[0]++;
+    super.performLayout();
+  }
 }
 
 void main() {
@@ -997,5 +1205,331 @@ void main() {
     _navigator.pop();
     await tester.pumpAndSettle();
     expect(card, findsNothing);
+  });
+
+  testWidgets('a sheet pushing a page leaves its ground in the status bar', (
+    tester,
+  ) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    Future<void> show(Widget content, {required bool fits}) async {
+      unawaited(
+        showCloudySheet<void>(
+          context: tester.element(find.byKey(_fadeKey)),
+          fits: fits,
+          builder: (_, _) => content,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Widget bare() =>
+        Material(key: _fadeKey, color: p.bg, child: const SizedBox.expand());
+    Future<int> barOverBare({required bool fits}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_fadedApp(bare()));
+      await tester.pumpAndSettle();
+      await show(fits ? const SizedBox(height: 80) : ListView(), fits: fits);
+      return _rgb(await _screenOf(tester), 200, 10);
+    }
+
+    Future<void> overLime({required bool fits}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _fadedApp(KeyedSubtree(key: _fadeKey, child: _limePage(p.bg))),
+      );
+      await tester.pumpAndSettle();
+      await show(fits ? const SizedBox(height: 80) : ListView(), fits: fits);
+    }
+
+    // Two stops at half: the page stands under the sheet's scrim.
+    await overLime(fits: false);
+    _expectBar(await _screenOf(tester), await barOverBare(fits: false));
+
+    // Two stops at full: the opaque sheet covers the screen; the page's own
+    // picture shows its ground across the bar.
+    await overLime(fits: false);
+    await tester.tap(_handle, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_sheet).top, closeTo(0, 0.01));
+    final pic = await _routeOf(tester, find.byKey(_fadeKey));
+    _expectBar(pic, _colorOf(p.bg));
+    expect(_rgb(pic, 200, 150), _colorOf(_lime));
+
+    // A fitting sheet of one row pushes the page a little, and the ground
+    // fills the bar all the same.
+    await overLime(fits: true);
+    _expectBar(await _screenOf(tester), await barOverBare(fits: true));
+  });
+
+  testWidgets('while nothing pushes, a page whose colours run behind the '
+      'clock stands as it did, and stands so again after a sheet', (
+    tester,
+  ) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    await tester.pumpWidget(
+      _fadedApp(KeyedSubtree(key: _fadeKey, child: _picturePage(p.bg))),
+    );
+    await tester.pumpAndSettle();
+    final rest = await _screenOf(tester);
+    // Captured from the commit before the fade.
+    expect(_hash(rest), 592221733);
+    expect(_rgb(rest, 200, 10), 0xE0A030);
+    expect(_rgb(rest, 240, 30), 0x2070D0);
+    await _sheetOver(tester, find.byKey(_fadeKey));
+    await _closeSheet(tester);
+    final back = await _screenOf(tester);
+    expect(_hash(back), _hash(rest));
+    expect(_rgb(back, 200, 10), 0xE0A030);
+    expect(_rgb(back, 240, 30), 0x2070D0);
+  });
+
+  testWidgets('a finger pulling the sheet lays out the page behind nothing', (
+    tester,
+  ) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    final layouts = [0];
+    await tester.pumpWidget(
+      _fadedApp(
+        _Counted(
+          layouts: layouts,
+          child: KeyedSubtree(
+            key: _fadeKey,
+            child: _limePage(p.bg, belowBar: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _sheetOver(tester, find.byKey(_fadeKey));
+    layouts[0] = 0;
+    final page = find.byKey(_fadeKey);
+    double up() => -tester.getRect(page).top;
+    final finger = await tester.startGesture(tester.getCenter(_handle));
+    var high = 0.0;
+    var steps = 0;
+    Future<void> step(double dy) async {
+      await finger.moveBy(Offset(0, dy));
+      await tester.pump(_frame);
+      high = math.max(high, up());
+    }
+
+    // Down from the half stop to the foot, up to the full stop and back.
+    while (up() > 0.3 && steps++ < 80) {
+      await step(8);
+    }
+    while (up() < 197 && steps++ < 220) {
+      await step(-8);
+    }
+    while (up() > 0.3 && steps++ < 340) {
+      await step(8);
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(high, greaterThan(190));
+    expect(layouts[0], 0);
+  });
+
+  testWidgets('a page that came in by CloudyOpening fades the same', (
+    tester,
+  ) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    const opened = ValueKey('openedPage');
+    await tester.pumpWidget(
+      _fadedApp(const Material(child: SizedBox.expand())),
+    );
+    await tester.pumpAndSettle();
+    _navigator.push(
+      CloudyPageRoute<void>(
+        builder: (_) => KeyedSubtree(key: opened, child: _limePage(p.bg)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _sheetOver(tester, find.byKey(opened));
+    final screen = await _screenOf(tester);
+    final route =
+        ModalRoute.of(tester.element(_sheet))! as CloudySheetRoute<void>;
+    final dim = route.dim;
+    final scrim = p.backdrop.withValues(
+      alpha: (p.backdrop.a * dim).clamp(0.0, 1.0),
+    );
+    final ground = _colorOf(Color.alphaBlend(scrim, p.bg));
+    _expectBar(screen, ground, tolerance: 2);
+  });
+
+  testWidgets('the card of a lower sheet under a second sheet fades the same', (
+    tester,
+  ) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    const home = ValueKey('fadeHome');
+    await tester.pumpWidget(
+      _fadedApp(
+        Material(key: home, color: p.bg, child: const SizedBox.expand()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final lower = ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        for (var i = 0; i < 3; i++) SizedBox(height: 20, child: Text('row $i')),
+        const SizedBox(height: 140, child: ColoredBox(color: _lime)),
+        for (var i = 0; i < 30; i++)
+          SizedBox(height: 20, child: Text('row $i')),
+      ],
+    );
+    await _sheetOver(tester, find.byKey(home), body: lower);
+    await tester.tap(_handle, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_sheet).top, closeTo(0, 0.01));
+    await _sheetOver(tester, find.byKey(home));
+    final screen = await _screenOf(tester);
+    final ground = _rgb(screen, 350, 250);
+    _expectBar(screen, ground);
+  });
+
+  testWidgets('a page on its way in fades under the clock while the sheet '
+      'pushes it', (tester) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    const pageKey = ValueKey('arrivingPage');
+    await tester.pumpWidget(_fadedApp(const SizedBox()));
+    await tester.pumpAndSettle();
+    _navigator.push(
+      MaterialPageRoute<bool>(
+        builder: (_) => Material(
+          key: pageKey,
+          color: p.bg,
+          child: const Column(
+            children: [
+              SizedBox(height: _bar),
+              SizedBox(
+                height: 600,
+                width: double.infinity,
+                child: ColoredBox(color: _lime),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    unawaited(
+      showCloudySheet<void>(
+        context: tester.element(find.byKey(pageKey, skipOffstage: false)),
+        builder: (_, _) => ListView(),
+      ),
+    );
+    await tester.pump();
+    final route = ModalRoute.of(tester.element(find.byKey(pageKey)))!;
+    var solid = false;
+    final ground = _colorOf(p.bg);
+    for (var i = 0; i < 40 && !route.animation!.isCompleted; i++) {
+      await tester.pump(_frame);
+      final up = -tester.getRect(find.byKey(pageKey)).top;
+      if (route.animation!.isCompleted) break;
+      if (!solid && up >= CloudySpace.section) {
+        final pic = await _routeOf(tester, find.byKey(pageKey));
+        for (final x in [0, 100, 200, 300, 392]) {
+          for (final y in [0, 30, 58]) {
+            expect(_rgb(pic, x, y), ground, reason: 'x=$x y=$y');
+          }
+        }
+        solid = true;
+      }
+    }
+    expect(solid, isTrue);
+  });
+
+  testWidgets('a page in a navigator below the top of the screen fades only '
+      'as far as the status bar reaches it', (tester) async {
+    _phoneView(tester);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    const key = ValueKey('nestedPage');
+    Widget app(double top) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildCloudyTheme().copyWith(platform: TargetPlatform.android),
+      home: Column(
+        children: [
+          SizedBox(
+            height: top,
+            width: double.infinity,
+            child: const ColoredBox(color: Color(0xFF202020)),
+          ),
+          Expanded(
+            child: Navigator(
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) => KeyedSubtree(key: key, child: _limePage(p.bg)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(app(40));
+    await tester.pumpAndSettle();
+    await _sheetOver(tester, find.byKey(key));
+    final screen = await _screenOf(tester);
+    final route =
+        ModalRoute.of(tester.element(_sheet))! as CloudySheetRoute<void>;
+    final dim = route.dim;
+    Color scrimmed(Color over) => Color.alphaBlend(
+      p.backdrop.withValues(alpha: (p.backdrop.a * dim).clamp(0.0, 1.0)),
+      over,
+    );
+    final ground = _colorOf(scrimmed(p.bg));
+    for (var y = 0; y < 40; y++) {
+      _near(screen, 200, y, 0x202020);
+    }
+    for (var y = 40; y < _bar.floor(); y++) {
+      for (var x = 0; x < 393; x += 7) {
+        _near(screen, x, y, ground, 2);
+      }
+    }
+
+    // 80 px down: the status bar reaches the page not at all.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(80));
+    await tester.pumpAndSettle();
+    await _sheetOver(tester, find.byKey(key));
+    expect(80 - tester.getRect(find.byKey(key)).top, greaterThan(50));
+    final below = await _screenOf(tester);
+    final route2 =
+        ModalRoute.of(tester.element(_sheet))! as CloudySheetRoute<void>;
+    final dim2 = route2.dim;
+    final lime = _colorOf(
+      Color.alphaBlend(
+        p.backdrop.withValues(alpha: (p.backdrop.a * dim2).clamp(0.0, 1.0)),
+        _lime,
+      ),
+    );
+    _near(below, 200, 82, lime, 2);
+    expect((lime - ground).abs(), greaterThan(20));
+  });
+
+  testWidgets('a screen with no status bar inset does not fade', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = _phone;
+    addTearDown(tester.view.reset);
+    final p = buildCloudyTheme().extension<CloudyTokens>()!.palette;
+    await tester.pumpWidget(
+      _fadedApp(
+        KeyedSubtree(key: _fadeKey, child: _limePage(p.bg, belowBar: false)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _sheetOver(tester, find.byKey(_fadeKey));
+    expect(-tester.getRect(find.byKey(_fadeKey)).top, greaterThan(100));
+    final pic = await _routeOf(tester, find.byKey(_fadeKey));
+    expect(_rgb(pic, 200, 0), _colorOf(_lime));
+    expect(_rgb(pic, 200, 30), _colorOf(_lime));
+    expect(_rgb(pic, 200, 58), _colorOf(_lime));
   });
 }
