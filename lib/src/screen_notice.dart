@@ -106,10 +106,11 @@ class CloudyScreenNotice extends StatelessWidget {
                         groundInset: const EdgeInsets.symmetric(
                           horizontal: CloudySpace.loose,
                         ),
-                        child: Center(
-                          child: IconTheme(
-                            data: IconThemeData(color: p.text3, size: 16),
-                            child: const CloudyIcon(CloudyIcons.refresh),
+                        child: const Center(
+                          child: CloudyIcon(
+                            CloudyIcons.refresh,
+                            size: CloudyIconSize.text,
+                            tone: CloudyIconTone.quiet,
                           ),
                         ),
                       ),

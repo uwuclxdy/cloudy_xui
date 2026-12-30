@@ -24,6 +24,7 @@ class ShowFields extends StatefulWidget {
 
 class _ShowFieldsState extends State<ShowFields> {
   final TextEditingController _address = TextEditingController();
+  final TextEditingController _password = TextEditingController();
   final TextEditingController _code = TextEditingController();
   final FocusNode _codeFocus = FocusNode();
   String? _wrongAddress;
@@ -34,6 +35,7 @@ class _ShowFieldsState extends State<ShowFields> {
   @override
   void dispose() {
     _address.dispose();
+    _password.dispose();
     _code.dispose();
     _codeFocus.dispose();
     super.dispose();
@@ -94,23 +96,32 @@ class _ShowFieldsState extends State<ShowFields> {
             children: [
               CloudyBlockRow(
                 padding: const EdgeInsets.all(CloudySpace.nested),
-                child: CloudyField(
+                child: CloudyInput(
                   label: 'Address',
                   error: _wrongAddress,
-                  child: CloudyInput(
-                    controller: _address,
-                    placeholder: 'desk.example.net:8443',
-                    invalid: _wrongAddress != null,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) {
-                      if (_wrongAddress == null) return;
-                      setState(() => _wrongAddress = null);
-                    },
-                    onSubmitted: (_) => _codeFocus.requestFocus(),
-                  ),
+                  controller: _address,
+                  placeholder: 'desk.example.net:8443',
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (_wrongAddress == null) return;
+                    setState(() => _wrongAddress = null);
+                  },
+                  onSubmitted: (_) => _codeFocus.requestFocus(),
+                ),
+              ),
+              CloudyBlockRow(
+                padding: const EdgeInsets.all(CloudySpace.nested),
+                child: CloudyInput(
+                  // PLACEHOLDER(copy)
+                  label: 'Password',
+                  hint: 'The one you sign in with on the computer.',
+                  controller: _password,
+                  secret: true,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _codeFocus.requestFocus(),
                 ),
               ),
               CloudyBlockRow(
@@ -340,28 +351,23 @@ class _NotePageState extends State<NotePage> {
             children: [
               CloudyBlockRow(
                 padding: const EdgeInsets.all(CloudySpace.nested),
-                child: CloudyField(
+                child: CloudyInput(
                   label: 'Title',
                   error: _titled ? null : 'Enter a title.',
-                  child: CloudyInput(
-                    controller: _title,
-                    invalid: !_titled,
-                    onChanged: (words) =>
-                        setState(() => _titled = words.trim().isNotEmpty),
-                  ),
+                  controller: _title,
+                  onChanged: (words) =>
+                      setState(() => _titled = words.trim().isNotEmpty),
                 ),
               ),
               CloudyBlockRow(
                 padding: const EdgeInsets.all(CloudySpace.nested),
-                child: CloudyField(
+                child: CloudyInput(
                   label: 'Text',
                   hint: 'It is kept on the computer.',
-                  child: CloudyInput(
-                    controller: _text,
-                    variant: CloudyInputVariant.multiline,
-                    minLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                  ),
+                  controller: _text,
+                  variant: CloudyInputVariant.multiline,
+                  minLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
                 ),
               ),
             ],
@@ -451,36 +457,29 @@ class _ComputerPageState extends State<ComputerPage> {
       children: [
         CloudyBlock(
           children: [
-            _FieldRow(
-              label: 'Name',
-              field: CloudyInput(
+            CloudyBlockRow(
+              padding: const EdgeInsets.all(CloudySpace.inset),
+              child: CloudyInput(
+                label: 'Name',
                 controller: _name,
                 place: CloudyInputPlace.inRow,
-                semanticLabel: 'Name',
                 trailing: CloudyUnsaved(controller: _name, saved: _savedName),
               ),
             ),
-            _FieldRow(
-              label: 'Stop at, in percent',
-              note: ListenableBuilder(
+            CloudyBlockRow(
+              padding: const EdgeInsets.all(CloudySpace.inset),
+              child: ListenableBuilder(
                 listenable: _limit,
-                builder: (context, _) => CloudyFieldNote(
+                builder: (context, _) => CloudyInput(
+                  label: 'Stop at, in percent',
                   error: _limitFits
                       ? null
                       : 'Enter a percentage from 0 to 100.',
                   done: _saved ? 'Saved.' : null,
-                  focusNode: _limitFocus,
-                ),
-              ),
-              field: ListenableBuilder(
-                listenable: _limit,
-                builder: (context, _) => CloudyInput(
                   controller: _limit,
                   focusNode: _limitFocus,
                   place: CloudyInputPlace.inRow,
                   variant: CloudyInputVariant.number,
-                  invalid: !_limitFits,
-                  semanticLabel: 'Stop at, in percent',
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   trailing: CloudyUnsaved(
                     controller: _limit,
@@ -516,47 +515,6 @@ class _ComputerPageState extends State<ComputerPage> {
             ),
           ],
         ),
-      ],
-    ),
-  );
-}
-
-/// A label with a field at the row's end, or under it where both do not fit.
-class _FieldRow extends StatelessWidget {
-  const _FieldRow({required this.label, required this.field, this.note});
-
-  final String label;
-  final Widget field;
-  final Widget? note;
-
-  @override
-  Widget build(BuildContext context) => CloudyBlockRow(
-    padding: const EdgeInsetsDirectional.fromSTEB(
-      CloudySpace.inset,
-      CloudySpace.nested,
-      CloudySpace.nested,
-      CloudySpace.nested,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          spacing: CloudySpace.inset,
-          children: [
-            Expanded(
-              child: ExcludeSemantics(
-                child: Text(
-                  label,
-                  style: CloudyType.row.copyWith(
-                    color: CloudyTokens.of(context).palette.text,
-                  ),
-                ),
-              ),
-            ),
-            Expanded(child: field),
-          ],
-        ),
-        ?note,
       ],
     ),
   );

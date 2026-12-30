@@ -6,6 +6,7 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
+import 'package:cloudy_xui/src/apple_toggle.dart' show cloudyToggleFlip;
 import 'package:cloudy_xui/src/entry.dart' show CloudyEntryMark;
 import 'package:cloudy_xui/src/group.dart' show CloudyMark;
 import 'package:cloudy_xui/src/icon.dart';
@@ -17,6 +18,8 @@ import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/panel_rows.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
+import 'package:cloudy_xui/src/toggle.dart'
+    show CloudyRowToggle, CloudyToggle, CloudyToggleTrackState;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +39,13 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// It stands in a `CloudyBlock` or a `CloudyGroup`, or straight in a list. A
 /// row that holds a control is a `CloudySettingRow`.
+///
+/// A row that ends in a `CloudyToggle` is a settings row: the whole row lights
+/// and a tap anywhere flips the switch, which a screen reader hears as one
+/// switch under the row's words. [onPressed], [menu] and [panel] stay off it:
+/// a row that has one beside the switch reports an error in debug. A row with
+/// [onPressed] and a button at its end keeps both presses, and a screen reader
+/// finds both, each by its own name.
 class CloudyRow extends StatefulWidget {
   /// A row named [label].
   const CloudyRow(
@@ -59,6 +69,13 @@ class CloudyRow extends StatefulWidget {
          menu == null && panel == null ||
              onPressed == null && (menu == null || panel == null),
          'CloudyRow: a press does one thing; give it onPressed, menu or panel',
+       ),
+       assert(
+         trailing is! CloudyToggle ||
+             (onPressed == null && menu == null && panel == null),
+         'CloudyRow: a row ending in a CloudyToggle is the settings row and '
+         'flips the switch itself; drop onPressed, menu and panel, or put that '
+         'press on a row of its own',
        );
 
   /// What it is, sentence case.
@@ -75,7 +92,8 @@ class CloudyRow extends StatefulWidget {
   /// A short value at the row's end; under the label where both do not fit.
   final String? value;
 
-  /// Something drawn at the row's end, after [value]: a ring, a tag.
+  /// Something drawn at the row's end, after [value]: a ring, a tag, or a
+  /// `CloudyToggle`, which makes the row a settings row.
   final Widget? trailing;
 
   /// Whether pressing it opens a page: an arrow at the end says so.
@@ -117,19 +135,39 @@ class CloudyRow extends StatefulWidget {
 }
 
 class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
+  final GlobalKey<CloudyToggleTrackState> _track = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    final CloudyRow(:label, :note, :leading, :trailing, :enabled) = widget;
+    final CloudyRow(:label, :note, :leading, :trailing) = widget;
+    final toggle =
+        trailing is CloudyToggle &&
+            widget.onPressed == null &&
+            widget.menu == null &&
+            widget.panel == null
+        ? trailing
+        : null;
+    final enabled =
+        widget.enabled &&
+        (toggle == null || toggle.onChanged != null || toggle.busy);
+    final busy = toggle != null && toggle.busy && widget.enabled;
+    final press =
+        widget.onPressed != null || cloudyOpens(widget.menu, widget.panel);
     final inPanel =
-        (widget.onPressed != null || cloudyOpens(widget.menu, widget.panel)) &&
-        CloudyPanelRows.around(context) != null;
+        (press || toggle != null) && CloudyPanelRows.around(context) != null;
     final quiet = enabled ? p.text4 : p.textDisabled;
     final colour = !enabled
         ? p.textDisabled
         : widget.danger
         ? p.dangerText
         : p.text;
+    final semanticLabel = widget.semanticLabel;
+    final spoken = semanticLabel ?? [label, ?note, ?widget.value].join(', ');
+    // A trailing control of its own keeps its node beside the row's words.
+    final split = press && trailing != null && toggle == null;
+    Widget words(Widget child) =>
+        split ? ExcludeSemantics(child: child) : child;
     final value = widget.value == null
         ? null
         : CloudyWords(
@@ -142,17 +180,18 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
               fontFeatures: CloudyType.tnum,
             ),
           );
-    final content = Row(
+    final row = Row(
       spacing: inPanel ? CloudySpace.inset : CloudySpace.beside,
       children: [
         if (leading != null)
-          if (inPanel)
-            CloudyEntryMark(
-              colour: enabled && !widget.danger ? p.text3 : colour,
-              child: leading,
-            )
-          else
-            CloudyMark(child: leading),
+          words(
+            inPanel
+                ? CloudyEntryMark(
+                    colour: enabled && !widget.danger ? p.text3 : colour,
+                    child: leading,
+                  )
+                : CloudyMark(child: leading),
+          ),
         Expanded(
           child: CloudyPair(
             row: (
@@ -163,39 +202,54 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
                   ? CloudyPanelRoom.least(noted: note != null)
                   : cloudyRowLeast(noted: note != null),
             ),
-            text: CloudyOwnWay(
-              label,
-              style: CloudyType.row.copyWith(color: colour),
+            text: words(
+              CloudyOwnWay(
+                label,
+                style: CloudyType.row.copyWith(color: colour),
+              ),
             ),
-            note: CloudyWords(
-              note,
-              key: ValueKey(('note', label)),
-              vsync: this,
-              style: CloudyType.note.copyWith(color: quiet),
+            note: words(
+              CloudyWords(
+                note,
+                key: ValueKey(('note', label)),
+                vsync: this,
+                style: CloudyType.note.copyWith(color: quiet),
+              ),
             ),
             underGap: 2,
+            under: toggle == null ? null : () => CloudyUnder.end,
             end: trailing == null
                 ? value
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: CloudySpace.beside,
                     children: [
-                      if (value != null) Flexible(child: value),
-                      trailing,
+                      if (value != null) Flexible(child: words(value)),
+                      if (toggle == null)
+                        trailing
+                      else
+                        CloudyRowToggle(
+                          toggle: toggle,
+                          enabled: enabled,
+                          busy: busy,
+                          label: spoken,
+                          track: _track,
+                        ),
                     ],
                   ),
           ),
         ),
         if (widget.opens)
-          CloudyTinted(
-            vsync: this,
-            colour: quiet,
-            child: CloudyRowArrow(colour: quiet),
+          words(
+            CloudyTinted(
+              vsync: this,
+              colour: quiet,
+              child: CloudyRowArrow(colour: quiet),
+            ),
           ),
       ],
     );
-    final semanticLabel = widget.semanticLabel;
-    final spoken = semanticLabel ?? [label, ?note, ?widget.value].join(', ');
+    final content = split ? Semantics(label: spoken, child: row) : row;
     return CloudyPartMenu(
       menu: widget.menu,
       panel: widget.panel,
@@ -208,6 +262,36 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
           noted: note != null,
           leads: leading != null,
         );
+        if (toggle != null) {
+          final onChanged = toggle.onChanged;
+          void flip() {
+            final track = _track.currentState;
+            if (track != null) {
+              track.flip(felt: CloudyPanelRows.felt);
+            } else {
+              cloudyToggleFlip(
+                context,
+                onChanged!,
+                value: toggle.value,
+                felt: CloudyPanelRows.felt,
+              );
+            }
+          }
+
+          return CloudyBlockRow.pressable(
+            onPressed: enabled && onChanged != null && !toggle.busy
+                ? flip
+                : null,
+            busy: busy,
+            focusNode: widget.focusNode ?? toggle.focusNode,
+            autofocus: widget.autofocus || toggle.autofocus,
+            semanticLabel: spoken,
+            toggled: toggle.value,
+            id: widget.id,
+            listed: listed,
+            child: content,
+          );
+        }
         if (onPressed == null) {
           return CloudyBlockRow(
             listed: listed,
@@ -223,7 +307,7 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
         return CloudyBlockRow.pressable(
           onPressed: enabled ? onPressed : null,
           id: widget.id,
-          semanticLabel: spoken,
+          semanticLabel: split ? null : spoken,
           focusNode: widget.focusNode,
           autofocus: widget.autofocus,
           listed: listed,

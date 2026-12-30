@@ -100,6 +100,7 @@ const Map<String, (int, String)> _ends = {
   'pointer_trail.dart': (1, 'the tail has caught up with a resting pointer'),
   'reduce_motion.dart': (1, 'one frame'),
   'row_content.dart': (1, 'the row has arrived'),
+  'secret.dart': (1, 'the dots that come and go have done so'),
   'seen.dart': (4, 'one frame'),
   'side_menu.dart': (1, 'the menu has arrived'),
   'spoken_words.dart': (1, 'the words stand and the voice is quiet'),

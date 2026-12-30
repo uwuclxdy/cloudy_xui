@@ -939,9 +939,10 @@ class _QuestionViewState extends State<_QuestionView> {
                     padding: _aroundWords,
                     child: question.ownWords
                         ? _words(
-                            mark: IconTheme(
-                              data: IconThemeData(color: p.text4, size: 16),
-                              child: const CloudyIcon(CloudyIcons.edit),
+                            mark: const CloudyIcon(
+                              CloudyIcons.edit,
+                              size: CloudyIconSize.text,
+                              tone: CloudyIconTone.faint,
                             ),
                             words: CloudyInput(
                               controller: part.words,
@@ -1226,9 +1227,12 @@ class _Option extends StatelessWidget {
                 beside: true,
                 child: CloudyTurning(
                   turned: shows,
-                  child: IconTheme(
-                    data: IconThemeData(color: p.text4, size: 12),
-                    child: const CloudyIcon(CloudyIcons.chevronDown),
+                  child: const IconTheme(
+                    data: IconThemeData(size: 12),
+                    child: CloudyIcon(
+                      CloudyIcons.chevronDown,
+                      tone: CloudyIconTone.faint,
+                    ),
                   ),
                 ),
               ),

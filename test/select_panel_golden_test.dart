@@ -51,6 +51,7 @@ class _Sample extends StatelessWidget {
                   options: _options,
                   onChanged: (_) {},
                   autofocus: true,
+                  semanticLabel: 'Environment',
                 ),
               ),
             ),

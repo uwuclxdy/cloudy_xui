@@ -366,10 +366,7 @@ class _CloudyStepDrawingsState extends State<CloudyStepDrawings> {
     const nearer = CloudyStepsRail.beside - gap;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return IconTheme(
-      data: IconThemeData(
-        size: CloudyStepsRail.iconEdge,
-        color: CloudyTokens.of(context).palette.text4,
-      ),
+      data: const IconThemeData(size: CloudyStepsRail.iconEdge),
       child: SizedBox(
         height: CloudyStepsRail.iconEdge,
         child: !widget.joined
@@ -432,7 +429,11 @@ class _DrawingState extends State<_Drawing>
     return CloudyFade(
       on: _clock,
       shows: () => seen.transform(_clock.value),
-      child: CloudyIcon(widget.icon),
+      child: CloudyIcon(
+        widget.icon,
+        size: CloudyIconSize.text,
+        tone: CloudyIconTone.faint,
+      ),
     );
   }
 }

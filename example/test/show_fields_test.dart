@@ -105,4 +105,20 @@ void main() {
     expect(tester.getSize(field).height, open);
     expect(find.text('one\ntwo\nthree'), findsOneWidget);
   });
+
+  testWidgets('a tap on the note of Stop at, in percent writes in its field', (
+    tester,
+  ) async {
+    await _open(tester, const ComputerPage(address: _address));
+    final limit = find.byType(EditableText).at(1);
+    await tester.enterText(limit, '101');
+    await tester.pumpAndSettle();
+    final note = find.text('Enter a percentage from 0 to 100.');
+    expect(note, findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(note));
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(limit).focusNode.hasFocus, isTrue);
+  });
 }

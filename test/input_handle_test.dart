@@ -33,6 +33,7 @@ void main() {
             child: CloudyInput(
               controller: text,
               focusNode: focus,
+              semanticLabel: 'Draft',
               variant: CloudyInputVariant.multiline,
             ),
           ),

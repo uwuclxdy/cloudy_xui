@@ -209,7 +209,11 @@ void main() {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CloudyInput(focusNode: focus, place: CloudyInputPlace.inRow),
+          CloudyInput(
+            focusNode: focus,
+            place: CloudyInputPlace.inRow,
+            semanticLabel: 'Field',
+          ),
           CloudyFieldNote(error: 'Too much.', focusNode: focus),
         ],
       ),
@@ -298,6 +302,7 @@ void main() {
                         child: CloudyInput(
                           controller: words,
                           focusNode: focus,
+                          semanticLabel: 'Address',
                           trailing: trailing,
                         ),
                       ),

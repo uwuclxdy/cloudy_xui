@@ -39,12 +39,12 @@ CloudySelect<String> _sel({
   bool invalid = false,
   FocusNode? focusNode,
   bool autofocus = false,
-  String? semanticLabel,
+  String? semanticLabel = 'Environment',
 }) => CloudySelect<String>(
   value: value,
   options: _options,
   onChanged: onChanged,
-  invalid: invalid,
+  error: invalid ? 'Pick another.' : null,
   focusNode: focusNode,
   autofocus: autofocus,
   semanticLabel: semanticLabel,
@@ -60,7 +60,7 @@ void main() {
   testWidgets('the trigger carries button and expanded semantics, squash off', (
     tester,
   ) async {
-    await tester.pumpWidget(_app(_sel(semanticLabel: 'Environment')));
+    await tester.pumpWidget(_app(_sel()));
     await _open(tester);
     final press = tester.widget<CloudyPress>(find.byType(CloudyPress).first);
     expect(press.squash, isFalse);

@@ -66,6 +66,7 @@ void main() {
             value: _Env.production,
             options: _options,
             onChanged: heard.add,
+            semanticLabel: 'Environment',
           ),
         ),
       ),
@@ -89,6 +90,7 @@ void main() {
             options: _options,
             onChanged: (_) {},
             focusNode: node,
+            semanticLabel: 'Environment',
           ),
         ),
       ),
@@ -128,11 +130,14 @@ void main() {
     GlassNative(tester).install();
     await tester.pumpWidget(
       _app(
-        Center(
-          child: CloudySelect<_Env>(
-            value: _Env.staging,
-            options: _options,
-            onChanged: (_) {},
+        CloudyField(
+          label: 'Environment',
+          child: Center(
+            child: CloudySelect<_Env>(
+              value: _Env.staging,
+              options: _options,
+              onChanged: (_) {},
+            ),
           ),
         ),
       ),
@@ -154,6 +159,7 @@ void main() {
             value: 'a',
             options: _long,
             onChanged: (_) {},
+            semanticLabel: 'Environment',
           ),
         ),
       ),
@@ -173,6 +179,7 @@ void main() {
                     value: 'a',
                     options: _long,
                     onChanged: (_) {},
+                    semanticLabel: 'Environment',
                   ),
                 ),
               ],
@@ -199,6 +206,7 @@ void main() {
               value: _Env.production,
               options: _options,
               onChanged: (_) => next.requestFocus(),
+              semanticLabel: 'Environment',
             ),
             const SizedBox(height: 300),
             Focus(
@@ -228,6 +236,7 @@ void main() {
             options: _options,
             onChanged: (_) {},
             focusNode: node,
+            semanticLabel: 'Environment',
           ),
         ),
       ),
@@ -249,6 +258,7 @@ void main() {
           options: _options,
           focusNode: node,
           onChanged: enabled ? (_) {} : null,
+          semanticLabel: 'Environment',
         ),
       ),
     );
@@ -274,6 +284,7 @@ void main() {
                 options: _options,
                 onChanged: (_) {},
                 focusNode: node,
+                semanticLabel: 'Environment',
               ),
             ),
             const SizedBox(height: 2000),
@@ -302,6 +313,7 @@ void main() {
             options: _options,
             onChanged: (_) {},
             focusNode: node,
+            semanticLabel: 'Environment',
           ),
         ),
       ),
@@ -347,6 +359,7 @@ void main() {
           options: _options,
           onChanged: (_) {},
           focusNode: node,
+          semanticLabel: 'Environment',
         ),
       ),
     );
@@ -369,6 +382,7 @@ void main() {
           value: _Env.production,
           options: options,
           onChanged: heard.add,
+          semanticLabel: 'Environment',
         ),
       ),
     );

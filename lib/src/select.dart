@@ -23,6 +23,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/entry.dart';
+import 'package:cloudy_xui/src/field.dart';
+import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/grown.dart';
 import 'package:cloudy_xui/src/haptics.dart';
@@ -135,7 +137,10 @@ class CloudySelect<T> extends StatefulWidget {
     super.key,
     // PLACEHOLDER(copy)
     this.placeholder = 'Choose',
-    this.invalid = false,
+    this.label,
+    this.hint,
+    this.error,
+    this.done,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
@@ -154,9 +159,17 @@ class CloudySelect<T> extends StatefulWidget {
   /// What the trigger says while no option is picked.
   final String placeholder;
 
-  /// Whether the pick is wrong: the danger's quiet tone; on iOS 26+
-  /// Apple's button's title and chevrons in the glass danger text colour.
-  final bool invalid;
+  /// What the select is for over its trigger; names it to a screen reader.
+  final String? label;
+
+  /// What helps to pick, under the trigger.
+  final String? hint;
+
+  /// What is wrong with the pick; it also takes the danger tone.
+  final String? error;
+
+  /// What has just happened, under the trigger.
+  final String? done;
 
   /// The focus node the select's keys run on. One is created and disposed
   /// when null. The select never writes its `canRequestFocus`: a node the
@@ -182,7 +195,7 @@ class CloudySelect<T> extends StatefulWidget {
 _CloudySelectState<Object?>? _openSelect;
 
 class _CloudySelectState<T> extends State<CloudySelect<T>>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, CloudyNamed {
   late FocusNode _focusNode;
   // The trigger's press: its look and its node for a screen reader. The
   // select's own focus node sits inside it, so the press looks focused while
@@ -201,6 +214,8 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   final ScrollController _scroll = ScrollController();
   final GlobalKey _viewport = GlobalKey();
   final List<GlobalKey> _rows = [];
+  CloudyFieldSeat? _seat;
+  final GlobalKey _bodyKey = GlobalKey();
 
   bool _open = false;
   // The row the keys stand on, or -1 where every option is off.
@@ -264,6 +279,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   @override
   void deactivate() {
     _growth.deactivate();
+    _seat?.leave(this);
     super.deactivate();
   }
 
@@ -576,11 +592,55 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
   }
 
   @override
-  Widget build(BuildContext context) => CloudyNativeSwitchover(
-    builder: (context, {required native}) => native
-        ? CloudyAppleSelect<T>(select: widget, focusNode: _focusNode)
-        : _drawn(context),
-  );
+  Widget build(BuildContext context) {
+    final field = CloudyFieldSay.of(context);
+    final named =
+        '${widget.label ?? ''}${widget.semanticLabel ?? ''}'.isNotEmpty;
+    cloudyCheckName(
+      'CloudySelect: this select',
+      named: named || (field?.words.label?.trim().isNotEmpty ?? false),
+    );
+    // A field's own wrapper around the select leaves the field's words to it.
+    final outer = field != null && identical(field.child, widget)
+        ? field
+        : null;
+    if (field != null && outer == null) {
+      CloudyFieldSay.into(context, this, takes: false);
+    }
+    return CloudyNativeSwitchover(
+      builder: (context, {required native}) => _fielded(
+        context,
+        outer,
+        native
+            ? CloudyAppleSelect<T>(
+                select: widget,
+                focusNode: _focusNode,
+                key: _bodyKey,
+              )
+            : _drawn(context),
+      ),
+    );
+  }
+
+  Widget _fielded(BuildContext context, CloudyFieldSay? outer, Widget control) {
+    final says = outer == null ? null : CloudyFieldSay.into(context, this);
+    _seat = CloudyFieldSay.seatOf(context);
+    if (outer != null && says == null) return control;
+    final w = outer?.words;
+    final label = w?.label ?? widget.label;
+    final hint = w?.hint ?? widget.hint;
+    final error = w?.error ?? widget.error;
+    final done = w?.done ?? widget.done;
+    if ((label ?? hint ?? error ?? done) == null) return control;
+    return CloudyField(
+      label: label,
+      hint: hint,
+      error: error,
+      done: done,
+      errorIcon: w?.error != null ? w?.errorIcon : null,
+      child: control,
+    );
+  }
 
   Widget _drawn(BuildContext context) {
     while (_rows.length < _options.length) {
@@ -594,6 +654,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     final beside = scope == null || scope.beside;
     final picked = widget.pickedIndex;
     return TapRegion(
+      key: _bodyKey,
       groupId: this,
       onTapOutside: _onPressOutside,
       onTapUpOutside: _outside.lifted,
@@ -617,7 +678,7 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
                   placeholder: widget.placeholder,
                   onPressed: _enabled ? (_open ? _close : _show) : null,
                   expanded: _open,
-                  invalid: widget.invalid,
+                  invalid: widget.error != null,
                   pressNode: _pressNode,
                   focusNode: _focusNode,
                   autofocus: widget.autofocus,

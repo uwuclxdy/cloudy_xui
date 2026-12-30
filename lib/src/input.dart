@@ -7,23 +7,33 @@
 // field_box.dart; this file is the field's text: its keyboard, its Enter, its
 // focus and what the app hands in.
 import 'dart:async' show scheduleMicrotask;
+import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/field.dart';
 import 'package:cloudy_xui/src/field_box.dart';
 import 'package:cloudy_xui/src/field_seat.dart';
+import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
 import 'package:cloudy_xui/src/hit_area.dart';
+import 'package:cloudy_xui/src/icon.dart' show cloudyIconStrokeWidth;
+import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:cloudy_xui/src/press.dart' show CloudyKeyVerdict;
+import 'package:cloudy_xui/src/pressable.dart';
+import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/setting_row.dart';
 import 'package:cloudy_xui/src/text_bar.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
-import 'package:flutter/semantics.dart' show SemanticsValidationResult;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'package:cloudy_xui/src/field_box.dart' show CloudyInputPlace;
+
+part 'secret.dart';
 
 /// What a [CloudyInput] holds.
 enum CloudyInputVariant {
@@ -67,6 +77,7 @@ enum CloudySubmitOn {
 ///     CloudyBlockRow(
 ///       child: CloudyInput(
 ///         controller: message,
+///         semanticLabel: 'Message',
 ///         place: CloudyInputPlace.none,
 ///         variant: CloudyInputVariant.multiline,
 ///         minLines: 1,
@@ -93,6 +104,11 @@ class CloudyInput extends StatefulWidget {
     this.controller,
     this.onChanged,
     this.placeholder,
+    this.label,
+    this.hint,
+    this.error,
+    this.done,
+    this.secret = false,
     this.variant = CloudyInputVariant.text,
     this.place,
     this.leading,
@@ -127,6 +143,24 @@ class CloudyInput extends StatefulWidget {
 
   /// What stands in the field while it is empty.
   final String? placeholder;
+
+  /// What the field is for, over its words; names it to a screen reader.
+  final String? label;
+
+  /// What helps to fill it in, under its words.
+  final String? hint;
+
+  /// What is wrong with it, under its words.
+  final String? error;
+
+  /// What has just happened, under its words.
+  final String? done;
+
+  /// Whether the words are a secret: one line of dots with an eye that shows
+  /// them and hides them again, never suggested, learned or copied while
+  /// hidden; it hides again off the page. [autofillHints] is a password's
+  /// unless the app gives its own.
+  final bool secret;
 
   /// What the field holds.
   final CloudyInputVariant variant;
@@ -244,7 +278,7 @@ class CloudyInput extends StatefulWidget {
 }
 
 class _CloudyInputState extends State<CloudyInput>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver, CloudyNamed {
   late TextEditingController _controller;
   late FocusNode _focusNode;
   final CloudyFieldScroll _scroll = CloudyFieldScroll();
@@ -252,8 +286,16 @@ class _CloudyInputState extends State<CloudyInput>
   // The field keeps its state when its box comes or goes, or a row takes it
   // in: both put something else between it and this widget.
   final GlobalKey _fieldKey = GlobalKey();
+  final GlobalKey _boxKey = GlobalKey();
+  final GlobalKey _textKey = GlobalKey();
 
   late final CloudyGrowth _growth = CloudyGrowth(context: context, vsync: this);
+
+  // Whether a secret is shown, and how far its dots and its eye are open.
+  bool _revealed = false;
+  bool _turning = false;
+  late final CloudyGlide _open = CloudyGlide(vsync: this)..addListener(_opened);
+  bool get _hasCaret => widget.showCursor ?? !widget.readOnly;
 
   // The refused params last reported, debug only.
   Set<String> _refused = const {};
@@ -261,15 +303,18 @@ class _CloudyInputState extends State<CloudyInput>
   // The row slot this field joined as one that needs the width.
   CloudySettingSlotContent? _slot;
 
-  // The field this box may show the label and the note of.
-  CloudyFieldSeat? _seat;
+  List<CloudyFieldSeat> _seats = const [];
+  List<CloudyFieldSemantics> _fields = const [];
 
   bool get _multiline => widget.variant == CloudyInputVariant.multiline;
   bool get _number => widget.variant == CloudyInputVariant.number;
 
+  // An end control of its own keeps its node: the field does not merge.
+  bool get _carries => widget.secret || widget.trailing != null;
+
   // A multiline field with a send: its hardware Enter follows submitOn, and
   // its keyboard keeps the newline key.
-  bool get _sends => _multiline && widget.onSubmitted != null;
+  bool get _sends => _multiline && !widget.secret && widget.onSubmitted != null;
 
   @override
   void initState() {
@@ -279,6 +324,9 @@ class _CloudyInputState extends State<CloudyInput>
     _was = _controller.value;
     _focusNode = widget.focusNode ?? FocusNode();
     _focusNode.addListener(_handleFocusChange);
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_lostPage);
+    CloudyPanelBack.opened.addListener(_covered);
     _checkRefused();
   }
 
@@ -316,6 +364,16 @@ class _CloudyInputState extends State<CloudyInput>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _joinSlot();
+    _watchPage();
+  }
+
+  // A secret loses its page when another route covers it or its page goes.
+  void _watchPage() {
+    if (widget.secret &&
+        (!(ModalRoute.of(context)?.isCurrent ?? true) ||
+            !TickerMode.valuesOf(context).enabled)) {
+      _conceal(rebuild: false);
+    }
   }
 
   @override
@@ -337,7 +395,15 @@ class _CloudyInputState extends State<CloudyInput>
   void deactivate() {
     cloudyLeaveSlot(this, _slot);
     _slot = null;
-    _seat?.leave(this);
+    for (final seat in _seats) {
+      seat
+        ..leave(this)
+        ..focus = null
+        ..carried = false;
+    }
+    _seats = const [];
+    _fields = cloudyFieldUncount(_fields);
+    _conceal(rebuild: false);
     super.deactivate();
   }
 
@@ -345,6 +411,14 @@ class _CloudyInputState extends State<CloudyInput>
   void didUpdateWidget(covariant CloudyInput oldWidget) {
     super.didUpdateWidget(oldWidget);
     _checkRefused();
+    if ((oldWidget.secret || oldWidget.trailing != null) != _carries) {
+      _fields = cloudyFieldUncount(_fields);
+    }
+    if (widget.secret != oldWidget.secret ||
+        widget.enabled != oldWidget.enabled) {
+      _conceal(rebuild: false);
+    }
+    _watchPage();
     if (oldWidget.focusNode != widget.focusNode) {
       final focused = _focusNode.hasFocus;
       _focusNode.removeListener(_handleFocusChange);
@@ -362,11 +436,15 @@ class _CloudyInputState extends State<CloudyInput>
           (widget.controller ?? TextEditingController.fromValue(words))
             ..addListener(_moved);
       _was = _controller.value;
+      _conceal(rebuild: false);
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_lostPage);
+    CloudyPanelBack.opened.removeListener(_covered);
     _focusNode.removeListener(_handleFocusChange);
     if (widget.focusNode == null) _focusNode.dispose();
     _controller.removeListener(_moved);
@@ -374,8 +452,74 @@ class _CloudyInputState extends State<CloudyInput>
     _grips.dispose();
     _scroll.dispose();
     _growth.dispose();
+    _open.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _conceal();
+  }
+
+  // A shown secret hides at once, with no move, when the app leaves the
+  // screen or something lies over the field's page.
+  void _conceal({bool rebuild = true}) {
+    if (!_revealed && !_turning) return;
+    _revealed = _turning = false;
+    _open.hold(0);
+    // Its bar would go on handing out what is hidden now.
+    cloudyOutOfBuild(ContextMenuController.removeAny);
+    if (rebuild && mounted) setState(() {});
+  }
+
+  void _covered() => cloudyOutOfBuild(_conceal);
+
+  // A dialog over a page in a navigator of its own takes the focus out of the
+  // page, which is told of nothing else.
+  void _lostPage() {
+    final scope = FocusManager.instance.primaryFocus?.nearestScope;
+    if (scope != null && !_focusNode.ancestors.contains(scope)) _covered();
+  }
+
+  void _toggle() {
+    _revealed = !_revealed;
+    setState(() => _turning = true);
+    // It would go on offering to copy what is hidden now.
+    ContextMenuController.removeAny();
+    // Hiding is quicker than showing. Either sets out at once.
+    const shuts = SpringDescription(mass: 1, stiffness: 900, damping: 60);
+    final (to, spring) = _revealed ? (1.0, CloudyMotion.travel) : (0.0, shuts);
+    final speed = _open.moving ? null : 14 * to - 7;
+    _open.go(context, to, spring: spring, speed: speed, moves: false);
+  }
+
+  // The caret of the way hands over to the field's own.
+  void _opened() {
+    if (_turning && !_open.moving && _open.value == _open.goal) {
+      setState(() => _turning = false);
+    }
+  }
+
+  Widget _eyeBox(CloudyPalette p, bool low) => CloudyPressable(
+    onPressed: widget.enabled ? _toggle : null,
+    corners: low ? CloudyRadii.allNested : CloudyRadii.allCell,
+    groundInset: const EdgeInsets.all(CloudySpace.loose),
+    // PLACEHOLDER(copy)
+    semanticLabel: _revealed ? 'Hide password' : 'Show password',
+    child: SizedBox.square(
+      dimension: low ? CloudyControls.inRow : CloudyControls.button,
+      child: Center(
+        child: CustomPaint(
+          size: const Size.square(20),
+          painter: _EyePainter(
+            _open,
+            widget.enabled ? p.text2 : p.textDisabled,
+            still: cloudyReduceMotion(context),
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _handleFocusChange() {
     if (!_focusNode.hasFocus) _grips.value = false;
@@ -386,6 +530,32 @@ class _CloudyInputState extends State<CloudyInput>
   // once, until the refusals change or clear.
   void _checkRefused() {
     assert(() {
+      if (widget.secret) {
+        final refused = {
+          if (widget.variant == CloudyInputVariant.multiline) 'multiline',
+          if (widget.minLines != null) 'minLines',
+          if (widget.maxLines != null) 'maxLines',
+          if (widget.submitOn != CloudySubmitOn.enter) 'submitOn',
+          if (widget.autofillHints?.contains(AutofillHints.oneTimeCode) ??
+              false)
+            'oneTimeCode',
+        };
+        if (!setEquals(refused, _refused)) {
+          _refused = refused;
+          if (refused.isNotEmpty) {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: FlutterError(
+                  'CloudyInput: secret refuses ${refused.join(' and ')}.',
+                ),
+                stack: StackTrace.current,
+                library: 'cloudy_xui',
+              ),
+            );
+          }
+        }
+        return true;
+      }
       final refused = _multiline
           ? const <String>{}
           : {
@@ -508,43 +678,191 @@ class _CloudyInputState extends State<CloudyInput>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      CloudyOpaqueGround(child: Builder(builder: _buildOnGround));
+  Widget build(BuildContext context) {
+    final outer = CloudyFieldSay.of(context);
+    final named =
+        '${widget.label ?? ''}${widget.semanticLabel ?? ''}'.isNotEmpty;
+    cloudyCheckName(
+      'CloudyInput: this field',
+      named: named || (outer?.words.label?.trim().isNotEmpty ?? false),
+    );
+    final box = CloudyOpaqueGround(
+      key: _boxKey,
+      child: Builder(builder: _buildOnGround),
+    );
+    final CloudyInput(:hint, :error, :done) = widget;
+    // A box that takes none of the field's words says its own; the field's
+    // label stays the one over it.
+    final takes = _placeIn(context) == CloudyInputPlace.alone;
+    final label = takes || outer?.words.label == null ? widget.label : null;
+    if (!takes && outer != null) {
+      CloudyFieldSay.into(context, this, takes: false);
+      if (!_seats.contains(outer.seat)) _seats = [..._seats, outer.seat];
+    }
+    if (outer?.words case final w?
+        when takes &&
+            (w.label != null ||
+                w.hint != null ||
+                w.error != null ||
+                w.done != null)) {
+      return CloudyFieldSay(
+        seat: outer!.seat,
+        words: (
+          label: w.label ?? label,
+          hint: w.hint ?? hint,
+          error: w.error ?? error,
+          done: w.done ?? done,
+          errorIcon: w.error != null ? w.errorIcon : null,
+        ),
+        child: box,
+      );
+    }
+    if (label == null && hint == null && error == null && done == null) {
+      return box;
+    }
+    return CloudyField(
+      label: label,
+      hint: hint,
+      error: error,
+      done: done,
+      child: box,
+    );
+  }
+
+  CloudyInputPlace _placeIn(BuildContext context) =>
+      widget.place ??
+      (CloudySettingControlScope.inSlot(context)
+          ? CloudyInputPlace.inRow
+          : CloudyInputPlace.alone);
 
   // Everything the opaque ground holds mixes its tints onto that ground.
   Widget _buildOnGround(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
+    final secret = widget.secret;
+    final hidden = secret && !_revealed;
     final figures = _number ? CloudyType.tnum : null;
     final style = CloudyType.reading.copyWith(
       color: widget.enabled ? p.text : p.textDisabled,
       fontFeatures: figures,
     );
     final line = CloudyTextLine.of(context, style);
-    final place =
-        widget.place ??
-        (CloudySettingControlScope.inSlot(context)
-            ? CloudyInputPlace.inRow
-            : CloudyInputPlace.alone);
-    final maxLines = _multiline ? widget.maxLines : 1;
-    final minLines = _multiline ? widget.minLines ?? widget.maxLines ?? 3 : 1;
+    final place = _placeIn(context);
+    final single = !_multiline || secret;
+    final maxLines = single ? 1 : widget.maxLines;
+    final minLines = single ? 1 : widget.minLines ?? widget.maxLines ?? 3;
+    final seat = CloudyFieldSay.seatOf(context);
     final says = CloudyFieldSay.into(
       context,
       this,
       takes: place == CloudyInputPlace.alone,
     );
-    _seat = CloudyFieldSay.seatOf(context);
+    if (seat != null && !_seats.contains(seat)) _seats = [..._seats, seat];
+    for (final other in _seats) {
+      if (other != seat) other.carried = false;
+    }
+    if (_carries) _fields = cloudyFieldRecount(context, _fields);
+    if (says == null &&
+        seat != null &&
+        seat.shared &&
+        (widget.label ?? widget.hint ?? widget.error ?? widget.done) != null) {
+      return CloudyField(
+        label: widget.label,
+        hint: widget.hint,
+        error: widget.error,
+        done: widget.done,
+        child: Builder(builder: _buildOnGround),
+      );
+    }
+    final sole = !(seat?.shared ?? false);
+    if (sole) seat?.carried = _carries;
+    seat?.focus = _focusNode;
+    final words = _carries && sole
+        ? (says ?? CloudyFieldSay.of(context))?.words
+        : null;
     final look = CloudyFieldLook.of(
       context,
       place,
       line: line.height,
-      single: !_multiline,
+      single: single,
       says: says,
     );
     final CloudyInput(:leading, :trailing, :onSubmitted) = widget;
     final hint = widget.placeholder;
     final start = look.inset + (leading == null ? 0 : CloudyFieldBox.leadRoom);
-    final end = trailing == null ? look.inset : 0.0;
-
+    final eye = secret ? _eyeBox(p, place == CloudyInputPlace.inRow) : null;
+    final endWidget = eye == null
+        ? trailing
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: CloudySpace.loose,
+            children: [?trailing, eye],
+          );
+    final end = endWidget == null ? look.inset : 0.0;
+    // The dots of a word would tell its direction: they run one way, from the
+    // side the field reads from.
+    final fromRight = secret && Directionality.of(context) == TextDirection.rtl;
+    final Widget text = TextField(
+      key: _textKey,
+      controller: _controller,
+      focusNode: _focusNode,
+      // Every other platform's own has no handle there.
+      selectionControls: switch (Theme.of(context).platform) {
+        TargetPlatform.android || TargetPlatform.fuchsia => _handles,
+        _ => null,
+      },
+      contextMenuBuilder: CloudyTextBar.ofField,
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      obscureText: hidden,
+      showCursor: _turning ? false : widget.showCursor,
+      // A field that is off leaves the cursor to whatever is beneath.
+      mouseCursor: widget.enabled ? SystemMouseCursors.text : MouseCursor.defer,
+      onChanged: widget.onChanged,
+      autofocus: widget.autofocus,
+      // The lines above decide the height; the field takes what its words
+      // need.
+      maxLines: secret || !_multiline ? 1 : null,
+      scrollController: _scroll,
+      scrollPadding: widget.scrollPadding,
+      cursorColor: p.accent,
+      cursorHeight: line.caret,
+      keyboardType:
+          widget.keyboardType ??
+          (secret
+              ? TextInputType.visiblePassword
+              : switch (widget.variant) {
+                  CloudyInputVariant.text => TextInputType.text,
+                  CloudyInputVariant.multiline => TextInputType.multiline,
+                  CloudyInputVariant.number => TextInputType.number,
+                }),
+      textInputAction: _sends
+          ? TextInputAction.newline
+          : widget.textInputAction,
+      onSubmitted: _multiline
+          ? (onSubmitted == null ? null : _send)
+          : onSubmitted,
+      onEditingComplete:
+          widget.textInputAction == TextInputAction.send && onSubmitted != null
+          ? _keepFocus
+          : null,
+      autocorrect: secret ? false : widget.autocorrect,
+      // A shown password is still typed sign by sign.
+      smartDashesType: secret ? SmartDashesType.disabled : null,
+      smartQuotesType: secret ? SmartQuotesType.disabled : null,
+      enableSuggestions: !secret && widget.enableSuggestions,
+      enableIMEPersonalizedLearning: !secret,
+      textCapitalization: widget.textCapitalization,
+      autofillHints: secret && (widget.autofillHints?.isEmpty ?? true)
+          ? const [AutofillHints.password]
+          : widget.autofillHints,
+      inputFormatters: widget.inputFormatters,
+      style: hidden ? _hides(context, style) : style,
+      textDirection: secret ? TextDirection.ltr : null,
+      textAlign: fromRight ? TextAlign.right : TextAlign.start,
+      // The box draws all there is, and Flutter's own decoration would be
+      // built again with every letter.
+      decoration: null,
+    );
     final lines = CloudyTextLines(
       growth: _growth,
       controller: _controller,
@@ -558,70 +876,19 @@ class _CloudyInputState extends State<CloudyInput>
       ).resolve(Directionality.of(context)),
       minLines: minLines,
       maxLines: maxLines,
-      sideways: !_multiline,
+      sideways: !_multiline || secret,
       child: CloudyInkChange(
         change: widget.enabled,
         ink: style.color!,
-        child: TextField(
-          controller: _controller,
-          focusNode: _focusNode,
-          // Every other platform's own has no handle there.
-          selectionControls: switch (Theme.of(context).platform) {
-            TargetPlatform.android || TargetPlatform.fuchsia => _handles,
-            _ => null,
-          },
-          contextMenuBuilder: CloudyTextBar.ofField,
-          enabled: widget.enabled,
-          readOnly: widget.readOnly,
-          showCursor: widget.showCursor,
-          // A field that is off leaves the cursor to whatever is beneath.
-          mouseCursor: widget.enabled
-              ? SystemMouseCursors.text
-              : MouseCursor.defer,
-          onChanged: widget.onChanged,
-          autofocus: widget.autofocus,
-          // The lines above decide the height; the field takes what its words
-          // need.
-          maxLines: _multiline ? null : 1,
-          scrollController: _scroll,
-          scrollPadding: widget.scrollPadding,
-          cursorColor: p.accent,
-          cursorHeight: line.caret,
-          keyboardType:
-              widget.keyboardType ??
-              switch (widget.variant) {
-                CloudyInputVariant.text => TextInputType.text,
-                CloudyInputVariant.multiline => TextInputType.multiline,
-                CloudyInputVariant.number => TextInputType.number,
-              },
-          textInputAction: _sends
-              ? TextInputAction.newline
-              : widget.textInputAction,
-          onSubmitted: _multiline
-              ? (onSubmitted == null ? null : _send)
-              : onSubmitted,
-          onEditingComplete:
-              widget.textInputAction == TextInputAction.send &&
-                  onSubmitted != null
-              ? _keepFocus
-              : null,
-          autocorrect: widget.autocorrect,
-          enableSuggestions: widget.enableSuggestions,
-          textCapitalization: widget.textCapitalization,
-          autofillHints: widget.autofillHints,
-          inputFormatters: widget.inputFormatters,
-          style: style,
-          // The box draws all there is, and Flutter's own decoration would be
-          // built again with every letter.
-          decoration: null,
-        ),
+        child: secret ? _SecretWords(this, style.color!, child: text) : text,
       ),
     );
 
     final field = Semantics(
       key: _fieldKey,
-      label: widget.semanticLabel,
-      validationResult: widget.invalid
+      label: _carries ? _carriedLabel(words) : widget.semanticLabel,
+      validationResult:
+          widget.invalid || widget.error != null || (says?.words.error != null)
           ? SemanticsValidationResult.invalid
           : SemanticsValidationResult.none,
       child: Focus(
@@ -645,7 +912,7 @@ class _CloudyInputState extends State<CloudyInput>
                   child: CloudyFieldHint(
                     controller: _controller,
                     focusNode: _focusNode,
-                    caret: widget.showCursor ?? !widget.readOnly,
+                    caret: _hasCaret,
                     // A hint that is the field's name as well is said once.
                     child: ExcludeSemantics(
                       excluding: hint == widget.semanticLabel,
@@ -675,10 +942,12 @@ class _CloudyInputState extends State<CloudyInput>
           key: const ValueKey('cloudyInputBox'),
           look: look,
           wrong:
-              (widget.invalid && look.fill != null) || (says?.wrong ?? false),
+              ((widget.invalid || widget.error != null) && look.fill != null) ||
+              (says?.words.error != null),
+          carried: _carries,
           says: says,
           lead: leading,
-          end: trailing,
+          end: endWidget,
           field: look.fill == null ? field : CloudyHitArea(child: field),
         ),
       ),
@@ -688,6 +957,21 @@ class _CloudyInputState extends State<CloudyInput>
     if (slot != null) input = SizedBox(width: slot, child: input);
     // Low in a row: the ring keeps the finger's room.
     return look.fill == null ? input : CloudySmallTargets(child: input);
+  }
+
+  // What the field's node says when its words are not merged into it.
+  String? _carriedLabel(CloudySay? words) {
+    final parts = <String>[];
+    void add(String? said) {
+      if (said != null && said.isNotEmpty && !parts.contains(said)) {
+        parts.add(said);
+      }
+    }
+
+    add(words?.label ?? CloudyFieldSay.of(context)?.words.label);
+    add(widget.semanticLabel);
+    add(words?.error ?? words?.done ?? words?.hint);
+    return parts.isEmpty ? null : parts.join('\n');
   }
 }
 

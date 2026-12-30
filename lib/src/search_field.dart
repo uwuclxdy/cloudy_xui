@@ -8,7 +8,6 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/input.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/setting_row.dart' show CloudySettingControlScope;
-import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
@@ -133,13 +132,11 @@ class _CloudySearchFieldState extends State<CloudySearchField> {
         groundInset: const EdgeInsets.all(CloudySpace.loose),
         child: SizedBox.square(
           dimension: low ? CloudyControls.inRow : CloudyControls.button,
-          child: Center(
-            child: IconTheme(
-              data: IconThemeData(
-                color: CloudyTokens.of(context).palette.text4,
-                size: 16,
-              ),
-              child: const CloudyIcon(CloudyIcons.x),
+          child: const Center(
+            child: CloudyIcon(
+              CloudyIcons.x,
+              size: CloudyIconSize.text,
+              tone: CloudyIconTone.faint,
             ),
           ),
         ),
@@ -153,7 +150,9 @@ class _CloudySearchFieldState extends State<CloudySearchField> {
       onSubmitted: widget.onSubmitted,
       textInputAction: TextInputAction.search,
       placeholder: widget.placeholder,
-      semanticLabel: widget.semanticLabel ?? widget.placeholder,
+      semanticLabel:
+          widget.semanticLabel ??
+          (widget.placeholder.trim().isEmpty ? 'Search' : widget.placeholder),
       autofocus: widget.autofocus,
       place: widget.place,
       leading: const CloudyIcon(CloudyIcons.search),

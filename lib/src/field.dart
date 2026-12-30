@@ -94,17 +94,20 @@ class CloudyFieldNote extends StatelessWidget {
     this.focusNode,
   }) : errorIcon = null,
        _speaks = true,
-       _gap = CloudySpace.line;
+       _gap = CloudySpace.line,
+       _focusOf = null;
 
   // A field's note is part of the control's own node: a live region there
   // would say the whole control again on every letter.
-  CloudyFieldNote._of(CloudyField field, {required this._gap})
-    : error = field.error,
-      done = field.done,
-      hint = field.hint,
-      errorIcon = field.errorIcon,
-      focusNode = null,
-      _speaks = false;
+  const CloudyFieldNote._(
+    this._gap,
+    this._speaks,
+    this.error,
+    this.done,
+    this.hint,
+    this.errorIcon,
+    this._focusOf,
+  ) : focusNode = null;
 
   /// What is wrong, in red until it is right.
   final String? error;
@@ -123,6 +126,7 @@ class CloudyFieldNote extends StatelessWidget {
 
   final bool _speaks;
   final double _gap;
+  final FocusNode? Function()? _focusOf;
 
   // As a tap on the field does it, with the keyboard back where only that had
   // gone.
@@ -168,12 +172,33 @@ class CloudyFieldNote extends StatelessWidget {
               ),
       ),
     );
-    return switch (focusNode) {
-      final field? => CloudyNoteTap(onTap: () => _write(field), child: note),
-      null => note,
-    };
+    final read = _focusOf ?? (focusNode == null ? null : () => focusNode);
+    if (read == null) return note;
+    return CloudyNoteTap(
+      onTap: () {
+        if (read() case final field?) _write(field);
+      },
+      child: note,
+    );
   }
 }
+
+/// A field's label inside its box, as [CloudyField] draws it. Internal.
+Widget cloudyFieldLabel(BuildContext context, String words) => Text(
+  words,
+  style: CloudyType.word.copyWith(
+    color: CloudyTokens.of(context).palette.text4,
+  ),
+);
+
+/// A field's note under its control, as [CloudyField] draws it. Internal.
+CloudyFieldNote cloudyFieldNote(
+  CloudySay w,
+  double gap, {
+  required bool speaks,
+  FocusNode? Function()? focus,
+}) =>
+    CloudyFieldNote._(gap, speaks, w.error, w.done, w.hint, w.errorIcon, focus);
 
 /// A note that belongs to a field's words: a finger on it goes on writing
 /// there. Internal.
@@ -438,40 +463,45 @@ class _CloudyFieldState extends State<CloudyField> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final said = widget.label;
-    final label = said == null
-        ? null
-        : Text(said, style: CloudyType.word.copyWith(color: p.text4));
     // The label, hint and error fold into the control's node, unless a control
     // under the field keeps nodes of its own (`CloudyCodeField`'s message live
     // region): a merge would fold that node in and double what it announces.
     // The control counts itself into every field above it, however deep, so a
     // widget between the two changes nothing.
+    final words = (
+      label: widget.label,
+      hint: widget.hint,
+      error: widget.error,
+      done: widget.done,
+      errorIcon: widget.errorIcon,
+    );
     return CloudyFieldScope._(
       semantics: [_semantics, ...CloudyFieldScope.above(context)],
       child: _CloudyFieldMerge(
         semantics: _semantics,
         child: _Round(
-          label: label == null
+          label: widget.label == null
               ? null
               : _Outside(
                   _seat,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: CloudySpace.line),
-                    child: label,
+                    child: cloudyFieldLabel(context, widget.label!),
                   ),
                 ),
           control: CloudyFieldSay(
             seat: _seat,
-            label: label,
-            note: CloudyFieldNote._of(widget, gap: CloudySpace.cut),
-            wrong: widget.error != null,
+            words: words,
             child: widget.child,
           ),
           note: _Outside(
             _seat,
-            child: CloudyFieldNote._of(widget, gap: CloudySpace.line),
+            child: cloudyFieldNote(
+              words,
+              CloudySpace.line,
+              speaks: false,
+              focus: () => _seat.focus,
+            ),
           ),
         ),
       ),
@@ -489,7 +519,9 @@ class _Outside extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: seat,
-    builder: (context, child) => seat.taken ? const SizedBox.shrink() : child!,
+    builder: (context, child) => seat.taken
+        ? const SizedBox.shrink()
+        : ExcludeSemantics(excluding: seat.carried, child: child),
     child: child,
   );
 }

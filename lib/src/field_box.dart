@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show Gradient;
 
 import 'package:cloudy_xui/src/fade.dart';
+import 'package:cloudy_xui/src/field.dart';
 import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/growing.dart';
@@ -69,7 +70,7 @@ class CloudyFieldLook {
       line,
       line,
       look.inset,
-      air: says.label == null ? look.above : _labelled,
+      air: says.words.label == null ? look.above : _labelled,
     );
   }
 
@@ -197,6 +198,7 @@ class CloudyFieldBox extends StatefulWidget {
     super.key,
     this.fill,
     this.wrong = false,
+    this.carried = false,
     this.lead,
     this.end,
     this.says,
@@ -217,6 +219,9 @@ class CloudyFieldBox extends StatefulWidget {
   /// Whether what it holds is wrong: its ground turns to the tone of what has
   /// stopped.
   final bool wrong;
+
+  /// Whether the box says the field's words in its own node.
+  final bool carried;
 
   /// The words, padded to the box's edges.
   final Widget field;
@@ -275,8 +280,23 @@ class _CloudyFieldBoxState extends State<CloudyFieldBox>
       wrong: _wrong,
       direction: Directionality.of(context),
       field: widget.field,
-      over: says?.label,
-      under: says?.note,
+      over: says == null || says.words.label == null
+          ? null
+          : ExcludeSemantics(
+              excluding: widget.carried,
+              child: cloudyFieldLabel(context, says.words.label!),
+            ),
+      under: says == null
+          ? null
+          : ExcludeSemantics(
+              excluding: widget.carried,
+              child: cloudyFieldNote(
+                says.words,
+                CloudySpace.cut,
+                speaks: false,
+                focus: () => says.seat.focus,
+              ),
+            ),
       lead: lead == null
           ? null
           : IgnorePointer(
@@ -516,7 +536,7 @@ class RenderCloudyFieldBox extends RenderBox
       }
       // A control that has gone leaves its edge where it was, and fades there.
       if (!end.isEmpty) _beside = beside;
-      seat(_end, wide - _beside - end.width, foot + _air - clear - end.height);
+      seat(_end, wide - _beside - end.width, foot - (_row + end.height) / 2);
     }
     return constraints.constrain(Size(wide, foot + note + _air));
   }
@@ -947,6 +967,14 @@ class _RenderInk extends RenderProxyBox {
   }
 }
 
+/// The text itself, under [node]; null where there is none. Internal.
+RenderEditable? cloudyEditableIn(RenderObject? node) {
+  if (node == null || node is RenderEditable) return node as RenderEditable?;
+  RenderEditable? found;
+  node.visitChildren((child) => found ??= cloudyEditableIn(child));
+  return found;
+}
+
 /// The scroll of the words inside a field. While the lines move they scroll
 /// the words themselves, in the frame they are laid out in; the field's own
 /// wish to show the caret, which comes a frame later and on a clock of its
@@ -954,6 +982,10 @@ class _RenderInk extends RenderProxyBox {
 class CloudyFieldScroll extends ScrollController {
   /// Whether the lines scroll the words now.
   bool led = false;
+
+  /// What lies beyond the words' two edges, while that is not where they are
+  /// scrolled to; null from it at any other time.
+  (double, double)? Function()? beyond;
 
   @override
   Future<void> animateTo(
@@ -1361,14 +1393,7 @@ class RenderCloudyTextLines extends RenderProxyBox implements CloudyRests {
   RenderEditable? get _editable {
     final found = _found;
     if (found != null && found.attached) return found;
-    return _found = _editableIn(child);
-  }
-
-  static RenderEditable? _editableIn(RenderObject? node) {
-    if (node == null || node is RenderEditable) return node as RenderEditable?;
-    RenderEditable? found;
-    node.visitChildren((child) => found ??= _editableIn(child));
-    return found;
+    return _found = cloudyEditableIn(child);
   }
 
   // How the field asked for its caret to be shown while the box still grows:
@@ -1434,6 +1459,7 @@ class RenderCloudyTextLines extends RenderProxyBox implements CloudyRests {
 
   // What the box holds back at the start and at the end of its scroll.
   (double, double) get _hidden {
+    if (_scroll.beyond?.call() case final beyond?) return beyond;
     final position = _position;
     if (position == null) return (0, 0);
     final before = math.max<double>(0, position.pixels);

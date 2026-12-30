@@ -91,6 +91,7 @@ Widget _select({ValueChanged<String>? onChanged}) => SizedBox(
     value: 'dark',
     options: _themes,
     onChanged: onChanged ?? (_) {},
+    semanticLabel: 'Theme',
   ),
 );
 
@@ -411,7 +412,11 @@ void main() {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CloudyInput(placeholder: 'Name', focusNode: field),
+                CloudyInput(
+                  placeholder: 'Name',
+                  focusNode: field,
+                  semanticLabel: 'Name',
+                ),
                 // 2 apart: each neighbour's own pixels sit inside the
                 // other's ring overhang, so every point below reds with the
                 // own-pixel rule gone.
@@ -616,7 +621,10 @@ void _nativeGroup() {
             onPressed: () {},
           ),
           const SizedBox(width: 8),
-          const SizedBox(width: 160, child: CloudyInput(placeholder: 'Name')),
+          const SizedBox(
+            width: 160,
+            child: CloudyInput(placeholder: 'Name', semanticLabel: 'Name'),
+          ),
           const SizedBox(width: 8),
           SizedBox(
             width: 120,

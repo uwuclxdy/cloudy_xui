@@ -1126,7 +1126,6 @@ class _Dismiss extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     const box = CloudyControls.inRow;
     return Padding(
       padding: EdgeInsetsDirectional.only(
@@ -1143,15 +1142,13 @@ class _Dismiss extends StatelessWidget {
         key: const ValueKey('cloudyCalloutClose'),
         onPressed: onPressed,
         semanticLabel: callout.dismissLabel,
-        child: SizedBox.square(
+        child: const SizedBox.square(
           dimension: box,
           child: Center(
-            child: IconTheme(
-              data: IconThemeData(
-                color: p.text3,
-                size: CloudyControls.glyphInText,
-              ),
-              child: const CloudyIcon(CloudyIcons.x),
+            child: CloudyIcon(
+              CloudyIcons.x,
+              size: CloudyIconSize.text,
+              tone: CloudyIconTone.quiet,
             ),
           ),
         ),

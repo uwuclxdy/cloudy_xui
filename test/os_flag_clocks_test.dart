@@ -131,6 +131,7 @@ Map<String, Widget> _gallery() => {
       CloudySelectOption(value: 'b', label: 'Beta'),
     ],
     onChanged: (_) {},
+    semanticLabel: 'Pick',
   ),
   'toggle': CloudyToggle(
     value: false,

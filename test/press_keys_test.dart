@@ -438,7 +438,13 @@ class _MovingButtonState extends State<_MovingButton> {
           showCloudyAlert<void>(
             context: context,
             title: 'Delete it?',
-            actions: const [CloudyAlertAction(label: 'Cancel', value: null)],
+            actions: const [
+              CloudyAlertAction(
+                label: 'Cancel',
+                value: null,
+                role: CloudyAlertRole.cancel,
+              ),
+            ],
           ),
         );
     }

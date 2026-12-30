@@ -102,10 +102,14 @@ final class CloudyCopyBeat extends ChangeNotifier {
 /// motion one sign fades into the other. Internal.
 class CloudyCopyGlyph extends StatefulWidget {
   /// Constructs the sign.
-  const CloudyCopyGlyph({required this.state, super.key});
+  const CloudyCopyGlyph({required this.state, super.key, this.tone});
 
   /// How the copy stands.
   final CloudyCopyBeatState state;
+
+  /// The palette colour of the sheets; null takes the ambient [IconTheme]'s,
+  /// else `text3`.
+  final CloudyIconTone? tone;
 
   @override
   State<CloudyCopyGlyph> createState() => _CloudyCopyGlyphState();
@@ -147,7 +151,10 @@ class _CloudyCopyGlyphState extends State<CloudyCopyGlyph>
     final theme = IconTheme.of(context);
     return _Sign(
       told: _told,
-      sheets: theme.color ?? p.text3,
+      sheets: switch (widget.tone) {
+        final tone? => cloudyIconTone(tone, p),
+        null => theme.color ?? p.text3,
+      },
       sign: _failed ? CloudyIcons.error : CloudyIcons.check,
       ink: _failed ? p.danger : p.success,
       still: cloudyReduceMotion(context),

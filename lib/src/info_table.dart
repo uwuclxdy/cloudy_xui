@@ -17,6 +17,7 @@ import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart' show CloudyReadingOrder;
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/row.dart' show cloudyRowLeast;
@@ -323,8 +324,11 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
         Flexible(child: said),
         if (widget.row.onCopy != null)
           IconTheme(
-            data: IconThemeData(color: p.accent, size: CloudyControls.glyph),
-            child: CloudyCopyGlyph(state: _beat!.state),
+            data: const IconThemeData(size: CloudyControls.glyph),
+            child: CloudyCopyGlyph(
+              state: _beat!.state,
+              tone: CloudyIconTone.accent,
+            ),
           ),
       ],
     );

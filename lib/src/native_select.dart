@@ -131,8 +131,8 @@ class _CloudyAppleSelectState<T> extends State<CloudyAppleSelect<T>> {
                 // title and the chevrons the danger text a glass surface takes:
                 // Apple's capsule is glass. Its ground stays native's, so the
                 // token is read here and not through cloudyGlassPalette.
-                invalid: select.invalid,
-                tint: select.invalid ? p.glassDangerText : null,
+                invalid: select.error != null,
+                tint: select.error != null ? p.glassDangerText : null,
               ),
               onChanged: _enabled
                   ? (row) => widget.select.onChanged?.call(

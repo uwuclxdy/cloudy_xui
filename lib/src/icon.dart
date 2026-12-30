@@ -13,10 +13,43 @@
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The glyph data's small const classes take plain positional constructors.
+import 'package:cloudy_xui/src/theme.dart' show CloudyTokens;
+import 'package:cloudy_xui/src/tokens.dart' show CloudyPalette;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 part 'icons.dart';
+
+/// The palette colour of an icon, read where it stands.
+enum CloudyIconTone {
+  /// `text2`.
+  strong,
+
+  /// `text3`.
+  quiet,
+
+  /// `text4`.
+  faint,
+
+  /// The accent.
+  accent,
+
+  /// The warning colour.
+  warning,
+
+  /// The danger text colour.
+  danger,
+}
+
+/// The colour of [tone] in [p]. Internal.
+Color cloudyIconTone(CloudyIconTone tone, CloudyPalette p) => switch (tone) {
+  CloudyIconTone.strong => p.text2,
+  CloudyIconTone.quiet => p.text3,
+  CloudyIconTone.faint => p.text4,
+  CloudyIconTone.accent => p.accent,
+  CloudyIconTone.warning => p.warning,
+  CloudyIconTone.danger => p.dangerText,
+};
 
 /// An icon's box: beside words, or leading a row. A holder that sizes its
 /// glyph box (a button label, a tile) keeps its own size.
@@ -40,14 +73,15 @@ enum CloudyIconSize {
 /// CloudyIcon(CloudyIcons.plus, size: CloudyIconSize.row)
 /// ```
 ///
-/// The glyph paints in the ambient [IconTheme] colour (its opacity applied),
-/// never a colour of its own. Its box is [size], else the ambient
-/// [IconTheme] size. It is decorative and adds no semantics node: an icon
-/// beside a label says nothing twice, and an icon that is a control's only
-/// content takes its name from the control (`CloudyButton.semanticLabel`).
+/// The glyph paints in [tone]'s palette colour; without one, in the ambient
+/// [IconTheme] colour (its opacity applied). Its box is [size], else the
+/// ambient [IconTheme] size. It is decorative and adds no semantics node: an
+/// icon beside a label says nothing twice, and an icon that is a control's
+/// only content takes its name from the control
+/// (`CloudyButton.semanticLabel`).
 class CloudyIcon extends StatelessWidget {
   /// Constructs a [CloudyIcon].
-  const CloudyIcon(this.icon, {super.key, this.size});
+  const CloudyIcon(this.icon, {super.key, this.size, this.tone});
 
   /// Which sprite glyph this draws.
   final CloudyIcons icon;
@@ -55,11 +89,17 @@ class CloudyIcon extends StatelessWidget {
   /// The icon's box. Null takes the ambient [IconTheme] size.
   final CloudyIconSize? size;
 
+  /// The palette colour of the glyph; null takes the ambient [IconTheme]'s.
+  final CloudyIconTone? tone;
+
   @override
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
     final px = size?.px ?? theme.size ?? CloudyIconSize.text.px;
-    var color = theme.color!;
+    var color = switch (tone) {
+      final tone? => cloudyIconTone(tone, CloudyTokens.of(context).palette),
+      null => theme.color!,
+    };
     final opacity = theme.opacity ?? 1;
     if (opacity != 1) color = color.withValues(alpha: color.a * opacity);
     // The glyph box answers a real baseline: an ancestor's proxy (an Opacity,

@@ -167,7 +167,7 @@ class _ShowControlsState extends State<ShowControls> {
           const _Heading('How'),
           CloudyBlock(
             children: [
-              _ControlRow(
+              CloudySettingRow(
                 label: 'Size',
                 control: CloudySegmented(
                   segments: const ['Original', 'Small'],
@@ -175,7 +175,7 @@ class _ShowControlsState extends State<ShowControls> {
                   onSelected: (i) => setState(() => _quality = i),
                 ),
               ),
-              _ControlRow(
+              CloudySettingRow(
                 label: 'Only while charging',
                 control: CloudyToggle(
                   value: _charging,
@@ -309,7 +309,7 @@ class _Status extends StatelessWidget {
             ],
           ),
         ),
-        _ControlRow(
+        CloudySettingRow(
           label: 'Connect to desktop',
           control: CloudyToggle(
             value: backup.online,
@@ -487,6 +487,7 @@ class _Question extends StatelessWidget {
                 controller: text,
                 focusNode: field,
                 placeholder: 'Ask about your photos',
+                semanticLabel: 'Ask about your photos',
               ),
             ),
             ValueListenableBuilder(
@@ -531,35 +532,6 @@ class _Label extends StatelessWidget {
     text,
     style: CloudyType.row.copyWith(
       color: CloudyTokens.of(context).palette.text,
-    ),
-  );
-}
-
-/// A label and its control, the control under it where both do not fit.
-class _ControlRow extends StatelessWidget {
-  const _ControlRow({required this.label, required this.control});
-
-  final String label;
-  final Widget control;
-
-  @override
-  Widget build(BuildContext context) => CloudyBlockRow(
-    padding: const EdgeInsets.symmetric(
-      horizontal: CloudySpace.inset,
-      vertical: CloudySpace.nested,
-    ),
-    child: SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: CloudySpace.inset,
-        runSpacing: CloudySpace.nested,
-        children: [
-          ExcludeSemantics(child: _Label(label)),
-          control,
-        ],
-      ),
     ),
   );
 }

@@ -37,6 +37,7 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart';
+import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -116,6 +117,7 @@ class CloudyAppleMenu {
     _sent = _SentRows(shown);
     _shown = this;
     cloudyMenuToggled = _routeToggle;
+    CloudyPanelBack.opened.value++;
     Object? reply;
     try {
       reply = await _channel.invokeMethod<Object?>('presentMenu', {

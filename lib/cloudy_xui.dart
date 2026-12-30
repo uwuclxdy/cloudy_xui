@@ -104,7 +104,8 @@ export 'src/glide.dart' show CloudyGlide, CloudyGlideBuilder;
 export 'src/glide_list.dart' show CloudyGlideList;
 export 'src/group.dart' show CloudyGroup;
 export 'src/hit_area.dart' show CloudyHitAreaRouter;
-export 'src/icon.dart' show CloudyIcon, CloudyIconSize, CloudyIcons;
+export 'src/icon.dart'
+    show CloudyIcon, CloudyIconSize, CloudyIconTone, CloudyIcons;
 export 'src/icon_tile.dart' show CloudyIconTile, CloudyIconTileVariant;
 export 'src/img_placeholder.dart' show CloudyImagePlaceholder;
 export 'src/info_table.dart'

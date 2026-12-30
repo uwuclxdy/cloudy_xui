@@ -742,11 +742,11 @@ class _SealState extends State<_Seal> with SingleTickerProviderStateMixin {
               grows: true,
               focus: false,
               child: IconTheme(
-                data: IconThemeData(color: p.text3, size: 11),
+                data: const IconThemeData(size: 11),
                 child: RotatedBox(
                   // The set's three dots stand over each other.
                   quarterTurns: _last == CloudyIcons.more ? 1 : 0,
-                  child: CloudyIcon(_last!),
+                  child: CloudyIcon(_last!, tone: CloudyIconTone.quiet),
                 ),
               ),
             ),

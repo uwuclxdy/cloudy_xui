@@ -263,12 +263,12 @@ class CloudyAttachmentTile extends StatelessWidget {
             semanticLabel: '${words.remove} $name',
             fill: p.surface3,
             corners: CloudyRadii.allPill,
-            child: SizedBox.square(
+            child: const SizedBox.square(
               dimension: CloudyControls.cross,
               child: Center(
                 child: IconTheme(
-                  data: IconThemeData(color: p.text2, size: 10),
-                  child: const CloudyIcon(CloudyIcons.x),
+                  data: IconThemeData(size: 10),
+                  child: CloudyIcon(CloudyIcons.x, tone: CloudyIconTone.strong),
                 ),
               ),
             ),

@@ -56,6 +56,7 @@ class _PageState extends State<_Page> {
           CloudySelectOption(value: 'high', label: 'High'),
         ],
         onChanged: widget.live ? (value) => setState(() => tone = value) : null,
+        semanticLabel: 'Tone',
       ),
       if (widget.scrolls) const SizedBox(height: 2000),
     ];

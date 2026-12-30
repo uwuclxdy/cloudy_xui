@@ -80,8 +80,13 @@ final class CloudyPanelBack {
   Widget inside(Widget child, {bool active = true}) =>
       _InsideMark(tag: active ? _inside : null, child: child);
 
+  /// Told each time something that is no route of its own opens over a page: a
+  /// drawn panel, or Apple's menu or alert. A secret there hides.
+  static final ValueNotifier<int> opened = ValueNotifier(0);
+
   /// Claims back for the panel open at [context], until [release] or a back.
   void hold(BuildContext context) {
+    opened.value++;
     _panel = context;
     if (!_listening && defaultTargetPlatform == TargetPlatform.android) {
       _listening = true;

@@ -129,6 +129,7 @@ Widget _select({ValueChanged<String>? onChanged}) => CloudySelect<String>(
     CloudySelectOption(value: 'us', label: 'us-east-1'),
   ],
   onChanged: onChanged ?? (_) {},
+  semanticLabel: 'Environment',
 );
 
 Future<void> _openMenu(WidgetTester tester) async {
@@ -481,6 +482,7 @@ void main() {
                 CloudySelectOption(value: i, label: 'region $i'),
             ],
             onChanged: (_) {},
+            semanticLabel: 'Region',
           ),
         ),
       );

@@ -65,7 +65,13 @@ void main() {
         for (final wrap in <Widget Function(Widget)>[(w) => w, _inBlock]) {
           await tester.pumpWidget(
             _app(
-              wrap(CloudyInput(placeholder: 'A name', invalid: invalid)),
+              wrap(
+                CloudyInput(
+                  placeholder: 'A name',
+                  semanticLabel: 'Name',
+                  invalid: invalid,
+                ),
+              ),
               brightness: brightness,
             ),
           );
@@ -96,7 +102,10 @@ void main() {
       'finger there still reaches 48 on Android and 44 on iOS', (tester) async {
     for (final platform in TargetPlatform.values) {
       await tester.pumpWidget(
-        _app(_inBlock(const CloudyInput()), platform: platform),
+        _app(
+          _inBlock(const CloudyInput(semanticLabel: 'Field')),
+          platform: platform,
+        ),
       );
       await tester.pumpAndSettle();
       expect(tester.getSize(_box).height, 48, reason: platform.name);
@@ -111,7 +120,11 @@ void main() {
         });
         return SizedBox(
           width: 160,
-          child: CloudyInput(focusNode: node, place: CloudyInputPlace.inRow),
+          child: CloudyInput(
+            focusNode: node,
+            place: CloudyInputPlace.inRow,
+            semanticLabel: 'Field',
+          ),
         );
       },
       box: find.byType(CloudyInput),
@@ -126,7 +139,13 @@ void main() {
       for (final place in [CloudyInputPlace.alone, CloudyInputPlace.inRow]) {
         await tester.pumpWidget(
           _app(
-            _inBlock(CloudyInput(controller: _words('desk'), place: place)),
+            _inBlock(
+              CloudyInput(
+                controller: _words('desk'),
+                semanticLabel: 'Desk',
+                place: place,
+              ),
+            ),
             scale: scale,
           ),
         );
@@ -155,6 +174,7 @@ void main() {
         CloudyInput(
           controller: words,
           focusNode: focus,
+          semanticLabel: 'Search',
           leading: const CloudyIcon(CloudyIcons.search),
           trailing: CloudyPressable(
             onPressed: () => pressed++,
@@ -254,6 +274,7 @@ void main() {
       CloudyInput(
         controller: words,
         focusNode: focus,
+        semanticLabel: 'Draft',
         enabled: enabled,
         readOnly: readOnly,
       ),
@@ -285,6 +306,7 @@ void main() {
       _app(
         CloudyInput(
           controller: words,
+          semanticLabel: 'Number',
           variant: CloudyInputVariant.number,
           inputFormatters: [
             TextInputFormatter.withFunction(
@@ -308,12 +330,19 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _app(CloudyInput(controller: _words('a long name ' * 12))),
+      _app(
+        CloudyInput(
+          controller: _words('a long name ' * 12),
+          semanticLabel: 'Long',
+        ),
+      ),
     );
     await tester.pump();
     ShaderMaskLayer mask() => tester.layers.whereType<ShaderMaskLayer>().single;
     expect(mask().maskRect!.width, closeTo(320 - 24 + 4, 0.01));
-    await tester.pumpWidget(_app(CloudyInput(controller: _words('short'))));
+    await tester.pumpWidget(
+      _app(CloudyInput(controller: _words('short'), semanticLabel: 'Short')),
+    );
     await tester.pump();
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
   });

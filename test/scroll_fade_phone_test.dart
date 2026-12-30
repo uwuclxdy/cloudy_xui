@@ -512,6 +512,7 @@ void main() {
                     width: 320,
                     child: CloudyInput(
                       controller: controller,
+                      semanticLabel: 'Draft',
                       variant: CloudyInputVariant.multiline,
                       minLines: 1,
                       maxLines: 6,

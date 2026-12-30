@@ -23,6 +23,7 @@ void main() {
           width: 200,
           child: CloudyInput(
             controller: words,
+            semanticLabel: 'Limit',
             trailing: CloudyUnsaved(controller: words, saved: saved),
           ),
         ),

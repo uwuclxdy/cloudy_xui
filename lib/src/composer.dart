@@ -1095,7 +1095,12 @@ class _CloudyComposerState extends State<CloudyComposer>
                   // All its lines from the focus on, so that a long draft does
                   // not scroll to its cursor before the box has room for it.
                   maxLines: open || _box.open ? RenderCloudyBox.mostLines : 1,
-                  semanticLabel: widget.semanticLabel ?? widget.hint,
+                  // PLACEHOLDER(copy)
+                  semanticLabel:
+                      widget.semanticLabel ??
+                      ((widget.hint?.trim().isNotEmpty ?? false)
+                          ? widget.hint
+                          : 'Message'),
                   submitOn: widget.submitOn,
                   textCapitalization: widget.textCapitalization,
                   onChanged: _typed,
@@ -1349,9 +1354,10 @@ class _Locked extends StatelessWidget {
         child: Row(
           spacing: CloudySpace.beside,
           children: [
-            IconTheme(
-              data: IconThemeData(color: p.text3, size: 16),
-              child: const CloudyIcon(CloudyIcons.lock),
+            const CloudyIcon(
+              CloudyIcons.lock,
+              size: CloudyIconSize.text,
+              tone: CloudyIconTone.quiet,
             ),
             Expanded(
               child: Text(

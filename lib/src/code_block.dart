@@ -16,6 +16,7 @@ import 'package:cloudy_xui/src/code_row.dart';
 import 'package:cloudy_xui/src/code_words.dart';
 import 'package:cloudy_xui/src/copy_beat.dart';
 import 'package:cloudy_xui/src/haptics.dart';
+import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pose.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -331,11 +332,11 @@ class _CopySign extends StatelessWidget {
             dimension: _look,
             child: Center(
               child: IconTheme(
-                data: IconThemeData(
-                  color: p.text3,
-                  size: CloudyControls.glyphInText,
+                data: const IconThemeData(size: CloudyControls.glyphInText),
+                child: CloudyCopyGlyph(
+                  state: beat.state,
+                  tone: CloudyIconTone.quiet,
                 ),
-                child: CloudyCopyGlyph(state: beat.state),
               ),
             ),
           ),

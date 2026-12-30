@@ -19,6 +19,7 @@ import 'package:flutter/widgets.dart';
 /// ```dart
 /// CloudyInput(
 ///   controller: limit,
+///   semanticLabel: 'Limit',
 ///   variant: CloudyInputVariant.number,
 ///   trailing: CloudyUnsaved(controller: limit, saved: account.limit),
 /// )
@@ -130,16 +131,14 @@ class _CloudyUnsavedState extends State<CloudyUnsaved> {
         pressedFill: cloudyOneUp(ground, p.warning, p),
         corners: CloudyRadii.allPill,
         groundInset: const EdgeInsets.all(CloudySpace.loose),
-        child: SizedBox(
+        child: const SizedBox(
           width: CloudyControls.hit,
           height: CloudyControls.inRow,
           child: Center(
-            child: IconTheme(
-              data: IconThemeData(
-                color: p.warning,
-                size: CloudyControls.glyphInText,
-              ),
-              child: const CloudyIcon(CloudyIcons.undo),
+            child: CloudyIcon(
+              CloudyIcons.undo,
+              size: CloudyIconSize.text,
+              tone: CloudyIconTone.warning,
             ),
           ),
         ),

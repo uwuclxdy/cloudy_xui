@@ -1018,14 +1018,12 @@ class _Folded extends StatelessWidget {
             children: [
               SizedBox(
                 width: math.max(start, CloudyControls.glyphInText + 6),
-                child: Align(
+                child: const Align(
                   alignment: Alignment.centerRight,
-                  child: IconTheme(
-                    data: IconThemeData(
-                      color: p.text4,
-                      size: CloudyControls.glyphInText,
-                    ),
-                    child: const CloudyIcon(CloudyIcons.more),
+                  child: CloudyIcon(
+                    CloudyIcons.more,
+                    size: CloudyIconSize.text,
+                    tone: CloudyIconTone.faint,
                   ),
                 ),
               ),

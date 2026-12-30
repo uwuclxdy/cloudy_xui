@@ -224,9 +224,13 @@ void main() {
       value: 'a',
       options: [CloudySelectOption(value: 'a', label: 'Alpha')],
       onChanged: null,
+      semanticLabel: 'Pick',
     ),
-    'a disabled input alone': () =>
-        const CloudyInput(placeholder: 'Name', enabled: false),
+    'a disabled input alone': () => const CloudyInput(
+      placeholder: 'Name',
+      enabled: false,
+      semanticLabel: 'Name',
+    ),
     'a switch setting row (its switch excluded)': () => CloudyBlock(
       children: [
         CloudySettingRow(label: 'Alerts', value: true, onChanged: (_) {}),

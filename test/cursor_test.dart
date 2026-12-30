@@ -169,6 +169,7 @@ void main() {
         value: 'Weekly',
         options: const [CloudySelectOption(value: 'Weekly', label: 'Weekly')],
         onChanged: (_) {},
+        semanticLabel: 'Interval',
       ),
       find.byType(CloudySelect<String>),
       click,
@@ -179,6 +180,7 @@ void main() {
         value: 'Weekly',
         options: [CloudySelectOption(value: 'Weekly', label: 'Weekly')],
         onChanged: null,
+        semanticLabel: 'Interval',
       ),
       find.byType(CloudySelect<String>),
       _beneath,
@@ -212,7 +214,10 @@ void main() {
     ),
     (
       'input',
-      const SizedBox(width: 240, child: CloudyInput(placeholder: 'Search')),
+      const SizedBox(
+        width: 240,
+        child: CloudyInput(placeholder: 'Search', semanticLabel: 'Search'),
+      ),
       find.byType(CloudyInput),
       SystemMouseCursors.text,
     ),
@@ -220,7 +225,11 @@ void main() {
       'input disabled',
       const SizedBox(
         width: 240,
-        child: CloudyInput(placeholder: 'Search', enabled: false),
+        child: CloudyInput(
+          placeholder: 'Search',
+          enabled: false,
+          semanticLabel: 'Search',
+        ),
       ),
       find.byType(CloudyInput),
       _beneath,

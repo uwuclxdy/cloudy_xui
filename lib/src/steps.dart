@@ -840,16 +840,14 @@ class CloudyStepArrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = IconTheme(
-      data: IconThemeData(
-        color: CloudyTokens.of(context).palette.text4,
-        size: 12,
-      ),
+      data: const IconThemeData(size: 12),
       child: CloudyIcon(
         !sideways
             ? CloudyIcons.chevronDown
             : Directionality.of(context) == TextDirection.ltr
             ? CloudyIcons.chevronRight
             : CloudyIcons.chevronLeft,
+        tone: CloudyIconTone.faint,
       ),
     );
     if (sideways) return icon;

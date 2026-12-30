@@ -37,6 +37,7 @@ CloudyInput _composer(
   TextInputAction? textInputAction,
 }) => CloudyInput(
   controller: controller,
+  semanticLabel: 'Draft',
   variant: CloudyInputVariant.multiline,
   minLines: minLines,
   maxLines: maxLines,
@@ -97,6 +98,7 @@ void main() {
           _app(
             CloudyInput(
               key: ValueKey(variant),
+              semanticLabel: 'Draft',
               variant: variant,
               onSubmitted: (_) {},
               textInputAction: TextInputAction.send,
@@ -133,6 +135,7 @@ void main() {
           _app(
             CloudyInput(
               key: ValueKey(composer),
+              semanticLabel: 'Draft',
               variant: CloudyInputVariant.multiline,
               maxLines: composer ? 6 : null,
               textInputAction: TextInputAction.done,
@@ -161,6 +164,7 @@ void main() {
         _app(
           CloudyInput(
             controller: controller,
+            semanticLabel: 'Draft',
             textInputAction: TextInputAction.go,
             onSubmitted: sent.add,
           ),
@@ -185,7 +189,13 @@ void main() {
         ),
       ]) {
         await tester.pumpWidget(
-          _app(CloudyInput(key: ValueKey(variant), variant: variant)),
+          _app(
+            CloudyInput(
+              key: ValueKey(variant),
+              semanticLabel: 'Draft',
+              variant: variant,
+            ),
+          ),
         );
         final field = _editableText(tester);
         // Unset reaches the field as unset; the field then picks the action
@@ -216,6 +226,7 @@ void main() {
           _app(
             CloudyInput(
               controller: _controller(tester, '12'),
+              semanticLabel: 'Draft',
               variant: variant,
               focusNode: node,
               textInputAction: TextInputAction.send,
@@ -248,6 +259,7 @@ void main() {
         await tester.pumpWidget(
           _app(
             CloudyInput(
+              semanticLabel: 'Draft',
               variant: variant,
               focusNode: node,
               textInputAction: TextInputAction.send,
@@ -267,6 +279,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           CloudyInput(
+            semanticLabel: 'Draft',
             focusNode: node,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) {},
@@ -782,6 +795,7 @@ void main() {
               CloudyInput(
                 key: ValueKey(mode),
                 controller: controller,
+                semanticLabel: 'Draft',
                 variant: CloudyInputVariant.multiline,
                 minLines: 1,
                 maxLines: 6,

@@ -921,13 +921,11 @@ class _RowLabel extends StatelessWidget {
             ),
           ),
         if (opens)
-          IconTheme.merge(
-            data: IconThemeData(color: p.text4),
-            child: CloudyIcon(
-              Directionality.of(context) == TextDirection.ltr
-                  ? CloudyIcons.chevronRight
-                  : CloudyIcons.chevronLeft,
-            ),
+          CloudyIcon(
+            Directionality.of(context) == TextDirection.ltr
+                ? CloudyIcons.chevronRight
+                : CloudyIcons.chevronLeft,
+            tone: CloudyIconTone.faint,
           ),
       ],
     );

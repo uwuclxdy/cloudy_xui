@@ -28,7 +28,8 @@ Widget _bounded({bool enabled = true, bool invalid = false}) => SizedBox(
     value: 'Production',
     options: _options,
     onChanged: enabled ? _noPick : null,
-    invalid: invalid,
+    error: invalid ? 'Pick another.' : null,
+    semanticLabel: 'Environment',
   ),
 );
 

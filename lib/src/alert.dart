@@ -28,6 +28,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/modal.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyOpener;
+import 'package:cloudy_xui/src/panel_back.dart' show CloudyPanelBack;
 import 'package:cloudy_xui/src/scroll_fade.dart';
 import 'package:cloudy_xui/src/tap_guard.dart';
 import 'package:cloudy_xui/src/theme.dart';
@@ -175,6 +176,39 @@ Future<T?> showCloudyAlert<T>({
     ),
     'showCloudyAlert: a cancel action has no work, a back closes at once.',
   );
+  assert(() {
+    if (actions.any((action) => action.role == CloudyAlertRole.cancel)) {
+      return true;
+    }
+    final wrong = actions.where(
+      (action) => action.value == null || action.value == false,
+    );
+    if (wrong.isEmpty) return true;
+    final place = StackTrace.current
+        .toString()
+        .split('\n')
+        .firstWhere(
+          (line) =>
+              !line.contains('cloudy_xui/src/alert.dart') &&
+              !line.contains('showCloudyAlert'),
+          orElse: () => '',
+        );
+    if (!_reportedAlerts.add(place)) return true;
+    final action = wrong.first;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: FlutterError(
+          'showCloudyAlert: the action "${action.label}" holds '
+          '${action.value == null ? 'null' : 'false'}, and no action cancels, '
+          'so a close without a pick cannot be told from that action. Give '
+          'the alert an action with role: CloudyAlertRole.cancel, or give its '
+          'actions values other than null and false',
+        ),
+        library: 'cloudy_xui',
+      ),
+    );
+    return true;
+  }(), 'checks an alert without a cancel action in debug only');
   return _show(
     context: context,
     title: title,
@@ -186,6 +220,8 @@ Future<T?> showCloudyAlert<T>({
     from: from,
   );
 }
+
+final _reportedAlerts = <String>{};
 
 Future<T?> _show<T>({
   required BuildContext context,
@@ -205,6 +241,7 @@ Future<T?> _show<T>({
       // Apple's alert covers the whole Flutter view and pushes no route, its
       // dimming UIKit's own: the toasts are out of sight until its reply.
       final toasts = cloudyToastHold(context);
+      CloudyPanelBack.opened.value++;
       try {
         var says = message;
         while (true) {

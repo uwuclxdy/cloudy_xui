@@ -396,6 +396,8 @@ class _ControlsPageState extends State<ControlsPage> {
   /// laid-out size whenever it changes, for a text-size run, without moving
   /// the receipt.
   Widget _selects() {
+    // PLACEHOLDER(copy)
+    const wrong = 'Choose another environment.';
     return Padding(
       padding: const EdgeInsets.only(bottom: CloudySpace.open),
       child: Column(
@@ -434,7 +436,7 @@ class _ControlsPageState extends State<ControlsPage> {
               value: 'local',
               options: environments,
               semanticLabel: 'Invalid environment',
-              invalid: true,
+              error: wrong,
               onChanged: (value) => _hear('select invalid $value'),
             ),
           ),
@@ -442,7 +444,7 @@ class _ControlsPageState extends State<ControlsPage> {
             value: 'local',
             options: environments,
             semanticLabel: 'Disabled invalid environment',
-            invalid: true,
+            error: wrong,
             onChanged: null,
           ),
           CloudyBlock(
@@ -469,7 +471,7 @@ class _ControlsPageState extends State<ControlsPage> {
                   value: 'local',
                   options: environments,
                   semanticLabel: 'Invalid row environment',
-                  invalid: true,
+                  error: wrong,
                   onChanged: (value) => _hear('select invalid row $value'),
                 ),
               ),
@@ -490,20 +492,15 @@ class _ControlsPageState extends State<ControlsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: _gap,
         children: [
-          CloudyField(
+          CloudySelect<String>(
             label: 'Field select',
             hint: 'Where it deploys.',
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: CloudySelect<String>(
-                value: _fieldEnvironment,
-                options: environments,
-                onChanged: (value) {
-                  setState(() => _fieldEnvironment = value);
-                  _hear('select field $value');
-                },
-              ),
-            ),
+            value: _fieldEnvironment,
+            options: environments,
+            onChanged: (value) {
+              setState(() => _fieldEnvironment = value);
+              _hear('select field $value');
+            },
           ),
           CloudyField(
             label: 'Field button',

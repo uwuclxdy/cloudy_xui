@@ -396,9 +396,16 @@ void main() {
     addTearDown(tester.view.reset);
     const part = Key('part');
     for (final (child, width) in [
-      (const CloudyInput(key: part), 260.0),
+      (const CloudyInput(key: part, semanticLabel: 'Field'), 260.0),
       (CloudySlider(key: part, value: 1, max: 3, onChanged: (_) {}), 260.0),
-      (const SizedBox(key: part, width: 120, child: CloudyInput()), 120.0),
+      (
+        const SizedBox(
+          key: part,
+          width: 120,
+          child: CloudyInput(semanticLabel: 'Field'),
+        ),
+        120.0,
+      ),
       (const SizedBox(key: part, width: 70, height: 20), 70.0),
     ]) {
       await tester.pumpWidget(

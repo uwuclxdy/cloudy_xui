@@ -55,7 +55,8 @@ import 'package:flutter/widgets.dart';
 ///
 /// A switch row is one target: a tap anywhere on it, Enter or Space flips the
 /// switch, and a screen reader hears one switch that names both lines;
-/// `onChanged: null` switches it off.
+/// `onChanged: null` switches it off. A `CloudyToggle` given as [control] is
+/// the same switch row: either the row or the switch can turn it off or busy.
 ///
 /// A slider row draws the slider's value at the end of the label's line (its
 /// [CloudySlider.showValue]) and the slider under both.
@@ -96,7 +97,7 @@ class CloudySettingRow extends StatefulWidget {
          'CloudySettingRow: a switch row disables through onChanged: null',
        ),
        assert(
-         !busy || value != null,
+         !busy || value != null || control is CloudyToggle,
          "CloudySettingRow: busy is a switch row's; a slider or control row "
          'holds its own',
        );
@@ -160,10 +161,17 @@ class _CloudySettingRowState extends State<CloudySettingRow>
     super.dispose();
   }
 
-  bool get _enabled => widget.value != null
+  bool get _enabled {
+    if (widget.value != null) {
       // A busy switch row looks and reads enabled, as a busy button does.
-      ? widget.onChanged != null || widget.busy
-      : widget.enabled && (widget.slider?.enabled ?? true);
+      return widget.onChanged != null || widget.busy;
+    }
+    if (widget.control case final CloudyToggle toggle) {
+      return widget.enabled &&
+          (toggle.onChanged != null || toggle.busy || widget.busy);
+    }
+    return widget.enabled && (widget.slider?.enabled ?? true);
+  }
 
   // The row's two lines with [end] at the end of them, in a part that keeps
   // [around] px over and under them.
@@ -218,7 +226,13 @@ class _CloudySettingRowState extends State<CloudySettingRow>
   @override
   Widget build(BuildContext context) {
     final p = CloudyTokens.of(context).palette;
-    if (widget.value case final value?) return _switch(p, value: value);
+    final toggle = switch (widget.control) {
+      final CloudyToggle toggle => toggle,
+      _ => null,
+    };
+    if (widget.value != null || toggle != null) {
+      return _switch(p, toggle: toggle);
+    }
     final slider = widget.slider;
     return _Lit(
       lit: _content.typing,
@@ -229,12 +243,18 @@ class _CloudySettingRowState extends State<CloudySettingRow>
     );
   }
 
-  Widget _switch(CloudyPalette p, {required bool value}) {
-    final onChanged = widget.onChanged;
+  // A switch row, whether its switch is the row's own or a CloudyToggle
+  // handed in as its control.
+  Widget _switch(CloudyPalette p, {CloudyToggle? toggle}) {
+    final value = toggle?.value ?? widget.value!;
+    final onChanged = toggle?.onChanged ?? widget.onChanged;
+    final busy = toggle == null
+        ? widget.busy
+        : widget.enabled && (toggle.busy || widget.busy);
     final inPanel = CloudyPanelRows.around(context) != null;
     return CloudyNativeSwitchover(
       builder: (context, {required native}) => CloudyBlockRow.pressable(
-        onPressed: onChanged == null
+        onPressed: onChanged == null || !_enabled
             ? null
             : native
             ? () => cloudyToggleFlip(
@@ -244,9 +264,9 @@ class _CloudySettingRowState extends State<CloudySettingRow>
                 felt: CloudyPanelRows.felt,
               )
             : () => _track.currentState!.flip(felt: CloudyPanelRows.felt),
-        busy: widget.busy,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
+        busy: busy,
+        focusNode: widget.focusNode ?? toggle?.focusNode,
+        autofocus: widget.autofocus || (toggle?.autofocus ?? false),
         semanticLabel: _spoken,
         toggled: value,
         listed: (
@@ -267,7 +287,7 @@ class _CloudySettingRowState extends State<CloudySettingRow>
                     kind: CloudyNativeSwitch(
                       value: value,
                       enabled: _enabled,
-                      busy: widget.busy,
+                      busy: busy,
                       label: _spoken,
                     ),
                     onChanged: null,
@@ -278,8 +298,8 @@ class _CloudySettingRowState extends State<CloudySettingRow>
                   value: value,
                   enabled: _enabled,
                   focused: false,
-                  busy: widget.busy,
-                  onChanged: onChanged,
+                  busy: busy,
+                  onChanged: _enabled ? onChanged : null,
                 ),
         ),
       ),

@@ -65,7 +65,12 @@ void _onGrid(double width, double unrounded, double scale) {
 }
 
 Widget _select(_Env value) => _app(
-  CloudySelect<_Env>(value: value, options: _options, onChanged: (_) {}),
+  CloudySelect<_Env>(
+    value: value,
+    options: _options,
+    onChanged: (_) {},
+    semanticLabel: 'Environment',
+  ),
   _oracle('Staging', _selectFont, CloudyType.w400),
 );
 

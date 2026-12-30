@@ -129,7 +129,7 @@ class _CloudyTextBoxState extends State<CloudyTextBox>
         child: CloudyFieldBox(
           look: look,
           fill: widget.code ? p.well : cloudyLaidColour(context),
-          wrong: says?.wrong ?? false,
+          wrong: says?.words.error != null,
           says: says,
           field: Semantics(
             label: widget.semanticLabel,

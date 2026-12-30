@@ -182,7 +182,7 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
     final p = CloudyTokens.of(context).palette;
     final CloudyAnswerTools(:readAloud, :onReadAloud, :onCopy, :words) = widget;
     return IconTheme.merge(
-      data: IconThemeData(color: p.text3, size: CloudyControls.glyphInText),
+      data: const IconThemeData(size: CloudyControls.glyphInText),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -227,7 +227,10 @@ class _CloudyAnswerToolsState extends State<CloudyAnswerTools> {
                 listenable: _beat,
                 builder: (context, _) => _button(
                   _beat.label(words.copy),
-                  CloudyCopyGlyph(state: _beat.state),
+                  CloudyCopyGlyph(
+                    state: _beat.state,
+                    tone: CloudyIconTone.quiet,
+                  ),
                   () {
                     cloudySelectionTick(context);
                     _beat.copy(widget.onCopy);

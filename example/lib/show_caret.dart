@@ -385,10 +385,8 @@ class _QuietIcon extends StatelessWidget {
   final CloudyIcons icon;
 
   @override
-  Widget build(BuildContext context) => IconTheme.merge(
-    data: IconThemeData(color: CloudyTokens.of(context).palette.text3),
-    child: CloudyIcon(icon),
-  );
+  Widget build(BuildContext context) =>
+      CloudyIcon(icon, tone: CloudyIconTone.quiet);
 }
 
 /// The account in use; a tap takes the other one.

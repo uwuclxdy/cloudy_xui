@@ -1053,7 +1053,11 @@ void main() {
                   height: 40,
                   child: CloudySky(controller: scroll, child: probe('sky')),
                 ),
-                CloudyInput(leading: probe('input'), onChanged: (_) {}),
+                CloudyInput(
+                  leading: probe('input'),
+                  semanticLabel: 'Probe',
+                  onChanged: (_) {},
+                ),
               ],
             ),
           ),

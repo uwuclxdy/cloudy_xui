@@ -374,7 +374,6 @@ class _NoticeState extends State<_Notice> {
   // What ends the line: the arrow, and before it how many others there are.
   // Both take the line's end, so one that leaves stays where it stood.
   Widget _end(BuildContext context, {required bool opens}) {
-    final p = CloudyTokens.of(context).palette;
     final size = CloudyType.row.fontSize!;
     final scale = MediaQuery.textScalerOf(context).scale(size) / size;
     const arrow = CloudySpace.between + CloudyControls.arrow;
@@ -417,12 +416,12 @@ class _NoticeState extends State<_Notice> {
                     child: CloudyPosed(
                       to: widget.all ?? widget.open ? 1 : 0,
                       at: _turned,
-                      child: IconTheme(
-                        data: IconThemeData(
-                          color: p.text3,
-                          size: CloudyControls.arrow,
+                      child: const IconTheme(
+                        data: IconThemeData(size: CloudyControls.arrow),
+                        child: CloudyIcon(
+                          CloudyIcons.chevronDown,
+                          tone: CloudyIconTone.quiet,
                         ),
-                        child: const CloudyIcon(CloudyIcons.chevronDown),
                       ),
                     ),
                   ),

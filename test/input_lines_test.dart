@@ -47,6 +47,7 @@ CloudyInput _field(
 }) => CloudyInput(
   controller: words,
   focusNode: focus,
+  semanticLabel: 'Draft',
   variant: CloudyInputVariant.multiline,
   minLines: minLines,
   maxLines: maxLines,
@@ -374,6 +375,7 @@ void main() {
         final field = CloudyInput(
           key: key,
           focusNode: focus,
+          semanticLabel: 'Draft',
           variant: CloudyInputVariant.multiline,
           minLines: 1,
           maxLines: low ? 1 : 6,
@@ -432,6 +434,7 @@ void main() {
           _alone(
             CloudyInput(
               focusNode: second,
+              semanticLabel: 'Draft',
               variant: CloudyInputVariant.multiline,
               minLines: 1,
               maxLines: 6,

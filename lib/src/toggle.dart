@@ -27,8 +27,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// The bare switch, named through [semanticLabel]. A tap flips it, and the
 /// knob goes along with a finger that drags it. A switch with a visible label
-/// is a `CloudySettingRow`: its label and description on the left, the switch
-/// at the row's trailing end, the whole row one target.
+/// is a `CloudySettingRow` (as its `value` or its `control`) or the end of a
+/// `CloudyRow`, whose whole row is one target.
 ///
 /// The app holds the state: a flip it does not take leans the knob a little and
 /// brings it back.
@@ -124,6 +124,60 @@ class _CloudyToggleState extends State<CloudyToggle> {
       ),
     );
   }
+}
+
+/// The switch a row draws for a [CloudyToggle] it owns: drawn or Apple's, with
+/// no press, focus or reading of its own. Internal.
+class CloudyRowToggle extends StatelessWidget {
+  /// Draws [toggle]'s state for its row.
+  // ignore: unnecessary_type_name_in_constructor
+  const CloudyRowToggle({
+    required this.toggle,
+    required this.enabled,
+    required this.busy,
+    required this.label,
+    required this.track,
+    super.key,
+  });
+
+  /// The switch whose state it draws.
+  final CloudyToggle toggle;
+
+  /// Whether the row lets the switch act.
+  final bool enabled;
+
+  /// Whether the app is still at the last flip.
+  final bool busy;
+
+  /// What a screen reader calls the row.
+  final String label;
+
+  /// The track the row flips.
+  final GlobalKey<CloudyToggleTrackState> track;
+
+  @override
+  Widget build(BuildContext context) => CloudyNativeSwitchover(
+    builder: (context, {required native}) => native
+        ? IgnorePointer(
+            child: CloudyNativeControl<bool>(
+              kind: CloudyNativeSwitch(
+                value: toggle.value,
+                enabled: enabled,
+                busy: busy,
+                label: label,
+              ),
+              onChanged: null,
+            ),
+          )
+        : CloudyToggleTrack(
+            key: track,
+            value: toggle.value,
+            enabled: enabled,
+            focused: false,
+            busy: busy,
+            onChanged: enabled ? toggle.onChanged : null,
+          ),
+  );
 }
 
 /// The switch as drawn, for a control that owns the press: the bare toggle, or

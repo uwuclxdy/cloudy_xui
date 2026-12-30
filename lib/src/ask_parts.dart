@@ -143,15 +143,13 @@ class CloudyAskInset extends StatelessWidget {
               onPressed: onFold,
               semanticLabel: label,
               groundInset: const EdgeInsets.all(CloudySpace.nested),
-              child: SizedBox.square(
+              child: const SizedBox.square(
                 dimension: hit,
                 child: Center(
-                  child: IconTheme(
-                    data: IconThemeData(
-                      size: 16,
-                      color: CloudyTokens.of(context).palette.text2,
-                    ),
-                    child: const CloudyIcon(CloudyIcons.x),
+                  child: CloudyIcon(
+                    CloudyIcons.x,
+                    size: CloudyIconSize.text,
+                    tone: CloudyIconTone.strong,
                   ),
                 ),
               ),
@@ -428,11 +426,8 @@ class CloudyAskSign extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: says,
     child: IconTheme(
-      data: IconThemeData(
-        color: CloudyTokens.of(context).palette.text4,
-        size: 16,
-      ),
-      child: CloudyIcon(icon),
+      data: const IconThemeData(size: 16),
+      child: CloudyIcon(icon, tone: CloudyIconTone.faint),
     ),
   );
 }

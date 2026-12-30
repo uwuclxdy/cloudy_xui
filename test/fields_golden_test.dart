@@ -51,17 +51,24 @@ class _FieldsState extends State<_Fields> {
         CloudyBlock(
           children: [
             for (final field in <Widget>[
-              CloudyField(
+              CloudyInput(
                 label: 'Name',
                 hint: 'Others see it.',
-                child: CloudyInput(controller: _name),
+                controller: _name,
               ),
-              const CloudyInput(placeholder: 'Nickname'),
-              CloudyInput(controller: _name, enabled: false),
-              CloudyField(
+              const CloudyInput(
+                placeholder: 'Nickname',
+                semanticLabel: 'Nickname',
+              ),
+              CloudyInput(
+                controller: _name,
+                enabled: false,
+                semanticLabel: 'My phone',
+              ),
+              CloudyInput(
                 label: 'Address',
                 error: 'Enter a name and a port.',
-                child: CloudyInput(controller: _address, invalid: true),
+                controller: _address,
               ),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
@@ -69,6 +76,7 @@ class _FieldsState extends State<_Fields> {
                   width: 140,
                   child: CloudyInput(
                     controller: _limit,
+                    semanticLabel: 'Limit',
                     place: CloudyInputPlace.inRow,
                     variant: CloudyInputVariant.number,
                     trailing: CloudyUnsaved(controller: _limit, saved: '80'),
@@ -77,6 +85,7 @@ class _FieldsState extends State<_Fields> {
               ),
               CloudyInput(
                 controller: _note,
+                semanticLabel: 'Note',
                 variant: CloudyInputVariant.multiline,
                 minLines: 1,
                 maxLines: 3,

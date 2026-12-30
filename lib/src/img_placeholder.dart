@@ -95,14 +95,11 @@ class CloudyPictureSign extends StatelessWidget {
   static const double edge = 24;
 
   @override
-  Widget build(BuildContext context) => FittedBox(
+  Widget build(BuildContext context) => const FittedBox(
     fit: BoxFit.scaleDown,
     child: IconTheme(
-      data: IconThemeData(
-        color: CloudyTokens.of(context).palette.text4,
-        size: edge,
-      ),
-      child: const CloudyIcon(CloudyIcons.photo),
+      data: IconThemeData(size: edge),
+      child: CloudyIcon(CloudyIcons.photo, tone: CloudyIconTone.faint),
     ),
   );
 }

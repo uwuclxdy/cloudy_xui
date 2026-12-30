@@ -118,6 +118,7 @@ Widget _select() => StatefulBuilder(
       CloudySelectOption(value: 'us', label: 'us-east-1'),
     ],
     onChanged: (_) {},
+    semanticLabel: 'Environment',
   ),
 );
 

@@ -61,6 +61,7 @@ void main() {
       value: _Env.production,
       options: options,
       onChanged: heard.add,
+      semanticLabel: 'Environment',
     );
     await tester.pumpWidget(_app(select(_options)));
     await tester.pumpAndSettle();
@@ -100,6 +101,7 @@ void main() {
                 options: _options,
                 focusNode: node,
                 onChanged: (_) {},
+                semanticLabel: 'Environment',
               ),
             ),
           ],
@@ -131,6 +133,7 @@ void main() {
           focusNode: node,
           autofocus: true,
           onChanged: (_) {},
+          semanticLabel: 'Environment',
         ),
       ),
     );

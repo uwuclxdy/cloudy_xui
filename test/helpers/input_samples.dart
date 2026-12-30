@@ -51,6 +51,7 @@ class _InputSampleState extends State<InputSample> {
     return CloudyInput(
       controller: _controller,
       placeholder: widget.placeholder,
+      semanticLabel: 'Sample',
       variant: widget.variant,
       leading: widget.leading ? const CloudyIcon(CloudyIcons.search) : null,
       invalid: widget.invalid,

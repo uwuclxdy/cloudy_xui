@@ -124,9 +124,12 @@ class _CloudyFoldHeadingState extends State<CloudyFoldHeading>
             ),
           CloudyTurning(
             turned: widget.open,
-            child: IconTheme(
-              data: IconThemeData(color: p.text4, size: CloudyControls.arrow),
-              child: const CloudyIcon(CloudyIcons.chevronDown),
+            child: const IconTheme(
+              data: IconThemeData(size: CloudyControls.arrow),
+              child: CloudyIcon(
+                CloudyIcons.chevronDown,
+                tone: CloudyIconTone.faint,
+              ),
             ),
           ),
         ],

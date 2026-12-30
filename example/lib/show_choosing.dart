@@ -170,42 +170,26 @@ class _ChoosingPageState extends State<ChoosingPage> {
                   CloudyBlock(
                     children: [
                       CloudyBlockRow(
-                        // In large text the pick goes under its label.
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: CloudySpace.inset,
-                            children: [
-                              Text(
-                                'Order',
-                                style: CloudyType.row.copyWith(color: p.text),
-                              ),
-                              CloudySelect<Order>(
-                                value: _order,
-                                semanticLabel: 'Order',
-                                onChanged: (order) =>
-                                    setState(() => _order = order),
-                                options: const [
-                                  CloudySelectOption(
-                                    value: Order.newest,
-                                    label: 'Newest first',
-                                  ),
-                                  CloudySelectOption(
-                                    value: Order.longest,
-                                    label: 'Longest first',
-                                    note: 'Not for a list with filters',
-                                    enabled: false,
-                                  ),
-                                  CloudySelectOption(
-                                    value: Order.name,
-                                    label: 'By name',
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                        child: CloudySelect<Order>(
+                          label: 'Order',
+                          value: _order,
+                          onChanged: (order) => setState(() => _order = order),
+                          options: const [
+                            CloudySelectOption(
+                              value: Order.newest,
+                              label: 'Newest first',
+                            ),
+                            CloudySelectOption(
+                              value: Order.longest,
+                              label: 'Longest first',
+                              note: 'Not for a list with filters',
+                              enabled: false,
+                            ),
+                            CloudySelectOption(
+                              value: Order.name,
+                              label: 'By name',
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -366,7 +350,6 @@ class _Foot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     return CloudyBlock(
       children: [
         CloudyBlockRow(
@@ -392,21 +375,11 @@ class _Foot extends StatelessWidget {
                 ],
               ),
               const SizedBox(width: CloudySpace.nested),
-              Expanded(
-                child: TextField(
-                  style: CloudyType.reading.copyWith(color: p.text),
-                  decoration: InputDecoration(
-                    hintText: 'Name the next one',
-                    hintStyle: CloudyType.reading.copyWith(color: p.text4),
-                    isCollapsed: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: CloudySpace.inset,
-                    ),
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                  ),
+              const Expanded(
+                child: CloudyInput(
+                  place: CloudyInputPlace.none,
+                  placeholder: 'Name the next one',
+                  semanticLabel: 'Name the next one',
                 ),
               ),
               _IconButton(
@@ -447,12 +420,10 @@ class _IconButton extends StatelessWidget {
     child: SizedBox.square(
       dimension: size,
       child: Center(
-        child: IconTheme(
-          data: IconThemeData(
-            color: CloudyTokens.of(context).palette.text3,
-            size: 18,
-          ),
-          child: CloudyIcon(icon),
+        child: CloudyIcon(
+          icon,
+          size: CloudyIconSize.row,
+          tone: CloudyIconTone.quiet,
         ),
       ),
     ),

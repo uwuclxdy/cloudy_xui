@@ -52,7 +52,13 @@ final List<_Surface> _surfaces = [
       showCloudyAlert<void>(
         context: _context(tester),
         title: 'Delete?',
-        actions: const [CloudyAlertAction(label: 'OK', value: null)],
+        actions: const [
+          CloudyAlertAction(
+            label: 'OK',
+            value: null,
+            role: CloudyAlertRole.cancel,
+          ),
+        ],
       ),
     ),
     close: _pop,

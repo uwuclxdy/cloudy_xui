@@ -238,7 +238,10 @@ void main() {
         ),
         CloudySettingRow(label: label, control: button('Go')),
         CloudySettingRow(label: label, control: button('Everything of a year')),
-        CloudySettingRow(label: label, control: const CloudyInput()),
+        CloudySettingRow(
+          label: label,
+          control: CloudyInput(semanticLabel: label),
+        ),
       ],
     ];
     for (final (i, row) in rows.indexed) {
