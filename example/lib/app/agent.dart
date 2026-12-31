@@ -313,11 +313,13 @@ class Agent {
 
   // The person's turn.
   void _wait(Session session, SessionCard card) {
-    session.doing.value = (
-      mood: CloudyCaretMood.waiting,
-      words: null,
-      spoken: null,
-    );
+    session
+      ..answering.value = false
+      ..doing.value = (
+        mood: CloudyCaretMood.waiting,
+        words: null,
+        spoken: null,
+      );
     _show(session, card);
   }
 

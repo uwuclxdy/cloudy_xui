@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:cloudy_xui/src/field_seat.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/plain_marks.dart';
 import 'package:cloudy_xui/src/state_mark.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -183,13 +184,37 @@ class CloudyFieldNote extends StatelessWidget {
   }
 }
 
-/// A field's label inside its box, as [CloudyField] draws it. Internal.
-Widget cloudyFieldLabel(BuildContext context, String words) => Text(
-  words,
-  style: CloudyType.word.copyWith(
-    color: CloudyTokens.of(context).palette.text4,
-  ),
-);
+/// A field's label, as [CloudyField] draws it, with what has just happened at
+/// the end of its line: under the control it would push the button that was
+/// pressed away from the finger. Internal.
+Widget cloudyFieldLabel(BuildContext context, CloudySay says) {
+  final color = CloudyTokens.of(context).palette.text4;
+  final done = says.error == null ? says.done : null;
+  return CloudyPair(
+    gap: 0,
+    text: Text(says.label!, style: CloudyType.word.copyWith(color: color)),
+    end: CloudySwap(
+      inTurn: true,
+      focus: false,
+      child: done == null
+          ? null
+          : Padding(
+              key: ValueKey(done),
+              padding: const EdgeInsetsDirectional.only(
+                start: CloudySpace.between,
+              ),
+              child: IntrinsicWidth(
+                child: CloudyNoteLine(
+                  done,
+                  color: color,
+                  mark: const CloudyIcon(CloudyIcons.check),
+                  gap: 0,
+                ),
+              ),
+            ),
+    ),
+  );
+}
 
 /// A field's note under its control, as [CloudyField] draws it. Internal.
 CloudyFieldNote cloudyFieldNote(
@@ -197,8 +222,15 @@ CloudyFieldNote cloudyFieldNote(
   double gap, {
   required bool speaks,
   FocusNode? Function()? focus,
-}) =>
-    CloudyFieldNote._(gap, speaks, w.error, w.done, w.hint, w.errorIcon, focus);
+}) => CloudyFieldNote._(
+  gap,
+  speaks,
+  w.error,
+  w.label == null ? w.done : null,
+  w.hint,
+  w.errorIcon,
+  focus,
+);
 
 /// A note that belongs to a field's words: a finger on it goes on writing
 /// there. Internal.
@@ -486,7 +518,7 @@ class _CloudyFieldState extends State<CloudyField> {
                   _seat,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: CloudySpace.line),
-                    child: cloudyFieldLabel(context, widget.label!),
+                    child: cloudyFieldLabel(context, words),
                   ),
                 ),
           control: CloudyFieldSay(

@@ -243,7 +243,8 @@ class StartPage extends StatefulWidget {
 }
 
 class _StartPageState extends State<StartPage> {
-  final CloudyComposerController _box = CloudyComposerController();
+  late final CloudyComposerController _box = CloudyComposerController()
+    ..addListener(_boxMoved);
   final Talk _login = loginTalk();
   final List<Talk> _started = [];
   int _folder = 0;
@@ -252,6 +253,7 @@ class _StartPageState extends State<StartPage> {
 
   @override
   void dispose() {
+    _box.removeListener(_boxMoved);
     _box.dispose();
     _login.dispose();
     for (final talk in _started) {
@@ -260,10 +262,16 @@ class _StartPageState extends State<StartPage> {
     super.dispose();
   }
 
+  // The reason answers the box as it stood; once the box or its list moves on,
+  // it is over.
+  void _boxMoved() {
+    if (_why == null) return;
+    setState(() => _why = null);
+  }
+
   void _start() {
     final talk = Talk(answer: 'Found it. The old logs are gone.');
     _started.add(talk);
-    setState(() => _why = null);
     final id = talk.nextId;
     final text = _box.take(id: id);
     _box.close();
@@ -805,8 +813,8 @@ class AttachButton extends StatelessWidget {
   /// Why no file can be added here; null where one can.
   final String? why;
 
-  /// Hears [why] on a press.
-  final ValueChanged<String>? onWhy;
+  /// Hears [why] on a press, and null once it is over.
+  final ValueChanged<String?>? onWhy;
 
   static int _count = 0;
   static const List<(String, String)> _files = [

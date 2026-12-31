@@ -84,6 +84,7 @@ class ChoosingPage extends StatefulWidget {
 
 class _ChoosingPageState extends State<ChoosingPage> {
   List<Recording> _kept = _all;
+  final Set<int> _top = {};
   final Set<String> _ticked = {};
   String _words = '';
   Order _order = Order.newest;
@@ -98,15 +99,19 @@ class _ChoosingPageState extends State<ChoosingPage> {
           r,
     ];
     if (_order == Order.name) shown.sort((a, b) => a.name.compareTo(b.name));
-    return shown;
+    return [
+      ...shown.where((r) => _top.contains(r.id)),
+      ...shown.where((r) => !_top.contains(r.id)),
+    ];
   }
 
-  void _delete(Recording recording) => setState(
-    () => _kept = [
+  void _delete(Recording recording) => setState(() {
+    _kept = [
       for (final r in _kept)
         if (r.id != recording.id) r,
-    ],
-  );
+    ];
+    _top.remove(recording.id);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -217,6 +222,12 @@ class _ChoosingPageState extends State<ChoosingPage> {
                   : _RecordingRow(
                       recording,
                       key: ValueKey(recording.id),
+                      kept: _top.contains(recording.id),
+                      onKeep: (on) => setState(
+                        () => on
+                            ? _top.add(recording.id)
+                            : _top.remove(recording.id),
+                      ),
                       onDelete: () => _delete(recording),
                     ),
             ),
@@ -231,58 +242,56 @@ class _ChoosingPageState extends State<ChoosingPage> {
   }
 }
 
-class _RecordingRow extends StatefulWidget {
-  const _RecordingRow(this.recording, {required this.onDelete, super.key});
+class _RecordingRow extends StatelessWidget {
+  const _RecordingRow(
+    this.recording, {
+    required this.kept,
+    required this.onKeep,
+    required this.onDelete,
+    super.key,
+  });
 
   final Recording recording;
+  final bool kept;
+  final ValueChanged<bool> onKeep;
   final VoidCallback onDelete;
 
   @override
-  State<_RecordingRow> createState() => _RecordingRowState();
-}
-
-class _RecordingRowState extends State<_RecordingRow> {
-  bool _starred = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final recording = widget.recording;
-    return CloudyListRow(
-      title: recording.name,
-      note: recording.meta,
-      end: CloudyButton(
-        icon: CloudyIcons.more,
-        semanticLabel: 'More for ${recording.name}',
-        variant: CloudyButtonVariant.secondary,
-        size: CloudyButtonSize.sm,
-        menu: [
-          CloudyMenuItem(
-            label: 'Keep at the top',
-            checked: _starred,
-            onToggled: (on) => setState(() => _starred = on),
-          ),
-          const CloudyMenuDivider(),
-          CloudyMenuItem(
-            label: 'Rename',
-            icon: CloudyIcons.edit,
-            onPressed: () {},
-          ),
-          CloudyMenuItem(
-            label: 'Copy the text',
-            note: 'As far as it is written down',
-            icon: CloudyIcons.copy,
-            onPressed: () {},
-          ),
-          CloudyMenuItem(
-            label: 'Delete',
-            icon: CloudyIcons.trash,
-            danger: true,
-            onPressed: widget.onDelete,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CloudyListRow(
+    title: recording.name,
+    note: recording.meta,
+    end: CloudyButton(
+      icon: CloudyIcons.more,
+      semanticLabel: 'More for ${recording.name}',
+      variant: CloudyButtonVariant.secondary,
+      size: CloudyButtonSize.sm,
+      menu: [
+        CloudyMenuItem(
+          label: 'Keep at the top',
+          checked: kept,
+          onToggled: onKeep,
+        ),
+        const CloudyMenuDivider(),
+        CloudyMenuItem(
+          label: 'Rename',
+          icon: CloudyIcons.edit,
+          onPressed: () {},
+        ),
+        CloudyMenuItem(
+          label: 'Copy the text',
+          note: 'As far as it is written down',
+          icon: CloudyIcons.copy,
+          onPressed: () {},
+        ),
+        CloudyMenuItem(
+          label: 'Delete',
+          icon: CloudyIcons.trash,
+          danger: true,
+          onPressed: onDelete,
+        ),
+      ],
+    ),
+  );
 }
 
 class _QualityList extends StatelessWidget {

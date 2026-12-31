@@ -28,6 +28,7 @@ class CloudyTabLight extends ChangeNotifier {
   /// The light under the tab [open] of [count].
   CloudyTabLight(TickerProvider vsync, {required this.count, required int open})
     : _open = open,
+      _from = open,
       _at = CloudyGlide(vsync: vsync, value: open.toDouble()),
       _there = CloudyGlide(vsync: vsync, value: 1) {
     _at.addListener(notifyListeners);
@@ -41,6 +42,8 @@ class CloudyTabLight extends ChangeNotifier {
   // Where nothing travels it goes out under one tab and up under another.
   final CloudyGlide _there;
   int _open;
+  // The tab it was picked from, which it is still leaving.
+  int _from;
   List<double> _before = const [];
 
   /// The tab it lies under, or is on its way to.
@@ -92,16 +95,22 @@ class CloudyTabLight extends ChangeNotifier {
         )!
       : (1 - (at - i).abs()).clamp(0.0, 1.0);
 
+  /// How much of it the tab [i] is picked with, 0 to 1: only the tab it is
+  /// going to or leaving, never one it passes on the way.
+  double picked(int i) => i == _open || i == _from ? on(i) : 0;
+
   /// Sends it under the tab [to].
   void go(BuildContext context, int to, {double? speed}) {
     if (cloudyReduceMotion(context)) {
       _before = [for (var i = 0; i < count; i++) on(i)];
       _there.hold(0);
+      _from = _open;
       _open = to;
       _at.hold(to.toDouble());
       _there.go(context, 1, moves: false);
       return;
     }
+    _from = _open;
     _open = to;
     _at.go(context, to.toDouble(), speed: speed);
   }
@@ -114,7 +123,7 @@ class CloudyTabLight extends ChangeNotifier {
 
   /// Puts it under the tab [to] at once.
   void put(int to) {
-    _open = to;
+    _from = _open = to;
     follow(to.toDouble());
   }
 
@@ -386,7 +395,7 @@ class _RenderPlace extends RenderBox
   double get _shows => _badge == null
       ? 0
       : _place.waits.value.clamp(0.0, 1.0) *
-            (1 - _place.light.on(_place.index) / _gone).clamp(0.0, 1.0);
+            (1 - _place.light.picked(_place.index) / _gone).clamp(0.0, 1.0);
   double _shown = 0;
   double _folded = 0;
 

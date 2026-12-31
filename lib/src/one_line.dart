@@ -466,7 +466,13 @@ class _RenderLine extends RenderBox
       );
       if (_data(part).here) height = math.max(height, part.size.height);
     }
+    final wasWidth = hasSize ? size.width : null;
     size = constraints.constrain(Size(filled ? max : used, height));
+    // A line read from the right is held by its right edge, so a place laid
+    // out in the last width stands off its new one by the width it changed.
+    final moved = _direction == TextDirection.rtl && wasWidth != null
+        ? size.width - wasWidth
+        : 0.0;
     if (filled) {
       for (var i = endsFrom!; i < parts.length; i++) {
         starts[i] += size.width - used;
@@ -483,7 +489,7 @@ class _RenderLine extends RenderBox
             : size.width - starts[i] - part.size.width;
         final to = Offset(x, (size.height - part.size.height) / 2);
         if (was && !_still) {
-          final off = data.offset.dx + data.shift.value - to.dx;
+          final off = data.offset.dx + data.shift.value + moved - to.dx;
           if (off.abs() >= 0.5) {
             data.shift
               ..value = off
@@ -496,6 +502,8 @@ class _RenderLine extends RenderBox
           data.shift.stand(0);
         }
         data.offset = to;
+      } else if (moved != 0 && part.hasSize) {
+        data.offset = data.offset + Offset(moved, 0);
       }
       if (!_placed) {
         data.shows.stand(here ? 1 : 0);

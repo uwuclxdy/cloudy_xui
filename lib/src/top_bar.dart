@@ -37,7 +37,9 @@ import 'package:cloudy_xui/src/letters.dart';
 import 'package:cloudy_xui/src/menu.dart';
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/native_bar.dart';
-import 'package:cloudy_xui/src/opening.dart' show CloudyHero, CloudyOpenerScope;
+import 'package:cloudy_xui/src/opening.dart'
+    show CloudyHero, CloudyOpenerScope, CloudyOpening, cloudyOpeningOf;
+import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/panel_back.dart';
 import 'package:cloudy_xui/src/press.dart' show cloudyKeyFiring;
 import 'package:cloudy_xui/src/pressable.dart';
@@ -45,6 +47,7 @@ import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/settling.dart';
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/tab_pages.dart' show CloudyTabPages;
+import 'package:cloudy_xui/src/tag.dart';
 import 'package:cloudy_xui/src/theme.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
@@ -94,7 +97,29 @@ double _secondLine(CloudyTopBar bar, TextScaler scaler) => switch (bar.meta) {
   _ => 0,
 };
 
-/// The plain text [CloudyTopBar.meta] holds; null for a widget.
+/// A word handed in as a [Text], set the way the package sets a word that
+// stands on a page read from the right.
+Widget? _turned(Widget? word) => switch (word) {
+  Text(
+    :final data,
+    :final style,
+    :final textAlign,
+    :final maxLines,
+    :final softWrap,
+    :final overflow,
+  ) =>
+    CloudyOwnWay(
+      data ?? '',
+      style: style,
+      textAlign: textAlign,
+      maxLines: maxLines,
+      softWrap: softWrap,
+      overflow: overflow,
+    ),
+  _ => word,
+};
+
+// The plain text [CloudyTopBar.meta] holds; null for a widget.
 String? _metaText(CloudyTopBar bar) => switch (bar.meta) {
   final String text => text,
   _ => null,
@@ -246,7 +271,9 @@ class CloudyTopBar extends StatefulWidget {
   final String? title;
 
   /// The tag the title travels by, when the page grows out of a row whose own
-  /// name wears a `CloudyHero` with the same tag. Apple's bar moves none.
+  /// name wears a `CloudyHero` with the same tag. Null is `'name'` where the
+  /// bar names one thing (an arrow back or a [mark]); both sides travel only
+  /// when they say the same words, or one gives none. Apple's bar moves none.
   final Object? titleTag;
 
   /// A small drawing before the title, 20px: a state, a portrait.
@@ -792,6 +819,23 @@ class _IconPress extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     final ink = item.acts ? p.text3 : p.textDisabled;
     final inset = leads ? _before : _round;
+    final glyph = CloudySwap(
+      state: item.icon,
+      inTurn: true,
+      grows: true,
+      focus: false,
+      alignment: Alignment.center,
+      child: CloudyClock(
+        builder: (context, vsync) => CloudyTinted(
+          vsync: vsync,
+          colour: ink,
+          child: IconTheme(
+            data: IconThemeData(color: ink, size: _glyph),
+            child: CloudyIcon(item.icon!),
+          ),
+        ),
+      ),
+    );
     return CloudyPressable(
       key: press,
       onPressed: item.onPressed,
@@ -806,26 +850,76 @@ class _IconPress extends StatelessWidget {
         height: CloudyControls.hit,
         padding: inset,
         child: Center(
-          child: CloudySwap(
-            state: item.icon,
-            inTurn: true,
-            grows: true,
-            focus: false,
-            alignment: Alignment.center,
-            child: CloudyClock(
-              builder: (context, vsync) => CloudyTinted(
-                vsync: vsync,
-                colour: ink,
-                child: IconTheme(
-                  data: IconThemeData(color: ink, size: _glyph),
-                  child: CloudyIcon(item.icon!),
-                ),
-              ),
-            ),
-          ),
+          child: leads
+              ? _HeadSign(opening: cloudyOpeningOf(context), child: glyph)
+              : glyph,
         ),
       ),
     );
+  }
+}
+
+// A sign that leads a head: it goes while a word of the page lies over it, and
+// comes back as the word clears it.
+class _HeadSign extends SingleChildRenderObjectWidget {
+  const _HeadSign({required this.opening, required super.child});
+
+  final CloudyOpening? opening;
+
+  @override
+  _RenderHeadSign createRenderObject(BuildContext context) =>
+      _RenderHeadSign(opening);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeadSign renderObject) =>
+      renderObject.take(opening);
+}
+
+class _RenderHeadSign extends RenderProxyBox {
+  _RenderHeadSign(this._opening);
+
+  CloudyOpening? _opening;
+  double _shows = 1;
+
+  void take(CloudyOpening? opening) {
+    if (identical(opening, _opening)) return;
+    if (attached) _opening?.removeListener(_moved);
+    _opening = opening;
+    if (attached) opening?.addListener(_moved);
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _opening?.addListener(_moved);
+  }
+
+  @override
+  void detach() {
+    _opening?.removeListener(_moved);
+    super.detach();
+  }
+
+  void _moved() {
+    final shows = _opening?.headSignShows(this) ?? 1;
+    if (shows == _shows) return;
+    _shows = shows;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final shows = _shows = _opening?.headSignShows(this) ?? 1;
+    if (shows >= 1) {
+      super.paint(context, offset);
+    } else if (shows > 0) {
+      context.pushOpacity(
+        offset,
+        (shows * 255).round(),
+        (context, offset) => super.paint(context, offset),
+      );
+    }
   }
 }
 
@@ -1225,7 +1319,7 @@ class _MiddleState extends State<_Middle> {
         focus: false,
         inTurn: true,
         alignment: AlignmentDirectional.centerStart,
-        child: Text(
+        child: CloudyOwnWay(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -1233,8 +1327,29 @@ class _MiddleState extends State<_Middle> {
         ),
       );
       if (bar.titleTag case final tag?) {
-        name = CloudyHero(tag: tag, child: name);
+        name = CloudyHero(tag: tag, words: title, child: name);
+      } else if (_names(bar)) {
+        // The name of the thing the page grew out of: it travels when the row
+        // says the same words.
+        name = CloudyHero(tag: 'name', words: title, child: name);
       }
+    }
+    var second = metaText != null
+        ? _MetaText(child: CloudyOwnWay(metaText))
+        : metaWidget != null
+        ? SizedBox(
+            height: _metaHeight(scaler),
+            child: OverflowBox(
+              alignment: AlignmentDirectional.centerStart,
+              minHeight: 0,
+              maxHeight: _metaHeight(scaler) + 2 * _pillOver,
+              child: _MetaText(child: _turned(metaWidget)!),
+            ),
+          )
+        : null;
+    final said = metaText ?? (metaWidget is Text ? metaWidget.data : null);
+    if (second != null && said != null && _names(bar)) {
+      second = CloudyHero(tag: 'note', words: said, child: second);
     }
     final named = Row(
       children: [
@@ -1262,19 +1377,7 @@ class _MiddleState extends State<_Middle> {
                 child: CloudySwap(
                   inTurn: true,
                   alignment: AlignmentDirectional.topStart,
-                  child: metaText != null
-                      ? _MetaText(child: Text(metaText))
-                      : metaWidget != null
-                      ? SizedBox(
-                          height: _metaHeight(scaler),
-                          child: OverflowBox(
-                            alignment: AlignmentDirectional.centerStart,
-                            minHeight: 0,
-                            maxHeight: _metaHeight(scaler) + 2 * _pillOver,
-                            child: _MetaText(child: metaWidget),
-                          ),
-                        )
-                      : null,
+                  child: second,
                 ),
               ),
             ],
@@ -1282,6 +1385,15 @@ class _MiddleState extends State<_Middle> {
         ),
       ],
     );
+    final end = bar.end;
+    final endWords = switch (end) {
+      CloudyTag(:final label) => label,
+      Text(:final data) => data,
+      _ => null,
+    };
+    final endWord = end != null && endWords != null && _names(bar)
+        ? CloudyHero(tag: 'value', words: endWords, child: _turned(end)!)
+        : _turned(end);
     final row = KeyedSubtree(
       key: _row,
       child: Row(
@@ -1292,7 +1404,7 @@ class _MiddleState extends State<_Middle> {
               // the name of one thing is as long as somebody made it, and cuts.
               yields: !_names(bar),
               name: named,
-              end: bar.end,
+              end: endWord,
             ),
           ),
           CloudySettle(

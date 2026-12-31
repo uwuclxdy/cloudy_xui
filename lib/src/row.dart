@@ -13,6 +13,7 @@ import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/menu.dart'
     show CloudyMenuEntry, CloudyPartMenu, cloudyOpens;
 import 'package:cloudy_xui/src/moving.dart' show CloudyTinted;
+import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/panel_rows.dart';
@@ -168,16 +169,26 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
     final split = press && trailing != null && toggle == null;
     Widget words(Widget child) =>
         split ? ExcludeSemantics(child: child) : child;
+    // A page the row opens wears the same name, note and value in its head:
+    // what both say is the same thing, so it goes over from one into the other.
+    Widget travels(String tag, String? said, Widget child) =>
+        widget.id == null || said == null
+        ? child
+        : CloudyHero(tag: tag, words: said, child: child);
     final value = widget.value == null
         ? null
-        : CloudyWords(
+        : travels(
+            'value',
             widget.value,
-            key: ValueKey(('value', label)),
-            vsync: this,
-            keeps: AlignmentDirectional.centerEnd,
-            style: CloudyType.note.copyWith(
-              color: quiet,
-              fontFeatures: CloudyType.tnum,
+            CloudyWords(
+              widget.value,
+              key: ValueKey(('value', label)),
+              vsync: this,
+              keeps: AlignmentDirectional.centerEnd,
+              style: CloudyType.note.copyWith(
+                color: quiet,
+                fontFeatures: CloudyType.tnum,
+              ),
             ),
           );
     final row = Row(
@@ -203,17 +214,25 @@ class _CloudyRowState extends State<CloudyRow> with TickerProviderStateMixin {
                   : cloudyRowLeast(noted: note != null),
             ),
             text: words(
-              CloudyOwnWay(
+              travels(
+                'name',
                 label,
-                style: CloudyType.row.copyWith(color: colour),
+                CloudyOwnWay(
+                  label,
+                  style: CloudyType.row.copyWith(color: colour),
+                ),
               ),
             ),
             note: words(
-              CloudyWords(
+              travels(
+                'note',
                 note,
-                key: ValueKey(('note', label)),
-                vsync: this,
-                style: CloudyType.note.copyWith(color: quiet),
+                CloudyWords(
+                  note,
+                  key: ValueKey(('note', label)),
+                  vsync: this,
+                  style: CloudyType.note.copyWith(color: quiet),
+                ),
               ),
             ),
             underGap: 2,

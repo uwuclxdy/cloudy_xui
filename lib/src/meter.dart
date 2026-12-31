@@ -299,29 +299,60 @@ class CloudyMeter extends StatelessWidget {
       _MeterShape.bar => line(),
     };
     final meter = onLimitChanged == null ? reading(content) : content;
-    if (hint == null) return meter;
-    final under = CloudyOwnWay(
-      hint!,
-      textKey: const ValueKey('cloudyMeterHint'),
-      style: CloudyType.note.copyWith(color: p.text4),
-    );
+    // These two never say a hint: they stand in the height they are given.
+    if (_shape == _MeterShape.small || _shape == _MeterShape.bar) return meter;
+    final word = hint == null
+        ? null
+        : CloudyOwnWay(
+            hint!,
+            textKey: const ValueKey('cloudyMeterHint'),
+            style: CloudyType.note.copyWith(color: p.text4),
+          );
+    final under = hint == null
+        ? null
+        : Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: _shape == _MeterShape.line
+                  ? _lineLabelRoom(context) + CloudySpace.between
+                  : 0,
+              top: _shape == _MeterShape.stacked ? CloudySpace.nested : 0,
+            ),
+            child: loading
+                ? (hint!.isEmpty
+                      ? const Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          heightFactor: 1,
+                          child: CloudySkeleton.line(width: 96),
+                        )
+                      : CloudySkeleton.over(child: word!))
+                : word!,
+          );
     return Column(
       mainAxisSize: MainAxisSize.min,
+      // Alone in a room higher than it, the line stands in the middle of it.
+      mainAxisAlignment: hint == null && _shape == _MeterShape.line
+          ? MainAxisAlignment.center
+          : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: _shape == _MeterShape.stacked ? CloudySpace.nested : 0,
       children: [
         meter,
-        if (_shape == _MeterShape.line)
-          Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: _labelRoom(context, CloudyType.note) + CloudySpace.between,
-            ),
-            child: under,
-          )
-        else
-          under,
+        CloudySwap(state: loading, room: CloudySwapRoom.glides, child: under),
       ],
     );
+  }
+
+  double _lineLabelRoom(BuildContext context) {
+    final room = _labelRoom(context, CloudyType.note);
+    final most = math.max(room, _grown(context, CloudyType.note, 96));
+    final text = TextPainter(
+      text: TextSpan(text: label, style: CloudyType.note),
+      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = math.min(most, math.max(room, text.width));
+    text.dispose();
+    return width;
   }
 
   double _labelRoom(BuildContext context, TextStyle style) =>
@@ -584,7 +615,13 @@ class _LimitState extends State<_Limit>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active) return widget.line();
+    if (!widget.active) {
+      if (widget.meter.variant != CloudyLevel.loading) return widget.line();
+      return SizedBox(
+        height: CloudyControls.hit,
+        child: Center(child: widget.line()),
+      );
+    }
     final up = _step(1);
     final down = _step(-1);
     final p = CloudyTokens.of(context).palette;

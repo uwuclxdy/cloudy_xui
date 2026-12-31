@@ -1047,6 +1047,67 @@ void main() {
       expect(tick, isEmpty);
     });
   });
+
+  testWidgets('a table loads again while its first placeholders still leave', (
+    tester,
+  ) async {
+    Widget table({required bool loading}) => _app(
+      CloudyDataTable(
+        columns: _columns,
+        rows: loading ? const [] : _rows(),
+        loading: loading,
+      ),
+    );
+    await tester.pumpWidget(table(loading: true));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(table(loading: false));
+    await tester.pump(const Duration(milliseconds: 64));
+    await tester.pumpWidget(table(loading: true));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(table(loading: false));
+    await tester.pumpAndSettle();
+    expect(find.text('name-2'), findsOneWidget);
+  });
+
+  testWidgets('a table that loads again keeps its rows and their heights, and '
+      'the rows that come glide to their own', (tester) async {
+    List<CloudyTableRow> rows(List<double> heights) => [
+      for (final (i, h) in heights.indexed)
+        CloudyTableRow(
+          key: 'row-$i',
+          selectLabel: 'Pick row-$i',
+          cells: [
+            Text('name-$i'),
+            SizedBox(height: h, child: Text('cell-$i')),
+            Text('$i ms'),
+          ],
+        ),
+    ];
+    Widget table(List<double> heights, {bool loading = false}) => _app(
+      CloudyDataTable(
+        columns: _columns,
+        rows: loading ? const [] : rows(heights),
+        loading: loading,
+      ),
+    );
+    await tester.pumpWidget(table(const [20, 48, 24]));
+    await tester.pumpAndSettle();
+    final stood = tester.getSize(find.byType(CloudyDataTable)).height;
+    final lines = find.byType(CloudyTableLine);
+    final count = lines.evaluate().length;
+    await tester.pumpWidget(table(const [], loading: true));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyDataTable)).height, stood);
+    expect(lines.evaluate().length, count);
+    await tester.pumpWidget(table(const [80, 24, 60]));
+    await tester.pump(const Duration(milliseconds: 64));
+    final mid = tester.getSize(find.byType(CloudyDataTable)).height;
+    await tester.pumpAndSettle();
+    final end = tester.getSize(find.byType(CloudyDataTable)).height;
+    expect(end, isNot(stood));
+    expect((mid - stood).sign, (end - stood).sign);
+    expect((mid - end).abs(), lessThan((stood - end).abs()));
+  });
 }
 
 class _Counted extends StatefulWidget {

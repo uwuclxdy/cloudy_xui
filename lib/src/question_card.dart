@@ -456,6 +456,23 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     final last = widget.questions.length - 1;
     final ltr = Directionality.of(context) == TextDirection.ltr;
     final review = _reviewing;
+    // The room of the longest page it can show, so the arrows stand still.
+    final style = CloudyType.word.copyWith(
+      color: p.text2,
+      fontFeatures: CloudyType.tnum,
+      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    double measured(String place) => TextPainter.computeWidth(
+      text: TextSpan(text: place, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    );
+    final widest = [
+      for (var i = 1; i <= widget.questions.length; i++)
+        measured(words.place(i, widget.questions.length)),
+      measured(words.review),
+    ].reduce((a, b) => a > b ? a : b);
     return Row(
       children: [
         step(
@@ -472,16 +489,14 @@ class _CloudyQuestionCardState extends State<CloudyQuestionCard>
             padding: const EdgeInsets.symmetric(
               horizontal: CloudySpace.between,
             ),
-            child: Semantics(
-              liveRegion: !review,
-              child: CloudyAskSwap<String>(
-                value: review ? words.review : words.place(at + 1, last + 1),
-                builder: (context, place, _) => CloudyOwnWay(
-                  place,
-                  style: CloudyType.word.copyWith(
-                    color: p.text2,
-                    fontFeatures: CloudyType.tnum,
-                  ),
+            child: SizedBox(
+              width: widest,
+              child: Semantics(
+                liveRegion: !review,
+                child: CloudyAskSwap<String>(
+                  value: review ? words.review : words.place(at + 1, last + 1),
+                  builder: (context, place, _) =>
+                      CloudyOwnWay(place, style: style),
                 ),
               ),
             ),
@@ -687,6 +702,12 @@ class _QuestionViewState extends State<_QuestionView> {
     final faint =
         live && !question.several && (part.wrote && part.picked.isEmpty);
     final options = question.options;
+    final sign = _card._indexOf(question) == 0
+        ? CloudyAskMark(
+            beside: CloudyType.name,
+            child: SizedBox.square(dimension: 16, child: _sign()),
+          )
+        : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -709,15 +730,20 @@ class _QuestionViewState extends State<_QuestionView> {
                       ),
                     ),
                   ),
-                  // Its room is there from the start, so no sign that comes
-                  // sets the question anew.
-                  if (!many && _card._fold != null)
-                    const SizedBox(width: CloudyControls.inRow)
-                  else if (_card._indexOf(question) == 0)
-                    CloudyAskMark(
-                      beside: CloudyType.name,
-                      child: SizedBox.square(dimension: 16, child: _sign()),
-                    ),
+                  // Its room is there from the start, so no sign that comes,
+                  // or fold that goes, sets the question anew.
+                  if (!many && _ask.onFold != null)
+                    SizedBox(
+                      width: CloudyControls.inRow,
+                      child: _card._fold == null
+                          ? Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: sign,
+                            )
+                          : null,
+                    )
+                  else
+                    ?sign,
                 ],
               ),
               if (_ask.source case final source?)

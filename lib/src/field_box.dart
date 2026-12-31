@@ -284,7 +284,7 @@ class _CloudyFieldBoxState extends State<CloudyFieldBox>
           ? null
           : ExcludeSemantics(
               excluding: widget.carried,
-              child: cloudyFieldLabel(context, says.words.label!),
+              child: cloudyFieldLabel(context, says.words),
             ),
       under: says == null
           ? null

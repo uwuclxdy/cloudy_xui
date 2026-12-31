@@ -144,7 +144,7 @@ class _CloudyScreenState extends State<CloudyScreen>
   // Kept between the frames of a keyboard, which only move the foot, so they
   // build no row. Every rebuild from above builds the body anew: one that is a
   // method of the app's state equals itself whatever that state has become.
-  EdgeInsets? _padding;
+  (EdgeInsets, bool)? _padding;
   Widget _built = const SizedBox.shrink();
 
   final CloudyTabsPlace _tabs = CloudyTabsPlace();
@@ -241,10 +241,10 @@ class _CloudyScreenState extends State<CloudyScreen>
 
   // [over] is what lies under the bars that float, and [beside] the room
   // besides.
-  Widget _body(EdgeInsets beside, EdgeInsets over) {
+  Widget _body(EdgeInsets beside, EdgeInsets over, {required bool settling}) {
     final padding = beside + over;
-    if (_padding == padding) return _built;
-    _padding = padding;
+    if (_padding == (padding, settling)) return _built;
+    _padding = (padding, settling);
     final body = widget.body;
     final given = kDebugMode ? _Watched(padding, _take) : padding;
     return _built = Builder(
@@ -262,8 +262,9 @@ class _CloudyScreenState extends State<CloudyScreen>
           },
           child: Listener(
             onPointerDown: _fold.touch,
-            child: _UnderBars(
+            child: CloudyUnderBars(
               over,
+              settling: settling,
               taken: () => _taken = _tookFoot = true,
               child: CloudyListEnds(
                 ends: CloudyEnds.all,
@@ -405,7 +406,7 @@ class _CloudyScreenState extends State<CloudyScreen>
     final p = CloudyTokens.of(context).palette;
     final media = MediaQuery.of(context);
     // The bars of a page round this one, which float over it.
-    final over = _UnderBars.of(context);
+    final over = CloudyUnderBars.of(context);
     final clock = media.padding.top;
     final safe = media.padding + over;
     // The keyboard covers the safe area under it, which `padding` takes back as
@@ -546,6 +547,7 @@ class _CloudyScreenState extends State<CloudyScreen>
                               : _softEdge,
                         ),
                     (room as _Room).over,
+                    settling: room.settling,
                   ),
                 ),
               ),
@@ -592,12 +594,16 @@ typedef _Holds = ({bool only, bool alone, bool held, bool lined});
 class _Room extends BoxConstraints {
   _Room.piece(Size size, {this.stands = _Stands.docks})
     : over = EdgeInsets.zero,
+      settling = false,
       super(minWidth: size.width, maxWidth: size.width, maxHeight: size.height);
 
-  _Room.body(super.size, this.over) : stands = _Stands.docks, super.tight();
+  _Room.body(super.size, this.over, {required this.settling})
+    : stands = _Stands.docks,
+      super.tight();
 
   final _Stands stands;
   final EdgeInsets over;
+  final bool settling;
 
   // What is built with the room is built anew as this changes.
   @override
@@ -605,29 +611,44 @@ class _Room extends BoxConstraints {
       other is _Room &&
       super == other &&
       stands == other.stands &&
-      over == other.over;
+      over == other.over &&
+      settling == other.settling;
 
   @override
-  int get hashCode => Object.hash(super.hashCode, stands, over);
+  int get hashCode => Object.hash(super.hashCode, stands, over, settling);
 }
 
 /// Tells the pages in a page's body how much of them lies under its bars.
-class _UnderBars extends InheritedWidget {
-  const _UnderBars(this.over, {required this.taken, required super.child});
+/// Internal.
+class CloudyUnderBars extends InheritedWidget {
+  /// Marks a body under [over], told as [taken].
+  const CloudyUnderBars(
+    this.over, {
+    required this.taken,
+    required super.child,
+    this.settling = false,
+    super.key,
+  });
 
+  /// How much of the page lies under its bars.
   final EdgeInsets over;
 
   /// Hears that a page has made room for it.
   final VoidCallback taken;
 
+  /// Whether a part of the foot is on its way in or out.
+  final bool settling;
+
+  /// The room under the bars over [context], heard as taken.
   static EdgeInsets of(BuildContext context) {
-    final bars = context.dependOnInheritedWidgetOfExactType<_UnderBars>();
+    final bars = context.dependOnInheritedWidgetOfExactType<CloudyUnderBars>();
     bars?.taken();
     return bars?.over ?? EdgeInsets.zero;
   }
 
   @override
-  bool updateShouldNotify(_UnderBars oldWidget) => over != oldWidget.over;
+  bool updateShouldNotify(CloudyUnderBars oldWidget) =>
+      over != oldWidget.over || settling != oldWidget.settling;
 }
 
 /// A padding that tells when its [top] or its [bottom] is read.
@@ -1148,7 +1169,11 @@ class _RenderFrame extends RenderBox
         : _footTop - _short;
     _body
       ..layout(
-        _Room.body(Size(size.width, bottom - _bodyTop + _below), barsOver),
+        _Room.body(
+          Size(size.width, bottom - _bodyTop + _below),
+          barsOver,
+          settling: _fades.foot && _fold.settling,
+        ),
       )
       ..getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true);
   }

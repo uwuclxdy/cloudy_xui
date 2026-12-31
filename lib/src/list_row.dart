@@ -50,8 +50,9 @@ import 'package:flutter/widgets.dart';
 ///
 /// It takes its tone and its corners from the `CloudyBlock` or the
 /// `CloudyGlideList` it stands in, and has no ground on the bare page. With an
-/// [id] a `CloudyPageRoute` grows out of it; its mark and its name travel into
-/// the page's `CloudyHero`s tagged `'mark'` and `'name'`.
+/// [id] a `CloudyPageRoute` grows out of it; its mark, its name and its note
+/// travel into the page's head as `'mark'`, `'name'` and `'note'`, the name
+/// and the note only where both say the same words.
 ///
 /// What stands in [end] and [below] is pressed by itself: a button there never
 /// presses the row, and a screen reader finds it after the row.
@@ -267,8 +268,8 @@ class _CloudyListRowState extends State<CloudyListRow>
     final p = CloudyTokens.of(context).palette;
     final CloudyListRow(:id, :mark) = widget;
     final note = CloudyType.note.copyWith(color: p.text4);
-    Widget travels(String tag, Widget child) =>
-        id == null ? child : CloudyHero(tag: tag, child: child);
+    Widget travels(String tag, Widget child, {String? words}) =>
+        id == null ? child : CloudyHero(tag: tag, words: words, child: child);
     Widget line(
       String words,
       TextStyle style, {
@@ -328,7 +329,11 @@ class _CloudyListRowState extends State<CloudyListRow>
       whole: widget.ask != null,
       parts: {
         if (mark != null) CloudyRowSlot.mark: travels('mark', mark),
-        CloudyRowSlot.title: travels('name', line(widget.title, name)),
+        CloudyRowSlot.title: travels(
+          'name',
+          line(widget.title, name),
+          words: widget.title,
+        ),
         if (_had.time case final time?)
           CloudyRowSlot.time: line(
             time,
@@ -354,12 +359,16 @@ class _CloudyListRowState extends State<CloudyListRow>
                       words: _asked,
                       child: CloudyRowAsked(request),
                     ),
-                    null when words != null => line(
-                      _said!.noteStyle?.fontFamily == CloudyType.monoFamily
-                          ? cloudyDrawnCode(words)
-                          : words,
-                      noted(_said!.noteStyle),
-                      lines: _said!.noteLines,
+                    null when words != null => travels(
+                      'note',
+                      line(
+                        _said!.noteStyle?.fontFamily == CloudyType.monoFamily
+                            ? cloudyDrawnCode(words)
+                            : words,
+                        noted(_said!.noteStyle),
+                        lines: _said!.noteLines,
+                      ),
+                      words: words,
                     ),
                     null => null,
                   },

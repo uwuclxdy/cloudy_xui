@@ -127,6 +127,11 @@ class CloudyChatPosition extends ScrollPositionWithSingleContext
   double applyBoundaryConditions(double value) =>
       activity is _Run ? 0 : super.applyBoundaryConditions(value);
 
+  // A tab came back: the time it was away is no step of the way.
+  void _back() {
+    if (activity case final _Run run) run.restart();
+  }
+
   /// Sets out for [goal] on [spring], at the speed the column has; one with a
   /// [push] sets out no slower than at that, up, and with this very frame.
   void run(
@@ -260,7 +265,18 @@ class _Run extends ScrollActivity {
     final sees = math.min(left, math.max(_sees, left / 2));
     final way = SpringSimulation(spring, sees, 0, _speed + pace);
     final still = way.x(seconds);
-    final by = math.max<double>(0, sees - still + pace * seconds);
+    // Never past the end, but for what that is about to go by itself. Under
+    // words the next ones take that room, and a stop would be seen. The room
+    // of a sent message is there to be gone to.
+    final room = chat._room ?? 0;
+    final most = chat._column.writes()
+        ? double.infinity
+        : (room > chat._way ? left : left + math.min(0, chat._past)) +
+              pace * seconds;
+    final by = math.max<double>(
+      0,
+      math.min(sees - still + pace * seconds, most),
+    );
     _speed = by == 0 ? 0 : math.min(0, way.dx(seconds) - pace);
     _go(by, left, there: still.abs() < 0.3 && _speed.abs() < 12 && pace == 0);
   }
@@ -285,6 +301,15 @@ class _Run extends ScrollActivity {
   @override
   double get velocity => _speed;
 
+  // A tab came back: the time it was away is no step of the way.
+  void restart() {
+    if (!_ticker.isActive) return;
+    _ticker.stop();
+    _last = Duration.zero;
+    _since = null;
+    _ticker.start();
+  }
+
   @override
   void dispose() {
     _ticker.dispose();
@@ -295,6 +320,8 @@ class _Run extends ScrollActivity {
     super.dispose();
   }
 }
+
+typedef _Down = ({double down, bool folds, bool atOnce});
 
 enum _Edge { older, below }
 
@@ -310,6 +337,7 @@ class CloudyChatColumn extends RenderObjectWidget {
     required this.gapBefore,
     required this.padding,
     required this.still,
+    required this.runs,
     required this.veil,
     required this.vsync,
     required this.onLaid,
@@ -354,6 +382,9 @@ class CloudyChatColumn extends RenderObjectWidget {
 
   /// Whether nothing may travel.
   final bool still;
+
+  /// Whether its clocks run: a tab beside this one is not a step of their way.
+  final bool runs;
 
   /// How much of the column is seen.
   final ValueListenable<double> veil;
@@ -690,7 +721,24 @@ class RenderCloudyChat extends RenderBox
         column.veil.addListener(markNeedsPaint);
       }
     }
+    final was = _runs;
+    _runs = column.runs;
+    if (!was && _runs) _back();
     markNeedsLayout();
+  }
+
+  // Whether the clocks run; a tab beside this one stops them.
+  bool _runs = true;
+
+  // The clocks start again where they stood: the time away is not their way.
+  void _back() {
+    _position._back();
+    final stir = _stir;
+    if (stir != null && stir.isActive) {
+      stir.stop();
+      _stirred = Duration.zero;
+      stir.start();
+    }
   }
 
   bool _placedOnce = false;
@@ -933,16 +981,25 @@ class RenderCloudyChat extends RenderBox
   // half the window stays free for the answer. While the keyboard and the box
   // still give room back that is half of the window as it is without them, or
   // the message would rise too far and sink again.
-  double _restOf(_Row row, {required bool sent}) {
+  double _restAt(double view, _Row row, {required bool sent}) {
     if (!sent) return _top;
-    return _restIn(_opens ? _tallest : _view, row);
+    return _restIn(_opens ? _tallest : view, row);
   }
+
+  double _restOf(_Row row, {required bool sent}) =>
+      _restAt(_view, row, sent: sent);
 
   double _restIn(double view, _Row row) =>
       math.min(_top, view / 2 - row.height);
 
-  bool get _opens =>
-      SchedulerBinding.instance.currentFrameTimeStamp - _openedAt < _stillOpens;
+  // The frame's time while one runs; the last layout's between them, where a
+  // pointer event may ask.
+  Duration get _now =>
+      SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle
+      ? _reachedAt
+      : SchedulerBinding.instance.currentFrameTimeStamp;
+
+  bool get _opens => _now - _openedAt < _stillOpens;
 
   // Whether that rest is about to be another one: nobody has arrived there.
   bool _restMoves(CloudyChatGoal goal) {
@@ -955,13 +1012,27 @@ class RenderCloudyChat extends RenderBox
   Duration _openedAt = const Duration(days: -1);
   static const Duration _stillOpens = Duration(milliseconds: 80);
 
+  // Where the end will stand once [row] and those under it have the heights
+  // they are heading for.
+  double _endRest(_Row row) {
+    var y = row.y + cloudyRestsAt(row.box);
+    for (final under in _rows) {
+      if (under.index <= row.index) continue;
+      final rest = cloudyRestsAt(under.box);
+      y += math.min(_column._gap(under.index), rest) + rest;
+    }
+    return y + _column.padding.bottom;
+  }
+
   /// How far the column still has to go up for [goal]; null while its row is
   /// not laid out.
   double? leftTo(CloudyChatGoal goal) {
     if (_rows.isEmpty) return null;
     switch (goal) {
       case CloudyChatEnd(:final taken):
-        if (taken) return _way.isFinite ? _way + _pending : null;
+        if (taken) {
+          return _way.isFinite ? math.max(_way, _room ?? 0) + _pending : null;
+        }
         if (!_lastIn) return null;
         var left = _end - _view;
         if (_room case final room?) left = math.max(left, room);
@@ -973,31 +1044,40 @@ class RenderCloudyChat extends RenderBox
         var left = row.y - _restOf(row, sent: sent);
         if (!sent) {
           if (_lastIn) {
-            left = math.min(
-              left,
-              math.max(_end - _view, _room ?? _end - _view),
-            );
+            final end = _endRest(row) - _view;
+            final room = _room;
+            left = math.min(left, room == null ? end : math.max(end, room));
           }
           if (_firstIn) left = math.max(left, math.min(0, _start));
         }
         return left + _pending;
       case CloudyChatOpened(:final id, :final line, :final was):
         final row = _rowOf(id);
-        if (row == null) return 0;
+        final foot = _handFoot;
+        if (row == null || foot == null && row.height <= was) return 0;
         final top = row.y + line;
         final under =
             top + CloudyControls.row + (row.height - was) + CloudySpace.text;
-        final left = math.min(under - _view, top - _top);
+        // Whoever stood at the end sees all of it, a button at its foot too.
+        final to = foot == null ? under : row.bottom + foot;
+        final left = math.min(to - _view, top - _top);
         return math.max(0, left + _pending);
     }
   }
 
   // How far the column may go up for the sent message to stand at its rest;
   // null without one in reach.
-  double? get _room {
+  double? get _toRest {
     final row = _rowOf(_sent);
     return row == null ? null : row.y - _restOf(row, sent: true);
   }
+
+  // The same while there is room under it for its answer: null once that has
+  // filled it, whatever gets lower later.
+  double? get _room => _sent == _filled ? null : _toRest;
+
+  // The sent message whose answer has filled its room.
+  Object? _filled;
 
   // Where the first line begins that came after the end was last seen.
   double? get _newLine {
@@ -1045,15 +1125,17 @@ class RenderCloudyChat extends RenderBox
   // are written, and a new line finds its place already there.
   double _leads = 0;
 
+  // How far under the box the end lies then, with that line; less than 0 for
+  // room left over it.
+  double get _past => _lastIn ? _end + _leads - _view : double.infinity;
+
   double _wayAlong() {
     _leads = _leadOf(_written);
-    final way = _lastIn
-        ? math.max<double>(0, _end + _leads - _view)
-        : double.infinity;
-    if (!_whole) return way;
+    final way = math.max<double>(0, _past);
+    if (!_whole) return math.max(0, way - _folds);
     // A message that was sent stands where it is, with the beginning of its
     // answer under it.
-    final room = _room;
+    final room = _toRest;
     if (room != null && room >= -0.5) return math.min(way, math.max(0, room));
     return math.min(way, math.max(0, _newLine! - _top));
   }
@@ -1209,6 +1291,7 @@ class RenderCloudyChat extends RenderBox
 
   void _letScroll(double by) {
     _lent = 0;
+    _pressed = null;
     // One that was pulled past the end comes back by itself.
     if (by > 0 && _pixels - by < _low - 1e-6) return;
     _letsGo();
@@ -1217,22 +1300,39 @@ class RenderCloudyChat extends RenderBox
 
   void _letsGo() {
     if (_follows) _seenEnd = _seenNext = _endNow;
-    _follows = _whole = false;
+    _follows = _whole = _peeks = false;
   }
+
+  // Whether the reader went along with the end and has only opened something
+  // since: once that is shut they do so again.
+  bool _peeks = false;
 
   // The way that ended since the last layout.
   CloudyChatGoal? _left;
 
   // Whether the reader goes along from here on. A [fresh] chat opens [atEnd] or
   // on a row.
-  void _heed({required bool fresh, required bool atEnd, required bool byHand}) {
+  void _heed(
+    Map<Object, double> heights, {
+    required bool fresh,
+    required bool atEnd,
+    required bool byHand,
+  }) {
     final near = _lastIn && _end <= _view + _near;
     final all = _lastIn && _end <= _view + 1;
     if (fresh) _follows = atEnd || all;
     if (byHand) {
-      _follows = _whole = false;
+      final shut = _rowOf(_hand)!.height < _handWas;
+      _peeks = _peeks || _follows;
+      _follows = _peeks && shut;
+      _whole = false;
       // What was shut or answered brings the end back.
-      if (_rowOf(_hand)!.height < _handWas) _byScroll = -1;
+      if (shut) _byScroll = -1;
+    } else if (_peeks) {
+      // So does a card that waited for its answer to get through.
+      final now = _rowOf(_pressed)?.height ?? double.infinity;
+      final was = heights[_pressed] ?? 0;
+      _follows = _follows || now < math.min(_pressedWas, was);
     }
     if (_byScroll < 0 && near) _follows = true;
     _byScroll = 0;
@@ -1251,8 +1351,9 @@ class RenderCloudyChat extends RenderBox
   }
 
   /// Makes the growth that now begins in the row round [part] the reader's own
-  /// doing.
-  void openedByHand(RenderObject? part) {
+  /// doing. One that [turns] shows something else from its beginning on, and
+  /// nothing under the line that was touched.
+  void openedByHand(RenderObject? part, {bool turns = false}) {
     var at = part;
     while (at != null && !identical(at.parent, this)) {
       at = at.parent;
@@ -1260,22 +1361,41 @@ class RenderCloudyChat extends RenderBox
     for (final row in _rows) {
       if (!identical(row.box, at)) continue;
       // The finger that has just gone up knows the line better.
-      final line = _hand == row.id && _handUntil == null ? _handLine : 0.0;
-      _touch(row, line, said: true);
+      final knows = !turns && _hand == row.id && _handUntil == null;
+      _touch(row, knows ? _handLine : 0, said: true);
+      // One that turns shows something else from its beginning on: the line
+      // touched is gone, and the row keeps its top.
+      if (turns) _read = null;
+      _pressed = row.id;
+      _pressedWas = row.height;
     }
   }
 
   void _touch(_Row row, double line, {required bool said}) {
+    // A later touch on a row that is being opened leaves it be.
+    if (!said && _hand == row.id && _handSaid && _handGrows) {
+      _handLine = line;
+      _handUntil = null;
+      return;
+    }
+    _owedOpen = null;
     _hand = row.id;
     _handLine = line;
     _handWas = row.height;
     _handSaid = said;
+    _handFoot = _stands && _lastIn ? _end - row.bottom : null;
     _handUntil = null;
     _handGrows = false;
   }
 
   double _handLine = 0;
   double _handWas = 0;
+
+  // How far under the touched row the end lay, for a reader who stood there.
+  double? _handFoot;
+
+  // An open at the end that a finger held back, to take once it lifts.
+  CloudyChatOpened? _owedOpen;
 
   Object? _hand;
   bool _handSaid = false;
@@ -1407,8 +1527,11 @@ class RenderCloudyChat extends RenderBox
   // comes down because the keyboard left meanwhile or something got lower. One
   // that has scrolled the end down to the box or past it has done that itself.
   void _letGo() {
-    if (_owed && (leftTo(const CloudyChatEnd()) ?? 0) < -0.5) {
-      _wanted ??= const CloudyChatEnd();
+    if (_owed) {
+      final left = leftTo(const CloudyChatEnd()) ?? 0;
+      if (left < -0.5 || (left > 0.5 && _room != null && _follows)) {
+        _wanted ??= const CloudyChatEnd();
+      }
     }
     _owed = false;
     markNeedsLayout();
@@ -1569,7 +1692,7 @@ class RenderCloudyChat extends RenderBox
     _left = null;
     if (byItself) {
       _low = math.min(_low, _pixels);
-    } else if (scrolled != 0) {
+    } else if (scrolled.abs() > 1e-6) {
       _letScroll(scrolled);
     }
     for (final row in _all) {
@@ -1678,7 +1801,11 @@ class RenderCloudyChat extends RenderBox
     _view = view;
 
     final byHand = _byHand(heights);
-    final had = math.max<double>(0, _under - scrolled);
+    // Whoever goes along keeps no room there but while words are written, for
+    // their next line.
+    final keeps =
+        !_follows || _position.moving || _wanted != null || column.writes();
+    final had = keeps ? math.max<double>(0, _under - scrolled) : 0.0;
     _takePace(scrolled);
     // Every line breaks anew at another width: whoever was at the end still is.
     if (turned && along && _lastIn) {
@@ -1690,10 +1817,17 @@ class RenderCloudyChat extends RenderBox
     final out = _position.out;
     final past = out > 0 ? _start : math.max(_start, _end - _view);
     if (turned && out != 0 || (out - past).abs() < 1e-9) move(out - past);
-    final (:down, :atOnce) = asOpened || _seam != null
+    final down = asOpened || _seam != null
         ? _stays
-        : _goDown(move, had: had, anchor: anchor);
-    _heed(fresh: fresh || opens, atEnd: startAt == null, byHand: byHand);
+        : _goDown(move, had: had, anchor: anchor, heights: heights);
+    if (byHand) _goUp(move, anchor);
+    _folds = _toFold(anchor, heights);
+    _heed(
+      heights,
+      fresh: fresh || opens,
+      atEnd: startAt == null,
+      byHand: byHand,
+    );
     if (column.still && _goesAlong && _way.isFinite) {
       move(-_way);
       _way = 0;
@@ -1704,14 +1838,18 @@ class RenderCloudyChat extends RenderBox
       before,
       heights,
       anew: anew,
-      down: down,
-      atOnce: atOnce,
+      page: down,
     );
     _under = _lastIn ? _view - _end : 0;
     _head = column.count == 0 ? null : column.idAt(0);
     _setExtents();
     _part();
     _settle(byHand: byHand);
+    _stands =
+        _follows ||
+        (scrolled <= 0 && (_stands || scrolled < 0)) &&
+            _lastIn &&
+            _end <= _view + _near;
     // It stands on the box, and goes with that.
     final last = _endNow;
     _holdFoot(
@@ -1772,6 +1910,12 @@ class RenderCloudyChat extends RenderBox
     _sent = null;
     _wanted = null;
     _leap = null;
+    _filled = null;
+    _pressed = null;
+    _pressedWas = 0;
+    _peeks = false;
+    _handFoot = null;
+    _owedOpen = null;
     _bare = true;
     _had = const {};
     _view = size.height;
@@ -1938,6 +2082,19 @@ class RenderCloudyChat extends RenderBox
       final under = _end - view;
       return math.min(0, math.max(taller, -math.min(left, under)));
     }
+    // A message sent, whose answer has not filled its room, rests where it
+    // does now, under the keyboard as under the box: the room is kept.
+    if (_room != null && _follows) {
+      _lent = 0;
+      if (_fingers.isNotEmpty) {
+        _owed = true;
+        return 0;
+      }
+      final row = _rowOf(_sent)!;
+      var up = math.max(_end - view, row.y - _restAt(view, row, sent: true));
+      if (_firstIn) up = math.max(up, _start);
+      return -up;
+    }
     if (taller < 0) {
       if (!_wasAtEnd || _fingers.isNotEmpty) return 0;
       final up = _along && _leads > 0
@@ -1969,7 +2126,7 @@ class RenderCloudyChat extends RenderBox
   // rests, also once there are lines in sight again.
   bool _goesDown = false;
 
-  static const ({double down, bool atOnce}) _stays = (down: 0, atOnce: false);
+  static const _Down _stays = (down: 0, folds: false, atOnce: false);
 
   // Whether the chat goes nowhere else: what it is on its way to comes into
   // sight by itself. A row that is still to come may never do so.
@@ -1980,14 +2137,44 @@ class RenderCloudyChat extends RenderBox
     _ => true,
   };
 
-  // Something gets lower, leaves or folds, and would leave less than a whole
-  // line in sight: the end stays where it is on the box, and the rows over it
-  // come down by what was lost. How far they came, and whether that was all of
-  // it at once. There were [had] px of room under the end before.
-  ({double down, bool atOnce}) _goDown(
+  // Whether the reader stands at the end. One who reads further up does not,
+  // though the end may come up to them as something folds.
+  bool _stands = false;
+
+  // The row in which the reader last pressed something, and its height then:
+  // what gets lower there is their doing, however long it takes to begin.
+  Object? _pressed;
+  double _pressedWas = 0;
+
+  // How much of what is laid out from the line that is read on still folds
+  // away. The chat does not go up for what comes meanwhile and has room there.
+  double _folds = 0;
+
+  double _toFold(int anchor, Map<Object, double> heights) {
+    bool folds(_Row row) => row.height < (heights[row.id] ?? 0);
+    if (!_lastIn || _column.still) return 0;
+    if (!_rows.any(folds) && (_position.goal != null || _end <= _view)) {
+      return 0;
+    }
+    var by = 0.0;
+    invokeLayoutCallback<BoxConstraints>((_) {
+      for (final row in _rows.where((row) => row.index >= anchor)) {
+        by += math.max(0, row.height - cloudyRestsAt(row.box));
+      }
+    });
+    return by;
+  }
+
+  // Something gets lower, leaves or folds at the end where the reader stands,
+  // or would leave less than a whole line in sight: the end stays where it is
+  // on the box, and the rows over it come down by what was lost. How far they
+  // came, whether what got lower folds on the way, and whether something was
+  // lost at once. There were [had] px of room under the end before.
+  _Down _goDown(
     void Function(double by) move, {
     required double had,
     required int anchor,
+    required Map<Object, double> heights,
   }) {
     const end = CloudyChatEnd();
     final room = -(leftTo(end) ?? 0);
@@ -1998,12 +2185,23 @@ class RenderCloudyChat extends RenderBox
       return _stays;
     }
     final began = !_goesDown;
+    final pressed =
+        _pressed != null &&
+        (_rowOf(_pressed)?.height ?? double.infinity) <
+            (heights[_pressed] ?? 0);
     var rests = false;
     if (began) {
       final left = _leaves(anchor);
-      if (!left.nothing) return _stays;
+      if (!left.nothing && (_typedNow || !_stands && !pressed)) return _stays;
       rests = left.rests;
+      // Whoever was somewhere in it is at the end now.
+      if (left.nothing || pressed) _byScroll = -1;
     }
+    final gone =
+        _itemsChanged &&
+        heights.keys.any(
+          (id) => _rowOf(id) == null && _indexOf(id, anchor) == null,
+        );
     if (_fingers.isNotEmpty) {
       _owed = true;
       return _stays;
@@ -2024,10 +2222,30 @@ class RenderCloudyChat extends RenderBox
     }
     _reach += down;
     _came += down;
-    // Whoever was somewhere in it is at the end now.
-    _byScroll = -1;
-    return (down: down, atOnce: began && rests);
+    final folds = !began || !rests;
+    return (down: down, folds: folds, atOnce: !folds || gone);
   }
+
+  // What a hand opens at the end where the reader stands takes the rows over it
+  // up, and its lower edge stays on the box. What is there at once has a way to
+  // go.
+  void _goUp(void Function(double by) move, int anchor) {
+    if (_handFoot == null) return;
+    if (_fingers.isNotEmpty) {
+      _owedOpen = _opened;
+      return;
+    }
+    if (_position.moving || _wanted != null) return;
+    final up = leftTo(_opened)!;
+    if (up <= 0) return;
+    if (up > _step && !_column.still && _leaves(anchor).rests) return;
+    move(-up);
+    _reach -= up;
+    _came -= up;
+  }
+
+  CloudyChatOpened get _opened =>
+      CloudyChatOpened(_hand!, line: _handLine, was: _handWas);
 
   // How the app's rows are left once everything from the row [anchor] on moves
   // no more: whether less than a whole line of them is in sight then, and
@@ -2069,10 +2287,10 @@ class RenderCloudyChat extends RenderBox
     return most;
   }
 
-  // How far a hand can go. Room under the end that the reader stands in stays
-  // until a hand has scrolled out of it: nothing pulls a line that is read
-  // down. An end the chat is pulled past stays where it is until the chat is
-  // back at it, whatever comes meanwhile.
+  // How far a hand can go. Room that comes under the end while somebody reads
+  // further up stays until a hand has scrolled out of it: nothing pulls their
+  // line down. An end the chat is pulled past stays where it is until the chat
+  // is back at it, whatever comes meanwhile.
   void _setExtents() {
     var low = double.negativeInfinity;
     var high = double.infinity;
@@ -2152,36 +2370,41 @@ class RenderCloudyChat extends RenderBox
           ? _again()
           : _wanted ??= const CloudyChatEnd(taken: true);
     }
-    // The rows come down again when the last message goes or gets lower, or
-    // somebody types no more: nobody waits for an answer in the room that is
-    // left. Under a finger they do so once it lifts.
-    if ((column.sentAtEnd || _typedNow) &&
+    // The rows come down again when somebody types no more: nobody waits for an
+    // answer in the room that is left. Under a finger they do so once it lifts.
+    if (_typedNow &&
         _came < -0.5 &&
         _wouldGoAlong &&
         _wanted == null &&
         !byHand &&
         leftTo(const CloudyChatEnd())! < -0.5) {
       _fingers.isEmpty ? _wanted = const CloudyChatEnd() : _owed = true;
-      _sinks = _typedNow || leftTo(const CloudyChatEnd())! > -_step;
+      _sinks = true;
     }
     // The room that was under the end before the chat went down goes as well.
     if (_goesDown &&
+        !_column.writes() &&
         _fingers.isEmpty &&
         _wanted == null &&
         goal == null &&
         (leftTo(const CloudyChatEnd()) ?? 0) < -0.5) {
       _wanted = const CloudyChatEnd();
     }
-    if (_wanted == null &&
-        byHand &&
-        !_goesDown &&
-        !_position.moving &&
-        _fingers.isEmpty) {
-      final open = CloudyChatOpened(_hand!, line: _handLine, was: _handWas);
-      if (leftTo(open)! > 0.5) _wanted = open;
+    if (_wanted == null && !_position.moving && _fingers.isEmpty) {
+      if (_owedOpen case final open?) {
+        _owedOpen = null;
+        if (leftTo(open)! > 0.5) _wanted = open;
+      } else if (byHand && leftTo(_opened)! > 0.5) {
+        _wanted = _opened;
+      }
     }
     final room = _room;
     final stands = room != null && _end - _view < room;
+    // The keyboard gives back what it took of the window.
+    if (_rowOf(_sent) case final row?
+        when _lastIn && _end - _tallest >= row.y - _restIn(_tallest, row)) {
+      _filled = _sent;
+    }
     _along = _follows && _lastIn && !stands;
     _wasAtEnd = _along || _lastIn && _end <= _view + _near;
     if (_wanted != null) _setOut();
@@ -2321,17 +2544,17 @@ class RenderCloudyChat extends RenderBox
 
   // A row that comes fades in where it stands, one that leaves fades out, and
   // the rows between them glide to their places. The [anchor] stands still, and
-  // the page with it; null where the page itself does. A page that went [down]
-  // did so round its end; [atOnce] when nothing in it folds on the way.
+  // the page with it; null where the [page] itself does. One that went down did
+  // so round its end.
   void _glideRows(
     Map<Object, double> wasAt,
     Object? anchor,
     Map<Object, _Row> before,
     Map<Object, double> heights, {
     required bool anew,
-    required double down,
-    required bool atOnce,
+    required _Down page,
   }) {
+    final (:down, :folds, :atOnce) = page;
     // One that comes back on its way out goes on from there.
     final seen = {for (final ghost in _ghosts) ghost.id: ghost.seen};
     _ghosts.removeWhere((ghost) => anew || _rowOf(ghost.id) != null);
@@ -2342,11 +2565,21 @@ class RenderCloudyChat extends RenderBox
         final was? => was - at(_rowOf(anchor)!),
         null => 0.0,
       };
+      // What folds on the way takes the rows over it along.
+      double along(_Row over) {
+        var by = 0.0;
+        for (final row in _rows) {
+          if (!folds || row.index <= over.index) continue;
+          by += (heights[row.id] ?? row.height) - row.height;
+        }
+        return by.clamp(0, down);
+      }
+
       // How far a row is from where it was. Round its end, one that is lower
       // now has not moved.
       double offOf(_Row row, double was) => down == 0
           ? was - at(row) - base
-          : was + heights[row.id]! - row.bottom;
+          : was + heights[row.id]! - row.bottom + along(row);
       final had = [...before.values];
       final went = <_Row>[];
       for (final (i, row) in had.indexed) {
@@ -2368,9 +2601,9 @@ class RenderCloudyChat extends RenderBox
             if (wasAt[row.id] case final was?) row: offOf(row, was),
         },
         heights,
-        went.where((row) => row.id is! _Edge).lastOrNull ??
+        went.where((row) => down != 0 || row.id is! _Edge).lastOrNull ??
             _rows
-                .where((row) => atOnce && row.height < (heights[row.id] ?? 0))
+                .where((row) => !folds && row.height < (heights[row.id] ?? 0))
                 .firstOrNull,
         pageStands: down == 0,
       );
@@ -2401,7 +2634,7 @@ class RenderCloudyChat extends RenderBox
           came.isNotEmpty ||
           sheet.isNotEmpty ||
           wasAt.keys.any((id) => _rowOf(id) == null);
-      if (structure) {
+      if (structure || atOnce) {
         for (final row in _rows) {
           final was = wasAt[row.id];
           if (was == null || _column.still || sheet.containsKey(row)) continue;
@@ -2419,8 +2652,6 @@ class RenderCloudyChat extends RenderBox
           // Out of sight on both ends of its way it need not travel.
           final by = off - row.nudge + row.ahead;
           if (by.abs() < 0.5) continue;
-          // What folds on the way takes the rows over it along.
-          if (down != 0 && (by + down).abs() < 0.5) continue;
           if (anchor == null || off.abs() < _view) {
             row
               ..nudge = off
@@ -2652,7 +2883,8 @@ class RenderCloudyChat extends RenderBox
           : math.min(past, math.max(0, foot.y - stood));
     }
     // Under it is the room for the next line.
-    if (_leads == 0 || foot == null || stood == null) return null;
+    final written = _leads > 0 || _column.writes();
+    if (!written || foot == null || stood == null) return null;
     return (foot.y - stood).clamp(past, 0);
   }
 

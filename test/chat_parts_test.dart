@@ -4,6 +4,7 @@
 // The parts of a chat that can mislead the person reading it: a change that is
 // shown wrong, words that never come, a message whose failure nobody hears of,
 // a page left blank.
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
@@ -1233,6 +1234,55 @@ void main() {
       );
     });
 
+    testWidgets('what gets lower at the end leaves no room over the box once '
+        'the answer to a sent message has filled its own', (tester) async {
+      var (free, full, line) = (true, true, true);
+      await show(
+        tester,
+        (id) => switch (id) {
+          100 => CloudyFold(open: free, child: const SizedBox(height: 200)),
+          104 => CloudyFold(open: full, child: const SizedBox(height: 200)),
+          _ => SizedBox(height: 60, child: Text('row $id')),
+        },
+        below: () => line ? const SizedBox(height: 40) : null,
+      );
+      change(() => ids.add(99));
+      chat.sent(99);
+      await tester.pumpAndSettle();
+      change(() => ids.addAll([100, 101]));
+      await tester.pumpAndSettle();
+      Future<void> look(void Function() at) async {
+        for (var frame = 0; frame < 50; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          at();
+        }
+      }
+
+      double top(int id) => tester.getRect(find.text('row $id')).top;
+      change(() => free = false);
+      await look(() => expect(top(99), moreOrLessEquals(0, epsilon: 0.01)));
+
+      for (final id in [102, 103, 105, 106, 107, 104]) {
+        change(() => ids.add(id));
+        await tester.pumpAndSettle();
+      }
+      final card = find.byType(CloudyFold).last;
+      double foot() => tester.getRect(card).bottom;
+      final (over, high, at) = (top(107), tester.getSize(card).height, foot());
+      change(() => full = false);
+      await look(() {
+        expect(foot(), moreOrLessEquals(at, epsilon: 0.1));
+        final now = tester.getSize(card).height;
+        // The room over a row is never higher than the row.
+        final gap = math.max(0, CloudySpace.part - now);
+        final lost = high - now + gap;
+        expect(top(107) - over, moreOrLessEquals(lost, epsilon: 0.1));
+      });
+      change(() => line = false);
+      await tester.pumpAndSettle();
+      expect(foot(), moreOrLessEquals(_window.height, epsilon: 0.1));
+    });
+
     testWidgets('a line that is read stays where it is when something under it '
         'gets lower, also in a message that scrolls by itself', (tester) async {
       var open = true;
@@ -1255,10 +1305,13 @@ void main() {
         },
       );
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('row 28')).top, 0);
+      await tester.dragFrom(const Offset(200, 500), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      final top = tester.getRect(find.text('row 28')).top;
+      expect(top, greaterThan(10));
       change(() => open = false);
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('row 28')).top, 0);
+      expect(tester.getRect(find.text('row 28')).top, top);
       expect(tester.getRect(find.text('row 29')).height, 60);
     });
 
@@ -1318,6 +1371,36 @@ void main() {
       );
       expect(tester.getRect(find.byType(CloudySteps)).bottom, lessThan(601));
       expect(chat.newBelow, isFalse);
+    });
+
+    testWidgets('whoever opens something at the end sees all of it, and once '
+        'it is shut goes along with the end as before', (tester) async {
+      await show(
+        tester,
+        (id) =>
+            id == 28 ? steps(9) : SizedBox(height: 60, child: Text('row $id')),
+      );
+      await tester.pumpAndSettle();
+      final last = find.text('row 29');
+      Future<void> tap({required int frames}) async {
+        await tester.tapAt(tester.getCenter(find.text('Read it')));
+        for (var frame = 0; frame < frames; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(
+            tester.getRect(last).bottom,
+            moreOrLessEquals(_window.height, epsilon: 0.1),
+            reason: 'frame $frame',
+          );
+        }
+      }
+
+      await tap(frames: 60);
+      expect(find.text('the details'), findsOneWidget);
+      // The next message comes while it still folds.
+      await tap(frames: 12);
+      change(() => ids.add(99));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('row 99')).bottom, _window.height);
     });
 
     testWidgets('a step that is opened stays where it is while the answer '

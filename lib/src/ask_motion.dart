@@ -739,7 +739,9 @@ class _RenderPages extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _PageData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _PageData>
     implements CloudySeenVeil, CloudyShares {
-  _RenderPages(this._page, this._all, this._keeper);
+  _RenderPages(this._page, this._all, this._keeper)
+    : _pageWas = (goal: _page.goal, from: _page.at, at: _page.at),
+      _allWas = (goal: _all.goal, from: _all.at, at: _all.at);
 
   final CloudyWay _page;
   final CloudyWay _all;
@@ -748,6 +750,19 @@ class _RenderPages extends RenderBox
   bool _carries = false;
   bool _right = false;
   double _gap = 0;
+
+  // Each spring at its last look: where it was headed, where its move set out
+  // from, and where it stood.
+  ({double goal, double from, double at}) _pageWas;
+  ({double goal, double from, double at}) _allWas;
+  double _from = 0;
+  double _rest = 0;
+  List<double> _rests = const [];
+  List<double> _offsets = const [];
+
+  bool get _flying =>
+      _pageWas.from != _pageWas.goal || _allWas.from != _allWas.goal;
+  bool get _allFlying => _allWas.from != _allWas.goal;
 
   void take(_Pages widget) {
     if (_gap == widget.gap &&
@@ -784,17 +799,68 @@ class _RenderPages extends RenderBox
 
   void _moved() {
     markNeedsCompositingBitsUpdate();
+    _follow();
     if (hasSize && firstChild != null && firstChild!.hasSize) {
-      final by = _tall([for (final c in _pages) c.size]) - size.height;
+      if (_flying) {
+        _rests = [for (final child in _pages) cloudyRestsAt(child)];
+        _rest = restsAt((child) => _rests[_pages.indexOf(child)]);
+      }
+      final by = _height([for (final c in _pages) c.size]) - size.height;
       _keeper.grow(this, by);
       // Pages of one height only change places, which needs no layout.
       if (by == 0) {
         _arrange();
+        if (_flying) _settle();
         // Which of them is read out follows which is drawn.
         return markNeedsSemanticsUpdate();
       }
     }
     markNeedsLayout();
+  }
+
+  // A move sets out from the height it has then and heads for the height its
+  // pages will have at rest, whatever changes inside them meanwhile.
+  void _follow() {
+    final page = _page.goal;
+    if (page != _pageWas.goal) {
+      if (hasSize) _from = size.height;
+      _pageWas = (goal: page, from: _pageWas.at, at: _pageWas.at);
+    }
+    _pageWas = (goal: page, from: _pageWas.from, at: _page.at);
+    final all = _all.goal;
+    if (all != _allWas.goal) {
+      if (hasSize) {
+        _from = size.height;
+        _offsets = [
+          for (final child in _pages)
+            (child.parentData! as _PageData).offset.dy,
+        ];
+      }
+      _allWas = (goal: all, from: _allWas.at, at: _allWas.at);
+    }
+    _allWas = (goal: all, from: _allWas.from, at: _all.at);
+  }
+
+  double _wayOf(double at, double goal, double from) =>
+      goal == from ? 1 : ((at - from) / (goal - from)).clamp(0.0, 1.0);
+
+  void _settle() {
+    if (_page.at != _page.goal || _all.at != _all.goal) return;
+    _pageWas = (goal: _page.goal, from: _page.goal, at: _page.at);
+    _allWas = (goal: _all.goal, from: _all.goal, at: _all.at);
+  }
+
+  double _height(List<Size> sizes) {
+    if (sizes.isEmpty) return 0;
+    if (!_flying) return _tall(sizes);
+    var way = math.min(
+      _wayOf(_page.at, _page.goal, _pageWas.from),
+      _wayOf(_all.at, _all.goal, _allWas.from),
+    );
+    if (_cross == CloudyAskCross.lift) {
+      way = (_rest < _from ? 2 * way - 1 : 2 * way).clamp(0.0, 1.0);
+    }
+    return _from + (_rest - _from) * way;
   }
 
   @override
@@ -835,6 +901,7 @@ class _RenderPages extends RenderBox
   // As [_tall] counts it.
   @override
   double shareOf(RenderObject child) {
+    if (_flying) return 0;
     final away = _pages.indexOf(child as RenderBox) - _page.at;
     final alone = (1 - away.abs()).clamp(0.0, 1.0);
     return alone + (1 - alone) * _all.at.clamp(0.0, 1.0);
@@ -881,6 +948,7 @@ class _RenderPages extends RenderBox
 
   @override
   void performLayout() {
+    _follow();
     final loose = constraints.copyWith(minHeight: 0);
     final pages = _pages;
     var width = 0.0;
@@ -889,9 +957,10 @@ class _RenderPages extends RenderBox
       width = math.max(width, child.size.width);
     }
     size = constraints.constrain(
-      Size(width, _tall([for (final child in pages) child.size])),
+      Size(width, _height([for (final child in pages) child.size])),
     );
     _arrange();
+    if (_flying) _settle();
   }
 
   // How far a page slides on its way in and out, and what lies between these
@@ -917,20 +986,34 @@ class _RenderPages extends RenderBox
     final all = _all.at.clamp(0.0, 1.0);
     final together = ((all - 0.25) / 0.75).clamp(0.0, 1.0);
     final dim = _page.light * _all.light;
+    final pages = _pages;
+    final rests = _flying && _rests.length == pages.length;
+    final share = _wayOf(_all.at, _all.goal, _allWas.from);
     var top = 0.0;
-    for (final (i, child) in _pages.indexed) {
+    // How far down the one before shows: no words lie over those of another.
+    var shows = 0.0;
+    for (final (i, child) in pages.indexed) {
       final data = child.parentData! as _PageData;
       final away = i - _page.at;
       final slide = _cross == CloudyAskCross.slide && away.abs() < 1
           ? away * _slide * (1 - all)
           : 0.0;
+      final whole = rests ? _rests[i] : child.size.height;
+      // One that only comes shows no more than what will stay of it.
+      final tall = rests && _allFlying && i != _page.goal.round()
+          ? math.min(whole, child.size.height)
+          : child.size.height;
+      final to = _all.goal == 0 ? 0.0 : top;
+      final up = _allFlying && _offsets.length == pages.length
+          ? math.max(shows, _offsets[i] + (to - _offsets[i]) * share)
+          : to;
       data
         ..light = math.max(_lit(1 - away.abs()), together) * dim
         ..scale = 1
-        ..offset = Offset(_right ? -slide : slide, top)
-        ..shown = all == 0 ? child.size.height : child.size.height * _share(i);
-      if (all > 0) top += (child.size.height + _gap) * _share(i);
-      if (all > 0 && i == _page.goal.round()) top -= _gap * (1 - all);
+        ..offset = Offset(_right ? -slide : slide, up)
+        ..shown = all == 0 ? child.size.height : tall * _share(i);
+      shows = up + tall * _share(i);
+      top += whole + _gap;
     }
     if (_cross == CloudyAskCross.lift) _raise();
     markNeedsPaint();

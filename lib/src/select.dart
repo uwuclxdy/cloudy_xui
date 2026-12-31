@@ -479,9 +479,10 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
     }
   }
 
-  // Where the picked row stands in the panel. A list longer than the panel is
-  // first moved so that it can stand on the trigger.
-  double? _lies() {
+  // Where the picked row stands in the panel, and how far its words stand
+  // past the trigger's own. A list longer than the panel is first moved so
+  // that it can stand on the trigger.
+  CloudyLies? _lies() {
     final boxes = _boxesOf(widget.pickedIndex);
     if (boxes == null) return null;
     final (row, window) = boxes;
@@ -499,7 +500,46 @@ class _CloudySelectState<T> extends State<CloudySelect<T>>
         ),
       );
     }
-    return middle();
+    final picked = widget.pickedIndex;
+    final says = picked < 0 ? widget.placeholder : _options[picked].label;
+    final box = _growth.press?.box;
+    final word = _firstWord(row, says);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    double inset(RenderBox frame, RenderParagraph at) {
+      final left = at.localToGlobal(Offset.zero, ancestor: frame).dx;
+      final width = frame.size.width;
+      return rtl ? width - left - at.size.width : left;
+    }
+
+    var across = 0.0;
+    if (box != null &&
+        box.hasSize &&
+        word != null &&
+        word.hasSize &&
+        window.hasSize) {
+      final own = _firstWord(box, says);
+      if (own != null && own.hasSize) {
+        across = inset(window, word) - inset(box, own);
+      }
+    }
+    return (row: middle(), across: across);
+  }
+
+  // The first word under [root] that says [says], or the first word there.
+  static RenderParagraph? _firstWord(RenderObject root, String says) {
+    RenderParagraph? first;
+    RenderParagraph? named;
+    void look(RenderObject at) {
+      if (at is RenderParagraph) {
+        final words = at.text.toPlainText();
+        if (words == says) named ??= at;
+        if (words.isNotEmpty) first ??= at;
+      }
+      at.visitChildren(look);
+    }
+
+    look(root);
+    return named ?? first;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {

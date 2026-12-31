@@ -398,15 +398,10 @@ class _Said extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: CloudyMotion.near,
-    layoutBuilder: (now, before) => Stack(
-      alignment: AlignmentDirectional.centerStart,
-      children: [...before, ?now],
-    ),
-    child: Text(
+  Widget build(BuildContext context) => CloudySwap<String>(
+    value: words,
+    builder: (context, words) => Text(
       words,
-      key: ValueKey(words),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: CloudyType.note.copyWith(color: color),

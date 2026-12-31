@@ -127,7 +127,7 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
   final Set<_RenderSeenTarget> _parts = {};
   final Set<_CloudySeenGateState> _gates = {};
   // The first frame has yet to say whether something is out of sight.
-  final ValueNotifier<CloudySeen> _seen = ValueNotifier(CloudySeen.settling);
+  final _SeenNow _seen = _SeenNow(CloudySeen.settling);
   Timer? _still;
   bool _away = false;
 
@@ -199,11 +199,25 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
     SchedulerBinding.instance.scheduleFrame();
   }
 
+  // Whether it waits again only because it has [moved] since it was ready, as
+  // when something beside it folds. It keeps its look then: one that goes dull
+  // and bright again at every move says nothing. A press goes through no sooner
+  // for it, and one that comes too early takes the look away.
+  bool _onlyMoved = false;
+
   /// Starts the clock over: something moved, or a press came too early.
-  void _restart() {
+  void _restart({bool moved = false}) {
     _still?.cancel();
     _still = null;
-    if (_now == CloudySeen.ready) _say(CloudySeen.settling);
+    if (_now == CloudySeen.ready) {
+      _onlyMoved = moved;
+      _say(CloudySeen.settling);
+    } else if (!moved && _onlyMoved) {
+      _onlyMoved = false;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _seen.tell();
+      });
+    }
   }
 
   // A gate may be building now, so it hears of it with the next frame.
@@ -311,14 +325,20 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
       _still = null;
       // No press goes through in either state. What is only on its way in is
       // nothing to go looking for.
-      final comes = _parts.every((part) => part.whole || part.arrives);
+      final comes =
+          ModalRoute.of(context)?.animation?.status ==
+              AnimationStatus.forward ||
+          _parts.every((part) => part.whole || part.arrives);
+      _onlyMoved = false;
       _say(
         comes && _parts.isNotEmpty ? CloudySeen.settling : CloudySeen.unseen,
       );
       return false;
     }
     final holds = widget.holds;
-    if (!same || holds) _restart();
+    if (!same || holds) {
+      _restart(moved: shown && !holds && !_parts.any((part) => part.changed));
+    }
     if (_now == CloudySeen.unseen) _say(CloudySeen.settling);
     if (shown && !holds && _now != CloudySeen.ready) {
       _still ??= Timer(widget.after, _settled);
@@ -330,6 +350,11 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
     _still = null;
     if (!mounted || !_look()) return;
     if (_parts.any((part) => part.covered(context))) {
+      // It stands still, and no press will go through: no move any more.
+      if (_onlyMoved) {
+        _restart();
+        SchedulerBinding.instance.scheduleFrame();
+      }
       _still?.cancel();
       _still = Timer(widget.after, _settled);
       return;
@@ -378,6 +403,13 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
   @override
   Widget build(BuildContext context) =>
       _SeenScope(state: this, child: widget.child);
+}
+
+/// What holds now. Also told when only the look that goes with it changes.
+class _SeenNow extends ValueNotifier<CloudySeen> {
+  _SeenNow(super._value);
+
+  void tell() => notifyListeners();
 }
 
 class _SeenScope extends InheritedWidget {
@@ -621,12 +653,16 @@ class _RenderSeenTarget extends RenderProxyBox {
   double away(Rect view) =>
       math.max(0, math.max(view.top - _place.bottom, _place.top - view.bottom));
 
+  /// Whether the last look found other words in it than the one before.
+  bool changed = false;
+
   /// Reads it as it stands in [view]; whether it stands there unchanged.
   bool look(Rect view) {
     if (!attached || !hasSize) return false;
     _inner.removeWhere((context, _) => !context.mounted);
     _spans.need(0, size.height);
     final same = _read();
+    changed = !same;
     if (!same) forget();
     if (!same) _read();
     final place = MatrixUtils.transformRect(
@@ -1120,7 +1156,9 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
         // A page that gives under a finger on its way back moves all of it. No
         // press goes through meanwhile, and none can come: only the look stays,
         // so the button does not go dull in a hand that may put the page back.
-        final held = Navigator.maybeOf(context)?.userGestureInProgress ?? false;
+        final held =
+            _scope!._onlyMoved ||
+            (Navigator.maybeOf(context)?.userGestureInProgress ?? false);
         if (!held || seen != CloudySeen.settling) _shown = seen;
         return widget.builder(context, _shown, press);
       },

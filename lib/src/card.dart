@@ -11,6 +11,7 @@ import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/button.dart' show CloudyButton;
 import 'package:cloudy_xui/src/callout.dart' show CloudyReadAt;
 import 'package:cloudy_xui/src/group.dart' show CloudyMark;
+import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/row.dart' show CloudyRowArrow;
@@ -507,10 +508,19 @@ class _CloudyShortcutCardState extends State<CloudyShortcutCard>
                     const SizedBox(width: CloudySpace.beside),
                   ],
                   Expanded(
-                    child: Text(
-                      title,
-                      style: CloudyType.word.copyWith(color: p.text3),
-                    ),
+                    child: widget.id == null
+                        ? Text(
+                            title,
+                            style: CloudyType.word.copyWith(color: p.text3),
+                          )
+                        : CloudyHero(
+                            tag: 'name',
+                            words: title,
+                            child: Text(
+                              title,
+                              style: CloudyType.word.copyWith(color: p.text3),
+                            ),
+                          ),
                   ),
                   CloudyRowArrow(colour: p.text4),
                 ],

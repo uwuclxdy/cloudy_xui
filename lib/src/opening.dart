@@ -1474,6 +1474,16 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
     return null;
   }
 
+  // Whether a hero [tag] of [part] is the same thing as the page's: both
+  // carry it, and where both say words they say the same.
+  bool _alike(Object tag, CloudyOpener part) {
+    final page = _heroes[tag];
+    final there = part.heroes[tag];
+    if (page == null || there == null) return false;
+    final (a, b) = (page.words, there.words);
+    return a == null || b == null || a == b;
+  }
+
   // A part under another page of its own tab, in a tab that is not shown, or
   // outside what its list shows, is not in sight.
   _Start? _seen(CloudyOpener opener, RenderObject? space) {
@@ -1511,7 +1521,7 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
       ),
       heroes: {
         for (final MapEntry(:key, :value) in opener.heroes.entries)
-          if (value.attached && value.hasSize)
+          if (value.attached && value.hasSize && _alike(key, opener))
             key: MatrixUtils.transformPoint(
               value.getTransformTo(space),
               Offset.zero,
@@ -1920,13 +1930,137 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
       _heroes.containsKey(tag) &&
       _pose().heroes.containsKey(tag);
 
+  /// How much a sign at [box] in a page's head shows while the page's words
+  /// are on their way: nothing under the topmost word, and in as the word
+  /// clears it by [CloudySpace.inset].
+  double headSignShows(RenderBox box) {
+    final space = _render;
+    if (space == null || !flying || _wayNow != _Way.grow) return 1;
+    final pose = _pose();
+    final tag = _leaderOf(pose);
+    final end = tag == null ? null : _endsOf(tag, pose);
+    final page = end?.page;
+    final mate = end?.mate;
+    if (tag == null || page == null || mate == null) return 1;
+    final share = _place.clamp(0.0, 1.0);
+    final size = mate.size + (page.size - mate.size) * share;
+    final (pa, ma) = _sides(page, mate, share);
+    final at = _wayOf(tag, pose, words: true);
+    final sign = MatrixUtils.transformRect(
+      box.getTransformTo(space),
+      Offset.zero & box.size,
+    );
+    var gap = double.infinity;
+    for (final (i, (w, room)) in [
+      (page, _heroes[tag]!.child!.size),
+      (mate, _part!.heroes[tag]!.child!.size),
+    ].indexed) {
+      if ((i == 0 ? pa : ma) <= 0) continue;
+      final k = size / w.size;
+      final box = Rect.fromLTRB(
+        at.dx - k * w.at.dx,
+        at.dy - k * w.at.dy,
+        at.dx + k * (room.width - w.at.dx),
+        at.dy + k * (room.height - w.at.dy),
+      );
+      if (box.bottom <= sign.top || box.top >= sign.bottom) continue;
+      final by = math.max(sign.left - box.right, box.left - sign.right);
+      if (by < gap) gap = math.max(0, by);
+    }
+    return gap.isInfinite ? 1 : (gap / CloudySpace.inset).clamp(0.0, 1.0);
+  }
+
+  // How much of each side shows at [share] of the way. One stays whole until
+  // the other is, as two that are half there make nothing whole. Words cut or
+  // wrapped differently are not one word, so only the side nearer its place
+  // shows, and they swap half way.
+  static (double, double) _sides(_Words? page, _Words? mate, double share) =>
+      page != null &&
+          mate != null &&
+          (page.cut || mate.cut || page.lines != mate.lines)
+      ? (share >= 0.5 ? (1, 0) : (0, 1))
+      : (math.min(1, 2 * share), math.min(1, 2 * (1 - share)));
+
   void _paintHeroes(PaintingContext context, Offset offset, _Pose pose) {
+    final share = _place.clamp(0.0, 1.0);
     for (final MapEntry(key: tag, value: hero) in _heroes.entries) {
       final child = hero.child;
-      if (child == null || !hero.hasSize) continue;
-      if (!pose.heroes.containsKey(tag)) continue;
-      context.paintChild(child, offset + _wayOf(tag, pose));
+      final end = _endsOf(tag, pose);
+      if (child == null || !hero.hasSize || end == null) continue;
+      final at = offset + _wayOf(tag, pose, words: true);
+      final mate = _part?.heroes[tag]?.child;
+      if (mate == null || !mate.hasSize) {
+        context.paintChild(child, at);
+        continue;
+      }
+      // What the page shows goes over into what its part shows now as it
+      // comes back, and the part's goes over into the page's on the way in.
+      final page = end.page;
+      final other = end.mate;
+      final both = page != null && other != null;
+      final size = both ? other.size + (page.size - other.size) * share : null;
+      final (pa, ma) = _sides(page, other, share);
+      for (final (i, (box, word)) in [(child, page), (mate, other)].indexed) {
+        final a = ((i == 0 ? pa : ma) * 255).round();
+        if (a <= 0) continue;
+        context.pushOpacity(at, a, (context, offset) {
+          if (word == null || size == null) {
+            context.paintChild(box, offset);
+            return;
+          }
+          final scale = size / word.size;
+          context.pushTransform(
+            true,
+            offset,
+            Matrix4.diagonal3Values(scale, scale, 1)
+              ..translateByDouble(-word.at.dx, -word.at.dy, 0, 1),
+            (context, offset) => context.paintChild(box, offset),
+          );
+        });
+      }
     }
+  }
+
+  // The words [box] draws: their letters' size, where the first line starts
+  // and stands in its box, whether they are cut, and how many lines they take.
+  static _Words? _wordsIn(RenderBox? box) {
+    if (box == null || !box.attached || !box.hasSize) return null;
+    RenderParagraph? text;
+    void look(RenderObject one) {
+      if (text != null) return;
+      if (one is RenderParagraph) {
+        text = one;
+      } else {
+        one.visitChildren(look);
+      }
+    }
+
+    look(box);
+    final p = text;
+    if (p == null) return null;
+    final size = p.textScaler.scale(p.text.style?.fontSize ?? 0);
+    if (size <= 0) return null;
+    const first = TextPosition(offset: 0);
+    final line = p.getFullHeightForCaret(first);
+    final at = p.getOffsetForCaret(first, Rect.zero) + Offset(0, line / 2);
+    return (
+      size: size,
+      at: MatrixUtils.transformPoint(p.getTransformTo(box), at),
+      cut: p.didExceedMaxLines,
+      lines: line <= 0 ? 1 : (p.size.height / line).round(),
+    );
+  }
+
+  // Where [tag]'s two sides stand on the screen, and the words each shows.
+  _Ends? _endsOf(Object tag, _Pose pose) {
+    final from = pose.heroes[tag];
+    if (from == null) return null;
+    return (
+      from: from,
+      rest: _restOf(tag),
+      page: _wordsIn(_heroes[tag]?.child),
+      mate: _wordsIn(_part?.heroes[tag]?.child),
+    );
   }
 
   // Where [tag] stands in the page at rest.
@@ -1956,16 +2090,15 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
   // where a line of the row's can stand between them.
   static const double _apart = 0.15;
 
-  Offset _wayOf(Object tag, _Pose pose) {
-    final from = pose.heroes[tag]!;
-    final rest = _restOf(tag);
+  Offset _wayOf(Object tag, _Pose pose, {bool words = false}) {
+    final end = _endsOf(tag, pose)!;
+    final (from, rest) = _ends(end, words);
     final leader = _leaderOf(pose);
     final place = _place;
     if (_panel || leader == null || leader == tag) {
       return Offset.lerp(from, rest, place)!;
     }
-    final lead = pose.heroes[leader]!;
-    final leadRest = _restOf(leader);
+    final (lead, leadRest) = _ends(_endsOf(leader, pose)!, words);
     final closes = _ramp(place, _apart, 1);
     return Offset.lerp(lead, leadRest, place)! +
         Offset.lerp(
@@ -1973,6 +2106,15 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
           rest - leadRest,
           closes * closes * (3 - 2 * closes),
         )!;
+  }
+
+  // Where a side's words start and rest: off its box, or where both say
+  // words, off the first line of those words.
+  static (Offset, Offset) _ends(_Ends end, bool words) {
+    final (page, mate) = (end.page, end.mate);
+    return words && page != null && mate != null
+        ? (end.from + mate.at, end.rest + page.at)
+        : (end.from, end.rest);
   }
 
   // How far the opening draws [hero] from where its page now has it.
@@ -2015,6 +2157,13 @@ class CloudyOpening extends ChangeNotifier implements CloudyCover {
     }
   }
 }
+
+// The words a hero shows: their letters' size, where the first line starts
+// and stands in the hero child's box, whether they are cut, and their lines.
+typedef _Words = ({double size, Offset at, bool cut, int lines});
+
+// Where a hero's two sides start and rest on the screen, and their words.
+typedef _Ends = ({Offset from, Offset rest, _Words? page, _Words? mate});
 
 /// Between which shares of the way a part's content goes and its page's comes.
 /// On both ways one is gone before the other comes: words that lie over each
@@ -2269,14 +2418,26 @@ class CloudyOpenerScope extends InheritedWidget {
 /// session: it travels from its place in the part to its place in the page at
 /// its own size, never stretched and never faded.
 ///
-/// Wrap it on both sides under one [tag], in the same style. Whatever is not a
-/// hero fades.
+/// Wrap it on both sides under one [tag], in the same style. Two heroes of one
+/// tag travel only when both give the same [words], or one gives none; what
+/// one shows goes over into what the other shows as it travels, the part's
+/// into the page's on the way in, the page's into the part's on the way home.
+/// Whatever is not a hero fades.
 class CloudyHero extends StatelessWidget {
   /// Lets [child] travel as [tag].
-  const CloudyHero({required this.tag, required this.child, super.key});
+  const CloudyHero({
+    required this.tag,
+    required this.child,
+    this.words,
+    super.key,
+  });
 
   /// Its name on both sides: `'name'`, `'mark'`.
   final Object tag;
+
+  /// The words it shows, where it is words: two heroes of one tag travel only
+  /// when both say the same; null travels with any.
+  final String? words;
 
   /// What travels.
   final Widget child;
@@ -2288,6 +2449,7 @@ class CloudyHero extends StatelessWidget {
         .dependOnInheritedWidgetOfExactType<CloudyOpenerScope>()
         ?.opener,
     page: cloudyOpeningOf(context),
+    words: words,
     child: child,
   );
 }
@@ -2297,23 +2459,25 @@ class _Hero extends SingleChildRenderObjectWidget {
     required this.tag,
     required this.opener,
     required this.page,
+    required this.words,
     required super.child,
   });
 
   final Object tag;
   final CloudyOpener? opener;
   final CloudyOpening? page;
+  final String? words;
 
   // The part holds it, or the page.
   @override
   RenderCloudyHero createRenderObject(BuildContext context) =>
-      RenderCloudyHero()..place(tag, opener, page);
+      RenderCloudyHero()..place(tag, opener, page, words);
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderCloudyHero renderObject,
-  ) => renderObject.place(tag, opener, page);
+  ) => renderObject.place(tag, opener, page, words);
 }
 
 /// The box behind [CloudyHero]. Internal.
@@ -2321,17 +2485,30 @@ class RenderCloudyHero extends RenderProxyBox {
   Object? _tag;
   CloudyOpener? _opener;
   CloudyOpening? _page;
+  String? _words;
   bool _carried = false;
 
+  /// What it says, where it is words; null when it says nothing.
+  String? get words => _words;
+
   /// Says what it is called and what holds it.
-  void place(Object tag, CloudyOpener? opener, CloudyOpening? page) {
-    if (_tag == tag && identical(_opener, opener) && identical(_page, page)) {
+  void place(
+    Object tag,
+    CloudyOpener? opener,
+    CloudyOpening? page,
+    String? words,
+  ) {
+    if (_tag == tag &&
+        identical(_opener, opener) &&
+        identical(_page, page) &&
+        _words == words) {
       return;
     }
     if (attached) _leave();
     _tag = tag;
     _opener = opener;
     _page = page;
+    _words = words;
     if (attached) _join();
     markNeedsPaint();
   }

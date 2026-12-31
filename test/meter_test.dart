@@ -126,6 +126,7 @@ void main() {
       ),
     ]) {
       await tester.pumpWidget(_app(meter(CloudyLevel.normal)));
+      await tester.pumpAndSettle();
       final meterBox = tester.getRect(find.byType(CloudyMeter));
       final value = tester.getRect(_value);
       final line = tester.getRect(_line);
@@ -138,6 +139,92 @@ void main() {
       );
       expect(tester.getRect(_line), line);
       expect(_level(tester), 0);
+    }
+  });
+
+  testWidgets('a hint that comes or goes glides, and a loading meter keeps '
+      'its line with a bar for a missing word', (tester) async {
+    Widget meter(CloudyLevel variant, String? hint) => _app(
+      CloudyMeter(
+        label: 'Plan',
+        value: 0.5,
+        valueText: '50%',
+        variant: variant,
+        hint: hint,
+      ),
+    );
+    await tester.pumpWidget(meter(CloudyLevel.loading, null));
+    await tester.pumpAndSettle();
+    final short = tester.getSize(find.byType(CloudyMeter)).height;
+    await tester.pumpWidget(meter(CloudyLevel.loading, ''));
+    await tester.pumpAndSettle();
+    final withLine = tester.getSize(find.byType(CloudyMeter)).height;
+    expect(withLine, greaterThan(short));
+    expect(find.byType(CloudySkeleton), findsNWidgets(2));
+    await tester.pumpWidget(meter(CloudyLevel.loading, 'Resets in 1 h'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyMeter)).height, withLine);
+    await tester.pumpWidget(meter(CloudyLevel.normal, 'Resets in 1 h'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyMeter)).height, withLine);
+    await tester.pumpWidget(meter(CloudyLevel.normal, null));
+    await tester.pump(const Duration(milliseconds: 64));
+    final going = tester.getSize(find.byType(CloudyMeter)).height;
+    expect(going, greaterThan(short));
+    expect(going, lessThan(withLine));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyMeter)).height, short);
+    await tester.pumpWidget(meter(CloudyLevel.normal, 'Resets in 1 h'));
+    await tester.pump(const Duration(milliseconds: 64));
+    final coming = tester.getSize(find.byType(CloudyMeter)).height;
+    expect(coming, greaterThan(short));
+    expect(coming, lessThan(withLine));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyMeter)).height, withLine);
+  });
+
+  testWidgets('a loading meter keeps the room its movable limit takes', (
+    tester,
+  ) async {
+    Widget meter(CloudyLevel variant) => _app(
+      CloudyMeter(
+        label: 'Plan',
+        value: 0.4,
+        valueText: '40%',
+        limit: 0.8,
+        limitLabel: 'Switch',
+        onLimitChanged: (_) {},
+        variant: variant,
+        hint: 'Resets in 1 h',
+      ),
+    );
+    await tester.pumpWidget(meter(CloudyLevel.normal));
+    await tester.pumpAndSettle();
+    final loaded = tester.getSize(find.byType(CloudyMeter)).height;
+    await tester.pumpWidget(meter(CloudyLevel.loading));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CloudyMeter)).height, loaded);
+  });
+
+  testWidgets('a line meter starts its hint under the track, whatever its '
+      'label takes', (tester) async {
+    for (final label in ['5h', 'A much longer label']) {
+      await tester.pumpWidget(
+        _app(
+          CloudyMeter.line(
+            label: label,
+            value: 0.4,
+            valueText: '40%',
+            hint: 'Resets in 1 h',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('cloudyMeterHint'))).dx,
+        tester.getTopLeft(_line).dx,
+        reason: label,
+      );
     }
   });
 

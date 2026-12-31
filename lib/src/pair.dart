@@ -15,6 +15,8 @@ import 'package:cloudy_xui/src/keeper.dart'
 import 'package:cloudy_xui/src/moving.dart'
     show CloudyTintRun, cloudyPaintFaded;
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/swap.dart'
+    show CloudyRoomAhead, cloudyWidthAhead;
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/with_buttons.dart' show CloudySpot;
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
@@ -63,6 +65,7 @@ class CloudyPair extends MultiChildRenderObjectWidget {
     this.under,
     this.column,
     this.moves = false,
+    this.top = false,
   }) : _noted = note != null,
        _ended = end != null,
        super(children: [text, ?note, ?end]);
@@ -91,6 +94,9 @@ class CloudyPair extends MultiChildRenderObjectWidget {
   /// Whether the end of a [row] goes from the line to the place under it as one
   /// move, in a room round the pair that takes the new height as one.
   final bool moves;
+
+  /// Whether the end stands at the top of the text instead of in its middle.
+  final bool top;
 
   @override
   RenderCloudyPair createRenderObject(BuildContext context) => RenderCloudyPair(
@@ -130,6 +136,8 @@ class RenderCloudyPair extends RenderBox
     required this._column,
     required this._textDirection,
   });
+
+  bool _top = false;
 
   /// See [CloudyPair.under].
   ValueGetter<CloudyUnder>? under;
@@ -191,6 +199,10 @@ class RenderCloudyPair extends RenderBox
   void _take(BuildContext context, CloudyPair pair) {
     _noted = pair._noted;
     _ended = pair._ended;
+    if (_top != pair.top) {
+      _top = pair.top;
+      markNeedsLayout();
+    }
     final before = _row;
     final row = _row = pair.row;
     if (row == null) return;
@@ -284,9 +296,17 @@ class RenderCloudyPair extends RenderBox
   RenderBox? get _note => _noted ? childAfter(_text) : null;
   RenderBox? get _end => _ended ? lastChild : null;
 
-  // The text with its note, laid out through [layout].
-  Size _words(BoxConstraints constraints, ChildLayouter layout) {
-    final text = layout(_text, constraints);
+  // The text with its note, laid out through [layout]. With [fill] the text
+  // takes the whole line, as a room that changes its own content keeps to it.
+  Size _words(
+    BoxConstraints constraints,
+    ChildLayouter layout, {
+    bool fill = false,
+  }) {
+    final text = layout(
+      _text,
+      fill ? BoxConstraints.tightFor(width: constraints.maxWidth) : constraints,
+    );
     final note = _note;
     if (note == null) return text;
     final under = layout(note, constraints);
@@ -316,10 +336,14 @@ class RenderCloudyPair extends RenderBox
   // The lay of both at [width], through [layout], which lays a child out for
   // real or only measures it. The end is laid out rather than asked for its
   // width: what builds itself while it is laid out has no answer to that.
+  // While [live], the words keep the room of the end at the width it will have
+  // once it stands, so they are laid out once, for the width they will have at
+  // the end.
   ({bool beside, Size text, Size end}) _lay(
     BoxConstraints constraints,
-    ChildLayouter layout,
-  ) {
+    ChildLayouter layout, {
+    bool live = false,
+  }) {
     final width = constraints.maxWidth;
     final last = _end;
     if (last == null) {
@@ -347,10 +371,14 @@ class RenderCloudyPair extends RenderBox
       );
     }
     var end = layout(last, BoxConstraints(maxWidth: width));
-    if (_beside(width, end.width)) {
+    final ahead = live
+        ? math.min(width, math.max<double>(0, cloudyWidthAhead(last)))
+        : end.width;
+    if (_beside(width, ahead)) {
       final text = _words(
-        BoxConstraints(maxWidth: math.max(0, width - gap - end.width)),
+        BoxConstraints(maxWidth: math.max(0, width - gap - ahead)),
         layout,
+        fill: _text is CloudyRoomAhead,
       );
       return (beside: true, text: text, end: end);
     }
@@ -381,6 +409,7 @@ class RenderCloudyPair extends RenderBox
   // How far down the words begin: level with an end beside them, or with the
   // first line of one that takes several in its column.
   double _wordsTop(({bool beside, Size text, Size end}) lay, Size size) {
+    if (_top) return 0;
     final several =
         _columnIn(size.width) != null &&
         lay.end.height > 2 * lay.text.height - 1;
@@ -403,7 +432,7 @@ class RenderCloudyPair extends RenderBox
 
   @override
   void performLayout() {
-    final lay = _lay(constraints, ChildLayoutHelper.layoutChild);
+    final lay = _lay(constraints, ChildLayoutHelper.layoutChild, live: true);
     size = _sizeOf(lay, constraints);
     final (:beside, :text, :end) = lay;
     final atEnd =
@@ -422,7 +451,7 @@ class RenderCloudyPair extends RenderBox
       (last.parentData! as _PairData).offset = Offset(switch (column) {
         null => atEnd == rtl ? 0 : size.width - end.width,
         final column => rtl ? size.width - column - end.width : column,
-      }, beside ? (size.height - end.height) / 2 : at + underGap);
+      }, beside ? (_top ? 0 : (size.height - end.height) / 2) : at + underGap);
       _go(
         words: (_text.parentData! as _PairData).offset.dy,
         end: (last.parentData! as _PairData).offset.dy,

@@ -159,7 +159,8 @@ class CloudyDataTable extends StatefulWidget {
   /// placeholders once they are there.
   final bool loading;
 
-  /// How many placeholder rows [loading] draws, 5 by default; never negative.
+  /// How many placeholder rows a first [loading] draws, 5 by default; never
+  /// negative. A table that loads again keeps the rows it showed instead.
   final int loadingRows;
 
   /// The status a screen reader announces while [loading] stands, trimmed; a
@@ -221,12 +222,12 @@ class CloudyDataTable extends StatefulWidget {
   }
 
   /// What stands in the body, by what each row is known by.
-  Map<Object, _Standing> get _body {
+  Map<Object, _Standing> _body([int? waits]) {
     if (failure != null) return const {};
+    final count = waits ?? loadingRows;
     return {
       if (loading)
-        for (var i = 0; i < loadingRows; i++)
-          _waits(i): _Standing(null, i, of: loadingRows)
+        for (var i = 0; i < count; i++) _waits(i): _Standing(null, i, of: count)
       else
         for (final (i, row) in rows.indexed)
           row.key: _Standing(row, i, of: rows.length),
@@ -288,6 +289,9 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   bool _owed = false;
   bool _inTurn = false;
 
+  List<double>? _held;
+  late Map<Object, _Standing> _stood;
+
   bool get _boxed => widget._picks || _boxesLeave;
   bool get _leaves => _leaving.isNotEmpty || _boxesLeave;
 
@@ -299,6 +303,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     _keeper.watch();
     _reach = CloudyTableReach(_scroll);
     _keepWidths();
+    _stood = widget._body();
   }
 
   @override
@@ -331,6 +336,17 @@ class _CloudyDataTableState extends State<CloudyDataTable>
   void didUpdateWidget(CloudyDataTable oldWidget) {
     super.didUpdateWidget(oldWidget);
     _keepWidths();
+    if (!widget.loading) {
+      _held = null;
+    } else if (!oldWidget.loading) {
+      final stood = _stage.heights;
+      _held =
+          oldWidget.failure == null &&
+              oldWidget.rows.isNotEmpty &&
+              stood.length >= oldWidget.rows.length
+          ? stood.sublist(0, oldWidget.rows.length)
+          : null;
+    }
     final told =
         widget.rowsIn != null && (_owed || widget.rowsIn != oldWidget.rowsIn);
     _owed = told || (oldWidget._hides && !widget._hides);
@@ -341,13 +357,14 @@ class _CloudyDataTableState extends State<CloudyDataTable>
       ..travels = !cloudyReduceMotion(context);
     _boxesLeave = !widget._picks && (_boxesLeave || oldWidget._picks);
     if (widget.failure == null) _asks.answered();
-    final live = widget._body;
+    final live = widget._body(_held?.length);
     _leaving = [
       // Rows of more or fewer cells have no place in this table any more.
       if (oldWidget.columns.length == widget.columns.length)
-        for (final row in [..._leaving, ...oldWidget._body.values])
+        for (final row in [..._leaving, ..._stood.values])
           if (!live.containsKey(row.key)) row,
     ];
+    _stood = live;
     _headTones();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -443,7 +460,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
         CloudyGround.maybeOf(context) != null || CloudyCardGround.of(context);
     final corners = nested ? CloudyRadii.allNested : CloudyRadii.allBlock;
     final CloudyDataTable(:failure, :empty, :loading) = widget;
-    final seat = failure ?? (widget._body.isEmpty && !loading ? empty : null);
+    final seat = failure ?? (_stood.isEmpty && !loading ? empty : null);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -541,7 +558,7 @@ class _CloudyDataTableState extends State<CloudyDataTable>
     required bool nested,
     required bool seated,
   }) {
-    final body = widget._body.values.toList();
+    final body = _stood.values.toList();
     final size = CloudyType.note.fontSize!;
     final grown = MediaQuery.textScalerOf(context).scale(size) / size;
     // The names of the columns are the first line of the block, no bar over it.
@@ -791,6 +808,8 @@ class _CloudyDataTableState extends State<CloudyDataTable>
           side: c == _boxes ? CloudyCellSide.middle : _side(widget.columns[c]),
           cut: cut,
           pressed: widget._picks,
+          // One that still leaves may be further down than any row held now.
+          room: _held?.elementAtOrNull(row),
           child: c == _boxes
               ? const SizedBox.shrink()
               : FractionallySizedBox(

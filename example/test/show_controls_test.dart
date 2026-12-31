@@ -73,4 +73,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Send'), findsOneWidget);
   });
+
+  testWidgets('the reason under the button goes once it no longer holds', (
+    tester,
+  ) async {
+    double shown(String words) {
+      final found = find.text(words);
+      if (found.evaluate().isEmpty) return 0;
+      final op = find.ancestor(of: found.first, matching: find.byType(Opacity));
+      if (op.evaluate().isEmpty) return 1;
+      return tester.widget<Opacity>(op.first).opacity;
+    }
+
+    await _pump(tester);
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Screenshots'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back up now'));
+    await tester.pumpAndSettle();
+    expect(shown('Pick a folder first.'), 1);
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    expect(shown('Pick a folder first.'), 0);
+    await tester.tap(find.text('Back up now'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(shown('Pick a folder first.'), 0);
+  });
 }

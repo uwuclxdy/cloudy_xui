@@ -74,6 +74,29 @@ void main() {
     });
   }
 
+  testWidgets(
+    'the line about files goes once the box or the account moves on',
+    (tester) async {
+      const line = 'Files can be added once the session runs.';
+      await _open(tester);
+      await tester.tap(find.byType(EditableText));
+      await _wait(tester, 3000);
+      await _press(tester, 'Attach');
+      expect(find.text(line), findsOneWidget);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _wait(tester, 700);
+      expect(find.text(line), findsNothing);
+      await tester.tap(find.byType(EditableText));
+      await _wait(tester, 3000);
+      await _press(tester, 'Attach');
+      expect(find.text(line), findsOneWidget);
+      await _press(tester, 'Account');
+      await _press(tester, 'private');
+      expect(find.text(line), findsNothing);
+      expect(find.text('private has 9% left until 18:00.'), findsOneWidget);
+    },
+  );
+
   testWidgets('a session starts with the words from under the list', (
     tester,
   ) async {

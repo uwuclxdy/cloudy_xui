@@ -378,14 +378,23 @@ class _RenderLines extends RenderBox
 
   @override
   void performLayout() {
+    final wasWidth = hasSize ? size.width : null;
     final (laid, places) = _lay(constraints, ChildLayoutHelper.layoutChild);
     size = laid;
+    // A line read from the right is held by its right edge, so a place laid
+    // out in the last width stands off its new one by the width it changed.
+    final moved = _direction == TextDirection.rtl && wasWidth != null
+        ? size.width - wasWidth
+        : 0.0;
     final glides = _glides;
     _glides = false;
     for (final child in _pills) {
       final data = _of(child);
       if (data.leaving) {
         child.layout(data.kept ?? constraints.loosen(), parentUsesSize: true);
+        if (moved != 0 && data.placed) {
+          data.offset = data.offset + Offset(moved, 0);
+        }
         continue;
       }
       data.kept = BoxConstraints(maxWidth: constraints.maxWidth);
@@ -394,7 +403,7 @@ class _RenderLines extends RenderBox
           ? at
           : Offset(size.width - at.dx - child.size.width, at.dy);
       if (glides && data.placed && to != data.offset) {
-        final from = data.drawn - to;
+        final from = data.drawn + Offset(moved, 0) - to;
         data
           ..dx = _send(data.dx, from.dx)
           ..dy = _send(data.dy, from.dy);

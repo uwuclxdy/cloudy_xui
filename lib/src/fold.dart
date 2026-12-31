@@ -578,11 +578,18 @@ class _RenderRoom extends RenderProxyBox implements CloudyShares {
   /// The room as it was last asked for.
   double get held => full * _share + _owed;
 
+  // What opens or fades shows through a mask of its own, which the canvas at
+  // hand cannot hold once something in it brings a layer.
+  @override
+  bool get alwaysNeedsCompositing =>
+      _share > 0 && (_share < 1 || _strength < 1);
+
   void stand({
     required double share,
     required double owed,
     required double strength,
   }) {
+    final took = alwaysNeedsCompositing;
     if (share != _share || owed != _owed) {
       _share = share;
       _owed = owed;
@@ -592,6 +599,7 @@ class _RenderRoom extends RenderProxyBox implements CloudyShares {
       _strength = strength;
       markNeedsPaint();
     }
+    if (took != alwaysNeedsCompositing) markNeedsCompositingBitsUpdate();
   }
 
   Size _sized(BoxConstraints constraints, Size child) =>

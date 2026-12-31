@@ -195,4 +195,70 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('a list in a tab keeps its place through another tab whose foot '
+      'has no box', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 800);
+    addTearDown(tester.view.reset);
+    var tab = 0;
+    late StateSetter change;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            change = setState;
+            return CloudyScreen(
+              body: (context, _) => CloudyTabPages(
+                selectedIndex: tab,
+                children: [
+                  for (var page = 0; page < 2; page++)
+                    CloudyScreen(
+                      body: (context, padding) => ListView(
+                        padding: padding,
+                        children: [
+                          for (var i = 0; i < 60; i++)
+                            SizedBox(height: 40, child: Text('$page.$i')),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              foot: CloudyFoot(
+                children: [
+                  if (tab == 1)
+                    const SizedBox(key: ValueKey('box'), height: 130),
+                  CloudyTabBar(
+                    selectedIndex: tab,
+                    onSelected: (to) => setState(() => tab = to),
+                    items: const [
+                      CloudyTabBarItem(icon: CloudyIcons.home, label: 'A'),
+                      CloudyTabBarItem(icon: CloudyIcons.terminal, label: 'B'),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    change(() => tab = 1);
+    await tester.pumpAndSettle();
+    ScrollPosition place() =>
+        tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    place().jumpTo(place().maxScrollExtent);
+    await tester.pumpAndSettle();
+    final end = place().pixels;
+    expect(end, greaterThan(0));
+    change(() => tab = 0);
+    await tester.pumpAndSettle();
+    change(() => tab = 1);
+    await tester.pumpAndSettle();
+    expect(place().pixels, end);
+    expect(place().maxScrollExtent, end);
+  });
 }

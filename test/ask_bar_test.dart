@@ -51,4 +51,46 @@ void main() {
       ],
     ]);
   });
+
+  testWidgets('a long title beside a count that comes is laid out once, for '
+      'the width it ends with, and the bar glides to its height', (
+    tester,
+  ) async {
+    Widget app(int others) => MaterialApp(
+      theme: buildCloudyTheme(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 393,
+            child: CloudyAskBar(
+              title: 'How should the old `sid` cookie go away?',
+              marks: true,
+              others: others,
+              onOpen: () {},
+              child: const SizedBox(height: 50),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(0));
+    await tester.pumpAndSettle();
+    final rest = tester.getSize(find.byType(CloudyAskBar)).height;
+    await tester.pumpWidget(app(1));
+    final seen = <double>[tester.getSize(find.byType(CloudyAskBar)).height];
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      seen.add(tester.getSize(find.byType(CloudyAskBar)).height);
+    }
+    await tester.pumpAndSettle();
+    final tall = tester.getSize(find.byType(CloudyAskBar)).height;
+    expect(tall, greaterThan(rest + 4));
+    expect(seen.first, lessThan(rest + (tall - rest) / 2));
+    expect(seen[5], greaterThan(rest + 0.5), reason: '$seen');
+    for (var i = 1; i < seen.length; i++) {
+      expect(seen[i], greaterThanOrEqualTo(seen[i - 1] - 0.01));
+      expect(seen[i] - seen[i - 1], lessThan((tall - rest) / 4));
+    }
+  });
 }

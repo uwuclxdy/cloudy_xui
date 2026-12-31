@@ -404,17 +404,24 @@ class RenderCloudyTableRows extends RenderTable {
   void _placeColumns({required bool moves}) {
     final clock = _stage.clock;
     final now = <int, ({CloudySpring edge, CloudySpring shown})>{};
+    final rtl = textDirection == TextDirection.rtl;
     for (final (c, id) in _columnIds.indexed) {
       final cell = _cell(0, c);
       if (cell == null) continue;
       final left = _laidOut(cell).dx;
-      final edge = _fromEnd[c] ? left + cell.room.width : left;
+      // What its content keeps to: the right edge in a line read from the
+      // right, whatever the column is. The place is kept from the table's
+      // start side: read from the right the table is held by its right edge,
+      // so its own width changing leaves it where it stood.
+      final keepsRight = _fromEnd[c] || rtl;
+      final edge = keepsRight ? left + cell.room.width : left;
+      final at = rtl ? size.width - edge : edge;
       final old = _columns[id];
       final fresh = old == null && moves;
       final place = now[id] =
           old ??
           (
-            edge: CloudySpring(clock, edge, tolerance: CloudySpring.pixels),
+            edge: CloudySpring(clock, at, tolerance: CloudySpring.pixels),
             shown: CloudySpring(clock, fresh ? 0 : 1),
           );
       // The header never leaves, so a cell of it that does is a column's.
@@ -423,7 +430,7 @@ class RenderCloudyTableRows extends RenderTable {
         continue;
       }
       _send(place.shown, 1, moves: moves);
-      _send(place.edge, edge, moves: moves && _stage.travels);
+      _send(place.edge, at, moves: moves && _stage.travels);
     }
     _columns = now;
   }
@@ -473,6 +480,7 @@ class RenderCloudyTableRows extends RenderTable {
     }
     _places = now;
     _rows = heads;
+    _stage.heights = [for (final head in heads.skip(1)) head.room.height];
     _order = [for (var r = 1; r < rows; r++) r]
       ..sort((a, b) {
         final level = _places[heads[a]]!.level - _places[heads[b]]!.level;
@@ -536,7 +544,9 @@ class RenderCloudyTableRows extends RenderTable {
     final at = _laidOut(cell).dx;
     final edge = _columns[_columnIds[column]]?.edge;
     if (edge == null || !edge.moving) return at;
-    return edge.value - (_fromEnd[column] ? cell.room.width : 0);
+    final rtl = textDirection == TextDirection.rtl;
+    final x = rtl ? size.width - edge.value : edge.value;
+    return x - (_fromEnd[column] || rtl ? cell.room.width : 0);
   }
 
   /// How far the row of [cell] is shown now.

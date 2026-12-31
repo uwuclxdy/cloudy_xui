@@ -123,6 +123,27 @@ void main() {
     expect(_height(tester), 160);
   });
 
+  testWidgets('content that goes keeps its room for the wait, and what '
+      'arrives glides to its own', (tester) async {
+    await tester.pumpWidget(_app(Center(child: _comes(there: false))));
+    await tester.pumpWidget(_app(Center(child: _comes(there: true))));
+    await tester.pumpAndSettle();
+    expect(_height(tester), 160);
+    await tester.pumpWidget(_app(Center(child: _comes(there: false))));
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(_height(tester), 160);
+    await tester.pumpAndSettle();
+    expect(_height(tester), 160);
+    expect(find.byKey(_content), findsNothing);
+    await tester.pumpWidget(_app(Center(child: _comes(there: true, to: 220))));
+    const step = Duration(milliseconds: 64);
+    await tester.pump(step);
+    final at = glideFrom(travelSpring, 0, 1, 0, step).at;
+    expect(_height(tester), closeTo(160 + 60 * at, 0.1));
+    await tester.pumpAndSettle();
+    expect(_height(tester), 220);
+  });
+
   testWidgets('content as tall as its wait lays out nothing on its way', (
     tester,
   ) async {

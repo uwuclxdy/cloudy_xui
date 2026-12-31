@@ -57,8 +57,8 @@ class AddFileButton extends StatelessWidget {
   /// Why it takes none.
   final String? why;
 
-  /// Runs with [why] on a press.
-  final ValueChanged<String>? onWhy;
+  /// Runs with [why] on a press, and with null once it is over.
+  final ValueChanged<String?>? onWhy;
 
   void _pick({required bool photo}) {
     final uploads = this.uploads!;

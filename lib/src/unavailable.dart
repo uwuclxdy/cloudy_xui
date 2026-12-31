@@ -25,7 +25,9 @@ import 'package:flutter/widgets.dart';
 /// ```dart
 /// CloudyUnavailable(
 ///   why: online ? null : 'desktop is offline.',
-///   onWhy: (why) => CloudyToast.show(context, title: why),
+///   onWhy: (why) {
+///     if (why != null) CloudyToast.show(context, title: why);
+///   },
 ///   child: CloudyButton(label: 'Restart', onPressed: restart),
 /// )
 /// ```
@@ -46,9 +48,10 @@ class CloudyUnavailable extends StatefulWidget {
   /// Why [child] cannot be used now, one short sentence; null while it can.
   final String? why;
 
-  /// Hears [why] on a tap, Enter, Space or a screen reader's tap: show it in a
-  /// toast, or on a line under the control.
-  final ValueChanged<String> onWhy;
+  /// Hears the reason on a tap, Enter, Space or a screen reader's tap, and
+  /// null once that reason is over: the control works again, or its reason
+  /// became another one. Keep what it hands you.
+  final ValueChanged<String?> onWhy;
 
   /// The control, as it is when it works.
   final Widget child;
@@ -87,7 +90,13 @@ class _CloudyUnavailableState extends State<CloudyUnavailable>
   @override
   void didUpdateWidget(CloudyUnavailable oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final wasOff = oldWidget.why != null;
+    final was = oldWidget.why;
+    if (was != null && was != widget.why) {
+      cloudyOutOfBuild(() {
+        if (mounted && widget.why != was) widget.onWhy(null);
+      });
+    }
+    final wasOff = was != null;
     if (wasOff == _off) return;
     _pale.go(context, _off ? 1 : 0, moves: false);
     if (_off) {

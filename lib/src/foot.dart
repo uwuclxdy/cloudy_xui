@@ -897,6 +897,9 @@ class _RenderFoot extends RenderBox
                 heightOf(child, BoxConstraints(minWidth: wide, maxWidth: wide)),
           )
         : _measure(constraints, heightOf, place: true);
+    _fold?.settling = _cells.any(
+      (cell) => !cell.tabs && (cell.leaving || cell.room.moving),
+    );
     size = constraints.constrain(Size(width, _high));
     laidOut();
   }

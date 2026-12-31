@@ -48,6 +48,7 @@ class CloudyCellBox extends SingleChildRenderObjectWidget {
     this.cut = false,
     this.pressed = false,
     this.names = false,
+    this.room,
   });
 
   /// Whether it holds the name of its row, which is set larger than the rest.
@@ -61,6 +62,9 @@ class CloudyCellBox extends SingleChildRenderObjectWidget {
 
   /// Whether its row is one a finger picks, and so as high as one.
   final bool pressed;
+
+  /// The least height of its place, for a placeholder that keeps a row's own.
+  final double? room;
 
   /// The room beside the content.
   static const double beside = CloudySpace.inset;
@@ -114,7 +118,10 @@ class RenderCloudyCellBox extends RenderShiftedBox {
     final high = cell.pressed ? CloudyControls.row : CloudyControls.button;
     final least = Size(
       cell.side == CloudyCellSide.middle ? CloudyControls.hit : 0,
-      high - 2 * CloudyCellBox._over,
+      math.max(
+        high - 2 * CloudyCellBox._over,
+        (cell.room ?? 0) - cell._pad.vertical,
+      ),
     );
     if (cell._pad == _pad &&
         side == _side &&

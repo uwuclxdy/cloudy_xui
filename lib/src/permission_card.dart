@@ -496,6 +496,11 @@ class _CloudyAskingState extends State<CloudyAsking>
     );
   }
 
+  // Whether the answer was no, and whether a no is on its way that takes its
+  // room under the line from the start of the fold.
+  bool get _denied => cloudyAskDenied(_ask.state, _ask.allowed ?? _gave);
+  bool get _denies => _sends && (_ask.allowed ?? _gave) == false;
+
   Widget _line(CloudyPalette p) => Padding(
     padding: const EdgeInsets.only(bottom: _lineRoom),
     child: Column(
@@ -536,13 +541,17 @@ class _CloudyAskingState extends State<CloudyAsking>
             ),
           ],
         ),
-        CloudyAskLast<String>(
-          value: cloudyAskDenied(_ask.state, _ask.allowed ?? _gave)
-              ? widget.words.denied
-              : null,
-          builder: (context, denied, _) => Padding(
+        Visibility(
+          visible: _denied,
+          maintainSize: _denied || _denies,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: CloudyAskLine(denied, icon: CloudyAskSigns.denied),
+            child: CloudyAskLine(
+              widget.words.denied,
+              icon: CloudyAskSigns.denied,
+            ),
           ),
         ),
       ],

@@ -49,6 +49,9 @@ class CloudyTableStage {
   /// the rest out at a fixed one.
   RenderBox? frame;
 
+  /// How high each body row stood at the last layout, the header left out.
+  List<double> heights = const [];
+
   /// Frees its ticker.
   void dispose() => clock.dispose();
 }

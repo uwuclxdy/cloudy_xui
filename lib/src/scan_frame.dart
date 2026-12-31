@@ -12,7 +12,8 @@ import 'package:cloudy_xui/src/balanced_text.dart';
 import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/settling.dart';
-import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/swap.dart' as shared;
+import 'package:cloudy_xui/src/swapping.dart';
 import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/services.dart';
@@ -79,7 +80,7 @@ class CloudyScanFrame extends StatelessWidget {
               id: _Part.camera,
               child: RepaintBoundary(
                 // Another view of the app's comes up over the last one.
-                child: CloudySwap(
+                child: shared.CloudySwap(
                   state: (camera.runtimeType, camera.key),
                   child: SizedBox.expand(child: camera),
                 ),
@@ -109,12 +110,9 @@ class CloudyScanFrame extends StatelessWidget {
                   ),
                   child: Semantics(
                     liveRegion: true,
-                    child: CloudySwap(
-                      state: cloudyWords(hint),
-                      focus: false,
-                      inTurn: true,
-                      alignment: Alignment.topCenter,
-                      child: CloudyBalancedText(
+                    child: CloudySwap<String>(
+                      value: hint,
+                      builder: (context, hint) => CloudyBalancedText(
                         child: Text(
                           hint,
                           textAlign: TextAlign.center,

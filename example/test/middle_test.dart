@@ -25,9 +25,10 @@ import 'package:cloudy_xui/src/pressable.dart' show CloudyPressable;
 import 'package:cloudy_xui/src/scroll_fade.dart' show cloudyScrollFadeLength;
 import 'package:cloudy_xui_example/gallery.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/gallery_walk.dart';
 
 /// How far beside the middle something may stand, in logical pixels.
 const double _most = 0.6;
@@ -35,19 +36,8 @@ const double _most = 0.6;
 /// Pixels of the picture for each of the page's, as a phone has them.
 const double _ratio = 3;
 
-/// More steps than any page has: one that needs them goes round in a circle.
-const int _enough = 600;
-
 void main() {
-  setUpAll(() async {
-    for (final (family, file) in const [
-      ('packages/cloudy_xui/Onest', 'Onest-wght.ttf'),
-      ('packages/cloudy_xui/JetBrainsMono', 'JetBrainsMono-wght.ttf'),
-    ]) {
-      final font = rootBundle.load('packages/cloudy_xui/fonts/$file');
-      await (FontLoader(family)..addFont(font)).load();
-    }
-  });
+  setUpAll(loadPackageFonts);
 
   for (final (scale, size) in const [
     (1.0, Size(393, 852)),
@@ -64,7 +54,9 @@ void main() {
 
       await tester.pumpWidget(const GalleryApp());
       await _settle(tester);
-      final pages = [for (final row in tester.widgetList(_rows)) row.key!];
+      final pages = [
+        for (final row in tester.widgetList(galleryRows)) row.key!,
+      ];
       expect(pages, isNotEmpty);
 
       final off = <String>[];
@@ -94,16 +86,6 @@ void main() {
   }
 }
 
-final Finder _rows = find.byWidgetPredicate(
-  (w) => switch (w.key) {
-    ValueKey<(String, String)>(value: (final list, _)) => list.startsWith(
-      'gallery',
-    ),
-    _ => false,
-  },
-  skipOffstage: false,
-);
-
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
@@ -111,13 +93,8 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 /// One page of the gallery, with all its steps.
-class _Sweep {
-  _Sweep(this.tester, this.page);
-
-  final WidgetTester tester;
-
-  /// The page's row on the first page; null for the first page itself.
-  final Key? page;
+class _Sweep extends GalleryWalk {
+  _Sweep(super.tester, super.page);
 
   /// What stands beside its middle: page, step, word and distance.
   final List<String> off = [];
@@ -130,7 +107,6 @@ class _Sweep {
   final Map<String, String> _seen = {};
   final Set<String> _known = {};
   final Set<String> _told = {};
-  int steps = 0;
 
   /// What was seen and never measured.
   Iterable<String> get missed => [
@@ -138,179 +114,21 @@ class _Sweep {
       if (!_known.contains(one)) '$name, $step, $one: seen, never measured',
   ];
 
-  String get name => switch (page) {
-    ValueKey<(String, String)>(value: (_, final id)) => id,
-    _ => 'the first page',
-  };
+  @override
+  Future<void> settle() => _settle(tester);
 
-  late Route<Object?> _route;
+  @override
+  Future<void> look(String step) => _look(step);
 
-  Future<void> _enter() async {
-    if (page case final page?) {
-      await tester.ensureVisible(find.byKey(page, skipOffstage: false));
-      await _settle(tester);
-      await tester.tap(find.byKey(page));
-      await _settle(tester);
-    }
-    _root.popUntil((route) {
-      _route = route;
-      return true;
-    });
-  }
-
-  NavigatorState get _root => tester.state(find.byType(Navigator).first);
-
-  /// Leaves the last page that was opened over the one the gallery lists.
-  bool _leave() {
-    final navigators = tester
-        .stateList<NavigatorState>(find.byType(Navigator))
-        .toList();
-    for (final navigator in navigators.reversed) {
-      final over = identical(navigator, navigators.first)
-          ? !_route.isCurrent
-          : navigator.canPop();
-      if (!over) continue;
-      navigator.pop();
-      return true;
-    }
-    return false;
-  }
-
-  void _visit(void Function(Element element) visit) {
-    void on(Element element) {
-      if (element.widget is CloudyPressable) visit(element);
-      element.debugVisitOnstageChildren(on);
-    }
-
-    tester.binding.rootElement!.debugVisitOnstageChildren(on);
-  }
-
-  Future<void> run() async {
-    await _enter();
-    await _look('opened');
-    // What was pressed or written in, and what the screen said then.
-    final done = <Object>{};
-    final said = <Object>{};
-    final times = <Object, int>{};
-    while (true) {
-      if (steps == _enough) {
-        off.add('$name: still something new after $_enough steps');
-        break;
-      }
-      // The rows of the first page lead to the pages, which come by themselves.
-      final field = page == null ? null : _field(done);
-      final press = page == null || field != null ? null : _press(done);
-      if (field case (final key, final words)) {
-        done.add(key);
-        // It is built anew as the focus comes.
-        words.focusNode.requestFocus();
-        await tester.pump();
-        tester.testTextInput.enterText('Water at 8');
-        await _after('wrote');
-      } else if (press != null) {
-        final (key, label, at) = press;
-        await tester.tapAt(at);
-        await _after('pressed "$label"');
-        // One that leads on to something new, as the next question does, is
-        // pressed again.
-        final often = times[key] = (times[key] ?? 0) + 1;
-        if (!said.add((key, _words())) || often > 5) done.add(key);
-        if (!_route.isActive) {
-          done.add(key);
-          await _enter();
-        }
-      } else if (_scroll()) {
-        await _after('scrolled');
-      } else if (_leave()) {
-        await _after('went back');
-      } else {
-        break;
-      }
-      // The rest of the page is measured all the same.
-      if (tester.takeException() case final error?) {
-        off.add('$name, step $steps: ${'$error'.split('\n').first}');
-      }
-    }
-    if (_route.isActive) {
-      _root.popUntil((route) => route.isFirst);
-      await _settle(tester);
-    }
-  }
-
-  Future<void> _after(String step) async {
-    steps++;
-    await _settle(tester);
-    await _look(step);
-  }
-
-  /// All that can be read on the screen, figures left out: a clock runs on.
-  String _words() {
-    final words = StringBuffer();
-    void on(Element element) {
-      if (element.widget case final RichText text) {
-        words.writeln(text.text.toPlainText().replaceAll(RegExp('[0-9]'), ''));
-      }
-      element.debugVisitOnstageChildren(on);
-    }
-
-    tester.binding.rootElement!.debugVisitOnstageChildren(on);
-    return '$words';
-  }
-
-  /// The first field in sight that has not been written in yet.
-  (Object, EditableText)? _field(Set<Object> done) {
-    final fields = find.byType(EditableText).hitTestable().evaluate();
-    for (final (i, element) in fields.indexed) {
-      final key = ('field', identical(ModalRoute.of(element), _route), i);
-      final field = element.widget as EditableText;
-      if (!field.readOnly && !done.contains(key)) return (key, field);
-    }
-    return null;
-  }
-
-  /// The narrowest pressable in sight that has not been pressed yet: buttons
-  /// come before the rows of a list, which lead to other pages.
-  (Object, String, Offset)? _press(Set<Object> done) {
-    (Object, String, Offset)? next;
-    var least = double.infinity;
-    final size = tester.view.physicalSize / _ratio;
-    _visit((element) {
-      final widget = element.widget as CloudyPressable;
-      final box = element.renderObject;
-      if (widget.onPressed == null && widget.menu == null) return;
-      if (box is! RenderBox || !box.hasSize) return;
-      final at = box.localToGlobal(box.size.center(Offset.zero));
-      if (box.size.width >= least || !(Offset.zero & size).contains(at)) return;
-      // Its name; what follows says how it stands.
-      final label = _figures((widget.semanticLabel ?? '').split(',').first);
-      // A page opened anew is another route, with nothing new on it. Two of one
-      // name on a page are of different sizes.
-      final key = (
-        identical(ModalRoute.of(element), _route),
-        label,
-        box.size.width.round(),
-      );
-      if (done.contains(key) || !_hits(at, box)) return;
-      least = box.size.width;
-      next = (key, label, at);
-    });
-    return next;
-  }
-
-  static String _figures(String words) =>
-      words.replaceAll(RegExp('[0-9]+'), '#');
-
-  bool _hits(Offset at, RenderBox box) => tester
-      .hitTestOnBinding(at)
-      .path
-      .any((entry) => identical(box, entry.target));
+  @override
+  void failed(String what) => off.add(what);
 
   /// Whether nothing lies over [holder] at [at]: a finger there reaches it or
   /// the tab it stands in, or what it meets first is in it, or round it where
   /// it lets a finger through.
   bool _clear(Offset at, _Holder holder) {
     final _Holder(:box, :inside) = holder;
-    if (_hits(at, box) || inside != null && _hits(at, inside.box)) return true;
+    if (hits(at, box) || inside != null && hits(at, inside.box)) return true;
     // A text puts its words before itself.
     final first = tester
         .hitTestOnBinding(at)
@@ -335,35 +153,6 @@ class _Sweep {
     final order = <RenderObject>[];
     mine[fork - 1].visitChildren(order.add);
     return order.indexOf(its[fork]) < order.indexOf(mine[fork]);
-  }
-
-  // Where each scroller has stood.
-  final Map<ScrollPosition, List<double>> _stood = {};
-
-  /// Shows a part of the page that was not seen yet, further on or back, or one
-  /// of a row in it that goes on past the screen's side.
-  bool _scroll() {
-    for (final element in find.byType(Scrollable).hitTestable().evaluate()) {
-      final position =
-          ((element as StatefulElement).state as ScrollableState).position;
-      final part = position.viewportDimension * 0.7;
-      if (position.viewportDimension < 200) continue;
-      final stood = _stood.putIfAbsent(position, () => [])
-        ..add(position.pixels);
-      for (final by in [part, -part]) {
-        final to = (position.pixels + by).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
-        // At an end every step but a small one shows something new.
-        final near = math.min(part / 2, (to - position.pixels).abs() / 2);
-        if (near < 1 || stood.any((at) => (at - to).abs() <= near)) continue;
-        stood.add(to);
-        position.jumpTo(to);
-        return true;
-      }
-    }
-    return false;
   }
 
   /// Measures what is on the screen. What stands beside its middle may be on
@@ -419,7 +208,7 @@ class _Sweep {
   }
 
   String _oneOf(_Holder holder) =>
-      '${holder.kind} "${_figures(holder.says)}" '
+      '${holder.kind} "${GalleryWalk.figures(holder.says)}" '
       '${holder.rect.height.round()} high';
 
   /// Whether something stands beside its middle that was not told yet; [tells]

@@ -1652,6 +1652,11 @@ class CloudyFlightFace extends SingleChildRenderObjectWidget {
 
 class _RenderFlightFace extends RenderProxyBox;
 
+/// The face of [root], when something in it is a [CloudyFlightFace]: what a
+/// pile shows of a tile, without the cross over it. Internal.
+RenderBox? cloudyFaceOf(RenderObject root) =>
+    RenderCloudyFlightPlace._faceIn(root);
+
 /// A part of a message that changes while its words break their lines anew.
 abstract class _RenderPart extends RenderProxyBox {
   RenderCloudyFlightPlace? _place;

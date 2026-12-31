@@ -144,7 +144,7 @@ class _ChatBoxState extends State<ChatBox> {
       leading: AddFileButton(
         uploads: _session.uploads,
         why: _noFiles,
-        onWhy: (_) => setState(() => _asked = true),
+        onWhy: (why) => setState(() => _asked = why != null),
       ),
       tools: [modelTool(_studio.model), leaveTool(_studio.leave)],
       trailing: CloudyMicrophoneButton(_voice),

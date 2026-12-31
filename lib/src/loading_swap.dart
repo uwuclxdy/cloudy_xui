@@ -29,10 +29,10 @@ import 'package:flutter/widgets.dart';
 ///
 /// A wait under [patience] shows no placeholder at all. The blocks of
 /// [waiting] stand from the first frame and stay solid while the content comes
-/// up over them: only the [CloudySkeleton]s in them fade. When the two are not
-/// equally tall the room glides, and what stands under a finger that drags the
-/// list round it stays there. Under reduced motion the room is there at once
-/// and the content still fades in.
+/// up over them: only the [CloudySkeleton]s in them fade. The room glides to
+/// the content's height when it comes and keeps it when it goes, and what
+/// stands under a finger that drags the list round it stays there. Under
+/// reduced motion the room is there at once and the content still fades in.
 class CloudyLoadingSwap extends StatefulWidget {
   /// Shows [waiting] while [child] is null.
   const CloudyLoadingSwap({
@@ -230,20 +230,27 @@ class _RenderCrossing extends RenderBox
   // alone, where the list's place can still answer it.
   late double _roomShare = _share;
 
+  double? _kept;
+
   double _room(double Function(RenderBox child) height) {
-    final waiting = _waiting;
-    final content = _content;
-    if (content == null) return waiting == null ? 0 : height(waiting);
+    final (waiting, content, kept) = (_waiting, _content, _kept);
+    if (content == null) {
+      return kept ?? (waiting == null ? 0 : height(waiting));
+    }
     if (waiting == null) return height(content);
-    return lerpDouble(height(waiting), height(content), _roomShare)!;
+    if (_here.goal <= 0.5 && kept != null) return kept;
+    return lerpDouble(kept ?? height(waiting), height(content), _roomShare)!;
   }
 
   @override
-  double restsAt(double Function(RenderBox child) of) =>
-      switch (_here.goal > 0.5 ? _content ?? _waiting : _waiting ?? _content) {
-        final stays? => of(stays),
-        null => 0,
-      };
+  double restsAt(double Function(RenderBox child) of) {
+    final stays = _here.goal > 0.5
+        ? _content ?? _waiting
+        : _waiting ?? _content;
+    return stays == null || _here.goal <= 0.5 && _kept != null
+        ? _kept ?? 0
+        : of(stays);
+  }
 
   @override
   void attach(PipelineOwner owner) {
@@ -291,6 +298,12 @@ class _RenderCrossing extends RenderBox
     }
     final wide = (_content ?? _waiting)?.size.width ?? 0;
     size = constraints.constrain(Size(wide, _room((c) => c.size.height)));
+    final content = _content;
+    if (content != null && _here.goal > 0.5 && _roomShare >= 1) {
+      // Content of no height leaves the wait no room to be seen in.
+      final high = content.size.height;
+      _kept = high > 0 ? high : null;
+    }
   }
 
   @override

@@ -21,7 +21,7 @@ void main() {
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       CloudyGlassSupport.debugOverride(available: false);
       addTearDown(CloudyGlassSupport.debugReset);
-      final said = <String>[];
+      final said = <String?>[];
       var ran = 0;
       Widget app({required bool off}) => routedApp(
         platform,
@@ -51,7 +51,11 @@ void main() {
         await tester.tapAt(point);
         await tester.pump(const Duration(milliseconds: 400));
       }
-      expect(said, List.filled(points.length, _why), reason: platform.name);
+      expect(
+        said,
+        List<String?>.filled(points.length, _why),
+        reason: platform.name,
+      );
       said.clear();
 
       final node = tester.getSemantics(find.bySemanticsLabel('Restart'));
@@ -77,12 +81,13 @@ void main() {
 
       await tester.pumpWidget(app(off: false));
       await tester.pumpAndSettle();
+      expect(said, [_why, _why, _why, null]);
       for (final point in points) {
         await tester.tapAt(point);
         await tester.pump(const Duration(milliseconds: 400));
       }
       expect(ran, points.length, reason: 'it works again');
-      expect(said, hasLength(3));
+      expect(said, hasLength(4));
     }
     handle.dispose();
   });
@@ -142,5 +147,39 @@ void main() {
     expect(field.hasFocus, isTrue);
     expect(text.text, 'half a sen');
     expect(text.selection.baseOffset, 4);
+  });
+
+  testWidgets('a reason that is over hears null, never while the app builds', (
+    tester,
+  ) async {
+    final said = <String?>[];
+    var other = false;
+    late StateSetter set;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              set = setState;
+              return CloudyUnavailable(
+                why: other ? 'desktop is offline.' : 'Pick a folder first.',
+                onWhy: said.add,
+                child: const CloudyButton(label: 'Go'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    expect(said, ['Pick a folder first.']);
+    set(() => other = true);
+    await tester.pump();
+    expect(said, ['Pick a folder first.', null]);
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    expect(said, ['Pick a folder first.', null, 'desktop is offline.']);
   });
 }

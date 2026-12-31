@@ -354,7 +354,7 @@ class _AgentSessionsPageState extends State<AgentSessionsPage> {
         context,
         CloudyPageRoute<void>(
           from: session.id,
-          builder: (_) => _SessionPage(session),
+          builder: (_) => _SessionPage(session, sessions: _sessions),
         ),
       ),
     );
@@ -559,13 +559,23 @@ class _PageHead extends StatelessWidget {
 }
 
 class _SessionPage extends StatelessWidget {
-  const _SessionPage(this.session);
+  const _SessionPage(this.session, {required this.sessions});
 
   final AgentSession session;
+  final AgentSessions sessions;
 
   @override
   Widget build(BuildContext context) => CloudyScreen(
-    head: _PageHead(mark: CloudyStateMark(session.state), name: session.name),
+    head: ListenableBuilder(
+      listenable: sessions,
+      builder: (context, _) {
+        final now = sessions.list.firstWhere(
+          (s) => s.id == session.id,
+          orElse: () => session,
+        );
+        return _PageHead(mark: CloudyStateMark(now.state), name: now.name);
+      },
+    ),
     body: (context, padding) => ListView(
       padding: padding,
       children: [

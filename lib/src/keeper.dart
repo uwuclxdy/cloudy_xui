@@ -165,14 +165,19 @@ double cloudyStackedAtRest(RenderBox box, double Function(RenderBox child) of) {
 /// Told by a part that changes its size because a person asked it to: a chat
 /// is not taken along by it.
 class CloudyOpenedByHand extends Notification {
-  const CloudyOpenedByHand._(this.part);
+  const CloudyOpenedByHand._(this.part, this.widget);
 
   /// The part that changes its size.
   final RenderObject? part;
 
+  /// What it is.
+  final Widget widget;
+
   /// Tells the chat round [context], if there is one.
-  static void tell(BuildContext context) =>
-      CloudyOpenedByHand._(context.findRenderObject()).dispatch(context);
+  static void tell(BuildContext context) => CloudyOpenedByHand._(
+    context.findRenderObject(),
+    context.widget,
+  ).dispatch(context);
 }
 
 /// Keeps the list round one part while the part changes its height.

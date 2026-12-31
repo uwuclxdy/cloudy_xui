@@ -18,6 +18,7 @@ import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/glide_sliver.dart' show CloudySwipeRegion;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/screen.dart' show CloudyUnderBars;
 import 'package:cloudy_xui/src/sheet.dart'
     show CloudySheetDrive, CloudySheetScope, CloudySheetScrollController;
 import 'package:cloudy_xui/src/sideways.dart';
@@ -222,9 +223,11 @@ class _Page {
   /// The surroundings it was last seen in.
   MediaQueryData? media;
 
+  EdgeInsets? over;
+
   /// The page as last handed to the tree, for what it was made of: handed
   /// back while none of it changed, it is not built.
-  (Widget, MediaQueryData, bool, bool)? of;
+  (Widget, MediaQueryData, bool, bool, EdgeInsets)? of;
   Widget? made;
 }
 
@@ -243,6 +246,8 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   late final CloudySheetDrive? _sheet = CloudySheetScope.maybeOf(context);
   late List<_Page> _pages = [for (final _ in widget.children) _Page(_sheet)];
   late Set<int> _inSight = {widget.selectedIndex};
+  bool _changing = false;
+  CloudyUnderBars? _bars;
 
   @override
   void initState() {
@@ -292,6 +297,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   @override
   void didUpdateWidget(CloudyTabPages oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex) _changing = true;
     if (oldWidget.controller != widget.controller) {
       if (oldWidget.controller?._pages == this) {
         oldWidget.controller!._pages = null;
@@ -483,6 +489,10 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final bars = _bars = context
+        .dependOnInheritedWidgetOfExactType<CloudyUnderBars>();
+    final settling = bars?.settling ?? false;
+    if (_changing && !settling) _changing = false;
     return RawGestureDetector(
       behavior: HitTestBehavior.translucent,
       excludeFromSemantics: true,
@@ -530,6 +540,7 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
       there: _there,
       under: _under,
       open: widget.selectedIndex,
+      holding: _changing,
       inSight: {..._inSight},
       mirrored: Directionality.of(context) == TextDirection.rtl,
       children: [
@@ -540,15 +551,17 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
   }
 
   Widget _page(int i, _Page page, MediaQueryData media, {required bool seen}) {
-    if (seen) {
+    final open = i == widget.selectedIndex;
+    if (seen && (page.over == null || (open && !_changing))) {
       page
         ..child = widget.children[i]
-        ..media = media;
+        ..media = media
+        ..over = _bars?.over ?? EdgeInsets.zero;
     }
     final child = page.child;
     if (child == null) return SizedBox.shrink(key: ValueKey(i));
-    final open = i == widget.selectedIndex;
-    final of = (child, page.media!, seen, open);
+    final over = page.over ?? _bars?.over ?? EdgeInsets.zero;
+    final of = (child, page.media!, seen, open, over);
     if (page.of == of) return page.made!;
     page.of = of;
     return page.made = Visibility.maintain(
@@ -566,7 +579,12 @@ class _CloudyTabPagesState extends State<CloudyTabPages>
                 page.scroll,
                 CloudyTabsScope(
                   place: page.place,
-                  child: CloudySwipeRegion(child: child),
+                  child: CloudyUnderBars(
+                    over,
+                    taken: _bars?.taken ?? _noTake,
+                    settling: _bars?.settling ?? false,
+                    child: CloudySwipeRegion(child: child),
+                  ),
                 ),
               ),
             ),
@@ -604,7 +622,11 @@ class _PageDrag extends HorizontalDragGestureRecognizer with CloudySideways {
   ScrollPosition? listAt(Offset place) => cloudyListAt(pages.context, place);
 }
 
-class _PageData extends ContainerBoxParentData<RenderBox>;
+void _noTake() {}
+
+class _PageData extends ContainerBoxParentData<RenderBox> {
+  Size? room;
+}
 
 class _PagesBox extends MultiChildRenderObjectWidget {
   const _PagesBox({
@@ -612,6 +634,7 @@ class _PagesBox extends MultiChildRenderObjectWidget {
     required this.there,
     required this.under,
     required this.open,
+    required this.holding,
     required this.inSight,
     required this.mirrored,
     required super.children,
@@ -621,6 +644,7 @@ class _PagesBox extends MultiChildRenderObjectWidget {
   final CloudyGlide there;
   final int? under;
   final int open;
+  final bool holding;
   final Set<int> inSight;
   final bool mirrored;
 
@@ -659,13 +683,16 @@ class _RenderPages extends RenderBox
   final CloudyGlide _there;
   int? _under;
   int _open = 0;
+  bool _holding = false;
   Set<int> _inSight = const {};
   bool _mirrored = false;
 
   void take(_PagesBox box) {
     _under = box.under;
     if (_open != box.open) markNeedsSemanticsUpdate();
+    if (_open != box.open || _holding != box.holding) markNeedsLayout();
     _open = box.open;
+    _holding = box.holding;
     _mirrored = box.mirrored;
     if (!_inSight.containsAll(box.inSight)) markNeedsLayout();
     _inSight = box.inSight;
@@ -706,7 +733,13 @@ class _RenderPages extends RenderBox
   void performLayout() {
     size = constraints.biggest;
     for (final (i, child) in _pages) {
-      if (_inSight.contains(i)) child.layout(BoxConstraints.tight(size));
+      if (!_inSight.contains(i)) continue;
+      final data = child.parentData! as _PageData;
+      final open = i == _open;
+      final hold = _holding || !open;
+      if (open && !hold) data.room = size;
+      final room = hold && data.room != null ? data.room! : size;
+      child.layout(BoxConstraints.tight(room));
     }
   }
 

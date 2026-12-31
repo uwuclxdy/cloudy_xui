@@ -185,6 +185,7 @@ export 'src/steps_values.dart'
         CloudyStepState,
         CloudyStepsWords;
 export 'src/strength.dart' show CloudyStrength;
+export 'src/swapping.dart' show CloudySwap;
 export 'src/swatch.dart' show CloudySwatch;
 export 'src/swipe_actions.dart' show CloudySwipeAction, CloudySwipeActions;
 export 'src/tab_bar.dart' show CloudyTabBar, CloudyTabBarItem;

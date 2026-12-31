@@ -30,6 +30,7 @@ import 'package:cloudy_xui/src/whole.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// How far a panel has grown out of its control. The family's state owns one,
@@ -469,10 +470,11 @@ class CloudyGrownPanel extends StatelessWidget {
   /// The least width.
   final double least;
 
-  /// How far down in the panel something stands that belongs right on the
-  /// control: the picked one of a list. Asked once per layout, before the panel
-  /// is painted; null hangs the panel from the control's edge.
-  final ValueGetter<double?>? lies;
+  /// Where in the panel something stands that belongs right on the control:
+  /// the picked one of a list, and how far to the right of the control's own
+  /// its words stand. Asked before the panel is painted; null hangs the panel
+  /// from the control's edge.
+  final ValueGetter<CloudyLies?>? lies;
 
   /// The panel's content; it scrolls when there is little room.
   final Widget child;
@@ -538,6 +540,10 @@ EdgeInsets cloudyOverlayInsets(BuildContext context) {
 /// The room over and under a row that opens.
 typedef _Beside = ({double above, double below});
 
+/// Where the picked row of a panel stands: its middle down in the panel, and
+/// how far to the right its words stand past the control's own. Internal.
+typedef CloudyLies = ({double row, double across});
+
 class _Grown extends SingleChildRenderObjectWidget {
   const _Grown({
     required this.growth,
@@ -557,7 +563,7 @@ class _Grown extends SingleChildRenderObjectWidget {
   final CloudyPanelGrowth growth;
   final VoidCallback? onReopen;
   final double least;
-  final ValueGetter<double?>? lies;
+  final ValueGetter<CloudyLies?>? lies;
   final _Beside? beside;
   final TextDirection direction;
   final EdgeInsets safe;
@@ -596,7 +602,7 @@ class _RenderGrown extends RenderBox
   CloudyPanelGrowth _growth;
   VoidCallback? _onReopen;
   double _least = 0;
-  ValueGetter<double?>? _lies;
+  ValueGetter<CloudyLies?>? _lies;
   _Beside? _beside;
   TextDirection _direction = TextDirection.ltr;
   EdgeInsets _safe = EdgeInsets.zero;
@@ -608,6 +614,18 @@ class _RenderGrown extends RenderBox
   Color _ground = const Color(0x00000000);
   Map<int, CloudyChannels> _declared = const {};
 
+  // The panels on screen: what they hang on and the room they have are looked
+  // at each frame, since anything may move the control or the room without
+  // laying the panel out.
+  static final Set<_RenderGrown> _out = {};
+  static bool _watching = false;
+
+  static void _watch(Duration _) {
+    for (final panel in _out.toList()) {
+      panel._follow();
+    }
+  }
+
   void take(_Grown panel) {
     if (!identical(_growth, panel.growth)) {
       _reshape.dispose();
@@ -616,7 +634,10 @@ class _RenderGrown extends RenderBox
       if (attached) _join();
     }
     _onReopen = panel.onReopen;
-    _lies = panel.lies;
+    if (!identical(_lies, panel.lies)) {
+      _lies = panel.lies;
+      _hangs = null;
+    }
     _direction = panel.direction;
     if (_beside != panel.beside) {
       _beside = panel.beside;
@@ -626,8 +647,9 @@ class _RenderGrown extends RenderBox
       _least = panel.least;
       markNeedsLayout();
     }
-    if (_safe != panel.safe) {
-      _safe = panel.safe;
+    final safe = _liveSafe() ?? panel.safe;
+    if (_safe != safe) {
+      _safe = safe;
       // The keyboard brings its own movement along.
       _laidIn = null;
       markNeedsLayout();
@@ -643,6 +665,56 @@ class _RenderGrown extends RenderBox
     _declared = panel.declared;
   }
 
+  // The room of the overlay's own [MediaQuery], which the page round the
+  // control tells of the keyboard at once: the one an OverlayPortal hands its
+  // child is the one it was built with.
+  EdgeInsets? _liveSafe() {
+    final context = _growth._anchor?._context;
+    if (context == null) return null;
+    final overlay = context.findAncestorStateOfType<OverlayState>();
+    final data = overlay?.context
+        .getInheritedWidgetOfExactType<MediaQuery>()
+        ?.data;
+    if (data == null) return null;
+    return EdgeInsets.fromLTRB(
+      data.padding.left,
+      data.padding.top,
+      data.padding.right,
+      math.max(data.padding.bottom, data.viewInsets.bottom),
+    );
+  }
+
+  // What the panel last placed itself by: its control and the room round it.
+  _RenderAnchor? _seenAnchor;
+  Rect? _seenHook;
+  EdgeInsets? _seenSafe;
+
+  void _follow() {
+    if (!attached || !hasSize) return;
+    final anchor = _growth._anchor;
+    final hook = anchor?.stand(this)?.hook;
+    final safe = _liveSafe() ?? _safe;
+    if (identical(anchor, _seenAnchor) &&
+        hook == _seenHook &&
+        safe == _seenSafe) {
+      return;
+    }
+    _seenAnchor = anchor;
+    _seenHook = hook;
+    _seenSafe = safe;
+    if (safe != _safe) {
+      _safe = safe;
+      _laidIn = null;
+      markNeedsLayout();
+    }
+    _end = null;
+    _hangs = null;
+    markNeedsPaint();
+    if (!_growth._flying) markNeedsSemanticsUpdate();
+    // The frame at hand is drawn already, and nothing else may ask for one.
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   void _join() => _growth
     .._panel = this
     .._lastPanel = this;
@@ -656,10 +728,16 @@ class _RenderGrown extends RenderBox
     super.attach(owner);
     _join();
     CloudyPush.moves.addListener(_pushed);
+    _out.add(this);
+    if (!_watching) {
+      _watching = true;
+      SchedulerBinding.instance.addPersistentFrameCallback(_watch);
+    }
   }
 
   @override
   void detach() {
+    _out.remove(this);
     CloudyPush.moves.removeListener(_pushed);
     _leave();
     super.detach();
@@ -668,6 +746,8 @@ class _RenderGrown extends RenderBox
   // The page its control stands in moves: the panel goes along.
   void _pushed() {
     _end = null;
+    _hangs = null;
+    _seenHook = null;
     markNeedsPaint();
   }
 
@@ -729,6 +809,7 @@ class _RenderGrown extends RenderBox
     _laidIn = constraints;
     _laidOut = sizeNow;
     _end = _hangs = null;
+    _aim = null;
   }
 
   static const double _column = CloudyLayout.column;
@@ -741,10 +822,13 @@ class _RenderGrown extends RenderBox
 
   Rect? _end;
 
+  // What the panel was placed by when it was laid out. A control that moves
+  // takes it along by the same row, wherever a hand has scrolled that since.
+  CloudyLies? _aim;
+
   // What it hangs on, where the picked row lies in it, and the room of a row it
-  // opens out of: read once per layout, so a page that scrolls by itself does
-  // not carry an open panel along.
-  ({CloudyHung on, double? lies, _Beside? beside})? _hangs;
+  // opens out of: read anew whenever the control moves or the widget is built.
+  ({CloudyHung on, CloudyLies? lies, _Beside? beside})? _hangs;
 
   /// Where it stands once open.
   Rect get end => _end ??= _placed(hung.now);
@@ -755,10 +839,11 @@ class _RenderGrown extends RenderBox
   @override
   double get lower => _placed(hung.rest).top - end.top;
 
-  ({CloudyHung on, double? lies, _Beside? beside}) _read() {
+  ({CloudyHung on, CloudyLies? lies, _Beside? beside}) _read() {
     final anchor = _growth._anchor;
+    final stand = anchor?.stand(this);
     return (
-      on: switch (anchor?.stand(this)?.hook) {
+      on: switch (stand?.hook) {
         final hook? => CloudyHung(hook, anchor, this),
         null => CloudyHung(size.center(Offset.zero) & Size.zero, null, this),
       },
@@ -770,7 +855,8 @@ class _RenderGrown extends RenderBox
 
   Rect _placed(Rect button) {
     final panel = child!.size;
-    final (:on, :lies, :beside) = _hangs!;
+    final (:on, lies: now, :beside) = _hangs!;
+    final lies = _aim ??= now;
     if (beside != null) {
       // Out of the row's lower edge, or its upper one where only that has room.
       return Offset(
@@ -794,7 +880,7 @@ class _RenderGrown extends RenderBox
           ),
           keep(
             lies != null
-                ? button.center.dy - lies
+                ? button.center.dy - lies.row
                 // By where it rests, or it would turn over as it is pushed.
                 : on.rest.center.dy > size.height / 2
                 ? button.bottom + CloudySpace.lap - panel.height
@@ -862,9 +948,14 @@ class _RenderGrown extends RenderBox
       0.0,
       1.0,
     );
-    final place = _place;
     final fades = _growth._fades;
     final live = fades && !hosted ? null : _growth._anchor?.stand(this);
+    if (live != null && live.hook != _seenHook) {
+      _seenHook = live.hook;
+      _hangs = null;
+      _end = null;
+    }
+    final place = _place;
     if (t == 1 && !_growth._flying) {
       _grows = null;
     } else {
@@ -908,9 +999,26 @@ class _RenderGrown extends RenderBox
       screen,
       _ramp(t, 0, _free),
     )!;
+    // A list whose picked row cannot lie on its control (the room moved it up)
+    // settles that row on the control as the card closes, and the control's
+    // words with it. One whose picked row moved since is left as it stands.
+    _hangs ??= _read();
+    final behind = _hangs?.lies == _aim ? _hangs?.lies : null;
+    final open = cloudyLying(place, card, _direction);
+    final aim = behind == null || hosted
+        ? null
+        : Offset(
+            _direction == TextDirection.ltr
+                ? start.corner.dx - behind.across
+                : start.corner.dx +
+                      box.width -
+                      child!.size.width +
+                      behind.across,
+            box.center.dy - behind.row,
+          );
     return (
       card: card,
-      at: cloudyLying(place, card, _direction),
+      at: aim == null ? open : Offset.lerp(aim, open, t)!,
       corners: BorderRadius.lerp(
         _drawn(start.corners, box.size),
         hosted ? CloudyRadii.allBlock : CloudyRadii.allMenu,

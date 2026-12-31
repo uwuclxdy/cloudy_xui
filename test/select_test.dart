@@ -583,4 +583,52 @@ void main() {
       expect(_created(native), 1);
     }, variant: _iOS);
   });
+
+  testWidgets('a list a finger has scrolled stays where it is as its select '
+      'moves a little, and the option that is touched is the one picked', (
+    tester,
+  ) async {
+    final above = ValueNotifier<double>(200);
+    addTearDown(above.dispose);
+    int? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCloudyTheme(),
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: above,
+            builder: (context, height, _) => Column(
+              children: [
+                SizedBox(height: height),
+                CloudySelect<int>(
+                  semanticLabel: 'Row',
+                  value: 1,
+                  onChanged: (value) => picked = value,
+                  options: [
+                    for (var i = 0; i < 40; i++)
+                      CloudySelectOption(value: i, label: 'Row $i'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Row 1'));
+    await tester.pumpAndSettle();
+    final list = find.descendant(
+      of: find.byKey(_panel),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(list.first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final aimed = tester.getCenter(_row('Row 9'));
+    above.value = 199;
+    await tester.pump();
+    await tester.pump();
+    await tester.tapAt(aimed);
+    await tester.pumpAndSettle();
+    expect(picked, 9);
+  }, variant: _drawn);
 }

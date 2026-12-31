@@ -149,29 +149,38 @@ class _ServerSettingsState extends State<ServerSettings> {
             ),
             CloudySettingRow(
               label: 'Quiet hours',
+              enabled: _mayChange,
               control: CloudySegmented(
                 segments: const ['Off', '22 to 8', '0 to 9'],
                 selectedIndex: _quiet,
-                onSelected: (i) => setState(() => _quiet = i),
+                onSelected: _mayChange
+                    ? (i) => setState(() => _quiet = i)
+                    : null,
               ),
             ),
             CloudySettingRow(
               label: 'A summary of what changed overnight',
+              enabled: _mayChange,
               control: CloudySegmented(
                 segments: const ['Off', 'Daily', 'Weekly'],
                 selectedIndex: _summary,
-                onSelected: (i) => setState(() => _summary = i),
+                onSelected: _mayChange
+                    ? (i) => setState(() => _summary = i)
+                    : null,
               ),
             ),
             CloudySettingRow(
               label: 'A test to this phone',
+              enabled: _mayChange,
               description: _sent
                   ? 'Sent. It arrives within a minute, also when the app is '
                         'closed.'
                   : null,
               control: CloudyButton(
                 label: _sent ? 'Send another one' : 'Send',
-                onPressed: () => setState(() => _sent = !_sent),
+                onPressed: _mayChange
+                    ? () => setState(() => _sent = !_sent)
+                    : null,
               ),
             ),
           ],
@@ -182,10 +191,13 @@ class _ServerSettingsState extends State<ServerSettings> {
           children: [
             CloudySettingRow(
               label: 'Pictures',
+              enabled: _mayChange,
               control: CloudySegmented(
                 segments: const ['Small', 'Large', 'Raw'],
                 selectedIndex: _size,
-                onSelected: (i) => setState(() => _size = i),
+                onSelected: _mayChange
+                    ? (i) => setState(() => _size = i)
+                    : null,
               ),
             ),
             CloudySettingRow(
@@ -454,11 +466,11 @@ class _FilesPageState extends State<FilesPage> {
         ),
         const SizedBox(height: CloudySpace.between),
         CloudyTabs(
-          tabs: const [
-            CloudyTab('Newest'),
-            CloudyTab('Folders', badge: '3'),
-            CloudyTab('Shared'),
-            CloudyTab('Large files'),
+          tabs: [
+            const CloudyTab('Newest'),
+            CloudyTab('Folders', badge: '${_files[_place][1].length}'),
+            const CloudyTab('Shared'),
+            const CloudyTab('Large files'),
           ],
           selectedIndex: _view,
           onSelected: (i) => setState(() => _view = i),
@@ -466,7 +478,7 @@ class _FilesPageState extends State<FilesPage> {
         const SizedBox(height: CloudySpace.between),
         CloudyBlock(
           children: [
-            for (final name in _files[_view])
+            for (final name in _files[_place][_view])
               CloudyRow(name, leading: const CloudyIcon(CloudyIcons.file)),
           ],
         ),
@@ -475,9 +487,23 @@ class _FilesPageState extends State<FilesPage> {
   );
 }
 
-const List<List<String>> _files = [
-  ['Snow at the lake.jpg', 'Lantern walk.jpg', 'Cinnamon stars.jpg'],
-  ['Christmas', 'New year', 'Mountains'],
-  ['Grandma, birthday.jpg'],
-  ['Sledging.mp4', 'Concert.mp4'],
+const List<List<List<String>>> _files = [
+  [
+    ['Snow at the lake.jpg', 'Lantern walk.jpg', 'Cinnamon stars.jpg'],
+    ['Christmas', 'New year', 'Mountains'],
+    ['Grandma, birthday.jpg'],
+    ['Sledging.mp4', 'Concert.mp4'],
+  ],
+  [
+    ['Lease.pdf', 'Recipes.docx', 'Taxes 2025.pdf'],
+    ['Home', 'Work'],
+    ['Shared budget.xlsx'],
+    ['Scans.pdf'],
+  ],
+  [
+    ['Old wallpaper.jpg', 'Draft letter.docx'],
+    ['Old exports'],
+    ['Shared draft.txt'],
+    ['Deleted clip.mp4', 'Backup.zip'],
+  ],
 ];

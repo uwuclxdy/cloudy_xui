@@ -9,6 +9,7 @@ import 'package:cloudy_xui/src/block.dart';
 import 'package:cloudy_xui/src/foot.dart' show CloudyFootPlace;
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/icon.dart';
+import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
 import 'package:cloudy_xui/src/swap.dart';
@@ -175,46 +176,58 @@ class _Request {
           final p = CloudyTokens.of(context).palette;
           return IconTheme(
             data: IconThemeData(size: 16, color: p.text2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (icon case final icon?) ...[
-                  CloudyAskMark(beside: CloudyType.name, child: icon),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: CloudySwap(
-                    state: (title, marks),
-                    room: CloudySwapRoom.glides,
-                    focus: false,
-                    child: DefaultTextStyle.merge(
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      child: _text.draw(
-                        CloudyType.name.copyWith(color: p.text),
+            child: CloudyPair(
+              top: true,
+              gap: 0,
+              text: CloudySwap(
+                state: (title, marks),
+                room: CloudySwapRoom.glides,
+                inTurn: true,
+                alignment: AlignmentDirectional.topStart,
+                focus: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (icon case final icon?) ...[
+                      CloudyAskMark(beside: CloudyType.name, child: icon),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: DefaultTextStyle.merge(
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        child: _text.draw(
+                          CloudyType.name.copyWith(color: p.text),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                CloudySwap(
-                  state: others,
-                  room: CloudySwapRoom.widens,
-                  focus: false,
-                  child: others == 0
-                      ? null
-                      : Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            start: CloudySpace.between,
+              ),
+              end: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CloudySwap(
+                    state: others,
+                    room: CloudySwapRoom.widens,
+                    focus: false,
+                    child: others == 0
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: CloudySpace.between,
+                            ),
+                            child: CloudyTag('+$others'),
                           ),
-                          child: CloudyTag('+$others'),
-                        ),
-                ),
-                const SizedBox(width: CloudySpace.inset),
-                const CloudyAskMark(
-                  beside: CloudyType.name,
-                  child: CloudyIcon(CloudyIcons.chevronUp),
-                ),
-              ],
+                  ),
+                  const SizedBox(width: CloudySpace.inset),
+                  const CloudyAskMark(
+                    beside: CloudyType.name,
+                    child: CloudyIcon(CloudyIcons.chevronUp),
+                  ),
+                ],
+              ),
             ),
           );
         },

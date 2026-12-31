@@ -225,16 +225,20 @@ class CloudyChatController extends ChangeNotifier {
 /// It opens at its end and builds only what is in sight, however long the chat
 /// and however different its rows. The line that is read stays where it is,
 /// whatever comes, grows or leaves above it, under it or around it, under a
-/// finger too. The chat goes to its end all the same where something gets so
-/// much lower that no whole line would be left in sight, and a reader at the
-/// end goes down to it when somebody types no more, or with
-/// [CloudySentPlace.end] when the last message leaves or gets lower without a
-/// press of theirs in it.
+/// finger too. For a reader at the end that is the end itself: where a card, a
+/// line or a message there folds, gets lower or leaves, the rows over it come
+/// down with it, and no room opens over the typing box. They do so for whoever
+/// reads further up only where something gets lower that they have pressed, or
+/// where no whole line would be left in sight.
+///
+/// The room under a message just sent is there until its answer has filled it
+/// once.
 ///
 /// A reader at the end goes along with an answer to its last word, whether they
 /// opened the chat there or sent a message. Any scroll of theirs lets go of it,
-/// and so does opening something in the chat; back at the end, by hand or by
-/// [CloudyChatController.toEnd], they go along again. What comes all at once
+/// and so does opening something in the chat until it is shut again; back at
+/// the end, by hand or by [CloudyChatController.toEnd], they go along again.
+/// What they open at the end takes the rows over it up. What comes all at once
 /// and is higher than the window stops at its first line, and
 /// [CloudyChatController.newBelow] says that there is more.
 ///
@@ -401,7 +405,10 @@ class _CloudyChatViewState extends State<CloudyChatView>
       ..onChanged = _look
       ..roomOver = _roomOver
       ..isOver = ((over, row) => _chat?.isOver(over, row) ?? true)
-      ..hides = (box, place) => _chat?.hides(box, place) ?? false;
+      ..hides = ((box, place) => _chat?.hides(box, place) ?? false)
+      // The last word is written without a layout, and the room for the next
+      // line goes with it.
+      ..addListener(() => _chat?.markNeedsLayout());
     _sort();
     _date();
     _hearTyping();
@@ -896,7 +903,10 @@ class _CloudyChatViewState extends State<CloudyChatView>
       bucket: _storage,
       child: NotificationListener<CloudyOpenedByHand>(
         onNotification: (notification) {
-          _chat?.openedByHand(notification.part);
+          _chat?.openedByHand(
+            notification.part,
+            turns: notification.widget is CloudyQuestionCard,
+          );
           return true;
         },
         child: Listener(
@@ -930,6 +940,7 @@ class _CloudyChatViewState extends State<CloudyChatView>
                     sentAtEnd: widget.sentPlace == CloudySentPlace.end,
                     startAt: widget.startAt,
                     still: still,
+                    runs: TickerMode.valuesOf(context).enabled,
                     veil: _shown,
                     vsync: this,
                     onLaid: _laid,

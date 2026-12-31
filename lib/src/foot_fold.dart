@@ -177,6 +177,9 @@ class CloudyFootFold extends ChangeNotifier {
   /// foot it stands in the open foot.
   ({double share, double lift}) box = (share: 0, lift: 0);
 
+  /// Whether a part of the foot is on its way in or out.
+  bool settling = false;
+
   /// Whether what stands over them is on its way in or out.
   bool get comes => above > 0 && box.share < 1;
 

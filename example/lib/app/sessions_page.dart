@@ -89,26 +89,41 @@ class _SessionsPageState extends State<SessionsPage> {
 
             return CustomScrollView(
               slivers: [
-                SliverPadding(
-                  padding: padding.copyWith(bottom: 0),
-                  sliver: rows(live),
-                ),
-                if (ended.isNotEmpty)
+                if (live.isEmpty && ended.isEmpty)
                   SliverPadding(
-                    padding: padding.copyWith(top: 0, bottom: 0),
+                    padding: padding,
                     sliver: SliverToBoxAdapter(
-                      child: CloudyFoldHeading(
-                        title: 'Ended sessions',
-                        value: '${ended.length}',
-                        open: _ended,
-                        onChanged: (open) => setState(() => _ended = open),
+                      child: CloudyEmptyState(
+                        icon: CloudyIcons.terminal,
+                        title: studio.folder.value == null
+                            ? 'No sessions yet'
+                            : 'Nothing in ${studio.folder.value}',
+                        lede: 'A session you start shows up here.',
                       ),
                     ),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: padding.copyWith(bottom: 0),
+                    sliver: rows(live),
                   ),
-                SliverPadding(
-                  padding: padding.copyWith(top: 0),
-                  sliver: rows(_ended ? ended : const []),
-                ),
+                  if (ended.isNotEmpty)
+                    SliverPadding(
+                      padding: padding.copyWith(top: 0, bottom: 0),
+                      sliver: SliverToBoxAdapter(
+                        child: CloudyFoldHeading(
+                          title: 'Ended sessions',
+                          value: '${ended.length}',
+                          open: _ended,
+                          onChanged: (open) => setState(() => _ended = open),
+                        ),
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: padding.copyWith(top: 0),
+                    sliver: rows(_ended ? ended : const []),
+                  ),
+                ],
               ],
             );
           },
@@ -149,9 +164,7 @@ class SessionRow extends StatelessWidget {
     final SessionCard(:id, :state, :ask, :says, :speed) = card;
     // One of many that rest says all it has in one line under its name.
     final rests = card.tone == null;
-    final note = rests || ask != null || id == 'images' && speed > 0
-        ? null
-        : says;
+    final note = rests || ask != null || speed > 0 ? null : says;
     final row = CloudyListRow(
       id: id,
       mark: CloudyStateMark(state, stale: !online),

@@ -433,4 +433,66 @@ void main() {
     expect(data.flagsCollection.isTextField, isTrue);
     handle.dispose();
   });
+
+  testWidgets('done with a label stands at the end of its line and moves '
+      'nothing, and without room for both it goes under the label', (
+    tester,
+  ) async {
+    Widget page({required String? done, String? label, double width = 300}) =>
+        MaterialApp(
+          theme: buildCloudyTheme(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CloudyField(
+                      label: label,
+                      done: done,
+                      child: const CloudyInput(semanticLabel: 'Name'),
+                    ),
+                    CloudyButton(label: 'Save', onPressed: () {}),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    Future<double> saveTop(Widget page) async {
+      await tester.pumpWidget(page);
+      await tester.pumpAndSettle();
+      return tester.getTopLeft(find.byType(CloudyButton)).dy;
+    }
+
+    final plain = await saveTop(page(label: 'Your name', done: null));
+    final shown = await saveTop(page(label: 'Your name', done: 'Saved.'));
+    expect(shown, plain);
+    expect(find.text('Saved.'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('Saved.')).top,
+      moreOrLessEquals(tester.getRect(find.text('Your name')).top),
+    );
+    final bare = await saveTop(page(done: null));
+    final bareShown = await saveTop(page(done: 'Saved.'));
+    expect(bareShown, greaterThan(bare + 8));
+    final short = await saveTop(
+      page(label: 'The name of this computer', done: null, width: 120),
+    );
+    final shortShown = await saveTop(
+      page(label: 'The name of this computer', done: 'Saved.', width: 120),
+    );
+    expect(shortShown, greaterThan(short + 8));
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(page(label: 'Your name', done: 'Saved.'));
+    await tester.pumpAndSettle();
+    final data = tester
+        .getSemantics(find.byType(CloudyField))
+        .getSemanticsData();
+    expect(data.label, contains('Saved.'));
+    expect(find.text('Saved.'), findsOneWidget);
+    handle.dispose();
+  });
 }

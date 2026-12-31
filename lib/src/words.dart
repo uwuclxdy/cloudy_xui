@@ -15,6 +15,7 @@ import 'package:cloudy_xui/src/keeper.dart' show CloudyRests;
 import 'package:cloudy_xui/src/moving.dart';
 import 'package:cloudy_xui/src/own_way.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
+import 'package:cloudy_xui/src/swap.dart' show CloudyRoomAhead;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -131,7 +132,8 @@ class _Was {
 }
 
 /// The render object of [CloudyWords]. Internal.
-class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
+class RenderCloudyWords extends RenderCloudyTinted
+    implements CloudyRests, CloudyRoomAhead {
   /// Says a text, on the clock of its owner.
   RenderCloudyWords(super.vsync, this._words, this._style);
 
@@ -139,6 +141,7 @@ class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
   TextStyle _style;
   // How much of the room it does not fill lies left of it.
   double _left = 0;
+  bool _rtl = false;
   bool _glidesWidth = false;
   bool _glidesHeight = true;
   bool _balances = false;
@@ -161,7 +164,9 @@ class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
   /// Takes what [now] says. It runs before the child takes its new words, so
   /// what that still says is what leaves.
   void say(BuildContext context, CloudyWords now) {
-    final left = (now.keeps.resolve(Directionality.of(context)).x + 1) / 2;
+    final direction = Directionality.of(context);
+    _rtl = direction == TextDirection.rtl;
+    final left = (now.keeps.resolve(direction).x + 1) / 2;
     if (left != _left) {
       _left = left;
       markNeedsLayout();
@@ -250,10 +255,22 @@ class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
     final room = _given(constraints);
     child?.layout(room, parentUsesSize: true);
     _evens = room.maxWidth < constraints.maxWidth;
-    size = constraints.constrain(
-      _sized(_taken(child?.size ?? Size.zero, room, constraints)),
-    );
+    final laid = _taken(child?.size ?? Size.zero, room, constraints);
+    _ahead = constraints.constrainWidth(laid.width);
+    size = constraints.constrain(_sized(laid));
+    _gain = _glidesWidth && _was != null ? _ahead - size.width : 0;
   }
+
+  double _ahead = 0;
+  double _gain = 0;
+
+  // Where the words will stand once a turn of theirs is over, kept from the
+  // last layout so a box round them may ask while it lays itself out.
+  @override
+  double get widthAhead => _ahead;
+
+  @override
+  double get widthGain => _gain;
 
   BoxConstraints _given(BoxConstraints constraints) {
     final whole = constraints.loosen();
@@ -411,44 +428,78 @@ class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
     final before = was.set?.size ?? Size.zero;
     final nowLeft = (size.width - now.width) * _side;
     final wasLeft = (size.width - before.width) * was.side;
-    if (text == null || was.set == null || !_oneLine(text, was.set!)) {
-      if (was.set != null) {
-        _draw(
-          context,
-          offset,
-          (Offset.zero & before).inflate(_over),
-          wasLeft,
-          _seen(1 - share) * was.strength,
-          was.set,
-        );
-      }
-      if (text != null) {
-        _draw(
-          context,
-          offset,
-          (Offset.zero & now).inflate(_over),
-          nowLeft,
-          _seen(share),
-        );
-      }
+    final oneLine = text != null && was.set != null && _oneLine(text, was.set!);
+    // A line read from the right is held by its right edge: the letters both
+    // lines have at their end stand still there, while those at its start
+    // move with its width.
+    final mirrored = oneLine && _rtl && _side == 1 && was.side == 1;
+    final fromLeft = oneLine && (!_rtl || (_side == 0 && was.side == 0));
+    if (!fromLeft && !mirrored) {
+      _crossFade(
+        context,
+        offset,
+        was,
+        text,
+        now,
+        before,
+        nowLeft,
+        wasLeft,
+        share,
+      );
       return;
     }
     // Where the part that changed begins and ends, in each of the two.
     final (:lead, :tail) = _same(was.words!, _words!);
     final from = _edges(was.words!, lead, tail, was.set!.getBoxesForSelection);
     final to = _edges(_words!, lead, tail, text.getBoxesForSelection);
-    final wasTo = from.right ?? before.width;
-    final nowTo = to.right ?? now.width;
-    final hidden = lead == 0 && tail == 0 ? _hidden : _hiddenFigure;
-    double between(double from, double to) => from + (to - from) * share;
-    final head = between(wasLeft, nowLeft);
-    final foot = between(wasLeft + wasTo, nowLeft + nowTo);
     Rect piece(double? from, double? to, Size whole) => Rect.fromLTRB(
       from ?? -_over,
       0,
       to ?? whole.width + _over,
       whole.height,
     );
+    if (mirrored) {
+      final right = to.right;
+      final wasRight = from.right;
+      if (right == null || wasRight == null) {
+        _crossFade(
+          context,
+          offset,
+          was,
+          text,
+          now,
+          before,
+          nowLeft,
+          wasLeft,
+          share,
+        );
+        return;
+      }
+      final foot = nowLeft + right;
+      _draw(context, offset, piece(right, null, now), foot - right, 1);
+      _draw(
+        context,
+        offset,
+        piece(null, wasRight, before),
+        wasLeft,
+        _seen(1 - share, _hiddenFigure) * was.strength,
+        was.set,
+      );
+      _draw(
+        context,
+        offset,
+        piece(null, right, now),
+        nowLeft,
+        _seen(share, _hiddenFigure),
+      );
+      return;
+    }
+    final wasTo = from.right ?? before.width;
+    final nowTo = to.right ?? now.width;
+    final hidden = lead == 0 && tail == 0 ? _hidden : _hiddenFigure;
+    double between(double from, double to) => from + (to - from) * share;
+    final head = between(wasLeft, nowLeft);
+    final foot = between(wasLeft + wasTo, nowLeft + nowTo);
     if (to.left case final left?) {
       _draw(context, offset, piece(null, left, now), head, 1);
     }
@@ -470,6 +521,39 @@ class RenderCloudyWords extends RenderCloudyTinted implements CloudyRests {
       head + (foot - nowTo - head) * _left,
       _seen(share, hidden),
     );
+  }
+
+  // One line out as the next one comes in, with no letter held in place.
+  void _crossFade(
+    PaintingContext context,
+    Offset offset,
+    _Was was,
+    RenderParagraph? text,
+    Size now,
+    Size before,
+    double nowLeft,
+    double wasLeft,
+    double share,
+  ) {
+    if (was.set != null) {
+      _draw(
+        context,
+        offset,
+        (Offset.zero & before).inflate(_over),
+        wasLeft,
+        _seen(1 - share) * was.strength,
+        was.set,
+      );
+    }
+    if (text != null) {
+      _draw(
+        context,
+        offset,
+        (Offset.zero & now).inflate(_over),
+        nowLeft,
+        _seen(share),
+      );
+    }
   }
 
   bool _oneLine(RenderParagraph now, TextPainter was) =>

@@ -157,10 +157,7 @@ class _ShowControlsState extends State<ShowControls> {
             backup: _backup,
             why: _why,
             onWhy: (why) => setState(() => _why = why),
-            onConnect: (on) {
-              _backup.connect(on: on);
-              setState(() => _why = null);
-            },
+            onConnect: (on) => _backup.connect(on: on),
           ),
           const _Heading('Folders'),
           _FolderPicks(_backup),
@@ -226,7 +223,7 @@ class _Status extends StatelessWidget {
 
   final Backup backup;
   final String? why;
-  final ValueChanged<String> onWhy;
+  final ValueChanged<String?> onWhy;
   final ValueChanged<bool> onConnect;
 
   @override
@@ -255,17 +252,22 @@ class _Status extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Either(
-                    second: runs,
-                    Text('$photos photos to copy', style: name),
-                    Text('Copying to desktop', style: name),
+                  CloudySwap<bool>(
+                    value: runs,
+                    builder: (context, runs) => runs
+                        ? Text('Copying to desktop', style: name)
+                        : Text('$photos photos to copy', style: name),
                   ),
-                  _Either(
-                    second: runs || why != null,
-                    Text('Last copied on 22 December', style: note),
-                    runs || why == null
-                        ? Text('$copied of $photos', style: note)
-                        : Text(why!, style: note.copyWith(color: p.dangerText)),
+                  CloudySwap<bool>(
+                    value: runs || why != null,
+                    builder: (context, second) => second
+                        ? runs
+                              ? Text('$copied of $photos', style: note)
+                              : Text(
+                                  why!,
+                                  style: note.copyWith(color: p.dangerText),
+                                )
+                        : Text('Last copied on 22 December', style: note),
                   ),
                 ],
               ),
@@ -309,48 +311,6 @@ class _Status extends StatelessWidget {
       ],
     );
   }
-}
-
-/// One of two lines at the same place: the one that goes keeps its last words
-/// and makes room for the one that comes.
-class _Either extends StatefulWidget {
-  const _Either(this.one, this.other, {required this.second});
-
-  final Widget one;
-  final Widget other;
-  final bool second;
-
-  @override
-  State<_Either> createState() => _EitherState();
-}
-
-class _EitherState extends State<_Either> {
-  late Widget _one = widget.one;
-  late Widget _other = widget.other;
-
-  @override
-  void didUpdateWidget(_Either oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    widget.second ? _other = widget.other : _one = widget.one;
-  }
-
-  @override
-  Widget build(BuildContext context) => CloudyGlideBuilder(
-    to: widget.second ? 1 : 0,
-    moves: false,
-    builder: (context, share, _) => Stack(
-      children: [
-        for (final (line, shown) in [
-          (_one, 1 - share / 0.6),
-          (_other, 1 - (1 - share) / 0.6),
-        ])
-          ExcludeSemantics(
-            excluding: shown <= 0,
-            child: Opacity(opacity: shown.clamp(0, 1), child: line),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Which folders are copied, and all of them at once.

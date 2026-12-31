@@ -14,7 +14,9 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:cloudy_xui/src/attachment_tile.dart' show cloudyCardWords;
 import 'package:cloudy_xui/src/composer_paint.dart';
-import 'package:cloudy_xui/src/flight.dart' show CloudyFlightHaven;
+import 'package:cloudy_xui/src/composer_way.dart' show CloudyBoxWay;
+import 'package:cloudy_xui/src/flight.dart'
+    show CloudyFlightHaven, cloudyFaceOf;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/glide.dart';
 import 'package:cloudy_xui/src/reduce_motion.dart';
@@ -482,7 +484,7 @@ class RenderCloudyTray extends RenderBox
 
   // Where a tile stands now, how large, and how much of it is cut off beside:
   // the room it is drawn in and what carries it there.
-  ({Rect room, double scale, Offset at, double hidden}) _poseOf(
+  ({Rect room, double scale, Offset at, double hidden, double aside}) _poseOf(
     RenderBox child,
     int i,
   ) {
@@ -501,8 +503,14 @@ class RenderCloudyTray extends RenderBox
         ) &
         child.size * share;
     if (_open >= 1) {
-      return (room: row, scale: share, at: row.topLeft, hidden: 0);
+      return (room: row, scale: share, at: row.topLeft, hidden: 0, aside: 1);
     }
+    // A tile that is still coming out of its pile spreads by its own growth:
+    // the box opens faster than a tile grows, and a slide that outran the
+    // growth would carry the tile's content past where it rests, and back.
+    final coming = lot.place.goal == 1 && share < 1;
+    final open = coming ? CloudyBoxWay.rise(share) : _open;
+    final aside = coming ? CloudyBoxWay.spread(share) : _aside;
     final place = math.min(i, _pileMost - 1) * CloudySpace.pileStep;
     final piled = CloudyControls.pile * share;
     final pile =
@@ -513,15 +521,15 @@ class RenderCloudyTray extends RenderBox
         Size.square(piled);
     // The square a pile shows of the tile opens to all of it, and the cross
     // comes out from under its edge.
-    final part = Rect.lerp(_pileCut(child), Offset.zero & child.size, _aside)!;
-    final wide = lerpDouble(pile.width, row.width, _aside)!;
+    final part = Rect.lerp(_pileCut(child), Offset.zero & child.size, aside)!;
+    final wide = lerpDouble(pile.width, row.width, aside)!;
     final scale = part.width == 0 ? 0.0 : wide / part.width;
     final tall = part.height * scale;
     // Up before the words, so it is clear of them once it spreads.
-    final rise = _open * (2 - _open);
+    final rise = open * (2 - open);
     final room =
         Offset(
-          lerpDouble(pile.left, row.left, _aside)!,
+          lerpDouble(pile.left, row.left, aside)!,
           lerpDouble(pile.center.dy, row.center.dy, rise)! - tall / 2,
         ) &
         Size(wide, tall);
@@ -529,7 +537,8 @@ class RenderCloudyTray extends RenderBox
       room: room,
       scale: scale,
       at: room.topLeft - part.topLeft * scale,
-      hidden: i < _pileMost ? 0 : 1 - _aside,
+      hidden: i < _pileMost ? 0 : 1 - aside,
+      aside: aside,
     );
   }
 
@@ -569,7 +578,7 @@ class RenderCloudyTray extends RenderBox
     // The first of the pile lies on top.
     for (var i = tiles.length - 1; i >= 0; i--) {
       final child = tiles[i];
-      final (:room, :scale, :at, :hidden) = _poseOf(child, i);
+      final (:room, :scale, :at, :hidden, :aside) = _poseOf(child, i);
       if (hidden >= 1) continue;
       if (_open >= 1 && scale == 1) {
         context.paintChild(child, offset + at);
@@ -585,7 +594,7 @@ class RenderCloudyTray extends RenderBox
         continue;
       }
       final radius = Radius.circular(
-        lerpDouble(_pileCorner, CloudyControls.cross / 2, _aside)!,
+        lerpDouble(_pileCorner, CloudyControls.cross / 2, aside)!,
       );
       final round = RRect.fromRectAndRadius(room, radius);
       // A ring of the ground parts it from the one behind.
@@ -593,9 +602,23 @@ class RenderCloudyTray extends RenderBox
         round.inflate(CloudySpace.cut).shift(offset),
         Paint()
           ..color = _ground.withValues(
-            alpha: (1 - _aside) * _lots[i].seen.value.clamp(0.0, 1.0),
+            alpha: (1 - aside) * _lots[i].seen.value.clamp(0.0, 1.0),
           ),
       );
+      // A pile shows a tile without the cross over its corner.
+      final bare = aside < 1 ? cloudyFaceOf(child) : null;
+      void draw(PaintingContext context, Offset offset) {
+        if (bare == null) return context.paintChild(child, offset);
+        bare.paint(
+          context,
+          offset +
+              MatrixUtils.transformPoint(
+                bare.getTransformTo(child),
+                Offset.zero,
+              ),
+        );
+      }
+
       void tile(PaintingContext context, Offset offset) =>
           context.pushClipRRect(
             needsCompositing,
@@ -606,7 +629,7 @@ class RenderCloudyTray extends RenderBox
               needsCompositing,
               offset,
               _carry(at, scale),
-              child.paintAsTile,
+              draw,
             ),
           );
       if (hidden == 0) {

@@ -17,7 +17,7 @@ import 'package:cloudy_xui/src/bar_item.dart';
 import 'package:cloudy_xui/src/glass.dart';
 import 'package:cloudy_xui/src/pressable.dart'
     show CloudyBlockRow, CloudyPressable;
-import 'package:cloudy_xui/src/swap.dart';
+import 'package:cloudy_xui/src/swap.dart' as shared;
 import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'
@@ -278,7 +278,7 @@ void main() {
         tester.element(
           find.descendant(
             of: _button('Two'),
-            matching: find.byType(CloudySwap),
+            matching: find.byType(shared.CloudySwap),
           ),
         ),
       ).requestFocus();
@@ -539,7 +539,7 @@ void main() {
         (WidgetTester t) async {
           final head = find.descendant(
             of: _button('Library'),
-            matching: find.byType(CloudySwap),
+            matching: find.byType(shared.CloudySwap),
           );
           Focus.of(t.element(head.first)).requestFocus();
           await t.pump();

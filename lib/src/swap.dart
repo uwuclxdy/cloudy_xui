@@ -37,6 +37,27 @@ enum CloudySwapRoom {
 abstract interface class CloudyRoomAhead {
   /// How wide it is once it stands.
   double get widthAhead;
+
+  /// How much wider it will be than it is now: what the boxes round it will
+  /// take of that width too.
+  double get widthGain;
+}
+
+/// How wide [at] will be once the rooms in it stand: a room that is on its way
+/// to another width counts for the one it will have, so words beside it are
+/// laid out once, for their width at the end. Internal.
+double cloudyWidthAhead(RenderBox at) {
+  var wide = at.size.width;
+  void add(RenderObject node) {
+    if (node case final CloudyRoomAhead room) {
+      wide += room.widthGain;
+      return;
+    }
+    node.visitChildren(add);
+  }
+
+  add(at);
+  return wide;
 }
 
 /// Room for one thing at a time: [child] comes, gives way to the next one, and
@@ -223,6 +244,8 @@ class _CloudySwapState extends State<CloudySwap> with TickerProviderStateMixin {
     if (_here case final here?) {
       _shown(here, 0).go(context, 1, moves: false);
     }
+    // One that was called back before it had a frame does not move again.
+    _sweep();
   }
 
   bool _gone(_Guest guest) => !identical(guest, _here) && !guest.shown!.moving;
@@ -427,7 +450,6 @@ class _RenderRoom extends RenderBox
   };
 
   RenderBox? _stood;
-  double? _within;
   double? _had;
   bool _placed = false;
   Duration? _changed;
@@ -438,15 +460,11 @@ class _RenderRoom extends RenderBox
 
   // Tells the room how long what stands in it is now.
   void _follow(CloudyGrowth growth, RenderBox? here, double full) {
-    final within = _wide ? null : constraints.maxWidth;
     final same = identical(here, _stood);
-    // Another width, as of a phone that is turned, is taken at once.
-    final turned = same && _within != within;
     final had = _had;
     _stood = here;
-    _within = within;
     _had = full;
-    if (!_placed || turned) {
+    if (!_placed) {
       _placed = true;
       if (_arrives && had == null) {
         growth
@@ -505,10 +523,29 @@ class _RenderRoom extends RenderBox
         (child.parentData! as _RoomParentData).offset = Offset.zero;
       }
     }
+    _noteAhead();
     final cut = growth != null && longest > _along(size) + 0.01;
     if (cut == _cut) return;
     _cut = cut;
     markNeedsCompositingBitsUpdate();
+  }
+
+  double _aheadNow = 0;
+  double _gainNow = 0;
+
+  // How wide the room will stand once what is on its way has arrived, kept
+  // from the last layout so a box round it may ask while it lays itself out.
+  @override
+  double get widthAhead => _aheadNow;
+
+  @override
+  double get widthGain => _gainNow;
+
+  void _noteAhead() {
+    _aheadNow = _wide
+        ? _here?.getMaxIntrinsicWidth(double.infinity) ?? 0
+        : _here?.size.width ?? 0;
+    _gainNow = _aheadNow - size.width;
   }
 
   // Whether the room is smaller than what stands in it now. The fade at its
@@ -536,9 +573,6 @@ class _RenderRoom extends RenderBox
     final here? => of(here),
     null => 0,
   };
-
-  @override
-  double get widthAhead => _here?.getMaxIntrinsicWidth(double.infinity) ?? 0;
 
   double _wideNow(double full) => _wide ? _long(full) : full;
   double _highNow(double full) => _wide ? full : _long(full);
