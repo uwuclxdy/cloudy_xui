@@ -25,13 +25,13 @@ Widget _rings() => Row(
     const CloudyRing(
       value: 1.28,
       semanticLabel: 'a',
-      variant: CloudyRingVariant.over,
+      variant: CloudyLevel.over,
       size: CloudyRingSize.sm,
       valueText: '128%',
     ),
     for (final size in [CloudyRingSize.head, CloudyRingSize.row])
-      for (final variant in CloudyRingVariant.values)
-        if (variant != CloudyRingVariant.loading)
+      for (final variant in CloudyLevel.values)
+        if (variant != CloudyLevel.loading && variant != CloudyLevel.quiet)
           CloudyRing(
             value: 0.85,
             semanticLabel: 'a',

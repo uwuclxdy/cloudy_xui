@@ -161,33 +161,15 @@ class _ServerPageState extends State<ServerPage> {
                   ),
                 ],
               ),
-              CloudyBlockRow(
-                child: Row(
-                  children: [
-                    const CloudyAvatar(
-                      label: 'MO',
-                      semanticLabel: 'Mira Osei',
-                      presence: CloudyAvatarPresence.online,
-                    ),
-                    const SizedBox(width: CloudySpace.inset),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Mira',
-                            style: CloudyType.row.copyWith(color: p.text),
-                          ),
-                          Text(
-                            'Looks after it this week',
-                            style: CloudyType.note.copyWith(color: p.text3),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const CloudyTag('Backups'),
-                  ],
+              const CloudyListRow(
+                title: 'Mira',
+                note: 'Looks after it this week',
+                mark: CloudyAvatar(
+                  label: 'MO',
+                  semanticLabel: 'Mira Osei',
+                  presence: CloudyAvatarPresence.online,
                 ),
+                end: CloudyTag('Backups'),
               ),
               CloudyCopyChip(value: _address, onCopy: () => _copy(_address)),
             ],
@@ -263,26 +245,11 @@ class _ServerPageState extends State<ServerPage> {
           const SizedBox(height: CloudySpace.text),
           CloudyBlock(
             children: [
-              CloudyBlockRow.pressable(
+              CloudyListRow(
+                title: 'Shares',
+                mark: const CloudySona(),
                 semanticLabel: 'Shares, none yet',
                 onPressed: () => _open(const SharesPage()),
-                child: Row(
-                  children: [
-                    const CloudySona(),
-                    const SizedBox(width: CloudySpace.inset),
-                    Expanded(
-                      child: Text(
-                        'Shares',
-                        style: CloudyType.row.copyWith(color: p.text),
-                      ),
-                    ),
-                    CloudyIcon(
-                      Directionality.of(context) == TextDirection.ltr
-                          ? CloudyIcons.chevronRight
-                          : CloudyIcons.chevronLeft,
-                    ),
-                  ],
-                ),
               ),
             ],
           ),

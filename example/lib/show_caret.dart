@@ -160,7 +160,6 @@ class _ShowCaretState extends State<ShowCaret> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     return CloudyMascot(
       small: _small,
       marks: true,
@@ -227,28 +226,18 @@ class _ShowCaretState extends State<ShowCaret> {
                 ),
                 section(const _Faces()),
                 section(
-                  CloudyBlock(
+                  const CloudyBlock(
                     children: [
-                      CloudyBlockRow(
-                        child: Row(
-                          spacing: CloudySpace.inset,
-                          children: [
-                            CloudyBigCaret(
-                              size: CloudyControls.button,
-                              fallback: const _QuietIcon(CloudyIcons.info),
-                            ),
-                            Expanded(
-                              child: Text(
-                                'Version', // PLACEHOLDER(copy)
-                                style: CloudyType.row.copyWith(color: p.text),
-                              ),
-                            ),
-                            Text(
-                              '2.4.0',
-                              style: CloudyType.note.copyWith(color: p.text4),
-                            ),
-                          ],
+                      CloudyRow(
+                        'Version', // PLACEHOLDER(copy)
+                        leading: CloudyBigCaret(
+                          size: CloudyControls.mark,
+                          fallback: CloudyIcon(
+                            CloudyIcons.info,
+                            tone: CloudyIconTone.quiet,
+                          ),
                         ),
+                        value: '2.4.0',
                       ),
                     ],
                   ),
@@ -379,16 +368,6 @@ extension on CloudyMarkState {
   };
 }
 
-class _QuietIcon extends StatelessWidget {
-  const _QuietIcon(this.icon);
-
-  final CloudyIcons icon;
-
-  @override
-  Widget build(BuildContext context) =>
-      CloudyIcon(icon, tone: CloudyIconTone.quiet);
-}
-
 /// The account in use; a tap takes the other one.
 class _AccountRow extends StatelessWidget {
   const _AccountRow({required this.name, required this.onPressed});
@@ -397,54 +376,34 @@ class _AccountRow extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    return CloudyBlockRow.pressable(
-      onPressed: onPressed,
-      semanticLabel: 'Account, $name', // PLACEHOLDER(copy)
-      child: Row(
-        spacing: CloudySpace.inset,
-        children: [
-          CloudyCaret(
-            size: 24,
-            rests: true,
-            turns: name,
-            fallback: const _QuietIcon(CloudyIcons.user),
-          ),
-          Expanded(
-            child: Text(
-              'Account', // PLACEHOLDER(copy)
-              style: CloudyType.row.copyWith(color: p.text),
-            ),
-          ),
-          _Said(
-            name,
-            color: p.text4,
-            alignment: AlignmentDirectional.centerEnd,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CloudyRow(
+    'Account', // PLACEHOLDER(copy)
+    leading: CloudyCaret(
+      size: CloudyControls.mark,
+      rests: true,
+      turns: name,
+      fallback: const CloudyIcon(CloudyIcons.user, tone: CloudyIconTone.quiet),
+    ),
+    value: name,
+    onPressed: onPressed,
+    semanticLabel: 'Account, $name', // PLACEHOLDER(copy)
+  );
 }
 
 /// Words that cross over when they change, as he does beside them.
 class _Said extends StatelessWidget {
-  const _Said(
-    this.words, {
-    required this.color,
-    this.alignment = AlignmentDirectional.centerStart,
-  });
+  const _Said(this.words, {required this.color});
 
   final String words;
   final Color color;
-  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: CloudyMotion.near,
-    layoutBuilder: (now, before) =>
-        Stack(alignment: alignment, children: [...before, ?now]),
+    layoutBuilder: (now, before) => Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: [...before, ?now],
+    ),
     child: Text(
       words,
       key: ValueKey(words),
@@ -565,7 +524,6 @@ class _Faces extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -581,34 +539,19 @@ class _Faces extends StatelessWidget {
         CloudyBlock(
           children: [
             for (final (mood, state, name, says) in _faces)
-              CloudyBlockRow(
-                minHeight: CloudyControls.rowStory,
-                child: Row(
+              CloudyListRow(
+                title: name,
+                note: says,
+                mark: SizedBox.square(
+                  dimension: 72,
+                  child: CloudyMascot(
+                    child: FittedBox(child: CloudyCaret(mood: mood, size: 32)),
+                  ),
+                ),
+                end: Row(
+                  mainAxisSize: MainAxisSize.min,
                   spacing: CloudySpace.inset,
                   children: [
-                    SizedBox.square(
-                      dimension: 72,
-                      child: CloudyMascot(
-                        child: FittedBox(
-                          child: CloudyCaret(mood: mood, size: 32),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: CloudyType.row.copyWith(color: p.text),
-                          ),
-                          Text(
-                            says,
-                            style: CloudyType.note.copyWith(color: p.text4),
-                          ),
-                        ],
-                      ),
-                    ),
                     CloudyMascot(child: CloudyCaret(mood: mood)),
                     CloudyMascot(
                       small: false,

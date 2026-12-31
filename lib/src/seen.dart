@@ -6,18 +6,22 @@
 // with its button for a moment. Used by the permission card; any other Allow
 // takes the same three pieces.
 //
-// It reads the screen itself, after each frame: where the parts lie, what clips
-// them, what lies over them, and the very words that were shown. A word that
-// changes, a line that wraps anew, a part that joins: it starts over for that
-// part. No frame means nothing moved, so a card at rest costs nothing.
+// It reads the screen itself, after each frame until all of it stands, then a
+// few times a second while frames come: where the parts lie, what clips them,
+// what lies over them, and the very words that were shown. A word that changes,
+// a line that wraps anew, a part that joins: it starts over for that part. No
+// frame means nothing moved, so a card at rest costs nothing unless something
+// lies over its controls.
 //
 // ignore_for_file: unnecessary_type_name_in_constructor
 // The constructors keep the spelling the rest of the package has.
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloudy_xui/src/fade.dart' show RenderCloudyFade;
 import 'package:cloudy_xui/src/foundations.dart';
 import 'package:cloudy_xui/src/native_bar.dart' show cloudyShow;
+import 'package:cloudy_xui/src/tap_guard.dart' show CloudyTapGuardWords;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -49,6 +53,12 @@ enum CloudySeen {
 
 /// Holds a press back until what it decides about has been seen.
 ///
+/// An app's own press that no finger may make unseen — "Allow" in a row that
+/// glides, "Delete" in a card that has just come — takes the seen family, all
+/// three pieces: this `CloudySeenScope` round them, a [CloudySeenTarget] round
+/// everything the press decides about, and a [CloudySeenGate] round the
+/// control.
+///
 /// Every [CloudySeenTarget] under it has to pass through sight, all of its
 /// height and with no gap, in as many steps as the reader's scrolling takes.
 /// Then the buttons under a [CloudySeenGate] have to stand still for [after]. A
@@ -73,7 +83,8 @@ enum CloudySeen {
 /// ```
 ///
 /// What it cannot see: a picture that is swapped for another of the same size,
-/// a drawing over a part that takes no touch, and whether anybody read it.
+/// a drawing over a part or a gate that takes no touch, and whether anybody
+/// read it.
 class CloudySeenScope extends StatefulWidget {
   /// Watches what lies in [child].
   const CloudySeenScope({
@@ -91,7 +102,10 @@ class CloudySeenScope extends StatefulWidget {
   /// until it is false again and all has then stood still for [after].
   final bool holds;
 
-  /// How long it all stands still before a press goes through.
+  /// How long it all stands still before a press goes through, and how long a
+  /// control waits each time it comes into sight; a part of it that something
+  /// lay over waits as long by itself. Under half a second a gate that waits
+  /// for no reading may still fade in and glide its last 16 px meanwhile.
   final Duration after;
 
   /// The parts and the gates.
@@ -129,8 +143,8 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
     if (!identical(_heard, binding)) {
       _heard = binding;
       binding.addPersistentFrameCallback((_) {
-        for (final scope in _all.toList()) {
-          scope._look();
+        for (final (i, scope) in _all.toList().indexed) {
+          scope._rests ? scope._lookSoon(i) : scope._look();
         }
       });
     }
@@ -172,6 +186,7 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _still?.cancel();
+    _later?.cancel();
     _seen.dispose();
     super.dispose();
   }
@@ -179,7 +194,7 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _away = state != AppLifecycleState.resumed;
-    if (_away) _restart();
+    if (_away) _look();
     // It runs no frame while away, and the clock starts anew on one.
     SchedulerBinding.instance.scheduleFrame();
   }
@@ -229,19 +244,58 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
     return false;
   }
 
+  // The pages, sheets and menus that came over it, until they are gone: one
+  // that leaves still hides it, though it takes no touch any more.
+  final Set<ModalRoute<Object?>> _over = {};
+
+  bool get _onTop {
+    BuildContext? at = context;
+    while (at != null) {
+      final navigator = at.findAncestorStateOfType<NavigatorState>();
+      if (!(ModalRoute.isCurrentOf(at) ?? true)) {
+        // Only asks which page is on top: it pops none.
+        navigator?.popUntil((top) {
+          if (top is ModalRoute) _over.add(top);
+          return true;
+        });
+        return false;
+      }
+      at = navigator?.context;
+    }
+    // One that is still on a navigator has come to lie under it.
+    _over.removeWhere((page) => page.isActive || page.subtreeContext == null);
+    return _over.isEmpty;
+  }
+
+  // Whether nothing in it waits and nothing lies over its controls. What comes
+  // there can give no sign, as a part that begins to take touches where it is,
+  // and a look in every frame costs too much. So at rest it looks about eight
+  // times a second, the [i]th not with the others: nobody has aimed at what was
+  // there for less. A finger and a press look for themselves.
+  bool get _rests =>
+      _onTop &&
+      (_parts.isEmpty || _now == CloudySeen.ready) &&
+      _gates.every((gate) => gate._ownStill && gate._covers.isEmpty);
+
+  Timer? _later;
+  void _lookSoon(int i) {
+    if (_later?.isActive ?? false) return;
+    _later = Timer(Duration(milliseconds: 100 + i % 6 * 10), _look);
+  }
+
   /// Reads the screen as it is drawn. Whether nothing has changed since the
   /// last time and all of it has been seen.
   bool _look() {
     if (!mounted) return false;
+    final shown = _onTop && !_away && TickerMode.valuesOf(context).enabled;
     // Nothing to hold back: an answered card costs nothing in a long chat.
     if (_gates.every((gate) => gate.widget.onPressed == null)) {
+      for (final gate in _gates) {
+        gate._hide();
+      }
       _restart();
       return false;
     }
-    final shown =
-        !_away &&
-        (ModalRoute.of(context)?.isCurrent ?? true) &&
-        TickerMode.valuesOf(context).enabled;
     final view = shown ? _window() : Rect.zero;
     var whole = _parts.isNotEmpty;
     var same = shown;
@@ -250,7 +304,7 @@ class _CloudySeenScopeState extends State<CloudySeenScope>
       if (!part.whole) whole = false;
     }
     for (final gate in _gates) {
-      if (!gate._stands()) same = false;
+      if (!gate._stands(view)) same = false;
     }
     if (!whole) {
       _still?.cancel();
@@ -628,26 +682,39 @@ class _RenderSeenTarget extends RenderProxyBox {
     return same;
   }
 
-  // The stretch of its height that shows, over its whole width.
-  (double, double)? _shownIn(Rect view) {
-    if (_coming) return null;
-    var rect = Offset.zero & size;
-    RenderObject at = this;
+  // What of the box at [context] shows in [view], empty when that is nothing,
+  // and how strongly it is drawn.
+  static (Rect, double) _sightOf(BuildContext context, Rect view) {
+    var at = context.findRenderObject()!;
+    var rect = Offset.zero & (at as RenderBox).size;
+    final sliver = context.findAncestorWidgetOfExactType<SliverVisibility>();
+    var light = Visibility.of(context) && (sliver?.visible ?? true) ? 1.0 : 0.0;
     // From here to the screen, each box may clip what lies in it, or draw
     // none of it.
     for (var up = at.parent; up != null && up is! RenderView; up = up.parent) {
-      if (!up.paintsChild(at)) return null;
+      light *= switch (up) {
+        RenderOpacity(:final opacity) ||
+        RenderSliverOpacity(:final opacity) ||
+        RenderCloudyFade(:final opacity) => opacity,
+        RenderAnimatedOpacityMixin(:final opacity) => opacity.value,
+        _ => up.paintsChild(at) ? 1 : 0,
+      };
       final clip = up.describeApproximatePaintClip(at);
       final matrix = Matrix4.identity();
       up.applyPaintTransform(at, matrix);
       rect = MatrixUtils.transformRect(matrix, rect);
-      if (clip != null) {
-        rect = rect.intersect(clip);
-        if (rect.width <= 0 || rect.height <= 0) return null;
-      }
+      if (clip != null) rect = rect.intersect(clip);
+      // Nobody makes out what is fainter than a tenth.
+      if (light < 0.1 || rect.isEmpty) return (Rect.zero, 0);
       at = up;
     }
-    rect = rect.intersect(view);
+    return (rect.intersect(view), light);
+  }
+
+  // The stretch of its height that shows, over its whole width.
+  (double, double)? _shownIn(Rect view) {
+    if (_coming) return null;
+    final (rect, _) = _sightOf(element!, view);
     final place = MatrixUtils.transformRect(
       getTransformTo(null),
       Offset.zero & size,
@@ -665,23 +732,13 @@ class _RenderSeenTarget extends RenderProxyBox {
     final window = Offset.zero & view.physicalSize / ratio;
     final shown = _shownIn(window);
     if (shown == null) return false;
-    final root = scope.findRenderObject();
+    final root = scope.findRenderObject()!;
     const step = 24.0;
     final steps = math.max(1, ((shown.$2 - shown.$1) / step).ceil());
     for (var i = 0; i <= steps; i++) {
       final at = shown.$1 + (shown.$2 - shown.$1) * (i + 0.5) / (steps + 1);
       final global = localToGlobal(Offset(size.width / 2, at));
-      final hit = HitTestResult();
-      WidgetsBinding.instance.hitTestInView(hit, global, view.viewId);
-      final reaches = hit.path.any((entry) {
-        final under = entry.target;
-        var target = under is RenderObject ? under : null;
-        while (target != null && !identical(target, root)) {
-          target = target.parent;
-        }
-        return target != null;
-      });
-      if (!reaches) return true;
+      if (!CloudyTapGuardWords.reaches(root, global, view.viewId)) return true;
     }
     return false;
   }
@@ -730,7 +787,9 @@ class _RenderSeenTarget extends RenderProxyBox {
   bool hitTestSelf(Offset position) => true;
 }
 
-/// Builds a control whose press a [CloudySeenScope] holds back.
+/// Builds a control whose press a [CloudySeenScope] holds back: one of the seen
+/// family's three pieces, with a [CloudySeenTarget] round what the press
+/// decides about.
 ///
 /// `press` is what the control runs, whatever state it shows: too early it
 /// only starts the wait over, and while something has not been seen it scrolls
@@ -772,6 +831,9 @@ class CloudySeenGate extends StatefulWidget {
 class _CloudySeenGateState extends State<CloudySeenGate> {
   _CloudySeenScopeState? _scope;
   Rect? _place;
+  // What of it is seen there, and how strongly it is drawn.
+  Rect _sight = Rect.zero;
+  double _light = 0;
   // The fingers on it, each until its tap has come or can come no more.
   final Map<int, _Finger> _fingers = {};
   Timer? _late;
@@ -780,11 +842,6 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
 
   // A press held until the frame that draws what the app has just handed in.
   bool _held = false;
-
-  // One that has only just come waits longer: a finger may be on its way to
-  // what stood there before.
-  bool _came = true;
-  static const Duration _new = Duration(milliseconds: 400);
 
   @override
   void initState() {
@@ -796,9 +853,14 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
   void _onPointer(PointerEvent event) {
     if (event is PointerDownEvent) {
       _late?.cancel();
+      // Since the last look it may have moved or what lay there have gone.
+      final open = _open && _stands(_scope!._window());
       final place = _place?.inflate(CloudyControls.hit);
       if (!(place?.contains(event.position) ?? true)) return;
-      _fingers[event.pointer] = _Finger(event.position, early: !_open);
+      _fingers[event.pointer] = _Finger(
+        event.position,
+        early: !open || _freed.keys.any((it) => _aimedAt(it, event.position)),
+      );
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
       _late?.cancel();
       if (_fingers.isEmpty) return;
@@ -861,36 +923,126 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _own?.cancel();
     _late?.cancel();
+    _asked?.cancel();
+    _freed.forEach((_, wait) => wait.cancel());
     super.dispose();
   }
 
-  // Whether it is where it was, read after a frame.
-  bool _stands() {
+  // The places at which something else takes a finger, and those that came free
+  // less than a wait ago: whoever aims there does not aim at this control.
+  Set<Rect> _covers = {};
+  final Map<Rect, Timer> _freed = {};
+
+  // Whether a finger at [at] may have come for what lay at [place]. One beside
+  // it did not while something takes fingers there still, as round a part that
+  // moves inside what lies over the control.
+  bool _aimedAt(Rect place, Offset at) =>
+      place.contains(at) ||
+      place.inflate(kTouchSlop).contains(at) && _spots(place).any(_free);
+
+  bool _free(Offset at) => CloudyTapGuardWords.reaches(
+    context.findRenderObject()!,
+    at,
+    View.of(context).viewId,
+  );
+
+  // Runs after a look that found nothing over it, so that the whole page is not
+  // asked in every picture in which the scope still waits.
+  Timer? _asked;
+
+  // Whether something else takes every finger on [sight], what shows of [box].
+  // One that takes no touch there itself says nothing.
+  bool _under(RenderBox box, Rect sight) {
+    bool covered(Offset at) =>
+        !_free(at) &&
+        box.hitTest(BoxHitTestResult(), position: box.globalToLocal(at));
+    final under = covered(sight.center);
+    if (!under && _ownStill && (_asked?.isActive ?? false)) return false;
+    // What lies on a part of it may be as small as it likes, so the places to
+    // ask at are those of the boxes there, over it or under it.
+    final now = <Rect>{};
+    void visit(RenderObject up, Matrix4 way) => up.visitChildren((child) {
+      if (identical(child, box) || !up.paintsChild(child)) return;
+      final to = way.clone();
+      if (up is! RenderView) up.applyPaintTransform(child, to);
+      if (child is RenderBox && child.hasSize) {
+        final all = MatrixUtils.transformRect(to, Offset.zero & child.size);
+        final part = all.intersect(sight);
+        final some = part.width > 0.5 && part.height > 0.5;
+        // One with a single child may draw it beside itself.
+        if (!some && child is! RenderObjectWithChildMixin) return;
+        if (some && !_RenderSeenTarget._near(part, sight, 0.5)) now.add(part);
+      }
+      visit(child, to);
+    });
+    visit(box.owner!.rootNode!, Matrix4.identity());
+    now.removeWhere((part) => !_spots(part).any(covered));
+    if (under && !now.any((at) => at.contains(sight.center))) now.add(sight);
+    for (final part in _covers.difference(now)) {
+      _freed[part]?.cancel();
+      _freed[part] = Timer(_scope!.widget.after, () => _freed.remove(part));
+    }
+    _covers = now;
+    // It may stop taking touches with no frame that tells.
+    if (now.isNotEmpty) _scope!._lookSoon(0);
+    _asked?.cancel();
+    _asked = now.isEmpty
+        ? Timer(const Duration(milliseconds: 90), () {})
+        : null;
+    return under && !_spots(sight).any(_free);
+  }
+
+  // Its middle and its corners, so far inwards that a round one has them.
+  static List<Offset> _spots(Rect place) {
+    final r = place.deflate(place.shortestSide / 5);
+    return [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight];
+  }
+
+  // Whether it is where it was, read after a frame. One that nobody sees keeps
+  // no other waiting; its own wait begins once it is seen.
+  bool _stands(Rect view) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return false;
     final place = MatrixUtils.transformRect(
       box.getTransformTo(null),
       Offset.zero & box.size,
     );
+    final (sight, light) = _RenderSeenTarget._sightOf(context, view);
     // Compared with where it began to stand, not with the last frame: a slow
     // creep is a move as well. What harms nobody may still be on its last hair.
-    final last = _place;
+    // With a short wait it may still glide its last way, less than half a row.
+    final after = _scope!.widget.after;
+    final by = widget.sight ? 0.5 : (after < CloudyMotion.steady ? 16.0 : 2.0);
     final stands =
-        last != null &&
-        _RenderSeenTarget._near(last, place, widget.sight ? 0.5 : 2);
+        _RenderSeenTarget._near(_place ?? place, place, by) &&
+        _RenderSeenTarget._near(_sight, sight, by) &&
+        // A fade in is a move until it has stood once.
+        (_ownStill || by > 2 || light < _light + 0.01);
+    // Nothing asks what lies over one that was in sight and moves; as no frame
+    // need follow, a look does.
+    if (sight.isEmpty || (stands || _sight.isEmpty) && _under(box, sight)) {
+      _hide();
+      return true;
+    }
     if (!stands) {
       _place = place;
+      _sight = sight;
+      _light = light;
       _moved();
+      _scope!._lookSoon(0);
     }
-    if (!stands || _own == null && !_ownStill) {
-      final after = _scope!.widget.after;
-      _own ??= Timer(_came && after < _new ? _new : after, () {
+    if (!_ownStill) {
+      _own ??= Timer(after, () {
         _own = null;
         _ownStill = true;
-        _came = false;
       });
     }
     return stands;
+  }
+
+  void _hide() {
+    _sight = Rect.zero;
+    _moved();
   }
 
   void _moved() {
@@ -899,9 +1051,8 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
     _ownStill = false;
   }
 
-  bool get _open => widget.sight
-      ? _scope?._now == CloudySeen.ready
-      : _ownStill && !(_scope?._away ?? true);
+  bool get _open =>
+      _ownStill && (!widget.sight || _scope?._now == CloudySeen.ready);
 
   // Whether a build still to come can change what this press decides about.
   bool get _pendingBuild {
@@ -922,7 +1073,7 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
       if (scope == null || !scope.mounted) return;
       final press = widget.onPressed;
       if (press == null) return;
-      if (scope._lets()) press();
+      if (scope._lets() && _ownStill) press();
     });
   }
 
@@ -951,10 +1102,10 @@ class _CloudySeenGateState extends State<CloudySeenGate> {
         return SchedulerBinding.instance.scheduleFrame();
       }
       if (scope._now == CloudySeen.ready && _pendingBuild) return _hold();
-      if (scope._lets()) widget.onPressed?.call();
+      if (scope._lets() && _ownStill) widget.onPressed?.call();
       return;
     }
-    if (early || !_ownStill || !_stands()) return;
+    if (early || !_stands(scope._window()) || !_ownStill) return;
     widget.onPressed?.call();
   }
 

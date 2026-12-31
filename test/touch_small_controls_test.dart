@@ -26,7 +26,7 @@ const List<TargetPlatform> _touch = [
 
 Widget _chip({String label = 'degraded', VoidCallback? onRemove}) => CloudyTag(
   label,
-  variant: CloudyTagVariant.info,
+  variant: CloudyTagVariant.accent,
   dot: true,
   onRemove: onRemove ?? () {},
   removeLabel: 'Remove $label filter',

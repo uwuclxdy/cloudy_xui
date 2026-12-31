@@ -247,10 +247,15 @@ class _SettingsPageState extends State<SettingsPage> {
       leading: const CloudyIcon(CloudyIcons.screen),
       children: [
         const CloudyRow('Name', value: 'studio-pc'),
-        CloudyCopyRow(
-          'Address',
-          value: _address,
-          onCopy: () => Clipboard.setData(const ClipboardData(text: _address)),
+        CloudyInfoTable(
+          rows: [
+            CloudyInfoRow(
+              key: 'Address',
+              value: _address,
+              onCopy: () =>
+                  Clipboard.setData(const ClipboardData(text: _address)),
+            ),
+          ],
         ),
         CloudySettingRow(
           label: 'Connected',

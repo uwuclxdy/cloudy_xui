@@ -25,29 +25,6 @@ import 'package:cloudy_xui/src/words.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// What a [CloudyMeter] says about its level.
-enum CloudyMeterVariant {
-  /// In the accent: the one level that counts here.
-  normal,
-
-  /// Quiet: one of several beside the one that counts, or any level in a row.
-  quiet,
-
-  /// Past its limit, or close to full.
-  warn,
-
-  /// Full, or over what there is.
-  over,
-
-  /// There is no reading: dots in place of the line, so that it never looks
-  /// like nothing used.
-  unknown,
-
-  /// The reading is on its way: a still placeholder as wide as
-  /// [CloudyMeter.valueText], and an empty line.
-  loading,
-}
-
 /// The colours of one state: the filled part, the reading and the label.
 typedef CloudyMeterColors = ({Color fill, Color value, Color label});
 
@@ -72,34 +49,19 @@ double cloudyQuietShare(Color track, Color Function(double share) composite) {
 /// the line and the reading; one whose feature is off loses its colour whole.
 CloudyMeterColors cloudyMeterColors(
   CloudyPalette p, {
-  required CloudyMeterVariant variant,
+  required CloudyLevel variant,
   required bool enabled,
 }) {
   if (!enabled) {
     return (fill: p.textDisabled, value: p.textDisabled, label: p.textDisabled);
   }
   return switch (variant) {
-    CloudyMeterVariant.normal || CloudyMeterVariant.loading => (
-      fill: p.accent,
-      value: p.text,
-      label: p.text3,
-    ),
-    CloudyMeterVariant.quiet => (fill: p.text4, value: p.text, label: p.text3),
-    CloudyMeterVariant.warn => (
-      fill: p.warning,
-      value: p.warning,
-      label: p.text3,
-    ),
-    CloudyMeterVariant.over => (
-      fill: p.danger,
-      value: p.danger,
-      label: p.text3,
-    ),
-    CloudyMeterVariant.unknown => (
-      fill: p.text4,
-      value: p.text4,
-      label: p.text3,
-    ),
+    CloudyLevel.normal ||
+    CloudyLevel.loading => (fill: p.accent, value: p.text, label: p.text3),
+    CloudyLevel.quiet => (fill: p.text4, value: p.text, label: p.text3),
+    CloudyLevel.warning => (fill: p.warning, value: p.warning, label: p.text3),
+    CloudyLevel.over => (fill: p.danger, value: p.danger, label: p.text3),
+    CloudyLevel.unknown => (fill: p.text4, value: p.text4, label: p.text3),
   };
 }
 
@@ -131,7 +93,7 @@ class CloudyMeter extends StatelessWidget {
     required this.value,
     required String this.valueText,
     super.key,
-    this.variant = CloudyMeterVariant.normal,
+    this.variant = CloudyLevel.normal,
     this.note,
     this.limit,
     this.onLimitChanged,
@@ -163,7 +125,7 @@ class CloudyMeter extends StatelessWidget {
     required this.value,
     required String this.valueText,
     super.key,
-    this.variant = CloudyMeterVariant.normal,
+    this.variant = CloudyLevel.normal,
     this.limit,
     this.hint,
     this.semanticValue,
@@ -183,7 +145,7 @@ class CloudyMeter extends StatelessWidget {
     required this.label,
     required this.value,
     super.key,
-    this.variant = CloudyMeterVariant.quiet,
+    this.variant = CloudyLevel.quiet,
     this.limit,
     this.semanticValue,
     this.enabled = true,
@@ -203,7 +165,7 @@ class CloudyMeter extends StatelessWidget {
     required this.label,
     required this.value,
     super.key,
-    this.variant = CloudyMeterVariant.quiet,
+    this.variant = CloudyLevel.quiet,
     this.limit,
     this.semanticValue,
     this.enabled = true,
@@ -225,12 +187,12 @@ class CloudyMeter extends StatelessWidget {
   final double value;
 
   /// The reading as it is shown (`9.2 of 15 GB`, or `–` when unknown). Under
-  /// [CloudyMeterVariant.loading] it only holds the room the reading will
+  /// [CloudyLevel.loading] it only holds the room the reading will
   /// take.
   final String? valueText;
 
   /// Which state the meter is in.
-  final CloudyMeterVariant variant;
+  final CloudyLevel variant;
 
   /// A quiet word beside the label: when it starts again, since when it runs.
   final String? note;
@@ -265,7 +227,7 @@ class CloudyMeter extends StatelessWidget {
   final bool enabled;
 
   /// Whether the reading is from before, and nobody knows whether it still
-  /// holds: the line turns to stripes and [CloudyMeterVariant.normal] loses its
+  /// holds: the line turns to stripes and [CloudyLevel.normal] loses its
   /// accent.
   final bool stale;
 
@@ -280,12 +242,12 @@ class CloudyMeter extends StatelessWidget {
     final p = CloudyTokens.of(context).palette;
     // What is only from before never calls for the eye by its colour, unless it
     // is a warning.
-    final said = stale && variant == CloudyMeterVariant.normal
-        ? CloudyMeterVariant.quiet
+    final said = stale && variant == CloudyLevel.normal
+        ? CloudyLevel.quiet
         : variant;
     final colors = cloudyMeterColors(p, variant: said, enabled: enabled);
-    final loading = variant == CloudyMeterVariant.loading;
-    final empty = loading || variant == CloudyMeterVariant.unknown;
+    final loading = variant == CloudyLevel.loading;
+    final empty = loading || variant == CloudyLevel.unknown;
     final level = empty ? 0.0 : value.clamp(0.0, 1.0);
     final adjusts = enabled && !empty && onLimitChanged != null;
     Widget line([CloudyLimitBar? bar]) => _MeterLine(
@@ -294,11 +256,11 @@ class CloudyMeter extends StatelessWidget {
       bar: bar,
       state: (said, enabled),
       reading: switch (variant) {
-        CloudyMeterVariant.unknown => CloudyReading.none,
+        CloudyLevel.unknown => CloudyReading.none,
         _ when stale => CloudyReading.stale,
         _ => CloudyReading.fresh,
       },
-      fill: enabled && said == CloudyMeterVariant.normal
+      fill: enabled && said == CloudyLevel.normal
           ? cloudyBarAccent(p, CloudyGround.maybeOf(context))
           : colors.fill,
       palette: p,
@@ -379,45 +341,46 @@ class CloudyMeter extends StatelessWidget {
       style.fontSize! *
       width;
 
-  Widget _head(
-    CloudyPalette p,
-    CloudyMeterColors colors,
-    CloudyMeterVariant said,
-  ) => Row(
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    spacing: CloudySpace.inset,
-    children: [
-      Expanded(
-        child: Text.rich(
-          TextSpan(
-            text: label,
-            children: [
-              if (note != null)
-                TextSpan(
-                  text: '  $note',
-                  style: CloudyType.note.copyWith(
-                    color: enabled ? p.text4 : colors.label,
-                  ),
-                ),
-            ],
+  Widget _head(CloudyPalette p, CloudyMeterColors colors, CloudyLevel said) =>
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: CloudySpace.inset,
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: label,
+                children: [
+                  if (note != null)
+                    TextSpan(
+                      text: '  $note',
+                      style: CloudyType.note.copyWith(
+                        color: enabled ? p.text4 : colors.label,
+                      ),
+                    ),
+                ],
+              ),
+              key: const ValueKey('cloudyMeterLabel'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: CloudyType.group.copyWith(
+                color: enabled ? p.text : colors.label,
+              ),
+            ),
           ),
-          key: const ValueKey('cloudyMeterLabel'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: CloudyType.group.copyWith(
-            color: enabled ? p.text : colors.label,
+          _Reading(
+            text: valueText!,
+            color: colors.value,
+            state: (said, enabled),
           ),
-        ),
-      ),
-      _Reading(text: valueText!, color: colors.value, state: (said, enabled)),
-    ],
-  );
+        ],
+      );
 
   Widget _line(
     BuildContext context,
     CloudyMeterColors colors,
-    CloudyMeterVariant said,
+    CloudyLevel said,
     Widget line,
   ) => Row(
     children: [
@@ -680,7 +643,7 @@ class _Reading extends StatelessWidget {
 
   final String text;
   final Color color;
-  final (CloudyMeterVariant, bool) state;
+  final (CloudyLevel, bool) state;
 
   @override
   Widget build(BuildContext context) {
@@ -689,7 +652,7 @@ class _Reading extends StatelessWidget {
       color: color,
       fontFeatures: CloudyType.tnum,
     );
-    final loading = state.$1 == CloudyMeterVariant.loading;
+    final loading = state.$1 == CloudyLevel.loading;
     return CloudySwap(
       state: loading,
       child: loading

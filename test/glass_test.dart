@@ -727,9 +727,9 @@ void main() {
         'from the re-floored accent', () {
       // components.css glass block: `--accent: var(--glass-accent)`,
       // `--accent-text` and `--accent-label: var(--glass-accent-text)`, the
-      // quiet and line mixes reading the surface's own --accent. Chrome paints
+      // quiet mix reading the surface's own --accent. Chrome paints
       // `color-mix(in oklch, var(--glass-accent) 12%, var(--surface-1))`
-      // #E1E9FA and `color-mix(in srgb, ... 34%, ...)` #9DC6EA.
+      // #E1E9FA.
       const l = cloudyLatte;
       final p = cloudyGlassPalette(l, l.surface1);
       expect(p.accent.toARGB32(), 0xFF0059BF);
@@ -738,7 +738,6 @@ void main() {
       expect(p.text2, l.text2);
       expect(p.chartSeries, l.chartSeries);
       expect(p.accentQuiet.toARGB32(), 0xFFE1E9FA);
-      expect(p.accentLine.toARGB32(), 0xFF9DC6EA);
       // Off glass the label keeps the shared light remix.
       expect(CloudyMix.accentLabel(l), isNot(l.accentText));
     });
@@ -824,7 +823,6 @@ void main() {
         expect(p.accent, m.accent);
         // The bar's ground is the page tone: the mixes from tokens_test.
         expect(p.accentQuiet.toARGB32(), 0xFF2A374F);
-        expect(p.accentLine.toARGB32(), 0xFF395C7B);
         expect(p.iconDim, 0.9);
         expect(p.tintGround, m.bg);
         expect(p.glassGround, m.bg);

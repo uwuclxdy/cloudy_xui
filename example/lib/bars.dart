@@ -2,7 +2,7 @@
 // See the LICENSE file in the repository root for the terms.
 //
 // The bars' screen: CloudyScreen with a top bar (the way back, title and
-// subtitle, two actions, a Save CTA) and a four-item tab bar over a scrolling
+// meta text, two actions, a Save CTA) and a four-item tab bar over a scrolling
 // body of three plates (colour stripes, white, black). Shown when the launch
 // config or the BARS dart-define asks for it.
 // The launch config is the process environment plus `bars.env` (KEY=VALUE
@@ -170,7 +170,7 @@ class _BarsScreenState extends State<BarsScreen> {
     final page = CloudyScreen(
       head: CloudyTopBar(
         title: 'Library',
-        subtitle: 'Synced just now',
+        meta: 'Synced just now',
         onBack: () {
           setState(() => _backs++);
           _record('back');

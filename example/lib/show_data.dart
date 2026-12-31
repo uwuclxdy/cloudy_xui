@@ -286,9 +286,10 @@ class _UsagePageState extends State<UsagePage> {
           const _Heading('More'),
           CloudyBlock(
             children: [
-              CloudyBlockRow.pressable(
+              CloudyRow(
+                'Services',
                 id: 'services',
-                semanticLabel: 'Services',
+                opens: true,
                 onPressed: () => Navigator.push(
                   context,
                   CloudyPageRoute<void>(
@@ -296,21 +297,16 @@ class _UsagePageState extends State<UsagePage> {
                     builder: (_) => ServicesPage(server: _server),
                   ),
                 ),
-                child: const _RowLabel('Services', opens: true),
               ),
-              CloudyBlockRow.pressable(
-                semanticLabel: 'Offline',
-                toggled: _offline,
-                onPressed: () => setState(() => _offline = !_offline),
-                child: _RowLabel(
-                  'Offline',
-                  value: _offline ? 'The numbers are old' : 'Off',
-                ),
+              CloudySettingRow(
+                label: 'Offline',
+                description: _offline ? 'The numbers are old' : null,
+                value: _offline,
+                onChanged: (offline) => setState(() => _offline = offline),
               ),
-              CloudyBlockRow.pressable(
-                semanticLabel: 'Load everything again',
+              CloudyRow(
+                'Load everything again',
                 onPressed: () => _read(anew: true),
-                child: const _RowLabel('Load everything again'),
               ),
             ],
           ),
@@ -379,10 +375,10 @@ class _PlanCardState extends State<_PlanCard> {
                 value: hours?.used ?? 0,
                 valueText: _percent(hours?.used ?? 0.5),
                 variant: switch (hours?.used) {
-                  null => CloudyMeterVariant.loading,
-                  >= 1 => CloudyMeterVariant.over,
-                  final used when used >= limit => CloudyMeterVariant.warn,
-                  _ => CloudyMeterVariant.normal,
+                  null => CloudyLevel.loading,
+                  >= 1 => CloudyLevel.over,
+                  final used when used >= limit => CloudyLevel.warning,
+                  _ => CloudyLevel.normal,
                 },
                 limit: limit,
                 // PLACEHOLDER(copy)
@@ -398,9 +394,9 @@ class _PlanCardState extends State<_PlanCard> {
                 value: usage?.limits.last.used ?? 0,
                 valueText: _percent(usage?.limits.last.used ?? 0.5),
                 variant: switch (usage?.limits.last.used) {
-                  null => CloudyMeterVariant.loading,
-                  >= 1 => CloudyMeterVariant.over,
-                  _ => CloudyMeterVariant.normal,
+                  null => CloudyLevel.loading,
+                  >= 1 => CloudyLevel.over,
+                  _ => CloudyLevel.normal,
                 },
                 hint: usage?.limits.last.resets ?? '',
                 stale: stale,
@@ -526,14 +522,12 @@ class _RequestsCard extends StatelessWidget {
 }
 
 /// Two things side by side, or under each other once the text is so large that
-/// neither would have room to be read. The second is [end] wide at the plain
-/// text size, or as wide as the first.
+/// neither would have room to be read.
 class _Beside extends StatelessWidget {
-  const _Beside({required this.children, required this.gap, this.end});
+  const _Beside({required this.children, required this.gap});
 
   final List<Widget> children;
   final double gap;
-  final double? end;
 
   @override
   Widget build(BuildContext context) {
@@ -541,28 +535,19 @@ class _Beside extends StatelessWidget {
     final grown = MediaQuery.textScalerOf(context).scale(size) / size;
     final [first, second] = children;
     if (grown >= 1.5) {
-      return Padding(
-        // A line alone would stand on the row's edge.
-        padding: EdgeInsets.only(bottom: end == null ? 0 : CloudySpace.nested),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: end == null ? gap : CloudySpace.nested,
-          children: [first, second],
-        ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: [first, second],
       );
     }
     return Row(
-      crossAxisAlignment: end == null
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: gap,
       children: [
         Expanded(child: first),
-        if (end case final end?)
-          SizedBox(width: end * grown, child: second)
-        else
-          Expanded(child: second),
+        Expanded(child: second),
       ],
     );
   }
@@ -578,37 +563,35 @@ class _RegionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final load = region.load;
-    return CloudyBlockRow(
-      minHeight: CloudyControls.rowNamed,
-      child: _Beside(
-        gap: CloudySpace.inset,
-        end: 120,
-        children: [
-          _Named(region.name, note: region.place),
-          if (load == null)
-            const CloudyMeter.bar(
-              label: 'Load',
-              value: 0,
-              semanticValue: 'Not known',
-              variant: CloudyMeterVariant.unknown,
-            )
-          else
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (i, name) in const ['CPU', 'RAM'].indexed)
-                  CloudyMeter.small(
-                    label: name,
-                    labelWidth: 24,
-                    value: load[i],
-                    variant: load[i] > 0.95
-                        ? CloudyMeterVariant.over
-                        : CloudyMeterVariant.quiet,
-                    stale: stale,
-                  ),
-              ],
-            ),
-        ],
+    final size = CloudyType.note.fontSize!;
+    final grown = MediaQuery.textScalerOf(context).scale(size) / size;
+    return CloudyListRow(
+      title: region.name,
+      note: region.place,
+      end: SizedBox(
+        width: 120 * grown,
+        child: load == null
+            ? const CloudyMeter.bar(
+                label: 'Load',
+                value: 0,
+                semanticValue: 'Not known',
+                variant: CloudyLevel.unknown,
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, name) in const ['CPU', 'RAM'].indexed)
+                    CloudyMeter.small(
+                      label: name,
+                      labelWidth: 24,
+                      value: load[i],
+                      variant: load[i] > 0.95
+                          ? CloudyLevel.over
+                          : CloudyLevel.quiet,
+                      stale: stale,
+                    ),
+                ],
+              ),
       ),
     );
   }
@@ -622,31 +605,23 @@ class _JobRow extends StatelessWidget {
   final bool stale;
 
   @override
-  Widget build(BuildContext context) => CloudyBlockRow(
-    minHeight: CloudyControls.rowStory,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => CloudyListRow(
+    title: job.name,
+    note: job.now,
+    below: Row(
       children: [
-        _Named(job.name, note: job.now),
-        const SizedBox(height: CloudySpace.nested),
-        Row(
-          children: [
-            CloudyBeads(
-              count: job.steps,
-              done: job.done,
-              semanticLabel: 'Steps',
-              stale: stale,
-            ),
-            const Spacer(),
-            CloudyRing(
-              value: job.memory,
-              size: CloudyRingSize.row,
-              semanticLabel: 'Memory used',
-              variant: job.memory >= 0.8
-                  ? CloudyRingVariant.warn
-                  : CloudyRingVariant.normal,
-            ),
-          ],
+        CloudyBeads(
+          count: job.steps,
+          done: job.done,
+          semanticLabel: 'Steps',
+          stale: stale,
+        ),
+        const Spacer(),
+        CloudyRing(
+          value: job.memory,
+          size: CloudyRingSize.row,
+          semanticLabel: 'Memory used',
+          variant: job.memory >= 0.8 ? CloudyLevel.warning : CloudyLevel.normal,
         ),
       ],
     ),
@@ -829,10 +804,9 @@ class _ServicesPageState extends State<ServicesPage> {
           const _Heading('Try'),
           CloudyBlock(
             children: [
-              CloudyBlockRow.pressable(
-                semanticLabel: 'Read without an answer',
+              CloudyRow(
+                'Read without an answer',
                 onPressed: () => _read(fails: true),
-                child: const _RowLabel('Read without an answer'),
               ),
             ],
           ),
@@ -864,70 +838,4 @@ class _Heading extends StatelessWidget {
     ),
     child: CloudyLabel(name),
   );
-}
-
-class _Named extends StatelessWidget {
-  const _Named(this.name, {required this.note});
-
-  final String name;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _palette(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: CloudyType.name.copyWith(color: p.text),
-        ),
-        Text(
-          note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: CloudyType.note.copyWith(color: p.text4),
-        ),
-      ],
-    );
-  }
-}
-
-class _RowLabel extends StatelessWidget {
-  const _RowLabel(this.label, {this.value, this.opens = false});
-
-  final String label;
-  final String? value;
-  final bool opens;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _palette(context);
-    return Row(
-      spacing: CloudySpace.inset,
-      children: [
-        Expanded(
-          child: Text(label, style: CloudyType.row.copyWith(color: p.text)),
-        ),
-        if (value case final value?)
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: CloudyType.note.copyWith(color: p.text4),
-            ),
-          ),
-        if (opens)
-          CloudyIcon(
-            Directionality.of(context) == TextDirection.ltr
-                ? CloudyIcons.chevronRight
-                : CloudyIcons.chevronLeft,
-            tone: CloudyIconTone.faint,
-          ),
-      ],
-    );
-  }
 }

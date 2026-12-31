@@ -288,23 +288,13 @@ class _StartPageState extends State<StartPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     final account = _account;
-    Widget row(String name, String note, Widget page) =>
-        CloudyBlockRow.pressable(
-          id: name,
-          minHeight: CloudyControls.rowNamed,
-          semanticLabel: '$name, $note',
-          onPressed: () => _open(name, page),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: CloudyType.name.copyWith(color: p.text)),
-              Text(note, style: CloudyType.note.copyWith(color: p.text3)),
-            ],
-          ),
-        );
+    Widget row(String name, String note, Widget page) => CloudyListRow(
+      id: name,
+      title: name,
+      note: note,
+      onPressed: () => _open(name, page),
+    );
     return CloudyScreen(
       head: const CloudyTopBar(title: 'Sessions'),
       body: (context, padding) => ListView(

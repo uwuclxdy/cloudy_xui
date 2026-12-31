@@ -99,17 +99,17 @@ class BarTaps {
 }
 
 /// A top bar wearing every slot: an onBack (drawn as back on desktop
-/// only), a title and subtitle, two icon actions (the second disabled when
+/// only), a title and a meta line, two icon actions (the second disabled when
 /// [alertsEnabled] is false) and the CTA, each tap recorded in [taps].
 CloudyTopBar fullTopBar({
   BarTaps? taps,
   bool alertsEnabled = true,
   bool back = true,
-  String? subtitle = 'Synced',
+  Object? meta = 'Synced',
   CloudyBarItem? cta,
 }) => CloudyTopBar(
   title: 'Library',
-  subtitle: subtitle,
+  meta: meta,
   onBack: back ? () => taps?.taps.add('back') : null,
   actions: [
     CloudyBarItem(

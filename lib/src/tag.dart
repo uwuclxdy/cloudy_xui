@@ -40,9 +40,6 @@ enum CloudyTagVariant {
   /// Something is broken.
   danger,
 
-  /// The app says it; drawn as [accent].
-  info,
-
   /// The picked one of several, in the hand's own ink.
   chosen,
 }
@@ -54,7 +51,7 @@ typedef CloudyTagColors = ({Color fill, Color text});
 CloudyTagColors cloudyTagColors(CloudyPalette p, CloudyTagVariant variant) =>
     switch (variant) {
       CloudyTagVariant.standard => (fill: cloudyQuietInk(p), text: p.text2),
-      CloudyTagVariant.accent || CloudyTagVariant.info => (
+      CloudyTagVariant.accent => (
         fill: cloudyThinGround(p.accent, p),
         text: CloudyMix.accentLabel(p),
       ),

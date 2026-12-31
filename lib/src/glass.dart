@@ -968,7 +968,6 @@ CloudyPalette cloudyGlassPalette(CloudyPalette p, Color ground) {
     // Another hue's accent can fall under 3:1 here; the light ring never does.
     focusRing: p.focusRing == p.accent ? p.glassAccent : p.focusRing,
     accentQuiet: CloudyMix.glassQuiet(glass, ground),
-    accentLine: CloudyMix.glassLine(glass, ground),
     iconDim: CloudyIconDim.glass,
     tintGround: ground,
     glassGround: ground,

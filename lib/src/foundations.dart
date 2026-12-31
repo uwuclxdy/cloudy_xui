@@ -466,26 +466,14 @@ abstract final class CloudyMotion {
   /// Sliding indicators.
   static const Duration slide = Duration(milliseconds: 440);
 
-  /// The exit of a [tint].
-  static const Duration outTint = Duration(milliseconds: 72);
-
   /// The exit of a [near] move.
   static const Duration outNear = Duration(milliseconds: 108);
-
-  /// The exit of a [far] move.
-  static const Duration outFar = Duration(milliseconds: 156);
-
-  /// The step between list items, capped at six.
-  static const Duration stagger = Duration(milliseconds: 40);
 
   /// State changes and exits.
   static const Cubic standard = Cubic(0.2, 0, 0, 1);
 
   /// Entrances and arrivals.
   static const Cubic easeOut = Cubic(0.16, 1, 0.3, 1);
-
-  /// The sliding indicators' curve.
-  static const Cubic slideCurve = Cubic(0, 0.85, 0.35, 1);
 
   /// The jelly press's settle, on [pressSpring].
   static const Duration press = Duration(milliseconds: 380);
@@ -673,9 +661,6 @@ abstract final class CloudyMotion {
 
   /// A chat scrolling to its end.
   static const Duration toEnd = Duration(milliseconds: 360);
-
-  /// One bead of a progress line filling.
-  static const Duration bead = Duration(milliseconds: 220);
 
   /// One turn of the mark of something running.
   static const Duration turn = Duration(milliseconds: 1100);

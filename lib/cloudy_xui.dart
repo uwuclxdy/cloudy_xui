@@ -67,7 +67,6 @@ export 'src/composer.dart'
 export 'src/composer_controller.dart' show CloudyComposerController;
 export 'src/composer_tool.dart' show CloudyComposerPick, CloudyComposerTool;
 export 'src/copy_chip.dart' show CloudyCopyChip;
-export 'src/copy_row.dart' show CloudyCopyRow;
 export 'src/data_table.dart'
     show
         CloudyDataTable,
@@ -99,6 +98,7 @@ export 'src/flight.dart' show CloudyFlight, CloudyFlightPlace;
 export 'src/fold.dart' show CloudyFold;
 export 'src/fold_heading.dart' show CloudyFoldHeading;
 export 'src/foot.dart' show CloudyFoot;
+export 'src/gauge.dart' show CloudyLevel;
 export 'src/glass.dart' show CloudyGlassSupport;
 export 'src/glide.dart' show CloudyGlide, CloudyGlideBuilder;
 export 'src/glide_list.dart' show CloudyGlideList;
@@ -126,7 +126,7 @@ export 'src/message.dart'
         CloudyMessageState,
         CloudyMessageWords;
 export 'src/meta_line.dart' show CloudyMetaLine, CloudyMetaLineWords;
-export 'src/meter.dart' show CloudyMeter, CloudyMeterVariant;
+export 'src/meter.dart' show CloudyMeter;
 export 'src/modal.dart' show CloudyModal, showCloudyModal;
 export 'src/notices.dart' show CloudyNotices;
 export 'src/now_line.dart' show CloudyNowLine;
@@ -149,7 +149,7 @@ export 'src/question_card.dart' show CloudyQuestionCard;
 export 'src/question_draft.dart' show CloudyQuestionDraft;
 export 'src/reduce_motion.dart'
     show cloudyMaybeReduceMotion, cloudyReduceMotion;
-export 'src/ring.dart' show CloudyRing, CloudyRingSize, CloudyRingVariant;
+export 'src/ring.dart' show CloudyRing, CloudyRingSize;
 export 'src/row.dart' show CloudyRow;
 export 'src/row_ask.dart' show CloudyRowAsk;
 export 'src/scan_frame.dart' show CloudyScanFrame;
@@ -192,7 +192,6 @@ export 'src/tab_pages.dart' show CloudyTabPages, CloudyTabPagesController;
 export 'src/tabs.dart' show CloudyTab, CloudyTabs;
 export 'src/tag.dart' show CloudyTag, CloudyTagVariant;
 export 'src/tags.dart' show CloudyTags;
-export 'src/tap_guard.dart' show CloudyTapGuard;
 export 'src/text_box.dart' show CloudyTextBox;
 export 'src/theme.dart' show CloudyThemeBuilder, CloudyTokens;
 export 'src/toast.dart'

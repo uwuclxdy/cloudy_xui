@@ -130,18 +130,9 @@ void main() {
 
   group('the value of a landed token', () {
     const coat = '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)';
-    const edge = 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)';
-    const glow = '0 0 10px 0 oklch(0.5 0.1 238 / 0.5)';
     for (final (name, value) in [
-      ('contact-1', 'var(--contact-2)'),
-      ('contact-1', '$coat, 0 2px 4px oklch(0.1 0.02 268)'),
-      ('contact-1', '$coat, inset $coat'),
       ('elev-float', 'var(--lit-1), $coat'),
-      ('lit-1', '$edge, $edge'),
-      ('lit-1', 'inset 0 2px 0 0 oklch(1 0 0 / 0.1)'),
-      ('accent-glow', 'var(--accent-line)'),
-      ('accent-glow', '$glow, $glow'),
-      ('accent-glow', '0 0 10px 4px oklch(0.5 0.1 238 / 0.5)'),
+      ('elev-float', '$coat, inset $coat'),
       ('accent', 'light-dark(oklch(0.5 0.1 238), oklch(0.7 0.1 238))'),
       ('backdrop', 'oklch(0.16 0.02 268 / 1.5)'),
     ]) {
@@ -162,15 +153,12 @@ void main() {
     test("keeps a coat's sideways and half-pixel offsets, and every coat after "
         'the lit edge --elev-float opens with', () {
       final out = _emit({
-        'contact-1': '2px 5.5px 2px -1px oklch(0.1 0.02 268 / 0.5)',
-        'elev-float': 'var(--lit-2), $coat',
+        'elev-float':
+            'var(--lit-2), 2px 5.5px 2px -1px oklch(0.1 0.02 268 / 0.5)',
       });
       expect(RegExp(r'offset: Offset\(.*').allMatches(out).map((m) => m[0]), [
-        for (var theme = 0; theme < 2; theme++) ...[
+        for (var theme = 0; theme < 2; theme++)
           'offset: Offset(2, 5.5), blurRadius: 2, spreadRadius: -1),',
-          'offset: Offset(0, 1), blurRadius: 2, spreadRadius: -1),',
-          'offset: Offset(0, 1), blurRadius: 2, spreadRadius: -1),',
-        ],
       ]);
     });
   });
@@ -307,24 +295,21 @@ void main() {
   });
 
   test('a tokens.css missing a token the emitter reads names it', () {
-    File('${dir.path}/tokens.css').writeAsStringSync(_tokensToAccentGlow());
+    File('${dir.path}/tokens.css').writeAsStringSync(_tokensToOnAccent());
     final err = _Capture();
     final code = IOOverrides.runZoned(
       () => run(_cursorBlocks),
       stderr: () => err,
     );
     expect(code, 65);
-    expect(
-      err.text,
-      '${dir.path}/tokens.css :root declares no --accent-glow\n',
-    );
+    expect(err.text, '${dir.path}/tokens.css :root declares no --on-accent\n');
   });
 
   test('a palette colour missing from tokens.css names it', () {
     // --well is the first colour the palette resolves through its alias
     // chain, before any direct read.
     File('${dir.path}/tokens.css')
-        .writeAsStringSync(_tokensToAccentGlow(without: 'well'));
+        .writeAsStringSync(_tokensToOnAccent(without: 'well'));
     final err = _Capture();
     final code = IOOverrides.runZoned(
       () => run(_cursorBlocks),
@@ -352,7 +337,7 @@ void main() {
   test('a mix in a colour space the port does not read fails naming it', () {
     // Read as oklch, an oklab mix would land a colour the web never paints.
     File('${dir.path}/tokens.css').writeAsStringSync(
-      _tokensToAccentGlow(
+      _tokensToOnAccent(
         accentQuiet: 'color-mix(in oklab, var(--accent) 16%, var(--surface-1))',
       ),
     );
@@ -394,32 +379,18 @@ final Map<String, String> _colours = {
     ...['success-quiet', 'warning-quiet', 'danger-quiet', 'on-accent'],
     'focus-ring',
     for (var i = 1; i <= 4; i++) 'chart-series-$i',
-    ...['backdrop', 'card-line', 'glass-bar-tint', 'glass-tint'],
+    ...['backdrop', 'glass-bar-tint', 'glass-tint'],
     ...['glass-text-2', 'glass-dim', 'glass-danger', 'glass-danger-text'],
-    ...['glass-disabled', 'glass-edge', 'glass-series-1', 'glass-series-2'],
+    ...['glass-disabled', 'glass-series-1', 'glass-series-2'],
     ...['glass-accent-text', 'glass-accent'],
-    for (final hue in [
-      ...['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach'],
-      ...['yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender'],
-      ...['rust', 'javascript', 'typescript', 'python', 'csharp', 'java'],
-      ...['go', 'html', 'css', 'shell', 'php', 'kotlin', 'qml', 'c', 'cpp'],
-      ...['vue', 'svelte', 'lua', 'nix', 'dockerfile', 'makefile'],
-    ])
-      'cat-$hue',
   ])
     name: 'oklch(0.5 0.1 238)',
-  'accent-glow': '0 0 10px 0 oklch(0.5 0.1 238 / 0.5)',
-  'contact-1': '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)',
-  'contact-2': '0 1px 2px -1px oklch(0.1 0.02 268 / 0.5)',
-  'elev-float': '0 2px 4px -1px oklch(0.1 0.02 268 / 0.5)',
-  'lit-1': 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)',
-  'lit-2': 'inset 0 1px 0 0 oklch(1 0 0 / 0.1)',
   'glass-ground': 'transparent',
   'glass-quiet-share': '16%',
-  'glass-line-share': '38%',
+  'elev-float': '0 2px 4px -1px oklch(0.1 0.02 268 / 0.5)',
 };
 
-/// The colours the dark palette reads before --accent-glow, in order.
+/// The colours the dark palette reads before --on-accent, in order.
 const _scalars = [
   'well',
   'bg',
@@ -439,16 +410,14 @@ const _scalars = [
   'band-accent',
   'accent',
   'accent-hover',
-  'accent-press',
   'accent-text',
   'accent-quiet',
-  'accent-line',
 ];
 
 /// A tokens.css declaring every token the dark palette reads before
-/// --accent-glow (but [without]), so a run reaches that read. [accentQuiet]
+/// --on-accent (but [without]), so a run reaches that read. [accentQuiet]
 /// takes the place of --accent-quiet's plain colour.
-String _tokensToAccentGlow({String? without, String? accentQuiet}) {
+String _tokensToOnAccent({String? without, String? accentQuiet}) {
   final tokens = StringBuffer(':root {\n');
   for (final name in _scalars) {
     if (name == without) continue;

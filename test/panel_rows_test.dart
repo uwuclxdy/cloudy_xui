@@ -191,7 +191,15 @@ void main() {
       tester,
       (context) => _column([
         CloudyRow('row', onPressed: () => log.add('row')),
-        CloudyCopyRow('copy', value: 'x', onCopy: () => log.add('copy')),
+        CloudyInfoTable(
+          rows: [
+            CloudyInfoRow(
+              key: 'copy',
+              value: 'x',
+              onCopy: () => log.add('copy'),
+            ),
+          ],
+        ),
         CloudyBlock(
           children: [
             CloudyRow('in a block', onPressed: () => log.add('in a block')),

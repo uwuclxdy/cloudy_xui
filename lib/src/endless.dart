@@ -234,7 +234,7 @@ abstract class CloudyEndlessPicture extends ChangeNotifier
 /// The round of something at work, once in [CloudyMotion.turn]. Its place is
 /// the clock's, so all of them go together. It is quick: what goes round goes
 /// too far for fewer pictures. Internal.
-class CloudyTurn extends CloudyEndlessPicture {
+abstract class CloudyTurn extends CloudyEndlessPicture {
   /// How much of a round it is turned at [ms].
   static double at(double ms) =>
       ms * 1000 / CloudyMotion.turn.inMicroseconds % 1;

@@ -33,7 +33,8 @@ Color cloudyCopyChipGround(CloudyPalette p, {required bool on}) {
 ///
 /// The value breaks only after a dot, so an address reads piece by piece; a
 /// piece wider than the line breaks inside itself and loses nothing. A value
-/// with a name of its own, in the settings, is a `CloudyCopyRow`.
+/// with a name of its own, in the settings, is a `CloudyInfoRow(onCopy:)` of a
+/// `CloudyInfoTable`.
 class CloudyCopyChip extends StatefulWidget {
   /// Constructs a [CloudyCopyChip].
   const CloudyCopyChip({

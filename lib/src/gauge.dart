@@ -18,6 +18,29 @@ import 'package:cloudy_xui/src/tone.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
+/// What a meter or a ring says about its level.
+enum CloudyLevel {
+  /// In the accent: the one level that counts here.
+  normal,
+
+  /// Quiet: one of several beside the one that counts, or any level in a row.
+  /// On a ring it is as [normal].
+  quiet,
+
+  /// Past its limit, or close to full.
+  warning,
+
+  /// Full, or over what there is.
+  over,
+
+  /// There is no reading: dots in place of the gauge, so that it never looks
+  /// like nothing used.
+  unknown,
+
+  /// The reading is on its way: a still placeholder, or an arc that turns.
+  loading,
+}
+
 /// The free part of a gauge: quiet on every ground, a status one included.
 Color cloudyGaugeFree(CloudyPalette p) => p.text4.withValues(alpha: 0.22);
 

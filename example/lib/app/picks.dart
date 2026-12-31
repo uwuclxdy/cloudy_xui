@@ -103,9 +103,7 @@ CloudyComposerTool accountTool(
         leading: CloudyRing(
           value: one.used,
           size: CloudyRingSize.row,
-          variant: one.used > 0.9
-              ? CloudyRingVariant.warn
-              : CloudyRingVariant.normal,
+          variant: one.used > 0.9 ? CloudyLevel.warning : CloudyLevel.normal,
           semanticLabel: 'Used',
         ),
       ),

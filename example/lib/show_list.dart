@@ -569,32 +569,12 @@ class _SessionPage extends StatelessWidget {
     body: (context, padding) => ListView(
       padding: padding,
       children: [
-        CloudyBlock(
-          children: [
-            for (final (label, value) in [
-              ('Account', session.account),
-              ('Folder', session.folder),
-              if (session.branch case final branch?) ('Branch', branch),
-            ])
-              CloudyBlockRow(
-                child: Row(
-                  spacing: CloudySpace.inset,
-                  children: [
-                    Text(label, style: CloudyType.row),
-                    Expanded(
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end,
-                        style: CloudyType.note.copyWith(
-                          color: CloudyTokens.of(context).palette.text4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+        CloudyInfoTable(
+          rows: [
+            CloudyInfoRow(key: 'Account', value: session.account),
+            CloudyInfoRow(key: 'Folder', value: session.folder),
+            if (session.branch case final branch?)
+              CloudyInfoRow(key: 'Branch', value: branch),
           ],
         ),
         if (session.says case final says?)

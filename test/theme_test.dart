@@ -272,19 +272,7 @@ void main() {
     expect(theme.colorScheme.onPrimaryContainer, cloudyMocha.accentText);
     final p = theme.extension<CloudyTokens>()!.palette;
     expect(p.accentHover, cloudyMocha.accentHover);
-    expect(p.accentPress, cloudyMocha.accentPress);
     expect(p.accentQuiet, cloudyMocha.accentQuiet);
-    // The line and glow tints follow the fill at the same alphas; the const
-    // palette stores them as 8-bit colors, the derivation as float alphas, so
-    // compare against the fill re-derived at the same alpha.
-    expect(p.accentLine, cloudyMocha.accent.withValues(alpha: 0.38));
-    expect(
-      p.accentGlow,
-      BoxShadow(
-        color: cloudyMocha.accent.withValues(alpha: 0.55),
-        blurRadius: 10,
-      ),
-    );
     // Light too, whose sapphire sits at 255.
     final light = buildCloudyTheme(brightness: Brightness.light, hue: 255);
     expect(light.colorScheme.primary, cloudyLatte.accent);
@@ -567,14 +555,11 @@ void main() {
     });
 
     test('a palette differing in one list slot is a different palette', () {
-      final shadows = [...cloudyMocha.elev1];
-      shadows[2] = shadows[2].copyWith(blurRadius: 9);
       final series = [...cloudyMocha.chartSeries];
       series[3] = const Color(0xFF000001);
       // Fresh lists with the same values are still equal.
       expect(_withLists(cloudyMocha), cloudyMocha);
       expect(_withLists(cloudyMocha).hashCode, cloudyMocha.hashCode);
-      expect(_withLists(cloudyMocha, elev1: shadows), isNot(cloudyMocha));
       expect(_withLists(cloudyMocha, chartSeries: series), isNot(cloudyMocha));
       expect(
         const CloudyTokens(cloudyMocha),
@@ -598,18 +583,13 @@ void main() {
 
     test('the glass colour and share fields enter equality and lerp', () {
       expect(
-        _withLists(cloudyMocha, glassEdge: const Color(0x1BFFFFFF)),
-        isNot(cloudyMocha),
-      );
-      expect(
         _withLists(cloudyMocha, glassQuietShare: 0.17),
         isNot(cloudyMocha),
       );
       final mid = CloudyPalette.lerp(cloudyMocha, cloudyLatte, 0.5);
       // Halfway between the web's dark and light values: (16 + 12) / 2 %,
-      // (38 + 34) / 2 %, (0.7 + 0.9) / 2.
+      // (0.7 + 0.9) / 2.
       expect(mid.glassQuietShare, closeTo(0.14, 1e-9));
-      expect(mid.glassLineShare, closeTo(0.36, 1e-9));
       expect(mid.iconDim, closeTo(0.8, 1e-9));
       // glassDim 0xFFCCD4E9 -> 0xFF3A4256: each channel halfway, rounded
       // half up (131, 139, 159.5).
@@ -703,7 +683,7 @@ void main() {
                     as CloudyLinePainter)
                 .run
                 .color(cloudyMocha);
-        Widget app(CloudyMeterVariant variant) => MaterialApp(
+        Widget app(CloudyLevel variant) => MaterialApp(
           theme: buildCloudyTheme(),
           home: Center(
             child: SizedBox(
@@ -717,14 +697,14 @@ void main() {
             ),
           ),
         );
-        await tester.pumpWidget(app(CloudyMeterVariant.normal));
+        await tester.pumpWidget(app(CloudyLevel.normal));
         await tester.pumpAndSettle();
-        await tester.pumpWidget(app(CloudyMeterVariant.warn));
+        await tester.pumpWidget(app(CloudyLevel.warning));
         await tester.pump(const Duration(milliseconds: 60));
         final mid = fillColor();
         expect(mid, isNot(cloudyMocha.accent));
         expect(mid, isNot(cloudyMocha.warning));
-        await tester.pumpWidget(app(CloudyMeterVariant.warn));
+        await tester.pumpWidget(app(CloudyLevel.warning));
         expect(fillColor(), mid);
         await tester.pumpAndSettle();
         expect(fillColor(), cloudyMocha.warning);
@@ -736,9 +716,7 @@ void main() {
 /// [p] rebuilt with fresh list instances, each overridable.
 CloudyPalette _withLists(
   CloudyPalette p, {
-  List<BoxShadow>? elev1,
   List<Color>? chartSeries,
-  Color? glassEdge,
   double? glassQuietShare,
 }) => CloudyPalette(
   well: p.well,
@@ -759,11 +737,8 @@ CloudyPalette _withLists(
   bandAccent: p.bandAccent,
   accent: p.accent,
   accentHover: p.accentHover,
-  accentPress: p.accentPress,
   accentText: p.accentText,
   accentQuiet: p.accentQuiet,
-  accentLine: p.accentLine,
-  accentGlow: p.accentGlow,
   onAccent: p.onAccent,
   focusRing: p.focusRing,
   eye: p.eye,
@@ -781,12 +756,7 @@ CloudyPalette _withLists(
   dangerQuiet: p.dangerQuiet,
   chartSeries: chartSeries ?? [...p.chartSeries],
   backdrop: p.backdrop,
-  elev1: elev1 ?? [...p.elev1],
-  elev2: [...p.elev2],
-  elevFloat: [...p.elevFloat],
-  litEdge: p.litEdge,
-  litEdge2: p.litEdge2,
-  cardLine: p.cardLine,
+  elevFloat: p.elevFloat,
   brandRing: p.brandRing,
   glassBarTint: p.glassBarTint,
   glassTint: p.glassTint,
@@ -795,12 +765,10 @@ CloudyPalette _withLists(
   glassDanger: p.glassDanger,
   glassDangerText: p.glassDangerText,
   glassDisabled: p.glassDisabled,
-  glassEdge: glassEdge ?? p.glassEdge,
   glassSeries: [...p.glassSeries],
   glassAccentText: p.glassAccentText,
   glassAccent: p.glassAccent,
   glassQuietShare: glassQuietShare ?? p.glassQuietShare,
-  glassLineShare: p.glassLineShare,
   tintGround: p.tintGround,
   glassGround: p.glassGround,
   iconDim: p.iconDim,

@@ -6,7 +6,7 @@
 // Input sha256: 66a0597277058f295f1872f0290f633c24114f5f89a25b97c207fdb118e9dbcb
 // Cursor input sha256: 23028ddc8b45c728ff45fa033c445acf5da4bbbf264c200e24ba0544fec9827f
 //
-// design tokens: dark-first, tone plus measured elevation.
+// design tokens: dark-first, tone and status.
 // Pure const values. theme.dart maps these onto ThemeData/ColorScheme/TextTheme.
 //
 // ignore_for_file: public_member_api_docs, lines_longer_than_80_chars, unnecessary_type_name_in_constructor, prefer_constructors_over_static_methods
@@ -80,11 +80,8 @@ class CloudyPalette {
     required this.bandAccent,
     required this.accent,
     required this.accentHover,
-    required this.accentPress,
     required this.accentText,
     required this.accentQuiet,
-    required this.accentLine,
-    required this.accentGlow,
     required this.onAccent,
     required this.focusRing,
     required this.eye,
@@ -102,12 +99,7 @@ class CloudyPalette {
     required this.dangerQuiet,
     required this.chartSeries,
     required this.backdrop,
-    required this.elev1,
-    required this.elev2,
     required this.elevFloat,
-    required this.litEdge,
-    required this.litEdge2,
-    required this.cardLine,
     required this.brandRing,
     required this.glassBarTint,
     required this.glassTint,
@@ -116,12 +108,10 @@ class CloudyPalette {
     required this.glassDanger,
     required this.glassDangerText,
     required this.glassDisabled,
-    required this.glassEdge,
     required this.glassSeries,
     required this.glassAccentText,
     required this.glassAccent,
     required this.glassQuietShare,
-    required this.glassLineShare,
     required this.tintGround,
     required this.glassGround,
     required this.iconDim,
@@ -157,11 +147,8 @@ class CloudyPalette {
   // Sapphire primary and its states.
   final Color accent;
   final Color accentHover;
-  final Color accentPress;
   final Color accentText;
   final Color accentQuiet;
-  final Color accentLine;
-  final BoxShadow accentGlow;
   final Color onAccent;
   // The keyboard focus ring: the accent dark, accentText light.
   final Color focusRing;
@@ -197,22 +184,15 @@ class CloudyPalette {
   // Flat scrim under modals and the drawer. Never blurred.
   final Color backdrop;
 
-  // Elevation: a lit edge (Border on the surface) plus three tight coats.
-  final List<BoxShadow> elev1;
-  final List<BoxShadow> elev2;
+  // A floating panel's shadow: the web's tight coats, without its lit edge.
   final List<BoxShadow> elevFloat;
-  final Border litEdge;
-  final Border litEdge2;
-
-  // The card's drawn line: a 1px hairline outside the box.
-  final BoxShadow cardLine;
 
   // Glass (iOS 26+ chrome). The web material: the bar and panel
-  // tints and the edge, translucent; the re-floored text, danger and
+  // tints, translucent; the re-floored text, danger and
   // disabled steps a glass surface reads in place of text2, text3/text4,
   // danger, dangerText and textDisabled; the first two chart series, the
   // accent text and the accent re-floored; the accent's share of the opaque
-  // quiet fill and accent line it mixes onto its own tone.
+  // quiet fill it mixes onto its own tone.
   final Color glassBarTint;
   final Color glassTint;
   final Color glassText2;
@@ -220,12 +200,10 @@ class CloudyPalette {
   final Color glassDanger;
   final Color glassDangerText;
   final Color glassDisabled;
-  final Color glassEdge;
   final List<Color> glassSeries;
   final Color glassAccentText;
   final Color glassAccent;
   final double glassQuietShare;
-  final double glassLineShare;
   // What a tint mixes onto: transparent, or a glass surface's own tone,
   // so a tint inside glass is an opaque mix the backdrop cannot move.
   final Color tintGround;
@@ -267,11 +245,8 @@ class CloudyPalette {
         other.bandAccent == bandAccent &&
         other.accent == accent &&
         other.accentHover == accentHover &&
-        other.accentPress == accentPress &&
         other.accentText == accentText &&
         other.accentQuiet == accentQuiet &&
-        other.accentLine == accentLine &&
-        other.accentGlow == accentGlow &&
         other.onAccent == onAccent &&
         other.focusRing == focusRing &&
         other.eye == eye &&
@@ -289,12 +264,7 @@ class CloudyPalette {
         other.dangerQuiet == dangerQuiet &&
         listEquals(other.chartSeries, chartSeries) &&
         other.backdrop == backdrop &&
-        listEquals(other.elev1, elev1) &&
-        listEquals(other.elev2, elev2) &&
         listEquals(other.elevFloat, elevFloat) &&
-        other.litEdge == litEdge &&
-        other.litEdge2 == litEdge2 &&
-        other.cardLine == cardLine &&
         other.brandRing == brandRing &&
         other.glassBarTint == glassBarTint &&
         other.glassTint == glassTint &&
@@ -303,12 +273,10 @@ class CloudyPalette {
         other.glassDanger == glassDanger &&
         other.glassDangerText == glassDangerText &&
         other.glassDisabled == glassDisabled &&
-        other.glassEdge == glassEdge &&
         listEquals(other.glassSeries, glassSeries) &&
         other.glassAccentText == glassAccentText &&
         other.glassAccent == glassAccent &&
         other.glassQuietShare == glassQuietShare &&
-        other.glassLineShare == glassLineShare &&
         other.tintGround == tintGround &&
         other.glassGround == glassGround &&
         other.iconDim == iconDim &&
@@ -335,11 +303,8 @@ class CloudyPalette {
     bandAccent,
     accent,
     accentHover,
-    accentPress,
     accentText,
     accentQuiet,
-    accentLine,
-    accentGlow,
     onAccent,
     focusRing,
     eye,
@@ -357,12 +322,7 @@ class CloudyPalette {
     dangerQuiet,
     Object.hashAll(chartSeries),
     backdrop,
-    Object.hashAll(elev1),
-    Object.hashAll(elev2),
     Object.hashAll(elevFloat),
-    litEdge,
-    litEdge2,
-    cardLine,
     brandRing,
     glassBarTint,
     glassTint,
@@ -371,12 +331,10 @@ class CloudyPalette {
     glassDanger,
     glassDangerText,
     glassDisabled,
-    glassEdge,
     Object.hashAll(glassSeries),
     glassAccentText,
     glassAccent,
     glassQuietShare,
-    glassLineShare,
     tintGround,
     glassGround,
     iconDim,
@@ -406,11 +364,8 @@ class CloudyPalette {
     Color? bandAccent,
     Color? accent,
     Color? accentHover,
-    Color? accentPress,
     Color? accentText,
     Color? accentQuiet,
-    Color? accentLine,
-    BoxShadow? accentGlow,
     Color? onAccent,
     Color? focusRing,
     Color? eye,
@@ -428,12 +383,7 @@ class CloudyPalette {
     Color? dangerQuiet,
     List<Color>? chartSeries,
     Color? backdrop,
-    List<BoxShadow>? elev1,
-    List<BoxShadow>? elev2,
     List<BoxShadow>? elevFloat,
-    Border? litEdge,
-    Border? litEdge2,
-    BoxShadow? cardLine,
     Color? brandRing,
     Color? glassBarTint,
     Color? glassTint,
@@ -442,12 +392,10 @@ class CloudyPalette {
     Color? glassDanger,
     Color? glassDangerText,
     Color? glassDisabled,
-    Color? glassEdge,
     List<Color>? glassSeries,
     Color? glassAccentText,
     Color? glassAccent,
     double? glassQuietShare,
-    double? glassLineShare,
     Color? tintGround,
     Color? glassGround,
     double? iconDim,
@@ -471,11 +419,8 @@ class CloudyPalette {
     bandAccent: bandAccent ?? this.bandAccent,
     accent: accent ?? this.accent,
     accentHover: accentHover ?? this.accentHover,
-    accentPress: accentPress ?? this.accentPress,
     accentText: accentText ?? this.accentText,
     accentQuiet: accentQuiet ?? this.accentQuiet,
-    accentLine: accentLine ?? this.accentLine,
-    accentGlow: accentGlow ?? this.accentGlow,
     onAccent: onAccent ?? this.onAccent,
     focusRing: focusRing ?? this.focusRing,
     eye: eye ?? this.eye,
@@ -493,12 +438,7 @@ class CloudyPalette {
     dangerQuiet: dangerQuiet ?? this.dangerQuiet,
     chartSeries: chartSeries ?? this.chartSeries,
     backdrop: backdrop ?? this.backdrop,
-    elev1: elev1 ?? this.elev1,
-    elev2: elev2 ?? this.elev2,
     elevFloat: elevFloat ?? this.elevFloat,
-    litEdge: litEdge ?? this.litEdge,
-    litEdge2: litEdge2 ?? this.litEdge2,
-    cardLine: cardLine ?? this.cardLine,
     brandRing: brandRing ?? this.brandRing,
     glassBarTint: glassBarTint ?? this.glassBarTint,
     glassTint: glassTint ?? this.glassTint,
@@ -507,12 +447,10 @@ class CloudyPalette {
     glassDanger: glassDanger ?? this.glassDanger,
     glassDangerText: glassDangerText ?? this.glassDangerText,
     glassDisabled: glassDisabled ?? this.glassDisabled,
-    glassEdge: glassEdge ?? this.glassEdge,
     glassSeries: glassSeries ?? this.glassSeries,
     glassAccentText: glassAccentText ?? this.glassAccentText,
     glassAccent: glassAccent ?? this.glassAccent,
     glassQuietShare: glassQuietShare ?? this.glassQuietShare,
-    glassLineShare: glassLineShare ?? this.glassLineShare,
     tintGround: tintGround ?? this.tintGround,
     glassGround: glassGround ?? this.glassGround,
     iconDim: iconDim ?? this.iconDim,
@@ -541,14 +479,8 @@ class CloudyPalette {
       bandAccent: c(a.bandAccent, b.bandAccent),
       accent: c(a.accent, b.accent),
       accentHover: c(a.accentHover, b.accentHover),
-      accentPress: c(a.accentPress, b.accentPress),
       accentText: c(a.accentText, b.accentText),
       accentQuiet: c(a.accentQuiet, b.accentQuiet),
-      accentLine: c(a.accentLine, b.accentLine),
-      accentGlow: BoxShadow(
-        color: c(a.accentGlow.color, b.accentGlow.color),
-        blurRadius: a.accentGlow.blurRadius,
-      ),
       onAccent: c(a.onAccent, b.onAccent),
       focusRing: c(a.focusRing, b.focusRing),
       eye: c(a.eye, b.eye),
@@ -569,12 +501,7 @@ class CloudyPalette {
         (i) => c(a.chartSeries[i], b.chartSeries[i]),
       ),
       backdrop: c(a.backdrop, b.backdrop),
-      elev1: BoxShadow.lerpList(a.elev1, b.elev1, t) ?? b.elev1,
-      elev2: BoxShadow.lerpList(a.elev2, b.elev2, t) ?? b.elev2,
       elevFloat: BoxShadow.lerpList(a.elevFloat, b.elevFloat, t) ?? b.elevFloat,
-      litEdge: b.litEdge,
-      litEdge2: b.litEdge2,
-      cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,
       brandRing: c(a.brandRing, b.brandRing),
       glassBarTint: c(a.glassBarTint, b.glassBarTint),
       glassTint: c(a.glassTint, b.glassTint),
@@ -583,7 +510,6 @@ class CloudyPalette {
       glassDanger: c(a.glassDanger, b.glassDanger),
       glassDangerText: c(a.glassDangerText, b.glassDangerText),
       glassDisabled: c(a.glassDisabled, b.glassDisabled),
-      glassEdge: c(a.glassEdge, b.glassEdge),
       glassSeries: List.generate(
         2,
         (i) => c(a.glassSeries[i], b.glassSeries[i]),
@@ -591,7 +517,6 @@ class CloudyPalette {
       glassAccentText: c(a.glassAccentText, b.glassAccentText),
       glassAccent: c(a.glassAccent, b.glassAccent),
       glassQuietShare: d(a.glassQuietShare, b.glassQuietShare),
-      glassLineShare: d(a.glassLineShare, b.glassLineShare),
       tintGround: c(a.tintGround, b.tintGround),
       glassGround: c(a.glassGround, b.glassGround),
       iconDim: d(a.iconDim, b.iconDim),
@@ -620,11 +545,8 @@ const CloudyPalette cloudyMocha = CloudyPalette(
   bandAccent: Color(0xFF172640),
   accent: Color(0xFF68BBEF),
   accentHover: Color(0xFF9BE1FF),
-  accentPress: Color(0xFF63B1E2),
   accentText: Color(0xFF8DD8FF),
   accentQuiet: Color(0xFF33415A),
-  accentLine: Color(0x6168BBEF),
-  accentGlow: BoxShadow(color: Color(0x8C68BBEF), blurRadius: 10),
   onAccent: Color(0xFF171A24),
   focusRing: Color(0xFF68BBEF),
   eye: Color(0xFF1E8FF0),
@@ -648,46 +570,6 @@ const CloudyPalette cloudyMocha = CloudyPalette(
     Color(0xFF73C385),
   ],
   backdrop: Color(0xA80A0D16),
-  elev1: [
-    BoxShadow(
-      color: Color(0xB802040D),
-      offset: Offset(0, 1),
-      blurRadius: 2,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0xA802040D),
-      offset: Offset(0, 2),
-      blurRadius: 4,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0x9902040D),
-      offset: Offset(0, 4),
-      blurRadius: 8,
-      spreadRadius: -4,
-    ),
-  ],
-  elev2: [
-    BoxShadow(
-      color: Color(0xA802040D),
-      offset: Offset(0, 1),
-      blurRadius: 2,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0x9E02040D),
-      offset: Offset(0, 4),
-      blurRadius: 8,
-      spreadRadius: -2,
-    ),
-    BoxShadow(
-      color: Color(0x9402040D),
-      offset: Offset(0, 10),
-      blurRadius: 18,
-      spreadRadius: -8,
-    ),
-  ],
   elevFloat: [
     BoxShadow(
       color: Color(0xB8010208),
@@ -708,16 +590,6 @@ const CloudyPalette cloudyMocha = CloudyPalette(
       spreadRadius: -10,
     ),
   ],
-  litEdge: Border(
-    top: BorderSide(color: Color(0x16FFFFFF)),
-  ), // white 0.085, 18 sRGB levels
-  litEdge2: Border(
-    top: BorderSide(color: Color(0x1AFFFFFF)),
-  ), // white 0.100, 22 sRGB levels
-  cardLine: BoxShadow(
-    color: Color(0xFFCAD4ED),
-    spreadRadius: 1,
-  ), // 1px drawn hairline outside the box
   glassBarTint: Color(0xB8090D19),
   glassTint: Color(0xC7262D40),
   glassText2: Color(0xFFCFD7EC),
@@ -725,12 +597,10 @@ const CloudyPalette cloudyMocha = CloudyPalette(
   glassDanger: Color(0xFFFFC5CF),
   glassDangerText: Color(0xFFFFC8D2),
   glassDisabled: Color(0xFFA6AEC2),
-  glassEdge: Color(0x1AFFFFFF),
   glassSeries: [Color(0xFF63B6E9), Color(0xFFF6946D)],
   glassAccentText: Color(0xFF88DFFF),
   glassAccent: Color(0xFF68BBEF),
   glassQuietShare: 0.16,
-  glassLineShare: 0.38,
   tintGround: Color(0x00000000),
   glassGround: Color(0x00000000),
   iconDim: CloudyIconDim.dimDark,
@@ -757,11 +627,8 @@ const CloudyPalette cloudyLatte = CloudyPalette(
   bandAccent: Color(0xFFDDE8FE),
   accent: Color(0xFF0059BF),
   accentHover: Color(0xFF004192),
-  accentPress: Color(0xFF00387C),
   accentText: Color(0xFF004495),
   accentQuiet: Color(0xFFE1E9FA),
-  accentLine: Color(0x570059BF),
-  accentGlow: BoxShadow(color: Color(0x4D0059BF), blurRadius: 10),
   onAccent: Color(0xFFFCFEFF),
   focusRing: Color(0xFF004495),
   eye: Color(0xFF0A85F6),
@@ -785,46 +652,6 @@ const CloudyPalette cloudyLatte = CloudyPalette(
     Color(0xFF0B6A30),
   ],
   backdrop: Color(0x52505561),
-  elev1: [
-    BoxShadow(
-      color: Color(0x426A7184),
-      offset: Offset(0, 1),
-      blurRadius: 2,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0x3B6A7184),
-      offset: Offset(0, 2),
-      blurRadius: 4,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0x366A7184),
-      offset: Offset(0, 4),
-      blurRadius: 8,
-      spreadRadius: -4,
-    ),
-  ],
-  elev2: [
-    BoxShadow(
-      color: Color(0x3D6A7184),
-      offset: Offset(0, 1),
-      blurRadius: 2,
-      spreadRadius: -1,
-    ),
-    BoxShadow(
-      color: Color(0x366A7184),
-      offset: Offset(0, 4),
-      blurRadius: 8,
-      spreadRadius: -2,
-    ),
-    BoxShadow(
-      color: Color(0x306A7184),
-      offset: Offset(0, 10),
-      blurRadius: 18,
-      spreadRadius: -8,
-    ),
-  ],
   elevFloat: [
     BoxShadow(
       color: Color(0x426A7184),
@@ -845,16 +672,6 @@ const CloudyPalette cloudyLatte = CloudyPalette(
       spreadRadius: -10,
     ),
   ],
-  litEdge: Border(
-    bottom: BorderSide(color: Color(0x206A7184)),
-  ), // shade 0.125, 18 sRGB levels
-  litEdge2: Border(
-    bottom: BorderSide(color: Color(0x256A7184)),
-  ), // shade 0.145, 21 sRGB levels
-  cardLine: BoxShadow(
-    color: Color(0xFF090D19),
-    spreadRadius: 1,
-  ), // 1px drawn hairline outside the box
   glassBarTint: Color(0xD1FEFDF8),
   glassTint: Color(0xC7FCFDFF),
   glassText2: Color(0xFF363E52),
@@ -862,12 +679,10 @@ const CloudyPalette cloudyLatte = CloudyPalette(
   glassDanger: Color(0xFF900020),
   glassDangerText: Color(0xFF7F0018),
   glassDisabled: Color(0xFF565B66),
-  glassEdge: Color(0x1F4E5566),
   glassSeries: [Color(0xFF055F89), Color(0xFF9B3B08)],
   glassAccentText: Color(0xFF004495),
   glassAccent: Color(0xFF0059BF),
   glassQuietShare: 0.12,
-  glassLineShare: 0.34,
   tintGround: Color(0x00000000),
   glassGround: Color(0x00000000),
   iconDim: CloudyIconDim.dimLight,
@@ -903,16 +718,13 @@ abstract final class CloudyMix {
     );
   }
 
-  // The quiet fill and the accent line, opaque on a ground, as the web mixes
-  // them: the fill in oklch, so its hue walks from the accent to the ground,
-  // the line in sRGB. The palettes hold the fill on surface1; a glass surface
-  // mixes both on its own tone, since a translucent fill over glass composites
-  // twice and drifts with whatever passes behind it.
+  // The quiet fill, opaque on a ground, as the web mixes it: in oklch, so
+  // its hue walks from the accent to the ground. The palettes hold the fill
+  // on surface1; a glass surface mixes it on its own tone, since a
+  // translucent fill over glass composites twice and drifts with whatever
+  // passes behind it.
   static Color glassQuiet(CloudyPalette p, Color ground) =>
       _oklchMix(p.accent, ground, p.glassQuietShare, p);
-
-  static Color glassLine(CloudyPalette p, Color ground) =>
-      _srgbMix(p.accent, p.glassLineShare, ground, p);
 
   /// A tint: `color-mix(in srgb, colour share, ground)`, the web's every
   /// translucent fill and edge, interpolated premultiplied as CSS does:
@@ -1015,8 +827,6 @@ class CloudyAccentTone {
     required this.accentC,
     required this.hoverL,
     required this.hoverC,
-    required this.pressL,
-    required this.pressC,
     required this.textL,
     required this.textC,
     required this.glassTextL,
@@ -1029,8 +839,6 @@ class CloudyAccentTone {
   final double accentC;
   final double hoverL;
   final double hoverC;
-  final double pressL;
-  final double pressC;
   final double textL;
   final double textC;
   final double glassTextL;
@@ -1045,8 +853,6 @@ const CloudyAccentTone cloudyAccentDark = CloudyAccentTone(
   accentC: 0.11,
   hoverL: 0.88,
   hoverC: 0.095,
-  pressL: 0.73,
-  pressC: 0.105,
   textL: 0.85,
   textC: 0.1,
   glassTextL: 0.87,
@@ -1061,171 +867,12 @@ const CloudyAccentTone cloudyAccentLight = CloudyAccentTone(
   accentC: 0.18,
   hoverL: 0.39,
   hoverC: 0.15,
-  pressL: 0.35,
-  pressC: 0.13,
   textL: 0.4,
   textC: 0.15,
   glassTextL: 0.4,
   glassTextC: 0.15,
   glassAccentL: 0.48,
   glassAccentC: 0.18,
-);
-
-/// The categorical and per-language palettes (tags, dots, syntax,
-/// multi-series charts). Two const instances live at the bottom.
-@immutable
-class CloudyCat {
-  const CloudyCat({
-    required this.rosewater,
-    required this.flamingo,
-    required this.pink,
-    required this.mauve,
-    required this.red,
-    required this.maroon,
-    required this.peach,
-    required this.yellow,
-    required this.green,
-    required this.teal,
-    required this.sky,
-    required this.sapphire,
-    required this.blue,
-    required this.lavender,
-    required this.rust,
-    required this.javascript,
-    required this.typescript,
-    required this.python,
-    required this.csharp,
-    required this.java,
-    required this.go,
-    required this.html,
-    required this.css,
-    required this.shell,
-    required this.php,
-    required this.kotlin,
-    required this.qml,
-    required this.c,
-    required this.cpp,
-    required this.vue,
-    required this.svelte,
-    required this.lua,
-    required this.nix,
-    required this.dockerfile,
-    required this.makefile,
-  });
-
-  final Color rosewater;
-  final Color flamingo;
-  final Color pink;
-  final Color mauve;
-  final Color red;
-  final Color maroon;
-  final Color peach;
-  final Color yellow;
-  final Color green;
-  final Color teal;
-  final Color sky;
-  final Color sapphire;
-  final Color blue;
-  final Color lavender;
-  final Color rust;
-  final Color javascript;
-  final Color typescript;
-  final Color python;
-  final Color csharp;
-  final Color java;
-  final Color go;
-  final Color html;
-  final Color css;
-  final Color shell;
-  final Color php;
-  final Color kotlin;
-  final Color qml;
-  final Color c;
-  final Color cpp;
-  final Color vue;
-  final Color svelte;
-  final Color lua;
-  final Color nix;
-  final Color dockerfile;
-  final Color makefile;
-}
-
-/// Dark (Mocha) categorical palette.
-const CloudyCat cloudyCatDark = CloudyCat(
-  rosewater: Color(0xFFF5E0DC),
-  flamingo: Color(0xFFF2CDCD),
-  pink: Color(0xFFF5C2E7),
-  mauve: Color(0xFFCBA6F7),
-  red: Color(0xFFF38BA8),
-  maroon: Color(0xFFEBA0AC),
-  peach: Color(0xFFFAB387),
-  yellow: Color(0xFFF8E2AF),
-  green: Color(0xFFA6E3A2),
-  teal: Color(0xFF94E2D5),
-  sky: Color(0xFF89DCEB),
-  sapphire: Color(0xFF75C7EC),
-  blue: Color(0xFF89B4FA),
-  lavender: Color(0xFFB4BEFE),
-  rust: Color(0xFFDEA585),
-  javascript: Color(0xFFF1E059),
-  typescript: Color(0xFF3A8297),
-  python: Color(0xFF417DB1),
-  csharp: Color(0xFF238C0B),
-  java: Color(0xFFB0721A),
-  go: Color(0xFF04ADD8),
-  html: Color(0xFFE34C25),
-  css: Color(0xFF856DB0),
-  shell: Color(0xFF8AE050),
-  php: Color(0xFF6776B0),
-  kotlin: Color(0xFFA97BFF),
-  qml: Color(0xFF44A51D),
-  c: Color(0xFF767885),
-  cpp: Color(0xFFF34B7D),
-  vue: Color(0xFF43B882),
-  svelte: Color(0xFFFF3E03),
-  lua: Color(0xFF4072E9),
-  nix: Color(0xFF7E7EFF),
-  dockerfile: Color(0xFF667D84),
-  makefile: Color(0xFF50872A),
-);
-
-/// Light (Latte) categorical palette.
-const CloudyCat cloudyCatLight = CloudyCat(
-  rosewater: Color(0xFFA95C4B),
-  flamingo: Color(0xFFC66364),
-  pink: Color(0xFFC757AC),
-  mauve: Color(0xFF8839EF),
-  red: Color(0xFFD20E38),
-  maroon: Color(0xFFE64554),
-  peach: Color(0xFFDE5402),
-  yellow: Color(0xFFB67103),
-  green: Color(0xFF359419),
-  teal: Color(0xFF108F96),
-  sky: Color(0xFF038ABF),
-  sapphire: Color(0xFF0D798B),
-  blue: Color(0xFF1D66F5),
-  lavender: Color(0xFF6477EB),
-  rust: Color(0xFFAA7555),
-  javascript: Color(0xFF938100),
-  typescript: Color(0xFF2B7489),
-  python: Color(0xFF3672A5),
-  csharp: Color(0xFF1B8600),
-  java: Color(0xFFB0721A),
-  go: Color(0xFF008BB5),
-  html: Color(0xFFE34C25),
-  css: Color(0xFF563D7C),
-  shell: Color(0xFF409300),
-  php: Color(0xFF4F5D95),
-  kotlin: Color(0xFF9567E9),
-  qml: Color(0xFF319400),
-  c: Color(0xFF535461),
-  cpp: Color(0xFFE73F73),
-  vue: Color(0xFF049360),
-  svelte: Color(0xFFF63300),
-  lua: Color(0xFF000080),
-  nix: Color(0xFF7371F1),
-  dockerfile: Color(0xFF384D54),
-  makefile: Color(0xFF427819),
 );
 
 /// The pointer trail's tokens (cursor-v1.css `--cursor-*`): the comet's
@@ -1265,180 +912,94 @@ const CloudyCursor cloudyCursorLight = CloudyCursor(
 /// Every colour token above, both themes, as the web declares it, keyed
 /// by the ARGB it paints: [cloudyMocha]'s and [cloudyLatte]'s `declared`.
 const Map<int, CloudyChannels> _webDeclared = {
-  0x16FFFFFF: CloudyChannels(1, 1, 1),
-  0x1AFFFFFF: CloudyChannels(1, 1, 1),
-  0x1F4E5566: CloudyChannels(0.305862, 0.333281, 0.401769),
-  0x206A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
-  0x256A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
-  0x306A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
   0x366A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
   0x3B6A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
-  0x3D6A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
   0x426A7184: CloudyChannels(0.415297, 0.444382, 0.516464),
-  0x4D0059BF: CloudyChannels(-0.104083, 0.349686, 0.749471),
   0x52505561: CloudyChannels(0.315207, 0.33378, 0.379536),
-  0x570059BF: CloudyChannels(-0.104083, 0.349686, 0.749471),
-  0x6168BBEF: CloudyChannels(0.408868, 0.733396, 0.936267),
-  0x8C68BBEF: CloudyChannels(0.408868, 0.733396, 0.936267),
-  0x9402040D: CloudyChannels(0.008766, 0.015683, 0.05005),
-  0x9902040D: CloudyChannels(0.008766, 0.015683, 0.05005),
-  0x9E02040D: CloudyChannels(0.008766, 0.015683, 0.05005),
   0xA8010208: CloudyChannels(0.00453, 0.008439, 0.029687),
-  0xA802040D: CloudyChannels(0.008766, 0.015683, 0.05005),
   0xA80A0D16: CloudyChannels(0.037353, 0.050812, 0.086074),
   0xAD010208: CloudyChannels(0.00453, 0.008439, 0.029687),
   0xB8010208: CloudyChannels(0.00453, 0.008439, 0.029687),
-  0xB802040D: CloudyChannels(0.008766, 0.015683, 0.05005),
   0xB8090D19: CloudyChannels(0.035531, 0.052496, 0.098697),
   0xC7262D40: CloudyChannels(0.148856, 0.177365, 0.251616),
   0xC7FCFDFF: CloudyChannels(0.988878, 0.993532, 1.004779),
   0xD1FEFDF8: CloudyChannels(0.995857, 0.991582, 0.971016),
-  0xFF000080: CloudyChannels(-0.000631, -0.000389, 0.501965),
-  0xFF00387C: CloudyChannels(-0.048807, 0.218197, 0.484663),
   0xFF004192: CloudyChannels(-0.077221, 0.255521, 0.572944),
   0xFF004495: CloudyChannels(-0.071662, 0.267212, 0.585522),
   0xFF00521F: CloudyChannels(-0.033892, 0.3199, 0.122292),
   0xFF0059BF: CloudyChannels(-0.104083, 0.349686, 0.749471),
   0xFF006BA4: CloudyChannels(-0.143744, 0.419827, 0.641961),
-  0xFF008BB5: CloudyChannels(-0.19609, 0.546772, 0.710851),
-  0xFF038ABF: CloudyChannels(0.012283, 0.539913, 0.749425),
-  0xFF049360: CloudyChannels(0.014703, 0.578418, 0.378142),
-  0xFF04ADD8: CloudyChannels(0.015863, 0.678727, 0.847767),
   0xFF055F89: CloudyChannels(0.021323, 0.371274, 0.536681),
   0xFF090D19: CloudyChannels(0.035531, 0.052496, 0.098697),
   0xFF0A85F6: CloudyChannels(0.039618, 0.52088, 0.966086),
   0xFF0B6A30: CloudyChannels(0.043594, 0.415684, 0.188804),
-  0xFF0D798B: CloudyChannels(0.051276, 0.474193, 0.543973),
-  0xFF108F96: CloudyChannels(0.062222, 0.560177, 0.587158),
   0xFF131927: CloudyChannels(0.076158, 0.09765, 0.154661),
   0xFF171A24: CloudyChannels(0.088348, 0.103355, 0.141502),
   0xFF172640: CloudyChannels(0.089851, 0.150124, 0.24968),
-  0xFF1B8600: CloudyChannels(0.105569, 0.524918, -0.01157),
   0xFF1C2233: CloudyChannels(0.108621, 0.134179, 0.201572),
   0xFF1D2437: CloudyChannels(0.115217, 0.142442, 0.214438),
-  0xFF1D66F5: CloudyChannels(0.114172, 0.400466, 0.962343),
   0xFF1E8FF0: CloudyChannels(0.116007, 0.560438, 0.940893),
   0xFF1F3423: CloudyChannels(0.120507, 0.202072, 0.137453),
   0xFF231718: CloudyChannels(0.137724, 0.089569, 0.092337),
-  0xFF238C0B: CloudyChannels(0.139189, 0.547972, 0.044806),
   0xFF262D40: CloudyChannels(0.148856, 0.177365, 0.251616),
-  0xFF2B7489: CloudyChannels(0.167815, 0.455335, 0.536661),
   0xFF2F374A: CloudyChannels(0.185502, 0.215201, 0.291652),
   0xFF31394D: CloudyChannels(0.190746, 0.222166, 0.303294),
-  0xFF319400: CloudyChannels(0.192492, 0.581612, -0.043849),
   0xFF33415A: CloudyChannels(0.201164, 0.253246, 0.354272),
   0xFF352D18: CloudyChannels(0.207034, 0.17675, 0.094149),
-  0xFF359419: CloudyChannels(0.207624, 0.579713, 0.097941),
   0xFF363E52: CloudyChannels(0.211411, 0.241854, 0.31973),
-  0xFF3672A5: CloudyChannels(0.211103, 0.445894, 0.646876),
-  0xFF384D54: CloudyChannels(0.218634, 0.3028, 0.330321),
   0xFF3A4256: CloudyChannels(0.227548, 0.258422, 0.337138),
-  0xFF3A8297: CloudyChannels(0.2277, 0.509025, 0.59168),
   0xFF3D4558: CloudyChannels(0.238631, 0.268962, 0.345991),
   0xFF3D465C: CloudyChannels(0.239222, 0.27368, 0.361998),
   0xFF402527: CloudyChannels(0.252505, 0.144555, 0.152696),
   0xFF40485C: CloudyChannels(0.250948, 0.281572, 0.359191),
-  0xFF4072E9: CloudyChannels(0.24944, 0.448878, 0.914079),
-  0xFF409300: CloudyChannels(0.249676, 0.575218, -0.154666),
-  0xFF417DB1: CloudyChannels(0.256359, 0.490476, 0.694425),
   0xFF424A5E: CloudyChannels(0.258178, 0.288971, 0.366927),
-  0xFF427819: CloudyChannels(0.259081, 0.470941, 0.09642),
-  0xFF43B882: CloudyChannels(0.261817, 0.720693, 0.510684),
-  0xFF44A51D: CloudyChannels(0.264729, 0.647351, 0.113242),
-  0xFF4F5D95: CloudyChannels(0.309707, 0.364558, 0.582916),
-  0xFF50872A: CloudyChannels(0.313072, 0.527816, 0.165962),
-  0xFF535461: CloudyChannels(0.324543, 0.330456, 0.378505),
-  0xFF563D7C: CloudyChannels(0.336352, 0.239624, 0.486732),
   0xFF565B66: CloudyChannels(0.336726, 0.355527, 0.401794),
   0xFF5E2C8A: CloudyChannels(0.368286, 0.174181, 0.540175),
   0xFF5FB1E5: CloudyChannels(0.37086, 0.695704, 0.896779),
   0xFF603C00: CloudyChannels(0.378351, 0.236614, -0.047921),
   0xFF636771: CloudyChannels(0.389864, 0.405375, 0.44331),
-  0xFF63B1E2: CloudyChannels(0.388348, 0.694532, 0.886207),
   0xFF63B6E9: CloudyChannels(0.387344, 0.711997, 0.913855),
-  0xFF6477EB: CloudyChannels(0.39045, 0.467001, 0.922859),
-  0xFF667D84: CloudyChannels(0.399304, 0.488755, 0.518515),
-  0xFF6776B0: CloudyChannels(0.404271, 0.464201, 0.690776),
   0xFF68BBEF: CloudyChannels(0.408868, 0.733396, 0.936267),
-  0xFF7371F1: CloudyChannels(0.450342, 0.44353, 0.945327),
   0xFF73C385: CloudyChannels(0.449643, 0.765897, 0.521354),
-  0xFF75C7EC: CloudyChannels(0.458416, 0.780228, 0.925905),
-  0xFF767885: CloudyChannels(0.463299, 0.469786, 0.520946),
-  0xFF7E7EFF: CloudyChannels(0.494174, 0.493346, 1.000142),
   0xFF7F0018: CloudyChannels(0.499309, -0.056597, 0.094629),
   0xFF81899C: CloudyChannels(0.506741, 0.536979, 0.611606),
   0xFF842400: CloudyChannels(0.518349, 0.143126, -0.068233),
-  0xFF856DB0: CloudyChannels(0.523138, 0.426624, 0.691175),
-  0xFF8839EF: CloudyChannels(0.533426, 0.224856, 0.937135),
   0xFF88DFFF: CloudyChannels(0.531957, 0.875691, 1.094554),
-  0xFF89B4FA: CloudyChannels(0.537949, 0.705188, 0.979068),
-  0xFF89DCEB: CloudyChannels(0.538726, 0.86308, 0.920654),
-  0xFF8AE050: CloudyChannels(0.54089, 0.878006, 0.31407),
   0xFF8C9DCB: CloudyChannels(0.547516, 0.617163, 0.795485),
   0xFF8DD8FF: CloudyChannels(0.554424, 0.845555, 1.034292),
   0xFF8FE1A1: CloudyChannels(0.562002, 0.881428, 0.630417),
   0xFF900020: CloudyChannels(0.565585, -0.033678, 0.124503),
-  0xFF938100: CloudyChannels(0.575627, 0.505184, -0.193701),
-  0xFF94E2D5: CloudyChannels(0.580104, 0.885447, 0.835565),
-  0xFF9567E9: CloudyChannels(0.584242, 0.4029, 0.911882),
   0xFF9B3B08: CloudyChannels(0.608562, 0.229744, 0.032702),
   0xFF9BE1FF: CloudyChannels(0.607211, 0.882868, 1.063454),
   0xFFA3ABBE: CloudyChannels(0.637449, 0.669085, 0.746846),
   0xFFA6AEC2: CloudyChannels(0.649596, 0.681349, 0.759378),
-  0xFFA6E3A2: CloudyChannels(0.650102, 0.890742, 0.633547),
-  0xFFA95C4B: CloudyChannels(0.662627, 0.358946, 0.294834),
-  0xFFA97BFF: CloudyChannels(0.661086, 0.483614, 1.000236),
-  0xFFAA7555: CloudyChannels(0.667246, 0.457553, 0.334916),
   0xFFAAB8DA: CloudyChannels(0.667441, 0.721037, 0.854772),
   0xFFADDFFF: CloudyChannels(0.677167, 0.874456, 1.007027),
-  0xFFB0721A: CloudyChannels(0.69101, 0.446323, 0.102076),
   0xFFB0E2FF: CloudyChannels(0.689698, 0.887389, 1.020322),
-  0xFFB4BEFE: CloudyChannels(0.705017, 0.746037, 0.996943),
-  0xFFB67103: CloudyChannels(0.715209, 0.44412, 0.013229),
   0xFFB9C4DE: CloudyChannels(0.727096, 0.768042, 0.869024),
   0xFFC5CEE5: CloudyChannels(0.771436, 0.808591, 0.899889),
-  0xFFC66364: CloudyChannels(0.776255, 0.389779, 0.392271),
-  0xFFC757AC: CloudyChannels(0.780838, 0.339348, 0.672623),
   0xFFCAD4ED: CloudyChannels(0.791907, 0.831414, 0.928569),
-  0xFFCBA6F7: CloudyChannels(0.797153, 0.650179, 0.968361),
   0xFFCBD3E7: CloudyChannels(0.797081, 0.829063, 0.907374),
   0xFFCCD4E9: CloudyChannels(0.798509, 0.831589, 0.912633),
   0xFFCFD7EC: CloudyChannels(0.81117, 0.844353, 0.925635),
-  0xFFD20E38: CloudyChannels(0.823656, 0.053245, 0.220023),
   0xFFD6DBE6: CloudyChannels(0.838238, 0.857286, 0.903604),
   0xFFD7BDF8: CloudyChannels(0.844003, 0.741196, 0.971119),
   0xFFDBE0EB: CloudyChannels(0.858522, 0.876542, 0.920331),
   0xFFDDE8FE: CloudyChannels(0.867092, 0.910803, 0.996388),
-  0xFFDE5402: CloudyChannels(0.871176, 0.329021, 0.007773),
-  0xFFDEA585: CloudyChannels(0.870681, 0.647753, 0.519745),
   0xFFE0E4EE: CloudyChannels(0.880009, 0.895867, 0.934361),
   0xFFE1E9FA: CloudyChannels(0.88286, 0.913593, 0.98207),
   0xFFE2E6EF: CloudyChannels(0.887565, 0.902322, 0.938124),
-  0xFFE34C25: CloudyChannels(0.890249, 0.297981, 0.145793),
   0xFFE4F8E7: CloudyChannels(0.895581, 0.972245, 0.90747),
-  0xFFE64554: CloudyChannels(0.901944, 0.269405, 0.327741),
   0xFFE6C873: CloudyChannels(0.90322, 0.782706, 0.450802),
   0xFFE6E9F3: CloudyChannels(0.900477, 0.915274, 0.951174),
-  0xFFE73F73: CloudyChannels(0.907448, 0.24708, 0.45202),
   0xFFEAEFFA: CloudyChannels(0.919138, 0.937398, 0.981754),
-  0xFFEBA0AC: CloudyChannels(0.920966, 0.627802, 0.673979),
   0xFFEDF0F7: CloudyChannels(0.929774, 0.941243, 0.969027),
-  0xFFF1E059: CloudyChannels(0.945723, 0.878108, 0.350902),
   0xFFF2916A: CloudyChannels(0.950558, 0.566953, 0.415957),
-  0xFFF2CDCD: CloudyChannels(0.949804, 0.804063, 0.804017),
-  0xFFF34B7D: CloudyChannels(0.953135, 0.293105, 0.48885),
-  0xFFF38BA8: CloudyChannels(0.954376, 0.545182, 0.65783),
-  0xFFF5C2E7: CloudyChannels(0.959836, 0.761068, 0.90667),
-  0xFFF5E0DC: CloudyChannels(0.961833, 0.878739, 0.863538),
-  0xFFF63300: CloudyChannels(0.963023, 0.198747, -0.06681),
   0xFFF6946D: CloudyChannels(0.964161, 0.579288, 0.427949),
-  0xFFF8E2AF: CloudyChannels(0.974301, 0.886532, 0.687168),
-  0xFFFAB387: CloudyChannels(0.979299, 0.703268, 0.52978),
   0xFFFCFDFF: CloudyChannels(0.988878, 0.993532, 1.004779),
   0xFFFCFEFF: CloudyChannels(0.986663, 0.994966, 1.000811),
   0xFFFDE7E6: CloudyChannels(0.991232, 0.905449, 0.902456),
   0xFFFEF0D9: CloudyChannels(0.996527, 0.940734, 0.850289),
-  0xFFFF3E03: CloudyChannels(0.999495, 0.242318, 0.01209),
   0xFFFFB9BE: CloudyChannels(1.029561, 0.726194, 0.745072),
   0xFFFFBF9E: CloudyChannels(0.999663, 0.748698, 0.621562),
   0xFFFFC5CF: CloudyChannels(1.251144, 0.77231, 0.809983),

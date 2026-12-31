@@ -392,7 +392,7 @@ void main() {
     final native = await _install(tester);
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
-    Widget page({bool bar = true, Widget? notice}) => barApp(
+    Widget page({bool bar = true, CloudyScreenNotice? notice}) => barApp(
       CloudyScreen(
         head: bar ? const CloudyTopBar(title: 'Library') : null,
         notice: notice,
@@ -438,27 +438,28 @@ void main() {
     await _install(tester);
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
-    Future<void> pump({Widget? meta, Widget? notice}) => tester.pumpWidget(
-      RepaintBoundary(
-        key: _picture,
-        child: barApp(
-          CloudyScreen(
-            head: CloudyTopBar(title: 'Library', meta: meta),
-            notice: notice,
-            body: (context, padding) => ListView(
-              controller: scroll,
-              padding: padding.copyWith(left: 0, right: 0),
-              children: const [
-                ColoredBox(
-                  color: Color(0xFFFF0000),
-                  child: SizedBox(height: 4000),
+    Future<void> pump({Widget? meta, CloudyScreenNotice? notice}) =>
+        tester.pumpWidget(
+          RepaintBoundary(
+            key: _picture,
+            child: barApp(
+              CloudyScreen(
+                head: CloudyTopBar(title: 'Library', meta: meta),
+                notice: notice,
+                body: (context, padding) => ListView(
+                  controller: scroll,
+                  padding: padding.copyWith(left: 0, right: 0),
+                  children: const [
+                    ColoredBox(
+                      color: Color(0xFFFF0000),
+                      child: SizedBox(height: 4000),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
     // How much of the red shows at the lower end of Apple's bar, and whether
     // any does over it.
     Future<(int, bool)> red() async {
@@ -1027,7 +1028,7 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     var calls = 0;
-    Widget page({Widget? notice}) => barApp(
+    Widget page({CloudyScreenNotice? notice}) => barApp(
       CloudyScreen(
         head: const CloudyTopBar(title: 'Library'),
         notice: notice,
@@ -1129,21 +1130,24 @@ void main() {
 
   group('a list that has not moved since', () {
     // Two lists as the tabs of one page.
-    Widget tabs(ScrollController scroll, {required int open, Widget? notice}) =>
-        barApp(
-          CloudyScreen(
-            head: const CloudyTopBar(title: 'Library'),
-            notice: notice,
-            foot: _tabBar(),
-            body: (context, padding) => CloudyTabPages(
-              selectedIndex: open,
-              children: [
-                _rows(padding, scroll),
-                ListView(padding: padding),
-              ],
-            ),
-          ),
-        );
+    Widget tabs(
+      ScrollController scroll, {
+      required int open,
+      CloudyScreenNotice? notice,
+    }) => barApp(
+      CloudyScreen(
+        head: const CloudyTopBar(title: 'Library'),
+        notice: notice,
+        foot: _tabBar(),
+        body: (context, padding) => CloudyTabPages(
+          selectedIndex: open,
+          children: [
+            _rows(padding, scroll),
+            ListView(padding: padding),
+          ],
+        ),
+      ),
+    );
 
     // Scrolls the first tab, opens the other one and comes back.
     Future<void> comeBack(WidgetTester tester, ScrollController scroll) async {
@@ -1186,7 +1190,7 @@ void main() {
       await _install(tester);
       final scroll = ScrollController(initialScrollOffset: 300);
       addTearDown(scroll.dispose);
-      final notice = ValueNotifier<Widget?>(null);
+      final notice = ValueNotifier<CloudyScreenNotice?>(null);
       addTearDown(notice.dispose);
       await tester.pumpWidget(barApp(barPage()));
       Navigator.of(tester.element(_body)).push(
@@ -1210,7 +1214,7 @@ void main() {
   });
 
   group('what is brought into sight comes to rest clear of the bars', () {
-    Widget page(CloudyScreenBody body, {Widget? notice}) => barApp(
+    Widget page(CloudyScreenBody body, {CloudyScreenNotice? notice}) => barApp(
       CloudyScreen(
         head: const CloudyTopBar(title: 'Library'),
         notice: notice,

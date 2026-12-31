@@ -232,13 +232,70 @@ void main() {
         ),
       ],
     );
-    await _run(tester, 200);
+    await _run(tester, 96);
     await tester.tapAt(at);
     await _run(tester, 100);
     expect(app.sent, isEmpty);
     await _run(tester, 400);
     await tester.tapAt(at);
     expect(app.sent.single.single.options, ['Yes']);
+  });
+
+  testWidgets('a choice that has just moved under the finger is not picked by '
+      'it, however long that stays down', (tester) async {
+    final app = _App();
+    final above = ValueNotifier<double>(0);
+    addTearDown(above.dispose);
+    await _pump(
+      tester,
+      app,
+      around: (card) => SingleChildScrollView(
+        child: Column(
+          children: [
+            ValueListenableBuilder(
+              valueListenable: above,
+              builder: (_, height, _) => SizedBox(height: height),
+            ),
+            card,
+          ],
+        ),
+      ),
+    );
+    final first = tester.getCenter(find.text('The newest'));
+    final second = tester.getCenter(find.text('The site one'));
+    late Offset at;
+    // By one choice, and by so much that the finger was nowhere near.
+    for (final by in [second.dy - first.dy, 200.0]) {
+      at = first.translate(0, by);
+      above.value = 0;
+      await _rest(tester);
+      above.value = by;
+      await _run(tester, 32);
+      final finger = await tester.startGesture(at);
+      await _run(tester, 300);
+      await finger.up();
+      await _run(tester, 100);
+      expect(app.sent, isEmpty, reason: 'moved by $by');
+    }
+    await tester.tapAt(at);
+    expect(app.sent.single.single.options, ['The newest']);
+  });
+
+  testWidgets('a double tap on the last choice of the last question does not '
+      'send what is to be looked over', (tester) async {
+    final app = _App()..questions = [_three.first, _cookie];
+    await _pump(tester, app);
+    await tester.tap(find.text('Back'));
+    await _rest(tester);
+    final at = tester.getCenter(find.text('Neither'));
+    await tester.tapAt(at);
+    await _run(tester, 240);
+    await tester.tapAt(at);
+    await _run(tester, 400);
+    expect(app.sent, isEmpty);
+    // The same place, so that the tap above did come to it.
+    await tester.tapAt(at);
+    expect(app.sent, hasLength(1));
   });
 
   testWidgets('a refused answer opens the card again with the reason, the '
@@ -277,7 +334,7 @@ void main() {
     final app = _App()..questions = _three;
     await _pump(tester, app);
     await tester.tap(find.bySemanticsLabel('Skip').first);
-    await _run(tester, 500);
+    await _run(tester, 300);
     await tester.tap(find.text('Password'));
     await tester.pump(_frame);
     await tester.tap(find.text('Two tabs'));
@@ -285,7 +342,7 @@ void main() {
     await tester.enterText(find.byType(EditableText).at(1), ' a phone too ');
     await _run(tester, 400);
     await tester.tap(find.bySemanticsLabel('Next question').last);
-    await _run(tester, 500);
+    await _run(tester, 300);
     await tester.tap(find.text('New name'));
     await _run(tester, 500);
     expect(find.text('sid2').hitTestable(), findsOneWidget);

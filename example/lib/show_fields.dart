@@ -115,7 +115,6 @@ class _ShowFieldsState extends State<ShowFields> {
               CloudyBlockRow(
                 padding: const EdgeInsets.all(CloudySpace.nested),
                 child: CloudyInput(
-                  // PLACEHOLDER(copy)
                   label: 'Password',
                   hint: 'The one you sign in with on the computer.',
                   controller: _password,

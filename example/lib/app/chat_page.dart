@@ -184,8 +184,8 @@ class _About extends StatelessWidget {
   final List<Limit> limits;
 
   // The ink of the ring over it: only what runs out has a colour here.
-  static CloudyMeterVariant _level(double used) =>
-      used > 0.9 ? CloudyMeterVariant.warn : CloudyMeterVariant.quiet;
+  static CloudyLevel _level(double used) =>
+      used > 0.9 ? CloudyLevel.warning : CloudyLevel.quiet;
 
   static String _percent(double share) => '${(share * 100).round()}%';
 

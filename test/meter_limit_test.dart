@@ -19,7 +19,7 @@ class _Plan {
   Widget page({
     double limit = 0.8,
     bool enabled = true,
-    CloudyMeterVariant variant = CloudyMeterVariant.normal,
+    CloudyLevel variant = CloudyLevel.normal,
     TextDirection direction = TextDirection.ltr,
   }) => MaterialApp(
     theme: buildCloudyTheme(),
@@ -109,9 +109,9 @@ void main() {
           plan.page(
             enabled: stop != 'off',
             variant: switch (stop) {
-              'loading' => CloudyMeterVariant.loading,
-              'unknown' => CloudyMeterVariant.unknown,
-              _ => CloudyMeterVariant.normal,
+              'loading' => CloudyLevel.loading,
+              'unknown' => CloudyLevel.unknown,
+              _ => CloudyLevel.normal,
             },
           ),
         );

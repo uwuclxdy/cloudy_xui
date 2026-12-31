@@ -73,11 +73,12 @@ void main() {
     });
 
     test('both const palettes carry one table of every web token', () {
-      // The generated table holds 180 keys, both themes; each palette's
-      // mixes read all of them. Light --accent paints #0059BF, dark --accent,
+      // The generated table holds 94 keys, both themes (88 colour tokens and
+      // the six coats of the two elevFloat shadows); each palette's mixes
+      // read all of them. Light --accent paints #0059BF, dark --accent,
       // oklch(0.76 0.11 238), paints #68BBEF: both palettes declare both.
       expect(cloudyMocha.declared, same(cloudyLatte.declared));
-      expect(cloudyMocha.declared, hasLength(180));
+      expect(cloudyMocha.declared, hasLength(94));
       expect(cloudyLatte.accent.toARGB32(), 0xFF0059BF);
       expect(cloudyMocha.accent.toARGB32(), 0xFF68BBEF);
       _expectChannels(cloudyMocha.declared[0xFF0059BF]!, [
@@ -141,7 +142,6 @@ void main() {
       for (final (name, colour, l, c) in [
         ('accent', p.accent, t.accentL, t.accentC),
         ('accentHover', p.accentHover, t.hoverL, t.hoverC),
-        ('accentPress', p.accentPress, t.pressL, t.pressC),
         ('accentText', p.accentText, t.textL, t.textC),
       ]) {
         expect(colour, cloudyOklchToColor(l, c, hue), reason: '$name steps');

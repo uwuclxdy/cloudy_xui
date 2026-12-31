@@ -504,7 +504,6 @@ class _CloudyInputState extends State<CloudyInput>
     onPressed: widget.enabled ? _toggle : null,
     corners: low ? CloudyRadii.allNested : CloudyRadii.allCell,
     groundInset: const EdgeInsets.all(CloudySpace.loose),
-    // PLACEHOLDER(copy)
     semanticLabel: _revealed ? 'Hide password' : 'Show password',
     child: SizedBox.square(
       dimension: low ? CloudyControls.inRow : CloudyControls.button,

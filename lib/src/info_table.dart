@@ -17,7 +17,6 @@ import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnCode;
 import 'package:cloudy_xui/src/glued_text.dart' show cloudyCodeFeatures;
 import 'package:cloudy_xui/src/haptics.dart';
 import 'package:cloudy_xui/src/hit_area.dart' show CloudyReadingOrder;
-import 'package:cloudy_xui/src/icon.dart';
 import 'package:cloudy_xui/src/pair.dart';
 import 'package:cloudy_xui/src/pressable.dart';
 import 'package:cloudy_xui/src/row.dart' show cloudyRowLeast;
@@ -315,21 +314,23 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
     final said = machine
         ? Directionality(textDirection: TextDirection.ltr, child: words)
         : words;
-    if (mark == null && widget.row.onCopy == null) return said;
+    final copy = widget.row.onCopy != null;
+    if (mark == null && !copy) return said;
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: CloudySpace.point,
       children: [
-        ?mark,
+        if (mark != null) ...[mark, const SizedBox(width: CloudySpace.point)],
         Flexible(child: said),
-        if (widget.row.onCopy != null)
+        if (copy) ...[
+          const SizedBox(width: CloudySpace.beside),
           IconTheme(
-            data: const IconThemeData(size: CloudyControls.glyph),
-            child: CloudyCopyGlyph(
-              state: _beat!.state,
-              tone: CloudyIconTone.accent,
+            data: IconThemeData(
+              color: p.text3,
+              size: CloudyControls.glyphInText,
             ),
+            child: CloudyCopyGlyph(state: _beat!.state),
           ),
+        ],
       ],
     );
   }
@@ -341,7 +342,7 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
     Widget pair() => CloudyFactLine(
       key,
       vsync: this,
-      ink: p.text4,
+      ink: onCopy != null ? p.text3 : p.text4,
       column: widget.column,
       value: _value(p),
     );
@@ -365,6 +366,7 @@ class _FactState extends State<_Fact> with TickerProviderStateMixin {
       listenable: beat,
       builder: (context, _) => CloudyBlockRow.pressable(
         onPressed: _copy,
+        drawsIn: false,
         semanticLabel: beat.state == CloudyCopyBeatState.rest
             ? '${widget.copyLabel} $key'
             : beat.label(widget.copyLabel),

@@ -87,11 +87,24 @@ double _metaHeight(TextScaler scaler) => _line(CloudyType.note, scaler);
 
 const double _pillOver = (CloudyControls.pill - 18) / 2;
 
-double _secondLine(CloudyTopBar bar, TextScaler scaler) => bar.meta != null
-    ? _metaHeight(scaler) + 2 * _pillOver
-    : bar.subtitle != null
-    ? _line(CloudyType.note, scaler)
-    : 0;
+double _secondLine(CloudyTopBar bar, TextScaler scaler) => switch (bar.meta) {
+  null => 0,
+  String() => _line(CloudyType.note, scaler),
+  Widget() => _metaHeight(scaler) + 2 * _pillOver,
+  _ => 0,
+};
+
+/// The plain text [CloudyTopBar.meta] holds; null for a widget.
+String? _metaText(CloudyTopBar bar) => switch (bar.meta) {
+  final String text => text,
+  _ => null,
+};
+
+/// The widget [CloudyTopBar.meta] holds; null for a plain text.
+Widget? _metaWidget(CloudyTopBar bar) => switch (bar.meta) {
+  final Widget widget => widget,
+  _ => null,
+};
 
 // Whether a page had one under it while it was open. One that leaves has lost
 // its place among the others, and may go together with all that lay under it.
@@ -134,7 +147,7 @@ double _heightOf(BuildContext context, CloudyTopBar bar) {
 
 /// How far the line under Apple's bar reaches below it; 0 with none.
 double _metaUnder(BuildContext context, CloudyTopBar bar) =>
-    bar.meta == null && bar.mark == null && bar.end == null
+    _metaWidget(bar) == null && bar.mark == null && bar.end == null
     ? 0
     : math.max(
             _mark,
@@ -203,7 +216,6 @@ class CloudyTopBar extends StatefulWidget {
     super.key,
     this.title,
     this.titleTag,
-    this.subtitle,
     this.mark,
     this.meta,
     this.end,
@@ -219,7 +231,6 @@ class CloudyTopBar extends StatefulWidget {
   CloudyTopBar _going(VoidCallback onBack) => CloudyTopBar(
     title: title,
     titleTag: titleTag,
-    subtitle: subtitle,
     mark: mark,
     meta: meta,
     end: end,
@@ -238,16 +249,15 @@ class CloudyTopBar extends StatefulWidget {
   /// name wears a `CloudyHero` with the same tag. Apple's bar moves none.
   final Object? titleTag;
 
-  /// A second line under the title; [meta] takes its place.
-  final String? subtitle;
-
   /// A small drawing before the title, 20px: a state, a portrait.
   final Widget? mark;
 
-  /// One line of widgets under the title: a pill, a folder, a branch. It is as
-  /// high as a note, its text takes the note's style by itself, and it has the
-  /// title's width.
-  final Widget? meta;
+  /// One line under the title: a plain text, or widgets — a pill, a folder, a
+  /// branch. Its text takes the note's style by itself, and it has the title's
+  /// width. A widget may reach past the note's height above and below, as a
+  /// pill does; a plain text stays on the note's line, and on iOS 26+ it is
+  /// Apple's bar's own second line.
+  final Object? meta;
 
   /// One small thing before the actions: a figure, a ring.
   final Widget? end;
@@ -308,8 +318,19 @@ class _CloudyTopBarState extends State<CloudyTopBar> {
 
   void _onSupport() => setState(() {});
 
+  void _checkMeta() {
+    final meta = widget.meta;
+    assert(
+      meta == null || meta is String || meta is Widget,
+      'CloudyTopBar: meta takes a String or a Widget, not '
+      '${meta.runtimeType}; pass a String or one Widget, wrapping several '
+      'in a Row',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _checkMeta();
     final bar = _withBack(
       context,
       widget,
@@ -633,7 +654,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               cloudyHeadGround(p, widget.details.value),
               inset: inset,
               extent: extent,
-              words: bar.subtitle == null ? null : _words,
+              words: _metaText(bar) == null ? null : _words,
             ),
           ),
           if (shown != null)
@@ -642,7 +663,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               viewType: 'cloudy_xui/navbar',
               payload: {
                 'title': bar.title,
-                'subtitle': bar.subtitle,
+                'subtitle': _metaText(bar),
                 'menu': shown.menu == null ? null : _item(shown.menu!),
                 'actions': [for (final item in shown.actions) _item(item)],
                 'cta': shown.cta == null ? null : _item(shown.cta!),
@@ -654,7 +675,7 @@ class _NativeTopBarState extends State<_NativeTopBar> {
               },
               signature: [
                 bar.title,
-                bar.subtitle,
+                _metaText(bar),
                 _signature(shown.menu),
                 for (final item in shown.actions) _signature(item),
                 _signature(shown.cta),
@@ -709,7 +730,7 @@ class _UnderBar extends StatelessWidget {
       spacing: _beside,
       children: [
         ?bar.mark,
-        Expanded(child: _MetaText(child: bar.meta ?? const SizedBox())),
+        Expanded(child: _MetaText(child: _metaWidget(bar) ?? const SizedBox())),
         ?bar.end,
       ],
     ),
@@ -995,9 +1016,9 @@ class _PackageTopBarState extends State<_PackageTopBar> {
       bar.title == null
           ? 0.0
           : _widthOf(bar.title!, _titleStyle(bar), scaler, direction),
-      bar.subtitle == null || bar.meta != null
+      _metaText(bar) == null
           ? 0.0
-          : _widthOf(bar.subtitle!, CloudyType.note, scaler, direction),
+          : _widthOf(_metaText(bar)!, CloudyType.note, scaler, direction),
     );
     final wants =
         start +
@@ -1193,7 +1214,8 @@ class _MiddleState extends State<_Middle> {
     final p = CloudyTokens.of(context).palette;
     final scaler = MediaQuery.textScalerOf(context);
     final title = bar.title;
-    final subtitle = bar.subtitle;
+    final metaText = _metaText(bar);
+    final metaWidget = _metaWidget(bar);
     final meta = bar.meta;
     final opens = bar.details != null;
     Widget? name;
@@ -1240,18 +1262,18 @@ class _MiddleState extends State<_Middle> {
                 child: CloudySwap(
                   inTurn: true,
                   alignment: AlignmentDirectional.topStart,
-                  child: meta != null
+                  child: metaText != null
+                      ? _MetaText(child: Text(metaText))
+                      : metaWidget != null
                       ? SizedBox(
                           height: _metaHeight(scaler),
                           child: OverflowBox(
                             alignment: AlignmentDirectional.centerStart,
                             minHeight: 0,
                             maxHeight: _metaHeight(scaler) + 2 * _pillOver,
-                            child: _MetaText(child: meta),
+                            child: _MetaText(child: metaWidget),
                           ),
                         )
-                      : subtitle != null
-                      ? _MetaText(child: Text(subtitle))
                       : null,
                 ),
               ),
@@ -1301,7 +1323,7 @@ class _MiddleState extends State<_Middle> {
       builder: (context, child) => CloudyPressable(
         onPressed: details.toggle,
         semanticLabel: title ?? '',
-        semanticValue: meta == null ? subtitle : bar.spokenMeta,
+        semanticValue: meta == null ? null : bar.spokenMeta ?? metaText,
         expanded: details.open.value,
         groundInset: EdgeInsetsDirectional.fromSTEB(
           -widget.reach.start,

@@ -34,6 +34,7 @@ import 'package:cloudy_xui/src/opening.dart';
 import 'package:cloudy_xui/src/page_keyboard.dart';
 import 'package:cloudy_xui/src/page_room.dart' show CloudyPageBody;
 import 'package:cloudy_xui/src/reduce_motion.dart' show cloudyReduceMotion;
+import 'package:cloudy_xui/src/screen_notice.dart' show CloudyScreenNotice;
 import 'package:cloudy_xui/src/swap.dart';
 import 'package:cloudy_xui/src/tab_bar.dart' show CloudyTabBar;
 import 'package:cloudy_xui/src/tab_pages.dart'
@@ -106,12 +107,12 @@ class CloudyScreen extends StatefulWidget {
   final Widget? head;
 
   /// One line under the head, for as long as it is so: what the page shows is
-  /// not from now, or the connection is gone. A `CloudyScreenNotice` is one.
+  /// not from now, or the connection is gone.
   ///
   /// It comes and goes by itself when this turns from null and back. The page
   /// moves down for it; a list that is scrolled, or that a finger is on, stays
   /// where it is under the finger, and the line comes in over its top.
-  final Widget? notice;
+  final CloudyScreenNotice? notice;
 
   /// The body, between the head and the foot.
   final CloudyScreenBody body;
@@ -163,7 +164,8 @@ class _CloudyScreenState extends State<CloudyScreen>
         case final Bar found:
           bar = true;
           if (found case CloudyTopBar(:final meta, :final mark, :final end)) {
-            lined = lined || (meta ?? mark ?? end) != null;
+            // A text stands in Apple's bar itself.
+            lined = lined || (meta is Widget ? meta : mark ?? end) != null;
           }
         case CloudyFoot():
           typed = true;

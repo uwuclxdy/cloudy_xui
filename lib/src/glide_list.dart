@@ -37,7 +37,11 @@ import 'package:flutter/widgets.dart';
 /// they go on. A far push is the exception: the row it removes finishes
 /// covering and folding even under another finger, and the next push can
 /// start in its place. A control of its own inside a row, such as "Allow",
-/// stands in a `CloudyTapGuard`.
+/// stands in the seen family: a `CloudySeenScope` round it, a
+/// `CloudySeenTarget` round what the press decides about, and a
+/// `CloudySeenGate` round the control. The control never works while a text in
+/// that target is cut, so no `CloudyListRow`, whose title is cut to one line,
+/// goes in one: it takes the request as its `ask` instead.
 ///
 /// Give [items] a new list, or the same one changed, whenever something
 /// changes; each id once. Under reduced motion nothing travels and what is new

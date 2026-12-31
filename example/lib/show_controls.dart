@@ -183,26 +183,15 @@ class _ShowControlsState extends State<ShowControls> {
                   onChanged: (on) => setState(() => _charging = on),
                 ),
               ),
-              CloudyBlockRow(
-                padding: const EdgeInsets.fromLTRB(
-                  CloudySpace.inset,
-                  CloudySpace.between,
-                  CloudySpace.inset,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _Label('Stop below'),
-                    CloudySlider(
-                      value: _battery,
-                      max: 50,
-                      step: 5,
-                      semanticLabel: 'Stop below, battery',
-                      format: (value) => '${value.round()}%',
-                      onChanged: (value) => setState(() => _battery = value),
-                    ),
-                  ],
+              CloudySettingRow(
+                label: 'Stop below',
+                slider: CloudySlider(
+                  value: _battery,
+                  max: 50,
+                  step: 5,
+                  semanticLabel: 'Stop below, battery',
+                  format: (value) => '${value.round()}%',
+                  onChanged: (value) => setState(() => _battery = value),
                 ),
               ),
             ],
@@ -281,7 +270,7 @@ class _Status extends StatelessWidget {
                 ],
               ),
               if (backup.starting)
-                const CloudyProgress.indeterminate(semanticLabel: 'Copied')
+                const CloudySpinner(semanticLabel: 'Copied')
               else
                 CloudyProgress(value: done ?? 0, semanticLabel: 'Copied'),
               CloudyUnavailable(

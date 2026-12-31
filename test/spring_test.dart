@@ -159,11 +159,7 @@ void main() {
     });
 
     test('an exit token keeps its cubic on Android too', () {
-      for (final token in [
-        CloudyMotion.outTint,
-        CloudyMotion.outNear,
-        CloudyMotion.outFar,
-      ]) {
+      for (final token in [CloudyMotion.outNear]) {
         final move = cloudyMove(
           TargetPlatform.android,
           token,

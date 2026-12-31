@@ -457,6 +457,54 @@ void main() {
       expect(tester.getRect(find.byKey(const ValueKey('probeBody'))).top, 127);
       expect(tester.getRect(find.text('Synced')).bottom <= bar.bottom, isTrue);
     });
+
+    testWidgets('a plain meta text takes the note line, a widget reaches past '
+        'it', (tester) async {
+      sizeWindow(tester);
+      await tester.pumpWidget(
+        barApp(_page(fullTopBar()), scaler: const TextScaler.linear(2)),
+      );
+      await tester.pumpAndSettle();
+      final plain = tester.getRect(find.byType(CloudyTopBar)).height;
+      await tester.pumpWidget(
+        barApp(
+          _page(fullTopBar(meta: const Text('Synced'))),
+          scaler: const TextScaler.linear(2),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final widget = tester.getRect(find.byType(CloudyTopBar)).height;
+      expect(plain, 80);
+      expect(widget, plain + 6);
+    });
+
+    testWidgets('a meta neither a text nor a widget asserts with its type, '
+        'what the slot takes and the way out', (tester) async {
+      sizeWindow(tester);
+      for (final (meta, came) in <(Object, String)>[
+        (const [Text('Synced')], 'List<Text>'),
+        (42, 'int'),
+      ]) {
+        await tester.pumpWidget(barApp(_page(fullTopBar(meta: meta))));
+        final error = tester.takeException();
+        expect(
+          error,
+          isA<AssertionError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('CloudyTopBar'),
+              contains('String or a Widget'),
+              contains(came),
+              contains('Row'),
+            ),
+          ),
+          reason: '$meta',
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('the details under the title', () {
@@ -465,7 +513,7 @@ void main() {
       CloudyScreen(
         head: CloudyTopBar(
           title: 'Library',
-          subtitle: 'Synced',
+          meta: 'Synced',
           details: const CloudyBlockRow(child: Text('Folder')),
           onBack: () {},
         ),
@@ -545,8 +593,8 @@ void main() {
   });
 
   group("iOS 26+: Apple's UINavigationBar", () {
-    testWidgets('the bar goes to native as data: title, subtitle, items, '
-        'CTA, the sapphire, the way back leading', (tester) async {
+    testWidgets('the bar goes to native as data: title, its second line, '
+        'items, CTA, the sapphire, the way back leading', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -621,7 +669,7 @@ void main() {
     }
 
     testWidgets('a change goes out as an update: a disabled item, no '
-        'back, no subtitle', (tester) async {
+        'back, no second line', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -647,13 +695,29 @@ void main() {
       expect(native.barUpdates[_navbar]!.last['menu'], isNull);
       await tester.pumpWidget(
         barApp(
-          _page(fullTopBar(alertsEnabled: false, back: false, subtitle: null)),
+          _page(fullTopBar(alertsEnabled: false, back: false, meta: null)),
         ),
       );
       await tester.pumpAndSettle();
       expect(native.barUpdates[_navbar], hasLength(3));
       final bar = native.barUpdates[_navbar]!.last;
       expect(bar['subtitle'], isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets("a plain meta text goes as Apple's second line, a widget meta "
+        'as the line under the bar', (tester) async {
+      sizeWindow(tester);
+      final native = GlassNative(tester)..install();
+      await _glyphs(tester);
+      await tester.pumpWidget(barApp(_page(fullTopBar(meta: 'Synced now'))));
+      await tester.pumpAndSettle();
+      expect(native.bar(_navbar)['subtitle'], 'Synced now');
+      await tester.pumpWidget(
+        barApp(_page(fullTopBar(meta: const Text('3 people')))),
+      );
+      await tester.pumpAndSettle();
+      expect(native.bar(_navbar)['subtitle'], isNull);
+      expect(find.text('3 people'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('native taps reach their callbacks', (tester) async {
@@ -1129,8 +1193,8 @@ void main() {
       expect((decoration.gradient! as LinearGradient).stops, [0, 1, 1, 1]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('with a subtitle: the ground holds to the last line of words, '
-        'then lets go', (tester) async {
+    testWidgets('with a plain meta text: the ground holds to the last line of '
+        'words, then lets go', (tester) async {
       sizeWindow(tester);
       final native = GlassNative(tester)..install();
       await _glyphs(tester);
@@ -1189,7 +1253,7 @@ void main() {
           barApp(
             Align(
               alignment: Alignment.topCenter,
-              child: fullTopBar(subtitle: null),
+              child: fullTopBar(meta: null),
             ),
           ),
         );

@@ -21,7 +21,7 @@ import 'helpers/chart_samples.dart';
 import 'helpers/os_flags.dart';
 
 /// Short of every 5% clock in the package (the longest, 440 ms, ends at
-/// 22 ms) and inside every whole one (the shortest, `outTint`, 72 ms).
+/// 22 ms) and inside every whole one (the shortest, `outNear`, 108 ms).
 const Duration _probe = Duration(milliseconds: 25);
 
 const String _entryPrefix = 'gallery:';

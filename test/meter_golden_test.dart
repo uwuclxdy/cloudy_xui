@@ -39,10 +39,10 @@ final _states = Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   spacing: CloudySpace.part,
   children: [
-    for (final variant in CloudyMeterVariant.values)
+    for (final variant in CloudyLevel.values)
       CloudyMeter(
         label: variant.name,
-        value: variant == CloudyMeterVariant.over ? 1.05 : 0.7,
+        value: variant == CloudyLevel.over ? 1.05 : 0.7,
         valueText: '70%',
         variant: variant,
       ),
@@ -50,7 +50,7 @@ final _states = Column(
       label: 'stale',
       value: 0.7,
       valueText: '70%',
-      variant: CloudyMeterVariant.quiet,
+      variant: CloudyLevel.quiet,
       stale: true,
     ),
     const CloudyMeter(

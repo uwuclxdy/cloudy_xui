@@ -53,11 +53,8 @@ final _landed = <String>{
   'band-accent',
   'accent',
   'accent-hover',
-  'accent-press',
   'accent-text',
   'accent-quiet',
-  'accent-line',
-  'accent-glow',
   'on-accent',
   'focus-ring',
   'eye',
@@ -78,12 +75,7 @@ final _landed = <String>{
   'chart-series-3',
   'chart-series-4',
   'backdrop',
-  'contact-1',
-  'contact-2',
   'elev-float',
-  'lit-1',
-  'lit-2',
-  'card-line',
   'brand-ring',
   'glass-bar-tint',
   'glass-tint',
@@ -93,22 +85,28 @@ final _landed = <String>{
   'glass-danger',
   'glass-danger-text',
   'glass-disabled',
-  'glass-edge',
   'glass-series-1',
   'glass-series-2',
   'glass-accent-text',
   'glass-accent',
-  for (final f in _catFields) 'cat-$f',
 };
 
 /// Colour custom properties the package drops on purpose, each with its reason.
 /// A row whose token the web declares no colour for fails the run (see
 /// [_staleRows]): it would hide that token if the web brought it back.
-const _skip = <String, String>{
+final _skip = <String, String>{
   'accent-label': 'CloudyMix.accentLabel computes it from the accent, the text and the glass ground',
   'scrollbar-thumb': 'the system draws the scrollbar',
-  'elev-1':
-      'composed of lit-1 + contact-1; the lit edge stays a separate Border',
+  'accent-press': 'no package widget reads it',
+  'accent-line': 'no package widget reads it',
+  'accent-glow': _noShadow,
+  'elev-1': _noShadow,
+  'contact-1': _noShadow,
+  'contact-2': _noShadow,
+  'lit-1': _noShadow,
+  'lit-2': _noShadow,
+  'card-line': _noShadow,
+  'glass-edge': 'no package widget reads it',
   'cel-rest': _celSkip,
   'cel-hover': _celSkip,
   'cel-press': _celSkip,
@@ -137,11 +135,14 @@ const _skip = <String, String>{
   'tint-ground':
       "the package's page is flat, so a tint off glass lies on whatever is "
       'under it: tintGround stays clear there',
+  for (final f in _catFields) 'cat-$f': _catSkip,
 };
 
+const _noShadow = 'no container carries a shadow';
+const _catSkip = 'no package widget reads it';
 const _celSkip =
-    'its colours land as cel and cardLine; how far a hard shadow lies and how '
-    "wide an outline is are the package's own";
+    'its colours land as cel; how far a hard shadow lies and how wide an '
+    "outline is are the package's own";
 const _skySkip = "CloudySky does not draw the web's banded sky or its clouds";
 const _cardGlassSkip = "the package's cards are opaque";
 
@@ -434,7 +435,7 @@ List<String> _staleRows(Map<String, String> dark, Map<String, String> light) {
   ];
 }
 
-/// The categorical and per-language palettes, landed as `CloudyCat`.
+/// The categorical and per-language palettes, skipped: no widget reads them.
 const _catFields = [
   'rosewater',
   'flamingo',
@@ -671,18 +672,6 @@ Oklch _oklchIn(
   );
 }
 
-/// The lit edge's painted sRGB level lift on the surface, measured on the red
-/// channel (the web's own painted-delta rule: 18 / 21 levels). Positive = a
-/// light lift, negative = a shade.
-int _litLevels(Oklch lit, Oklch surface) {
-  final litRed = _gammaLevel(_toLinearSrgb(lit.l, lit.c, lit.h)[0]);
-  final surfaceRed = _gammaLevel(
-    _toLinearSrgb(surface.l, surface.c, surface.h)[0],
-  );
-  final composited = surfaceRed * (1 - lit.a) + litRed * lit.a;
-  return composited.round() - surfaceRed;
-}
-
 class ShadowSpec {
   ShadowSpec(this.inset, this.dx, this.dy, this.blur, this.spread, this.color);
   final bool inset;
@@ -720,7 +709,7 @@ List<ShadowSpec> _parseShadows(String name, String raw) {
   return out;
 }
 
-/// A list of contact/elevation coats as `[BoxShadow(...), ...]`.
+/// A list of elevation coats as `[BoxShadow(...), ...]`.
 String _coatsExpr(String name, String raw) {
   final buf = StringBuffer('[\n');
   for (final s in _parseShadows(name, raw)) {
@@ -737,50 +726,12 @@ String _coatsExpr(String name, String raw) {
   return buf.toString();
 }
 
-/// --elev-float's coats without the lit edge it opens with, which the port
-/// draws as a Border of its own (`litEdge2`).
+/// --elev-float's coats without the inset lit edge it opens with, which a box
+/// shadow coat cannot paint.
 String _elevFloat(Map<String, String> theme) => _need(
   theme,
   'elev-float',
 ).replaceFirst(RegExp(r'^var\(--lit-2\)\s*,\s*'), '');
-
-/// An inset lit-edge as a one-sided 1px `Border(...)`, plus its painted level
-/// count, computed from the alpha and the surface, never typed.
-String _litEdgeWithLevels(String name, String raw, String surfaceRaw) {
-  final coats = _parseShadows(name, raw);
-  final s = coats.first;
-  if (coats.length > 1 ||
-      !s.inset ||
-      s.dx != 0 ||
-      s.dy.abs() != 1 ||
-      s.blur != 0 ||
-      s.spread != 0) {
-    throw FormatException('--$name is not one 1px inset edge: $raw');
-  }
-  final lit = s.color;
-  final surface = _parseOklch('surface-1', surfaceRaw);
-  final lift = _litLevels(lit, surface);
-  final side = s.dy > 0 ? 'top' : 'bottom';
-  final label = lit.l >= 0.9 ? 'white' : 'shade';
-  final alpha = lit.a.toStringAsFixed(3);
-  return 'Border($side: BorderSide(color: ${_oklchExpr(name, lit)})), // $label $alpha, ${lift.abs()} sRGB levels';
-}
-
-/// The card's drawn line: a 1px, zero-blur, 1px-spread box-shadow outside the
-/// box — the web's `box-shadow: 0 0 0 1px var(--card-line)`, so the content box
-/// keeps the web's size (a Border paints inside and shrinks it).
-String _cardLineExpr(String color) =>
-    'BoxShadow(color: $color, spreadRadius: 1)';
-
-/// The accent glow (`0 0 10px 0 <color>`) as a `BoxShadow(color: ..., blurRadius: 10)`.
-String _glowExpr(String name, String raw) {
-  final coats = _parseShadows(name, raw);
-  final s = coats.first;
-  if (coats.length > 1 || s.inset || s.dx != 0 || s.dy != 0 || s.spread != 0) {
-    throw FormatException('--$name is not one centred glow: $raw');
-  }
-  return 'BoxShadow(color: ${_oklchExpr(name, s.color)}, blurRadius: ${_dnum(s.blur)})';
-}
 
 /// Prints [x] in its shortest 6-decimal form, so no binary noise lands in the
 /// emitted literal.
@@ -824,7 +775,7 @@ String emit(
   b.writeln('// Input sha256: $sha');
   b.writeln('// Cursor input sha256: $cursorSha');
   b.writeln('//');
-  b.writeln('// design tokens: dark-first, tone plus measured elevation.');
+  b.writeln('// design tokens: dark-first, tone and status.');
   b.writeln(
     '// Pure const values. theme.dart maps these onto ThemeData/ColorScheme/TextTheme.',
   );
@@ -876,11 +827,8 @@ String emit(
     'bandAccent',
     'accent',
     'accentHover',
-    'accentPress',
     'accentText',
     'accentQuiet',
-    'accentLine',
-    'accentGlow',
     'onAccent',
     'focusRing',
     'eye',
@@ -898,12 +846,7 @@ String emit(
     'dangerQuiet',
     'chartSeries',
     'backdrop',
-    'elev1',
-    'elev2',
     'elevFloat',
-    'litEdge',
-    'litEdge2',
-    'cardLine',
     'brandRing',
     'glassBarTint',
     'glassTint',
@@ -912,12 +855,10 @@ String emit(
     'glassDanger',
     'glassDangerText',
     'glassDisabled',
-    'glassEdge',
     'glassSeries',
     'glassAccentText',
     'glassAccent',
     'glassQuietShare',
-    'glassLineShare',
     'tintGround',
     'glassGround',
     'iconDim',
@@ -968,17 +909,9 @@ String emit(
   }
   b.writeln();
   b.writeln('  // Sapphire primary and its states.');
-  for (final f in [
-    'accent',
-    'accentHover',
-    'accentPress',
-    'accentText',
-    'accentQuiet',
-    'accentLine',
-  ]) {
+  for (final f in ['accent', 'accentHover', 'accentText', 'accentQuiet']) {
     decl('Color', f);
   }
-  decl('BoxShadow', 'accentGlow');
   decl('Color', 'onAccent');
   b.writeln('  // The keyboard focus ring: the accent dark, accentText light.');
   decl('Color', 'focusRing');
@@ -1017,21 +950,12 @@ String emit(
   decl('Color', 'backdrop');
   b.writeln();
   b.writeln(
-    '  // Elevation: a lit edge (Border on the surface) plus three tight coats.',
+    "  // A floating panel's shadow: the web's tight coats, without its lit edge.",
   );
-  decl('List<BoxShadow>', 'elev1');
-  decl('List<BoxShadow>', 'elev2');
   decl('List<BoxShadow>', 'elevFloat');
-  decl('Border', 'litEdge');
-  decl('Border', 'litEdge2');
-  b.writeln();
-  b.writeln("  // The card's drawn line: a 1px hairline outside the box.");
-  decl('BoxShadow', 'cardLine');
   b.writeln();
   b.writeln('  // Glass (iOS 26+ chrome). The web material: the bar and panel');
-  b.writeln(
-    '  // tints and the edge, translucent; the re-floored text, danger and',
-  );
+  b.writeln('  // tints, translucent; the re-floored text, danger and');
   b.writeln(
     '  // disabled steps a glass surface reads in place of text2, text3/text4,',
   );
@@ -1041,7 +965,7 @@ String emit(
   b.writeln(
     "  // accent text and the accent re-floored; the accent's share of the opaque",
   );
-  b.writeln('  // quiet fill and accent line it mixes onto its own tone.');
+  b.writeln('  // quiet fill it mixes onto its own tone.');
   for (final f in [
     'glassBarTint',
     'glassTint',
@@ -1050,7 +974,6 @@ String emit(
     'glassDanger',
     'glassDangerText',
     'glassDisabled',
-    'glassEdge',
   ]) {
     decl('Color', f);
   }
@@ -1058,7 +981,6 @@ String emit(
   decl('Color', 'glassAccentText');
   decl('Color', 'glassAccent');
   decl('double', 'glassQuietShare');
-  decl('double', 'glassLineShare');
   b.writeln(
     "  // What a tint mixes onto: transparent, or a glass surface's own tone,",
   );
@@ -1123,12 +1045,7 @@ String emit(
   b.writeln('    double d(double x, double y) => x + (y - x) * t;');
   b.writeln('    return CloudyPalette(');
   for (final f in fields) {
-    if (f == 'accentGlow') {
-      b.writeln('      accentGlow: BoxShadow(');
-      b.writeln('        color: c(a.accentGlow.color, b.accentGlow.color),');
-      b.writeln('        blurRadius: a.accentGlow.blurRadius,');
-      b.writeln('      ),');
-    } else if (f == 'chartSeries') {
+    if (f == 'chartSeries') {
       b.writeln(
         '      chartSeries: List.generate(4, (i) => c(a.chartSeries[i], b.chartSeries[i])),',
       );
@@ -1136,25 +1053,9 @@ String emit(
       b.writeln(
         '      glassSeries: List.generate(2, (i) => c(a.glassSeries[i], b.glassSeries[i])),',
       );
-    } else if (f == 'elev1') {
-      b.writeln(
-        '      elev1: BoxShadow.lerpList(a.elev1, b.elev1, t) ?? b.elev1,',
-      );
-    } else if (f == 'elev2') {
-      b.writeln(
-        '      elev2: BoxShadow.lerpList(a.elev2, b.elev2, t) ?? b.elev2,',
-      );
     } else if (f == 'elevFloat') {
       b.writeln(
         '      elevFloat: BoxShadow.lerpList(a.elevFloat, b.elevFloat, t) ?? b.elevFloat,',
-      );
-    } else if (f == 'litEdge') {
-      b.writeln('      litEdge: b.litEdge,');
-    } else if (f == 'litEdge2') {
-      b.writeln('      litEdge2: b.litEdge2,');
-    } else if (f == 'cardLine') {
-      b.writeln(
-        '      cardLine: BoxShadow.lerp(a.cardLine, b.cardLine, t) ?? b.cardLine,',
       );
     } else if (f == 'declared') {
       b.writeln('      declared: {...a.declared, ...b.declared},');
@@ -1190,13 +1091,8 @@ String emit(
   b.writeln('  bandAccent: ${dcolor('band-accent')},');
   b.writeln('  accent: ${dcolor('accent')},');
   b.writeln('  accentHover: ${dcolor('accent-hover')},');
-  b.writeln('  accentPress: ${dcolor('accent-press')},');
   b.writeln('  accentText: ${dcolor('accent-text')},');
   b.writeln('  accentQuiet: ${dcolor('accent-quiet')},');
-  b.writeln('  accentLine: ${dcolor('accent-line')},');
-  b.writeln(
-    '  accentGlow: ${_glowExpr('accent-glow', _need(d, 'accent-glow'))},',
-  );
   b.writeln('  onAccent: ${dcolor('on-accent')},');
   b.writeln('  focusRing: ${dcolor('focus-ring')},');
   b.writeln('  eye: ${dcolor('eye')},');
@@ -1221,18 +1117,7 @@ String emit(
   }
   b.writeln('  ],');
   b.writeln('  backdrop: ${dcolor('backdrop')},');
-  b.writeln('  elev1: ${_coatsExpr('contact-1', _need(d, 'contact-1'))},');
-  b.writeln('  elev2: ${_coatsExpr('contact-2', _need(d, 'contact-2'))},');
   b.writeln('  elevFloat: ${_coatsExpr('elev-float', _elevFloat(d))},');
-  b.writeln(
-    '  litEdge: ${_litEdgeWithLevels('lit-1', _need(d, 'lit-1'), _need(d, 'surface-1'))}',
-  );
-  b.writeln(
-    '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(d, 'lit-2'), _need(d, 'surface-1'))}',
-  );
-  b.writeln(
-    '  cardLine: ${_cardLineExpr(dcolor('card-line'))}, // 1px drawn hairline outside the box',
-  );
   void glass(Map<String, String> theme, String iconDim) {
     String color(String name) => _oklchExpr(name, _oklchIn(theme, name, d));
     String share(String name) => _dnum(_share(name, _resolve(theme, name, d)));
@@ -1243,7 +1128,6 @@ String emit(
     b.writeln('  glassDanger: ${color('glass-danger')},');
     b.writeln('  glassDangerText: ${color('glass-danger-text')},');
     b.writeln('  glassDisabled: ${color('glass-disabled')},');
-    b.writeln('  glassEdge: ${color('glass-edge')},');
     b.writeln('  glassSeries: [');
     for (final i in [1, 2]) {
       b.writeln('    ${color('glass-series-$i')},');
@@ -1252,7 +1136,6 @@ String emit(
     b.writeln('  glassAccentText: ${color('glass-accent-text')},');
     b.writeln('  glassAccent: ${color('glass-accent')},');
     b.writeln('  glassQuietShare: ${share('glass-quiet-share')},');
-    b.writeln('  glassLineShare: ${share('glass-line-share')},');
     b.writeln('  tintGround: Color(0x00000000),');
     b.writeln(
       '  glassGround: '
@@ -1288,13 +1171,8 @@ String emit(
   b.writeln('  bandAccent: ${lcolor('band-accent')},');
   b.writeln('  accent: ${lcolor('accent')},');
   b.writeln('  accentHover: ${lcolor('accent-hover')},');
-  b.writeln('  accentPress: ${lcolor('accent-press')},');
   b.writeln('  accentText: ${lcolor('accent-text')},');
   b.writeln('  accentQuiet: ${lcolor('accent-quiet')},');
-  b.writeln('  accentLine: ${lcolor('accent-line')},');
-  b.writeln(
-    '  accentGlow: ${_glowExpr('accent-glow', _need(l, 'accent-glow'))},',
-  );
   b.writeln('  onAccent: ${lcolor('on-accent')},');
   b.writeln('  focusRing: ${lcolor('focus-ring')},');
   b.writeln('  eye: ${lcolor('eye')},');
@@ -1319,25 +1197,13 @@ String emit(
   }
   b.writeln('  ],');
   b.writeln('  backdrop: ${lcolor('backdrop')},');
-  b.writeln('  elev1: ${_coatsExpr('contact-1', _need(l, 'contact-1'))},');
-  b.writeln('  elev2: ${_coatsExpr('contact-2', _need(l, 'contact-2'))},');
   b.writeln('  elevFloat: ${_coatsExpr('elev-float', _elevFloat(l))},');
-  b.writeln(
-    '  litEdge: ${_litEdgeWithLevels('lit-1', _need(l, 'lit-1'), _need(l, 'surface-1'))}',
-  );
-  b.writeln(
-    '  litEdge2: ${_litEdgeWithLevels('lit-2', _need(l, 'lit-2'), _need(l, 'surface-1'))}',
-  );
-  b.writeln(
-    '  cardLine: ${_cardLineExpr(lcolor('card-line'))}, // 1px drawn hairline outside the box',
-  );
   glass(l, 'dimLight');
   b.writeln(');');
   b.writeln();
 
   _emitMix(b);
   _emitAccent(b, d, l);
-  _emitCat(b, d, l);
   emitCursor(b, cursorDark, cursorLight);
   b.writeln(
     '/// Every colour token above, both themes, as the web declares it, keyed',
@@ -1441,23 +1307,20 @@ void _emitMix(StringBuffer b) {
   b.writeln('  }');
   b.writeln();
   b.writeln(
-    '  // The quiet fill and the accent line, opaque on a ground, as the web mixes',
+    '  // The quiet fill, opaque on a ground, as the web mixes it: in oklch, so',
   );
   b.writeln(
-    '  // them: the fill in oklch, so its hue walks from the accent to the ground,',
+    '  // its hue walks from the accent to the ground. The palettes hold the fill',
   );
   b.writeln(
-    '  // the line in sRGB. The palettes hold the fill on surface1; a glass surface',
+    '  // on surface1; a glass surface mixes it on its own tone, since a',
   );
   b.writeln(
-    '  // mixes both on its own tone, since a translucent fill over glass composites',
+    '  // translucent fill over glass composites twice and drifts with whatever',
   );
-  b.writeln('  // twice and drifts with whatever passes behind it.');
+  b.writeln('  // passes behind it.');
   b.writeln('  static Color glassQuiet(CloudyPalette p, Color ground) =>');
   b.writeln('      _oklchMix(p.accent, ground, p.glassQuietShare, p);');
-  b.writeln();
-  b.writeln('  static Color glassLine(CloudyPalette p, Color ground) =>');
-  b.writeln('      _srgbMix(p.accent, p.glassLineShare, ground, p);');
   b.writeln();
   b.writeln(
     "  /// A tint: `color-mix(in srgb, colour share, ground)`, the web's every",
@@ -1501,8 +1364,6 @@ const _accentToneFields = [
   'accentC',
   'hoverL',
   'hoverC',
-  'pressL',
-  'pressC',
   'textL',
   'textC',
   'glassTextL',
@@ -1649,7 +1510,6 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
     for (final (field, token) in [
       ('accent', 'accent'),
       ('hover', 'accent-hover'),
-      ('press', 'accent-press'),
       ('text', 'accent-text'),
       ('glassText', 'glass-accent-text'),
       ('glassAccent', 'glass-accent'),
@@ -1667,42 +1527,6 @@ void _emitAccent(StringBuffer b, Map<String, String> d, Map<String, String> l) {
   b.writeln('/// Light (Latte) accent tiers.');
   b.writeln('const CloudyAccentTone cloudyAccentLight = CloudyAccentTone(');
   tone(l);
-  b.writeln(');');
-  b.writeln();
-}
-
-void _emitCat(StringBuffer b, Map<String, String> d, Map<String, String> l) {
-  b.writeln(
-    '/// The categorical and per-language palettes (tags, dots, syntax,',
-  );
-  b.writeln(
-    '/// multi-series charts). Two const instances live at the bottom.',
-  );
-  b.writeln('@immutable');
-  b.writeln('class CloudyCat {');
-  b.writeln('  const CloudyCat({');
-  for (final f in _catFields) {
-    b.writeln('    required this.$f,');
-  }
-  b.writeln('  });');
-  b.writeln();
-  for (final f in _catFields) {
-    b.writeln('  final Color $f;');
-  }
-  b.writeln('}');
-  b.writeln();
-  b.writeln('/// Dark (Mocha) categorical palette.');
-  b.writeln('const CloudyCat cloudyCatDark = CloudyCat(');
-  for (final f in _catFields) {
-    b.writeln('  $f: ${_colorExpr('cat-$f', _need(d, 'cat-$f'))},');
-  }
-  b.writeln(');');
-  b.writeln();
-  b.writeln('/// Light (Latte) categorical palette.');
-  b.writeln('const CloudyCat cloudyCatLight = CloudyCat(');
-  for (final f in _catFields) {
-    b.writeln('  $f: ${_colorExpr('cat-$f', _need(l, 'cat-$f'))},');
-  }
   b.writeln(');');
   b.writeln();
 }

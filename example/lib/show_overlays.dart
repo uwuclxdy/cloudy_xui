@@ -226,30 +226,28 @@ class _OverlaysShowState extends State<OverlaysShow> {
         children: [
           CloudyBlock(
             children: [
-              _Row(
+              CloudyRow(
+                '${changedFiles.length} files changed',
                 id: 'files',
-                label: '${changedFiles.length} files changed',
                 note: 'Since Saturday, 21:04',
                 onPressed: _openFiles,
               ),
-              _Row(
+              CloudyRow(
+                'Kept on',
                 id: 'place',
-                label: 'Kept on',
                 value: _places[_place].$1,
                 onPressed: _pickPlace,
               ),
-              _Row(id: 'name', label: 'Name', value: _name, onPressed: _rename),
-              _Row(id: 'note', label: 'Note', value: _note, onPressed: _write),
+              CloudyRow('Name', id: 'name', value: _name, onPressed: _rename),
+              CloudyRow('Note', id: 'note', value: _note, onPressed: _write),
             ],
           ),
           const SizedBox(height: CloudySpace.between),
           CloudyBlock(
             children: [
-              _Row(
+              CloudyRow(
+                _ends?.isActive ?? false ? 'Stop the backup' : 'Back up now',
                 id: 'run',
-                label: _ends?.isActive ?? false
-                    ? 'Stop the backup'
-                    : 'Back up now',
                 note: 'Also runs every Sunday',
                 onPressed: _backUp,
               ),
@@ -259,17 +257,17 @@ class _OverlaysShowState extends State<OverlaysShow> {
           CloudyBlock(
             children: [
               for (final day in const ['Saturday', 'Friday', 'Thursday'])
-                _Row(id: day, label: day, note: 'Nothing changed'),
+                CloudyRow(day, id: day, note: 'Nothing changed'),
             ],
           ),
           const SizedBox(height: CloudySpace.between),
-          _Fold(
+          CloudyFold(
             open: !_deleted,
             child: CloudyBlock(
               children: [
-                _Row(
+                CloudyRow(
+                  'Delete this backup',
                   id: 'delete',
-                  label: 'Delete this backup',
                   note: 'Its files go too',
                   danger: true,
                   onPressed: _delete,
@@ -279,94 +277,6 @@ class _OverlaysShowState extends State<OverlaysShow> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Gives [child] its room while it is there, and closes over it when it goes.
-class _Fold extends StatelessWidget {
-  const _Fold({required this.open, required this.child});
-
-  final bool open;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => CloudyGlideBuilder(
-    to: open ? 1 : 0,
-    builder: (context, share, child) => share <= 0
-        ? const SizedBox.shrink()
-        : ClipRect(
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: share,
-              child: Opacity(opacity: share.clamp(0.0, 1.0), child: child),
-            ),
-          ),
-    child: child,
-  );
-}
-
-/// One row of the page: a label, a note under it, a value at its end.
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.id,
-    required this.label,
-    this.note,
-    this.value,
-    this.danger = false,
-    this.onPressed,
-  });
-
-  final String id;
-  final String label;
-  final String? note;
-  final String? value;
-  final bool danger;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final content = Row(
-      spacing: CloudySpace.inset,
-      children: [
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: CloudyType.row.copyWith(
-                  color: danger ? p.dangerText : p.text,
-                ),
-              ),
-              if (note case final note?)
-                Text(note, style: CloudyType.note.copyWith(color: p.text2)),
-            ],
-          ),
-        ),
-        if (value case final value?)
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              overflow: TextOverflow.ellipsis,
-              style: CloudyType.note.copyWith(color: p.text2),
-            ),
-          ),
-      ],
-    );
-    final height = note == null ? CloudyControls.row : CloudyControls.rowNoted;
-    if (onPressed == null) {
-      return CloudyBlockRow(minHeight: height, child: content);
-    }
-    return CloudyBlockRow.pressable(
-      id: id,
-      minHeight: height,
-      onPressed: onPressed,
-      semanticLabel: [label, ?note, ?value].join(', '),
-      child: content,
     );
   }
 }
@@ -403,22 +313,10 @@ class _FilesInSheetState extends State<FilesInSheet> {
             itemCount: widget.files.length,
             itemBuilder: (context, i) {
               final file = widget.files[i];
-              return CloudyBlockRow.pressable(
+              return CloudyRow(
+                file.path,
+                value: file.counts,
                 onPressed: () => setState(() => _open = file),
-                semanticLabel: '${file.path}, ${file.counts}',
-                child: Row(
-                  spacing: CloudySpace.inset,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        file.path,
-                        overflow: TextOverflow.ellipsis,
-                        style: CloudyType.row.copyWith(color: p.text),
-                      ),
-                    ),
-                    counts(file),
-                  ],
-                ),
               );
             },
           ),
@@ -428,15 +326,20 @@ class _FilesInSheetState extends State<FilesInSheet> {
             id: open.path,
             title: open.name,
             end: counts(open),
-            body: (context, scroll) => ListView.builder(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CloudySpace.inset,
-              ),
-              itemCount: open.lines.length,
-              itemBuilder: (context, i) => Text(
-                open.lines[i],
-                style: CloudyType.codeLines.copyWith(color: p.text2),
-              ),
+            body: (context, scroll) => ListView(
+              children: [
+                CloudyDiffView(
+                  CloudyDiff.of([
+                    for (final line in open.lines)
+                      CloudyDiffLine(
+                        line.substring(2),
+                        kind: line.startsWith('-')
+                            ? CloudyDiffKind.removed
+                            : CloudyDiffKind.added,
+                      ),
+                  ]),
+                ),
+              ],
             ),
           ),
       ],
@@ -456,40 +359,21 @@ class _Places extends StatelessWidget {
   final ValueChanged<int> onPicked;
 
   @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const CloudySheetHead('Keep it on'),
-        for (final (i, (name, note)) in places.indexed)
-          CloudyBlockRow.pressable(
-            minHeight: CloudyControls.rowNoted,
-            onPressed: () => onPicked(i),
-            semanticLabel: '$name, $note',
-            checked: i == picked,
-            inMutuallyExclusiveGroup: true,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: CloudyType.row.copyWith(color: p.text)),
-                      Text(
-                        note,
-                        style: CloudyType.note.copyWith(color: p.text2),
-                      ),
-                    ],
-                  ),
-                ),
-                if (i == picked) const CloudyIcon(CloudyIcons.check),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const CloudySheetHead('Keep it on'),
+      CloudyChoices<int>(
+        value: picked,
+        onChanged: onPicked,
+        semanticLabel: 'Keep it on',
+        options: [
+          for (final (i, (name, note)) in places.indexed)
+            CloudySelectOption(value: i, label: name, note: note),
+        ],
+      ),
+    ],
+  );
 }
 
 class _Rename extends StatefulWidget {

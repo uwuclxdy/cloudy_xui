@@ -35,7 +35,7 @@ Widget _app(Widget child, {bool reduce = false, double scale = 1}) =>
 
 CloudyMeter _meter({
   double value = 0.62,
-  CloudyMeterVariant variant = CloudyMeterVariant.normal,
+  CloudyLevel variant = CloudyLevel.normal,
   bool enabled = true,
   String? hint = 'Soft limit at 12 GB.',
 }) => CloudyMeter(
@@ -83,7 +83,7 @@ void main() {
     expect(_level(tester), 1);
     expect(_painter(tester).run.limit, 0.8);
     expect(_painter(tester).reading, CloudyReading.fresh);
-    await tester.pumpWidget(_app(_meter(variant: CloudyMeterVariant.unknown)));
+    await tester.pumpWidget(_app(_meter(variant: CloudyLevel.unknown)));
     expect(_painter(tester).reading, CloudyReading.none);
     await tester.pumpWidget(
       _app(const CloudyMeter.bar(label: 'a', value: 0.4, stale: true)),
@@ -116,8 +116,8 @@ void main() {
     tester,
   ) async {
     for (final meter in [
-      (CloudyMeterVariant v) => _meter(variant: v),
-      (CloudyMeterVariant v) => CloudyMeter.line(
+      (CloudyLevel v) => _meter(variant: v),
+      (CloudyLevel v) => CloudyMeter.line(
         label: '5h',
         value: 0.4,
         valueText: '40%',
@@ -125,11 +125,11 @@ void main() {
         variant: v,
       ),
     ]) {
-      await tester.pumpWidget(_app(meter(CloudyMeterVariant.normal)));
+      await tester.pumpWidget(_app(meter(CloudyLevel.normal)));
       final meterBox = tester.getRect(find.byType(CloudyMeter));
       final value = tester.getRect(_value);
       final line = tester.getRect(_line);
-      await tester.pumpWidget(_app(meter(CloudyMeterVariant.loading)));
+      await tester.pumpWidget(_app(meter(CloudyLevel.loading)));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getRect(find.byType(CloudyMeter)), meterBox);
       expect(
@@ -198,7 +198,7 @@ void main() {
     await tester.pumpWidget(_app(_hosted(_meter(enabled: false))));
     expect(_meterNode(tester).flagsCollection.isEnabled, Tristate.isFalse);
     await tester.pumpWidget(
-      _app(_hosted(_meter(variant: CloudyMeterVariant.loading))),
+      _app(_hosted(_meter(variant: CloudyLevel.loading))),
     );
     expect(_meterNode(tester).value, '');
     // With nothing named, what is shown, and a bare line its percent.
@@ -249,7 +249,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(_meter(value: 0.2), reduce: true));
     await tester.pumpWidget(
-      _app(_meter(value: 0.8, variant: CloudyMeterVariant.warn), reduce: true),
+      _app(_meter(value: 0.8, variant: CloudyLevel.warning), reduce: true),
     );
     expect(_level(tester), 0.8);
     await tester.pump(const Duration(milliseconds: 60));
@@ -279,7 +279,7 @@ void main() {
       for (final tone in CloudyTone.values) {
         final ground = CloudyToneFills.of(tone, p, nested: false).rest;
         final free = Color.alphaBlend(cloudyGaugeFree(p), ground);
-        for (final variant in CloudyMeterVariant.values) {
+        for (final variant in CloudyLevel.values) {
           final c = cloudyMeterColors(p, variant: variant, enabled: true);
           final why = '$tone $variant ${p == cloudyMocha}';
           expect(

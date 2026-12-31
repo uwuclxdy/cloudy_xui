@@ -30,6 +30,7 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
 
@@ -139,9 +140,9 @@ class CloudyQuestionCard extends StatefulWidget {
 
 class _CloudyQuestionCardState extends State<CloudyQuestionCard>
     with AutomaticKeepAliveClientMixin {
-  // How long an option stands before a tap picks it: with the way the next
-  // question takes, longer than the second half of a double tap.
-  static const Duration _settles = Duration(milliseconds: 200);
+  // How long an answer has to be in sight before a tap picks it: long enough
+  // that no finger on its way to what stood there before gives it.
+  static const Duration _settles = Duration(milliseconds: 100);
 
   final CloudyAskOnce _once = CloudyAskOnce();
   CloudyQuestionDraft? _own;
@@ -538,14 +539,19 @@ class _Review extends StatelessWidget {
         ),
         if (!ask.readOnly) ...[
           const SizedBox(height: CloudySpace.nested),
-          CloudySeenGate(
-            sight: false,
-            onPressed: card._send,
-            builder: (context, _, press) => CloudyAskButton(
-              tone: CloudyAskTones(p, CloudyTone.needsYou).main,
-              onPressed: press,
-              semanticLabel: words.send,
-              child: CloudyAskWord(words.send, maxLines: null),
+          // It gives all the answers at once and can come where the last option
+          // was tapped: it waits longer than the second half of a double tap.
+          CloudySeenScope(
+            after: kDoubleTapTimeout,
+            child: CloudySeenGate(
+              sight: false,
+              onPressed: card._send,
+              builder: (context, _, press) => CloudyAskButton(
+                tone: CloudyAskTones(p, CloudyTone.needsYou).main,
+                onPressed: press,
+                semanticLabel: words.send,
+                child: CloudyAskWord(words.send, maxLines: null),
+              ),
             ),
           ),
           CloudyAskFold(

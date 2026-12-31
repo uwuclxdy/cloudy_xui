@@ -246,63 +246,38 @@ class _RecordingRowState extends State<_RecordingRow> {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     final recording = widget.recording;
-    return CloudyBlockRow(
-      minHeight: CloudyControls.rowNamed,
-      padding: const EdgeInsetsDirectional.only(start: CloudySpace.inset),
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: CloudySpace.edge),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    recording.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: CloudyType.name.copyWith(color: p.text),
-                  ),
-                  Text(
-                    recording.meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: CloudyType.note.copyWith(color: p.text4),
-                  ),
-                ],
-              ),
-            ),
+    return CloudyListRow(
+      title: recording.name,
+      note: recording.meta,
+      end: CloudyButton(
+        icon: CloudyIcons.more,
+        semanticLabel: 'More for ${recording.name}',
+        variant: CloudyButtonVariant.secondary,
+        size: CloudyButtonSize.sm,
+        menu: [
+          CloudyMenuItem(
+            label: 'Keep at the top',
+            checked: _starred,
+            onToggled: (on) => setState(() => _starred = on),
           ),
-          _IconButton(
-            icon: CloudyIcons.more,
-            label: 'More for ${recording.name}',
-            menu: [
-              CloudyMenuItem(
-                label: 'Keep at the top',
-                checked: _starred,
-                onToggled: (on) => setState(() => _starred = on),
-              ),
-              const CloudyMenuDivider(),
-              CloudyMenuItem(
-                label: 'Rename',
-                icon: CloudyIcons.edit,
-                onPressed: () {},
-              ),
-              CloudyMenuItem(
-                label: 'Copy the text',
-                note: 'As far as it is written down',
-                icon: CloudyIcons.copy,
-                onPressed: () {},
-              ),
-              CloudyMenuItem(
-                label: 'Delete',
-                icon: CloudyIcons.trash,
-                danger: true,
-                onPressed: widget.onDelete,
-              ),
-            ],
+          const CloudyMenuDivider(),
+          CloudyMenuItem(
+            label: 'Rename',
+            icon: CloudyIcons.edit,
+            onPressed: () {},
+          ),
+          CloudyMenuItem(
+            label: 'Copy the text',
+            note: 'As far as it is written down',
+            icon: CloudyIcons.copy,
+            onPressed: () {},
+          ),
+          CloudyMenuItem(
+            label: 'Delete',
+            icon: CloudyIcons.trash,
+            danger: true,
+            onPressed: widget.onDelete,
           ),
         ],
       ),
@@ -357,10 +332,10 @@ class _Foot extends StatelessWidget {
           padding: const EdgeInsets.all(CloudySpace.nested),
           child: Row(
             children: [
-              _IconButton(
-                size: CloudyControls.button,
+              CloudyButton(
                 icon: CloudyIcons.plus,
-                label: 'Add',
+                semanticLabel: 'Add',
+                variant: CloudyButtonVariant.secondary,
                 menu: [
                   CloudyMenuItem(
                     label: 'A sound file',
@@ -382,10 +357,10 @@ class _Foot extends StatelessWidget {
                   semanticLabel: 'Name the next one',
                 ),
               ),
-              _IconButton(
-                size: CloudyControls.button,
+              CloudyButton(
                 icon: CloudyIcons.settings,
-                label: 'Sound quality',
+                semanticLabel: 'Sound quality',
+                variant: CloudyButtonVariant.secondary,
                 panel: (_) =>
                     _QualityList(value: quality, onChanged: onQuality),
               ),
@@ -395,37 +370,4 @@ class _Foot extends StatelessWidget {
       ],
     );
   }
-}
-
-class _IconButton extends StatelessWidget {
-  const _IconButton({
-    required this.icon,
-    required this.label,
-    this.menu,
-    this.panel,
-    this.size = CloudyControls.hit,
-  });
-
-  final double size;
-  final CloudyIcons icon;
-  final String label;
-  final List<CloudyMenuEntry>? menu;
-  final WidgetBuilder? panel;
-
-  @override
-  Widget build(BuildContext context) => CloudyPressable(
-    menu: menu,
-    panel: panel,
-    semanticLabel: label,
-    child: SizedBox.square(
-      dimension: size,
-      child: Center(
-        child: CloudyIcon(
-          icon,
-          size: CloudyIconSize.row,
-          tone: CloudyIconTone.quiet,
-        ),
-      ),
-    ),
-  );
 }

@@ -107,14 +107,13 @@ const _Ground _lightGround = (
 );
 
 void main() {
-  for (final (name, brightness, tone, ground, quiet, line, hues) in [
+  for (final (name, brightness, tone, ground, quiet, hues) in [
     (
       'dark',
       Brightness.dark,
       cloudyAccentDark,
       _darkGround,
       0.16,
-      0.38,
       [240.0, 238.2, 140.0],
     ),
     (
@@ -123,7 +122,6 @@ void main() {
       cloudyAccentLight,
       _lightGround,
       0.12,
-      0.34,
       [257.0, 255.2, 140.0],
     ),
   ]) {
@@ -143,7 +141,6 @@ void main() {
         final s = ground.surface1;
         expect(p.surface1, _paint(s.$1, s.$2, s.$3));
         expect(p.glassQuietShare, quiet);
-        expect(p.glassLineShare, line);
 
         final accent = _declared(tone.accentL, tone.accentC, hue);
         final text = _declared(ground.text.$1, ground.text.$2, ground.text.$3);
@@ -169,11 +166,6 @@ void main() {
               ? _srgbMix(accent, 0.14, well)
               : _srgbMix(accent, 0.12, surface1),
           'rowSelected',
-        );
-        _expectChannels(
-          CloudyMix.glassLine(p, p.surface1),
-          _srgbMix(accent, line, surface1),
-          'glassLine',
         );
         _expectChannels(
           CloudyMix.tint(p.accent, 0.27, p.surface1, p),
@@ -209,11 +201,6 @@ void main() {
         CloudyMix.tagText(p.accent, p),
         _srgbMix(accent, dark ? 0.8 : 0.7, _declared(t.$1, t.$2, t.$3)),
         'tagText',
-      );
-      _expectChannels(
-        CloudyMix.glassLine(p, p.surface1),
-        _srgbMix(accent, p.glassLineShare, _declared(s.$1, s.$2, s.$3)),
-        'glassLine',
       );
       final mixed = _oklchMix(
         (tone.accentL, tone.accentC, hue),

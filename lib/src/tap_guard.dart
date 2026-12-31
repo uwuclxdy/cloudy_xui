@@ -17,8 +17,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// Takes no tap for its [child] until that has stood still, in sight, for
-/// [after]. For every control whose place can change under a finger: "Allow"
-/// in a row that glides, "Delete" in a card that has just come.
+/// [after]. Internal: an app's own press that no finger may make unseen takes
+/// the seen family, all three pieces: a `CloudySeenScope` round it, a
+/// `CloudySeenTarget` round what the press decides about, and a
+/// `CloudySeenGate` round the control.
 ///
 /// ```dart
 /// CloudyTapGuard(
@@ -166,6 +168,10 @@ class CloudyTapGuardWords {
     }
     return false;
   }
+
+  /// Whether a finger at [place] comes to [box] or to something in it.
+  static bool reaches(RenderObject box, Offset place, int view) =>
+      _hitsAt(place, view).any((target) => _within(target, box));
 
   static List<HitTestTarget> _hitsAt(Offset place, int view) {
     final hit = HitTestResult();

@@ -20,27 +20,6 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/words.dart';
 import 'package:flutter/widgets.dart';
 
-/// What a [CloudyRing] says about its level.
-enum CloudyRingVariant {
-  /// Nothing to note: in the accent when it is large, quiet in a row and in a
-  /// head.
-  normal,
-
-  /// Close to full.
-  warn,
-
-  /// Full, or over what there is.
-  over,
-
-  /// There is no reading: a ring of dots, so that it never looks like nothing
-  /// used.
-  unknown,
-
-  /// The reading is on its way: an arc that turns. A screen reader hears that
-  /// it is busy, never a level.
-  loading,
-}
-
 /// The sizes of a [CloudyRing]. Each grows with the text beside or in it.
 enum CloudyRingSize {
   /// 96px, with a reading and a word under it.
@@ -62,14 +41,14 @@ typedef CloudyRingColors = ({Color fill, Color value});
 /// Resolves a ring's (arc, reading) for a state.
 CloudyRingColors cloudyRingColors(
   CloudyPalette p, {
-  required CloudyRingVariant variant,
+  required CloudyLevel variant,
   CloudyRingSize size = CloudyRingSize.md,
 }) => switch (variant) {
-  CloudyRingVariant.warn => (fill: p.warning, value: p.warning),
-  CloudyRingVariant.over => (fill: p.danger, value: p.danger),
-  CloudyRingVariant.unknown => (fill: p.text4, value: p.text4),
+  CloudyLevel.warning => (fill: p.warning, value: p.warning),
+  CloudyLevel.over => (fill: p.danger, value: p.danger),
+  CloudyLevel.unknown => (fill: p.text4, value: p.text4),
   // One of many in a list never calls for the eye.
-  CloudyRingVariant.normal || CloudyRingVariant.loading => (
+  CloudyLevel.normal || CloudyLevel.quiet || CloudyLevel.loading => (
     fill: size.index >= CloudyRingSize.head.index ? p.text4 : p.accent,
     value: p.text,
   ),
@@ -94,7 +73,7 @@ class CloudyRing extends StatefulWidget {
     required this.value,
     required this.semanticLabel,
     super.key,
-    this.variant = CloudyRingVariant.normal,
+    this.variant = CloudyLevel.normal,
     this.size = CloudyRingSize.md,
     this.valueText,
     this.label,
@@ -116,8 +95,8 @@ class CloudyRing extends StatefulWidget {
   /// What a screen reader calls it.
   final String semanticLabel;
 
-  /// Which state the ring is in.
-  final CloudyRingVariant variant;
+  /// Which state the ring is in; [CloudyLevel.quiet] is [CloudyLevel.normal].
+  final CloudyLevel variant;
 
   /// How large it is.
   final CloudyRingSize size;
@@ -148,10 +127,14 @@ class _CloudyRingState extends State<CloudyRing> with TickerProviderStateMixin {
   late CloudyRingColors _colors;
   bool _still = false;
 
-  bool get _loading => widget.variant == CloudyRingVariant.loading;
+  bool get _loading => widget.variant == CloudyLevel.loading;
+
+  // A quiet ring wears its normal look.
+  CloudyLevel get _state =>
+      widget.variant == CloudyLevel.quiet ? CloudyLevel.normal : widget.variant;
 
   double get _level => switch (widget.variant) {
-    CloudyRingVariant.unknown || CloudyRingVariant.loading => 0,
+    CloudyLevel.unknown || CloudyLevel.loading => 0,
     _ => widget.value.clamp(0.0, 1.0),
   };
 
@@ -164,7 +147,7 @@ class _CloudyRingState extends State<CloudyRing> with TickerProviderStateMixin {
     return level == 1 ? 1 : math.min(level, 1 - gap);
   }
 
-  CloudyReading get _reading => widget.variant == CloudyRingVariant.unknown
+  CloudyReading get _reading => widget.variant == CloudyLevel.unknown
       ? CloudyReading.none
       : CloudyReading.fresh;
 
@@ -184,14 +167,14 @@ class _CloudyRingState extends State<CloudyRing> with TickerProviderStateMixin {
 
   void _head() {
     final p = _palette = CloudyTokens.of(context).palette;
-    _colors = cloudyRingColors(p, variant: widget.variant, size: widget.size);
+    _colors = cloudyRingColors(p, variant: _state, size: widget.size);
     final run = _run;
     if (run == null) {
       _run = CloudyGaugeRun(
         this,
         level: _sweep,
         color: _colors.fill,
-        state: widget.variant,
+        state: _state,
         reading: _reading,
       );
       if (_loading) _wait(shown: true);
@@ -201,7 +184,7 @@ class _CloudyRingState extends State<CloudyRing> with TickerProviderStateMixin {
       context,
       level: _sweep,
       color: _colors.fill,
-      state: widget.variant,
+      state: _state,
       palette: p,
       reading: _reading,
     );
@@ -388,7 +371,7 @@ class _WithReading extends StatelessWidget {
                     ),
                   ),
                   // The word keeps its place while the reading is on its way.
-                  null when state == CloudyRingVariant.loading => Text(
+                  null when state == CloudyLevel.loading => Text(
                     '',
                     style: valueStyle,
                   ),

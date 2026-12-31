@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:cloudy_xui/cloudy_xui.dart';
+import 'package:cloudy_xui_example/app/step_details.dart' show commandLog;
 import 'package:cloudy_xui_example/show_typing.dart'
     show AttachButton, FileTile, Upload;
 import 'package:material_ui/material_ui.dart';
@@ -18,28 +19,14 @@ class ShowChat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
     Widget row(String id, String name, String note, Widget page) =>
-        CloudyBlockRow.pressable(
+        CloudyListRow(
           id: id,
-          minHeight: CloudyControls.rowNamed,
-          semanticLabel: '$name, $note',
+          title: name,
+          note: note,
           onPressed: () => Navigator.push(
             context,
             CloudyPageRoute<void>(from: id, builder: (_) => page),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CloudyHero(
-                tag: 'name',
-                child: Text(
-                  name,
-                  style: CloudyType.name.copyWith(color: p.text),
-                ),
-              ),
-              Text(note, style: CloudyType.note.copyWith(color: p.text4)),
-            ],
           ),
         );
     return CloudyScreen(
@@ -158,49 +145,6 @@ String _log(int lines) => [
   for (var i = 1; i <= lines; i++) '  ok  logs in with a code, case $i (4 ms)',
 ].join('\n');
 
-/// A command over what it wrote.
-class _Output extends StatelessWidget {
-  const _Output(this.command, this.output);
-
-  final String command;
-  final String output;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = CloudyTokens.of(context).palette;
-    final style = CloudyType.codeLines.copyWith(color: p.text2);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.well,
-        borderRadius: CloudyRadii.allNested,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              CloudySpace.inset,
-              CloudySpace.inset,
-              CloudySpace.inset,
-              CloudySpace.between,
-            ),
-            child: Text('\$ $command', style: style.copyWith(color: p.text)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              CloudySpace.inset,
-              0,
-              CloudySpace.inset,
-              CloudySpace.inset,
-            ),
-            child: Text(output, style: style),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// What a session of the agent holds. An app reads this from its server.
 class _AgentStore extends ChangeNotifier {
   _AgentStore() {
@@ -229,7 +173,7 @@ class _AgentStore extends ChangeNotifier {
           'Ran the login tests',
           CloudyStepKind.command,
           note: '196 passed',
-          details: (_) => _Output('npm test -- login', _log(196)),
+          details: (_) => commandLog('npm test -- login', _log(196)),
         ),
         CloudyStep(
           id: _next(),
@@ -289,7 +233,7 @@ class _AgentStore extends ChangeNotifier {
     state: state,
     details:
         details ??
-        (_) => _Output(words.toLowerCase(), note ?? 'nothing to report'),
+        (_) => commandLog(words.toLowerCase(), note ?? 'nothing to report'),
   );
 
   List<CloudyStep> _many() => [
@@ -300,7 +244,7 @@ class _AgentStore extends ChangeNotifier {
           CloudyStepKind.command,
           note: i == 12 ? 'Access denied for shop-images-2' : '1 of 3 failed',
           state: CloudyStepState.failed,
-          details: (_) => _Output('npm test -- images', _log(40)),
+          details: (_) => commandLog('npm test -- images', _log(40)),
         )
       else if (i % 9 == 4)
         CloudyStep(
@@ -908,7 +852,7 @@ class _Head extends StatelessWidget {
   Widget build(BuildContext context) => CloudyTopBar(
     title: name,
     titleTag: 'name',
-    subtitle: note,
+    meta: note,
     actions: [
       CloudyBarItem(
         icon: CloudyIcons.more,

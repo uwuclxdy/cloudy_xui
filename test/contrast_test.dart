@@ -191,7 +191,6 @@ void main() {
         for (final (tier, fill) in [
           ('accent', p.accent),
           ('accentHover', p.accentHover),
-          ('accentPress', p.accentPress),
         ]) {
           expect(
             contrast(p.onAccent, fill),

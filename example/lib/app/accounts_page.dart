@@ -11,10 +11,10 @@ import 'package:cloudy_xui/cloudy_xui.dart';
 import 'package:cloudy_xui_example/app/account.dart';
 import 'package:material_ui/material_ui.dart';
 
-CloudyMeterVariant _level(double used) => switch (used) {
-  >= 1 => CloudyMeterVariant.over,
-  > 0.9 => CloudyMeterVariant.warn,
-  _ => CloudyMeterVariant.normal,
+CloudyLevel _level(double used) => switch (used) {
+  >= 1 => CloudyLevel.over,
+  > 0.9 => CloudyLevel.warning,
+  _ => CloudyLevel.normal,
 };
 
 String _percent(double used) => '${(used * 100).round()}%';

@@ -55,15 +55,11 @@ final Map<String, (_Pace, Widget Function())> _parts = {
     () => const CloudyTypingBubble(label: 'Maya is typing'),
   ),
   'the spinner': (_Pace.slow, () => const CloudySpinner()),
-  'the line of work without an end in sight': (
-    _Pace.quick,
-    () => const CloudyProgress.indeterminate(),
-  ),
   'a ring that waits': (
     _Pace.quick,
     () => const CloudyRing(
       value: 0,
-      variant: CloudyRingVariant.loading,
+      variant: CloudyLevel.loading,
       size: CloudyRingSize.sm,
       semanticLabel: 'Used',
     ),

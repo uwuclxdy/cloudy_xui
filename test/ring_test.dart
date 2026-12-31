@@ -11,7 +11,8 @@ import 'package:cloudy_xui/src/ring.dart'
     show CloudyRingPainter, cloudyRingColors;
 import 'package:cloudy_xui/src/theme.dart' show buildCloudyTheme;
 import 'package:cloudy_xui/src/tone.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +36,7 @@ Widget _app(
 
 CloudyRing _ring({
   double value = 0.62,
-  CloudyRingVariant variant = CloudyRingVariant.normal,
+  CloudyLevel variant = CloudyLevel.normal,
 }) => CloudyRing(
   value: value,
   semanticLabel: 'Object storage',
@@ -114,7 +115,7 @@ void main() {
           const CloudyRing(
             value: 1.28,
             semanticLabel: 'Quota',
-            variant: CloudyRingVariant.over,
+            variant: CloudyLevel.over,
             valueText: '128%',
             label: 'of quota',
           ),
@@ -213,7 +214,7 @@ void main() {
         const CloudyRing(
           value: 0,
           semanticLabel: 'Sync',
-          variant: CloudyRingVariant.loading,
+          variant: CloudyLevel.loading,
           valueText: '…',
         ),
       ),
@@ -224,7 +225,7 @@ void main() {
 
   testWidgets('no reading never looks like nothing used, and past the end is '
       'a closed ring', (tester) async {
-    await tester.pumpWidget(_app(_ring(variant: CloudyRingVariant.unknown)));
+    await tester.pumpWidget(_app(_ring(variant: CloudyLevel.unknown)));
     expect((_level(tester), _painter(tester).run.none), (0, 1));
     await tester.pumpWidget(_app(_ring(value: 1.28)));
     await tester.pumpAndSettle();
@@ -246,14 +247,14 @@ void main() {
       closeTo(glideFrom(travelSpring, turn.at, 0.2, turn.speed, step).at, 1e-3),
     );
     await tester.pumpWidget(
-      _app(_ring(value: 0.9, variant: CloudyRingVariant.warn)),
+      _app(_ring(value: 0.9, variant: CloudyLevel.warning)),
     );
     expect(await costOf(tester), (builds: 0, layouts: 0));
   });
 
   testWidgets('a waiting ring turns without a build, and its reading comes up '
       'as it stops', (tester) async {
-    await tester.pumpWidget(_app(_ring(variant: CloudyRingVariant.loading)));
+    await tester.pumpWidget(_app(_ring(variant: CloudyLevel.loading)));
     await tester.pump();
     expect(await costOf(tester), (builds: 0, layouts: 0));
     expect(tester.hasRunningAnimations, isTrue);
@@ -270,7 +271,7 @@ void main() {
     Color fill() => _painter(tester).run.color(cloudyMocha);
     await tester.pumpWidget(_app(_ring(value: 0.2), reduce: true));
     await tester.pumpWidget(
-      _app(_ring(value: 0.8, variant: CloudyRingVariant.over), reduce: true),
+      _app(_ring(value: 0.8, variant: CloudyLevel.over), reduce: true),
     );
     expect(_level(tester), 0.8);
     await tester.pump(const Duration(milliseconds: 60));
@@ -280,12 +281,45 @@ void main() {
     expect(fill(), cloudyMocha.danger);
   });
 
+  testWidgets('a quiet ring wears the normal look', (tester) async {
+    Future<List<int>> picture(CloudyLevel variant) async {
+      await tester.pumpWidget(
+        _app(
+          RepaintBoundary(
+            key: const ValueKey('shot'),
+            child: _ring(variant: variant),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('shot')),
+      );
+      final data = (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        return await image.toByteData();
+      }))!;
+      return data.buffer.asUint8List();
+    }
+
+    final normal = await picture(CloudyLevel.normal);
+    expect(await picture(CloudyLevel.quiet), normal);
+    for (final p in [cloudyMocha, cloudyLatte]) {
+      for (final size in CloudyRingSize.values) {
+        expect(
+          cloudyRingColors(p, variant: CloudyLevel.quiet, size: size),
+          cloudyRingColors(p, variant: CloudyLevel.normal, size: size),
+        );
+      }
+    }
+  });
+
   test('every state reads on every block: 3:1 for the arc', () {
     for (final p in [cloudyMocha, cloudyLatte]) {
       for (final tone in CloudyTone.values) {
         final ground = CloudyToneFills.of(tone, p, nested: false).rest;
         final free = Color.alphaBlend(cloudyGaugeFree(p), ground);
-        for (final variant in CloudyRingVariant.values) {
+        for (final variant in CloudyLevel.values) {
           for (final size in CloudyRingSize.values) {
             final c = cloudyRingColors(p, variant: variant, size: size);
             expect(

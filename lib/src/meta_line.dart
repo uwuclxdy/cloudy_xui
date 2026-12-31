@@ -8,6 +8,7 @@
 // The constructors keep the spelling the rest of the package has.
 import 'package:cloudy_xui/src/beads.dart';
 import 'package:cloudy_xui/src/exact_signs.dart' show cloudyDrawnWords;
+import 'package:cloudy_xui/src/gauge.dart' show CloudyLevel;
 import 'package:cloudy_xui/src/one_line.dart';
 import 'package:cloudy_xui/src/opening.dart' show CloudyHero;
 import 'package:cloudy_xui/src/pose.dart' show CloudyTintedGround;
@@ -170,9 +171,7 @@ class CloudyMetaLine extends StatelessWidget {
           child: CloudyRing(
             value: fill,
             size: CloudyRingSize.row,
-            variant: fill >= _full
-                ? CloudyRingVariant.warn
-                : CloudyRingVariant.normal,
+            variant: fill >= _full ? CloudyLevel.warning : CloudyLevel.normal,
             semanticLabel: words.fill,
           ),
         ),

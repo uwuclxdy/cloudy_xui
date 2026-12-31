@@ -216,7 +216,7 @@ void main() {
   // the router's, not a family's.
   Widget chip() => CloudyTag(
     'degraded',
-    variant: CloudyTagVariant.info,
+    variant: CloudyTagVariant.accent,
     dot: true,
     onRemove: () => tap('chip'),
     removeLabel: 'Remove the degraded filter',

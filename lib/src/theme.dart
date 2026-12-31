@@ -797,7 +797,6 @@ CloudyPalette _accentFromHue(
   bool glassGraphic(Color c) => plates.every((s) => _contrast(c, s) >= 3);
   final accentL = _tierL(t.accentL, t.accentC, hue, dark, fill);
   final hoverL = _tierL(t.hoverL, t.hoverC, hue, dark, fill);
-  final pressL = _tierL(t.pressL, t.pressC, hue, dark, fill);
   final textL = _tierL(t.textL, t.textC, hue, dark, text);
   final glassTextL = _tierL(t.glassTextL, t.glassTextC, hue, dark, glassText);
   final glassAccentL = _tierL(
@@ -809,21 +808,14 @@ CloudyPalette _accentFromHue(
   );
   final accent = tier(accentL, t.accentC);
   final accentHover = tier(hoverL, t.hoverC);
-  final accentPress = tier(pressL, t.pressC);
   final accentText = tier(textL, t.textC);
   final hued = base.copyWith(
     accent: accent,
     accentHover: accentHover,
-    accentPress: accentPress,
     accentText: accentText,
     focusRing: dark ? accent : accentText,
     glassAccent: tier(glassAccentL, t.glassAccentC),
     glassAccentText: tier(glassTextL, t.glassTextC),
-    accentLine: accent.withValues(alpha: dark ? 0.38 : 0.34),
-    accentGlow: BoxShadow(
-      color: accent.withValues(alpha: dark ? 0.55 : 0.30),
-      blurRadius: 10,
-    ),
     declared: declared,
   );
   return hued.copyWith(accentQuiet: CloudyMix.glassQuiet(hued, base.surface1));

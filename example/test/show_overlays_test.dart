@@ -47,7 +47,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(find.text('letters/landlord.md'));
-      expect(find.text('+ new line 1').hitTestable(), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'(^|\n)new line 1(\n|$)')).hitTestable(),
+        findsOneWidget,
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
@@ -62,14 +65,26 @@ void main() {
       await tap(find.text('Save'));
       expect(find.text('Monday'), findsNWidgets(2));
 
+      final semantics = tester.ensureSemantics();
       await tap(find.text('Delete this backup'));
       await tap(find.text('Delete'));
       // The alert works on it for as long.
       await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
-      expect(find.text('Delete this backup'), findsNothing);
+      expect(find.text('Delete this backup').hitTestable(), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('^Delete this backup')),
+        findsNothing,
+      );
       await tap(find.text('Undo'));
-      expect(find.text('Delete this backup'), findsOneWidget);
+      await tester.ensureVisible(find.text('Delete this backup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this backup').hitTestable(), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('^Delete this backup')),
+        findsOneWidget,
+      );
+      semantics.dispose();
     });
   }
 }
