@@ -30,7 +30,6 @@ import 'package:cloudy_xui/src/tokens.dart';
 import 'package:cloudy_xui/src/tone.dart';
 import 'package:cloudy_xui/src/words_joined.dart' show CloudyApart;
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
 
@@ -554,19 +553,14 @@ class _Review extends StatelessWidget {
         ),
         if (!ask.readOnly) ...[
           const SizedBox(height: CloudySpace.nested),
-          // It gives all the answers at once and can come where the last option
-          // was tapped: it waits longer than the second half of a double tap.
-          CloudySeenScope(
-            after: kDoubleTapTimeout,
-            child: CloudySeenGate(
-              sight: false,
-              onPressed: card._send,
-              builder: (context, _, press) => CloudyAskButton(
-                tone: CloudyAskTones(p, CloudyTone.needsYou).main,
-                onPressed: press,
-                semanticLabel: words.send,
-                child: CloudyAskWord(words.send, maxLines: null),
-              ),
+          CloudySeenGate(
+            sight: false,
+            onPressed: card._send,
+            builder: (context, _, press) => CloudyAskButton(
+              tone: CloudyAskTones(p, CloudyTone.needsYou).main,
+              onPressed: press,
+              semanticLabel: words.send,
+              child: CloudyAskWord(words.send, maxLines: null),
             ),
           ),
           CloudyAskFold(

@@ -281,15 +281,15 @@ void main() {
     expect(app.sent.single.single.options, ['The newest']);
   });
 
-  testWidgets('a double tap on the last choice of the last question does not '
-      'send what is to be looked over', (tester) async {
+  testWidgets('a second tap right on the last choice of the last question does '
+      'not send what is to be looked over', (tester) async {
     final app = _App()..questions = [_three.first, _cookie];
     await _pump(tester, app);
     await tester.tap(find.text('Back'));
     await _rest(tester);
     final at = tester.getCenter(find.text('Neither'));
     await tester.tapAt(at);
-    await _run(tester, 240);
+    await _run(tester, 60);
     await tester.tapAt(at);
     await _run(tester, 400);
     expect(app.sent, isEmpty);
